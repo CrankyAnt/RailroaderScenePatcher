@@ -51,7 +51,7 @@ The patcher never assigns coverage by proximity. The crossing detects a nearby t
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
 2. On the **Connections** tab, select the circuit row under **At this crossing**. If there's only one circuit, Scene Patcher selects it for you.
 
-   The row identifies the circuit by the map's island span and shows its status as **Map spans**, **Selected tracks**, or **Detached**. Expand **Details** to inspect its three spans and endpoints.
+   The row identifies the circuit by the map's island span and shows its status as **Map spans**, **Selected tracks**, or **Detached**, followed by the number of spans and the island span's length, such as **Map spans · 3 spans, island 8.33 m · Details**. Expand **Details** to inspect each span's length and endpoints.
 3. Under **Change this crossing**, click **Edit circuit**. The editor opens with the circuit's current circuit route and island span and changes no span until you pick another route or move or resize the island span. For a detached circuit, the editor shows the map's own spans. If the circuit's spans don't lie along one route, the editor says so and you pick a route to rebuild them.
 4. Under **Circuit route**, click **Pick circuit route**. A circuit detects trains on one track, so pick that track once, from one end of the route to the other:
 
@@ -59,17 +59,19 @@ The patcher never assigns coverage by proximity. The crossing detects a nearby t
    2. Click each next track segment in order and click **Confirm** after each one. A thin line on the track shows what you picked. You can pick through a switch, from the track that leads into it onto one of its branches or back.
    3. Click the last segment where the route ends, click **Confirm**, then click **Finish route**. This click is the far end of approach B.
 
+   For a route on one track segment, click that segment once, click **Confirm**, then click **Finish route**. The route then covers the whole segment. In the compact window, **Finish route** takes the place of **Cancel** while you pick the route.
+
    A crossing over two tracks has a circuit for each track. Pick one track per circuit.
-5. Check the island span. The patcher proposes one that covers the road with a margin. It centers the island span on the crossing pad on the route. Without a pad on the route it uses the place where a road crosses the route. Without either, click **Place island**, click the route where the road crosses it, then click **Confirm**.
+5. Check the island span. The patcher proposes one that covers the road with a margin. It centers the island span on the crossing pad on the route. Without a pad on the route it uses the place where a road crosses the route. Without either, the editor says that no crossing pad or road lies on the route: click **Place island**, click the route where the road crosses it, then click **Confirm**.
 
    To move or resize the island span, change **Center** and **Length** under **Island span (m)**, or click **Place island** and click another place on the route. **Center** counts in meters from the start of the route. Both approach spans start at the island span and run to the far ends of the route, so they follow each change. Approach A and approach B are interchangeable.
-6. Click **Preview**. Preview is a dry run of **Apply**: it derives the three spans, checks them against the game's route search, and changes nothing. The world shows both approach spans in blue and the island span in gold, and **Detection spans** lists their endpoints. Click **Preview** again after each change.
+6. Click **Preview**. Preview is a dry run of **Apply**: it derives the three spans, checks them against the game's route search, and changes nothing. The world shows both approach spans in blue and the island span in gold, and **Detection spans** lists each span with its length and endpoints, such as **Island (8.33 m)**. Click **Preview** again after each change.
 
    Preview names each fault that blocks **Apply** and says what to do:
 
    - A gap: two track segments you picked one after the other don't join. Pick the route again and include every segment between them.
    - A fork: a segment leaves the route at a place the route has already passed. Pick the route along one track and use **Add detection** for the other.
-   - A step from one branch of a switch to the other. No train can run that way. Pick the route through the track that leads into the switch.
+   - A step from one branch of a switch to the other, also when you skip the track segments between the two branches. No train can run that way. Pick the route through the track that leads into the switch.
    - A route that the game's route search doesn't follow. The game takes the shortest track between the two ends of a span. Pick the route along that track, or end the route before the other track joins.
 
    Preview also warns about two faults that the game accepts. A warning doesn't block **Apply**. The warnings appear under **Detection spans**:
@@ -86,7 +88,7 @@ If the coverage of a native or edited circuit would stay the same, **Preview** t
 
 To detach a circuit, click **Detach** in its editor. When the preview is ready, the row shows **Detached** and the route and island span controls close. If the preview marks tracks in the world, check that they belong to the selected circuit. Click **Apply** to stop detection on that circuit.
 
-To restore a circuit's coverage without this mod, click **Clear circuit**, then click **Apply**. To restore coverage for all circuits at this crossing, click **Remove modification** in the footer. Native Undo and Redo reverse and reapply each change, including changes to the spans Scene Patcher created.
+To restore a circuit's coverage without this mod, click **Clear circuit**, then click **Apply**. When the preview is ready, the circuit route, the island span values, and the world drawing show the circuit as **Clear circuit** leaves it. If the mod has nothing to clear, they return to the circuit's current route and island span. To restore coverage for all circuits at this crossing, click **Remove modification** in the footer. Native Undo and Redo reverse and reapply each change, including changes to the spans Scene Patcher created.
 
 Save writes the coverage to `Data/scene-patches.json` and raises the patcher dependency in `Info.json` to `>=0.5.0`. The game does not save the patcher's spans in map data; the patcher rebuilds them from the scene patch file on every load, so a reload never duplicates them.
 

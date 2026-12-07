@@ -64,6 +64,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var found = String.IsNullOrWhiteSpace(node) ? null : graph.GetNode(node);
             return found != null && graph.DecodeSwitchAt(found, out var enter, out _, out _) ? enter?.id : null;
         }
+        public IReadOnlyList<string> SegmentsAt(string node) {
+            var found = String.IsNullOrWhiteSpace(node) ? null : graph.GetNode(node);
+            return found == null ? Array.Empty<string>() : graph.SegmentsConnectedTo(found).Where(segment => segment != null).Select(segment => segment.id).ToArray();
+        }
         public double? SegmentLength(string segment) {
             var found = graph.GetSegment(segment);
             return found == null ? (double?)null : found.GetLength();

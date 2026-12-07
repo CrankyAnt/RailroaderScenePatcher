@@ -135,6 +135,13 @@ namespace RailroaderScenePatcher.UI.Panels {
             return names;
         }
 
+        // The name the editor's circuit has in both windows: the circuit's name, or the detection addition with its ID.
+        internal string ActiveCircuitName() => coverageCircuit == null ? null : coverageAddition == "" ? "Add detection"
+            : coverageAddition != null ? "Detection addition " + coverageAddition : CoverageName(coverageCircuit, ReadCoverage(out _));
+
+        // Route picking is on: the world choice that is open picks the next track segment of the circuit route.
+        internal bool PickingRoute => coverageCircuit != null && draft.Picking;
+
         string CoverageName(string key, CrossingCoverage current) => CoverageNames(current).TryGetValue(key, out var name)
             ? name : ReferenceReadout.Circuit(key, RefStatus(ReferenceKind.Span, key));
 
@@ -188,6 +195,8 @@ namespace RailroaderScenePatcher.UI.Panels {
             var status = detached ? "Detached" : value.Kind == CircuitKind.Native ? "Map spans" : "Selected tracks";
             if (DetectionAddition.TryRead(key, out var owner, out _) && owner.Length != 0)
                 status += " · Added by " + owner + (OwnDetection(key) ? "" : ". Read only.");
+            var spans = SpansSummary(value.CurrentRanges ?? value.SpanRanges);
+            if (spans != null) status += " · " + spans;
             var expanded = state.Details.Contains(key);
             ui.DisclosureSection(builder, status + " · Details", expanded, () => {
                 if (expanded) state.Details.Remove(key); else state.Details.Add(key);
@@ -195,14 +204,35 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (expanded) DrawCircuitDetails(builder, key, value);
         }
 
+        static ICircuitRoutes LiveRoutes() {
+            try { return CrossingDetectionTrack.Routes(); } catch (Exception) { return null; }
+        }
+
+        // A span's role with the length of track it covers, such as "Island (8.33 m)"; the role alone where the track gives no length.
+        static string RoleWithLength(int role, SpanRange range, ICircuitRoutes routes) {
+            var caption = CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]);
+            var length = range == null ? null : CircuitSpans.Length(range, routes);
+            return length == null ? caption : caption + " (" + ReferenceReadout.Metres(Math.Round(length.Value, 2)) + ")";
+        }
+
+        // Which spans a circuit has, for its collapsed Details line, such as "3 spans, island 8.33 m".
+        static string SpansSummary(IReadOnlyList<SpanRange> ranges) {
+            if (ranges == null || ranges.Count == 0) return null;
+            var summary = ranges.Count + (ranges.Count == 1 ? " span" : " spans");
+            var island = Array.IndexOf(CircuitCoverage.Roles, "island");
+            var length = island < ranges.Count && ranges[island] != null ? CircuitSpans.Length(ranges[island], LiveRoutes()) : null;
+            return length == null ? summary : summary + ", island " + ReferenceReadout.Metres(Math.Round(length.Value, 2));
+        }
+
         void DrawCircuitDetails(UIPanelBuilder builder, string key, CircuitCoverage value) {
             var spans = CoverageSpans(key);
             var selectedSpans = value.Kind == CircuitKind.Added || value.Kind == CircuitKind.Tracks ? CoverageSpans(key, map: false) : null;
             var ranges = value.CurrentRanges ?? value.SpanRanges;
+            var routes = ranges == null ? null : LiveRoutes();
             for (var i = 0; i < CircuitCoverage.Roles.Length; i++) {
                 var span = spans.ElementAtOrDefault(i);
                 var current = selectedSpans == null ? default : selectedSpans.ElementAtOrDefault(i);
-                var role = CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]);
+                var role = ranges == null ? CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) : RoleWithLength(i, ranges.ElementAtOrDefault(i), routes);
                 var name = span.Name ?? current.Name;
                 ui.Section(builder, name == null ? role : role + " · " + name, false);
                 DrawSpan(span);
@@ -463,10 +493,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.PlainLabel(builder, CircuitParts);
             var prepared = preparedCoverage?.Circuit == coverageCircuit && preparedCoverage.Matches(draft.Stamp) ? preparedCoverage : null;
             var ranges = prepared?.Value?.Ranges ?? (!draft.Changed && !draft.Picking ? draft.Stored : null);
+            var routes = ranges == null ? null : LiveRoutes();
             if (ranges == null) ui.PlainLabel(builder, "Click Preview to see the approach spans and the island span.");
             else for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
                 var range = ranges[role];
-                ui.PlainLabel(builder, ScenePatcherUi.Breakable(CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + ": " + ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
+                ui.PlainLabel(builder, ScenePatcherUi.Breakable(RoleWithLength(role, range, routes) + ": " + ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
                     range.To, RefStatus(ReferenceKind.Segment, range.To.Segment))));
             }
             if (prepared != null && prepared.Preview.Error == null && !prepared.Preview.Unchanged)
@@ -480,7 +511,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         void DrawNewDetectionId(UIPanelBuilder builder, CrossingCoverage current, string block) {
             ui.IdRow(builder, "Detection addition ID", newAddition, value => { newAddition = value; DraftChanged(); }, block,
                 "Use an ID that is unique in this mod's scene patch file.", "Generate detection addition ID",
-                "Fill the field with an unused detection addition ID. You can edit the ID.", host.Attachment.Session.NewDetectionId, expand: true);
+                "Fill the field with an unused detection addition ID. You can edit the ID.", () => host.Attachment.Session.NewDetectionId(), expand: true);
             string Existing() {
                 var id = (newAddition ?? "").Trim();
                 return current?.Circuits.Select(c => c.Key).FirstOrDefault(key => OwnDetection(key) && DetectionAddition.Id(key) == id);
@@ -611,6 +642,12 @@ namespace RailroaderScenePatcher.UI.Panels {
                     ClearPick();
                     ReadForm(current?[circuit]);
                     routes = CoverageRoutes.Read(host.CrossingCoverageScene, host.Selected.Handle, circuit, CommandBand.WorldMark.CandidateSelected);
+                }
+                // Clear circuit: the route, the island span fields and the drawing show the circuit as Clear leaves it.
+                if (value == null && addition == null && preview.Error == null) {
+                    ClearPick();
+                    var ranges = preview.Ranges;
+                    ReadForm(preview.Unchanged ? current?[circuit] : ranges != null && ranges.Count == 3 ? CircuitCoverage.Tracks(ranges[0], ranges[1], ranges[2]) : null);
                 }
                 var warnings = preview.Error != null || value?.Ranges == null ? Array.Empty<string>() : Warnings(preview.Ranges ?? value.Ranges);
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Warnings = warnings, Stamp = host.ChangeStamp() };

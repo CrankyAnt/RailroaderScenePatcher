@@ -32,24 +32,26 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
 
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
 2. On the **Connections** tab, under **Change this crossing**, click **Add detection**.
-3. Type an ID in **Detection addition ID**, or click **Generate** to fill the field with an available ID. You can edit the generated ID.
+3. Type an ID in **Detection addition ID**, or click **Generate** to fill the field with an unused ID, such as `SP_Pk3x9qa`. You can edit the generated ID. Like a generated marker ID, it starts with your [ID prefix](repairing-duplicate-marker-ids.md#use-your-own-id-prefix); the rest follows the style of the game's own detection span IDs. Changing the prefix in a detection addition ID doesn't change the prefix that Scene Patcher remembers.
 4. Under **Circuit route**, click **Pick circuit route**. A circuit detects trains on one track, so pick that track once, from one end of the route to the other:
 
    1. Click the track where the route starts, then click **Confirm**. This click is the far end of approach A.
    2. Click each next track segment in order and click **Confirm** after each one. A thin line on the track shows what you picked. You can pick through a switch, from the track that leads into it onto one of its branches or back.
    3. Click the last segment where the route ends, click **Confirm**, then click **Finish route**. This click is the far end of approach B.
 
+   For a route on one track segment, click that segment once, click **Confirm**, then click **Finish route**. The route then covers the whole segment. In the compact window, **Finish route** takes the place of **Cancel** while you pick the route.
+
    A crossing over two tracks has a circuit for each track. Pick one track per circuit, and add a second detection addition for a second track.
-5. Check the island span. The patcher proposes one that covers the road with a margin. It centers the island span on the crossing pad on the route. Without a pad on the route it uses the place where a road crosses the route. Without either, click **Place island**, click the route where the road crosses it, then click **Confirm**.
+5. Check the island span. The patcher proposes one that covers the road with a margin. It centers the island span on the crossing pad on the route. Without a pad on the route it uses the place where a road crosses the route. Without either, the editor says that no crossing pad or road lies on the route: click **Place island**, click the route where the road crosses it, then click **Confirm**.
 
    To move or resize the island span, change **Center** and **Length** under **Island span (m)**, or click **Place island** and click another place on the route. **Center** counts in meters from the start of the route. Both approach spans start at the island span and run to the far ends of the route, so they follow each change. Approach A and approach B are interchangeable.
-6. Click **Preview**. Preview is a dry run of **Apply**: it derives the three spans, checks them against the game's route search, and changes nothing. The world shows both approach spans in blue and the island span in gold, and **Detection spans** lists their endpoints. Click **Preview** again after each change.
+6. Click **Preview**. Preview is a dry run of **Apply**: it derives the three spans, checks them against the game's route search, and changes nothing. The world shows both approach spans in blue and the island span in gold, and **Detection spans** lists each span with its length and endpoints, such as **Island (8.33 m)**. Click **Preview** again after each change.
 
    Preview names each fault that blocks **Apply** and says what to do:
 
    - A gap: two track segments you picked one after the other don't join. Pick the route again and include every segment between them.
    - A fork: a segment leaves the route at a place the route has already passed. Pick the route along one track and use **Add detection** for the other.
-   - A step from one branch of a switch to the other. No train can run that way. Pick the route through the track that leads into the switch.
+   - A step from one branch of a switch to the other, also when you skip the track segments between the two branches. No train can run that way. Pick the route through the track that leads into the switch.
    - A route that the game's route search doesn't follow. The game takes the shortest track between the two ends of a span. Pick the route along that track, or end the route before the other track joins.
 
    Preview also warns about two faults that the game accepts. A warning doesn't block **Apply**. The warnings appear under **Detection spans**:
@@ -60,7 +62,7 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
    Line speed is the lowest track speed limit along the approach span, or 45 mph where no track sets one. The lights warning time is the crossing controller's own setting; on the base-game map it's 25 seconds, which at 45 mph is about 503 m.
 7. Click **Apply** to use the previewed tracks, or click **Close editor** to return to the crossing summary without applying the change.
 
-To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor opens with the addition's current circuit route and island span, and **Apply** stays inactive until you pick another route or move or resize the island span. Make the change, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. To inspect a circuit's spans and endpoints, expand **Details** in its row.
+To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor opens with the addition's current circuit route and island span, and **Apply** stays inactive until you pick another route or move or resize the island span. Make the change, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. The row shows the number of spans and the island span's length. To inspect each span's length and endpoints, expand **Details** in its row.
 
 To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
 

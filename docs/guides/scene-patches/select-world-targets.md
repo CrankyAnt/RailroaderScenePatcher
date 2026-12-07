@@ -128,7 +128,7 @@ When you inspect a part, the **Object** tab starts with `Part of:` and the group
 
 ## Confirm a target for an edit
 
-On the inspected object's **Connections** tab, click **Object**, **Segment**, or **Node**. For crossing coverage, open a circuit or detection addition and click **Pick circuit route**. The world choice opens again after each segment you confirm, until you click **Finish route** or **Cancel**. The source object keeps its gold object frame to show which object the choice belongs to.
+On the inspected object's **Connections** tab, click **Object**, **Segment**, or **Node**. For crossing coverage, open a circuit or detection addition and click **Pick circuit route**. The world choice opens again after each segment you confirm, until you click **Finish route** or **Cancel**. In the compact window, **Finish route** takes the place of **Cancel**. The source object keeps its gold object frame to show which object the choice belongs to.
 
 For a segment, click the track in the world. For a node, click its marking. Under **World choice**, the footer shows the candidate in blue as `Candidate: …` or `Candidate <n>: …` if it has a number in the choice list. **Details** shows the segment ID and both endpoint IDs, or the node ID and map position.
 

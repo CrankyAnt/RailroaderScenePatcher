@@ -12,6 +12,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         RouteSegment Segment(string id);
         // The segment that leads into the switch at this node (the game's DecodeSwitchAt "enter"); null where the node is no switch.
         string SwitchStem(string node);
+        // The segments that meet at this node; empty where the track graph has no such node.
+        IReadOnlyList<string> SegmentsAt(string node);
     }
     // A circuit route: one continuous run of track segments between two points. Route coordinates count metres from its start.
     public sealed class CircuitRoute {
@@ -27,9 +29,15 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         const string Again = " Pick the circuit route again";
 
         // The modder clicks every segment once, in order; the first click is the start of the route and the last click its end.
+        // One click alone gives a route of that whole segment.
         public static CircuitRoute Picked(IReadOnlyList<TrackLocation> clicks, ICircuitTrack track, out string fault) {
             fault = null;
-            if (clicks == null || clicks.Count < 2) { fault = Incomplete; return null; }
+            if (clicks == null || clicks.Count == 0) { fault = Incomplete; return null; }
+            if (clicks.Count == 1) {
+                var only = track.Segment(clicks[0].Segment);
+                if (only == null) { fault = "Segment " + clicks[0].Segment + " is no longer in the track graph." + Again + "."; return null; }
+                return Chain(new[] { only }, new TrackLocation(only.Segment, "a", 0), new TrackLocation(only.Segment, "b", 0));
+            }
             var chain = new List<RouteSegment>();
             foreach (var click in clicks) {
                 if (chain.Count > 0 && chain[chain.Count - 1].Segment == click.Segment) continue;
@@ -48,23 +56,51 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 var open = i == 1 ? (next.Contains(before.NodeB) ? before.NodeB : next.Contains(before.NodeA) ? before.NodeA : null) : Other(before, entry);
                 if (open == null || !next.Contains(open)) {
                     var touches = chain.Take(i).Any(s => next.Contains(s.NodeA) || next.Contains(s.NodeB));
+                    // Two segments that don't join may still lie on the two branches of one switch, with track between them.
+                    var starts = i == 1 ? new[] { before.NodeA, before.NodeB } : new[] { open };
                     fault = touches
                         ? "The circuit route forks: segment " + next.Segment + " leaves the route where the route has already passed. A circuit follows one track."
                             + Again + " along one track, and use Add detection for the other track."
+                        : !Reaches(track, before, starts, next, chain, legal: true) && Reaches(track, before, starts, next, chain, legal: false) ? BranchToBranch(pair)
                         : "The circuit route has a gap: " + pair + " don't join." + Again + " and include every track segment between them.";
                     return null;
                 }
-                var stem = track.SwitchStem(open);
-                if (stem != null && stem != before.Segment && stem != next.Segment) {
-                    fault = "The circuit route steps from one branch of a switch to the other, between " + pair + ". No train can run that way."
-                        + Again + " through the track that leads into the switch.";
-                    return null;
-                }
+                if (!Passable(track, open, before.Segment, next.Segment)) { fault = BranchToBranch(pair); return null; }
                 entry = open;
             }
             var route = Chain(chain, clicks[0], clicks[clicks.Count - 1]);
             if (route == null) fault = "The circuit route starts and ends at the same point." + Again + " and click its far end last.";
             return route;
+        }
+        static string BranchToBranch(string pair) => "The circuit route steps from one branch of a switch to the other, between " + pair + ". No train can run that way."
+            + Again + " through the track that leads into the switch.";
+        // The route search enters a switch's branches only from its stem and leaves a branch only onto it.
+        static bool Passable(ICircuitTrack track, string node, string from, string to) {
+            var stem = track.SwitchStem(node);
+            return stem == null || stem == from || stem == to;
+        }
+        // Whether a few segments off the route lead from the start nodes to the target segment; legal keeps to the moves a train can make.
+        const int LinkSegments = 8;
+        static bool Reaches(ICircuitTrack track, RouteSegment from, IEnumerable<string> starts, RouteSegment target, IReadOnlyList<RouteSegment> chain, bool legal) {
+            var passed = new HashSet<string>(chain.Select(s => s.Segment), StringComparer.Ordinal);
+            var front = starts.Where(node => node != null).Select(node => (Node: node, Segment: from.Segment)).ToList();
+            var seen = new HashSet<string>(front.Select(f => f.Node + "|" + f.Segment), StringComparer.Ordinal);
+            for (var depth = 0; depth <= LinkSegments && front.Count > 0; depth++) {
+                var next = new List<(string Node, string Segment)>();
+                foreach (var (node, segment) in front) {
+                    foreach (var onward in track.SegmentsAt(node) ?? Array.Empty<string>()) {
+                        if (onward == segment || (legal && !Passable(track, node, segment, onward))) continue;
+                        if (onward == target.Segment) return true;
+                        if (passed.Contains(onward)) continue;
+                        var found = track.Segment(onward);
+                        if (found == null) continue;
+                        var far = Other(found, node);
+                        if (seen.Add(far + "|" + onward)) next.Add((far, onward));
+                    }
+                }
+                front = next;
+            }
+            return false;
         }
         public const string NotAlongOneRoute = "The spans of this circuit don't lie along one circuit route. Pick a circuit route to rebuild them.";
         // The route an existing circuit lies along: approach A back to front, the island span, then approach B. Null when its spans don't lie along one route.
@@ -247,6 +283,21 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     }
     // Derives the three detection spans of a circuit from its circuit route and island span.
     public static class CircuitSpans {
+        // The length of track a span covers along the game's route search between its ends; null where the search finds no route.
+        public static double? Length(SpanRange span, ICircuitRoutes routes) {
+            if (span?.From == null || span.To == null || routes == null) return null;
+            var found = routes.Route(span.From, span.To);
+            if (found == null || found.Count == 0 || found.Any(s => s == null)) return null;
+            double FromA(TrackLocation at, RouteSegment s) => at.End == "b" ? s.Length - at.Distance : at.Distance;
+            if (found.Count == 1) return Math.Abs(FromA(span.To, found[0]) - FromA(span.From, found[0]));
+            RouteSegment first = found[0], second = found[1], last = found[found.Count - 1], beforeLast = found[found.Count - 2];
+            var leave = second.Contains(first.NodeB) ? first.NodeB : first.NodeA;
+            var enter = beforeLast.Contains(last.NodeA) ? last.NodeA : last.NodeB;
+            var length = (leave == first.NodeB ? first.Length - FromA(span.From, first) : FromA(span.From, first))
+                + (enter == last.NodeA ? FromA(span.To, last) : last.Length - FromA(span.To, last));
+            for (var i = 1; i < found.Count - 1; i++) length += found[i].Length;
+            return length;
+        }
         public const string IslandOffRoute = "The island span must lie on the circuit route, with track left for both approach spans. Move or shorten the island span, or pick a longer circuit route.";
         // Both approach spans start at the island span and end at the far ends of the route; InwardSpans writes them in the game's form.
         // The fault is set when the game's route search doesn't follow the circuit route.
@@ -285,7 +336,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     // The editor's state for one circuit: what it opened with, the picked circuit route and the island span.
     internal sealed class CircuitDraft {
         internal static readonly string[] IslandLabels = { "Center", "Length" };
-        internal const string PlaceIsland = "Place the island span first. Click Place island, then click the track where the road crosses it.";
+        internal const string PlaceIsland = "No crossing pad or road lies on the circuit route to place the island span at. Click Place island, then click the circuit route where the road crosses it.";
         internal const string StillPicking = "Finish the circuit route first. Click Finish route.";
         List<TrackLocation> clicks;
         string[] shown = { "", "" };

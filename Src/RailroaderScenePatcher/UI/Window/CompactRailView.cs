@@ -141,8 +141,7 @@ namespace RailroaderScenePatcher.UI.Window {
         void CoverageContext(UIPanelBuilder builder) {
             var circuit = host.CrossingConnections.ActiveCircuit;
             if (circuit != null) {
-                var addition = host.CrossingConnections.ActiveAddition;
-                var label = addition == null ? "Circuit " + circuit : "Detection addition " + addition;
+                var label = host.CrossingConnections.ActiveCircuitName();
                 ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label + ". Pick the circuit route in the world, then switch to the full window to check the island span, preview, and apply.", ScenePatcherUi.LineHeight);
                 var route = host.CrossingConnections.RouteSummary();
                 ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(route)).Tooltip("Circuit route", route);
@@ -258,6 +257,9 @@ namespace RailroaderScenePatcher.UI.Window {
             area.flexibleHeight = ui.Presentation.CompactOutlinerShown || !FillsRail(view) ? 10000 : 0;
             var acts = host.Selection?.Pending != null || host.Gizmo?.Active == true ? inspector.FooterActs()
                 : host.Selected == null && !host.Guided.Enabled ? Array.Empty<UiAct>() : view.Acts();
+            // While the circuit route is picked, Finish route takes the place of Cancel: both end the world choice, and the route text names Finish route.
+            if (host.Selection?.Pending != null && host.CrossingConnections.PickingRoute)
+                acts = acts.Select(act => act.Label == "Cancel" ? host.CrossingConnections.RouteAct() : act).ToArray();
             ui.ActionRow(builder, acts, null);
         }
 

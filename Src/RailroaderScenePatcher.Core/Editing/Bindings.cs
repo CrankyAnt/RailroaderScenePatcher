@@ -318,13 +318,15 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string NoUnusedId = "Couldn't find an unused ID. Click Generate again, or enter an ID.";
         public const string GeneratedMapObjectsUnknown = "The game hasn't loaded the map objects yet, so the patcher can't check whether they use the generated ID. " + WindowGuidance.TryAfterMapLoaded;
         // Stops immediately on non-ID-specific refusals (unsupported target or unread map objects).
-        public static string Generate(Func<int, int> next, Func<string, string> refusal, out string reason) {
+        public static string Generate(Func<int, int> next, Func<string, string> refusal, out string reason) => Generate(next, refusal, GeneratedCodeLetter, out reason);
+        // The code letter follows the game's own IDs for that kind of object, such as P for its track spans.
+        internal static string Generate(Func<int, int> next, Func<string, string> refusal, string codeLetter, out string reason) {
             if (next == null) throw new ArgumentNullException(nameof(next));
             if (refusal == null) throw new ArgumentNullException(nameof(refusal));
             for (var attempt = 0; attempt < GenerationAttempts; attempt++) {
                 var characters = new char[GeneratedDraws];
                 for (var i = 0; i < characters.Length; i++) characters[i] = GeneratedCharacters[next(GeneratedCharacters.Length)];
-                var id = GeneratedPrefix + GeneratedCodeLetter + new string(characters);
+                var id = GeneratedPrefix + codeLetter + new string(characters);
                 var refused = refusal(id);
                 if (refused == null) { reason = null; return id; }
                 if (refused == MapObjectsUnknown(id)) { reason = GeneratedMapObjectsUnknown; return null; }

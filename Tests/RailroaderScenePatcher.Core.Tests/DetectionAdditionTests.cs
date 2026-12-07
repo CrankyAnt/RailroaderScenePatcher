@@ -30,11 +30,15 @@ static class DetectionAdditionTests {
 
     static void DetectionIdProposalSkipsIdsInUse() {
         var (_, session, _, _) = Session();
-        var first = session.NewDetectionId();
-        Assert(first == "detection" && session.AddDetection(Crossing, first, Extra()).Applied, "Proposed ID applies");
+        // The draws repeat from the start for each Generate: a, a, ... for the first ID, then b, b, ...
+        Func<int, int> Draws() { var n = 0; return _ => n++ / ReplacementMarkerIds.GeneratedDraws; }
+        var first = session.NewDetectionId(Draws());
+        Assert(first == IdPrefix.Current + "_Paaaaaa" && session.AddDetection(Crossing, first, Extra()).Applied, "Proposed ID has the generated ID form and applies: " + first);
         Assert(session.PreviewAddition(Other, first, Extra("Sspur")).Error != null, "Duplicate typed ID refused");
-        var second = session.NewDetectionId();
-        Assert(second == "detection-2" && session.AddDetection(Other, second, Extra("Sspur")).Applied, "Next proposal skips unsaved ID");
+        var second = session.NewDetectionId(Draws());
+        Assert(second == IdPrefix.Current + "_Pbbbbbb" && session.AddDetection(Other, second, Extra("Sspur")).Applied, "Next proposal skips unsaved ID: " + second);
+        var drawn = session.NewDetectionId();
+        Assert(drawn != null && drawn.StartsWith(IdPrefix.Current + "_P", StringComparison.Ordinal) && drawn.Length == IdPrefix.Current.Length + 8, "A random draw has the same form: " + drawn);
     }
 
     static void ScenePatchFileAddsDetectionForExplicitTracks() {

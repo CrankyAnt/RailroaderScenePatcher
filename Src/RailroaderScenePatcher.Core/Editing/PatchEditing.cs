@@ -931,12 +931,13 @@ namespace RailroaderScenePatcher.Core.Editing {
             scene.Preflight(resolved);
             return scene.Read(resolved).Coverage ?? throw new InvalidOperationException("This object has no crossing coverage");
         }
-        public string NewDetectionId() {
-            const string stem = "detection";
+        // A generated detection addition ID has the generated ID form, with the code letter of the game's own track span IDs
+        // (Core.IdGenerator.TrackSpans, such as P6id); null when no unused ID turns up.
+        public const string DetectionIdCodeLetter = "P";
+        static readonly Random DetectionIdRandom = new Random();
+        public string NewDetectionId(Func<int, int> next = null) {
             var used = new HashSet<string>(scenePatchFile?.Items.SelectMany(PatchEngine.AdditionIds) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
-            var id = stem;
-            for (var n = 2; used.Contains(id); n++) id = stem + "-" + n.ToString(CultureInfo.InvariantCulture);
-            return id;
+            return ReplacementMarkerIds.Generate(next ?? DetectionIdRandom.Next, id => used.Contains(id) ? "Detection addition " + id + " already exists." : null, DetectionIdCodeLetter, out _);
         }
         public CoveragePreview PreviewCoverage(TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected = null) => Preview(target, circuit, coverage, inspected, false);
         CoveragePreview Preview(TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected, bool addition) {
