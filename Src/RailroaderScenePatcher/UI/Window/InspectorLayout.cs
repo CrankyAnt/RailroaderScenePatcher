@@ -602,13 +602,6 @@ namespace RailroaderScenePatcher.UI.Window {
         internal bool HoldsBinding => SupportedEdits.HoldsBinding(host.Selected?.Family);
         internal string CoveragePickBlock => ChoiceBlock ?? host.EditBlock() ?? (host.Selection == null ? "World selection is unavailable." : null);
 
-        internal UiAct CoverageRoleAct(int role, string label, string pickBlock, bool to = false) {
-            var roleName = CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]);
-            var end = CoverageFormFields.EndCaption(to);
-            return ScenePatcherUi.Slot(label, "Click a track in the world and confirm it to fill the segment, segment end, and distance of this end.", pickBlock,
-                () => host.BeginSelection(SelectionKind.TrackSegment, host.Selected, role, coverageTo: to), "Choose a segment for the " + end + " end of " + roleName);
-        }
-
         void DrawConnections(UIPanelBuilder builder) {
             var selected = host.Selected;
             if (host.IsStarter) { DrawStarterLocation(builder); return; }
@@ -815,7 +808,7 @@ namespace RailroaderScenePatcher.UI.Window {
             else if (primary == EditFeedback.PrimaryMessage.WorldChoice) {
                 var candidate = host.Selection.Find(pending.Candidate);
                 source = "World choice";
-                var purpose = host.CrossingConnections.ChoosingRole.HasValue ? pending.Purpose
+                var purpose = host.CrossingConnections.Choosing.HasValue ? pending.Purpose
                     : host.ChoosingSnap ? "Choose the snap target"
                     : pending.Kind == SelectionKind.SceneObject ? "Choose an object"
                     : pending.Kind == SelectionKind.TrackSegment ? "Choose a track"

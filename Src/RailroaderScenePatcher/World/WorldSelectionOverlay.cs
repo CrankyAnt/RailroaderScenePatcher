@@ -1309,8 +1309,10 @@ namespace RailroaderScenePatcher.World {
         void DrawTracks(List<Shape> shapes, OverlayLayer layer, CoverageRoutes routes, Vector3 origin) {
             if (routes == null && !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0)) return;
             var visible = WholeScreen();
-            var routeTriangles = routes == null ? null : WorldStrokeGeometry.ClipTriangles(routes.Paths.SelectMany(path =>
-                WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, 3)), visible);
+            IReadOnlyList<ScreenTriangle> Stroke(IEnumerable<IReadOnlyList<Vector3>> paths, int width) => WorldStrokeGeometry.ClipTriangles(paths.SelectMany(path =>
+                WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, width)), visible);
+            var routeTriangles = routes == null ? null : Stroke(routes.Paths, 3);
+            var islandTriangles = routes == null || routes.IslandPaths.Length == 0 ? null : Stroke(routes.IslandPaths, 5);
             layer.Show();
             layer.Shapes.Clear();
             foreach (var shape in shapes.Where(s => s.Detailed && s.Track != null)) {
@@ -1320,6 +1322,7 @@ namespace RailroaderScenePatcher.World {
                 DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);
             }
             if (routeTriangles != null) DrawTriangles(layer.Shapes, routeTriangles, routes.Color);
+            if (islandTriangles != null) DrawTriangles(layer.Shapes, islandTriangles, CoverageRoutes.IslandColor);
             layer.Shapes.Apply();
             if (routeTriangles != null) routes.LogDraw(routeTriangles.Count);
         }

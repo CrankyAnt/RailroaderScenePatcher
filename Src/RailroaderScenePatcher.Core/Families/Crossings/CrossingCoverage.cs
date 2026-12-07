@@ -257,12 +257,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             return spans.Where(span => span != null)
                 .SelectMany(world.SegmentIds).Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
         }
-        public SelectionIdentity RoleSegment(object target, string circuit, int role, bool to = false) {
-            var span = CircuitSpans(target, circuit).ElementAtOrDefault(role);
-            var range = span == null ? null : world.Range(span);
-            var segment = range == null ? null : to ? range.To.Segment : range.From.Segment;
-            return String.IsNullOrWhiteSpace(segment) ? null : SelectionIdentity.Graph(SelectionKind.TrackSegment, segment);
-        }
         public IReadOnlyList<object> CircuitSpans(object target, string circuit) {
             foreach (var set in world.Circuits(target)) {
                 var spans = world.Spans(set);

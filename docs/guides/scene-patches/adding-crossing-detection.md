@@ -31,15 +31,27 @@ You must specify the tracks and area. The patcher doesn't choose them from nearb
 1. Open the Scene Patcher panel and inspect the crossing controller. Select it under **Grade crossing** in the outliner or click **Select in world** to select it in the world.
 2. On the **Connections** tab, under **Change this crossing**, click **Add detection**.
 3. Type an ID in **Detection addition ID**, or click **Generate** to fill the field with an available ID. You can edit the generated ID.
-4. Set the **From** and **To** endpoints for **Approach A**, **Island**, and **Approach B**. For each approach, **From** is the endpoint nearer the island. For **Island**, **From** is its lower endpoint. The span covers the route between its endpoints, which can be on different segments.
+4. Under **Circuit route**, click **Pick circuit route**. A circuit detects trains on one track, so pick that track once, from one end of the route to the other:
 
-   For each endpoint, enter the segment ID in **Segment**, `A` or `B` in **Segment end**, and the distance in **Distance (m)**. The distance counts from the end you enter. To set an endpoint from the world, click **Pick track** beside it, click the track, then click **Confirm**. This fills in the segment and the distance from end A to where you clicked. The other endpoint keeps its values. You can pick a segment another span uses.
-5. Click **Preview** and review the proposed routes in the world and the message in the tab. The crossing's detection stays as it was. Click **Preview** again after changing any field.
+   1. Click the track where the route starts, then click **Confirm**. This click is the far end of approach A.
+   2. Click each next track segment in order and click **Confirm** after each one. A thin line on the track shows what you picked. You can pick through a switch, from the track that leads into it onto one of its branches or back.
+   3. Click the last segment where the route ends, click **Confirm**, then click **Finish route**. This click is the far end of approach B.
 
-   **Preview** first rewrites each span you changed in the form the game uses. For each approach, **From** becomes the endpoint nearer the island. Each endpoint gets the segment end that points out of the span, and its distance counts from that end. The endpoints stay in the same places. A span you didn't change keeps its endpoints.
-6. Click **Apply** to use the previewed tracks, or click **Close editor** to return to the crossing summary without applying the change.
+   A crossing over two tracks has a circuit for each track. Pick one track per circuit, and add a second detection addition for a second track.
+5. Check the island span. The patcher proposes one that covers the road with a margin. It centers the island span on the crossing pad on the route. Without a pad on the route it uses the place where a road crosses the route. Without either, click **Place island**, click the route where the road crosses it, then click **Confirm**.
 
-To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor shows the current **From** and **To** endpoints. Change the endpoints, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. To inspect a circuit's spans and endpoints, expand **Details** in its row.
+   To move or resize the island span, change **Center** and **Length** under **Island span (m)**, or click **Place island** and click another place on the route. **Center** counts in meters from the start of the route. Both approach spans start at the island span and run to the far ends of the route, so they follow each change. Approach A and approach B are interchangeable.
+6. Click **Preview**. Preview is a dry run of **Apply**: it derives the three spans, checks them against the game's route search, and changes nothing. The world shows both approach spans in blue and the island span in gold, and **Detection spans** lists their endpoints. Click **Preview** again after each change.
+
+   Preview names each fault that blocks **Apply** and says what to do:
+
+   - A gap: two track segments you picked one after the other don't join. Pick the route again and include every segment between them.
+   - A fork: a segment leaves the route at a place the route has already passed. Pick the route along one track and use **Add detection** for the other.
+   - A step from one branch of a switch to the other. No train can run that way. Pick the route through the track that leads into the switch.
+   - A route that the game's route search doesn't follow. The game takes the shortest track between the two ends of a span. Pick the route along that track, or end the route before the other track joins.
+7. Click **Apply** to use the previewed tracks, or click **Close editor** to return to the crossing summary without applying the change.
+
+To change an addition's tracks, select its row under **At this crossing**, then click **Edit detection addition** under **Change this crossing**. The editor opens with the addition's current circuit route and island span, and **Apply** stays inactive until you pick another route or move or resize the island span. Make the change, click **Preview**, then click **Apply**. The patcher replaces the spans and keeps the circuit. To inspect a circuit's spans and endpoints, expand **Details** in its row.
 
 To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. The patcher removes the circuit from the crossing and unregisters and removes its spans. Other additions and the native circuits keep their coverage.
 
@@ -95,6 +107,6 @@ These statements are based on the patcher's automated tests and the code of Rail
 - An addition ID may appear in one modification of the scene patch file. If two modifications use the same ID, both fail and the other modifications still apply.
 - A missing segment, a segment ID that matches more than one segment, a distance outside its segment, and a span without length are refused before anything changes.
 - The patcher does not check whether trains occupy the affected spans. Make edits in scene patch editing with those spans clear.
-- The patcher does not check that your spans meet at the island or that the track is connected. It checks that each span resolves, registers, and covers track.
+- In the native map editor, the three spans come from one circuit route, so they meet at the island span. The patcher does not check this for spans that you write in `Data/scene-patches.json` by hand. There it checks that each span resolves, registers, and covers track.
 - A crossing whose circuits were changed by something other than this patcher is refused until the world reloads.
 - Research demonstrated added detection in both directions on one crossing and build. The patcher does not check warning time.

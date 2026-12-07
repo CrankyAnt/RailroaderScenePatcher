@@ -87,7 +87,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (unchanged) return addition == null && kind == null ? "Nothing to clear for " + name + "." : "No coverage change.";
             var message = kind == null ? (addition == null ? "Clear circuit preview ready. Click Apply." : "Delete preview ready. Click Apply.")
                 : kind == CircuitKind.Detached ? "Detach preview ready for " + name + ". Click Apply."
-                : hasRoutes ? "Preview ready. Check the blue routes, then click Apply." : "Preview ready. Click Apply.";
+                : hasRoutes ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply." : "Preview ready. Click Apply.";
             return retainsOtherCircuits ? message + "\nOther circuits keep their coverage." : message;
         }
         internal static string CoverageApplyBlock(bool previewed, bool unchanged) => !previewed ? "Click Preview first." : unchanged ? UnchangedResult : null;

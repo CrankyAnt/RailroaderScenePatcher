@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings {
     // Queries live Track.Graph directly instead of TrackSpan's cached points (which go stale after native Move Node).
-    internal sealed class CrossingDetectionTrack : IDetectionTrack, ICircuitRoutes {
+    internal sealed class CrossingDetectionTrack : IDetectionTrack, ICircuitTrack {
         const int SpanIterations = 200;
         readonly Graph graph;
         CrossingDetectionTrack(Graph graph) { this.graph = graph; }
@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             subscribed.FindPoints(track.Clamped(range.From), track.Clamped(range.To), 10f, "Scene Patcher", points);
             return points;
         }
-        internal static ICircuitRoutes Routes() {
+        internal static ICircuitTrack Routes() {
             Current();
             return new CrossingDetectionTrack(subscribed);
         }
@@ -52,7 +52,17 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (graph.GetSegment(from.Segment) == null || graph.GetSegment(to.Segment) == null || !HasRoute(from, to)) return Array.Empty<RouteSegment>();
             var segments = new List<TrackSegment>();
             graph.FindPoints(Clamped(from), Clamped(to), 10f, "Scene Patcher", new List<Vector3>(), segments);
-            return segments.Select(segment => new RouteSegment(segment.id, segment.GetLength(), segment.a?.id, segment.b?.id)).ToArray();
+            return segments.Select(Of).ToArray();
+        }
+        static RouteSegment Of(TrackSegment segment) => new RouteSegment(segment.id, segment.GetLength(), segment.a?.id, segment.b?.id);
+        public RouteSegment Segment(string id) {
+            var found = String.IsNullOrWhiteSpace(id) ? null : graph.GetSegment(id);
+            return found == null ? null : Of(found);
+        }
+        // The route search enters a switch's branches only from this segment and leaves a branch only onto it.
+        public string SwitchStem(string node) {
+            var found = String.IsNullOrWhiteSpace(node) ? null : graph.GetNode(node);
+            return found != null && graph.DecodeSwitchAt(found, out var enter, out _, out _) ? enter?.id : null;
         }
         public double? SegmentLength(string segment) {
             var found = graph.GetSegment(segment);

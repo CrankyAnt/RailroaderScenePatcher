@@ -963,18 +963,19 @@ namespace RailroaderScenePatcher.Session {
             if (detail != lastWorldMarkingException) { lastWorldMarkingException = detail; PatcherLog.Debug(WorldMarkingDiagnostics.DrawFailed + " " + detail); }
         }
 
-        internal void BeginSelection(SelectionKind kind, SceneObservation origin, int? coverageRole = null, TrackPickPurpose trackPurpose = TrackPickPurpose.Other, bool coverageTo = false) {
+        internal void BeginSelection(SelectionKind kind, SceneObservation origin, CoveragePick? coveragePick = null, TrackPickPurpose trackPurpose = TrackPickPurpose.Other) {
             CompleteSteppedRefresh();
             if (selection?.Pending != null) return;
             CancelGizmo(); ClearSnap();
             try {
-                var role = coverageRole.HasValue ? crossingCoverageScene?.RoleSegment(origin.Handle, CrossingConnections.ActiveCircuit, coverageRole.Value, coverageTo) : null;
                 var own = kind == SelectionKind.TrackSegment && ReferenceEquals(origin, Selected) && origin != null;
-                IReadOnlyList<SelectionIdentity> excluded = role != null ? new[] { role }
+                // A circuit route may run over any track, the segments the circuit covers now included.
+                IReadOnlyList<SelectionIdentity> excluded = coveragePick.HasValue ? null
                     : own ? CommandBand.TrackPickExclusions(trackPurpose, CurrentSegments, origin.MarkerLocation?.Segment) : null;
-                var purpose = coverageRole.HasValue ? "Select track segment for the " + CoverageFormFields.EndCaption(coverageTo) + " end of " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[coverageRole.Value]) : null;
+                var purpose = coveragePick == CoveragePick.Route ? "Select the next track segment of the circuit route"
+                    : coveragePick == CoveragePick.Island ? "Select where the road crosses the circuit route" : null;
                 selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
-                CrossingConnections.ChoosingRole = coverageRole; CrossingConnections.ChoosingTo = coverageTo;
+                CrossingConnections.Choosing = coveragePick;
                 selectionProblem = null;
                 if (selection.Pending?.InspectOnly == false) BeginWorldEditAction();
                 if (selection.Pending != null) feedback.ChoiceStarted();

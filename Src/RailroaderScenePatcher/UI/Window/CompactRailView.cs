@@ -140,16 +140,9 @@ namespace RailroaderScenePatcher.UI.Window {
             if (circuit != null) {
                 var addition = host.CrossingConnections.ActiveAddition;
                 var label = addition == null ? "Circuit " + circuit : "Detection addition " + addition;
-                ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label + ". Choose the From end of each role in the world, then switch to the full window to set the To ends, preview, and apply.", ScenePatcherUi.LineHeight);
-                var fields = host.CrossingConnections.FormValues;
-                var roles = Enumerable.Range(0, CircuitCoverage.Roles.Length).Select(role => {
-                    var from = fields[CoverageFormFields.First(role, false)]; var to = fields[CoverageFormFields.First(role, true)];
-                    var distinct = new[] { from, to }.Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
-                    var segments = distinct.Length == 0 ? "None" : String.Join(" to ", distinct.Select(id => ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Unverified)));
-                    return CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + ": " + segments;
-                }).ToArray();
-                var roleDetails = String.Join("\n", roles);
-                foreach (var role in roles) ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(role)).Tooltip("Role segments", roleDetails);
+                ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label + ". Pick the circuit route in the world, then switch to the full window to check the island span, preview, and apply.", ScenePatcherUi.LineHeight);
+                var route = host.CrossingConnections.RouteSummary();
+                ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(route)).Tooltip("Circuit route", route);
             } else {
                 PositionOnlyLine(builder);
                 ui.Line(builder, "<style=Footnote>Switch to the full window to edit coverage.</style>", null, null, ScenePatcherUi.LineHeight);
@@ -280,7 +273,7 @@ namespace RailroaderScenePatcher.UI.Window {
         UiAct[] ConnectionsActs() {
             var coverage = CommandBand.EditsCoverage(host.Selected.Identity);
             if (coverage && host.CrossingConnections.ActiveCircuit != null)
-                return Enumerable.Range(0, CircuitCoverage.Roles.Length).Select(role => inspector.CoverageRoleAct(role, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]), inspector.CoveragePickBlock)).ToArray();
+                return new[] { host.CrossingConnections.RouteAct(), host.CrossingConnections.IslandAct() };
             if (coverage && host.Attachment != null) return inspector.ReplacementActs();
             if (!host.IsStarter && !host.HoldsConstructionSegments && !inspector.HoldsBinding) return coverage ? inspector.ReplacementActs() : Array.Empty<UiAct>();
             var row = inspector.TrackLocationActs(host.EditBlock());

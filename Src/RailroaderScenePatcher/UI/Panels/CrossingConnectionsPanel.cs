@@ -21,6 +21,9 @@ using UnityEngine.UI;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Panels {
+    // What a world click in the circuit editor is for: the next track segment of the circuit route, or the place of the island span.
+    internal enum CoveragePick { Route, Island }
+
     internal sealed class CrossingConnectionsPanel {
         sealed class CrossingConnectionsState {
             internal string Circuit;
@@ -33,24 +36,24 @@ namespace RailroaderScenePatcher.UI.Panels {
             internal CircuitCoverage Value;
             internal CoveragePreview Preview;
             internal CoverageRoutes Routes;
-            string[] draft;
-            internal void CaptureDraft(string[] fields) => draft = (string[])fields.Clone();
-            internal bool Matches(string[] fields) => draft.SequenceEqual(fields) && (Routes == null || Routes.Current);
+            string draft;
+            internal void CaptureDraft(string stamp) => draft = stamp;
+            internal bool Matches(string stamp) => draft == stamp && (Routes == null || Routes.Current);
         }
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
         readonly ConditionalWeakTable<object, CrossingConnectionsState> states = new ConditionalWeakTable<object, CrossingConnectionsState>();
-        readonly CoverageFormFields coverageForm = new CoverageFormFields();
+        readonly CircuitDraft draft = new CircuitDraft();
 
         string coverageCircuit, coverageAddition, newAddition = "";
-        int? choosingRole;
-        bool choosingTo, discardOpen, editorDetached;
-        string[] originalFields;
+        CoveragePick? choosing;
+        bool continueRoute, discardOpen, editorDetached;
         object editorOwner;
         ConfirmedSelection coveragePick;
         PreparedCoverage preparedCoverage;
-        CoverageRoutes appliedRoutes;
+        CoverageRoutes appliedRoutes, draftRoutes;
+        string draftRoutesStamp;
 
         internal CrossingConnectionsPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
@@ -58,27 +61,38 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal string SelectedCircuit => State?.Circuit;
         internal string ActiveCircuit => coverageCircuit;
         internal string ActiveAddition => coverageAddition;
-        internal string[] FormValues => coverageForm.Values;
-        internal int? ChoosingRole { get => choosingRole; set => choosingRole = value; }
-        internal bool ChoosingTo { get => choosingTo; set => choosingTo = value; }
-        internal string PreviewSnapshot => preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error;
+        internal CoveragePick? Choosing { get => choosing; set => choosing = value; }
+        internal string PreviewSnapshot => draft.Revision + (preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error);
 
-        bool DraftDirty => coverageCircuit != null && originalFields != null &&
-            ((!String.IsNullOrEmpty(newAddition)) || !originalFields.SequenceEqual(FormValues));
+        bool DraftDirty => coverageCircuit != null && (!String.IsNullOrEmpty(newAddition) || draft.Changed || draft.Picking);
         bool DetachPrepared => preparedCoverage?.Circuit == coverageCircuit && preparedCoverage?.Value?.Kind == CircuitKind.Detached &&
-            preparedCoverage.Preview.Error == null && !preparedCoverage.Preview.Unchanged && preparedCoverage.Matches(FormValues) &&
+            preparedCoverage.Preview.Error == null && !preparedCoverage.Preview.Unchanged && preparedCoverage.Matches(draft.Stamp) &&
             preparedCoverage.Stamp == host.ChangeStamp();
 
         internal void ClearCircuitSelection() { coverageCircuit = coverageAddition = null; }
-        internal void ResetPreview() { choosingRole = null; preparedCoverage = null; appliedRoutes = null; }
+        internal void ResetPreview() { choosing = null; preparedCoverage = null; appliedRoutes = null; }
 
         internal void ShowAppliedRoutes(object target, string circuit) =>
             appliedRoutes = CoverageRoutes.Read(host.CrossingCoverageScene, target, circuit, CommandBand.WorldMark.Relation);
 
         internal CoverageRoutes ShownRoutes() {
-            if (host.Inspector.ActiveTab != ScenePatcherUi.ConnectionsTab || host.Presentation.Compact || host.FilePanel.Locked || host.Guided.Enabled || host.Inventory?.IsStale == true) return null;
-            if (preparedCoverage?.Matches(FormValues) == true) return preparedCoverage.Routes;
-            return appliedRoutes?.Current == true ? appliedRoutes : null;
+            if (host.Inspector.ActiveTab != ScenePatcherUi.ConnectionsTab || host.FilePanel.Locked || host.Guided.Enabled || host.Inventory?.IsStale == true) return null;
+            // The compact window is where the modder picks in the world, so the picked route shows there too.
+            var full = !host.Presentation.Compact;
+            if (full && preparedCoverage?.Matches(draft.Stamp) == true && preparedCoverage.Routes != null) return preparedCoverage.Routes;
+            if (coverageCircuit != null) return DraftRoutes();
+            return full && appliedRoutes?.Current == true ? appliedRoutes : null;
+        }
+
+        // The thin line on the track before Preview: the segments picked so far, then the circuit route with its island span.
+        CoverageRoutes DraftRoutes() {
+            var stamp = draft.Stamp;
+            if (draftRoutesStamp == stamp && draftRoutes?.Current != false) return draftRoutes;
+            draftRoutesStamp = stamp;
+            var island = draft.Picking || draft.Route == null ? null : draft.EnteredIsland;
+            return draftRoutes = draft.Picking ? CoverageRoutes.Draft(draft.PickedStretches, null)
+                : draft.Route == null ? null
+                : CoverageRoutes.Draft(draft.Route.Stretches(0, draft.Route.Length), island == null ? null : draft.Route.Stretches(Math.Max(0, island.From), Math.Min(draft.Route.Length, island.To)));
         }
 
         CrossingCoverage ReadCoverage(out string reason) {
@@ -234,7 +248,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 : addition != null && !OwnDetection(key) ? "Only the mod that added this detection can edit it." : null);
             ui.ActionRow(builder, new[] {
                 ScenePatcherUi.Slot(addition == null ? "Edit circuit" : "Edit detection addition",
-                    "Change where the selected circuit detects trains. The editor opens both approaches and the island.", editBlock,
+                    "Change where the selected circuit detects trains. The editor opens with the circuit's current route and island span.", editBlock,
                     () => OpenEditor(key, current[key])),
                 ScenePatcherUi.Slot("Add detection", current?.Circuits.Count == 0 ? "Set up detection for this crossing's first track."
                     : "Add detection for an extra track. To move existing detection, use Edit circuit.", block, () => OpenEditor(null, null)),
@@ -256,11 +270,13 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal void CloseForm() {
             ClearPick();
+            if (draft.Picking && choosing == CoveragePick.Route && host.Selection?.Pending != null) host.Selection.Cancel();
             coverageCircuit = coverageAddition = null;
-            editorOwner = null; originalFields = null;
-            preparedCoverage = null; appliedRoutes = null;
+            editorOwner = null;
+            preparedCoverage = null; appliedRoutes = null; draftRoutes = null; draftRoutesStamp = null;
             newAddition = "";
-            coverageForm.Clear();
+            continueRoute = false; choosing = null;
+            draft.Open(null, null);
         }
 
         void ClearPick() {
@@ -271,6 +287,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void CheckEditorContext() {
             if (coverageCircuit == null || discardOpen) return;
             if (!ReferenceEquals(editorOwner, host.Selected?.Handle)) { CloseForm(); return; }
+            ContinueRoute();
             if (host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab || host.Guided.Enabled || host.FilePanel.Locked) return;
             var next = host.Inspector.ActiveTab;
             host.Inspector.ActiveTab = ScenePatcherUi.ConnectionsTab;
@@ -279,36 +296,83 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal void LeaveCircuitEditor(Action next) => ConfirmDiscard(() => {
             if (coverageCircuit != null) {
-                if (choosingRole.HasValue && host.Selection?.Pending != null) host.CancelSelection();
+                if (choosing.HasValue && host.Selection?.Pending != null) host.CancelSelection();
                 CloseForm();
                 ui.Presentation.ResetTabScroll();
             }
             next();
         });
 
-        internal void HandleConfirmedPick(SpatialCandidate candidate, ConfirmedSelection picked) {
-            if (!(choosingRole is int role)) return;
-            if (coverageCircuit != null && host.Selected != null && picked?.Source?.Equals(SelectionIdentity.SceneObject(host.Selected.Identity)) == true) {
-                PickEnd(candidate, picked, role, choosingTo);
-                coveragePick = picked;
-                preparedCoverage = null;
-            }
-            choosingRole = null;
+        // Route picking stays on: after each confirmed segment the next world choice opens, until the modder finishes or cancels.
+        void ContinueRoute() {
+            if (!draft.Picking) { continueRoute = false; return; }
+            if (host.Selection?.Pending != null) return;
+            if (!continueRoute) { FinishRoute(); return; }
+            continueRoute = false;
+            ClearPick();
+            host.BeginSelection(SelectionKind.TrackSegment, host.Selected, CoveragePick.Route);
+            if (host.Selection?.Pending == null) FinishRoute();
         }
 
-        void PickEnd(SpatialCandidate candidate, ConfirmedSelection picked, int role, bool to) {
+        void BeginRoute() {
+            if (host.Selection == null || host.Selection.Pending != null) return;
+            ClearPick();
+            preparedCoverage = null;
+            host.Feedback.ClearPlace(PatcherBehaviour.CoveragePlace);
+            draft.BeginRoute();
+            host.BeginSelection(SelectionKind.TrackSegment, host.Selected, CoveragePick.Route);
+            if (host.Selection.Pending == null) draft.AbandonRoute();
+            ui.Presentation.RequestRefresh();
+        }
+
+        void FinishRoute() {
+            continueRoute = false;
+            if (!draft.Picking) return;
+            if (choosing == CoveragePick.Route && host.Selection?.Pending != null) host.CancelSelection();
+            preparedCoverage = null;
+            var owner = host.Selected?.Handle as GameObject;
+            try { draft.EndRoute(CrossingDetectionTrack.Routes(), route => CircuitRouteWorld.Propose(route, owner, host.TrackPoses)); }
+            catch (Exception e) {
+                draft.AbandonRoute();
+                host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Circuit route", PatcherLog.Reason(e, useBaseException: true));
+                ui.Presentation.RequestRefresh();
+                return;
+            }
+            if (draft.RouteFault != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, draft.RouteFault);
+            else if (draft.Route != null && draft.Changed)
+                host.Feedback.Report(PatcherBehaviour.CoveragePlace, draft.Island == null ? CircuitDraft.PlaceIsland : "Circuit route picked. Check the island span, then click Preview.");
+            ui.Presentation.RequestRefresh();
+        }
+
+        internal void HandleConfirmedPick(SpatialCandidate candidate, ConfirmedSelection picked) {
+            if (!(choosing is CoveragePick pick)) return;
+            choosing = null;
+            if (coverageCircuit == null || host.Selected == null || picked?.Source?.Equals(SelectionIdentity.SceneObject(host.Selected.Identity)) != true) return;
+            coveragePick = picked;
+            preparedCoverage = null;
+            var at = ClickedLocation(candidate, picked);
+            if (pick == CoveragePick.Route) {
+                draft.Click(at);
+                continueRoute = draft.Picking;
+            } else if (at != null) {
+                var problem = draft.Place(at);
+                if (problem != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem);
+            }
+        }
+
+        TrackLocation ClickedLocation(SpatialCandidate candidate, ConfirmedSelection picked) {
             const string action = "Track location from the click";
             var segment = picked.Identity.Identifier;
-            if (host.TrackPoses == null) { coverageForm.PickSegment(role, to, segment); host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, action, "the track graph is unavailable in this game build, so the click cannot give a distance. " + WindowGuidance.EnterByHand); return; }
+            if (host.TrackPoses == null) { host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, action, "the track graph is unavailable in this game build, so the click gives no place on the track"); return null; }
             try {
                 var point = host.Selection.ClickedPoint(candidate);
                 if (point == null) throw new InvalidOperationException("the click on the track could not be found on the segment's curve");
                 var at = host.TrackPoses.Nearest(segment, SceneCoordinates.ToScene(point.Value));
                 if (at == null || at.Segment != segment) throw new InvalidOperationException("the click gave no distance on segment " + segment);
-                coverageForm.Pick(role, to, at);
+                return at;
             } catch (Exception e) {
-                coverageForm.PickSegment(role, to, segment);
-                host.RefuseClickLocation(PatcherBehaviour.CoveragePlace, action, e);
+                host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, action, PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click the track again.");
+                return null;
             }
         }
 
@@ -323,9 +387,47 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void ReadForm(CircuitCoverage value) {
-            coverageForm.Read(value);
-            originalFields = (string[])FormValues.Clone();
+            ICircuitRoutes routes = null;
+            try { routes = CrossingDetectionTrack.Routes(); } catch (Exception) { }
+            draft.Open(value, routes);
+            draftRoutes = null; draftRoutesStamp = null;
             editorDetached = value?.Kind == CircuitKind.Detached;
+        }
+
+        internal UiAct RouteAct() {
+            if (draft.Picking) return ScenePatcherUi.Slot("Finish route", "Stop picking. The patcher builds the circuit route from the track segments you confirmed.", null, FinishRoute);
+            return ScenePatcherUi.Slot("Pick circuit route",
+                "Pick the track this circuit detects, from one end to the other. Click the track at one end and click Confirm. Then confirm each track segment in order to the other end, and click Finish route.",
+                host.Inspector.CoveragePickBlock, BeginRoute, "Pick the circuit route");
+        }
+
+        internal UiAct IslandAct() => ScenePatcherUi.Slot("Place island",
+            "Click the circuit route where the road crosses it, then click Confirm. The island span centers on that point.",
+            draft.Picking ? CircuitDraft.StillPicking : host.Inspector.CoveragePickBlock ?? (draft.Route == null ? "Pick the circuit route first." : null), () => {
+                ClearPick();
+                host.BeginSelection(SelectionKind.TrackSegment, host.Selected, CoveragePick.Island);
+            }, "Place the island span");
+
+        // One line on what the editor holds as circuit route.
+        internal string RouteSummary() {
+            if (draft.Picking) {
+                var picked = draft.PickedStretches.Select(range => range.From.Segment).ToArray();
+                return picked.Length == 0 ? "Click the track at one end of the circuit route, then click Confirm."
+                    : picked.Length + (picked.Length == 1 ? " track segment" : " track segments") + " picked: " + String.Join(", ", picked) + ". Confirm the next track segment in order, or click Finish route.";
+            }
+            if (draft.Route == null) return draft.RouteFault ?? "No circuit route yet. Click Pick circuit route, then click the track from one end of the route to the other.";
+            var segments = draft.Route.Segments;
+            return (draft.Changed ? "Picked circuit route: " : "Current circuit route: ") + segments.Count + (segments.Count == 1 ? " track segment, " : " track segments, ")
+                + ReferenceReadout.Metres(Math.Round(draft.Route.Length, 1)) + ", from " + segments[0] + " to " + segments[segments.Count - 1] + ".";
+        }
+
+        string IslandNote() {
+            switch (draft.Island.Basis) {
+                case IslandBasis.Pad: return "Proposed at the crossing pad on the circuit route.";
+                case IslandBasis.Road: return "Proposed where the road crosses the circuit route.";
+                case IslandBasis.Click: return "Placed where you clicked.";
+                default: return "The island span this circuit has now.";
+            }
         }
 
         void DrawCircuitEditor(UIPanelBuilder builder, CrossingCoverage current) {
@@ -337,65 +439,33 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
             if (!creating) ui.PlainLabel(builder, CoverageName(coverageCircuit, current));
             if (editorDetached)
-                ui.PlainLabel(builder, "Showing the map endpoints. Preview and apply to use them as selected tracks. Clear circuit restores the underlying coverage.");
+                ui.PlainLabel(builder, "Showing the map's own spans. Preview and apply to use them as selected tracks. Clear circuit restores the underlying coverage.");
             var block = host.EditBlock();
             if (creating) DrawNewDetectionId(builder, current, host.Inspector.ChoiceBlock ?? block);
-            ui.PlainLabel(builder, "Measure from segment end A or B.");
-            const float directionWidth = 38, segmentMinWidth = 60, endWidth = 74, distanceWidth = 64, pickWidth = 82, spacing = 3;
-            const float headerHeight = ScenePatcherUi.RowHeight + ScenePatcherUi.LineHeight;
-            builder.HStack(row => {
-                row.ConfigureLayout(spacing);
-                row.Spacer(directionWidth);
-                row.AddLabel(CoverageFormFields.EndLabels[0], ColumnHeading).EqualFlexibleWidth(segmentMinWidth).Height(headerHeight);
-                row.AddLabel(CoverageFormFields.EndLabels[1].Replace(' ', '\n'), ColumnHeading).Width(endWidth).Height(headerHeight);
-                row.AddLabel(CoverageFormFields.EndLabels[2].Replace(' ', '\n'), ColumnHeading).Width(distanceWidth).Height(headerHeight);
-                row.Spacer(pickWidth);
-            }).Height(headerHeight);
-            for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
-                ui.Section(builder, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]), false);
-                DrawEndpoint(role, false);
-                DrawEndpoint(role, true);
+
+            ui.Section(builder, "Circuit route");
+            var summary = RouteSummary();
+            if (draft.Route == null && draft.RouteFault != null && !draft.Picking) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, ScenePatcherUi.Literal(summary)));
+            else ui.PlainLabel(builder, ScenePatcherUi.Breakable(summary));
+            ui.ActionRow(builder, new[] { RouteAct(), IslandAct() }, null);
+
+            if (draft.Route != null && !draft.Picking) {
+                if (draft.Island == null) ui.PlainLabel(builder, CircuitDraft.PlaceIsland);
+                else {
+                    ui.ValueRow(builder, "Island span", "m", CircuitDraft.IslandLabels, draft.IslandFields, 0, block,
+                        "Center is the middle of the island span, in meters from the start of the circuit route. Length is how much track the island span covers. Both approach spans start at its ends.", _ => true);
+                    ui.PlainLabel(builder, IslandNote());
+                }
             }
 
-            void ColumnHeading(TMP_Text text) {
-                text.textWrappingMode = TextWrappingModes.NoWrap;
-                text.alignment = TextAlignmentOptions.TopLeft;
-            }
-
-            void DrawEndpoint(int role, bool to) {
-                var caption = CoverageFormFields.EndCaption(to);
-                var locationTip = role == 1 ? (to ? "To is the upper end of the island span." : "From is the lower end of the island span.")
-                    : (to ? "To is the endpoint farther from the island." : "From is the endpoint nearer the island.");
-                ui.HRow(builder, row => {
-                    row.AddLabel(caption, text => text.textWrappingMode = TextWrappingModes.NoWrap).Width(directionWidth).Tooltip(caption, locationTip);
-                    for (var column = 0; column < CoverageFormFields.PerEnd; column++) {
-                        var index = CoverageFormFields.First(role, to) + column;
-                        var label = CoverageFormFields.EndLabels[column];
-                        var shown = column == 1 ? FormValues[index]?.ToUpperInvariant() : FormValues[index];
-                        var tip = column == 2 ? "Measure along the segment from the selected end. Check which end each endpoint uses before changing both distances."
-                            : column == 1 ? "Measure from segment end A or B." : locationTip;
-                        var input = block != null ? ui.Line(row, ScenePatcherUi.Literal(shown), label, CommandBand.BlockedValueTip(block), ScenePatcherUi.RowHeight)
-                            : row.AddInputField(shown, _ => { }).Tooltip(label, tip);
-                        if (column == 0) input.EqualFlexibleWidth(segmentMinWidth); else input.Width(column == 1 ? endWidth : distanceWidth);
-                        if (block != null) continue;
-                        var field = input.GetComponent<TMP_InputField>();
-                        ScenePatcherUi.FreeText(field);
-                        field.onValueChanged.AddListener(value => {
-                            FormValues[index] = index % CoverageFormFields.PerEnd == 1 ? value.ToLowerInvariant() : value;
-                            DraftChanged();
-                        });
-                        if (column == 2) ScenePatcherUi.AlignNumeric(input);
-                    }
-                    var pick = ui.ActButton(row, host.Inspector.CoverageRoleAct(role, "Pick track", host.Inspector.CoveragePickBlock, to));
-                    if (ui.FitButton(pick, "Pick track") > 0) {
-                        var layout = pick.RectTransform.GetComponent<LayoutElement>();
-                        layout.minWidth = layout.preferredWidth = pickWidth;
-                        var label = pick.RectTransform.GetComponentInChildren<TMP_Text>(true);
-                        label.textWrappingMode = TextWrappingModes.NoWrap;
-                        label.fontSizeMax = label.fontSize; label.fontSizeMin = label.fontSize * .8f;
-                        label.enableAutoSizing = true;
-                    }
-                }, spacing: spacing);
+            ui.Section(builder, "Detection spans");
+            var ranges = preparedCoverage?.Circuit == coverageCircuit && preparedCoverage.Matches(draft.Stamp) && preparedCoverage.Value?.Ranges != null ? preparedCoverage.Value.Ranges
+                : !draft.Changed && !draft.Picking ? draft.Stored : null;
+            if (ranges == null) ui.PlainLabel(builder, "Click Preview to see the approach spans and the island span.");
+            else for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
+                var range = ranges[role];
+                ui.PlainLabel(builder, ScenePatcherUi.Breakable(CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + ": " + ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
+                    range.To, RefStatus(ReferenceKind.Segment, range.To.Segment))));
             }
         }
 
@@ -468,19 +538,21 @@ namespace RailroaderScenePatcher.UI.Panels {
             var creating = coverageAddition == "";
             var current = ReadCoverage(out var reason);
             var last = CrossingCoverage.LastCovered(current, circuit);
-            var preview = ScenePatcherUi.Slot("Preview", "Check the segments, endpoint distances and routes.", block ?? reason ??
+            var preview = ScenePatcherUi.Slot("Preview", "Check the circuit route and see the spans that Apply would write. Preview changes nothing.", block ?? reason ??
                 (DetachPrepared ? "The detach preview is ready. Click Close editor to return without applying it." : null), () => {
                 var id = creating ? (newAddition ?? "").Trim() : coverageAddition;
                 if (id == "") { RefuseDraft("Preview needs a detection addition ID."); return; }
                 if (creating && current?.Circuits.Any(c => OwnDetection(c.Key) && DetectionAddition.Id(c.Key) == id) == true) {
                     RefuseDraft("This detection addition already exists. Click Open existing addition."); return;
                 }
-                var value = coverageForm.Parse(id != null, out var problem);
+                CircuitCoverage value; string problem;
+                try { value = draft.Value(id != null, CrossingDetectionTrack.Routes(), out problem); }
+                catch (Exception e) { value = null; problem = PatcherLog.Reason(e, useBaseException: true); }
                 if (value == null) RefuseDraft(problem);
                 else Prepare(session, identity, circuit, value, id);
             });
             string ApplyBlock() => block ?? CommandBand.CoverageApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null
-                && preparedCoverage.Matches(FormValues), preparedCoverage?.Preview.Unchanged == true);
+                && preparedCoverage.Matches(draft.Stamp), preparedCoverage?.Preview.Unchanged == true);
             var apply = ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the previewed coverage.", null, () => {
                 var prepared = preparedCoverage;
                 if (ApplyBlock() != null) return;
@@ -513,17 +585,13 @@ namespace RailroaderScenePatcher.UI.Panels {
             var current = addition == null ? ReadCoverage(out _) : null;
             var name = addition == null ? CoverageName(circuit, current) : "Detection addition " + addition;
             if (value?.Kind == CircuitKind.Detached && current?[circuit] == null) name = "the selected circuit";
-            var draft = (string[])FormValues.Clone();
+            var stamp = draft.Stamp;
             var draftId = newAddition;
             host.Queue(PatcherBehaviour.CoveragePlace, "Coverage preview", pin => {
-                if (coverageCircuit != circuit || newAddition != draftId || !draft.SequenceEqual(FormValues)) return;
+                if (coverageCircuit != circuit || newAddition != draftId || stamp != draft.Stamp) return;
                 CoveragePreview preview;
                 CoverageRoutes routes = null;
                 try {
-                    if (value?.Ranges != null) {
-                        value = InwardSpans.Orient(value, coverageForm.Stored, CrossingDetectionTrack.Routes());
-                        coverageForm.Show(value);
-                    }
                     preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(host.Selected)) : session.PreviewAddition(identity, addition, value, pin(host.Selected));
                     if (preview.Ranges != null) routes = CoverageRoutes.Preview(preview.Ranges);
                 } catch (Exception e) {
@@ -537,7 +605,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     routes = CoverageRoutes.Read(host.CrossingCoverageScene, host.Selected.Handle, circuit, CommandBand.WorldMark.CandidateSelected);
                 }
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Stamp = host.ChangeStamp() };
-                preparedCoverage.CaptureDraft(FormValues);
+                preparedCoverage.CaptureDraft(draft.Stamp);
                 if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error);
                 else host.Feedback.Report(PatcherBehaviour.CoveragePlace, CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null, retainsOtherCircuits: preview.Lines.Count > 1));
                 host.Presentation?.RequestRefresh();
@@ -563,8 +631,8 @@ namespace RailroaderScenePatcher.UI.Panels {
             var name = prepared.Addition == null ? CoverageName(key, ReadCoverage(out _)) : "Detection addition " + prepared.Addition;
             var deleting = prepared.Addition != null && prepared.Value == null;
             host.Edit(PatcherBehaviour.CoveragePlace, prepared.Addition != null ? RecoveryGuidance.DetectionAddition : "Crossing coverage", (edit, inspection) => {
-                if (coverageCircuit != prepared.Circuit || newAddition != draftId || !prepared.Matches(FormValues) || prepared.Stamp != host.ChangeStamp())
-                    throw new EditRefusal("The track or your coverage values changed. Click Preview again before you apply.");
+                if (coverageCircuit != prepared.Circuit || newAddition != draftId || !prepared.Matches(draft.Stamp) || prepared.Stamp != host.ChangeStamp())
+                    throw new EditRefusal("The track, the circuit route or the island span changed. Click Preview again before you apply.");
                 if (prepared.Addition == null) return edit.Cover(identity, prepared.Circuit, prepared.Value, inspection);
                 return deleting ? edit.DeleteDetection(identity, prepared.Addition, inspection)
                     : edit.AddDetection(identity, prepared.Addition, prepared.Value, inspection);

@@ -14,8 +14,6 @@ using static CoverageKit;
 
 static class CoverageTests {
     public static void Run() {
-        RolePickerOffersTheOtherRoles();
-        RolePickerExcludesTheSharedStartOfIslandAndApproachB();
         MarkingsIncludeTheWholeRouteOfEvaluatedSpans();
         ScenePatchFileDistinguishesOmittedSelectedAndDetached();
         ExplicitAlternativeTransfersDetectionAndRetainsCoverage();
@@ -35,22 +33,6 @@ static class CoverageTests {
         DependedCoverageKeepsItsLastEntry();
         UnresolvedDetectionSpanIsAControllerProblem();
         Console.WriteLine("PASS: crossing coverage omission, explicit selection, detachment, retention, refusal, restoration and scene patch editing");
-    }
-    static void RolePickerOffersTheOtherRoles() {
-        var f = new Fixture(); f.OldSpans[0].Range = R("Snew", 10, 30); f.OldSpans[2].Range = R("Sspur", 10, 30);
-        var candidates = new[] { "Snew", "Sold", "Sspur", "Sother" }.Select(id => new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, id), id)).ToArray();
-        var offered = SelectionOffers.For(candidates, false, f.Scene.RoleSegment(f.Crossing, "Pipr", 1)).Select(c => c.Identity.Identifier);
-        Assert(offered.SequenceEqual(new[] { "Snew", "Sspur", "Sother" }) && SelectionOffers.For(candidates, false).Contains(candidates[1]), "Role picker excludes only current segment");
-    }
-    static void RolePickerExcludesTheSharedStartOfIslandAndApproachB() {
-        var f = new Fixture();
-        f.Retained.Spans[0].Range = new SpanRange(new TrackLocation("S63c", "b", 1.703918), new TrackLocation("S3ddf", "a", 8.987599));
-        f.Retained.Spans[1].Range = new SpanRange(new TrackLocation("Sccw", "a", 0.1168472), new TrackLocation("Sccw", "b", 50.79974));
-        f.Retained.Spans[2].Range = new SpanRange(new TrackLocation("Sccw", "a", 9.714756), new TrackLocation("Snp1", "b", 43.59196));
-        var candidates = new[] { "S63c", "Sccw", "Sz8t", "S3ddf", "Snp1" }.Select(id => new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, id), id)).ToArray();
-        IEnumerable<string> OfferedFor(int role) => SelectionOffers.For(candidates, false, f.Scene.RoleSegment(f.Crossing, "P6id", role)).Select(c => c.Identity.Identifier);
-        Assert(OfferedFor(0).SequenceEqual(new[] { "Sccw", "Sz8t", "S3ddf", "Snp1" }) && OfferedFor(1).SequenceEqual(new[] { "S63c", "Sz8t", "S3ddf", "Snp1" })
-            && OfferedFor(2).SequenceEqual(new[] { "S63c", "Sz8t", "S3ddf", "Snp1" }), "Shared start segment excluded per role");
     }
     static void MarkingsIncludeTheWholeRouteOfEvaluatedSpans() {
         var f = new Fixture();
