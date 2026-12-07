@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Follow a track or endpoint
 
-Make a scene object move with a track or endpoint you select in the native map editor. You can use **Follow** on location signs, rail bridges and their editable parts, and Generic track markers. This guide also explains how to keep a marker disabled when its activity follows a track group.
+Make a scene object move with a track or endpoint you select in the native map editor. You can use **Follow** on any group and any part, including road bridges and crossbucks, and on mileposts, Generic track markers, location signs, bridges, spawn points, station map icons, existing crossing masts and bells, a grade-crossing setup, a crossing without signals as a whole, and starter placement markers. Crossing pads don't support **Follow**; their track binding sets their place. This guide also explains how to keep a marker disabled when its activity follows a track group.
 
 A following placement stores the object's position and orientation relative to the track. When the track moves, the object moves with it and keeps that relationship. A [snap](snapping-to-track.md) moves the object once and stores a fixed map position.
 
@@ -19,6 +19,7 @@ While the object follows the track:
 
 - Moving or turning the followed segment or node in the native map editor carries the object with it a moment later. This changes neither the scene patch file nor the Undo history, and Undo of the track edit carries the object back.
 - A placement edit, a snap, or a gizmo gesture moves the object and stores the new offset relative to the same track.
+- When you move the group or the grade-crossing setup that holds a followed part, mast, or bell, that object stays on its track. The rest of the group or setup moves around it.
 - **Stop** at the bottom of the tab stores the current placement as fixed placement. The object no longer moves with the track. While a new track or endpoint is confirmed, **Cancel** replaces **Stop** and clears that choice.
 - **Remove modification** in the footer returns the object to its state without this mod's modification.
 

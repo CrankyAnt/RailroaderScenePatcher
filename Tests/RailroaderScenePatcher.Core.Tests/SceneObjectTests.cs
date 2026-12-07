@@ -299,10 +299,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
     public Dictionary<object, string> PlacementRefused = new Dictionary<object, string>();
     public string PlacementRefusal(object target) => PlacementRefused.TryGetValue(target, out var reason) ? reason : null;
     public string ActivityRefusal(object part) => ((FakePart)part).Switched || ListedPart((FakePart)part) ? "A culler of the game switches this part by camera distance" : null;
-    public string FollowingRefusal(object target) {
-        var group = target is FakeGroup root ? root : ((FakePart)target).Group;
-        return SceneObjectRules.FollowingRefusal(GroupVerdict(PathOf(group))?.Bridge ?? BridgeKind.None);
-    }
+    public string FollowingRefusal(object target) => null;
     public PartObservation ObservePart(object target) {
         var part = (FakePart)target; var group = part.Group;
         var parent = part.Parent == null ? new Placement(Map(group.Position), (double[])group.Rotation.Clone()) : new Placement(Map(ScenePosition(part.Parent)), Turn.Multiply(group.Rotation, part.Parent.Rotation));

@@ -345,10 +345,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         public const string ConstructionController = "Game.Mow.TrackConstructionScenery";
         public const string ConstructionOutsideBridge = "This group can't be moved as a whole because it contains a construction controller and isn't a supported rail bridge.";
-        public const string RoadBridgeNoFollowing = "Road bridges use fixed placement. They don't support track-following placement.";
-        const string PlainBridgeNoFollowing = "This bridge uses fixed placement. Track-following placement requires a rail bridge.";
-        public static string FollowingRefusal(BridgeKind bridge) =>
-            bridge == BridgeKind.Road ? RoadBridgeNoFollowing : bridge == BridgeKind.Plain ? PlainBridgeNoFollowing : null;
         // Track-owned components cannot move with a bridge; TrackMarker and TrackRelativePosition move and keep their bindings.
         static readonly string[] MarkerComponents = { "Track.TrackMarker", "Track.TrackRelativePosition" };
         public static string TrackOwnedRefusal(IEnumerable<string> types) {

@@ -143,6 +143,7 @@ static class CrossingSetupTests {
         RotatingTheSetupTurnsThemAboutTheSetup();
         PadsSpansAndDetectionStayAfterAWholeMove();
         AMastWithItsOwnPlacementMovesWithTheSetup();
+        AFollowingMastKeepsItsPlaceWhenTheSetupMoves();
         AMovedSetupKeepsItsCulling();
         RefusalsLeaveSceneAndFileUnchanged();
         AFailureAfterMutationRestoresTheSetup();
@@ -200,13 +201,24 @@ static class CrossingSetupTests {
         Assert(edits.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(h.At(h.Mast1), new[] { 1550.0, 10, 20 }) && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1, "Own sphere follows setup move");
     }
 
+    static void AFollowingMastKeepsItsPlaceWhenTheSetupMoves() {
+        var f = new Fixture(); var tracks = new FakeTrackPoses(new TrackPose(new[] { 1090.0, 10, 26 }, Identity)); f.Scene.Tracks = tracks;
+        var session = f.Session(out _, out _);
+        Assert(session.Follow(Mast1Id, FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied, "Mast follows track");
+        var mast = f.At(f.Mast1);
+        var moved = session.Edit(ControllerId(), new Placement(Shifted, Identity), null);
+        Assert(moved.Applied && Near(f.At(f.Mast1), mast) && Near(f.At(f.Mast2), new[] { 1116.0, 10, 21 }), "Following mast stays at its track while the setup moves: " + moved.Error);
+        tracks.DefaultPose = new TrackPose(new[] { 1095.0, 10, 26 }, Identity);
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(f.At(f.Mast1), new[] { mast[0] + 5, mast[1], mast[2] }), "Following mast follows its track after the setup move");
+    }
+
     static void RefusalsLeaveSceneAndFileUnchanged() {
         var f = new Fixture(); f.Scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 10, 20 }, new[] { 0.0, 0, 0, 1 }));
         var following = $"\"follow\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{Crossing}\",\"component\":\"{CrossingCoverageScene.ComponentType}\",\"structure\":\"{CrossingCoverageScene.Structure}\"}},{FollowingPlacementJson(TrackLocationAnchor("Sold"), "[2,0,0]")},\"dependsOn\":[]}}";
-        foreach (var (item, code) in new[] { (following, RefusalCode.Fixed), (Move("off", null, active: false), RefusalCode.CrossingNoActivity) }) {
-            var outcome = ApplyOne(f, item);
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == code && f.World.Mutations == 0 && f.Together(Home) && f.Controller.Active, "Unsupported edit refused with code " + code);
-        }
+        var off = ApplyOne(f, Move("off", null, active: false));
+        Assert(!off.Applied && off.Failure == FailureKind.Refused && off.RefusalCode == RefusalCode.CrossingNoActivity && f.World.Mutations == 0 && f.Together(Home) && f.Controller.Active, "Controller activity refused with its code");
+        var follows = ApplyOne(f, following);
+        Assert(follows.Applied && f.Together(new[] { 1202.0, 10, 20 }) && f.Controller.Active, "Following placement moves the whole setup to its track");
         var g = new Fixture(); g.World.Refused = "The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts.";
         var session = g.Session(out _, out var editor); var text = session.ScenePatchFileText;
         var refused = session.Edit(ControllerId(), new Placement(Shifted, Identity), null);
@@ -269,8 +281,8 @@ static class CrossingSetupTests {
         var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, new string[0], new string[0], new string[0], CommandBand.CrossingControllerOperations);
         var edits = SupportedEdits.Of(entry);
         Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
-            && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == EditReasons.Short(RefusalCode.Fixed) && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity)
-            && new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode }.All(m => SupportedEdits.ModeBlock(edits, m, true) == null) && SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) != null
+            && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity)
+            && new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }.All(m => SupportedEdits.ModeBlock(edits, m, true) == null)
             && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ControllerId()) == null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ControllerId()) == null
             && GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ControllerId()) == SupportedEdits.CrossingNoActivity, "Placement tab modes and guided task blocks match controller");
         var f = new Fixture();

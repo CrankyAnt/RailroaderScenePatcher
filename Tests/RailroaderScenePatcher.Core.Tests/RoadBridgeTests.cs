@@ -53,24 +53,20 @@ static class RoadBridgeTests {
         TerrainWriteFailureIsIdentifiableAndRetryable();
         EditingHistorySaveAndReload();
         ObjectTabNamesTheMaskAndTheNativeRoad();
-        RoadBridgesRefuseFollowingPlacement();
+        RoadBridgesFollowTrack();
         UseInGameReadsTheRoadBridgeSubgroup();
         Console.WriteLine("PASS: road bridges");
     }
 
-    static void RoadBridgesRefuseFollowingPlacement() {
-        Assert(SceneObjectRules.FollowingRefusal(BridgeKind.Road) != null && SceneObjectRules.FollowingRefusal(BridgeKind.Rail) == null && SceneObjectRules.FollowingRefusal(BridgeKind.None) == null,
-            "Only road bridges refuse track following");
+    static void RoadBridgesFollowTrack() {
         var f = new Span(); var scene = f.Scene(); scene.Tracks = new FakeTrackPoses(new TrackPose(new[] { 3000.0, 530, 4300 }, Upright));
         string Follow(string id, string path, string structure) =>
             SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, extra: FollowingPlacementJson(TrackLocationAnchor("S1")));
         var result = new PatchEngine(scene).Apply(Doc(Follow("follow-bridge", GovBridge, SceneObjects.Structure), Follow("follow-deck", GovBridge + "/Deck", ChildObjects.Structure)));
-        Assert(result.Outcomes.Values.All(o => !o.Applied && o.Failure == FailureKind.Refused) && f.World.Mutations == 0 && f.RegisteredOnceAt(Authored, 90) && f.Terrain.Rebuilds == 0,
-            "Track-following placement of a road bridge and its part is refused before mutation");
+        Assert(result.Outcomes.Values.All(o => o.Applied), "Following placement of a road bridge and its part applies");
         var roadEdits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, BridgeKind.Road));
-        Assert(SupportedEdits.ModeBlock(roadEdits, CommandBand.FollowMode, true) != null
-            && SupportedEdits.ModeBlock(roadEdits, CommandBand.NumericMode, true) == null && SupportedEdits.ModeBlock(roadEdits, CommandBand.GizmoMode, true) == null,
-            "Follow is unavailable for a road bridge; Numeric and Gizmo stay");
+        Assert(new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }.All(mode => SupportedEdits.ModeBlock(roadEdits, mode, true) == null),
+            "Every placement mode is open for a road bridge");
     }
     static void UseInGameReadsTheRoadBridgeSubgroup() {
         SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string subcategory = null) =>

@@ -60,7 +60,7 @@ Disabling a group pauses the top scene object's simple culler if it has one and 
 ## Move or disable a single part
 
 1. Select the part's row in the outliner, for example `Bryson House Track / Ramp`. On the **Object** tab, **Identity** shows the component `UnityEngine.Transform` and the structure `child-object-v1`. **Use in the game** identifies the part as decorative.
-2. On the **Placement** tab, change the **Numeric** fields and click **Apply**, or use **Gizmo** or **Snap** as for other objects, unless a ground mask refuses the move. To switch the part off, click **Disable** at the bottom of the **Object** tab.
+2. On the **Placement** tab, change the **Numeric** fields and click **Apply**, or use **Gizmo**, **Snap**, or **Follow** as for other objects, unless a ground mask refuses the move. To switch the part off, click **Disable** at the bottom of the **Object** tab.
 
 When you place a part within the group range of every other member, it belongs to the group. The footer tells you when it becomes a separate part or rejoins the group. Members keep their placement relative to the group when it moves. Separate parts keep their map placement. Saving records the membership, which applies across scene patch files regardless of key order or load order.
 
@@ -74,9 +74,9 @@ A group can contain track markers. In either outliner view, find `Bryson Signs`,
 
 Select the group's row to [move or rotate its parts and fixed markers together](#move-a-group-in-the-native-map-editor). Some signs in Bryson and Ela are outside the group range. Select a sign's own row to move it individually. Each marker keeps its segment, end, and distance. To bind a marker to its new location, select it and set its binding. See [repair track bindings](repairing-track-bindings.md).
 
-A marker that follows a track stays on its track point when the group moves or rotates, as a crossing pad does. The rest of the group moves around it. To make the marker move with the group again, select it and click **Stop** on the **Placement** tab's **Follow** mode, as described in [follow a track](following-track.md).
+A marker or part that follows a track stays on its track point when the group moves or rotates, as a crossing pad does. The rest of the group moves around it. To make the marker or part move with the group again, select it and click **Stop** on the **Placement** tab's **Follow** mode, as described in [follow a track](following-track.md).
 
-**Disable** and **Enable** are unavailable for such a group, and for a part that contains a track marker, with the reason `Its activity can't be edited`. Disabling the group would take its markers off the track. A scene patch file that sets `active` for such a group fails with the message "This object contains track markers, so you can't enable or disable it. Disabling it would take its markers off the track." To switch a single marker off, disable it in the **Generic track marker** family.
+**Disable** and **Enable** are unavailable for such a group, and for a part that contains a track marker, with the reason `Disabling it would take its track markers off the track`. Disabling the group would take its markers off the track. A scene patch file that sets `active` for such a group fails with the message "This object contains track markers, so you can't enable or disable it. Disabling it would take its markers off the track." To switch a single marker off, disable it in the **Generic track marker** family.
 
 The modification records only the group's placement. It records no track binding.
 
@@ -193,7 +193,7 @@ You can move, rotate or disable a road bridge so that it stands where you moved 
 - `Concrete Road Bridge - 20m` and `Whittier Road Bridge` below `World/Roads Whittier`.
 - `Wilmot Road Bridge` below `World/Roads Wilmot`.
 
-The road is native map data. The **Placement** tab offers fixed placement for a road bridge and its parts. Bridges identified by name alone also use fixed placement. If you write a following placement for one of these bridges in the scene patch file, the patcher refuses it before changing anything. Move the road before moving the bridge onto it.
+The road is native map data. The **Placement** tab offers fixed placement and **Follow** for a road bridge and its parts, as for other groups. Bridges identified by name alone have the same options. Move the road before moving the bridge onto it.
 
 1. In the native map editor, move the road that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Road bridges** in the outliner and move it onto the moved road, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only one object of the bridge, select that part instead.
@@ -218,7 +218,7 @@ Two smoke decals at Dillsboro, `World/Roads Dillsboro/Bridge Smoke Decal Project
 
 You can move, rotate or disable a crossbuck at an unprotected crossing so that it stands beside the road where you moved the road or track in the native map editor. Each crossbuck is its own group under **Grade crossing**, wherever its crossing stands below `World`, such as `World/Roads Andrews/Crossing Unprotected - Robbinsville/Sign-Crossing0 (1)`. In the outliner, its row reads `Sign-Crossing0 (1)` and stands under the row of its crossing, for example `Crossing Unprotected - Bryson Everett`, with the crossing's pads. Crossings of one name stand under different places, such as `Crossing Unprotected - Robbinsville` under Andrews and under Topton. To find a crossing's crossbucks, search the outliner for the crossing's name. The row's tooltip shows the full path. A crossbuck is one entry: its model and LOD levels have no rows of their own.
 
-A crossbuck uses fixed placement and **Enabled**. Move it as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor), and disable it as described in [disable or enable a group](#disable-or-enable-a-group). Only the crossbuck changes. The crossing pad, the whistle signs, and the other crossbuck of the crossing keep their own families and stay where they are. To rebind the pad, see [rebind crossing pads](rebinding-crossing-pads.md); to move a whistle sign, see [repair track bindings](repairing-track-bindings.md).
+A crossbuck uses fixed placement or **Follow**, and **Enabled**. Move it as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor), and disable it as described in [disable or enable a group](#disable-or-enable-a-group). Only the crossbuck changes. The crossing pad, the whistle signs, and the other crossbuck of the crossing keep their own families and stay where they are. To rebind the pad, see [rebind crossing pads](rebinding-crossing-pads.md); to move a whistle sign, see [repair track bindings](repairing-track-bindings.md).
 
 Each crossbuck carries a renderer culler on its top scene object. The patcher moves the culler's sphere to the crossbuck and keeps its radius. Disabling the crossbuck releases its sphere, and enabling it registers the sphere again.
 
@@ -245,8 +245,8 @@ In the outliner, each of the three crossings is its own `Crossing Unprotected` r
 A crossing without signals has no controller, so you move it from its own row in the outliner. Selecting that row inspects the crossing object, which contains the crossbucks and pads. Its crossbucks move together and keep their placement relative to each other, a crossbuck with its own placement included. Its crossing pads stay where they are with their track bindings. This works for a map crossing, a duplicated crossing, and crossings that share a path.
 
 1. Select the crossing's row in the outliner. The outliner lists its crossbucks and pads under that row. The **Object** tab reads **Move or rotate the whole crossing. Its crossbucks move together, and its crossing pads stay in place.**
-1. On the **Placement** tab, move or rotate the crossing as you would a group, with **Numeric**, **Gizmo**, or **Snap**. See [move a group in the native map editor](#move-a-group-in-the-native-map-editor).
-1. **Follow** is unavailable with the reason `Uses fixed placement`. **Disable** is unavailable with the reason `Its activity can't be edited`; disable each crossbuck on its own instead.
+1. On the **Placement** tab, move or rotate the crossing as you would a group, with **Numeric**, **Gizmo**, or **Snap**, or make it follow a track with **Follow**. See [move a group in the native map editor](#move-a-group-in-the-native-map-editor).
+1. **Enable** and **Disable** are unavailable for the crossing as a whole, with the reason `Disabling it would take its crossing pads off the track`. Enable or disable each crossbuck on its own instead.
 
 To move one crossbuck on its own, select its row and move it as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). Each crossbuck is still moved, rotated, enabled and disabled on its own.
 

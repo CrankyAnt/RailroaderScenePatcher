@@ -201,7 +201,6 @@ namespace RailroaderScenePatcher.Core.Families {
         public const string ReaderPrefix = "Read by setup ";
         public const string NoTrackPoint = "the marker's track location does not resolve to a track point";
         public const string Operations = "Track location: place the marker on the track under Connections. Once the whole car cut passes the game's placement rule, the new-game setup places its front there. Start derailed: choose under Connections whether the cut starts derailed as a wreck. The object's placement and activity do not change where its cars start.";
-        public const string ObjectSettings = "A new-game car placement reads only this marker's track location, so the object's placement and activity do not change where its cars start; place the marker on the track under Connections";
         public const string OtherRelationships = "A starter placement marker's track location is set through starterPlacement, not through relationships";
         public const string NothingSet = "Invalid starter placement: starterPlacement contains neither track nor wreck. Set track, wreck or both in starterPlacement.";
         public const string NoDetach = "The track location of a starter placement marker cannot be detached: the new-game car placement reads it to place its cars, and a missing location stops the whole setup";
@@ -246,7 +245,6 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         public override FamilyId FamilyId => FamilyId.StarterPlacement;
-        public override bool HasPlacementPreflight => false;
         internal override bool UsesPlannedState => true;
         public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) => CutPath(target, location);
         public override bool RewritesRegistration(object target, ObjectState state) => base.RewritesRegistration(target, state) || state?.Starter?.Track != null;
@@ -299,22 +297,25 @@ namespace RailroaderScenePatcher.Core.Families {
             var starter = state?.Starter;
             var track = starter?.Track;
             if (track != null && track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-            if (starter == null || track != null || state?.MarkerId != null)
-                Relationship.Apply(target, new ObjectState(null, null, track).WithMarkerId(state?.MarkerId));
+            if (starter == null || track != null || state?.MarkerId != null || state?.Placement != null || state?.Active != null)
+                Relationship.Apply(target, Own(state, track));
             if (starter?.Wreck != null) {
                 var reader = starterWorld.Setups().ReaderRefusal(starterWorld.Marker(target), out var refusal) ?? throw new InvalidPatchDefinitionException(refusal.Detail, refusalCode: refusal.Code);
                 if (reader.Wreck != starter.Wreck.Value) starterWorld.SetWreck(reader, starter.Wreck.Value);
             }
         }
 
+        // A new-game setup reads only the marker's track location (Game.State/CompanyModeSetup.cs), so placement and activity are the modder's choice.
+        static ObjectState Own(ObjectState state, MarkerBinding track) => new ObjectState(state?.Placement, state?.Active, track).WithMarkerId(state?.MarkerId);
+        public override void ApplyFollowUpdate(object target, ObjectState state) => Relationship.Apply(target, Own(state, null), true);
+
         // Validates setup ownership, track resolution, and whole-cut clearance before mutating.
         public override void CheckRelationships(object target, ObjectState state) {
             if (state == null) return;
-            if (state.Placement != null || state.Active != null) throw new InvalidPatchDefinitionException(StarterPlacements.ObjectSettings, refusalCode: RefusalCode.Starter);
             if (state.Marker != null || state.Coverage != null) throw new InvalidPatchDefinitionException(StarterPlacements.OtherRelationships);
             var starter = state.Starter;
             if (starter == null) {
-                Relationship.CheckRelationships(target, new ObjectState(null, null).WithMarkerId(state.MarkerId));
+                Relationship.CheckRelationships(target, Own(state, null));
                 return;
             }
             var setups = starterWorld.Setups();
@@ -325,7 +326,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 throw new InvalidPatchDefinitionException("The starter placement names setup " + starter.Setup + ", but the car placement that reads this marker is " + StarterPlacements.Place(reader));
             var track = starter.Track;
             if (track == null) {
-                if (state.MarkerId != null) Relationship.CheckRelationships(target, new ObjectState(null, null).WithMarkerId(state.MarkerId));
+                if (state.MarkerId != null || state.Placement != null || state.Active != null) Relationship.CheckRelationships(target, Own(state, null));
                 return;
             }
             if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
@@ -333,7 +334,7 @@ namespace RailroaderScenePatcher.Core.Families {
             if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved);
             var problem = CutProblem(setups, reader, marker, track.Location);
             if (problem != null) throw new InvalidPatchDefinitionException(problem);
-            Relationship.CheckRelationships(target, new ObjectState(null, null, track).WithMarkerId(state.MarkerId));
+            Relationship.CheckRelationships(target, Own(state, track));
         }
 
         string CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location) {

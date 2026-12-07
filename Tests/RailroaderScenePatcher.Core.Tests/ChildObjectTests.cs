@@ -92,6 +92,7 @@ static class ChildObjectTests {
         CullerOnlyChildPathFailsBeforeMutation();
         PartEditChangesOnlyThatPart();
         OwnPlacementMovesWithTheGroup();
+        FollowingPartKeepsItsPlaceWhenTheGroupMoves();
         GroupAndPartInOneFileInEitherKeyOrder();
         GroupAndPartInTwoModsInEitherLoadOrder();
         SeparatePlacementSurvivesSaveAndReload();
@@ -223,6 +224,24 @@ static class ChildObjectTests {
         Assert(f.Engine.Apply(Doc(Group("move-mill", GroupTarget, GroupTurn)), "second").Outcomes["move-mill"].Applied, "Group move applies");
         Assert(Near(f.MapOf(f.Jetty).Position, JettyAt(GroupTarget, GroupTurn)) && SameTurn(f.MapOf(f.Jetty).Rotation, JettyTurnAt(GroupTurn)), "Held part moves relative to group");
         Assert(Near(f.MapOf(f.Post).Position, Plus(f.MapOf(f.Jetty).Position, Turn.Rotate(f.MapOf(f.Jetty).Rotation, new[] { 1.0, 0, 0 }))) && Near(f.MapOf(f.Platform).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, 5 })), "Children follow");
+    }
+
+    sealed class OneTrack : ITrackPoseScene {
+        public TrackPose Pose = new TrackPose(new[] { 1125.0, 10, 30 }, Identity);
+        public TrackPose TrackPose(FollowAnchor anchor) => Pose;
+        public TrackLocation TrackAt(double[] position) => null;
+    }
+
+    static void FollowingPartKeepsItsPlaceWhenTheGroupMoves() {
+        var f = new Fixture(); var track = new OneTrack(); f.Scene.Tracks = track; var (_, _, session) = Session(f);
+        Assert(session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied
+            && session.Follow(PartId("Jetty"), FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied, "Part follows track");
+        var moved = session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null);
+        Assert(moved.Applied, "Group with a following part moves: " + moved.Failure + " " + moved.Error);
+        Assert(Near(f.MapOf(f.Jetty).Position, JettyTarget) && SameTurn(f.MapOf(f.Jetty).Rotation, JettyTurn)
+            && Near(f.MapOf(f.Platform).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, 5 })), "Following part stays at its track while the group moves: " + Final(f));
+        track.Pose = new TrackPose(new[] { 1135.0, 10, 30 }, Identity);
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(f.MapOf(f.Jetty).Position, new[] { 1140.0, 10, 30 }), "Following part follows its track after the group move: " + Final(f));
     }
 
     static void GroupAndPartInOneFileInEitherKeyOrder() {

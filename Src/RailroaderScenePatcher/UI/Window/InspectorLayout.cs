@@ -312,9 +312,6 @@ namespace RailroaderScenePatcher.UI.Window {
             }
         }
 
-        BridgeKind InspectedBridge => host.Selected == null || !SceneObjectRules.InFamilies(host.Selected.Family) ? BridgeKind.None
-            : host.Selected.SeparatePart && host.Selected.Handle is GameObject part ? GroupWorld.BridgeKindOf(part)
-            : host.Selected.GroupPath == null ? host.Selected.Bridge : InventoryPresentationState.GroupOf(host.Inventory, host.Selected)?.Bridge ?? BridgeKind.None;
         string HoldWarning => host.Selected?.Handle is GameObject held ? GroupWorld.HoldWarning(held, FollowsGroup) : null;
         bool FollowsGroup => SupportedEdits.FollowsGroup(host.Selected);
 
@@ -441,7 +438,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var target = selected.Handle as GameObject;
             var editable = host.Editable;
             var live = new SupportedEdits.Live {
-                Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), Bridge = InspectedBridge, HoldsConstructionSegments = host.HoldsConstructionSegments,
+                Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), HoldsConstructionSegments = host.HoldsConstructionSegments,
                 StartersError = NativeSceneObjects.StartersError,
             };
             if (SupportedEdits.ListsDuplicate(selected)) live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
@@ -501,15 +498,13 @@ namespace RailroaderScenePatcher.UI.Window {
             if (placementMode == 0) {
                 for (var group = 0; group < 2; group++) {
                     if (group != 0) builder.Spacer(6f);
-                    ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, block ?? (group == 1 ? CommandBand.RotationBlock(selected?.Identity.Structure) : null), group == 0 ? "Map coordinates" : "Euler angles", column => true);
+                    ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, block, group == 0 ? "Map coordinates" : "Euler angles", column => true);
                 }
             } else if (placementMode == 1) {
-                var noRotation = CommandBand.RotationBlock(selected?.Identity.Structure);
-                if (noRotation != null && gizmoTool != global::UI.Gizmos.TransformGizmoMode.Move) { gizmoTool = global::UI.Gizmos.TransformGizmoMode.Move; host.Gizmo?.SetMode(gizmoTool); }
                 builder.AddSegmentedControlCompact(tools => {
                     foreach (var tool in new[] { global::UI.Gizmos.TransformGizmoMode.Move, global::UI.Gizmos.TransformGizmoMode.Rotate }) {
                         var chosen = tool; var name = tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Move" : "Rotate";
-                        var toolBlock = ChoiceBlock ?? (tool == global::UI.Gizmos.TransformGizmoMode.Rotate ? noRotation : null);
+                        var toolBlock = ChoiceBlock;
                         tools.AddSegment(name, gizmoTool == tool, ui.Presentation.Action(() => {
                             if (host.Selection?.Pending != null || toolBlock != null) return;
                             gizmoTool = chosen; host.Gizmo?.SetMode(chosen); WorldInputHooks.PlacementAction();
@@ -677,7 +672,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 return new[] { ScenePatcherUi.Slot("Segment", "Choose a track segment in the world and confirm its identity. Click Picked to add it to the construction segments.", busy, () => host.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
             }
             var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
-            var reason = selected.FamilyId == FamilyId.StarterPlacement ? EditReasons.Text(RefusalCode.Starter)
+            var reason = selected.FamilyId == FamilyId.StarterPlacement ? "Set this marker's track location with Set track location."
                 : !marker ? (HoldsBinding ? BindingUnavailable() : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts.") : host.Selection == null ? "World selection is unavailable." : ChoiceBlock;
             return new[] {
                 ScenePatcherUi.Slot("Object", "Choose a replacement object in the world and confirm its identity.", reason, () => host.BeginSelection(SelectionKind.SceneObject, selected), "Replacement object"),

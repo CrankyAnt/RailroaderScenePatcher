@@ -89,9 +89,9 @@ static class StarterPlacementTests {
     }
 
     static void EditsOutsideTheWorkflowSayWhy() {
-        var blocked = new Refusal(RefusalCode.Starter, CommandBand.NotEditable(StarterPlacements.ObjectSettings));
-        Check(SupportedEdits.ModeBlock(SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, blocked.Detail, refusal: blocked)), CommandBand.GizmoMode, false) != null,
-            "Gizmo placement mode blocked for starter placement markers");
+        var edits = SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations));
+        Check(new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, false) == null),
+            "Every placement mode is open for starter placement markers");
     }
 
     static void UsedBindingsAreReadWhateverTheActivity() {

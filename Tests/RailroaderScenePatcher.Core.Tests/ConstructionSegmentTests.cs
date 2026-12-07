@@ -270,7 +270,7 @@ static class ConstructionSegmentTests {
             CrossingCoverageScene.Structure, CrossingPadScene.Structure, SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure,
             ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure })
             Assert(CommandBand.EditableStructure(structure), "Editable: " + structure);
-        Assert(!CommandBand.EditableStructure(null) && !CommandBand.EditableStructure(StarterPlacementScene.Structure), "Null or starter placement is not editable here");
+        Assert(!CommandBand.EditableStructure(null) && CommandBand.EditableStructure(StarterPlacementScene.Structure), "Null is not editable; a starter placement marker is");
         var controllerEdits = SupportedEdits.Of(EditEntries.Of(SceneFamilies.BridgeConstruction, ConstructionSceneryScene.Structure, CommandBand.ConstructionSceneryOperations));
         Assert(SupportedEdits.ReasonOf(controllerEdits, SupportedEdits.Move) != null && SupportedEdits.ModeBlock(controllerEdits, CommandBand.NumericMode, true) == null, "Numeric stays open for Ela controller while Move is blocked");
         var ela = new TargetIdentity(SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);

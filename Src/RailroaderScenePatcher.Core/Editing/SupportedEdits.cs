@@ -36,9 +36,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal Refusal MarkerIdReason { get; set; }
             internal string StartersError { get; set; }
             internal bool? HoldsConstructionSegments { get; set; }
-            internal BridgeKind? Bridge { get; set; }
         }
-        internal const string CrossingNoActivity = "Its activity can't be edited";
+        // A crossing controller switched off mid-cycle can leave its gates down; pads and grouped markers leave the track when disabled (Track/TrackMarker.cs OnDisable).
+        internal const string CrossingNoActivity = "Disabling it can leave its gates down",
+            CrossingObjectActivity = "Disabling it would take its crossing pads off the track", MarkerActivity = "Disabling it would take its track markers off the track";
         internal static bool EditsBinding(string structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
         internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
         internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
@@ -55,10 +56,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var coverage = CommandBand.EditsCoverage(entry.Identity);
             var whole = coverage || structure == CrossingObjectScene.Structure;
             var controller = structure == ConstructionSceneryScene.Structure;
-            var equipment = structure == ExistingEquipmentScene.MastStructure || structure == ExistingEquipmentScene.BellStructure;
-            var bridge = live?.Bridge ?? entry.Bridge;
             var own = live?.Present == false ? new Refusal(RefusalCode.Scene)
-                : starter ? new Refusal(RefusalCode.Starter, StarterPlacements.ObjectSettings)
                 : !editable ? (entry.Refusal ?? (String.IsNullOrWhiteSpace(entry.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, entry.Operations)))
                 : null;
             var move = own ?? live?.WholeMoveReason
@@ -66,13 +64,13 @@ namespace RailroaderScenePatcher.Core.Editing {
                     : controller ? new Refusal(RefusalCode.ControllerNoPlacement) : null);
             var edits = new List<Edit> {
                 new Edit(Move, Move, move),
-                new Edit(Rotate, Rotate, move ?? CommandBand.RotationRefusal(structure)),
-                new Edit(Follow, Follow, move ?? (structure == MilepostScene.Structure || equipment || whole || SceneObjectRules.FollowingRefusal(bridge) != null
-                    ? new Refusal(RefusalCode.Fixed) : null)),
+                new Edit(Rotate, Rotate, move),
+                new Edit(Follow, Follow, move),
             };
             var enabled = live?.Enabled ?? entry.Enabled;
             edits.Add(new Edit(Activity, enabled ? "Disable" : "Enable",
-                own ?? (controller ? new Refusal(RefusalCode.ControllerNoActivity) : whole ? new Refusal(RefusalCode.CrossingNoActivity) : null)
+                own ?? (controller ? new Refusal(RefusalCode.ControllerNoActivity) : coverage ? new Refusal(RefusalCode.CrossingNoActivity)
+                    : whole ? new Refusal(RefusalCode.CrossingObjectActivity) : null)
                 ?? live?.ActivitySwitched ?? (enabled ? live?.DisableProblem : null)
                 ?? CommandBand.ActivityRefusal(!enabled, FollowsGroup(entry))));
             if (starter) {

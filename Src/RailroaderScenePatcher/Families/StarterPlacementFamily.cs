@@ -36,7 +36,6 @@ namespace RailroaderScenePatcher.Families {
 
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
             details.Structure = Structure;
-            details.Refusal = new Refusal(RefusalCode.Starter, StarterPlacements.ObjectSettings);
             details.Operations = StarterPlacements.Operations;
         }
 

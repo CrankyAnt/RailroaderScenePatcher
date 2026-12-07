@@ -1050,7 +1050,7 @@ namespace RailroaderScenePatcher.Session {
             } else if (key == gizmoArmKey) return;
             if (Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true) return;
             gizmoArmKey = key; gizmoHandle = Selected.Handle;
-            BeginGizmo(CommandBand.RotationBlock(Selected.Identity.Structure) != null ? global::UI.Gizmos.TransformGizmoMode.Move : Inspector.GizmoTool);
+            BeginGizmo(Inspector.GizmoTool);
         }
 
         void LogChoiceProblem() {
@@ -1134,7 +1134,7 @@ namespace RailroaderScenePatcher.Session {
             : FilePanel.LockReason != null ? FilePanel.LockReason
             : attachment.Session.Blocked != null ? attachment.Session.Blocked + " The recovery choices are in the session details."
             : selection?.Pending != null ? "Confirm or cancel the world selection to edit."
-            : IsStarter ? StarterBlock() ?? (Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab ? null : EditReasons.Text(RefusalCode.Starter))
+            : IsStarter && StarterBlock() is string starterBlock ? starterBlock
             : CommandBand.InspectorEditBlock(Editable, Selected)
             ?? (gizmo?.Active == true || PadBinding.Dragging ? "Complete or cancel the gizmo to edit."
             : (GameObject)Selected.Handle == null ? "The inspected object no longer exists. Refresh the inventory." : null);

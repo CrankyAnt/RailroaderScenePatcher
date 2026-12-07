@@ -8,8 +8,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string Structure = "Its structure isn't supported", State = "Its state can't be read",
             Scene = "Its scene isn't loaded", Members = "Required game support is unavailable",
             References = "Its marker references can't be read", Family = "This family has no supported edits",
-            Fixed = "Uses fixed placement", Crossing = "Edit it on its crossing controller",
-            Starter = "Has no effect on where cars start", Replacement = "Requires a supported scene marker",
+            Crossing = "Edit it on its crossing controller",
+            Replacement = "Requires a supported scene marker",
             NoReader = "No new-game car placement uses it", SeveralReaders = "Several new-game car placements use it",
             Setups = "The new-game setups can't be read", CurrentId = "Its current ID can't be read",
             UniqueId = "No other object uses its marker ID", Camera = "The game switches it by camera distance",
@@ -31,9 +31,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 case RefusalCode.Members: return Members;
                 case RefusalCode.References: return References;
                 case RefusalCode.Family: return Family;
-                case RefusalCode.Fixed: return Fixed;
                 case RefusalCode.Crossing: return Crossing;
-                case RefusalCode.Starter: return Starter;
                 case RefusalCode.Replacement: return Replacement;
                 case RefusalCode.NoReader: return NoReader;
                 case RefusalCode.SeveralReaders: return SeveralReaders;
@@ -61,10 +59,11 @@ namespace RailroaderScenePatcher.Core.Editing {
                 case RefusalCode.Parts: return Parts;
                 case RefusalCode.Groups: return Groups;
                 case RefusalCode.CrossingNoActivity: return SupportedEdits.CrossingNoActivity;
+                case RefusalCode.CrossingObjectActivity: return SupportedEdits.CrossingObjectActivity;
+                case RefusalCode.MarkerActivity: return SupportedEdits.MarkerActivity;
                 case RefusalCode.PadFollowsTrack: return CommandBand.PadFollowsTrack;
                 case RefusalCode.ControllerNoPlacement: return CommandBand.ControllerNoPlacement;
                 case RefusalCode.ControllerNoActivity: return CommandBand.ControllerNoActivity;
-                case RefusalCode.BellNoRotation: return CommandBand.BellNoRotation;
                 case RefusalCode.GroupEnable: return CommandBand.GroupEnableReason;
                 case RefusalCode.SharedPath: return CommandBand.SharedPathBlock;
                 case RefusalCode.NoTrackBinding: return CommandBand.NoTrackBinding;

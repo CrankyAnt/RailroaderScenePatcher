@@ -4,7 +4,7 @@
 
 Use a starter placement marker to choose where a car cut appears in a new company game on your map. Each new-game car placement reads one marker's track location. The front of the cut starts at that track point. The rest extends toward the segment end from which the distance is measured. The marker object's position has no effect. To find these markers in the inventory, see [starter placement markers](inspect-scene-objects.md#starter-placement-markers).
 
-You can change the track location, choose whether the cars start as a wreck, or do both. These edits require patcher 0.5.0 or later. The cars and loads remain those chosen by the map. The marker object's physical placement and activity also stay unchanged.
+You can change the track location, choose whether the cars start as a wreck, or do both. These edits require patcher 0.5.0 or later. The cars and loads remain those chosen by the map. The track-location and wreck edits in this guide do not change the marker object's physical placement or activity.
 
 ## What the patcher checks first
 
@@ -36,7 +36,9 @@ The check uses the track groups and switch positions currently set in the native
 
 The patcher runs the checks above. If it refuses the edit, the footer explains why and the marker keeps its track location. If the edit succeeds, the patcher registers the marker at the new track location and moves the gold point and ribbon to match. The **Changes** tab shows the old and new locations. The edit takes one native Undo step.
 
-**Detach** stays unavailable because a starter placement marker must have a track location. The modes on the **Placement** tab and the activity buttons on the **Object** tab are also unavailable. The marker object's placement and activity do not affect where the cars start.
+**Detach** stays unavailable because a starter placement marker must have a track location.
+
+The marker object itself also has **Move**, **Rotate**, **Follow**, **Disable**, and **Enable** on the **Placement** and **Object** tabs. These change only the object's placement or activity. A new-game setup reads only the marker's track location, so they do not change where the cars start.
 
 ## Choose whether the cars start as a wreck
 
@@ -92,6 +94,8 @@ Click **Copy ID** in the command band to copy the identity. Add a modification u
 ```
 
 For `setup`, use the setup identifier shown under **Used by** on the **Object** tab. Its car placement uses this marker. Omit `track` to keep the map's track location. Omit `wreck` to keep the map's wreck setting, use `true` to make the cut a wreck, or use `false` to place it on the track.
+
+The modification may also set `placement` or `active` on the marker object, alone or with `starterPlacement`. These settings don't change where the cars start. See [starter placement marker](scene-patch-file-v1.md#starter-placement-marker) in the scene patch file reference.
 
 ## Limits
 

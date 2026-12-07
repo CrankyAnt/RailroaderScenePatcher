@@ -14,9 +14,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         Members,
         References,
         Family,
-        Fixed,
         Crossing,
-        Starter,
         Replacement,
         NoReader,
         SeveralReaders,
@@ -47,10 +45,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         PadFollowsTrack,
         ControllerNoPlacement,
         ControllerNoActivity,
-        BellNoRotation,
         GroupEnable,
         SharedPath,
         NoTrackBinding,
+        CrossingObjectActivity,
+        MarkerActivity,
     }
 
     public sealed class Refusal {

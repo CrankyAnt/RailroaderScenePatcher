@@ -72,6 +72,5 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public override GroupObservation Observe(object group) { var root = RequireGroup(group); return Groups.Observe(root, root, null); }
         public override void SetActive(object group, bool active) => throw new InvalidOperationException(CrossingObjectScene.NoActivity);
         public override IReadOnlyList<object> Stays(object group) => GroupPlacement.StayingTrackObjects(RequireGroup(group), includeSpans: false);
-        public override string FollowingRefusal(object target) => CrossingObjectScene.NoFollowing;
     }
 }

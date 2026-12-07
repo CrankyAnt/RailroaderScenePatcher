@@ -37,7 +37,8 @@ namespace RailroaderScenePatcher.Core.Families {
             world.RefreshCulling(group, plan);
             return plan;
         }
-        static Func<object, bool> Framed(IReadOnlyList<object> staying) => handle => staying.Any(kept => ReferenceEquals(kept, handle));
+        // Staying objects and parts with a following placement keep their map placement while the setup moves.
+        Func<object, bool> Framed(IReadOnlyList<object> staying) => handle => holds.Follows(handle) || staying.Any(kept => ReferenceEquals(kept, handle));
         internal void Move(object group, Placement placement) {
             PlacementMath.Check(placement);
             holds.Remember(world, group);

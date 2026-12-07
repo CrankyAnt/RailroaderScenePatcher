@@ -242,8 +242,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             bellChoice?.BellOptions(target) ?? Array.Empty<CrossingBellOption>();
         public override DependentOutput Output(object target) => setup?.Output(target) ?? DependentOutput.None;
         public override void RetryOutput(object target) => setup?.RetryOutput(target);
-        public const string NoFollowing = "A grade-crossing setup uses fixed placement. Track-following placement does not apply to it";
-        public const string NoActivity = "A crossing controller can't be enabled or disabled. Its modification takes a placement and crossing relationships";
+        public const string NoActivity = "A crossing controller can't be enabled or disabled. Switched off during a crossing cycle, it can leave its gates down";
         public bool MovesSetup => setup != null;
         public override IEnumerable<string> MapIds => world.MapIds;
         public override Capability Capability { get; }
@@ -359,8 +358,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 if ((state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("This controller supports crossing relationships only. The game controls its placement and activity.");
             } else {
                 if (state.Active != null) throw new RefusalException(RefusalCode.CrossingNoActivity, NoActivity);
-                var refusal = state.Placement == null ? null : state.Placement.Following != null ? NoFollowing : setup.Refusal(target);
-                if (refusal != null) throw state.Placement?.Following != null ? new RefusalException(RefusalCode.Fixed, refusal) : new InvalidOperationException(refusal);
+                var refusal = state.Placement == null ? null : setup.Refusal(target);
+                if (refusal != null) throw new InvalidOperationException(refusal);
             }
             if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
             if (state.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);

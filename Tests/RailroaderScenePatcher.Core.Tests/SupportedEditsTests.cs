@@ -36,7 +36,50 @@ static class SupportedEditsTests {
         AnAbsentSceneBlocksEveryEdit();
         LiveRefusalsPropagateTypedCodes();
         GroupsThatCantMoveAsAWholeHaveNoPlacementModes();
+        EditsWithoutARealRiskAreOffered();
+        EachRealRiskRefusalHasAnOfferedCounterpart();
         Console.WriteLine("PASS: supported edits");
+    }
+
+    // Edits that were refused without a real risk (#241): the shared rule set now offers them.
+    static void EditsWithoutARealRiskAreOffered() {
+        var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations, bindings: new[] { StarterPlacements.ReaderPrefix + "Kitchen: 3 cars" });
+        foreach (var (name, entry, live, key) in new (string, SceneObservation, SupportedEdits.Live, string)[] {
+            ("road bridge", Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, bridge: BridgeKind.Road), null, SupportedEdits.Follow),
+            ("name-only bridge", Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, bridge: BridgeKind.Plain), null, SupportedEdits.Follow),
+            ("road bridge part", Entry(SceneObjectRules.ChildFamily, ChildObjects.Structure, CommandBand.PartOperations, groupPath: "World/G", bridge: BridgeKind.Road), null, SupportedEdits.Follow),
+            ("crossbuck", Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.CrossbuckOperations), null, SupportedEdits.Follow),
+            ("milepost", Entry("Milepost", MilepostScene.Structure, "Edits"), null, SupportedEdits.Follow),
+            ("location sign", Entry("Location sign", LocationSigns.Structure, "Edits"), null, SupportedEdits.Follow),
+            ("bridge", Entry("Bridge", BridgeScene.Structure, "Edits"), null, SupportedEdits.Follow),
+            ("station map icon", Entry("Station map icon", StationMapIconRules.Structure, "Edits"), null, SupportedEdits.Follow),
+            ("spawn point", Entry("Spawn point", SpawnPoints.Structure, "Edits"), null, SupportedEdits.Follow),
+            ("mast", Entry(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations), null, SupportedEdits.Follow),
+            ("bell rotation", Entry(ExistingEquipmentScene.BellFamily, ExistingEquipmentScene.BellStructure, CommandBand.BellOperations), null, SupportedEdits.Rotate),
+            ("bell following", Entry(ExistingEquipmentScene.BellFamily, ExistingEquipmentScene.BellStructure, CommandBand.BellOperations), null, SupportedEdits.Follow),
+            ("crossing controller", Entry("Grade crossing controller", CrossingCoverageScene.Structure, CommandBand.CrossingControllerOperations), null, SupportedEdits.Follow),
+            ("crossing object", Entry(CrossingObjectScene.Family, CrossingObjectScene.Structure, CommandBand.CrossingObjectOperations), null, SupportedEdits.Follow),
+            ("starter move", starter, null, SupportedEdits.Move), ("starter rotation", starter, null, SupportedEdits.Rotate),
+            ("starter following", starter, null, SupportedEdits.Follow), ("starter activity", starter, new SupportedEdits.Live { Enabled = true }, SupportedEdits.Activity),
+        }) Check(SupportedEdits.Of(entry, live).Single(e => e.Key == key).Reason == null, name + " offers " + key);
+    }
+
+    // Each refusal that stays names its real risk and is paired with an object of the same kind where the edit is offered.
+    static void EachRealRiskRefusalHasAnOfferedCounterpart() {
+        var scenery = Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations);
+        var mast = Entry(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations);
+        var crossbuck = Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.CrossbuckOperations);
+        var marker = Entry("Generic track marker", TrackMarkerScene.Structure, CommandBand.MarkerOperations, active: false);
+        foreach (var (name, refused, refusedLive, offered, offeredLive, key, code) in new (string, SceneObservation, SupportedEdits.Live, SceneObservation, SupportedEdits.Live, string, RefusalCode)[] {
+            ("group holding track markers", scenery, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) }, scenery, null, SupportedEdits.Activity, RefusalCode.MarkerActivity),
+            ("crossing controller", Entry("Grade crossing controller", CrossingCoverageScene.Structure, CommandBand.CrossingControllerOperations), null, mast, null, SupportedEdits.Activity, RefusalCode.CrossingNoActivity),
+            ("crossing object", Entry(CrossingObjectScene.Family, CrossingObjectScene.Structure, CommandBand.CrossingObjectOperations), null, crossbuck, null, SupportedEdits.Activity, RefusalCode.CrossingObjectActivity),
+            ("culler-switched mast", mast, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.Camera, CommandBand.EquipmentSwitched) }, mast, null, SupportedEdits.Activity, RefusalCode.Camera),
+            ("group-driven marker enable", Entry("Generic track marker", TrackMarkerScene.Structure, CommandBand.MarkerOperations, bindings: new[] { "Activity follows track group G1" }, active: false), null, marker, null, SupportedEdits.Activity, RefusalCode.GroupEnable),
+        }) {
+            var edit = SupportedEdits.Of(refused, refusedLive).Single(e => e.Key == key);
+            Check(edit.Code == code && !String.IsNullOrEmpty(edit.Reason) && SupportedEdits.Of(offered, offeredLive).Single(e => e.Key == key).Reason == null, name + ": " + key + " refused with " + code + ", offered on its counterpart");
+        }
     }
 
     static void GroupsThatCantMoveAsAWholeHaveNoPlacementModes() {
@@ -72,8 +115,8 @@ static class SupportedEditsTests {
 
         var bell = Entry("Crossing bell", ExistingEquipmentScene.BellStructure, CommandBand.BellOperations, active: false);
         var bellEdits = SupportedEdits.Of(bell, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.GameBuild, "missing") });
-        Check(bellEdits.Single(e => e.Key == SupportedEdits.Move).Reason == null && bellEdits.Single(e => e.Key == SupportedEdits.Rotate).Code == RefusalCode.BellNoRotation
-            && bellEdits.Single(e => e.Key == SupportedEdits.Follow).Code == RefusalCode.Fixed && bellEdits.Single(e => e.Key == SupportedEdits.Activity).Code == RefusalCode.GameBuild, "Bell limits");
+        Check(bellEdits.Single(e => e.Key == SupportedEdits.Move).Reason == null && bellEdits.Single(e => e.Key == SupportedEdits.Rotate).Reason == null
+            && bellEdits.Single(e => e.Key == SupportedEdits.Follow).Reason == null && bellEdits.Single(e => e.Key == SupportedEdits.Activity).Code == RefusalCode.GameBuild, "Bell limits");
 
         var marker = Entry("Generic track marker", TrackMarkerScene.Structure, CommandBand.MarkerOperations);
         Check(SupportedEdits.Of(marker, new SupportedEdits.Live { MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal("Generic track marker", true, null, 0, false) })
@@ -142,7 +185,7 @@ static class SupportedEditsTests {
         var refusedPad = Entry("Crossing pad marker", null, CommandBand.NotEditable("Missing script"), refusal: new Refusal(RefusalCode.Structure, "Missing script"));
         Check(SupportedEdits.Of(refusedPad).All(e => e.Code == RefusalCode.Structure) && SupportedEdits.Of(refusedPad).Any(e => e.Key == SupportedEdits.Binding), "Refused pad");
         var part = Entry(SceneObjectRules.ChildFamily, ChildObjects.Structure, CommandBand.PartOperations, groupPath: "World/G");
-        Check(Signature(part, new SupportedEdits.Live { Bridge = BridgeKind.Rail }) == Expected["rail bridge"], "Rail bridge part");
+        Check(Signature(part) == Expected["rail bridge"], "Rail bridge part");
         Check(!SupportedEdits.Of(Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, bindings: new[] { "Marker segment: Abc" })).Any(e => e.Key == SupportedEdits.Binding), "No spurious binding edit");
         var unread = Entry("Generic track marker", null, CommandBand.NotEditable("scan error"), refusal: new Refusal(RefusalCode.References, "scan error"));
         Check(SupportedEdits.Of(unread).All(e => e.Code == RefusalCode.References) && SupportedEdits.Of(unread).Any(e => e.Key == SupportedEdits.Binding), "Unreadable marker");
@@ -164,16 +207,16 @@ static class SupportedEditsTests {
 
     const string Placed = "Move,Rotate,Follow a track,Activity";
     static readonly Dictionary<string, string> Expected = new Dictionary<string, string> {
-        ["scenery"] = "+" + Placed + "|-", ["rail bridge"] = "+" + Placed + "|-", ["fixed bridge"] = "+Move,Rotate,Activity|-Follow a track=Fixed",
+        ["scenery"] = "+" + Placed + "|-", ["rail bridge"] = "+" + Placed + "|-", ["road or name-only bridge"] = "+" + Placed + "|-",
         ["construction root"] = "+" + Placed + ",Set construction segments|-", ["marker"] = "+" + Placed + ",Set track binding,Set replacement marker ID|-",
         ["pad"] = "+Activity,Set track binding,Set pad length,Set replacement marker ID|-Move=PadFollowsTrack,Rotate=PadFollowsTrack,Follow a track=PadFollowsTrack",
-        ["milepost"] = "+Move,Rotate,Activity,Set track binding,Set replacement marker ID|-Follow a track=Fixed", ["mast"] = "+Move,Rotate,Activity,Duplicate|-Follow a track=Fixed",
-        ["bell"] = "+Move,Activity|-Rotate=BellNoRotation,Follow a track=Fixed",
-        ["crossing controller"] = "+Move,Rotate,Edit crossing coverage,Set crossing bell sound,Duplicate|-Follow a track=Fixed,Activity=CrossingNoActivity",
+        ["milepost"] = "+" + Placed + ",Set track binding,Set replacement marker ID|-", ["mast"] = "+" + Placed + ",Duplicate|-",
+        ["bell"] = "+" + Placed + "|-",
+        ["crossing controller"] = "+Move,Rotate,Follow a track,Edit crossing coverage,Set crossing bell sound,Duplicate|-Activity=CrossingNoActivity",
         ["construction controller"] = "+Set construction segments|-Move=ControllerNoPlacement,Rotate=ControllerNoPlacement,Follow a track=ControllerNoPlacement,Activity=ControllerNoActivity",
-        ["starter"] = "+Set track location,Set replacement marker ID|-Move=Starter,Rotate=Starter,Follow a track=Starter,Activity=Starter,Set Start derailed=NoReader",
+        ["starter"] = "+" + Placed + ",Set track location,Set replacement marker ID|-Set Start derailed=NoReader",
         ["detection span"] = "+|-Move=Crossing,Rotate=Crossing,Follow a track=Crossing,Activity=Crossing",
-        ["marker group"] = "+Move,Rotate,Follow a track|-Activity=CrossingNoActivity",
+        ["marker group"] = "+Move,Rotate,Follow a track|-Activity=MarkerActivity",
         ["refused marker"] = "+|-Move=Structure,Rotate=Structure,Follow a track=Structure,Activity=Structure,Set track binding=Structure",
     };
 
@@ -191,8 +234,8 @@ static class SupportedEditsTests {
             if (o.TopSceneObject && o.Structure == null && verdict?.Disposition == GroupDisposition.Group) o.Structure = SceneObjects.Structure;
             if (o.TopSceneObject && o.Structure == null) { refusal = CommandBand.GroupInspectionOnlyRefusal(verdict, o.Family); only = refusal.Detail; cls = "inspection-only group"; }
             else if (o.TopSceneObject && o.Components.Contains(SceneObjectRules.ConstructionController)) { references.Add(ObservedReference.ForId("Construction segment", ReferenceKind.Segment, "s1", ReferenceStatus.Observed, isBinding: true)); cls = "construction root"; }
-            else if (o.TopSceneObject && verdict?.HoldsTrackMarkers == true) { activity = new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal); cls = "marker group"; }
-            else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road || bridge == BridgeKind.Plain ? "fixed bridge" : "scenery";
+            else if (o.TopSceneObject && verdict?.HoldsTrackMarkers == true) { activity = new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal); cls = "marker group"; }
+            else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road || bridge == BridgeKind.Plain ? "road or name-only bridge" : "scenery";
         } else if (o.Family == "Track span") {
             holder = map.Objects.Any(c => c.Listed && c.Path == parent && c.Structure == CrossingCoverageScene.Structure) ? parent : null;
             if (holder != null) { operations = CommandBand.DetectionSpanOperations; refusal = new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations); cls = "detection span"; }
@@ -205,7 +248,7 @@ static class SupportedEditsTests {
             : o.Structure == LocationSigns.Structure || o.Structure == BridgeScene.Structure || o.Structure == StationMapIconRules.Structure || o.Structure == SpawnPoints.Structure ? "scenery" : "unknown " + o.Family + " " + o.Structure;
         var entry = Entry(o.Family, o.Structure, operations, o.Path, groupPath: o.ChildObject ? parent : null, holderPath: holder, bridge: o.TopSceneObject ? bridge : BridgeKind.None, only: only, references: references, refusal: refusal);
         Expected.TryGetValue(cls, out var text);
-        return (entry, o.ChildObject ? new SupportedEdits.Live { Bridge = bridge } : activity != null ? new SupportedEdits.Live { ActivitySwitched = activity } : null, text, cls);
+        return (entry, activity != null ? new SupportedEdits.Live { ActivitySwitched = activity } : null, text, cls);
     }
 
     static List<string> Mismatches(BaseMapFixture map, IEnumerable<BaseMapObject> objects, Dictionary<string, int> classes) {
@@ -224,7 +267,7 @@ static class SupportedEditsTests {
         var map = new BaseMapFixture(); var classes = new Dictionary<string, int>();
         var wrong = Mismatches(map, map.Objects, classes);
         Check(wrong.Count == 0 && classes.Keys.All(cls => !cls.StartsWith("unknown", StringComparison.Ordinal)), "Base-map edits: " + String.Join(" || ", wrong.Take(6)));
-        foreach (var cls in new[] { "scenery", "rail bridge", "fixed bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller", "construction controller", "starter", "detection span", "marker group", "refused marker" })
+        foreach (var cls in new[] { "scenery", "rail bridge", "road or name-only bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller", "construction controller", "starter", "detection span", "marker group", "refused marker" })
             Check(classes.ContainsKey(cls), "Base map has " + cls);
     }
 
@@ -243,7 +286,7 @@ static class SupportedEditsTests {
         var map = new BaseMapFixture(fiction); var classes = new Dictionary<string, int>();
         var wrong = Mismatches(map, fiction, classes);
         Check(wrong.Count == 0, "Fictional edits: " + String.Join(" || ", wrong.Take(6)));
-        foreach (var cls in new[] { "scenery", "fixed bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller" })
+        foreach (var cls in new[] { "scenery", "road or name-only bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller" })
             Check(classes.ContainsKey(cls), "Fictional has " + cls);
         var verdicts = map.Verdicts.GroupBy(v => v.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         foreach (var path in new[] { "World/Roads Judson/Crossing Unprotected - Mill Road/Sign-Crossing0 (1)", "World/Roads Judson/Crossing Unprotected - Mill Road/Crossing Pad", "World/Mile Posts/M-12",
@@ -261,8 +304,8 @@ static class SupportedEditsTests {
     static void CrossingControllerOffersTheWholeMoveAndItsConnections() {
         var controller = Entry("Grade crossing controller", CrossingCoverageScene.Structure, CommandBand.CrossingControllerOperations, component: CrossingCoverageScene.ComponentType);
         var edits = SupportedEdits.Of(controller);
-        Check(Signature(controller) == Expected["crossing controller"] && SupportedEdits.ModeReason(edits, CommandBand.FollowMode) != null, "Controller signature and Follow refusal");
-        foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode }) Check(SupportedEdits.ModeReason(edits, mode) == null, "Controller " + mode);
+        Check(Signature(controller) == Expected["crossing controller"] && SupportedEdits.ModeReason(edits, CommandBand.FollowMode) == null, "Controller signature and Follow");
+        foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }) Check(SupportedEdits.ModeReason(edits, mode) == null, "Controller " + mode);
         var blocked = SupportedEdits.Of(controller, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
         foreach (var key in new[] { SupportedEdits.Move, SupportedEdits.Rotate, SupportedEdits.Follow }) Check(blocked.Single(e => e.Key == key).Code == RefusalCode.GameBuild, key + " GameBuild");
         foreach (var mode in new[] { CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }) Check(SupportedEdits.ModeBlock(blocked, mode, true) != null, mode + " blocked");

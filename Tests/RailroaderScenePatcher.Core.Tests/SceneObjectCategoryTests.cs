@@ -248,7 +248,7 @@ Wilmot | Wilmot Station | Group | Station building";
             Check(v?.Disposition == GroupDisposition.Group && v.Category == "Bridge" && v.Subcategory == "Road bridges", path + " expected Bridge / Road bridges");
         }
         var span = At(verdicts, "World/Large Scenery/Newtown/Plate Girder Bridge Span");
-        Check(span?.Category == "Bridge" && span.Subcategory == null && SceneObjectRules.FollowingRefusal(span.Bridge) != null, "Name-only bridge gets fixed placement");
+        Check(span?.Category == "Bridge" && span.Subcategory == null, "Name-only bridge is a kindless bridge");
         Check(SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Span", "Bridge", false).ToString() == "Bridge / Rail bridges"
             && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Scenery", "Bridge construction scenery", false).ToString() == "Bridge / Rail bridges"
             && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Marker", "Generic track marker", false).ToString() == "Track marker",
@@ -269,12 +269,11 @@ Wilmot | Wilmot Station | Group | Station building";
                 root.ConstructionTargets = components.Contains(SceneObjectRules.ConstructionController) ? new[] { deck } : Array.Empty<Node>();
                 var verdict = At(SceneObjectRules.Classify(new Node("World", new Node("Scenery", root))), "World/Scenery/" + name);
                 var kind = recognizedKind == BridgeKind.None && name != "Depot" ? BridgeKind.Plain : recognizedKind;
-                var follows = kind == BridgeKind.Rail || kind == BridgeKind.None;
-                Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind && (SceneObjectRules.FollowingRefusal(verdict.Bridge) == null) == follows, name + " bridge edits");
+                Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind, name + " bridge kind");
                 var category = kind == BridgeKind.None ? "Station building" : "Bridge";
                 Check(verdict.Category == category && verdict.Subcategory == subcategory, name + " category/subcategory");
                 var edits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, verdict.Bridge));
-                Check(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && (SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null) == follows, name + " SupportedEdits");
+                Check(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null, name + " SupportedEdits");
             }
         }
         foreach (var name in new[] { "Rail Bridge", "Renamed object" }) {

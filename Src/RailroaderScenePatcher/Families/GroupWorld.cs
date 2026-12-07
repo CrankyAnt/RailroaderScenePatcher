@@ -240,20 +240,13 @@ namespace RailroaderScenePatcher.Families {
         static Refusal MarkerActivityRefusal(GameObject go) {
             if (go == null) return null;
             var verdict = NativeSceneObjects.VerdictOf(go);
-            if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal) : null;
+            if (verdict?.Disposition == GroupDisposition.Group) return verdict.HoldsTrackMarkers ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) : null;
             if (!NativeSceneObjects.IsPart(go)) return null;
-            return go.GetComponentsInChildren<TrackMarker>(true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.CrossingNoActivity, SceneObjectRules.MarkerActivityRefusal) : null;
+            return go.GetComponentsInChildren<TrackMarker>(true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) : null;
         }
         static string MarkerActivityProblem(GameObject go) => MarkerActivityRefusal(go)?.Detail;
-        public string FollowingRefusal(object target) => FollowingProblem(target as GameObject);
-        internal static string FollowingProblem(GameObject go) => SceneObjectRules.FollowingRefusal(BridgeKindOf(go));
-        // Inherit bridge kind from the group's top scene object.
-        internal static BridgeKind BridgeKindOf(GameObject go) {
-            if (go == null) return BridgeKind.None;
-            var verdict = NativeSceneObjects.VerdictOf(go);
-            if (verdict?.Disposition != GroupDisposition.Group) verdict = NativeSceneObjects.VerdictOf(NativeSceneObjects.TopObjectOf(go));
-            return verdict?.Disposition == GroupDisposition.Group ? verdict.Bridge : BridgeKind.None;
-        }
+        // No group or part refuses a following placement: no real risk depends on its category or kind.
+        public string FollowingRefusal(object target) => null;
         static bool RailBridgeRoot(GameObject go) { var verdict = NativeSceneObjects.VerdictOf(go); return verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == BridgeKind.Rail; }
         // ProgressionEntityObjectController (Awake/IndustriesDidChange) and MapFeature.gameObjectsEnableOnUnlock drive game switches in 0.6.3.
         internal const string ProgressionControllerType = "Game.Progression.ProgressionEntityObjectController", MapFeatureType = "Game.Progression.MapFeature";

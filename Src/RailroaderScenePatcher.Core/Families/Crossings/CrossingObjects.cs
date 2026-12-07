@@ -23,8 +23,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string Structure = "crossing-object-v1", ComponentType = "UnityEngine.Transform", RequiredVersion = "0.5.0";
         public const string Family = "Crossing without signals";
         public const string NoEdits = "You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.";
-        public const string NoActivity = "You can't enable or disable this crossing as a whole. Enable or disable its crossbucks separately.";
-        public const string NoFollowing = "A crossing without signals uses fixed placement. Track-following placement does not apply to it.";
+        public const string NoActivity = "You can't enable or disable this crossing as a whole, because disabling it would take its crossing pads off the track. Enable or disable its crossbucks separately.";
         readonly ICrossingObjectWorld world;
         readonly WholeMove crossing;
         public CrossingObjectScene(ICrossingObjectWorld world, Capability capability, WholeMove crossing = null) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.crossing = crossing; }
@@ -71,8 +70,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 if (state.Placement != null && (state.Placement.Following != null || !Placements.Same(state.Placement, Placed(target)))) throw new InvalidPatchDefinitionException(NoEdits);
                 return;
             }
-            if (state.Active != null) throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.CrossingNoActivity);
-            if (state.Placement?.Following != null) throw new InvalidPatchDefinitionException(NoFollowing, refusalCode: RefusalCode.Fixed);
+            if (state.Active != null) throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.CrossingObjectActivity);
             var refusal = state.Placement == null ? null : crossing.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }

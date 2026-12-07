@@ -464,7 +464,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         static readonly HashSet<string> EditableStructures = new HashSet<string>(StringComparer.Ordinal) {
             LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure, CrossingCoverageScene.Structure, CrossingPadScene.Structure,
             SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure,
-            ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure, CrossingObjectScene.Structure };
+            ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure, CrossingObjectScene.Structure, StarterPlacementScene.Structure };
         internal static bool SupportsMarkerId(string structure) => ModObjects.IsSceneMarker(structure) || structure == StarterPlacementScene.Structure;
         internal static bool TakesMarkerId(TargetIdentity identity) => SupportsMarkerId(identity?.Structure);
         internal static bool EditableStructure(string structure) => structure != null && EditableStructures.Contains(structure);
@@ -561,12 +561,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string InventoryRead(bool inspectedGone) =>
             "The last full read included the inventory and the supplied definitions. It made no changes." + (inspectedGone ? " The inspected object is no longer present." : "");
         internal const string CrossingControllerOperations = "Move or rotate the crossing setup, edit circuit coverage, add detection, or choose a bell sound.";
-        internal const string BellNoRotation = "A bell's sound has no direction";
-        internal static Refusal RotationRefusal(string structure) => structure == ExistingEquipmentScene.BellStructure ? new Refusal(RefusalCode.BellNoRotation, BellNoRotation) : null;
-        internal static string RotationBlock(string structure) => RotationRefusal(structure)?.ShortText;
         internal static Refusal SpanInspectionOnlyRefusal(bool controllerHolds) => InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
         internal const string MastOperations = "Move, rotate, enable, or disable this mast with its light and gate.";
-        internal const string BellOperations = "Move, enable, or disable this bell (rotation does not apply).";
+        internal const string BellOperations = "Move, rotate, enable, or disable this bell.";
         internal const string DetectionSpanOperations = NotEditablePrefix + "Edit coverage on the crossing controller's Connections tab.";
         internal const string NoTrackBinding = "Only markers, mileposts and pads use bindings";
         internal static bool RefusedEquipment(FamilyId family, string operations) =>

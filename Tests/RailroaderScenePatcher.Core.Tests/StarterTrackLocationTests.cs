@@ -108,6 +108,7 @@ static class StarterTrackLocationTests {
         TrackWalkAndCutRule();
         OmittedAndSetTrackLocations();
         InvalidPlacementsAndReaderMismatchesAreRefused();
+        ObjectPlacementAndActivityLeaveTheTrackLocation();
         CutsAreJudgedWithTheScenePatchFilesOtherStarterPlacements();
         DuplicateIdsAndNativeFailures();
         ConvergenceRollbackAndCleanupBlock();
@@ -147,7 +148,6 @@ static class StarterTrackLocationTests {
             ("dup", Starter("dup", HopperPath, At("Sdup", "a", 5)), null), ("far", Starter("far", HopperPath, At("S1", "a", 150)), null),
             ("short", Starter("short", HopperPath, At("S1", "a", 10)), null), ("closed", Starter("closed", HopperPath, At("Sclosed", "a", 40)), null),
             ("blocked", Starter("blocked", HopperPath, At("S1", "a", 45)), null), ("blocks", Starter("blocks", WreckPath, At("S2", "a", 60)), null),
-            ("placed", Starter("placed", HopperPath, At("S2", "a", 80), extra: ",\"active\":false"), null),
             ("rel", "\"rel\":{\"target\":{\"scene\":\"level4\",\"path\":\"" + HopperPath + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"starter-placement-v1\"},\"relationships\":{\"trackMarker\":" + At("S2", "a", 80) + "},\"dependsOn\":[]}", null),
             ("bad", "\"bad\":{\"target\":{\"scene\":\"level4\",\"path\":\"" + HopperPath + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"starter-placement-v1\"},\"starterPlacement\":{\"track\":" + At("S2", "a", 80) + "},\"dependsOn\":[]}", null),
             ("none", Starter("none", HopperPath, At("S2", "a", 80)), (w, _) => w.Placements.RemoveAt(2)),
@@ -166,6 +166,21 @@ static class StarterTrackLocationTests {
         Check(new PatchEngine(sc1).Apply(Doc(Starter("fits", HopperPath, At("S1", "a", 28)))).Outcomes["fits"].Applied && Entry(w1, h1) == "S1|a|28", "Cut clearing earlier cut fits");
         (w1, _, _, h1, sc1) = Setup(); ((FakeMarker)w1.Objects[WreckPath][0]).Distance = 5;
         Check(new PatchEngine(sc1).Apply(Doc(Starter("independent", HopperPath, At("S2", "a", 80)))).Outcomes["independent"].Applied, "Unrelated failing cut does not refuse valid cut");
+    }
+    // A new-game setup reads only the marker's track location, so the object's placement and activity are offered.
+    static void ObjectPlacementAndActivityLeaveTheTrackLocation() {
+        const string Placed = ",\"placement\":{\"mode\":\"fixed\",\"position\":[1030,1,2],\"rotation\":[0,0,0,1]}";
+        foreach (var (id, json, active, position) in new (string, string, bool, double)[] {
+            ("off", Starter("off", HopperPath, At("S2", "a", 80), extra: ",\"active\":false"), false, 20),
+            ("placed", "\"placed\":{\"target\":{\"scene\":\"level4\",\"path\":\"" + HopperPath + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"starter-placement-v1\"}" + Placed + ",\"dependsOn\":[]}", true, 30),
+        }) {
+            var (world, _, _, hopper, scene) = Setup();
+            var outcome = new PatchEngine(scene).Apply(Doc(json)).Outcomes[id];
+            var read = scene.Read(hopper);
+            Check(outcome.Applied && hopper.Active == active && hopper.Position[0] == position && read.Starter.Setup == "ewh-steam"
+                && hopper.Segment == "S2" && (id == "off" ? hopper.Distance == 80 && world.Registrations(hopper).Count == 0 : hopper.Distance == 90 && Entry(world, hopper) == "S2|a|90"),
+                id + ": object setting applies and the track location stays the setup's");
+        }
     }
     static void CutsAreJudgedWithTheScenePatchFilesOtherStarterPlacements() {
         foreach (var keys in new[] { new[] { "a-hopper", "b-shed" }, new[] { "b-hopper", "a-shed" } }) {
@@ -239,7 +254,10 @@ static class StarterTrackLocationTests {
             Check(!refused.Applied && refused.Error != null && session.ScenePatchFileText == before && Entry(world, hopper) == "S2|a|90" && !mapEditor.CanUndo, $"Invalid location refused: {bad.Display}");
         }
         Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 90)).Unchanged && !mapEditor.CanUndo
-            && !session.ClearStarterTrack(Hopper).Applied && !session.Edit(Hopper, new Placement(new[] { 1.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && hopper.Position[0] == 20, "No-op edits record nothing");
+            && !session.ClearStarterTrack(Hopper).Applied && hopper.Position[0] == 20, "No-op edits record nothing");
+        var (pw, ph, ps, pm, _) = Session();
+        Check(ps.Edit(Hopper, new Placement(new[] { 1001.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && ph.Position[0] == 1 && Entry(pw, ph) == "S2|a|90" && pm.CanUndo,
+            "A placement edit moves the object and keeps the setup's track location");
 
         session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80));
         Check(session.ClearStarterTrack(Hopper).Applied && Entry(world, hopper) == "S2|a|90" && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Clear returns underlying location");

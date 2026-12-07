@@ -387,8 +387,8 @@ static class CrossingObjectMoveTests {
         var edits = SupportedEdits.Of(entry);
         Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
             && new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, true) == null)
-            && SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) == EditReasons.Short(RefusalCode.Fixed)
-            && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity), "Placement tab modes and activity refusal match crossing");
+            && SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) == null
+            && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingObjectActivity), "Placement tab modes and activity refusal match crossing");
         var unsupported = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
         Assert(SupportedEdits.ReasonOf(unsupported, SupportedEdits.Move) == EditReasons.Short(RefusalCode.GameBuild) && SupportedEdits.ModeBlock(unsupported, CommandBand.GizmoMode, true) != null, "Unsupported whole move blocks modes with GameBuild reason");
     }

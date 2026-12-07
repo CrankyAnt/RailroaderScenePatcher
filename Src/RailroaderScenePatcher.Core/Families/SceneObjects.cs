@@ -506,7 +506,8 @@ namespace RailroaderScenePatcher.Core.Families {
                     && GroupChecks.Colliders(captured, current) == null && GroupChecks.Culling(current, root.Active != false, plan) == null && current.RootCulling == captured.RootCulling;
             } catch { return false; }
         }
-        static Func<object, bool> Fixed(IReadOnlyList<TrackPlacedObjects.Kept> kept) => part => kept != null && kept.Any(one => ReferenceEquals(one.Target, part));
+        // Track-placed markers and parts with a following placement keep their map placement while the group moves.
+        Func<object, bool> Fixed(IReadOnlyList<TrackPlacedObjects.Kept> kept) => part => holds.Follows(part) || kept != null && kept.Any(one => ReferenceEquals(one.Target, part));
         public override FamilyId FamilyId => FamilyId.SceneObject;
         public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
     }

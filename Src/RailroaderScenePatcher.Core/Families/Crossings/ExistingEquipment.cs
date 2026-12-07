@@ -91,7 +91,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string MastComponent = "Track.KeyValueLampMaterialController", BellComponent = "Audio.IntegerLoopingPlayer", GateComponent = "RollingStock.Controls.KeyValueBoolAnimator";
         public const string MastFamily = "Crossing mast", BellFamily = "Crossing bell";
         public const string RequiredVersion = "0.5.0";
-        public const string NoFollowing = "Existing crossing masts and bells use fixed placement. Track-following placement does not apply to them";
         readonly FamilyId familyId;
         readonly string component, structure, noun;
         ExistingEquipmentScene(IGroupWorld world, PartHolds holds, FamilyId familyId, string noun, Capability capability)
@@ -119,13 +118,12 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (identity.Component != component || (identity.Structure != null && identity.Structure != structure)) return Array.Empty<object>();
             return World.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
         }
-        // Rejects relationships and track-following placement; equipment remains driven by its controller.
+        // Rejects relationships; equipment remains driven by its controller.
         public override void CheckRelationships(object target, ObjectState state) {
             OwnPlacement.CheckMembership(World, target, state?.Placement);
             if (state?.Marker != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a track-marker relationship");
             if (state?.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. Set coverage on its crossing controller.");
             if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
-            if (state?.Placement?.Following != null) throw new RefusalException(RefusalCode.Fixed, NoFollowing);
             // Refuse disables that progression or map features would override.
             var refusal = (state?.Active == null ? null : World.ActivityRefusal(target)) ?? (state?.Active == false ? World.DisableRefusal(target) : null);
             if (refusal != null) throw new InvalidOperationException(refusal);
