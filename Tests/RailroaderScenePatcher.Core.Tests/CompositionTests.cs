@@ -109,6 +109,6 @@ static class CompositionTests {
         var stricter = new World();
         var store = new Store { Patch = Doc(Board("a", new[] { 110.0, 5.0, 90.0 }, OtherBoard)), Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.5.0\"]}}" };
         stricter.Boards.Add(new FakeBoard { Path = OtherBoard, Position = new[] { 100.0, 5.0, 100.0 } });
-        Assert(!Session(stricter, store).Outstanding(false).Contains(PatchEditingSession.Metadata), "A stricter existing constraint is kept");
+        Assert(!Session(stricter, store).Saving.Outstanding(false).Contains(PatchEditingSession.Metadata), "A stricter existing constraint is kept");
     }
 }

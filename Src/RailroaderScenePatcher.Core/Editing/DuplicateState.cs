@@ -18,7 +18,8 @@ namespace RailroaderScenePatcher.Core.Editing {
     // Unplaced mod object exists only in UI state until the placing click.
     internal sealed class DuplicateState {
         internal const string Label = "Duplicate", Tip = "Create a mod object from this object and place it in the world.";
-        internal const string PlaceLabel = "Place", PlaceTip = "Show a preview of the object at the pointer. Left-click the ground to place the object there.";
+        internal const string PlaceLabel = "Place",
+            PlaceTip = "Show a preview of the object at the pointer. Left-click the ground to place the object there.";
         internal const string ReleaseLabel = "Release", ReleaseTip = "Hide the preview and return to Place without placing the object.";
         internal const string CancelLabel = "Cancel", CancelTip = "Discard the unplaced mod object and return to the source object.";
         internal const string BlankInstruction = "Move the camera to the new location, then click Place.";
@@ -31,7 +32,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal double CrossGap, CrossArm, CrossThickness;
         }
         // Matches UITooltipController.UpdateCallout offset at EffectiveCanvasScale, clamped inside screen without flipping sides.
-        internal static PointerMarkLayout PointerMark(double[] pointer, double scale, Func<int, (double Width, double Height)> measure, double screenWidth, double screenHeight) {
+        internal static PointerMarkLayout PointerMark(
+            double[] pointer, double scale, Func<int, (double Width, double Height)> measure, double screenWidth, double screenHeight) {
             if (!(scale > 0) || Double.IsInfinity(scale)) scale = 1;
             double Px(double units) => Math.Max(1, Math.Round(units * scale));
             var font = Math.Max(1, (int)Math.Round(PointerFontSize * scale));
@@ -53,20 +55,27 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string NotPlaced = "Not placed";
         internal const string Placed = "Mod object placed. Click Save when you're done.";
         internal const string RemoveTip = "Remove this mod object and any edits you made to its parts.";
-        internal const string CrossingField = "Crossing", NotThisMods = "This mod doesn't change this object.", Removed = "Mod object removed. Click Save when you're done.";
+        internal const string CrossingField = "Crossing", NotThisMods = "This mod doesn't change this object.",
+            Removed = "Mod object removed. Click Save when you're done.";
         // A copy is a marker no new-game setup reads: excluded below a setup (SceneObjectRules.ScopeExclusion) and outside the
         // starter family (StarterSetups.Use), so no family could resolve the copy's target to save or edit it again.
-        internal const string StarterMarker = "No new-game setup would read the new starter placement marker. Scene Patcher couldn't find it again to save or edit it.",
+        internal const string StarterMarker = "No new-game setup would read the new starter placement marker. "
+                + "Scene Patcher couldn't find it again to save or edit it.",
             InspectionOnly = "You can only inspect this object.";
         // Each refusal names its real risk. A copy keeps every reference that points outside the copied objects, so a copied
         // construction controller would drive the same objects as its source.
-        internal const string ConstructionController = "Both construction controllers would show and hide the same objects. The objects could stop reflecting the construction state of their track segments.";
-        // A copied marker registers its ID on enable (ModObjectWorld.Build), and the copy of a group keeps the IDs of the markers it holds.
-        internal const string HeldMarkers = "The new mod object would reuse the original track markers' IDs. The game registers each ID only once, so the new markers would replace the originals on the track.";
+        internal const string ConstructionController = "Both construction controllers would show and hide the same objects. "
+            + "The objects could stop reflecting the construction state of their track segments.";
+        // A copied marker registers its ID on enable (ModObjectWorld.Build), and the copy of a group keeps the IDs of the
+        // markers it holds.
+        internal const string HeldMarkers = "The new mod object would reuse the original track markers' IDs. "
+            + "The game registers each ID only once, so the new markers would replace the originals on the track.";
         // Only the families in Copied, Marked and the crossings have a saved form for a copy.
-        internal static string NoCopyForm(string family) => "Scene Patcher can't save or apply a mod object made from a " + Lower(family) + ".";
-        internal static string HeldNoCopyForm(string family) => "It contains a " + Lower(family) + ". Scene Patcher can't save or apply a mod object made from it.";
-        static string Lower(string family) => String.IsNullOrEmpty(family) ? "object" : Char.ToLowerInvariant(family[0]) + family.Substring(1);
+        internal static string NoCopyForm(string family) => $"Scene Patcher can't save or apply a mod object made from a {Lower(family)}.";
+        internal static string HeldNoCopyForm(string family) =>
+            $"It contains a {Lower(family)}. Scene Patcher can't save or apply a mod object made from it.";
+        static string Lower(string family) =>
+            String.IsNullOrEmpty(family) ? "object" : Char.ToLowerInvariant(family[0]) + family.Substring(1);
         // The real risk of copying an object that holds the given family.
         internal static string HoldsRisk(string family) =>
             Marked.Contains(family, StringComparer.Ordinal) ? HeldMarkers
@@ -74,7 +83,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             : family == SceneFamilies.BridgeConstruction ? ConstructionController
             : HeldNoCopyForm(family);
         // The real risk of copying an object of this family itself, for the families without a copy.
-        internal static string OwnRisk(string family) => family == SceneFamilies.BridgeConstruction ? ConstructionController : NoCopyForm(family);
+        internal static string OwnRisk(string family) =>
+            family == SceneFamilies.BridgeConstruction ? ConstructionController : NoCopyForm(family);
         internal static bool IsCrossingSource(SceneObservation source) =>
             source.Family == SceneFamilies.CrossingController || source.Family == CrossingObjectScene.Family;
         internal static IEnumerable<string> ContentsNotices(SceneObservation source) {
@@ -82,18 +92,25 @@ namespace RailroaderScenePatcher.Core.Editing {
                 yield return "The mod object keeps the mast's lights and any gate.";
                 yield break;
             }
-            yield return "Props near the object come from the Map Editor, so the mod object doesn't include them. To add props at the new place, use the Map Editor.";
+            yield return "Props near the object come from the Map Editor, so the mod object doesn't include them. "
+                + "To add props at the new place, use the Map Editor.";
             if (IsCrossingSource(source)) yield return "The mod object starts without detection.";
         }
         // Copied families rebuild cleanly; bridges lose construction controllers and spawn points take lower priority.
-        static readonly string[] Copied = { SceneFamilies.SceneObject, SceneFamilies.ChildObject, SceneFamilies.StationMapIcon, SceneFamilies.LocationSign, SceneFamilies.Bridge, SceneFamilies.SpawnPoint };
+        static readonly string[] Copied = {
+            SceneFamilies.SceneObject, SceneFamilies.ChildObject, SceneFamilies.StationMapIcon, SceneFamilies.LocationSign,
+            SceneFamilies.Bridge, SceneFamilies.SpawnPoint
+        };
         // Marked families get a new marker ID and bind by placed position.
         static readonly string[] Marked = { SceneFamilies.TrackMarker, SceneFamilies.Milepost, SceneFamilies.CrossingPad };
         // Duplicated crossings omit detection spans, whistle signs, and mod-added children.
-        static readonly string[] CrossingHolds = Copied.Concat(SceneFamilies.Crossing).Concat(new[] { SceneFamilies.TrackMarker }).ToArray();
-        internal static string EmptyHeading(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? "No selection" : crossingNodeLabel;
-        internal static string EmptyHeadingTooltip(string crossingNodeLabel, string crossingPath) => String.IsNullOrEmpty(crossingNodeLabel) || String.IsNullOrEmpty(crossingPath) ? null : crossingPath;
-        internal static string EmptyInstruction(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? CommandBand.SelectInstruction : null;
+        static readonly string[] CrossingHolds = Copied.Concat(SceneFamilies.Crossing).Append(SceneFamilies.TrackMarker).ToArray();
+        internal static string EmptyHeading(string crossingNodeLabel) =>
+            String.IsNullOrEmpty(crossingNodeLabel) ? "No selection" : crossingNodeLabel;
+        internal static string EmptyHeadingTooltip(string crossingNodeLabel, string crossingPath) =>
+            String.IsNullOrEmpty(crossingNodeLabel) || String.IsNullOrEmpty(crossingPath) ? null : crossingPath;
+        internal static string EmptyInstruction(string crossingNodeLabel) =>
+            String.IsNullOrEmpty(crossingNodeLabel) ? CommandBand.SelectInstruction : null;
         internal const string Gone = "This object no longer exists. " + WindowGuidance.ClickRefresh;
         internal static string Inactive(string rule, string sessionBlocked, string editBlock, bool sourceExists, bool checkPending) =>
             rule ?? (sessionBlocked != null ? sessionBlocked + " Open Session details for recovery options." : null) ?? editBlock
@@ -104,20 +121,24 @@ namespace RailroaderScenePatcher.Core.Editing {
             // An inspection-only object keeps the refusal that names why it can't be edited.
             if (selected.InspectionOnly != null) return selected.Refusal ?? Refusal.Custom(InspectionOnly);
             if (selected.FamilyId == FamilyId.CrossingMast)
-                return selected.Identity.Structure == ExistingEquipmentScene.MastStructure ? null : selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
+                return selected.Identity.Structure == ExistingEquipmentScene.MastStructure ? null : Uneditable(selected);
+            var below = familiesBelow ?? Enumerable.Empty<string>();
             var crossingObject = selected.FamilyId == FamilyId.CrossingObject;
             if (selected.FamilyId == FamilyId.CrossingController || crossingObject) {
                 // Uneditable crossings cannot receive detection either.
-                if (!crossingObject && !CommandBand.EditableStructure(selected.Identity.Structure))
-                    return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
-                return Holding((familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family => family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)));
+                if (!crossingObject && !CommandBand.EditableStructure(selected.Identity.Structure)) return Uneditable(selected);
+                return Holding(below.FirstOrDefault(family => family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)));
             }
-            // An uneditable object has no structure a mod object could name as its source, and an uneditable marker can't take a new marker ID.
-            if (!CommandBand.EditableStructure(selected.Identity.Structure))
-                return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
-            if (!Copied.Contains(selected.Family, StringComparer.Ordinal) && !Marked.Contains(selected.Family, StringComparer.Ordinal)) return Refusal.Custom(OwnRisk(selected.Family));
-            return Holding((familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family => family != null && family != selected.Family && !Copied.Contains(family, StringComparer.Ordinal)));
+            // An uneditable object has no structure a mod object could name as its source, and an uneditable marker can't
+            // take a new marker ID.
+            if (!CommandBand.EditableStructure(selected.Identity.Structure)) return Uneditable(selected);
+            var family = selected.Family;
+            if (!Copied.Contains(family, StringComparer.Ordinal) && !Marked.Contains(family, StringComparer.Ordinal))
+                return Refusal.Custom(OwnRisk(family));
+            return Holding(below.FirstOrDefault(held => held != null && held != family && !Copied.Contains(held, StringComparer.Ordinal)));
         }
+        static Refusal Uneditable(SceneObservation selected) => selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations)
+            ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
         static Refusal Holding(string family) => family == null ? null : Refusal.Custom(HoldsRisk(family));
         internal static string Reason(SceneObservation selected, IEnumerable<string> familiesBelow) {
             var refusal = ReasonRefusal(selected, familiesBelow);
@@ -138,8 +159,16 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal IReadOnlyList<TargetIdentity> MastChoices { get; private set; } = Array.Empty<TargetIdentity>();
         internal TargetIdentity SelectedMastController { get; private set; }
         internal bool CanConfirmMast => SelectedMastController != null && Selecting == null;
-        internal string Instruction => MastChoices.Count > 0 ? null : Step == DuplicateStep.Placing ? PlacingInstruction : Step == DuplicateStep.Blank ? BlankInstruction : null;
-        internal string[] Actions => Step == DuplicateStep.Placing ? new[] { ReleaseLabel, CancelLabel } : Step == DuplicateStep.Blank ? new[] { PlaceLabel, CancelLabel } : new string[0];
+        internal string Instruction => MastChoices.Count > 0 ? null : Step switch {
+            DuplicateStep.Placing => PlacingInstruction,
+            DuplicateStep.Blank => BlankInstruction,
+            _ => null
+        };
+        internal string[] Actions => Step switch {
+            DuplicateStep.Placing => new[] { ReleaseLabel, CancelLabel },
+            DuplicateStep.Blank => new[] { PlaceLabel, CancelLabel },
+            _ => new string[0]
+        };
 
         // The group a copy of this source stands beside: the part's group, or for a separate part the group it came from.
         internal static string GroupOf(SceneObservation source) => source?.GroupPath ?? source?.SeparateFrom;
@@ -148,7 +177,11 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (source == null || Open) return;
             Source = source; Step = DuplicateStep.Blank; Message = null;
         }
-        internal void Place() { if (Step == DuplicateStep.Blank && Selecting == null && MastChoices.Count == 0) { Step = DuplicateStep.Placing; Message = null; } }
+        internal void Place() {
+            if (Step != DuplicateStep.Blank || Selecting != null || MastChoices.Count != 0) return;
+            Step = DuplicateStep.Placing;
+            Message = null;
+        }
         internal bool Release() {
             if (Step != DuplicateStep.Placing) return false;
             Step = DuplicateStep.Blank; Ghost = null;
@@ -171,7 +204,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             End();
             return chosen;
         }
-        internal void End() { Step = DuplicateStep.None; Source = null; Message = null; Ghost = null; Selecting = null; ClearMastChoices(); }
+        internal void End() {
+            Step = DuplicateStep.None;
+            Source = null;
+            Message = null;
+            Ghost = null;
+            Selecting = null;
+            ClearMastChoices();
+        }
         void ClearMastChoices() {
             pendingMastPlacement = null;
             MastChoices = Array.Empty<TargetIdentity>();

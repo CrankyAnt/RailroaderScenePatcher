@@ -43,7 +43,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
             this.tracks = tracks ?? throw new ArgumentNullException(nameof(tracks));
         }
-        public SnapRequest Prepare(TargetIdentity target, InspectedTarget inspected, ConfirmedSelection selected, SelectionCandidate confirmedCandidate) {
+        public SnapRequest Prepare(TargetIdentity target, InspectedTarget inspected, ConfirmedSelection selected,
+            SelectionCandidate confirmedCandidate) {
             if (selected == null || selected.Identity.Kind == SelectionKind.SceneObject)
                 throw new InvalidOperationException("Select a track segment or endpoint to snap to.");
             if (inspected == null) throw new InvalidOperationException("Inspect an object before snapping.");
@@ -69,19 +70,25 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public Outcome Apply(SnapRequest request) {
             try {
-                if (request == null || !ReferenceEquals(request.Owner, this)) throw new InvalidOperationException("Select a new snap target for this Map Editor session.");
+                if (request == null || !ReferenceEquals(request.Owner, this))
+                    throw new InvalidOperationException("Select a new snap target for this Map Editor session.");
                 Validate(request);
-                return session.Edit(request.Target, request.Desired, null, request.Inspected, () => Validate(request));
+                return session.Placements.Edit(request.Target, request.Desired, null, request.Inspected, () => Validate(request));
             } catch (Exception e) { return new Outcome { Error = PatcherLog.Reason(e) }; }
         }
         void Validate(SnapRequest request) {
             CheckMaps(request.Maps);
-            if (!request.Geometry.Matches(Resolve(request.Identity))) throw new InvalidOperationException("Snap target changed. " + WindowGuidance.SelectAgain);
+            if (!request.Geometry.Matches(Resolve(request.Identity)))
+                throw new InvalidOperationException("Snap target changed. " + WindowGuidance.SelectAgain);
             CheckMaps(request.Maps);
         }
         SnapGeometry Resolve(SelectionIdentity identity) {
             var matches = tracks.DiscoverSnapTargets(identity.Kind).Where(g => g.Candidate.Identity.Equals(identity)).Take(2).ToArray();
-            if (matches.Length != 1) throw new InvalidOperationException(matches.Length == 0 ? "Snap target is missing. " + WindowGuidance.SelectAgain : "More than one track or endpoint matches this snap target. Select a different one.");
+            if (matches.Length != 1) {
+                throw new InvalidOperationException(matches.Length == 0
+                    ? "Snap target is missing. " + WindowGuidance.SelectAgain
+                    : "More than one track or endpoint matches this snap target. Select a different one.");
+            }
             return matches[0];
         }
         void CheckMaps(string[] maps) {

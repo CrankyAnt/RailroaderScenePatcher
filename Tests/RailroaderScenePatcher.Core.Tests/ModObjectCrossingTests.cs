@@ -197,7 +197,7 @@ static class ModObjectCrossingTests {
         ((JObject)JObject.Parse(session.ScenePatchFileText)["modifications"]).Properties().Single(p => (string)p.Value["target"]["path"] == made.Path).Name;
     static SpanRange Range(string segment, double from, double to) => new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to));
     static CircuitCoverage NewTrack(string segment) => CircuitCoverage.Added(Range(segment, 308, 550), Range(segment, 292, 308), Range(segment, 292, 50));
-    static Outcome Place(World world, PatchEditingSession session) => session.PlaceModObject(CrossingId(CrossingPath), new Placement(AtNewSiding, Upright), null, null, Draws());
+    static Outcome Place(World world, PatchEditingSession session) => session.ModObjectEdits.Place(CrossingId(CrossingPath), new Placement(AtNewSiding, Upright), null, null, Draws());
 
     internal static void Run() {
         InFixture(CrossingPath, SceneFamilies.CrossingController);
@@ -230,19 +230,19 @@ static class ModObjectCrossingTests {
         Assert(placed.Applied, "The crossing is duplicated: " + placed.Error);
         var copy = world.Copy(placed.Target);
         Assert(copy != null && !ReferenceEquals(copy, world.Source) && placed.Target.Structure == CrossingCoverageScene.Structure && ModObjects.IsPath(placed.Target.Path), "Duplicate is own crossing");
-        Assert(copy.Position.SequenceEqual(AtNewSiding) && copy.Circuits.Count == 0 && session.Coverage(placed.Target).Circuits.Count == 0, "Copy stands at placement with empty detection");
+        Assert(copy.Position.SequenceEqual(AtNewSiding) && copy.Circuits.Count == 0 && session.Coverages.Current(placed.Target).Circuits.Count == 0, "Copy stands at placement with empty detection");
         Assert(world.Source.Circuits.Count == 2 && world.Source.Circuits.SelectMany(c => c.Spans).SequenceEqual(world.NativeSpans)
             && world.NativeSpans.All(s => world.Crossings.Registered(s)) && world.Crossings.Graph.Count == 6, "Original keeps circuits and spans");
         Assert(world.Triggers(world.Source, "Sold", 300) && !world.Triggers(copy, "Sold", 300) && !world.Triggers(copy, "Sother", 200), "Original track triggers original alone");
-        Assert(CircuitSpanProblems.Undetected(session.Coverage(placed.Target)) == CircuitSpanProblems.NoDetection
+        Assert(CircuitSpanProblems.Undetected(session.Coverages.Current(placed.Target)) == CircuitSpanProblems.NoDetection
             && CircuitSpanProblems.NoDetectionProblem().Kind == InspectionProblemKind.CrossingDetection
-            && CircuitSpanProblems.Undetected(session.Coverage(CrossingId(CrossingPath))) == null, "Duplicate reports detection problem; original does not");
+            && CircuitSpanProblems.Undetected(session.Coverages.Current(CrossingId(CrossingPath))) == null, "Duplicate reports detection problem; original does not");
         var item = Item(session, placed.Target);
         Assert((string)item["source"]["path"] == CrossingPath && item["placement"] != null && item["relationships"] == null, "Patch holds source and placement without detection");
         editor.Undo();
         Assert(world.Copy(placed.Target) == null && PadNames.All(n => world.Pad(placed.Target.Path + "/" + n) == null) && world.Source.Circuits.Count == 2, "Undo removes duplicate and pads");
         editor.Redo();
-        var removed = session.Remove(placed.Target, null);
+        var removed = session.Settings.Remove(placed.Target, null);
         Assert(removed.Applied && world.Copy(placed.Target) == null && world.Triggers(world.Source, "Sold", 300), "Remove takes duplicate and leaves original");
     }
 
@@ -250,23 +250,23 @@ static class ModObjectCrossingTests {
         var world = new World();
         var session = world.Session(out var store, out _);
         var placed = Place(world, session);
-        Assert(session.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection added to duplicate");
+        Assert(session.Coverages.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection added to duplicate");
         var copy = world.Copy(placed.Target);
         Assert(world.Triggers(copy, "Snew", 300) && !world.Triggers(world.Source, "Snew", 300)
             && world.Triggers(world.Source, "Sold", 300) && !world.Triggers(copy, "Sold", 300), "Each crossing answers only its own detection");
-        Assert(CircuitSpanProblems.Undetected(session.Coverage(placed.Target)) == null, "With detection duplicate has no problem");
-        var original = session.Coverage(CrossingId(CrossingPath));
+        Assert(CircuitSpanProblems.Undetected(session.Coverages.Current(placed.Target)) == null, "With detection duplicate has no problem");
+        var original = session.Coverages.Current(CrossingId(CrossingPath));
         Assert(original.Circuits.Count == 2 && original.Circuits.All(c => c.Value.Kind == CircuitKind.Native) && world.Source.Circuits.SelectMany(c => c.Spans).SequenceEqual(world.NativeSpans),
             "Original keeps its circuits");
-        session.BeginSave(); session.CompleteNativeSave();
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World();
         var result = next.Engine.Apply(store.Patch, "author/pack");
         var loaded = next.Copy(placed.Target);
         Assert(result.Error == null && result.Outcomes.Values.All(o => o.Applied) && loaded != null, "Fresh load builds duplicate");
         Assert(next.Triggers(loaded, "Snew", 300) && !next.Triggers(next.Source, "Snew", 300) && next.Triggers(next.Source, "Sold", 300) && !next.Triggers(loaded, "Sold", 300), "Reload isolates detections");
-        var deleted = session.DeleteDetection(placed.Target, "siding");
+        var deleted = session.Coverages.DeleteDetection(placed.Target, "siding");
         Assert(deleted.Applied && world.Copy(placed.Target) == copy && copy.Circuits.Count == 0
-            && CircuitSpanProblems.Undetected(session.Coverage(placed.Target)) == CircuitSpanProblems.NoDetection && world.Crossings.Graph.Count == 6,
+            && CircuitSpanProblems.Undetected(session.Coverages.Current(placed.Target)) == CircuitSpanProblems.NoDetection && world.Crossings.Graph.Count == 6,
             "Deleting detection leaves copy without spans");
     }
 
@@ -277,13 +277,13 @@ static class ModObjectCrossingTests {
         var placed = Place(world, session);
         Assert(placed.Applied, "Crossing duplicated: " + placed.Error);
         var copy = world.Copy(placed.Target);
-        var addition = session.PreviewAddition(placed.Target, "siding", NewTrack("Snew"));
+        var addition = session.Coverages.PreviewAddition(placed.Target, "siding", NewTrack("Snew"));
         Assert(addition.Error == null && copy.Circuits.Count == 0 && addition.Ranges?.Count == 3 && addition.Ranges.All(r => r.From.Segment == "Snew"), "Adding detection previews routes without applying");
-        Assert(session.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection added");
-        var changed = session.PreviewAddition(placed.Target, "siding", CircuitCoverage.Added(Range("Snew", 310, 560), Range("Snew", 290, 310), Range("Snew", 290, 40)));
+        Assert(session.Coverages.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection added");
+        var changed = session.Coverages.PreviewAddition(placed.Target, "siding", CircuitCoverage.Added(Range("Snew", 310, 560), Range("Snew", 290, 310), Range("Snew", 290, 40)));
         Assert(changed.Error == null && world.Triggers(copy, "Snew", 300) && !world.Triggers(copy, "Snew", 555)
             && changed.Ranges?.Count == 3 && changed.Ranges[0].To.Distance == 560, "Edited detection previews changed routes without applying");
-        var coverage = session.PreviewCoverage(placed.Target, "T1I", CircuitCoverage.Detached);
+        var coverage = session.Coverages.PreviewCoverage(placed.Target, "T1I", CircuitCoverage.Detached);
         Assert(coverage.Error == null || coverage.Error != ModObjects.TargetShape, "A coverage edit of the duplicate previews without a target-shape refusal");
     }
 
@@ -291,19 +291,19 @@ static class ModObjectCrossingTests {
         var world = new World();
         var session = world.Session(out _, out _);
         var placed = Place(world, session);
-        Assert(session.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection added to duplicate");
+        Assert(session.Coverages.AddDetection(placed.Target, "siding", NewTrack("Snew")).Applied, "Detection added to duplicate");
         var copy = world.Copy(placed.Target);
-        var moved = session.Cover(CrossingId(CrossingPath), "T1I", CircuitCoverage.Tracks(Range("Sspur", 308, 550), Range("Sspur", 292, 308), Range("Sspur", 292, 50)));
+        var moved = session.Coverages.Cover(CrossingId(CrossingPath), "T1I", CircuitCoverage.Tracks(Range("Sspur", 308, 550), Range("Sspur", 292, 308), Range("Sspur", 292, 50)));
         Assert(moved.Applied && world.Triggers(world.Source, "Sspur", 300) && !world.Triggers(world.Source, "Sold", 300)
             && !world.Triggers(copy, "Sspur", 300) && world.Triggers(copy, "Snew", 300) && copy.Circuits.Count == 1, "Covering original leaves duplicate detection");
-        Assert(session.Cover(CrossingId(CrossingPath), "T2I", CircuitCoverage.Detached).Applied && world.Triggers(copy, "Snew", 300) && !world.Triggers(world.Source, "Sother", 200), "Detaching original circuit leaves duplicate");
+        Assert(session.Coverages.Cover(CrossingId(CrossingPath), "T2I", CircuitCoverage.Detached).Applied && world.Triggers(copy, "Snew", 300) && !world.Triggers(world.Source, "Sother", 200), "Detaching original circuit leaves duplicate");
     }
 
     static void EachPadOfTheDuplicateTakesAGeneratedIdWithTheSpPrefix() {
         foreach (var seed in new[] { 1, 2, 3, 17, 404 }) {
             var world = new World();
             var session = world.Session(out _, out _);
-            var placed = session.PlaceModObject(CrossingId(CrossingPath), new Placement(AtNewSiding, Upright), null, null, new Random(seed).Next);
+            var placed = session.ModObjectEdits.Place(CrossingId(CrossingPath), new Placement(AtNewSiding, Upright), null, null, new Random(seed).Next);
             var ids = placed.Applied ? (Item(session, placed.Target)[ModObjects.PartMarkerIdsMember] as JArray)?.Select(t => (string)t).ToArray() : null;
             Assert(ids != null && ids.Length == PadNames.Length && ids.Distinct().Count() == ids.Length && ids.All(id => System.Text.RegularExpressions.Regex.IsMatch(id, "^SP_M[a-z0-9]{6}$")),
                 "Pads of the copy with seed " + seed + " take SP_ and a base-game style code: " + (ids == null ? placed.Error : String.Join(", ", ids)));
@@ -333,11 +333,11 @@ static class ModObjectCrossingTests {
         history.Redo();
         CheckCopy(world);
         var padId = PadId(placed.Target.Path + "/" + PadNames[0]);
-        Assert(session.Bind(padId, MarkerBinding.At(new TrackLocation("S9sc", "a", 25))).Applied, "Rebind changes copied pad destination");
+        Assert(session.Settings.Bind(padId, MarkerBinding.At(new TrackLocation("S9sc", "a", 25))).Applied, "Rebind changes copied pad destination");
         CheckCopy(world, rebound: true);
         var dependsOn = (Item(session, padId)["dependsOn"] as JArray)?.Select(t => (string)t).ToArray();
         Assert(dependsOn != null && dependsOn.SequenceEqual(new[] { KeyOf(session, placed.Target) }), "Pad modification depends on duplicate");
-        session.BeginSave(); session.CompleteNativeSave();
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         Assert(store.Info.Contains(LoadedMod.PatcherId + " >=0.5.0"), "Save raises patcher dependency to mod object version");
         var next = new World();
         var result = next.Engine.Apply(store.Patch, "author/pack");
@@ -377,16 +377,16 @@ static class ModObjectCrossingTests {
         var world = new World();
         var session = world.Session(out _, out _);
         var placed = Place(world, session);
-        var moved = session.Edit(placed.Target, new Placement(new double[] { 6000, 14, 6000 }, Upright), null, null, null);
+        var moved = session.Placements.Edit(placed.Target, new Placement(new double[] { 6000, 14, 6000 }, Upright), null, null, null);
         Assert(!moved.Applied && world.Copy(placed.Target).Position.SequenceEqual(AtNewSiding), "A move of the duplicate's controller is refused: " + moved.Error);
-        var original = session.Edit(CrossingId(CrossingPath), new Placement(new double[] { 6000, 14, 6000 }, Upright), null, null, null);
+        var original = session.Placements.Edit(CrossingId(CrossingPath), new Placement(new double[] { 6000, 14, 6000 }, Upright), null, null, null);
         Assert(!original.Applied && world.Source.Position[0] == 4387, "A move of the original's controller is refused as before: " + original.Error);
     }
 
     static void ASinglePadBindsOnPlace() {
         var world = new World();
         var session = world.Session(out var store, out _);
-        var placed = session.PlaceModObject(PadId(CrossingPath + "/" + PadNames[0]), new Placement(AtNewSiding, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(PadId(CrossingPath + "/" + PadNames[0]), new Placement(AtNewSiding, Upright), null, null, Draws());
         Assert(placed.Applied && placed.Target.Structure == CrossingPadScene.Structure
             && ModObjects.ParentOf(placed.Target.Path) == ModObjects.ParentOf(CrossingPath)
             && ModObjects.NameOf(placed.Target.Path).StartsWith("Crossing Pad [mod object ", StringComparison.Ordinal), "Pad copy stands beside crossing");
@@ -396,9 +396,9 @@ static class ModObjectCrossingTests {
         Assert(world.Builder.StandaloneRegistrationsAtActivation.SequenceEqual(new[] { Draw(0) + "|S9sc|a|20" })
             && world.Own(copy) == "S9sc|a|20" && world.Pads.Geometry(copy).Source?.Segment == "S9sc"
             && world.Own(world.SourcePad(0)) == "Sjdl|a|10" && world.SourcePad(0).Id == "Mpad1", "Copy activates on destination track while source keeps registration");
-        Assert(session.SetMarkerId(placed.Target, "Mnew1", null).Applied && copy.Id == "Mnew1" && world.Own(copy) == "S9sc|a|20", "SetMarkerId updates ID");
-        Assert(!session.SetMarkerId(placed.Target, "Mpad2", null).Applied && copy.Id == "Mnew1", "Map pad ID refused");
-        session.BeginSave(); session.CompleteNativeSave();
+        Assert(session.MarkerIds.Set(placed.Target, "Mnew1", null).Applied && copy.Id == "Mnew1" && world.Own(copy) == "S9sc|a|20", "SetMarkerId updates ID");
+        Assert(!session.MarkerIds.Set(placed.Target, "Mpad2", null).Applied && copy.Id == "Mnew1", "Map pad ID refused");
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World();
         var loaded = next.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) ? next.Pad(placed.Target.Path) : null;
         Assert(loaded?.Id == "Mnew1" && next.Own(loaded) == "S9sc|a|20" && next.Own(next.SourcePad(0)) == "Sjdl|a|10"
@@ -411,7 +411,7 @@ static class ModObjectCrossingTests {
         var second = world.SourcePad(1);
         world.PadsOf[world.Alarka].Add(new KeyValuePair<string, FakeMarker>("Crossing Pad 2", second));
         var session = world.Session(out var store, out var history);
-        var placed = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
         Assert(placed.Applied, "Place copies crossing onto two tracks: " + placed.Error);
         void CheckCopy(World target) {
             var first = target.Pad(placed.Target.Path + "/Crossing Pad");
@@ -423,8 +423,8 @@ static class ModObjectCrossingTests {
         Assert(world.Own(source) == "Nnew|a|5" && world.Own(second) == "Sjdl|a|11", "Originals keep registrations");
         history.Undo(); Assert(world.Group(placed.Target) == null && world.Pad(placed.Target.Path + "/Crossing Pad 2") == null, "Undo removes crossing and pads");
         history.Redo(); CheckCopy(world);
-        Assert(session.SetPadLength(PadId(CrossingPath + "/" + PadNames[0]), 12.5).Applied, "SetPadLength applies");
-        session.BeginSave(); session.CompleteNativeSave();
+        Assert(session.Settings.SetPadLength(PadId(CrossingPath + "/" + PadNames[0]), 12.5).Applied, "SetPadLength applies");
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var saved = (JObject)JObject.Parse(store.Patch)["modifications"];
         var lengthItem = saved.PropertyValues().OfType<JObject>().Single(item => item["padLength"] != null);
         Assert(lengthItem.Properties().Select(p => p.Name).SequenceEqual(new[] { "target", "padLength", "dependsOn" }), "Pad length saved in canonical member order");
@@ -446,9 +446,9 @@ static class ModObjectCrossingTests {
             pad.Position, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement"));
         state.Place();
         var placed = state.Tick(new FakePlacingPointer(new double[] { 9000, 14, 9000 }, new double[] { 100, 200 }),
-            (source, placement) => session.PlaceModObject(source.Identity, placement, null, source.GroupPath, Draws()));
-        var crossing = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(new double[] { 5208, 14, 5900 }, Upright), null, null, Draws());
-        var setup = session.PlaceModObject(CrossingId(CrossingPath), new Placement(new double[] { 5204, 14, 5900 }, Upright), null, null, Draws());
+            (source, placement) => session.ModObjectEdits.Place(source.Identity, placement, null, source.GroupPath, Draws()));
+        var crossing = session.ModObjectEdits.Place(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(new double[] { 5208, 14, 5900 }, Upright), null, null, Draws());
+        var setup = session.ModObjectEdits.Place(CrossingId(CrossingPath), new Placement(new double[] { 5204, 14, 5900 }, Upright), null, null, Draws());
         Assert(placed == null && state.Step == DuplicateStep.Blank && !String.IsNullOrEmpty(state.Message), "Duplicate returns to Blank with reason");
         Assert(!crossing.Applied && crossing.Failure == FailureKind.Refused && !setup.Applied && setup.Failure == FailureKind.Refused, "Crossing and setup refuse without track");
         Assert(session.ScenePatchFileText == before && world.Builder.BuiltFrom.Count == 0 && world.Own(world.SourcePad(0)) == "Sjdl|a|10", "Refusal leaves patch and scene unchanged");
@@ -458,7 +458,7 @@ static class ModObjectCrossingTests {
         foreach (var name in new[] { "Crossing Pad", "Sign-Crossing0 (1)", "Sign-Crossing0 (2)" }) Assert(Map.Objects.Count(o => o.Listed && o.Path == AlarkaPath + "/" + name) == 1, "Fixture lists " + name);
         var world = new World();
         var session = world.Session(out var store, out var editor);
-        var placed = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
         Assert(placed.Applied && placed.Target.Structure == CrossingObjectScene.Structure && ModObjects.IsPath(placed.Target.Path) && ModObjects.ParentOf(placed.Target.Path) == ModObjects.ParentOf(AlarkaPath), "Crossing duplicated beside original");
         var copy = world.Group(placed.Target);
         var item = Item(session, placed.Target);
@@ -469,14 +469,14 @@ static class ModObjectCrossingTests {
         Assert(ids != null && ids.SequenceEqual(new[] { Draw(0) }) && pad != null && pad.Id == Draw(0) && world.Own(pad) == "S9sc|a|20", "Copy pad holds own ID and binds");
         Assert(original.Id == "Malk" && world.Own(original) == "Nnew|a|5" && world.Alarka.Crossbucks.Count == 2 && world.Unprotected.Objects[AlarkaPath].Single() == world.Alarka, "Original keeps crossbucks and pad");
         Assert((string)item["source"]["path"] == AlarkaPath && (string)item["source"]["structure"] == CrossingObjectScene.Structure && item["source"]["padMarkerId"] == null, "Unique crossing omits padMarkerId in source");
-        Assert(session.Bind(PadId(placed.Target.Path + "/Crossing Pad"), MarkerBinding.At(new TrackLocation("S9sc", "a", 25))).Applied && world.Own(pad) == "S9sc|a|25" && world.Own(original) == "Nnew|a|5", "Rebind affects copy pad alone");
-        Assert(!session.Edit(placed.Target, new Placement(new double[] { 6000, 14, 6000 }, Upright), null, null, null).Applied
-            && !session.Edit(placed.Target, null, false, null, null).Applied && copy.Position.SequenceEqual(AtNewSiding), "Crossing object cannot be moved or disabled directly");
-        session.BeginSave(); session.CompleteNativeSave();
+        Assert(session.Settings.Bind(PadId(placed.Target.Path + "/Crossing Pad"), MarkerBinding.At(new TrackLocation("S9sc", "a", 25))).Applied && world.Own(pad) == "S9sc|a|25" && world.Own(original) == "Nnew|a|5", "Rebind affects copy pad alone");
+        Assert(!session.Placements.Edit(placed.Target, new Placement(new double[] { 6000, 14, 6000 }, Upright), null, null, null).Applied
+            && !session.Placements.Edit(placed.Target, null, false, null, null).Applied && copy.Position.SequenceEqual(AtNewSiding), "Crossing object cannot be moved or disabled directly");
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World();
         var loaded = next.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) ? next.Pad(placed.Target.Path + "/Crossing Pad") : null;
         Assert(next.Group(placed.Target) != null && loaded?.Id == Draw(0) && next.Own(loaded) == "S9sc|a|25", "Reload builds duplicate with edited binding");
-        var removed = session.Remove(placed.Target, null);
+        var removed = session.Settings.Remove(placed.Target, null);
         Assert(removed.Applied && world.Group(placed.Target) == null && world.Pad(placed.Target.Path + "/Crossing Pad") == null
             && JObject.Parse(session.ScenePatchFileText)["modifications"].Count() == 0 && world.Own(original) == "Nnew|a|5", "Remove deletes copy and binding while leaving original");
         editor.Undo();
@@ -486,17 +486,17 @@ static class ModObjectCrossingTests {
     static void CrossingsAtOnePathAreToldApartByPadMarkerId() {
         var world = new World();
         var session = world.Session(out var store, out _);
-        var placed = session.PlaceModObject(CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold2"), new Placement(AtNewSiding, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold2"), new Placement(AtNewSiding, Upright), null, null, Draws());
         Assert(placed.Applied && world.Builder.BuiltFrom.SequenceEqual(new object[] { world.OldRiver[1] }) && placed.Target.PadMarkerId == null
             && (string)Item(session, placed.Target)["source"]["padMarkerId"] == "Mold2", "PadMarkerId selects crossing and stays in source");
         Assert(world.Unprotected.Objects[OldRiverPath].SequenceEqual(world.OldRiver)
             && Enumerable.Range(0, 3).All(i => world.Own(world.PadsOf[world.OldRiver[i]][0].Value) == "Nnew|a|" + (20 + 10 * i)), "Shared crossings keep place and pad registrations");
-        session.BeginSave(); session.CompleteNativeSave();
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World();
         Assert(next.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && next.Builder.BuiltFrom.SequenceEqual(new object[] { next.OldRiver[1] }), "Reload matches same crossing");
         foreach (var padId in new[] { (string)null, "Mgone" }) {
             var test = new World();
-            var refused = test.Session(out _, out _).PlaceModObject(CrossingObjectScene.Identity(Scene, OldRiverPath, padId), new Placement(AtNewSiding, Upright), null, null, Draws());
+            var refused = test.Session(out _, out _).ModObjectEdits.Place(CrossingObjectScene.Identity(Scene, OldRiverPath, padId), new Placement(AtNewSiding, Upright), null, null, Draws());
             Assert(!refused.Applied && refused.Failure == FailureKind.Refused && test.Builder.BuiltFrom.Count == 0, "Shared path with padId=" + (padId ?? "null") + " is refused");
         }
     }
@@ -545,9 +545,9 @@ static class ModObjectCrossingTests {
     static void TheSuppliedDefinitionOfACopiedCrossingMatchesItsCopy() {
         var world = new World();
         var session = world.Session(out var store, out _);
-        var placed = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
         Assert(placed.Applied, "The crossing is duplicated: " + placed.Error);
-        session.BeginSave(); session.CompleteNativeSave();
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var copy = placed.Target.Path;
         var listed = ListedScene(); var standing = new Standing();
         Stand(listed, standing, AlarkaPath, new[] { "Malk" });

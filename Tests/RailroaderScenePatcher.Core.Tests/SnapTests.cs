@@ -105,7 +105,7 @@ static class SnapTests {
     static void MissingAmbiguousAndChangedTargetsRefuseWithoutMutation() {
         foreach (var change in new[] { "missing", "ambiguous", "replacement", "geometry", "map", "object" }) {
             var w = new World(); var node = Node(); w.Tracks.Items.Add(node);
-            Assert(w.Session.Edit(ObjectId, new Placement(new[] { 106.0, 8.0, 9.0 }, w.Box.Rotation), null).Applied, "Prior edit succeeds");
+            Assert(w.Session.Placements.Edit(ObjectId, new Placement(new[] { 106.0, 8.0, 9.0 }, w.Box.Rotation), null).Applied, "Prior edit succeeds");
             var request = w.Prepare(node); var file = w.Session.ScenePatchFileText; var calls = w.Scene.MutationCalls;
             switch (change) {
                 case "missing": w.Tracks.Items.Clear(); break;
@@ -134,7 +134,7 @@ static class SnapTests {
         var calls = w.Scene.MutationCalls; var blocked = w.Snap.Apply(w.Prepare(node));
         Assert(!result.Applied && result.Failure == FailureKind.IncompleteCleanup && !blocked.Applied && blocked.Failure == FailureKind.Blocked && w.Scene.MutationCalls == calls,
             "Incomplete restoration blocks retry");
-        Assert(w.Session.Recheck(ObjectId).Applied && w.Snap.Apply(w.Prepare(node)).Applied && w.Box.DependentX == 20 && ReferenceEquals(binding, w.Box.LogicalTrack),
+        Assert(w.Session.Commits.Recheck(ObjectId).Applied && w.Snap.Apply(w.Prepare(node)).Applied && w.Box.DependentX == 20 && ReferenceEquals(binding, w.Box.LogicalTrack),
             "Verified recovery permits snap and updates dependent state");
         var file = w.Session.ScenePatchFileText; w.Scene.FailAfterDependentUpdate = 1;
         var outcome = new PatchEngine(w.Scene).Apply(file).Outcomes.Values.Single();

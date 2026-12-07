@@ -100,10 +100,10 @@ static class DiagnosticTests {
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(engine, mapEditor, new Store()); mapEditor.Session = session;
         var existing = new CurrentWarning(new object(), "System", "M5pp", "Whistle sign", "Original broken Shuo reference");
         world.Messages.Rows.Add(existing);
-        Check(session.Edit(SignTarget, new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null).Applied && world.NativeChecks == 0 && ReferenceEquals(world.Messages.Rows.Single(), existing), "Fixed placement preserves warning");
-        Check(session.Bind(SignTarget, MarkerBinding.At(new TrackLocation("replacement", "a", 58.69453))).Applied, "Repair applies");
+        Check(session.Placements.Edit(SignTarget, new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null).Applied && world.NativeChecks == 0 && ReferenceEquals(world.Messages.Rows.Single(), existing), "Fixed placement preserves warning");
+        Check(session.Settings.Bind(SignTarget, MarkerBinding.At(new TrackLocation("replacement", "a", 58.69453))).Applied, "Repair applies");
         mapEditor.Undo(); Check(world.Native._location.segmentId == "Shuo" && world.NativeChecks == 1, "Undo runs native check for restored broken binding");
-        mapEditor.Redo(); Check(session.Remove(SignTarget).Applied && world.Native._location.segmentId == "Shuo" && world.NativeChecks == 2, "Remove runs native check for restored broken binding");
+        mapEditor.Redo(); Check(session.Settings.Remove(SignTarget).Applied && world.Native._location.segmentId == "Shuo" && world.NativeChecks == 2, "Remove runs native check for restored broken binding");
     }
 
     static void GizmoPlacementPreservesBrokenBindingWarning() {
@@ -124,7 +124,7 @@ static class DiagnosticTests {
         world.Messages.Rows.Add(control);
         Check(engine.BeforeNativeCheck(json, "fixture", SignTarget).Outcomes["repair"].Applied && engine.Apply(json, "fixture").Outcomes["repair"].Applied, "Early repair and load apply");
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(engine, mapEditor, new Store { Patch = json }); mapEditor.Session = session;
-        Check(session.Remove(SignTarget).Applied && world.Native._location.segmentId == "Shuo" && Math.Abs(world.Native._location.distance - 58.69453) < 0.001 && world.Registrations(marker).Count == 0, "Remove restores native broken reference");
+        Check(session.Settings.Remove(SignTarget).Applied && world.Native._location.segmentId == "Shuo" && Math.Abs(world.Native._location.distance - 58.69453) < 0.001 && world.Registrations(marker).Count == 0, "Remove restores native broken reference");
         Check(world.Messages.Rows.Count == 2 && world.Messages.Rows.Any(r => r.Key == "M5pp") && world.Native.Invalidations == 2, "Remove invalidates cache and restores warning");
         mapEditor.Undo(); Check(world.Native._location.segmentId == "replacement" && world.Registrations(marker).Count == 1 && world.Messages.Rows.Count == 1 && ReferenceEquals(world.Messages.Rows[0], control), "Undo restores repair and removes warning");
         mapEditor.Redo(); Check(world.Native._location.segmentId == "Shuo" && world.Registrations(marker).Count == 0 && world.Messages.Rows.Count == 2, "Redo restores broken binding and warning");
@@ -256,7 +256,7 @@ static class DiagnosticTests {
         Check(runtime.BeforeNativeCheck(json, ModSource, SignTarget).Outcomes["repair"].Applied && marker.Segment == "replacement" && world.Registrations(marker).Count == 1 && messages.Rows.Count == 0, "Early repair applies cleanly");
         runtime.Apply(json, ModSource); Check(world.Registrations(marker).Count == 1, "Load converges without duplicate registrations");
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(engine, mapEditor, new Store { Patch = json }); mapEditor.Session = session;
-        Check(session.Remove(SignTarget).Applied && marker.Segment == "missing" && world.Registrations(marker).Count == 0, "Editing remove restores original broken state");
+        Check(session.Settings.Remove(SignTarget).Applied && marker.Segment == "missing" && world.Registrations(marker).Count == 0, "Editing remove restores original broken state");
         var unresolved = new FakeMarker { Id = "unpatched", Segment = "missing" }; world.Objects["unpatched"] = new List<object> { unresolved };
         Check(runtime.BeforeNativeCheck(json, ModSource, new TargetIdentity("scene", "unpatched", "Track.TrackMarker", "track-marker-v1")).Outcomes.Count == 0 && unresolved.Segment == "missing" && messages.Rows.Count == 0, "Unpatched target stays untouched");
         new PatchRuntime(new PatchEngine(new TrackMarkerScene(world, Capability.Checked)), messages, "0.5.0", "game-build").Apply(json.Replace("\"segment\":\"replacement\"", "\"segment\":\"absent\""), ModSource);

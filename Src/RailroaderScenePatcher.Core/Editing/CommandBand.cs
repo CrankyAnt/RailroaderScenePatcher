@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System;
-using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -48,19 +48,22 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static (string Title, string Body) LampTooltip(Lamp lamp, string reason) => (lamp.Word, Sentence(reason));
         internal static string SelectInWorld(bool available, bool pending) =>
             !available ? "World selection is unavailable." : pending ? "Confirm or cancel the current selection first." : null;
-        internal static string Focus(bool inspected, string noTarget = null) => !inspected ? "Inspect an object first." : String.IsNullOrEmpty(noTarget) ? null : noTarget;
+        internal static string Focus(bool inspected, string noTarget = null) =>
+            !inspected ? "Inspect an object first." : String.IsNullOrEmpty(noTarget) ? null : noTarget;
         internal static string CopyId(bool inspected, string refusal = null) => inspected ? refusal : "Inspect an object first.";
         internal static string Clear(bool inspected, bool pending) => inspected || pending ? null : "There is no selection to clear.";
-        internal static string Tooltip(string description, string reason) =>
-            String.IsNullOrEmpty(reason) ? description : Sentence(reason);
-        static readonly string[] ReasonLabels = { "Not editable: ", "Not yet supported: ", "Not editable as a group: ", "Track binding unavailable: ", "Pad binding unavailable: " };
+        internal static string Tooltip(string description, string reason) => String.IsNullOrEmpty(reason) ? description : Sentence(reason);
+        static readonly string[] ReasonLabels = {
+            "Not editable: ", "Not yet supported: ", "Not editable as a group: ", "Track binding unavailable: ",
+            "Pad binding unavailable: " };
         // Use FailureKind rather than message text; AwaitingOutput is an amber warning.
         internal static bool RecoveryWarning(FailureKind kind) => kind == FailureKind.AwaitingOutput;
         internal static string ShownPath(string path, string gameFolder) {
             if (String.IsNullOrEmpty(path)) return path;
             var parts = path.Split('\\', '/');
             var game = String.IsNullOrEmpty(gameFolder) ? new string[0] : gameFolder.TrimEnd('\\', '/').Split('\\', '/');
-            if (game.Length != 0 && parts.Length > game.Length && game.Select((part, i) => String.Equals(part, parts[i], StringComparison.OrdinalIgnoreCase)).All(same => same))
+            var prefixMatches = game.Select((part, i) => String.Equals(part, parts[i], StringComparison.OrdinalIgnoreCase));
+            if (game.Length != 0 && parts.Length > game.Length && prefixMatches.All(same => same))
                 return String.Join("/", parts.Skip(game.Length));
             var data = Array.FindLastIndex(parts, part => String.Equals(part, "Data", StringComparison.OrdinalIgnoreCase));
             return String.Join("/", parts.Skip(data > 0 ? data - 1 : parts.Length - 1));
@@ -70,34 +73,44 @@ namespace RailroaderScenePatcher.Core.Editing {
             for (var stripped = true; stripped;) {
                 stripped = false;
                 foreach (var label in ReasonLabels)
-                    if (text.StartsWith(label, StringComparison.Ordinal)) { text = text.Substring(label.Length).TrimStart(); stripped = true; }
+                    if (text.StartsWith(label, StringComparison.Ordinal)) {
+                        text = text.Substring(label.Length).TrimStart();
+                        stripped = true;
+                    }
             }
             if (text.Length == 0) return text;
             return FullStop(Char.ToUpperInvariant(text[0]) + text.Substring(1));
         }
-        static string FullStop(string text) =>
-            text.EndsWith(".", StringComparison.Ordinal) || text.EndsWith("?", StringComparison.Ordinal) || text.EndsWith("!", StringComparison.Ordinal) ? text : text + ".";
+        static string FullStop(string text) => text.EndsWith(".", StringComparison.Ordinal) || text.EndsWith("?", StringComparison.Ordinal)
+                || text.EndsWith("!", StringComparison.Ordinal) ? text : text + ".";
         internal static string EditingLine(string block) {
             var text = (block ?? "").Trim();
             return text.Length == 0 ? text : FullStop(text);
         }
         const string UnchangedResult = "The object already has this value.";
         internal const string CloseCircuitEditor = "Close editor";
-        internal static string DetectionPreviewMessage(string name, bool unchanged, string addition, CircuitKind? kind, bool hasRoutes, bool retainsOtherCircuits = false, int warnings = 0) {
+        internal static string DetectionPreviewMessage( string name, bool unchanged, string addition, CircuitKind? kind, bool hasRoutes,
+            bool retainsOtherCircuits = false, int warnings = 0) {
             if (unchanged) return addition == null && kind == null ? "Nothing to clear for " + name + "." : "No coverage change.";
-            var message = kind == null ? (addition == null ? "Clear circuit preview ready. Click Apply." : "Delete preview ready. Click Apply.")
+            var message = kind == null
+                ? (addition == null ? "Clear circuit preview ready. Click Apply." : "Delete preview ready. Click Apply.")
                 : kind == CircuitKind.Detached ? "Detach preview ready for " + name + ". Click Apply."
-                : warnings > 0 ? "Preview ready with " + (warnings == 1 ? "1 warning" : warnings + " warnings") + ". Read " + (warnings == 1 ? "it" : "them") + " under Detection spans. You can still click Apply."
-                : hasRoutes ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply." : "Preview ready. Click Apply.";
+                : warnings > 0 ? "Preview ready with " + (warnings == 1 ? "1 warning" : warnings + " warnings")
+                    + ". Read " + (warnings == 1 ? "it" : "them") + " under Detection spans. You can still click Apply."
+                : hasRoutes ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply."
+                : "Preview ready. Click Apply.";
             return retainsOtherCircuits ? message + "\nOther circuits keep their coverage." : message;
         }
-        internal static string CoverageApplyBlock(bool previewed, bool unchanged) => !previewed ? "Click Preview first." : unchanged ? UnchangedResult : null;
+        internal static string CoverageApplyBlock(bool previewed, bool unchanged) =>
+            !previewed ? "Click Preview first." : unchanged ? UnchangedResult : null;
         // Native Save stays enabled, so show an alert when the window is closed instead of ignoring clicks silently.
         internal static (string Title, string Message)? SaveRefusalAlert(bool windowOpen, string reason, bool versionChoice = false) =>
             windowOpen ? ((string Title, string Message)?)null : ("Save refused", versionChoice
-                ? "Nothing was saved. The scene patch file changed outside the Map Editor. Open Scene Patcher to choose which version to keep."
-                : "Nothing was saved. " + Sentence(reason));
-        internal const string ClearActivity = "Clear activity", DiscardPrepared = "Discard", RemoveModification = "Remove modification", ClearBinding = "Clear binding", ClearCircuit = "Clear circuit", ClearLocation = "Clear location", ClearSegments = "Clear segments";
+                ? "Nothing was saved. The scene patch file changed outside the Map Editor. "
+                    + "Open Scene Patcher to choose which version to keep." : "Nothing was saved. " + Sentence(reason));
+        internal const string ClearActivity = "Clear activity", DiscardPrepared = "Discard",
+            RemoveModification = "Remove modification", ClearBinding = "Clear binding", ClearCircuit = "Clear circuit",
+            ClearLocation = "Clear location", ClearSegments = "Clear segments";
         static string NothingToClear(bool hasValue, string subject) => hasValue ? null : "This mod sets no " + subject + ".";
         internal static string ClearBindingReason(bool hasValue) => NothingToClear(hasValue, "track binding for this object");
         internal static string ClearLocationReason(bool hasValue) => NothingToClear(hasValue, "track location for this marker");
@@ -105,8 +118,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static Refusal WreckRefusal(string setupsError, IReadOnlyList<string> readers) {
             if (setupsError != null) return new Refusal(RefusalCode.Setups, setupsError);
             var count = readers?.Count ?? 0;
-            return count == 1 ? null : count == 0 ? new Refusal(RefusalCode.NoReader)
-                : new Refusal(RefusalCode.SeveralReaders);
+            return count == 1 ? null : count == 0 ? new Refusal(RefusalCode.NoReader) : new Refusal(RefusalCode.SeveralReaders);
         }
         internal static string WreckReason(string setupsError, IReadOnlyList<string> readers) =>
             WreckRefusal(setupsError, readers)?.ShortText;
@@ -116,24 +128,30 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
         internal static string ClearActivityReason(bool hasValue) => NothingToClear(hasValue, "activity for this object");
         // Clear activity on a controller whose Disable and Enable are refused: its own reason, not the Disable reason.
-        internal const string ControllerNoClearActivity = "This mod can't change a construction controller's activity, so there's nothing to clear.",
+        internal const string ControllerNoClearActivity =
+            "This mod can't change a construction controller's activity, so there's nothing to clear.",
             CrossingNoClearActivity = "This mod can't change a crossing controller's activity, so there's nothing to clear.";
         internal static string CandidateDetailsReason(int offered) => offered == 0 ? "Select a marking or track in the world first." : null;
         internal static string NotEditable(string reason) => NotEditablePrefix + reason;
         const string SharedPathTail = " objects have this hierarchy path. A scene patch file target can't single out this object";
-        internal static Refusal SharedPathRefusal(int holders) => holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
+        internal static Refusal SharedPathRefusal(int holders) =>
+            holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
         internal const string SharedPathBlock = "This path doesn't identify one object";
         internal const string KeyMarkerIdField = "Target marker ID", KeyPositionField = "Target map position";
-        internal const string KeyMarkerIdTooltip = "This object's marker ID in the game. Other objects share its hierarchy path, so the scene patch file uses both the path and this ID to identify it.";
-        internal const string KeyPositionTooltip = "The map coordinates (x and z) where the game placed this object. Other objects share its hierarchy path, so the scene patch file uses both the path and these coordinates to identify it.";
+        internal const string KeyMarkerIdTooltip = "This object's marker ID in the game. Other objects share its hierarchy path, "
+            + "so the scene patch file uses both the path and this ID to identify it.";
+        internal const string KeyPositionTooltip = "The map coordinates (x and z) where the game placed this object. "
+            + "Other objects share its hierarchy path, so the scene patch file uses both the path and these coordinates to identify it.";
         internal static string KeyPosition(double[] at) => "x " + Number(at[0]) + ", z " + Number(at[1]);
         internal static string TrackGroup(bool editable) => editable
             ? "Activity follows the track group. Disable keeps it inactive. Clear activity returns control to the track group."
             : "Activity follows the track group.";
-        internal static Refusal ActivityRefusal(bool enable, bool followsGroup) => enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
+        internal static Refusal ActivityRefusal(bool enable, bool followsGroup) =>
+            enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
         internal const string GroupEnableReason = "Clear activity restores track group control";
         // Select in world on a map whose scan lists no object.
-        internal const string NothingToSelect = "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
+        internal const string NothingToSelect =
+            "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
         internal static bool ClosesHelp(string openRegion, string tab, IEnumerable<string> tabs) {
             if (openRegion == null || openRegion == tab) return false;
             foreach (var name in tabs) if (name == openRegion) return true;
@@ -170,7 +188,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var width in buttonWidths) { total += width; count++; }
             return total + Math.Max(0, count - 1) * ActionRowSpacing <= ActionRowBudget;
         }
-        internal static string ShortLabel(string label) => label == RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
+        internal static string ShortLabel(string label) =>
+            label == RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
         // Gold=inspected, blue=pick candidate, green=current relation, grey=neutral "+", red=broken.
         internal enum WorldMark { Inspected, Marker, CandidateHover, CandidateSelected, Relation, RelationHover, Broken }
         internal static float[] WorldColor(WorldMark mark) {
@@ -185,35 +204,43 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
         }
         internal const float WorldFill = .22f;
-        internal static WorldMark CandidateMark(bool clicked, bool hovered) => clicked ? WorldMark.CandidateSelected : hovered ? WorldMark.CandidateHover : WorldMark.Marker;
+        internal static WorldMark CandidateMark(bool clicked, bool hovered) =>
+            clicked ? WorldMark.CandidateSelected : hovered ? WorldMark.CandidateHover : WorldMark.Marker;
         internal static WorldMark RelationMark(bool hovered) => hovered ? WorldMark.RelationHover : WorldMark.Relation;
         internal const double TrackMarkerDistance = 500;
-        internal static bool ShowsMarker(bool track, double distance, bool hoveredOrClicked) => hoveredOrClicked || !track || distance <= TrackMarkerDistance;
+        internal static bool ShowsMarker(bool track, double distance, bool hoveredOrClicked) =>
+            hoveredOrClicked || !track || distance <= TrackMarkerDistance;
         internal const int NumericMode = 0, GizmoMode = 1, SnapMode = 2, FollowMode = 3;
         internal static int PlacementMode(bool followsTrack) => followsTrack ? FollowMode : NumericMode;
         internal const string GizmoPlace = "Gizmo";
         // Queued Gizmo request opens the tool; drag commits separately.
         internal static bool ClearsConnectionsPreviewOnQueue(string place) => place != GizmoPlace;
-        internal static string PadPlacement(string action) => action + " moved the pad object only. Change its track binding on Connections to move the pad geometry.";
-        internal static string Terrain(string problem, string error, bool settled, string completed, string outstanding, bool anyCompleted) =>
-            problem != null ? "Terrain state unknown: " + problem
-            : error != null ? "Terrain update stopped: " + error + " (updated: " + completed + "; pending: " + outstanding + "). Edit kept."
+        internal static string PadPlacement(string action) =>
+            action + " moved the pad object only. Change its track binding on Connections to move the pad geometry.";
+        internal static string Terrain(string problem, string error, bool settled, string completed, string outstanding,
+            bool anyCompleted) => problem != null ? "Terrain state unknown: " + problem : error != null
+                ? "Terrain update stopped: " + error + " (updated: " + completed + "; pending: " + outstanding + "). Edit kept."
             : !settled ? "Terrain pending: " + outstanding + " (updated: " + completed + ")."
             : anyCompleted ? "Terrain updated: " + completed + "." : "Terrain unchanged.";
         // A dissolved group has no Changes tab of its own, so its part offers the Retry.
         internal static string GroupTerrain(string group, string groupResult, bool retry, bool retryHere = false) =>
-            "Result of editing the group " + group + ": " + groupResult + (!retry ? "" : retryHere ? " " + WindowGuidance.RetryOnChanges : " Retry is on the group's Changes tab.");
+            "Result of editing the group " + group + ": " + groupResult
+            + (!retry ? "" : retryHere ? " " + WindowGuidance.RetryOnChanges : " Retry is on the group's Changes tab.");
         internal static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
             "Scene Patcher window " + reason + ": " + (open ? "open" : "closed") + ", object " + (active ? "active" : "inactive")
-            + ", at " + Number(bounds[0]) + ", " + Number(bounds[1]) + " size " + Number(bounds[2]) + " x " + Number(bounds[3]) + " on a screen of " + Number(bounds[4]) + " x " + Number(bounds[5]) + ".";
+            + ", at " + Number(bounds[0]) + ", " + Number(bounds[1]) + " size " + Number(bounds[2]) + " x " + Number(bounds[3])
+            + " on a screen of " + Number(bounds[4]) + " x " + Number(bounds[5]) + ".";
         internal static string LogLine(string place, string objectPath, string message) =>
             (String.IsNullOrEmpty(place) ? "" : "[" + place + "] ") + (String.IsNullOrEmpty(objectPath) ? "" : objectPath + ": ") + message;
         static string TrackAction(string prefix, string segment, string end, double distance) =>
             prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + Number(distance);
-        internal static string StarterAction(string segment, string end, double distance) => TrackAction("Track location to ", segment, end, distance);
-        internal static string BindingAction(string segment, string end, double distance) => TrackAction("Track binding to ", segment, end, distance);
+        internal static string StarterAction(string segment, string end, double distance) =>
+            TrackAction("Track location to ", segment, end, distance);
+        internal static string BindingAction(string segment, string end, double distance) =>
+            TrackAction("Track binding to ", segment, end, distance);
         const string NotEditablePrefix = "Not editable: ";
-        static string Refusal(string operations) => operations != null && operations.StartsWith(NotEditablePrefix, StringComparison.Ordinal) ? operations.Substring(NotEditablePrefix.Length) : null;
+        static string Refusal(string operations) => operations != null && operations.StartsWith(NotEditablePrefix, StringComparison.Ordinal)
+                ? operations.Substring(NotEditablePrefix.Length) : null;
         internal const string AllFilter = "All", ChangedFilter = "Changed", DisabledFilter = "Disabled", ProblemsFilter = "Problems";
         internal const float OutlinerWidth = 296;
         internal const float OutlinerLeastHeight = 120;
@@ -238,13 +265,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Priority order for Escape: text fields consume first; lists close before cancelling interactions.
         internal enum EscapeStep { None, CloseList, CancelDrag, CancelChoice, CancelGizmo, CancelSnap }
         internal static EscapeStep Escape(bool fieldFocused, bool listOpen, bool pending, bool dragging, bool gizmo, bool snap) =>
-            fieldFocused ? EscapeStep.None
-            : listOpen ? EscapeStep.CloseList
-            : dragging ? EscapeStep.CancelDrag
-            : pending ? EscapeStep.CancelChoice
-            : gizmo ? EscapeStep.CancelGizmo
-            : snap ? EscapeStep.CancelSnap
-            : EscapeStep.None;
+            fieldFocused ? EscapeStep.None : listOpen ? EscapeStep.CloseList : dragging ? EscapeStep.CancelDrag
+            : pending ? EscapeStep.CancelChoice : gizmo ? EscapeStep.CancelGizmo : snap ? EscapeStep.CancelSnap : EscapeStep.None;
 
         internal static bool HandleEscapeChoice(EscapeStep step, Action closeList, Action cancelChoice) {
             switch (step) {
@@ -256,7 +278,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string GroupOperations = "Move, rotate, enable, or disable the whole group.";
         internal const string Decorative = "Decorative. Moving or disabling this group has no effect on gameplay.";
         const string MarkerGroupUse = "Moving the group keeps its track marker bindings. Disabling it unregisters its markers.";
-        internal const string CrossingObjectOperations = "Move or rotate the whole crossing. The crossbucks move together. The pads stay on their tracks.";
+        internal const string CrossingObjectOperations =
+            "Move or rotate the whole crossing. The crossbucks move together. The pads stay on their tracks.";
         internal const string CrossbuckOperations = "Move, rotate, enable, or disable this crossbuck.";
         internal const string CrossbuckUse = "Decorative. Moving or disabling this crossbuck has no effect on gameplay.";
         internal const string PartOperations = "Move, rotate, enable, or disable this part.";
@@ -265,78 +288,101 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string UseInGame(bool part, string category, string storage, bool holdsPiles, bool standsAlone = false) {
             if (storage != null) return "Displays " + storage + ". Moving or disabling it does not change industry storage.";
             if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing) return CrossbuckUse;
-            if (category != SceneObjectCategories.IndustryProps && category != SceneObjectCategories.LoadingDocks && category != SceneObjectCategories.StorageDisplay) return standsAlone ? ObjectDecorative : part ? PartDecorative : Decorative;
-            return "Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " Storage piles still display." : "");
+            var industry = category == SceneObjectCategories.IndustryProps || category == SceneObjectCategories.LoadingDocks
+                || category == SceneObjectCategories.StorageDisplay;
+            if (!industry) return standsAlone ? ObjectDecorative : part ? PartDecorative : Decorative;
+            return "Decorative industry object. Moving or disabling it does not affect loading or unloading."
+                + (holdsPiles ? " Storage piles still display." : "");
         }
-        // Railroader 0.6.3: KeyValuePickableToggle flips nearest ancestor KeyValueObject; GlobalKeyValueObject unregisters when disabled.
+        // Railroader 0.6.3: KeyValuePickableToggle flips nearest ancestor KeyValueObject;
+        // GlobalKeyValueObject unregisters when disabled.
         public const string PickableToggle = "RollingStock.Controls.KeyValuePickableToggle", LanternControl = "Effects.LanternController",
-            KeyValueObject = "KeyValue.Runtime.KeyValueObject", GlobalKeyValueObject = "RollingStock.Controls.GlobalKeyValueObject", NameTextType = "TMPro.TextMeshPro";
+            KeyValueObject = "KeyValue.Runtime.KeyValueObject",
+            GlobalKeyValueObject = "RollingStock.Controls.GlobalKeyValueObject", NameTextType = "TMPro.TextMeshPro";
         internal const string LanternSwitch = "Lantern switch", DoorToggle = "Door toggle", PlainToggle = "Toggle";
         internal static string ToggleKind(IEnumerable<string> components) {
             var types = (components ?? Enumerable.Empty<string>()).ToArray();
             return types.Contains(LanternControl) ? LanternSwitch : AnimatedTransforms.Animates(types) ? DoorToggle : PlainToggle;
         }
         const string TogglePrefix = "Toggle=", KeySeparator = ", key ";
-        internal static string ToggleBinding(string kind, string key) => TogglePrefix + kind + (String.IsNullOrWhiteSpace(key) ? ", no key" : KeySeparator + key);
+        internal static string ToggleBinding(string kind, string key) =>
+            TogglePrefix + kind + (String.IsNullOrWhiteSpace(key) ? ", no key" : KeySeparator + key);
         const string SavedStatesPrefix = "Saved states=", SavedIdPrefix = "id ", NoSavedId = "no id";
-        internal static string KeyObjectBinding(string id) => SavedStatesPrefix + (String.IsNullOrWhiteSpace(id) ? NoSavedId : SavedIdPrefix + id);
+        internal static string KeyObjectBinding(string id) =>
+            SavedStatesPrefix + (String.IsNullOrWhiteSpace(id) ? NoSavedId : SavedIdPrefix + id);
         const string SavedStatesBelowPrefix = "Saved states below=";
         internal static string KeyObjectsBelowBinding(int count) => SavedStatesBelowPrefix + count.ToString(CultureInfo.InvariantCulture);
         const string TogglesBelowPrefix = "Toggles below=";
         internal static string TogglesBelowBinding(int count) => TogglesBelowPrefix + count.ToString(CultureInfo.InvariantCulture);
         const string NameTextPrefix = "Name text=";
         internal static string NameTextBinding(string text) => NameTextPrefix + text;
-        static string Interactive(bool part, IReadOnlyList<string> lines) {
+        static string Interactive(IReadOnlyList<string> lines) {
             var said = new List<string>();
             foreach (var line in lines.Where(l => l.StartsWith(TogglePrefix, StringComparison.Ordinal))) {
                 var body = line.Substring(TogglePrefix.Length);
                 var at = body.IndexOf(KeySeparator, StringComparison.Ordinal);
                 var kind = at < 0 ? body.Split(',')[0] : body.Substring(0, at);
                 var key = at < 0 ? null : body.Substring(at + KeySeparator.Length);
-                said.Add(kind + (key == null ? " (state not saved)." : " (saved under key " + key + ").") + " Disabled objects cannot be clicked.");
+                said.Add(kind + (key == null ? " (state not saved)." : " (saved under key " + key + ").")
+                    + " Disabled objects cannot be clicked.");
             }
             foreach (var line in lines.Where(l => l.StartsWith(SavedStatesPrefix, StringComparison.Ordinal))) {
                 var value = line.Substring(SavedStatesPrefix.Length);
                 said.Add(value.StartsWith(SavedIdPrefix, StringComparison.Ordinal)
-                    ? "Stores toggle states under saved ID " + value.Substring(SavedIdPrefix.Length) + ". Saving while disabled may erase those states."
-                    : "Holds toggle states with no saved ID (not saved).");
+                    ? "Stores toggle states under saved ID " + value.Substring(SavedIdPrefix.Length)
+                        + ". Saving while disabled may erase those states." : "Holds toggle states with no saved ID (not saved).");
             }
             if (lines.Any(l => l.StartsWith(SavedStatesBelowPrefix, StringComparison.Ordinal)))
-                said.Add("Disabling this object stops its parts from storing toggle states. Saving while disabled may erase those states.");
+                said.Add("Disabling this object stops its parts from storing toggle states. "
+                    + "Saving while disabled may erase those states.");
             foreach (var line in lines.Where(l => l.StartsWith(NameTextPrefix, StringComparison.Ordinal)))
                 said.Add("Stores name text \"" + line.Substring(NameTextPrefix.Length) + "\", which moves with this object.");
-            var below = lines.Where(l => l.StartsWith(TogglesBelowPrefix, StringComparison.Ordinal)).Select(l => l.Substring(TogglesBelowPrefix.Length)).FirstOrDefault();
+            var below = lines.Where(l => l.StartsWith(TogglesBelowPrefix, StringComparison.Ordinal))
+                .Select(l => l.Substring(TogglesBelowPrefix.Length)).FirstOrDefault();
             if (below != null) said.Add("Contains " + below + " interactive toggle(s) that work at the new location.");
             return said.Count == 0 ? null : String.Join(" ", said);
         }
-        // A part within its group uses the group's category. Any other object, a part of a dissolved group or a separate part included,
-        // is named as an object and uses the category the outliner lists it under (listedCategory), which keeps its game group's category.
-        internal static string UseInGame(SceneObservation selected, SceneObservation group, bool stale = false, bool standsAlone = false, string listedCategory = null) {
+        // A part within its group uses the group's category. Any other object, a part of a dissolved group or a separate
+        // part included, is named as an object and uses the category the outliner lists it under (listedCategory), which
+        // keeps its game group's category.
+        internal static string UseInGame(SceneObservation selected, SceneObservation group, bool stale = false,
+            bool standsAlone = false, string listedCategory = null) {
             var isPart = selected.GroupPath != null && !standsAlone;
             var namedPart = !standsAlone && (isPart || selected.SeparatePart);
-            var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
-            var use = segments.Length != 0 ? ConstructionUse(segments, stale) : UseInGame(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category, selected.Storage, selected.Bindings, standsAlone);
+            var segments = selected.ConnectionReferences
+                .Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
+            var use = segments.Length != 0 ? ConstructionUse(segments, stale)
+                : UseInGame(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category,
+                    selected.Storage, selected.Bindings, standsAlone);
             if (selected.HoldsTrackMarkers) use = use == Decorative ? MarkerGroupUse : use + " " + MarkerGroupUse;
             return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
         }
         internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
-            "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of " + Prose.Join(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
+            "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of "
+            + Prose.Join(segments.Select(s =>
+                ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
         // The Connections tab's explanation of a construction segments edit, in the words of the Object tab.
-        internal const string ConstructionSegmentsEffect = "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of these track segments. Setting other segments changes which parts the game shows. The bridge doesn't move.";
+        internal const string ConstructionSegmentsEffect = "The game shows or hides parts of this bridge, such as its steel and "
+            + "abutments, by the construction state of these track segments. Setting other segments changes which parts the game "
+            + "shows. The bridge doesn't move.";
         internal const string RoadBridgeDecorative = "This bridge is decorative. Edit its road in the Map Editor.";
-        internal const string GroundMaskHolderUse = "This object's ground mask shapes terrain and vegetation. Moving or disabling the object changes the terrain.";
+        internal const string GroundMaskHolderUse = "This object's ground mask shapes terrain and vegetation. "
+            + "Moving or disabling the object changes the terrain.";
         internal static string GroundMaskUse(string use, bool part, IEnumerable<string> dependencies, bool roadBridge = false) {
             var hasMask = HoldsGroundMask(dependencies);
             if (roadBridge && !part && use == Decorative)
                 return hasMask ? RoadBridgeDecorative + " " + GroundMaskHolderUse : RoadBridgeDecorative;
             if (!hasMask) return use;
-            return use == Decorative || use == PartDecorative || use == ObjectDecorative ? GroundMaskHolderUse : use + " " + GroundMaskHolderUse;
+            return use == Decorative || use == PartDecorative || use == ObjectDecorative
+                ? GroundMaskHolderUse : use + " " + GroundMaskHolderUse;
         }
         const string StoragePrefix = "Industry storage=";
-        internal static string StorageBinding(string industryComponentId, string loadId) => StoragePrefix + industryComponentId + ", load " + loadId;
+        internal static string StorageBinding(string industryComponentId, string loadId) =>
+            StoragePrefix + industryComponentId + ", load " + loadId;
         const string PilesPrefix = "Storage piles=";
         internal static string PilesBinding(int count) => PilesPrefix + count.ToString(CultureInfo.InvariantCulture);
-        internal static bool HoldsPiles(IEnumerable<string> bindings) => bindings?.Any(line => line != null && line.StartsWith(PilesPrefix, StringComparison.Ordinal)) == true;
+        internal static bool HoldsPiles(IEnumerable<string> bindings) =>
+            bindings?.Any(line => line != null && line.StartsWith(PilesPrefix, StringComparison.Ordinal)) == true;
         // Keep log pond binding lines stable while the scene stays so UI choices do not stale the inventory.
         const string LogPondSelf = "Log pond=this object", LogPondsBelowPrefix = "Log ponds below=";
         internal static IReadOnlyList<string> LogPondBindings(bool self, int below, string storage) {
@@ -345,30 +391,36 @@ namespace RailroaderScenePatcher.Core.Editing {
             else if (below > 0) lines.Add(LogPondsBelowPrefix + below.ToString(CultureInfo.InvariantCulture));
             return lines;
         }
-        internal static string UseInGame(bool part, string category, string storage, IEnumerable<string> bindings, bool standsAlone = false) {
+        internal static string UseInGame(bool part, string category, string storage, IEnumerable<string> bindings,
+            bool standsAlone = false) {
             var lines = (bindings ?? Enumerable.Empty<string>()).Where(line => line != null).ToArray();
             var shown = storage ?? "industry storage";
-            var interactive = Interactive(part, lines);
+            var interactive = Interactive(lines);
             if (interactive != null) return interactive;
             if (lines.Contains(LogPondSelf) || lines.Any(line => line.StartsWith(LogPondsBelowPrefix, StringComparison.Ordinal)))
                 return "Log pond displays " + shown + ". Moving or disabling does not change industry storage.";
-            return UseInGame(part, category, lines.Any(line => line.StartsWith(StoragePrefix, StringComparison.Ordinal)) ? storage : null, HoldsPiles(lines), standsAlone);
+            var hasStorage = lines.Any(line => line.StartsWith(StoragePrefix, StringComparison.Ordinal));
+            return UseInGame(part, category, hasStorage ? storage : null, HoldsPiles(lines), standsAlone);
         }
-        // TrackConstructionScenery shows/hides bridge parts by track segment construction state; missing segments stay editable on root/controller.
+        // TrackConstructionScenery shows/hides bridge parts by track segment construction state; missing segments stay
+        // editable on root/controller.
         const string SegmentPrefix = "Construction segment=", MissingSegment = "; no longer exists";
-        internal static string SegmentBinding(string id, bool? exists) => SegmentPrefix + (id ?? "") + (exists == false ? MissingSegment : "");
+        internal static string SegmentBinding(string id, bool? exists) =>
+            SegmentPrefix + (id ?? "") + (exists == false ? MissingSegment : "");
         static string ExtractSegmentValue(string line, string[] prefixes, bool stripSemicolon, bool trim) {
             if (line == null) return null;
             var prefix = prefixes.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal));
             if (prefix == null) return null;
             var value = line.Substring(prefix.Length);
             if (stripSemicolon) { var end = value.IndexOf(';'); if (end >= 0) value = value.Substring(0, end); }
-            else if (value.EndsWith(MissingSegment, StringComparison.Ordinal)) value = value.Substring(0, value.Length - MissingSegment.Length);
+            else if (value.EndsWith(MissingSegment, StringComparison.Ordinal))
+                value = value.Substring(0, value.Length - MissingSegment.Length);
             return trim ? value.Trim() : value;
         }
         static readonly string[] SegmentPrefixOnly = { SegmentPrefix };
-        internal static IReadOnlyList<string> ConstructionSegments(IEnumerable<string> bindings) =>
-            (bindings ?? Enumerable.Empty<string>()).Select(line => ExtractSegmentValue(line, SegmentPrefixOnly, stripSemicolon: false, trim: false)).Where(id => id != null).ToArray();
+        internal static IReadOnlyList<string> ConstructionSegments(IEnumerable<string> bindings) => (bindings ?? Enumerable.Empty<string>())
+                .Select(line => ExtractSegmentValue(line, SegmentPrefixOnly, stripSemicolon: false, trim: false))
+                .Where(id => id != null).ToArray();
         internal static IReadOnlyList<SelectionIdentity> TrackPickExclusions(
             TrackPickPurpose purpose, Func<IReadOnlyList<string>> constructionSegments, string markerSegment) {
             if (purpose == TrackPickPurpose.ConstructionBinding)
@@ -379,31 +431,44 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         static readonly string[] BoundPrefixes = { "Marker segment=", "Lower segment=", "Upper segment=", SegmentPrefix };
         internal static IReadOnlyList<string> BindingSlotSegments(IEnumerable<string> bindings) =>
-            BoundSegments((bindings ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(BoundPrefixes[0], StringComparison.Ordinal)))
+            BoundSegments((bindings ?? Enumerable.Empty<string>())
+                .Where(line => line != null && line.StartsWith(BoundPrefixes[0], StringComparison.Ordinal)))
                 .Where(id => id.Length != 0).ToArray();
-        internal static IReadOnlyList<string> BoundSegments(IEnumerable<string> bindings) =>
-            (bindings ?? Enumerable.Empty<string>()).Select(line => ExtractSegmentValue(line, BoundPrefixes, stripSemicolon: true, trim: true)).Where(id => id != null).ToList();
+        internal static IReadOnlyList<string> BoundSegments(IEnumerable<string> bindings) => (bindings ?? Enumerable.Empty<string>())
+                .Select(line => ExtractSegmentValue(line, BoundPrefixes, stripSemicolon: true, trim: true))
+                .Where(id => id != null).ToList();
         const string ConstructionRecovery = " On the Connections tab, select the segments of the bridge's track and click Set.";
-        internal static (IReadOnlyList<InspectionProblem> Problems, string Note) ConstructionSegmentFindings(IEnumerable<string> ids, ICollection<string> known, string graphError) {
+        internal static (IReadOnlyList<InspectionProblem> Problems, string Note) ConstructionSegmentFindings(
+            IEnumerable<string> ids, ICollection<string> known, string graphError) {
             var all = (ids ?? Enumerable.Empty<string>()).ToArray();
             var problems = all.Where(id => String.IsNullOrWhiteSpace(id) || (known != null && !known.Contains(id)))
                 .Select(id => (String.IsNullOrWhiteSpace(id) ? "A construction segment has no ID."
-                    : "Construction segment " + ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing, captionNamesKind: true) + ".") + ConstructionRecovery)
-                .Distinct(StringComparer.Ordinal).Select(text => new InspectionProblem(text, InspectionProblemKind.ConstructionSegments)).ToArray();
+                    : "Construction segment " + ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing,
+                        captionNamesKind: true) + ".") + ConstructionRecovery) .Distinct(StringComparer.Ordinal)
+                .Select(text => new InspectionProblem(text, InspectionProblemKind.ConstructionSegments)).ToArray();
             return (problems, all.Length != 0 && known == null ? "Construction segment validity unknown: " + graphError : null);
         }
-        internal static (IReadOnlyList<InspectionProblem> Problems, string Note) RepairableConstructionFindings(string structure, IEnumerable<string> ids, ICollection<string> known, string graphError) =>
-            structure == SceneObjects.Structure || structure == ConstructionSceneryScene.Structure ? ConstructionSegmentFindings(ids, known, graphError) : (Array.Empty<InspectionProblem>(), null);
+        internal static (IReadOnlyList<InspectionProblem> Problems, string Note) RepairableConstructionFindings(
+            string structure, IEnumerable<string> ids, ICollection<string> known, string graphError) =>
+            structure == SceneObjects.Structure || structure == ConstructionSceneryScene.Structure
+                ? ConstructionSegmentFindings(ids, known, graphError) : (Array.Empty<InspectionProblem>(), null);
         internal const string RepairConstructionSegments = "Repair construction segments";
         internal const string RepairConstructionSegmentsTip = "Open the Connections tab to select the segments of the bridge's track.";
-        internal static bool OffersConstructionRepair(IEnumerable<InspectionProblem> problems) => problems.Any(problem => problem.Kind == InspectionProblemKind.ConstructionSegments);
+        internal static bool OffersConstructionRepair(IEnumerable<InspectionProblem> problems) =>
+            problems.Any(problem => problem.Kind == InspectionProblemKind.ConstructionSegments);
         internal static bool OffersBindingRepair(IEnumerable<InspectionProblem> problems) => problems.Any(problem =>
             problem.Kind == InspectionProblemKind.MarkerBinding || problem.Kind == InspectionProblemKind.SpanBinding);
-        internal const string ConstructionDependency = "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
+        internal const string ConstructionDependency =
+            "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
         internal static IReadOnlyList<string> ConstructionBindings(IEnumerable<string> ids, ICollection<string> known) =>
-            (ids ?? Enumerable.Empty<string>()).Select(id => SegmentBinding(id, known == null ? (bool?)null : !String.IsNullOrWhiteSpace(id) && known.Contains(id))).ToArray();
-        internal static IReadOnlyList<string> SegmentIds(string text) => (text ?? "").Split(new[] { ',', ' ', '	' }, StringSplitOptions.RemoveEmptyEntries).Select(id => id.Trim()).Where(id => id.Length != 0).ToArray();
-        internal static string SegmentText(IEnumerable<string> ids) => String.Join(", ", (ids ?? Enumerable.Empty<string>()).OrderBy(id => id, StringComparer.Ordinal));
+            (ids ?? Enumerable.Empty<string>())
+                .Select(id => SegmentBinding(id, known == null ? (bool?)null : !String.IsNullOrWhiteSpace(id) && known.Contains(id)))
+                .ToArray();
+        internal static IReadOnlyList<string> SegmentIds(string text) =>
+            (text ?? "").Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => id.Trim()).Where(id => id.Length != 0).ToArray();
+        internal static string SegmentText(IEnumerable<string> ids) =>
+            String.Join(", ", (ids ?? Enumerable.Empty<string>()).OrderBy(id => id, StringComparer.Ordinal));
         // Replaces missing segments with the picked segment while keeping valid existing segments.
         internal static string AddSegment(string text, string id, IEnumerable<string> missing = null) {
             var gone = new HashSet<string>(missing ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
@@ -415,40 +480,48 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (block != null) return block;
             var ids = SegmentIds(text);
             if (ids.Count == 0) return "Enter at least one segment ID.";
-            return current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current) ? "The field already lists the current construction segments." : null;
+            var unchanged = current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current);
+            return unchanged ? "The field already lists the current construction segments." : null;
         }
-        internal const string SegmentDetachReason = "A construction controller can't be detached. It needs its construction segments to show or hide parts of the bridge.";
+        internal const string SegmentDetachReason = "A construction controller can't be detached. "
+            + "It needs its construction segments to show or hide parts of the bridge.";
         internal static string ClearSegmentsReason(bool hasValue) => NothingToClear(hasValue, "construction segments for this object");
-        internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID", RepairDuplicateId = "Repair duplicate marker ID";
+        internal const string SetMarkerId = "Set replacement ID", ClearMarkerId = "Clear replacement ID",
+            RepairDuplicateId = "Repair duplicate marker ID";
         internal const string GenerateId = "Generate";
-        internal static string GenerateMarkerIdTip => "Fill the field with a random, unused ID that starts with " + ReplacementMarkerIds.GeneratedPrefix
-            + ". You can edit the ID. To use a different prefix for future IDs, replace the text before the underscore with unaccented letters and digits.";
+        internal static string GenerateMarkerIdTip => "Fill the field with a random, unused ID that starts with "
+            + ReplacementMarkerIds.GeneratedPrefix + ". You can edit the ID. To use a different prefix for future IDs, "
+            + "replace the text before the underscore with unaccented letters and digits.";
         internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";
-        internal const string SetIdOnConnectionsTip = "Open the Connections tab. In its Replacement marker ID section, enter a replacement ID and click Set replacement ID.";
+        internal const string SetIdOnConnectionsTip = "Open the Connections tab. In its Replacement marker ID section, "
+            + "enter a replacement ID and click Set replacement ID.";
         internal static bool ShowsDuplicateRepairs(string structure, bool offersRepair, bool hasReplacementId) =>
             SupportsMarkerId(structure) && (offersRepair || hasReplacementId);
         internal static string DuplicateRepairReason(bool offersRepair, string replacementIdReason, string currentId) =>
-            offersRepair ? replacementIdReason
-            : String.IsNullOrWhiteSpace(currentId) ? "This marker already has a replacement ID." : "This marker already uses " + ReferenceReadout.Id(ReferenceKind.Marker, currentId, ReferenceStatus.Observed) + " as its replacement ID.";
+            offersRepair ? replacementIdReason : String.IsNullOrWhiteSpace(currentId) ? "This marker already has a replacement ID."
+            : "This marker already uses " + ReferenceReadout.Id(ReferenceKind.Marker, currentId, ReferenceStatus.Observed)
+                + " as its replacement ID.";
         internal static bool OffersDuplicateRepair(string structure, bool duplicateMarkerId) =>
             SupportsMarkerId(structure) && duplicateMarkerId;
         internal static string NoDetectedProblems(bool offersDuplicateRepair) => offersDuplicateRepair
-            ? "None while inactive. Repair the duplicate marker ID before changing whether the marker is enabled, what it binds to, or what it follows."
-            : "None detected";
+            ? "None while inactive. Repair the duplicate marker ID before changing whether the marker is enabled, "
+                + "what it binds to, or what it follows." : "None detected";
         internal static string DisclosureTip(bool longForm) => longForm ? "Show short relative paths." : "Show full scene paths.";
         internal const string StaleProblems = "Problems may be out of date. " + WindowGuidance.ClickRefresh;
         internal static string ProblemText(InspectionProblem problem, string repairedId, string segment) {
             if (repairedId == null || problem.Kind != InspectionProblemKind.MarkerBinding) return problem.Text;
-            return ReferenceReadout.Id(ReferenceKind.Marker, repairedId, ReferenceStatus.Unverified) + " was the duplicate ID before the repair. "
-                + (String.IsNullOrWhiteSpace(segment) ? "The marker has no track binding." : "The track binding names " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + ".")
+            return ReferenceReadout.Id(ReferenceKind.Marker, repairedId, ReferenceStatus.Unverified)
+                + " was the duplicate ID before the repair. " + (String.IsNullOrWhiteSpace(segment) ? "The marker has no track binding."
+                    : "The track binding names " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + ".")
                 + " Click Repair with guided task, or set an existing track on the Connections tab.";
         }
-        internal const string ReplacementIdInstruction = "Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. The prefixes passengerStop: and flare: are reserved.";
-        internal const string ReplacementIdTip = "The game registers this marker's track location under this ID. A replacement ID repairs a duplicate marker ID. The patcher doesn't check Lua scripts or other mods that look up markers by ID.";
+        internal const string ReplacementIdInstruction = "Click Generate or enter an unused ID. Enter at least one character, "
+            + "with no spaces at either end. The prefixes passengerStop: and flare: are reserved.";
+        internal const string ReplacementIdTip = "The game registers this marker's track location under this ID. "
+            + "A replacement ID repairs a duplicate marker ID. The patcher doesn't check Lua scripts or other mods that look up "
+            + "markers by ID.";
         internal static Refusal MarkerIdUnavailableRefusal(string family, bool generic, string underlying, int sharers, bool hasValue) =>
-            !generic ? new Refusal(RefusalCode.Replacement)
-            : hasValue ? null
-            : underlying == null ? new Refusal(RefusalCode.CurrentId)
+            !generic ? new Refusal(RefusalCode.Replacement) : hasValue ? null : underlying == null ? new Refusal(RefusalCode.CurrentId)
             : sharers == 0 ? new Refusal(RefusalCode.UniqueId) : null;
         internal static string MarkerIdUnavailable(string family, bool generic, string underlying, int sharers, bool hasValue) =>
             MarkerIdUnavailableRefusal(family, generic, underlying, sharers, hasValue)?.ShortText;
@@ -463,65 +536,85 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string SharersCaption(string underlying, string current) =>
             current == underlying ? "Also using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Ambiguous)
                 : "Still using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ", the underlying ID";
-        internal const string ConstructionSceneryOperations = "Move or rotate the controller, make it follow a track, or set its construction segments.";
+        internal const string ConstructionSceneryOperations =
+            "Move or rotate the controller, make it follow a track, or set its construction segments.";
         internal const string ControllerNoActivity = "Disabling it would stop bridge parts from following construction state";
         internal const string ConstructionHoldWarning = GameSwitchActivity.ConstructionHoldWarning;
         internal const string SwitchedOffByGame = "Yes, but currently switched off by the game";
         const string GroundMaskPrefix = "Ground mask: ";
-        internal static string GroundMaskDependency(bool self, IEnumerable<string> holders, bool flattens, bool parts = true, bool group = false) {
+        internal static string GroundMaskDependency(bool self, IEnumerable<string> holders, bool flattens, bool parts = true,
+            bool group = false) {
             var names = (holders ?? Enumerable.Empty<string>()).ToArray();
             var who = self ? (group ? "group root" : "this " + (parts ? "part" : "object")) : String.Join(", ", names);
-            return GroundMaskPrefix + who + (flattens ? " (flattens ground)" : "") + "; moving rebuilds terrain and vegetation at both positions.";
+            return GroundMaskPrefix + who + (flattens ? " (flattens ground)" : "")
+                + "; moving rebuilds terrain and vegetation at both positions.";
         }
-        internal static string ModeTip(int mode, string description, string modeBlock, string fieldBlock) => Tooltip(description, modeBlock ?? (mode == NumericMode ? fieldBlock : null));
+        internal static string ModeTip(int mode, string description, string modeBlock, string fieldBlock) =>
+            Tooltip(description, modeBlock ?? (mode == NumericMode ? fieldBlock : null));
         internal static string BlockedValueTip(string block) => Tooltip(null, block);
         internal static (string Apply, string Read) NumericActionReasons(string block, string fieldReason) => (block ?? fieldReason, block);
         internal const string MarkerOperations = "Edit track binding, placement, and activity.";
         static readonly HashSet<string> EditableStructures = new HashSet<string>(StringComparer.Ordinal) {
-            LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure, CrossingCoverageScene.Structure, CrossingPadScene.Structure,
-            SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure,
-            ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure, CrossingObjectScene.Structure, StarterPlacementScene.Structure };
-        internal static bool SupportsMarkerId(string structure) => ModObjects.IsSceneMarker(structure) || structure == StarterPlacementScene.Structure;
+            LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure,
+            CrossingCoverageScene.Structure, CrossingPadScene.Structure, SceneObjects.Structure, ChildObjects.Structure,
+            StationMapIconRules.Structure, SpawnPoints.Structure, ExistingEquipmentScene.MastStructure,
+            ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure, CrossingObjectScene.Structure,
+            StarterPlacementScene.Structure };
+        internal static bool SupportsMarkerId(string structure) =>
+            ModObjects.IsSceneMarker(structure) || structure == StarterPlacementScene.Structure;
         internal static bool TakesMarkerId(TargetIdentity identity) => SupportsMarkerId(identity?.Structure);
         internal static bool EditableStructure(string structure) => structure != null && EditableStructures.Contains(structure);
         internal static bool EditsCoverage(TargetIdentity identity) => identity?.Structure == CrossingCoverageScene.Structure;
-        internal static bool HoldsGroundMask(IEnumerable<string> dependencies) => dependencies?.Any(line => line != null && line.StartsWith(GroundMaskPrefix, StringComparison.Ordinal)) == true;
+        internal static bool HoldsGroundMask(IEnumerable<string> dependencies) =>
+            dependencies?.Any(line => line != null && line.StartsWith(GroundMaskPrefix, StringComparison.Ordinal)) == true;
         internal static string LakeSurfaceDependency(bool batched) => batched
             ? "This lake surface is fixed in the scene. Edit its lake masks in the Map Editor."
             : "Lake surface moves with this object. Edit native lake masks in the Map Editor.";
         internal static string StorageName(string industry, string load, string industryComponentId, string loadId) =>
-            !String.IsNullOrWhiteSpace(industry) && !String.IsNullOrWhiteSpace(load) ? Lower(load) + " storage of " + industry : "storage of load " + loadId + " at industry component " + industryComponentId;
-        static string Lower(string word) => word.Length > 1 && Char.IsUpper(word[1]) ? word : Char.ToLowerInvariant(word[0]) + word.Substring(1);
+            !String.IsNullOrWhiteSpace(industry) && !String.IsNullOrWhiteSpace(load) ? Lower(load) + " storage of " + industry
+                : "storage of load " + loadId + " at industry component " + industryComponentId;
+        static string Lower(string word) =>
+            word.Length > 1 && Char.IsUpper(word[1]) ? word : Char.ToLowerInvariant(word[0]) + word.Substring(1);
         internal static string NotYetSupported(string kind) => NotYetSupportedPrefix + kind + " cannot be edited";
         internal static Refusal GroupInspectionOnlyRefusal(SceneObjectVerdict verdict, string family) {
             if (verdict?.Disposition == GroupDisposition.Group) return null;
-            if (verdict?.ReasonIsSentence == true) return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, NotEditableAsGroupPrefix + verdict.Reason);
+            if (verdict?.ReasonIsSentence == true) {
+                var code = verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure;
+                return new Refusal(code, NotEditableAsGroupPrefix + verdict.Reason);
+            }
             return new Refusal(RefusalCode.Family, NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant()));
         }
         internal static string NotEditableAsGroup(string inspectionOnly) =>
-            inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal) ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
+            inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal)
+                ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
         internal static Refusal InspectionOnlyRefusal(string family, bool supportedKind) =>
-            supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null : new Refusal(RefusalCode.Family, NotYetSupported("Objects listed under " + family));
-        internal static SelectionIdentity Followed(FollowingPlacement following) =>
-            following == null ? null
+            supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null
+            : new Refusal(RefusalCode.Family, NotYetSupported("Objects listed under " + family));
+        internal static SelectionIdentity Followed(FollowingPlacement following) => following == null ? null
             : following.Anchor.Node != null ? SelectionIdentity.Graph(SelectionKind.TrackNode, following.Anchor.Node)
             : SelectionIdentity.Graph(SelectionKind.TrackSegment, following.Anchor.Location.Segment);
-        internal static readonly string[] PlacementGroups = { "Position", "Rotation" }, PlacementUnits = { "m", "deg" }, Axes = { "X", "Y", "Z" };
+        internal static readonly string[] PlacementGroups = { "Position", "Rotation" }, PlacementUnits = { "m", "deg" },
+            Axes = { "X", "Y", "Z" };
         // A group's Placement tab shows the center of the parts that move with it, as the native gizmo does; the scene
         // patch file and the Changes tab record its pivot, where its top object stands. Each names its point.
         internal const string GroupCenterCaption = "Group center", PivotPosition = "Pivot position";
-        internal const string GroupCenterTip = "Map coordinates of the center of the parts that move with the group. The Changes tab gives the group's pivot position, where its top object stands, as the scene patch file records it.";
+        internal const string GroupCenterTip = "Map coordinates of the center of the parts that move with the group. "
+            + "The Changes tab gives the group's pivot position, where its top object stands, as the scene patch file records it.";
         internal static string PositionCaption(bool groupCenter) => groupCenter ? GroupCenterCaption : PlacementGroups[0];
         internal static string NamedPivot(string line) =>
-            line != null && line.StartsWith(PlacementGroups[0] + ": ", StringComparison.Ordinal) ? PivotPosition + line.Substring(PlacementGroups[0].Length) : line;
-        internal static string GroupCaption(string caption, string unit, bool editable) => editable && unit != null ? caption + " (" + unit + ")" : caption;
+            line != null && line.StartsWith(PlacementGroups[0] + ": ", StringComparison.Ordinal)
+                ? PivotPosition + line.Substring(PlacementGroups[0].Length) : line;
+        internal static string GroupCaption(string caption, string unit, bool editable) =>
+            editable && unit != null ? caption + " (" + unit + ")" : caption;
         internal static bool HasBoxLabels(IReadOnlyList<string> labels) => labels.Count > 1;
         // A track location's segment ID needs the most room and its end only one letter, so the row shares its width unequally.
         // Distance gets more than the default share so a value such as 44.285 keeps its first digit at the narrowest width.
         internal static float FieldWeight(string label) =>
             label == "Segment" ? 2f : label == "End" ? 0.5f : label == "Distance" ? 1.5f : 1f;
         internal static string RunningLine(IReadOnlyList<string> labels, IReadOnlyList<string> values, string unit) =>
-            String.Join("  ", labels.Select((label, i) => (HasBoxLabels(labels) ? label + " " : "") + (i < values.Count && !String.IsNullOrWhiteSpace(values[i]) ? values[i].Trim() : "-"))) + (unit == null ? "" : " (" + unit + ")");
+            String.Join("  ", labels.Select((label, i) => (HasBoxLabels(labels) ? label + " " : "")
+                + (i < values.Count && !String.IsNullOrWhiteSpace(values[i]) ? values[i].Trim() : "-")))
+            + (unit == null ? "" : " (" + unit + ")");
         internal static string EditReason(SceneObservation entry) {
             if (entry == null) return EditReasons.State;
             if (entry.Refusal != null) return EditReasons.Short(entry.Refusal);
@@ -540,15 +633,16 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         internal const string SegmentLengthKey = "segment length";
         // Track ends are lowercase ("a"/"b") to match scene patch file format.
-        internal static string Shown(string key, string value) =>
-            key == "end" ? (value ?? "").ToLowerInvariant() :
-            (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number) ? Number(number) : value;
+        internal static string Shown(string key, string value) => key == "end" ? (value ?? "").ToLowerInvariant() :
+            (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number)
+                ? Number(number) : value;
         internal static bool MarkerBeforeLabel(bool onShownMarker) => onShownMarker;
         internal static int DrawRank(bool detailed, bool strong) => strong ? 2 : detailed ? 1 : 0;
         internal const float RowFill = .45f;
         internal const float InactiveAlpha = .4f;
         internal static string ChoiceLog(string forObject, string problem, IReadOnlyList<string> offers) =>
-            LogLine("World choice", forObject, problem + (offers == null || offers.Count < 2 ? "" : " Candidates: " + String.Join("; ", offers.Select((label, i) => (i + 1) + " " + ChoiceLabel(label, offers, 80)))));
+            LogLine("World choice", forObject, problem + (offers == null || offers.Count < 2 ? ""
+                : " Candidates: " + String.Join("; ", offers.Select((label, i) => (i + 1) + " " + ChoiceLabel(label, offers, 80)))));
         internal static string ChoiceConfirmedLog(string forObject, string label) =>
             LogLine("World choice", forObject, "Confirmed choice: " + label + ".");
         internal const string PartFamily = "Part";
@@ -566,9 +660,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Flag trackside scene objects so users do not mistake them for native track groups.
         internal static bool TrackSide(ComplexKind kind, string category, BridgeKind bridge) =>
             kind == ComplexKind.GradeCrossingSetup || kind == ComplexKind.RailBridgeConstruction
-            || (kind == ComplexKind.SceneObject && (category == SceneObjectCategories.GradeCrossing || category == SceneObjectCategories.Stations || (category == SceneObjectCategories.Bridge && bridge == BridgeKind.Rail)));
+            || (kind == ComplexKind.SceneObject && (category == SceneObjectCategories.GradeCrossing
+                || category == SceneObjectCategories.Stations || (category == SceneObjectCategories.Bridge && bridge == BridgeKind.Rail)));
         internal static string GroupLine(bool trackSide) => "Group of scene objects" + (trackSide ? ", not a track group" : "");
-        internal static string GroupMarkerText(string name, bool trackSide) => (String.IsNullOrEmpty(name) ? "" : name + "\n") + GroupLine(trackSide);
+        internal static string GroupMarkerText(string name, bool trackSide) =>
+            (String.IsNullOrEmpty(name) ? "" : name + "\n") + GroupLine(trackSide);
         internal const string SelectGroupTip = "Inspect this part's group of scene objects.";
         internal static string CandidateLabel(SceneObservation entry) =>
             ShownFamily(entry) + ": " + entry.Identity.Path + (entry.Active ? "" : " [inactive]");
@@ -577,8 +673,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             padBlocks || gizmoShown && !nativeToolOwnsPointer;
         internal static bool BlocksPickable(bool gizmoBlocks, bool activation, bool editOpen, bool overlayShielded) =>
             gizmoBlocks || activation && (editOpen || overlayShielded);
-        internal static bool BlocksBoxSelect(bool editOpen, bool gizmoDragging, bool padBlocks) =>
-            editOpen || gizmoDragging || padBlocks;
+        internal static bool BlocksBoxSelect(bool editOpen, bool gizmoDragging, bool padBlocks) => editOpen || gizmoDragging || padBlocks;
         internal static void SetBoxEditLock(ref bool editOpen, bool open, Action cancelDrag) {
             if (editOpen == open) return;
             editOpen = open;
@@ -588,30 +683,38 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool BuildsPresentation(bool presentationStands, bool inputAvailable, bool buildFailed) =>
             !presentationStands && inputAvailable && !buildFailed;
         internal static string InventoryRead(bool inspectedGone) =>
-            "Refresh checked the inventory and the loaded scene patch files. The scene stayed as it was." + (inspectedGone ? " The inspected object is no longer present." : "");
-        internal const string CrossingControllerOperations = "Move or rotate the crossing setup, edit circuit coverage, add detection, or choose a bell sound.";
-        internal static Refusal SpanInspectionOnlyRefusal(bool controllerHolds) => InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
+            "Refresh checked the inventory and the loaded scene patch files. The scene stayed as it was."
+            + (inspectedGone ? " The inspected object is no longer present." : "");
+        internal const string CrossingControllerOperations =
+            "Move or rotate the crossing setup, edit circuit coverage, add detection, or choose a bell sound.";
+        internal static Refusal SpanInspectionOnlyRefusal(bool controllerHolds) =>
+            InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
         internal const string MastOperations = "Move, rotate, enable, or disable this mast with its light and gate.";
         internal const string BellOperations = "Move, rotate, enable, or disable this bell.";
         internal const string DetectionSpanOperations = NotEditablePrefix + "Edit coverage on the crossing controller's Connections tab.";
         internal const string NoTrackBinding = "Only markers, mileposts and pads use bindings";
         internal static bool RefusedEquipment(FamilyId family, string operations) =>
             (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && Refusal(operations) != null;
-        internal static bool RefusedEquipment(string family, string operations) => RefusedEquipment(SceneFamilies.Parse(family), operations);
+        internal static bool RefusedEquipment(string family, string operations) =>
+            RefusedEquipment(SceneFamilies.Parse(family), operations);
         internal static string InspectorEditBlock(bool editable, SceneObservation entry) => editable ? null : EditReason(entry);
         internal const string EquipmentSwitched = EditReasons.Camera;
         internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
         internal static string SegmentLength(string segment, double? length) =>
-            String.IsNullOrWhiteSpace(segment) ? null : length == null ? "Segment not found" : "Segment length " + Number(length.Value) + " m";
-        internal const string SegmentLengthTip = "Shows the length of the segment you entered. Enter a distance from the chosen end, from 0 to the full segment length.";
+            String.IsNullOrWhiteSpace(segment) ? null : length == null ? "Segment not found"
+            : "Segment length " + Number(length.Value) + " m";
+        internal const string SegmentLengthTip = "Shows the length of the segment you entered. "
+            + "Enter a distance from the chosen end, from 0 to the full segment length.";
         internal static string MarkedEnds(bool fieldEdited, bool dragging, string segment) =>
             (fieldEdited || dragging) && !String.IsNullOrWhiteSpace(segment) ? segment.Trim() : null;
         internal static string EndMark(string end, string segment) =>
-            "End " + (end ?? "").ToUpperInvariant() + " of " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Observed);
+            "End " + (end ?? "").ToUpperInvariant() + " of "
+                + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Observed);
         internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending, bool guided) =>
             pad && connections && editable && !choicePending && !guided;
         internal const string PadGizmoDragging = "Release to bind the pad here. Press Escape to keep its current binding.";
-        internal static bool PadGizmoBlocks(bool handleUnderPointer, bool dragging, bool fieldEdited) => handleUnderPointer || dragging || fieldEdited;
+        internal static bool PadGizmoBlocks(bool handleUnderPointer, bool dragging, bool fieldEdited) =>
+            handleUnderPointer || dragging || fieldEdited;
         internal static bool ReleasePad(string[] fields, string[] before, TrackLocation start, TrackLocation released, Action bind) {
             if (released == null || PadDistance.Same(released, start) || !EnteredEditValues.FillTrackLocation(fields, released)) {
                 if (before != null) Array.Copy(before, fields, fields.Length);
@@ -626,19 +729,23 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string PadStoredFromEndA = "Pad bindings use End a.";
         internal static string PadEndNote(IReadOnlyList<string> fields, double? length) {
             var end = (fields?.Count > 1 ? fields[1] : null)?.Trim().ToLowerInvariant();
-            if (fields == null || fields.Count < 3 || !TryParseNumber((fields[2] ?? "").Trim(), out var distance) || !IsPadEndBOnSegment(end, distance, length))
+            if (fields == null || fields.Count < 3 || !TryParseNumber((fields[2] ?? "").Trim(), out var distance)
+                || !IsPadEndBOnSegment(end, distance, length))
                 return PadStoredFromEndA;
-            return "Same place, stored as End a, " + Number(PadDistance.FromEndA(new TrackLocation("", "b", distance), length.Value).Distance) + " m.";
+            return "Same place, stored as End a, "
+                + Number(PadDistance.FromEndA(new TrackLocation("", "b", distance), length.Value).Distance) + " m.";
         }
         internal static TrackLocation StoredBinding(TrackLocation entered, bool pad, double? length) =>
             pad && entered != null && IsPadEndBOnSegment(entered.End, entered.Distance, length)
                 ? PadDistance.FromEndA(entered, length.Value) : entered;
         internal static bool DefaultEnd(string[] fields) {
-            if (fields == null || fields.Length < 3 || String.IsNullOrWhiteSpace(fields[0]) || !String.IsNullOrWhiteSpace(fields[1])) return false;
+            if (fields == null || fields.Length < 3 || String.IsNullOrWhiteSpace(fields[0])
+                || !String.IsNullOrWhiteSpace(fields[1])) return false;
             fields[1] = "a";
             return true;
         }
-        internal static string PadGizmoState(bool dragging) => dragging ? PadGizmoDragging : "Drag the gizmo to move the pad along the track.";
+        internal static string PadGizmoState(bool dragging) =>
+            dragging ? PadGizmoDragging : "Drag the gizmo to move the pad along the track.";
         internal const string PadFollowsTrack = "Placed by its track binding";
         internal const string MilepostOperations = "Move, rotate, enable, disable, or change the milepost's track binding.";
         internal const string PadOperations = "Change the pad's track location to move it. You can also enable or disable it.";
@@ -647,40 +754,49 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (entered == null || current == null || entered.Count != current.Count) return false;
             for (var i = 0; i < entered.Count; i++) {
                 string a = (entered[i] ?? "").Trim(), b = (current[i] ?? "").Trim();
-                if (exact != null && Array.IndexOf(exact, i) >= 0) { if (!String.Equals(a, b, StringComparison.Ordinal)) return false; continue; }
+                if (exact != null && Array.IndexOf(exact, i) >= 0) {
+                    if (!String.Equals(a, b, StringComparison.Ordinal)) return false;
+                    continue;
+                }
                 if (TryParseNumber(a, out var x) && TryParseNumber(b, out var y)) { if (x != y) return false; }
                 else if (!String.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return false;
             }
             return true;
         }
         internal static readonly int[] BindingIds = { 0 };
-        internal static string FieldReason(string block, IReadOnlyList<string> entered, IReadOnlyList<string> current, string same, params int[] exact) =>
-            block ?? (SameFields(entered, current, exact) ? same : null);
+        internal static string FieldReason(string block, IReadOnlyList<string> entered, IReadOnlyList<string> current, string same,
+            params int[] exact) => block ?? (SameFields(entered, current, exact) ? same : null);
 
         internal static bool NumericEditBlocksWorld(bool focused, IReadOnlyList<string> entered, IReadOnlyList<string> current) =>
             focused || !SameFields(entered, current);
-        internal const string SamePlacement = "The fields already show the object's current placement.", SameBinding = "The fields already show the marker's current binding.", AlreadyDetached = "The marker is already detached.",
-            SameLocation = "The fields already show the marker's current track location.", SameActivity = "The object already has the selected enabled or disabled state.";
-        internal static string EditResult(string action, bool unchanged, bool reverted, string completed) =>
-            unchanged ? UnchangedResult
-            : reverted ? action + " completed. This matches the value the object has without this mod, so Scene Patcher cleared the mod value."
+        internal const string SamePlacement = "The fields already show the object's current placement.",
+            SameBinding = "The fields already show the marker's current binding.", AlreadyDetached = "The marker is already detached.",
+            SameLocation = "The fields already show the marker's current track location.",
+            SameActivity = "The object already has the selected enabled or disabled state.";
+        internal static string EditResult(string action, bool unchanged, bool reverted, string completed) => unchanged ? UnchangedResult
+            : reverted
+                ? action + " completed. This matches the value the object has without this mod, "
+                    + "so Scene Patcher cleared the mod value."
             : completed ?? action + " completed.";
         internal const string SelectInstruction = "Select an object in the outliner or click Select in world.";
         internal static (string Caption, string Reason) EntryStatus(bool open, string reloadRequirement) =>
-            reloadRequirement != null ? ("Scene Patcher: reload", reloadRequirement) : ("Scene Patcher", open ? "Close the Scene Patcher window." : "Open the Scene Patcher window.");
+            reloadRequirement != null ? ("Scene Patcher: reload", reloadRequirement)
+            : ("Scene Patcher", open ? "Close the Scene Patcher window." : "Open the Scene Patcher window.");
         internal static string WithoutSource(string source, string text) =>
             source != null && text.StartsWith(source + " ", StringComparison.OrdinalIgnoreCase) ? text.Substring(source.Length + 1) : text;
         internal static string ChoiceTag(string word, int number, int offers) => offers > 1 && number > 0 ? word + " " + number : word;
         internal static string ChoiceLine(string word, int number, int offers, SelectionIdentity identity) =>
             Sentence(ChoiceTag(word, number, offers) + ": " + ReferenceReadout.Selection(identity, ReferenceStatus.Observed));
         internal static bool ClearsInspection(object inspected, object clicked) => inspected != null && ReferenceEquals(inspected, clicked);
-        internal static string ChoiceLabel(string label, IEnumerable<string> offered, int? length = 40, SceneObservation observation = null) {
+        internal static string ChoiceLabel(string label, IEnumerable<string> offered, int? length = 40,
+            SceneObservation observation = null) {
             if (label == null) return "";
             var text = label;
             if (Split(label, out var family, out var segments, out var inactive)) {
                 var observedPath = observation?.Identity.Path;
                 var visibleName = observation?.DisplayName;
-                // Prepending wrapper parents to distinct presentation names would hide them on truncation; list numbers disambiguate.
+                // Prepending wrapper parents to distinct presentation names would hide them on truncation; list numbers
+                // disambiguate.
                 if (observedPath != null && visibleName != observedPath.Substring(observedPath.LastIndexOf('/') + 1))
                     text = visibleName + (inactive ? " [inactive]" : "") + " (" + family + ")";
                 else {
@@ -705,105 +821,37 @@ namespace RailroaderScenePatcher.Core.Editing {
             segments = path.Split('/');
             return segments.Length != 0 && segments[segments.Length - 1].Length != 0;
         }
-        static string Tail(string[] segments, int count) => String.Join("/", segments, Math.Max(0, segments.Length - count), Math.Min(count, segments.Length));
+        static string Tail(string[] segments, int count) =>
+            String.Join("/", segments, Math.Max(0, segments.Length - count), Math.Min(count, segments.Length));
         // Row prefix order: "!" problem, "×" failed mod or "*" changed (never unsaved), "+" added.
-        internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) => (problem ? "!" : "") + (failure != null ? "×" : ShowsChanged(changed, added) ? "*" : "") + (added ? "+" : "");
+        internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) =>
+            (problem ? "!" : "") + (failure != null ? "×" : ShowsChanged(changed, added) ? "*" : "") + (added ? "+" : "");
         static bool ShowsChanged(bool changed, bool added) => changed && !added;
         internal static FailureKind? ShownFailure(bool changed, FailureKind? failure) => changed ? failure : null;
-        internal static string FailureTooltipLine(FailureKind failure) => "This mod's modification of this object is " + (failure == FailureKind.Refused ? "refused" : "not applied") + ". The Changes tab gives the reason.";
+        internal static string FailureTooltipLine(FailureKind failure) =>
+            "This mod's modification of this object is " + (failure == FailureKind.Refused ? "refused" : "not applied")
+            + ". The Changes tab gives the reason.";
         internal sealed class Badge {
             internal Badge(string text, string color) { Text = text; Color = color; }
             internal string Text { get; }
             internal string Color { get; }
             internal string Markup => "<color=" + Color + "><b><size=90%>" + Text + "</size></b></color>";
         }
-        internal static readonly Badge Changed = new Badge("* CHANGED", Amber), Added = new Badge("+ ADDED", Green), Refused = new Badge("× REFUSED", Red), NotApplied = new Badge("× NOT APPLIED", Red);
+        internal static readonly Badge Changed = new Badge("* CHANGED", Amber), Added = new Badge("+ ADDED", Green),
+            Refused = new Badge("× REFUSED", Red), NotApplied = new Badge("× NOT APPLIED", Red);
         internal static List<T> StateParts<T>(T family, T inactive, IEnumerable<T> badges, T inspectionOnly, T problems) where T : class {
             var parts = new List<T>(badges ?? Enumerable.Empty<T>());
             foreach (var part in new[] { problems, family, inactive, inspectionOnly }) if (part != null) parts.Add(part);
             return parts;
         }
-        internal const string SearchTitle = "Search objects", SearchTip = "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type.";
+        internal const string SearchTitle = "Search objects",
+            SearchTip = "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type.";
         internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null) {
             var badges = new List<Badge>();
             if (failure != null) badges.Add(failure == FailureKind.Refused ? Refused : NotApplied);
             else if (ShowsChanged(changed, added)) badges.Add(Changed);
             if (added) badges.Add(Added);
             return badges;
-        }
-    }
-    // Screen pixel coords (y down); scale is pixels per canvas unit.
-    internal static class PanelPlacement {
-        // Canvas units; minimum height plus ~4 field rows.
-        internal const float FallbackBelow = 600;
-        internal struct Area {
-            internal float X, Y, Width, Height;
-            internal bool TopRight;
-        }
-        internal const float HelpWidth = 610;
-        internal const float HelpMargin = 8;
-        internal static Area HelpSize(Func<float, float> contentHeight, float screenHeight, float frame, float minimumHeight) {
-            var most = Math.Max(minimumHeight, screenHeight - frame - 2 * HelpMargin);
-            return new Area { Width = HelpWidth, Height = Math.Max(minimumHeight, Math.Min(contentHeight(HelpWidth), most)) };
-        }
-        internal static Area HelpPlace(float panelLeft, float panelRight, float width, float height, float screenWidth, float screenHeight, float gap, Area? titleBar) =>
-            Beside(panelLeft, panelRight, gap, width, height, screenWidth, screenHeight, gap, titleBar);
-        internal static Area Beside(float panelLeft, float panelRight, float anchorTop, float width, float height, float screenWidth, float screenHeight, float gap) {
-            float x;
-            if (panelRight + gap + width <= screenWidth) x = panelRight + gap;
-            else if (panelLeft - gap - width >= 0) x = panelLeft - gap - width;
-            else x = screenWidth - panelRight >= panelLeft ? Math.Max(0, screenWidth - width) : 0;
-            var y = Math.Max(0, Math.Min(anchorTop, screenHeight - height));
-            return new Area { X = x, Y = y, Width = width, Height = height };
-        }
-        internal static Area Beside(float panelLeft, float panelRight, float anchorTop, float width, float height, float screenWidth, float screenHeight, float gap, Area? titleBar) {
-            var area = Beside(panelLeft, panelRight, anchorTop, width, height, screenWidth, screenHeight, gap);
-            if (!(titleBar is Area bar) || bar.Width <= 0 || bar.Height <= 0) return area;
-            var overlaps = area.X < bar.X + bar.Width && area.X + area.Width > bar.X && area.Y < bar.Y + bar.Height && area.Y + area.Height > bar.Y;
-            if (!overlaps) return area;
-            area.Y = Math.Min(bar.Y + bar.Height + gap, screenHeight);
-            area.Height = Math.Max(0, Math.Min(area.Height, screenHeight - area.Y));
-            return area;
-        }
-        // Mirrors Window.ClampToParentBounds with 0.5px rounding slack.
-        internal static Area? Within(Area current, float screenWidth, float screenHeight) {
-            if (current.Width <= 0 || current.Height <= 0) return null;
-            const float slack = 0.5f;
-            if (current.X >= -slack && current.Y >= -slack && current.X + current.Width <= screenWidth + slack && current.Y + current.Height <= screenHeight + slack) return current;
-            float width = Math.Min(current.Width, screenWidth), height = Math.Min(current.Height, screenHeight);
-            return new Area { X = Math.Max(0, Math.Min(current.X, screenWidth - width)), Y = Math.Max(0, Math.Min(current.Y, screenHeight - height)), Width = width, Height = height };
-        }
-        internal static Area Default(float screenWidth, float screenHeight, float scale, float mapEditorLeft, float mapEditorWidth, float mapEditorBottom, float topRightBottom,
-            float defaultWidth, float defaultHeight, float minimumHeight) {
-            float width = defaultWidth * scale, x = 0, top = screenHeight - defaultHeight * scale;
-            if (mapEditorWidth > 0) { x = mapEditorLeft; width = Math.Max(width, mapEditorWidth); top = mapEditorBottom; }
-            width = Math.Min(width, screenWidth);
-            var below = screenHeight - top;
-            var minimum = minimumHeight * scale;
-            // Choose the default side using the Map Editor's height at UI scale 1. Keep the actual window below it
-            // only when the scaled minimum fits there.
-            var belowAtDefaultScale = screenHeight - mapEditorBottom / scale;
-            if (mapEditorWidth > 0 && (belowAtDefaultScale < FallbackBelow || below < minimum)) {
-                var remaining = screenHeight - topRightBottom;
-                var height = Math.Max(minimum, Math.Min(remaining, Math.Max(defaultHeight * scale, below)));
-                height = Math.Min(height, screenHeight);
-                return new Area { X = screenWidth - width, Y = Math.Min(topRightBottom, screenHeight - height), Width = width, Height = height, TopRight = true };
-            }
-            if (below < minimum) { below = Math.Min(minimum, screenHeight); top = screenHeight - below; }
-            return new Area { X = Math.Max(0, Math.Min(x, screenWidth - width)), Y = Math.Max(0, top), Width = width, Height = below };
-        }
-        internal static float OccupiedBelow(float columnLeft, float columnRight, IEnumerable<Area> occupied, float limit) {
-            var rectangles = new List<Area>(occupied);
-            var edge = 0f;
-            for (var moved = true; moved;) {
-                moved = false;
-                foreach (var r in rectangles) {
-                    if (r.Width <= 0 || r.Height <= 0 || r.X >= columnRight || r.X + r.Width <= columnLeft) continue;
-                    if (r.Y > edge + 1 || r.Y + r.Height <= edge || r.Y + r.Height > limit) continue;
-                    edge = r.Y + r.Height; moved = true;
-                }
-            }
-            return edge;
         }
     }
 }

@@ -323,20 +323,20 @@ static class CircuitRouteTests {
         // Against the editing session: an untouched circuit previews as unchanged, a detached one opens with the map's own spans.
         var routes = new LooseSegments(new Dictionary<string, double> { ["Sother"] = 400, ["Sold"] = 600, ["Snew"] = 600 });
         var (f, session, mapEditor, _) = Session();
-        var native = new CircuitDraft(); native.Open(session.Coverage(Crossing)["P6id"], routes);
+        var native = new CircuitDraft(); native.Open(session.Coverages.Current(Crossing)["P6id"], routes);
         Assert(native.Route != null && native.Route.Length == 380 && native.Island.From == 190 && native.Island.To == 200, "The fixture circuit opens with its route on one segment");
         var same = native.Value(false, routes, out _);
-        var preview = session.PreviewCoverage(Crossing, "P6id", same);
+        var preview = session.Coverages.PreviewCoverage(Crossing, "P6id", same);
         Assert(preview.Error == null && preview.Unchanged, "An untouched circuit previews as unchanged, so Apply stays inactive");
-        var outcome = session.Cover(Crossing, "P6id", same);
+        var outcome = session.Coverages.Cover(Crossing, "P6id", same);
         Assert(outcome.Applied && outcome.Unchanged && f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Apply without change mutates nothing");
-        Assert(session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied, "P6id detached");
-        var detached = new CircuitDraft(); detached.Open(session.Coverage(Crossing)["P6id"], routes);
+        Assert(session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied, "P6id detached");
+        var detached = new CircuitDraft(); detached.Open(session.Coverages.Current(Crossing)["P6id"], routes);
         var reattach = detached.Value(false, routes, out _);
         Assert(detached.Route != null && !detached.Changed && reattach.Kind == CircuitKind.Tracks && Text(reattach.Ranges[1]) == "Sother a 190 / Sother a 200", "A detached circuit opens with the map's own spans");
-        var back = session.PreviewCoverage(Crossing, "P6id", reattach);
-        Assert(back.Error == null && !back.Unchanged && session.Cover(Crossing, "P6id", reattach).Applied && f.World.Detects(f.Crossing, "Sother", 195), "Preview and Apply use the map's own spans as selected tracks");
-        Assert(session.Cover(Crossing, "P6id", null).Applied && f.Native && session.Coverage(Crossing)["P6id"].Kind == CircuitKind.Native, "Clear circuit restores native detection");
+        var back = session.Coverages.PreviewCoverage(Crossing, "P6id", reattach);
+        Assert(back.Error == null && !back.Unchanged && session.Coverages.Cover(Crossing, "P6id", reattach).Applied && f.World.Detects(f.Crossing, "Sother", 195), "Preview and Apply use the map's own spans as selected tracks");
+        Assert(session.Coverages.Cover(Crossing, "P6id", null).Applied && f.Native && session.Coverages.Current(Crossing)["P6id"].Kind == CircuitKind.Native, "Clear circuit restores native detection");
         var fileOnly = new CircuitDraft(); fileOnly.Open(CircuitCoverage.Detached, routes);
         Assert(fileOnly.Stored == null && fileOnly.Route == null && fileOnly.Value(false, routes, out var none) == null
             && none == CircuitDraft.PickStart, "A detach without the map's spans starts empty");

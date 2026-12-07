@@ -790,7 +790,7 @@ static class SceneObjectTests {
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && gw.FindParts(Scene, loader + "/Model/MineLoader").Count == 0, "Animated MineLoader refuses direct part edits");
         var session = new PatchEditingSession(engine, new NativeMapEditor(), new Store());
         var loaderId = new TargetIdentity(Scene, loader, SceneObjects.ComponentType, SceneObjects.Structure);
-        Assert(session.Edit(loaderId, new Placement(new[] { 1337.0, 10, 20 }, Turn.Yaw(90)), null).Applied && !mine.Active && Near(mine.Offset, new[] { 1.5, 4, -2 }), "Group move leaves dormant MineLoader inactive");
-        Assert(session.Edit(loaderId, null, false).Applied && session.Edit(loaderId, null, true).Applied && !mine.Active && Near(mine.Offset, new[] { 1.5, 4, -2 }), "Group disable/enable never switches dormant MineLoader on");
+        Assert(session.Placements.Edit(loaderId, new Placement(new[] { 1337.0, 10, 20 }, Turn.Yaw(90)), null).Applied && !mine.Active && Near(mine.Offset, new[] { 1.5, 4, -2 }), "Group move leaves dormant MineLoader inactive");
+        Assert(session.Placements.Edit(loaderId, null, false).Applied && session.Placements.Edit(loaderId, null, true).Applied && !mine.Active && Near(mine.Offset, new[] { 1.5, 4, -2 }), "Group disable/enable never switches dormant MineLoader on");
     }
 }

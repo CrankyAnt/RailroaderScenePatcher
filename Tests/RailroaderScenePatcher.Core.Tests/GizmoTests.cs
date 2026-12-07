@@ -114,7 +114,7 @@ static class GizmoTests {
         Assert(!g.Preview(At(112)).Applied, "Preview and restoration failure reported");
         f.Scene.FailApply = false; f.Inventory.Refresh();
         var refused = false; try { f.Begin(); } catch (InvalidOperationException) { refused = true; }
-        Assert(refused && f.Session.Recheck(Target).Applied, "Unverified cleanup blocks next gesture until Recheck");
+        Assert(refused && f.Session.Commits.Recheck(Target).Applied, "Unverified cleanup blocks next gesture until Recheck");
         f.Inventory.Refresh(); Assert(f.Begin().Cancel().Applied, "Verified recheck permits later gesture");
     }
     static void CompletedGesturePersistsOneFixedOperation() {

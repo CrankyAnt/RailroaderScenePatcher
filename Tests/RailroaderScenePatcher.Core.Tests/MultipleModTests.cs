@@ -127,14 +127,14 @@ static class MultipleModTests {
         var m1 = new TargetIdentity("s", "first", "Track.TrackMarker", TrackMarkerScene.Structure);
         var m2 = new TargetIdentity("s", "second", "Track.TrackMarker", TrackMarkerScene.Structure);
         var before = session.ScenePatchFileText;
-        Check(session.MarkerIdRefusal(m1, "SP_Maaaaaa")?.Contains("b/other") == true, "Review flags ID declared in another applicable file");
-        Check(!session.SetMarkerId(m1, "SP_Maaaaaa", null).Applied && first.Id == "Mfirst" && before == session.ScenePatchFileText && !editor.CanUndo, "Apply refuses ID declared in another applicable file");
+        Check(session.MarkerIds.Refusal(m1, "SP_Maaaaaa")?.Contains("b/other") == true, "Review flags ID declared in another applicable file");
+        Check(!session.MarkerIds.Set(m1, "SP_Maaaaaa", null).Applied && first.Id == "Mfirst" && before == session.ScenePatchFileText && !editor.CanUndo, "Apply refuses ID declared in another applicable file");
         var draw = 0;
-        Check(session.GenerateMarkerId(m1, _ => draw++ / ReplacementMarkerIds.GeneratedDraws, out _) == "SP_Mbbbbbb", "Generate skips ID declared in another applicable file");
-        Check(session.SetMarkerId(m1, "Melse", null).Applied && first.Id == "Melse", "ID in inapplicable-map file remains available");
+        Check(session.MarkerIds.Generate(m1, _ => draw++ / ReplacementMarkerIds.GeneratedDraws, out _) == "SP_Mbbbbbb", "Generate skips ID declared in another applicable file");
+        Check(session.MarkerIds.Set(m1, "Melse", null).Applied && first.Id == "Melse", "ID in inapplicable-map file remains available");
         world.UnregisterOwn(first); world.SetMarkerId(first, "Mfirst"); world.Load(first);
-        Check(session.MarkerIdRefusal(m2, "Melse") != null && !session.SetMarkerId(m2, "Melse", null).Applied && second.Id == "Msecond", "Unsaved document blocks same ID on another marker");
-        Check(session.SetMarkerId(m2, "Mold", null).Applied && second.Id == "Mold", "Unsaved document replaces edited mod's disk copy");
+        Check(session.MarkerIds.Refusal(m2, "Melse") != null && !session.MarkerIds.Set(m2, "Melse", null).Applied && second.Id == "Msecond", "Unsaved document blocks same ID on another marker");
+        Check(session.MarkerIds.Set(m2, "Mold", null).Applied && second.Id == "Mold", "Unsaved document replaces edited mod's disk copy");
     }
 
     sealed class Notices : IOverlapNotices {

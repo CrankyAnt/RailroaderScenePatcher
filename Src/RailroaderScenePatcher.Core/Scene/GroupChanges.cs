@@ -27,10 +27,10 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static NotAppliedModification NotApplied(
             PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry) {
             if (session == null || entry == null) return null;
-            var own = session.NotApplied(entry.Identity);
+            var own = session.NotAppliedEntries.For(entry.Identity);
             if (own != null) return own;
             var group = ObjectGroups.DissolvedGroupOf(entries, entry);
-            return group == null ? null : session.NotApplied(group.Identity);
+            return group == null ? null : session.NotAppliedEntries.For(group.Identity);
         }
 
         // groupCenter: the entry's Placement tab shows its group center, so its own position line names the pivot.
@@ -38,13 +38,13 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static IReadOnlyList<string> ChangeLines(
             PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry, bool groupCenter = false) {
             if (session == null || entry == null) return Array.Empty<string>();
-            var lines = session.Changes(entry.Identity)
+            var lines = session.Readout.Lines(entry.Identity)
                 .Select(line => groupCenter ? CommandBand.NamedPivot(line) : line)
                 .ToList();
             var group = ObjectGroups.DissolvedGroupOf(entries, entry) ?? ListedGroupOf(entries, entry);
             if (group == null) return lines;
             var name = HierarchyPaths.Last(group.Identity.Path);
-            var groupLines = session.Changes(group.Identity)
+            var groupLines = session.Readout.Lines(group.Identity)
                 .Select(line => $"By the modification of the group {name}: {CommandBand.NamedPivot(line)}");
             lines.AddRange(groupLines);
             return lines;

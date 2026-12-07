@@ -239,14 +239,14 @@ static class MilepostTests {
     static void EditingSetsPlacementAndBindingWithUndoRedo() {
         var (world, t46, t47, session, mapEditor, _) = Session();
         world.OriginCache["T"] = t46;
-        Assert(session.Bind(Post46, MarkerBinding.At(new TrackLocation("Stky0cg9c", "b", 266.9192))).Applied && Entry(world, t46) == "Stky0cg9c|b|266.9192" && t46.Position[0] == 20, "edit binds without moving");
+        Assert(session.Settings.Bind(Post46, MarkerBinding.At(new TrackLocation("Stky0cg9c", "b", 266.9192))).Applied && Entry(world, t46) == "Stky0cg9c|b|266.9192" && t46.Position[0] == 20, "edit binds without moving");
         var item = Only(session);
         Assert((string)item["target"]["structure"] == "milepost-v1" && (string)item["target"]["component"] == "Helpers.MilePost"
             && (string)item["relationships"]["trackMarker"]["segment"] == "Stky0cg9c" && item["placement"] == null && session.MinimumPatcherVersion == "0.5.0", "file records binding and 0.5.0");
-        Assert(session.Edit(Post46, new Placement(new[] { 1030.0, 1, 2 }, new[] { 0.0, 1, 0, 0 }), null).Applied && t46.Position[0] == 30 && Entry(world, t46) == "Stky0cg9c|b|266.9192"
+        Assert(session.Placements.Edit(Post46, new Placement(new[] { 1030.0, 1, 2 }, new[] { 0.0, 1, 0, 0 }), null).Applied && t46.Position[0] == 30 && Entry(world, t46) == "Stky0cg9c|b|266.9192"
             && Only(session)["placement"] != null && Only(session)["relationships"] != null, "placement edit keeps binding");
-        Assert(session.Edit(Post46, null, false).Applied && !t46.Active && t46.Held && world.Registrations(t46).Count == 0, "disable holds post");
-        Assert(session.Bind(Post46, MarkerBinding.Detached).Applied && t46.Segment == null && t46.Position[0] == 30, "detach clears binding only");
+        Assert(session.Placements.Edit(Post46, null, false).Applied && !t46.Active && t46.Held && world.Registrations(t46).Count == 0, "disable holds post");
+        Assert(session.Settings.Bind(Post46, MarkerBinding.Detached).Applied && t46.Segment == null && t46.Position[0] == 30, "detach clears binding only");
         Assert(ReferenceEquals(world.OriginCache["T"], t46) && Kept(world, t46) == "T|True|46|46|post-mesh" && Kept(world, t47) == "T|False|47|47|post-mesh", "edits keep cache and mile values");
         mapEditor.Undo(); Assert(t46.Segment == "Stky0cg9c" && !t46.Active && t46.Held, "Undo detach");
         mapEditor.Undo(); Assert(t46.Active && !t46.Held && Entry(world, t46) == "Stky0cg9c|b|266.9192", "Undo disable");
@@ -258,11 +258,11 @@ static class MilepostTests {
     }
     static void RemovalRecomputesUnderlyingState() {
         var (world, t46, t47, session, mapEditor, _) = Session();
-        session.Bind(Post46, MarkerBinding.At(new TrackLocation("Stky0cg9c", "a", 7)));
-        session.Edit(Post46, new Placement(new[] { 1030.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), false);
-        Assert(session.Bind(Post47, MarkerBinding.Detached).Applied, "other post contribution");
-        Assert(session.Bind(Post46, null).Applied && t46.Segment == "Stvw" && !t46.Active && t46.Position[0] == 30, "clear binding returns underlying");
-        Assert(session.Remove(Post46).Applied && Entry(world, t46) == "Stvw|b|51.20403" && t46.Position[0] == 20 && t46.Active && !t46.Held
+        session.Settings.Bind(Post46, MarkerBinding.At(new TrackLocation("Stky0cg9c", "a", 7)));
+        session.Placements.Edit(Post46, new Placement(new[] { 1030.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), false);
+        Assert(session.Settings.Bind(Post47, MarkerBinding.Detached).Applied, "other post contribution");
+        Assert(session.Settings.Bind(Post46, null).Applied && t46.Segment == "Stvw" && !t46.Active && t46.Position[0] == 30, "clear binding returns underlying");
+        Assert(session.Settings.Remove(Post46).Applied && Entry(world, t46) == "Stvw|b|51.20403" && t46.Position[0] == 20 && t46.Active && !t46.Held
             && t47.Segment == null && world.Registrations(t47).Count == 0, "Remove restores underlying without touching other");
         mapEditor.Undo(); Assert(t46.Segment == "Stvw" && t46.Position[0] == 30 && !t46.Active && Kept(world, t46) == "T|True|46|46|post-mesh", "Undo Remove keeps mile value");
     }
@@ -283,10 +283,10 @@ static class MilepostTests {
         var u48 = AddSleeping(w2);
         var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene2), mapEditor, new Store()); mapEditor.Session = session;
-        Assert(session.Edit(post48, null, true).Applied && u48.Active, "editing enable of sleeping post applies");
+        Assert(session.Placements.Edit(post48, null, true).Applied && u48.Active, "editing enable of sleeping post applies");
         mapEditor.Undo(); Assert(!u48.Active && w2.Registrations(u48).Count == 0, "Undo disables sleeping post");
         mapEditor.Redo(); Assert(u48.Active, "Redo enables sleeping post");
-        Assert(session.Remove(post48).Applied && !u48.Active && w2.Posts[u48].Mileage == 48 && w2.Posts[u48].Text == "48", "Remove restores inactive state keeping mileage and text");
+        Assert(session.Settings.Remove(post48).Applied && !u48.Active && w2.Posts[u48].Mileage == 48 && w2.Posts[u48].Text == "48", "Remove restores inactive state keeping mileage and text");
     }
     static void EnableIsInactiveForAGroupFollower() {
         Assert(CommandBand.ActivityRefusal(enable: true, followsGroup: true)?.Code == RefusalCode.GroupEnable

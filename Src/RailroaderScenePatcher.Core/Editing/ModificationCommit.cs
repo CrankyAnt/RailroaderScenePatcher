@@ -200,7 +200,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         // Rebuilds the object from the scene patch file after a cleanup that could not be verified.
-        internal Outcome Recheck(TargetIdentity target, InspectedTarget inspected) {
+        internal Outcome Recheck(TargetIdentity target, InspectedTarget inspected = null) {
             var outcome = new Outcome();
             try {
                 if (session.Blocked != null) throw new InvalidOperationException(session.Blocked);

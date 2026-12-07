@@ -74,9 +74,9 @@ static class RecoveryTests {
             Assert(result.Error == null && result.Outcomes["known"].Applied && box.X == 12 && !result.Outcomes["future"].Applied
                 && !result.Outcomes["nested"].Applied && other.X == -50 && folder.Bytes.SequenceEqual(before), "Known entry applies beside unexecuted unknown content");
             var w = new World(storage);
-            Assert(w.Session.Blocked == null && w.Session.ScenePatchFileDiagnostics.Count == 2 && w.Session.ScenePatchFileDiagnostics.All(d => d.Path.StartsWith("modifications.", StringComparison.Ordinal)), "Editor diagnoses unexecuted entries");
+            Assert(w.Session.Blocked == null && w.Session.VersionRecovery.ScenePatchFileDiagnostics.Count == 2 && w.Session.VersionRecovery.ScenePatchFileDiagnostics.All(d => d.Path.StartsWith("modifications.", StringComparison.Ordinal)), "Editor diagnoses unexecuted entries");
             w.MapEditor.NativeEdit(1); Assert(w.MapEditor.Save() == null && folder.Bytes.SequenceEqual(before), "Native-only Save leaves file unchanged");
-            Assert(w.Session.Edit(P, At(130), null).Applied && w.MapEditor.Save() == null, "Known entry edits and saves");
+            Assert(w.Session.Placements.Edit(P, At(130), null).Applied && w.MapEditor.Save() == null, "Known entry edits and saves");
             var saved = JObject.Parse(storage.ReadScenePatchFile());
             Assert(JToken.DeepEquals(saved["futureRoot"], JObject.Parse(text)["futureRoot"]) && (bool)saved["sourceMap"]["futureMap"]
                 && (int)saved["modifications"]["future"]["futureOperation"]["speed"] == 3
@@ -120,8 +120,8 @@ static class RecoveryTests {
                 && box.X == 0 && scene.MutationCalls == 1 && results[1].Result.Outcomes["move"].Applied && other.X == 50
                 && line.Contains(reason) && !line.Contains("skipped"), name + ": runtime isolates versioned file");
             var w = new World(text);
-            Assert(w.Session.Blocked != null && w.Session.Blocked.StartsWith(reason, StringComparison.Ordinal) && !w.Session.Edit(P, At(112), null).Applied
-                && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", name + ": editor protects file");
+            Assert(w.Session.Blocked != null && w.Session.Blocked.StartsWith(reason, StringComparison.Ordinal) && !w.Session.Placements.Edit(P, At(112), null).Applied
+                && w.Session.VersionRecovery.ScenePatchFileDiagnostics.Single().Path == "formatVersion", name + ": editor protects file");
             w.MapEditor.NativeEdit(1); Assert(w.MapEditor.Save() == null && w.Store.Patch == text && w.Store.PatchWrites == 0, name + ": Save does not overwrite");
         }
         Assert(ScenePatchFile.Load(Doc(valid)).CanWrite
@@ -149,86 +149,86 @@ static class RecoveryTests {
         var wide = Doc("").Replace("\"mapId\":\"map\"", "\"mapId\":\"\",\"pad\":\"" + new string('x', 5000) + "\"");
         Assert(ScenePatchFile.Load(wide).Diagnostics.Single().Fragment.Length == ScenePatchFileDiagnostic.FragmentCharacters + 3, "Long line fragment bounded");
         var w = new World(Doc(Mod("move", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"elsewhere\""));
-        Assert(w.Session.Blocked != null && w.Session.ScenePatchFileDiagnostics.Single().Path == "sourceMap.mapId" && w.Session.ScenePatchFileDiagnostics.Single().Expected.Contains("map, layer"), "Foreign map diagnosed");
+        Assert(w.Session.Blocked != null && w.Session.VersionRecovery.ScenePatchFileDiagnostics.Single().Path == "sourceMap.mapId" && w.Session.VersionRecovery.ScenePatchFileDiagnostics.Single().Expected.Contains("map, layer"), "Foreign map diagnosed");
     }
 
     static void RereadAdoptsAnOutsideCorrection() {
         using (var folder = new Folder(Utf8(DocWith(Mod("move", "p", Fixed(112)), version: "2")))) {
             var files = new RecoveryFiles();
             var w = new World(new ModStorage(folder.Root, files));
-            Assert(w.Session.Blocked != null && !w.Session.Reread(false).Applied && w.Session.Blocked != null, "Reread requires confirmation");
-            var still = w.Session.Reread(true);
-            Assert(!still.Applied && still.Error != null && w.Session.Blocked != null && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "Uncorrected file stays protected");
+            Assert(w.Session.Blocked != null && !w.Session.VersionRecovery.Reread(false).Applied && w.Session.Blocked != null, "Reread requires confirmation");
+            var still = w.Session.VersionRecovery.Reread(true);
+            Assert(!still.Applied && still.Error != null && w.Session.Blocked != null && w.Session.VersionRecovery.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "Uncorrected file stays protected");
             files.UnreadablePath = folder.PatchPath;
-            var pathError = w.Session.Reread(true);
-            Assert(!pathError.Applied && pathError.Error == "The scene patch file path is invalid." && w.Session.Blocked != null && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "ArgumentException keeps protection");
+            var pathError = w.Session.VersionRecovery.Reread(true);
+            Assert(!pathError.Applied && pathError.Error == "The scene patch file path is invalid." && w.Session.Blocked != null && w.Session.VersionRecovery.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "ArgumentException keeps protection");
             files.UnreadablePath = null;
             var corrected = DocWith(Mod("move", "p", Fixed(112)) + "," + Mod("later", "q", "\"futureOperation\":true"), "\"futureRoot\":7,");
             File.WriteAllBytes(folder.PatchPath, Utf8(corrected));
-            Assert(w.Session.Reread(true).Applied && w.Session.Blocked == null && folder.Bytes.SequenceEqual(Utf8(corrected)) && folder.Backups.Length == 0, "Corrected file adopted without write");
-            Assert(w.Box.X == 12 && w.Session.LastReread.Outcomes["move"].Applied && !w.Session.LastReread.Outcomes["later"].Applied && w.Other.X == -50
-                && w.Session.ScenePatchFileDiagnostics.Single().Path == "modifications.later" && !w.MapEditor.IsDirty, "Adopted file applies known entries and stays clean");
-            Assert(w.Session.Edit(P, At(130), null).Applied && w.MapEditor.Save() == null, "Adopted file edits and saves");
+            Assert(w.Session.VersionRecovery.Reread(true).Applied && w.Session.Blocked == null && folder.Bytes.SequenceEqual(Utf8(corrected)) && folder.Backups.Length == 0, "Corrected file adopted without write");
+            Assert(w.Box.X == 12 && w.Session.VersionRecovery.LastReread.Outcomes["move"].Applied && !w.Session.VersionRecovery.LastReread.Outcomes["later"].Applied && w.Other.X == -50
+                && w.Session.VersionRecovery.ScenePatchFileDiagnostics.Single().Path == "modifications.later" && !w.MapEditor.IsDirty, "Adopted file applies known entries and stays clean");
+            Assert(w.Session.Placements.Edit(P, At(130), null).Applied && w.MapEditor.Save() == null, "Adopted file edits and saves");
             var saved = JObject.Parse(File.ReadAllText(folder.PatchPath));
-            Assert((int)saved["futureRoot"] == 7 && (bool)saved["modifications"]["later"]["futureOperation"] && (double)saved["modifications"]["move"]["placement"]["position"][0] == 130 && !w.Session.Reread(true).Applied, "Unknown content survives Save");
+            Assert((int)saved["futureRoot"] == 7 && (bool)saved["modifications"]["later"]["futureOperation"] && (double)saved["modifications"]["move"]["placement"]["position"][0] == 130 && !w.Session.VersionRecovery.Reread(true).Applied, "Unknown content survives Save");
         }
         using (var folder = new Folder(Utf8(DocWith(Mod("move", "p", Fixed(112)), version: "2")))) {
             var w = new World(new ModStorage(folder.Root));
             File.WriteAllBytes(folder.PatchPath, Utf8(Doc(Mod("move", "p", Fixed(117.5)))));
-            Assert(w.Session.Reread(true).Applied, "Corrected file read again");
+            Assert(w.Session.VersionRecovery.Reread(true).Applied, "Corrected file read again");
             var shown = w.Scene.Read(w.Box).Placement;
-            Assert(shown.Position[0] == 117.5 && w.Session.Edit(P, new Placement(new[] { shown.Position[0], shown.Position[1], 13.0 }, shown.Rotation), null).Applied && w.MapEditor.Save() == null, "Single-axis edit after reread saves");
+            Assert(shown.Position[0] == 117.5 && w.Session.Placements.Edit(P, new Placement(new[] { shown.Position[0], shown.Position[1], 13.0 }, shown.Rotation), null).Applied && w.MapEditor.Save() == null, "Single-axis edit after reread saves");
             var saved = (JArray)JObject.Parse(File.ReadAllText(folder.PatchPath))["modifications"]["move"]["placement"]["position"];
             Assert((double)saved[0] == 117.5 && (double)saved[2] == 13, "Unedited axis preserved after reread");
         }
         var dirty = new World(DocWith("", version: "2"));
         dirty.MapEditor.NativeEdit(4); dirty.Store.Patch = Doc("");
-        Assert(!dirty.Session.Reread(true, dirty.MapEditor.NativeDirty).Applied && !dirty.Session.Reread(true).Applied && dirty.Session.Blocked != null, "Reread refuses dirty native or changed history");
+        Assert(!dirty.Session.VersionRecovery.Reread(true, dirty.MapEditor.NativeDirty).Applied && !dirty.Session.VersionRecovery.Reread(true).Applied && dirty.Session.Blocked != null, "Reread refuses dirty native or changed history");
         var gone = new World(DocWith("", version: "2")); gone.Store.Patch = null;
-        Assert(!gone.Session.Reread(true).Applied && gone.Session.Reread(true).Error != null, "Deleted file is not read again");
+        Assert(!gone.Session.VersionRecovery.Reread(true).Applied && gone.Session.VersionRecovery.Reread(true).Error != null, "Deleted file is not read again");
     }
 
     static void FreshStartSecuresAVerifiedBackup() {
         var original = new byte[] { 0x7b, 0x22, 0x66, 0xff, 0xfe, 0x22, 0x0a };
         using (var folder = new Folder(original)) {
             var w = new World(new ModStorage(folder.Root));
-            var encoding = w.Session.ScenePatchFileDiagnostics.Single();
-            Assert(w.Session.Blocked != null && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !w.Session.Blocked.Contains(encoding.TechnicalDetail) && w.Session.CanStartFresh, "Invalid UTF-8 isolates decoder error");
-            Assert(!w.Session.FreshStart(false).Applied && folder.Backups.Length == 0 && w.Session.Blocked != null, "Fresh start requires confirmation");
-            Assert(w.Session.FreshStart(true).Applied && w.Session.Blocked == null && w.Session.FreshStartPending && folder.Backups.Length == 1
-                && w.Session.LastBackup == folder.Backups[0] && File.ReadAllBytes(w.Session.LastBackup).SequenceEqual(original) && folder.Bytes.SequenceEqual(original)
-                && w.MapEditor.IsDirty && w.Session.Outstanding(false).Contains(PatchEditingSession.PatchData), "Fresh start secures verified backup before Save");
-            Assert(w.MapEditor.Save() == null && !w.Session.FreshStartPending && !w.MapEditor.IsDirty, "Save replaces original");
+            var encoding = w.Session.VersionRecovery.ScenePatchFileDiagnostics.Single();
+            Assert(w.Session.Blocked != null && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !w.Session.Blocked.Contains(encoding.TechnicalDetail) && w.Session.VersionRecovery.CanStartFresh, "Invalid UTF-8 isolates decoder error");
+            Assert(!w.Session.VersionRecovery.FreshStart(false).Applied && folder.Backups.Length == 0 && w.Session.Blocked != null, "Fresh start requires confirmation");
+            Assert(w.Session.VersionRecovery.FreshStart(true).Applied && w.Session.Blocked == null && w.Session.VersionRecovery.FreshStartPending && folder.Backups.Length == 1
+                && w.Session.VersionRecovery.LastBackup == folder.Backups[0] && File.ReadAllBytes(w.Session.VersionRecovery.LastBackup).SequenceEqual(original) && folder.Bytes.SequenceEqual(original)
+                && w.MapEditor.IsDirty && w.Session.Saving.Outstanding(false).Contains(PatchEditingSession.PatchData), "Fresh start secures verified backup before Save");
+            Assert(w.MapEditor.Save() == null && !w.Session.VersionRecovery.FreshStartPending && !w.MapEditor.IsDirty, "Save replaces original");
             var written = JObject.Parse(File.ReadAllText(folder.PatchPath));
             Assert((int)written["formatVersion"] == 1 && (string)written["sourceMap"]["mapId"] == "layer" && !((JObject)written["modifications"]).HasValues
-                && File.ReadAllBytes(w.Session.LastBackup).SequenceEqual(original) && w.Session.Edit(P, At(112), null).Applied && w.MapEditor.Save() == null && folder.Backups.Length == 1, "Save writes empty file and keeps single backup");
+                && File.ReadAllBytes(w.Session.VersionRecovery.LastBackup).SequenceEqual(original) && w.Session.Placements.Edit(P, At(112), null).Applied && w.MapEditor.Save() == null && folder.Backups.Length == 1, "Save writes empty file and keeps single backup");
         }
         using (var folder = new Folder(Utf8("{broken"))) {
-            var w = new World(new ModStorage(folder.Root)); Assert(w.Session.FreshStart(true).Applied, "Fresh start succeeds");
+            var w = new World(new ModStorage(folder.Root)); Assert(w.Session.VersionRecovery.FreshStart(true).Applied, "Fresh start succeeds");
             File.WriteAllBytes(folder.PatchPath, Utf8("{changed"));
-            Assert(w.MapEditor.ClickSave() != null && File.ReadAllText(folder.PatchPath) == "{changed" && w.Session.FreshStartPending
+            Assert(w.MapEditor.ClickSave() != null && File.ReadAllText(folder.PatchPath) == "{changed" && w.Session.VersionRecovery.FreshStartPending
                 && w.MapEditor.TerrainWrites == 0 && w.MapEditor.NativeWrites == 0 && w.MapEditor.Alerts == 0
                 && w.MapEditor.Save() != null && File.ReadAllText(folder.PatchPath) == "{changed", "Changed original refuses Save before writes");
-            File.WriteAllBytes(folder.PatchPath, Utf8("{broken")); File.WriteAllBytes(w.Session.LastBackup, Utf8("{tampered"));
+            File.WriteAllBytes(folder.PatchPath, Utf8("{broken")); File.WriteAllBytes(w.Session.VersionRecovery.LastBackup, Utf8("{tampered"));
             Assert(w.MapEditor.ClickSave() != null && w.MapEditor.TerrainWrites == 0 && w.MapEditor.Alerts == 0 && File.ReadAllText(folder.PatchPath) == "{broken", "Changed backup blocks replacement before writes");
         }
     }
 
     static void FreshStartRefusesWhatItCannotSecure() {
         var w = new World("{broken");
-        Assert(!w.Session.FreshStart(true).Applied && w.Session.Blocked != null, "Storage without backup support refuses fresh start");
+        Assert(!w.Session.VersionRecovery.FreshStart(true).Applied && w.Session.Blocked != null, "Storage without backup support refuses fresh start");
         using (var folder = new Folder(Utf8("{broken"))) {
             var f = new World(new ModStorage(folder.Root, new FaultyFiles { FailWrite = "scene-patches.json.backup-" }));
-            Assert(!f.Session.FreshStart(true).Applied && f.Session.Blocked != null && folder.Backups.Length == 0 && File.ReadAllText(folder.PatchPath) == "{broken", "Failed backup removes partial copy");
-            f.MapEditor.NativeEdit(1); Assert(!f.Session.FreshStart(true, f.MapEditor.NativeDirty).Applied && folder.Backups.Length == 0, "Fresh start refuses unsaved native work");
+            Assert(!f.Session.VersionRecovery.FreshStart(true).Applied && f.Session.Blocked != null && folder.Backups.Length == 0 && File.ReadAllText(folder.PatchPath) == "{broken", "Failed backup removes partial copy");
+            f.MapEditor.NativeEdit(1); Assert(!f.Session.VersionRecovery.FreshStart(true, f.MapEditor.NativeDirty).Applied && folder.Backups.Length == 0, "Fresh start refuses unsaved native work");
         }
-        Assert(!new World(Doc("")).Session.FreshStart(true).Applied && !new World(Doc("")).Session.CanStartFresh, "Fresh start refuses readable file");
+        Assert(!new World(Doc("")).Session.VersionRecovery.FreshStart(true).Applied && !new World(Doc("")).Session.VersionRecovery.CanStartFresh, "Fresh start refuses readable file");
         using (var folder = new Folder(Utf8("{broken"))) {
             File.WriteAllBytes(Path.Combine(folder.Root, "Info.json"), new byte[] { 0x7b, 0xff, 0x7d });
             var m = new World(new ModStorage(folder.Root));
-            Assert(m.Session.Blocked != null && !m.Session.CanStartFresh && !m.Session.FreshStart(true).Applied && folder.Backups.Length == 0, "Unreadable Info.json disallows fresh start");
+            Assert(m.Session.Blocked != null && !m.Session.VersionRecovery.CanStartFresh && !m.Session.VersionRecovery.FreshStart(true).Applied && folder.Backups.Length == 0, "Unreadable Info.json disallows fresh start");
             File.WriteAllText(Path.Combine(folder.Root, "Info.json"), Info(Patcher));
-            Assert(!m.Session.Reread(true).Applied && m.Session.CanStartFresh, "Once Info.json reads, fresh start becomes available");
+            Assert(!m.Session.VersionRecovery.Reread(true).Applied && m.Session.VersionRecovery.CanStartFresh, "Once Info.json reads, fresh start becomes available");
         }
     }
 
@@ -236,24 +236,24 @@ static class RecoveryTests {
         var text = Doc(Mod("base", "p", "\"active\":false") + "," + Mod("follow", "q", Fixed(130), "[\"base\"]") + "," + Mod("also", "q", "\"active\":true", "[\"base\",\"follow\"]").Replace("\"path\":\"q\"", "\"path\":\"q2\""));
         var w = new World(text); w.Scene.Objects["q2"] = new List<object> { new Box { Rotation = new[] { 0.0, 0, 0, 1 } } };
         Assert(w.Session.Blocked == null && !w.Box.Active, "File opens with base applied");
-        foreach (var (name, attempt) in new (string, Func<Outcome>)[] { ("Remove", () => w.Session.Remove(P)), ("Clear activity", () => w.Session.ClearActivity(P)), ("underlying edit", () => w.Session.Edit(P, null, true)) }) {
+        foreach (var (name, attempt) in new (string, Func<Outcome>)[] { ("Remove", () => w.Session.Settings.Remove(P)), ("Clear activity", () => w.Session.Settings.ClearActivity(P)), ("underlying edit", () => w.Session.Placements.Edit(P, null, true)) }) {
             var groups = w.MapEditor.UndoGroups.Count; var mutations = w.Scene.MutationCalls;
             var outcome = attempt();
             Assert(!outcome.Applied && outcome.Error.Contains("also") && outcome.Error.Contains("follow")
                 && w.MapEditor.UndoGroups.Count == groups && w.Scene.MutationCalls == mutations && !w.Box.Active && JObject.Parse(w.Session.ScenePatchFileText)["modifications"]["base"] != null, name + " refused without changes");
         }
-        var single = w.Session.Remove(Q); Assert(!single.Applied && single.Error.Contains("also"), "Single dependent named");
+        var single = w.Session.Settings.Remove(Q); Assert(!single.Applied && single.Error.Contains("also"), "Single dependent named");
         foreach (var target in new[] { new TargetIdentity("s", "q2", "c"), Q, P })
-            Assert(w.Session.Remove(target).Applied, "Unblocked target " + target.Path + " can be removed");
+            Assert(w.Session.Settings.Remove(target).Applied, "Unblocked target " + target.Path + " can be removed");
         Assert(w.Box.Active && w.Session.ScenePatchFileText.Contains("\"modifications\": {}"), "Removals restore underlying state");
     }
 
     static void TargetRefusalsGetTheirOwnGuidance() {
         var gone = new World(Doc("")); gone.Scene.Objects["p"] = new List<object>();
-        var missing = gone.Session.Edit(P, At(150), null);
+        var missing = gone.Session.Placements.Edit(P, At(150), null);
         Assert(!missing.Applied && missing.Error.StartsWith(TargetResolution.TargetMissing, StringComparison.Ordinal) && RecoveryGuidance.For(missing)?.Kind == FailureKind.Refused, "Missing target refused");
         var twin = new World(Doc("")); twin.Scene.Objects["p"].Add(new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } });
-        var ambiguous = twin.Session.Edit(P, At(150), null);
+        var ambiguous = twin.Session.Placements.Edit(P, At(150), null);
         Assert(!ambiguous.Applied && ambiguous.Error.StartsWith(TargetResolution.TargetAmbiguous, StringComparison.Ordinal) && RecoveryGuidance.For(ambiguous)?.Kind == FailureKind.Refused, "Ambiguous target refused");
     }
 
@@ -266,18 +266,18 @@ static class RecoveryTests {
             ("self", Mod("move", "p", Fixed(112), "[\"move\"]"), "move -> move"),
         }) {
             var w = new World(Doc(items)); var x = w.Box.X; var groups = w.MapEditor.UndoGroups.Count;
-            var edit = w.Session.Edit(P, At(150), null);
+            var edit = w.Session.Placements.Edit(P, At(150), null);
             Assert(!edit.Applied && edit.Error.Contains(reason) && w.Box.X == x && w.MapEditor.UndoGroups.Count == groups
                 && (double)JObject.Parse(w.Session.ScenePatchFileText)["modifications"]["move"]["placement"]["position"][0] == 112
-                && !w.Session.Edit(P, null, false).Applied, name + ": edits refused without mutation");
-            var remove = w.Session.Remove(P);
+                && !w.Session.Placements.Edit(P, null, false).Applied, name + ": edits refused without mutation");
+            var remove = w.Session.Settings.Remove(P);
             if (name != "cyclic") Assert(remove.Applied, name + ": ineffective entry can be removed");
             else Assert(!remove.Applied && remove.Error.Contains("loop") && JObject.Parse(w.Session.ScenePatchFileText)["modifications"]["move"] != null && w.MapEditor.UndoGroups.Count == groups, "Cycle member cannot be removed");
         }
         var runtime = new PatchEngine(new World(Doc("")).Scene).Apply(Doc(Mod("move", "p", Fixed(112), "[\"gone\"]")));
         Assert(!runtime.Outcomes["move"].Applied && runtime.Outcomes["move"].Error.Contains("gone") && runtime.Outcomes["move"].Target?.Path == "p", "Runtime names missing dependency and target");
         var effective = new World(Doc(Mod("move", "p", Fixed(112), "[\"base\"]") + "," + Mod("base", "q", "\"active\":false")));
-        Assert(effective.Session.Edit(P, At(150), null).Applied && effective.Box.X == 50, "Effective dependency allows edit");
+        Assert(effective.Session.Placements.Edit(P, At(150), null).Applied && effective.Box.X == 50, "Effective dependency allows edit");
     }
 
     static void RetiredStructureIdsFailWithoutOverwritingFile() {

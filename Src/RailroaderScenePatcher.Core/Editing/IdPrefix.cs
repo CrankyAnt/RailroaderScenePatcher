@@ -20,7 +20,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             Current = Default;
             string text = null;
             try { text = settings?.Read(); }
-            catch (Exception e) { PatcherLog.Warning("The patcher couldn't read " + ModSettings.FileName + "; generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor, e); }
+            catch (Exception e) {
+                PatcherLog.Warning($"The patcher couldn't read {ModSettings.FileName}; generated IDs start with {Default}{Separator}. "
+                    + PatcherLog.ReportToAuthor, e);
+            }
             if (text != null) Current = Read(text, true);
         }
         public static void Remove() { store = null; Current = Default; }
@@ -31,7 +34,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             return at < 0 ? null : id.Substring(0, at);
         }
         // ASCII letters and digits only, like the base-game map's own marker IDs.
-        public static bool IsValid(string prefix) => !String.IsNullOrEmpty(prefix) && prefix.All(c => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
+        public static bool IsValid(string prefix) =>
+            !String.IsNullOrEmpty(prefix) && prefix.All(c => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
         const string Allowed = "only unaccented letters (A-Z and a-z) and digits (0-9)";
         // A generated ID is a valid prefix, the separator and the base-game style code that ReplacementMarkerIds.Generate draws.
         public static bool IsGenerated(string id) {
@@ -40,7 +44,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             var code = id.Substring(prefix.Length + 1);
             return code.Length == ReplacementMarkerIds.GeneratedCodeLetter.Length + ReplacementMarkerIds.GeneratedDraws
                 && code.StartsWith(ReplacementMarkerIds.GeneratedCodeLetter, StringComparison.Ordinal)
-                && code.Substring(ReplacementMarkerIds.GeneratedCodeLetter.Length).All(c => ReplacementMarkerIds.GeneratedCharacters.IndexOf(c) >= 0);
+                && code.Substring(ReplacementMarkerIds.GeneratedCodeLetter.Length)
+                    .All(c => ReplacementMarkerIds.GeneratedCharacters.IndexOf(c) >= 0);
         }
 
         // Returns the prefix to remember when committed replaces the prefix of the generated ID it came from. A changed code
@@ -72,8 +77,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (store == null) return LaterIds;
             try { store.Write(With(store.Read(), prefix)); }
             catch (Exception e) {
-                PatcherLog.Error("The patcher couldn't save the ID prefix in " + ModSettings.FileName + "; generated IDs start with " + prefix + Separator + " for this session only. " + PatcherLog.ReportToAuthor, e);
-                return "Scene Patcher couldn't save the ID prefix, so generated IDs start with " + prefix + Separator + " only until you close the game.";
+                PatcherLog.Error($"The patcher couldn't save the ID prefix in {ModSettings.FileName}; generated IDs start with "
+                    + $"{prefix}{Separator} for this session only. {PatcherLog.ReportToAuthor}", e);
+                return $"Scene Patcher couldn't save the ID prefix, so generated IDs start with {prefix}{Separator} "
+                    + "only until you close the game.";
             }
             return LaterIds;
         }
@@ -86,7 +93,11 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (value == null) return Default;
                 if (value.Type == JTokenType.String && IsValid((string)value)) return (string)value;
             } catch (JsonException) { }
-            if (warn) PatcherLog.Warning("The patcher couldn't read " + Key + " in " + ModSettings.FileName + " because the file isn't valid JSON or the value isn't unaccented letters and digits; generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor);
+            if (warn) {
+                PatcherLog.Warning($"The patcher couldn't read {Key} in {ModSettings.FileName} because the file isn't valid JSON "
+                    + $"or the value isn't unaccented letters and digits; generated IDs start with {Default}{Separator}. "
+                    + PatcherLog.ReportToAuthor);
+            }
             return Default;
         }
         // The default prefix is the absence of the key; every other setting stays as it is.

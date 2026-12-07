@@ -151,26 +151,26 @@ static class BoardTests {
     static void FileVersionReportsInvalidBoardRotation() {
         var (_, board, _, session, _, store) = PatchEditing(Doc(Mod("move", Moved)));
         store.Patch = Doc(Mod("move", Moved, new[] { 1.0, 0.22025036811828613, 0.0, -0.9754433631896973 }));
-        session.CheckFileVersion();
-        var choice = session.UseFileVersion();
-        var outcome = session.LastVersionApplication.Outcomes["move"];
+        session.VersionRecovery.CheckFileVersion();
+        var choice = session.VersionRecovery.UseFileVersion();
+        var outcome = session.VersionRecovery.LastVersionApplication.Outcomes["move"];
         Assert(choice.Applied && !outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && Near(board.Position, new FakeBoard().Position),
             "Invalid board rotation is refused and leaves underlying placement: " + outcome.Failure + " / " + outcome.Error);
     }
     static void ChangedObjectsAreReadFromTheScenePatchFile() {
         var (world, _, _, session, mapEditor, _) = PatchEditing();
-        Assert(!session.IsChanged(Sylva) && session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Board is placed");
+        Assert(!session.IsChanged(Sylva) && session.Placements.Edit(Sylva, PlacementAt(Moved), null).Applied, "Board is placed");
         var finds = world.Finds;
         for (var row = 0; row < 825; row++) Assert(session.IsChanged(Sylva) && !session.IsChanged(Whittier), "Placed board is changed, other is not");
         Assert(session.IsChanged(new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType)) && !session.IsChanged(new TargetIdentity(Scene, LocationSigns.SylvaPath, "Other.Component")),
             "Observation without structure matches same object; another component does not");
         Assert(world.Finds == finds, "Marking rows does not search scene");
         mapEditor.Undo(); Assert(!session.IsChanged(Sylva), "Undo leaves object unchanged");
-        mapEditor.Redo(); Assert(session.IsChanged(Sylva) && session.Remove(Sylva).Applied && !session.IsChanged(Sylva), "Remove leaves object unchanged");
+        mapEditor.Redo(); Assert(session.IsChanged(Sylva) && session.Settings.Remove(Sylva).Applied && !session.IsChanged(Sylva), "Remove leaves object unchanged");
     }
     static void InspectedOutputResolvesOncePerInspection() {
         var (world, board, boards, session, _, _) = PatchEditing();
-        Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board moves to another tile");
+        Assert(session.Placements.Edit(Sylva, PlacementAt(Far), null).Applied, "Board moves to another tile");
         SceneObservation Observe() => new SceneObservation(board, Sylva, "Location sign", true, board.Position, board.Rotation, new string[0], new string[0], new string[0], "Fixed placement and activity");
         var inspected = Observe();
         var output = new InspectedOutput();
@@ -332,20 +332,20 @@ static class BoardTests {
     static void ModdedBoardFollowsHistoryAndRemoval() {
         var (world, board, boards, session, mapEditor, _) = PatchEditing();
         var original = (double[])board.Position.Clone();
-        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Board placement moves board and registrations");
+        Assert(session.Placements.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Board placement moves board and registrations");
         var modification = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First;
         Assert((string)modification["target"]["structure"] == LocationSigns.Structure && modification["placement"] != null && modification.Properties().All(p => p.Name != "binding"), "Patch file records placement without binding");
         mapEditor.Undo(); Assert(Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Undo restores placement and registrations");
         mapEditor.Redo(); Assert(Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Redo reapplies placement and registrations");
-        Assert(session.Edit(Sylva, null, false).Applied && world.Registrations == 0 && board.Sphere == null, "Disable releases registrations");
+        Assert(session.Placements.Edit(Sylva, null, false).Applied && world.Registrations == 0 && board.Sphere == null, "Disable releases registrations");
         mapEditor.Undo(); Assert(board.Active && Consistent(world, board) && world.Registrations == 1, "Undo of disable registers once");
-        Assert(session.Remove(Sylva).Applied && Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Removal restores underlying state");
+        Assert(session.Settings.Remove(Sylva).Applied && Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Removal restores underlying state");
         mapEditor.Undo(); Assert(Near(board.Position, Moved) && Consistent(world, board), "Undo of removal restores placement");
         world.BuildTiles(); boards.Poll(); Assert(session.Output(Sylva).Settled, "Terrain output completes");
     }
     static void EditedTerrainFailureKeepsEditAndRetries() {
         var (world, board, boards, session, mapEditor, _) = PatchEditing();
-        Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board edit applies");
+        Assert(session.Placements.Edit(Sylva, PlacementAt(Far), null).Applied, "Board edit applies");
         world.PendingTiles.Remove("52,0"); world.BuildTiles(); boards.Poll();
         world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
         var output = session.Output(Sylva);
@@ -359,22 +359,22 @@ static class BoardTests {
         var (world, board, boards, session, mapEditor, _) = PatchEditing();
         var original = (double[])board.Position.Clone();
         world.FailRebuildCount = 1;
-        var failed = session.Edit(Sylva, PlacementAt(Moved), null);
+        var failed = session.Placements.Edit(Sylva, PlacementAt(Moved), null);
         Assert(!failed.Applied && failed.Failure == FailureKind.AwaitingOutput && Near(board.Position, original) && Consistent(world, board), "Failed edit restores board and waits for output");
         Assert(JObject.Parse(session.ScenePatchFileText)["modifications"].Count() == 0 && mapEditor.UndoGroups.Count == 0, "Failed edit leaves file and history unchanged");
-        var blocked = session.Edit(Sylva, PlacementAt(Moved), null);
+        var blocked = session.Placements.Edit(Sylva, PlacementAt(Moved), null);
         Assert(!blocked.Applied && blocked.Failure == FailureKind.AwaitingOutput && !session.CleanupUnverified(Sylva), "Board waits for restored terrain output without incomplete cleanup");
         world.PendingTiles.Clear(); world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
-        Assert(session.Output(Sylva).Error != null && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Stopped restored output keeps guard");
-        Assert(session.Recheck(Sylva).Applied && world.Invalidated.Count > 0 && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Recheck requests output again and keeps guard until verified");
+        Assert(session.Output(Sylva).Error != null && !session.Placements.Edit(Sylva, PlacementAt(Moved), null).Applied, "Stopped restored output keeps guard");
+        Assert(session.Commits.Recheck(Sylva).Applied && world.Invalidated.Count > 0 && !session.Placements.Edit(Sylva, PlacementAt(Moved), null).Applied, "Recheck requests output again and keeps guard until verified");
         world.BuildTiles(); boards.Poll();
-        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved), "Verified restored output permits retry");
+        Assert(session.Placements.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved), "Verified restored output permits retry");
     }
     static void SaveRaisesMinimumForPatternBoards() {
         var (world, _, _, session, mapEditor, store) = PatchEditing();
         world.Add(new FakeBoard { Path = OtherPath, Position = new[] { 100.0, 5.0, 100.0 } });
-        Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && session.MinimumPatcherVersion == "0.1.0", "Sylva board keeps 0.1.0 minimum");
-        Assert(session.Edit(Whittier, PlacementAt(new[] { 110.0, 5.0, 90.0 }), null).Applied && session.MinimumPatcherVersion == "0.5.0", "Conforming board needs 0.5.0");
+        Assert(session.Placements.Edit(Sylva, PlacementAt(Moved), null).Applied && session.MinimumPatcherVersion == "0.1.0", "Sylva board keeps 0.1.0 minimum");
+        Assert(session.Placements.Edit(Whittier, PlacementAt(new[] { 110.0, 5.0, 90.0 }), null).Applied && session.MinimumPatcherVersion == "0.5.0", "Conforming board needs 0.5.0");
         Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save writes raised dependency minimum");
     }
 }

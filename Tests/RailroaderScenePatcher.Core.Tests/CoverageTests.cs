@@ -162,69 +162,69 @@ static class CoverageTests {
     }
     static void RefusedFileCoverageKeepsHistoryComplete() {
         var (f, session, mapEditor, store) = Session();
-        store.Patch = Doc(Cover("bad", Tracks("Pipr", "Sgone"))); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied, "File version used");
-        var outcome = session.LastVersionApplication.Outcomes["bad"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native && session.Changes(Crossing).Count == 1, "Missing track refused without mutation");
-        Assert(session.Remove(Crossing).Applied, "Remove refused coverage applies");
+        store.Patch = Doc(Cover("bad", Tracks("Pipr", "Sgone"))); session.VersionRecovery.CheckFileVersion();
+        Assert(session.VersionRecovery.UseFileVersion().Applied, "File version used");
+        var outcome = session.VersionRecovery.LastVersionApplication.Outcomes["bad"];
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native && session.Readout.Lines(Crossing).Count == 1, "Missing track refused without mutation");
+        Assert(session.Settings.Remove(Crossing).Applied, "Remove refused coverage applies");
         mapEditor.Undo(); Assert(session.IncompleteOperation == null && f.World.Mutations == 0 && f.Native, "Undo keeps history complete");
         mapEditor.Redo(); mapEditor.Undo(); Assert(session.IncompleteOperation == null, "Redo/Undo stay complete");
     }
     static void EditingPreviewSelectUndoRedoAndRemoval() {
         var (f, session, mapEditor, _) = Session();
-        var preview = session.PreviewCoverage(Crossing, "Pipr", Selected());
+        var preview = session.Coverages.PreviewCoverage(Crossing, "Pipr", Selected());
         Assert(preview.Error == null && preview.Lines.Count == 2 && !preview.Unchanged && preview.Ranges?.Count == 3 && preview.Ranges[0].To.Segment == "Snew" && preview.Ranges[0].To.Distance == 550
             && f.World.Mutations == 0 && f.Native && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.UndoGroups.Count == 0, "Preview supplies routes without mutating");
-        var refused = session.PreviewCoverage(Crossing, "Pzzz", Selected()); Assert(refused.Error != null && refused.Ranges == null, "Preview refuses obsolete circuit");
-        Assert(session.Cover(Crossing, "Pipr", Selected()).Applied && f.NewRouteDetectsBothWays && !f.OldRouteDetects && f.RetainedDetectsBothWays, "Selection transfers detection");
+        var refused = session.Coverages.PreviewCoverage(Crossing, "Pzzz", Selected()); Assert(refused.Error != null && refused.Ranges == null, "Preview refuses obsolete circuit");
+        Assert(session.Coverages.Cover(Crossing, "Pipr", Selected()).Applied && f.NewRouteDetectsBothWays && !f.OldRouteDetects && f.RetainedDetectsBothWays, "Selection transfers detection");
         var item = Only(session); var covered = (JObject)item["relationships"]["crossingCoverage"];
         Assert((double)covered["circuits"]["Pipr"]["approachB"]["to"]["distance"] == 50 && covered.Count == 1 && ((JObject)covered["circuits"]).Count == 1
             && item["placement"] == null && item["active"] == null && item["id"] == null && session.MinimumPatcherVersion == "0.5.0", "File stores coverage and version");
-        Assert(session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 1 && f.NewRouteDetectsBothWays
+        Assert(session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 1 && f.NewRouteDetectsBothWays
             && ((JObject)Only(session)["relationships"]["crossingCoverage"]["circuits"]).Count == 2, "Second circuit detached in same modification");
-        var lastPreview = session.PreviewCoverage(Crossing, "Pipr", CircuitCoverage.Detached);
-        Assert(lastPreview.Error != null && lastPreview.Lines.Count == 0 && CrossingCoverage.LastCovered(session.Coverage(Crossing), "Pipr") && !CrossingCoverage.LastCovered(session.Coverage(Crossing), "P6id"), "Preview refuses detaching last covered circuit");
-        var groups = mapEditor.UndoGroups.Count; var last = session.Cover(Crossing, "Pipr", CircuitCoverage.Detached);
+        var lastPreview = session.Coverages.PreviewCoverage(Crossing, "Pipr", CircuitCoverage.Detached);
+        Assert(lastPreview.Error != null && lastPreview.Lines.Count == 0 && CrossingCoverage.LastCovered(session.Coverages.Current(Crossing), "Pipr") && !CrossingCoverage.LastCovered(session.Coverages.Current(Crossing), "P6id"), "Preview refuses detaching last covered circuit");
+        var groups = mapEditor.UndoGroups.Count; var last = session.Coverages.Cover(Crossing, "Pipr", CircuitCoverage.Detached);
         Assert(!last.Applied && last.Failure == FailureKind.Refused && f.NewRouteDetectsBothWays && mapEditor.UndoGroups.Count == groups, "Detach of last circuit refused without history");
         var owned = f.Rerouted.Spans.ToArray();
         mapEditor.Undo(); Assert(f.Crossing.Circuits.Count == 2 && f.Rerouted.Spans.SequenceEqual(owned) && f.RetainedDetectsBothWays, "Undo restores detached circuit");
         mapEditor.Undo(); Assert(f.Native && f.OldRouteDetects && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Undo restores native coverage");
         mapEditor.Redo(); Assert(f.NewRouteDetectsBothWays && !f.OldRouteDetects && f.OwnedRegistered == 3, "Redo reapplies selection");
         mapEditor.Redo(); Assert(f.Crossing.Circuits.Count == 1 && f.OwnedRegistered == 3, "Redo reapplies detach");
-        Assert(session.Cover(Crossing, "P6id", null).Applied && f.Crossing.Circuits.Count == 2 && f.RetainedDetectsBothWays && f.NewRouteDetectsBothWays, "Clear returns underlying coverage");
-        Assert(!session.Cover(Crossing, "P6id", null).Applied, "Clear of absent circuit refused");
-        Assert(session.Remove(Crossing).Applied && f.Native && f.OldRouteDetects && f.OwnedRegistered == 0, "Remove returns native coverage");
+        Assert(session.Coverages.Cover(Crossing, "P6id", null).Applied && f.Crossing.Circuits.Count == 2 && f.RetainedDetectsBothWays && f.NewRouteDetectsBothWays, "Clear returns underlying coverage");
+        Assert(!session.Coverages.Cover(Crossing, "P6id", null).Applied, "Clear of absent circuit refused");
+        Assert(session.Settings.Remove(Crossing).Applied && f.Native && f.OldRouteDetects && f.OwnedRegistered == 0, "Remove returns native coverage");
         mapEditor.Undo(); Assert(f.NewRouteDetectsBothWays && f.OwnedRegistered == 3 && f.Scene.Read(f.Other).Coverage["Qi"].Kind == CircuitKind.Native, "Undo of removal restores coverage and keeps other crossing native");
     }
     static void EditingRefusalAndFailureRestore() {
         var (f, session, mapEditor, _) = Session();
-        Assert(session.Edit(Crossing, new Placement(new[] { 1.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native, "Placement edit refused");
-        Assert(session.Cover(Crossing, "Pipr", Selected("Smissing")).Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0, "Missing track refused");
-        f.World.FailSetSpansOnce = true; var failed = session.Cover(Crossing, "Pipr", Selected());
+        Assert(session.Placements.Edit(Crossing, new Placement(new[] { 1.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native, "Placement edit refused");
+        Assert(session.Coverages.Cover(Crossing, "Pipr", Selected("Smissing")).Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0, "Missing track refused");
+        f.World.FailSetSpansOnce = true; var failed = session.Coverages.Cover(Crossing, "Pipr", Selected());
         Assert(!failed.Applied && failed.Failure == FailureKind.Restored && f.Native && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Failed edit restores coverage and file");
-        f.World.FailSetSpansOnce = true; f.World.StickyDestroy = true; failed = session.Cover(Crossing, "Pipr", Selected());
+        f.World.FailSetSpansOnce = true; f.World.StickyDestroy = true; failed = session.Coverages.Cover(Crossing, "Pipr", Selected());
         Assert(!failed.Applied && failed.Failure == FailureKind.IncompleteCleanup && failed.Remaining.Count > 0, "Incomplete cleanup reported");
-        f.World.StickyDestroy = false; Assert(session.Cover(Crossing, "Pipr", Selected()).Failure == FailureKind.Blocked, "Further edit blocked until recheck");
-        Assert(session.Recheck(Crossing).Applied && f.Native && f.OwnedRegistered == 0 && f.World.Graph.Values.Count(s => s.Owned) == 0, "Recheck clears guard");
-        Assert(session.Cover(Crossing, "Pipr", Selected()).Applied && f.OwnedRegistered == 3, "Edit applies after recheck");
+        f.World.StickyDestroy = false; Assert(session.Coverages.Cover(Crossing, "Pipr", Selected()).Failure == FailureKind.Blocked, "Further edit blocked until recheck");
+        Assert(session.Commits.Recheck(Crossing).Applied && f.Native && f.OwnedRegistered == 0 && f.World.Graph.Values.Count(s => s.Owned) == 0, "Recheck clears guard");
+        Assert(session.Coverages.Cover(Crossing, "Pipr", Selected()).Applied && f.OwnedRegistered == 3, "Edit applies after recheck");
     }
     static void DependedCoverageKeepsItsLastEntry() {
         var other = Cover("other", Detached("Qi").Replace("\"detach\":true", "\"approachA\":" + Range("Sother", 1, 5) + ",\"island\":" + Range("Sother", 5, 6) + ",\"approachB\":" + Range("Sother", 6, 9)), OtherPath, "[\"reroute\"]");
         var text = Doc(Cover("reroute", Tracks("Pipr")) + "," + other); var f = new Fixture();
         new PatchEngine(f.Scene).Apply(text, ""); var (_, session, mapEditor, _) = Session(text, f);
-        var groups = mapEditor.UndoGroups.Count; var mutations = f.World.Mutations; var cleared = session.Cover(Crossing, "Pipr", null);
+        var groups = mapEditor.UndoGroups.Count; var mutations = f.World.Mutations; var cleared = session.Coverages.Cover(Crossing, "Pipr", null);
         Assert(!cleared.Applied && cleared.Failure == FailureKind.Refused && cleared.Error.Contains("other") && f.NewRouteDetectsBothWays && f.World.Mutations == mutations
             && mapEditor.UndoGroups.Count == groups && JObject.Parse(session.ScenePatchFileText)["modifications"]["reroute"]["relationships"]["crossingCoverage"]["circuits"]["Pipr"] != null, "Depended modification refuses clearing last entry");
-        Assert(!session.Remove(Crossing).Applied && f.NewRouteDetectsBothWays, "Removing depended modification refused");
+        Assert(!session.Settings.Remove(Crossing).Applied && f.NewRouteDetectsBothWays, "Removing depended modification refused");
     }
     static void SaveAndReloadReproduceCoverageOnce() {
         var (f, session, mapEditor, store) = Session();
-        session.Cover(Crossing, "Pipr", Selected()); session.Cover(Crossing, "P6id", CircuitCoverage.Detached);
+        session.Coverages.Cover(Crossing, "Pipr", Selected()); session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached);
         Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save records version dependency");
         var fresh = new Fixture(); var engine = new PatchEngine(fresh.Scene);
         Assert(engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.NewRouteDetectsBothWays && !fresh.OldRouteDetects && fresh.Crossing.Circuits.Count == 1, "Reload reproduces coverage");
         engine.Apply(store.Patch); Assert(fresh.OwnedRegistered == 3 && fresh.World.Created == 3, "Repeat load keeps one owned set");
         var (f2, reopened, _, _) = Session(store.Patch);
-        Assert(reopened.Blocked == null && reopened.Cover(Crossing, "P6id", null).Applied && f2.Crossing.Circuits.Count == 2, "Reopened session edits saved file");
+        Assert(reopened.Blocked == null && reopened.Coverages.Cover(Crossing, "P6id", null).Applied && f2.Crossing.Circuits.Count == 2, "Reopened session edits saved file");
     }
 }

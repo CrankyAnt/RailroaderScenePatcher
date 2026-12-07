@@ -34,12 +34,14 @@ namespace RailroaderScenePatcher.Core.Editing {
         ScenePatchFile File => session.Document;
 
         // A null coverage clears what this mod sets for the native circuit.
-        internal Outcome Cover(TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected) {
+        internal Outcome Cover(
+            TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected = null) {
             var name = coverage == null ? "Clear crossing coverage" : "Edit crossing coverage";
             return Change(name, target, inspected, existing => CoverageValue(target, existing, circuit, coverage, addition: false));
         }
 
-        internal Outcome AddDetection(TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected) {
+        internal Outcome AddDetection(
+            TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected = null) {
             return Change("Add crossing detection", target, inspected, existing => {
                 if (tracks == null || tracks.Kind != CircuitKind.Added) {
                     throw new InvalidOperationException(AdditionNeedsSpans + WindowGuidance.SelectSpanTracks);
@@ -48,7 +50,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             });
         }
 
-        internal Outcome DeleteDetection(TargetIdentity target, string id, InspectedTarget inspected) {
+        internal Outcome DeleteDetection(TargetIdentity target, string id, InspectedTarget inspected = null) {
             return Change("Delete crossing detection", target, inspected, existing =>
                 CoverageValue(target, existing, id, null, addition: true));
         }
@@ -56,7 +58,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         Outcome Change(string name, TargetIdentity target, InspectedTarget inspected, Func<JObject, JObject> next) =>
             session.Steps.Change(name, target, inspected, next, null, "cover-");
 
-        internal CoveragePreview PreviewAddition(TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected) {
+        internal CoveragePreview PreviewAddition(
+            TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected = null) {
             if (tracks != null && tracks.Kind != CircuitKind.Added) {
                 return CoveragePreview.Failed(AdditionNeedsSpans + WindowGuidance.SelectSpanTracks);
             }
@@ -64,7 +67,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         internal CoveragePreview PreviewCoverage(
-            TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected) =>
+            TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected = null) =>
             Preview(target, circuit, coverage, inspected, addition: false);
 
         // The coverage the crossing has now; throws when the object has none.
@@ -75,7 +78,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         // An ID for a new detection addition that the file doesn't use yet; null when no unused ID turns up.
-        internal string NewDetectionId(Func<int, int> next) {
+        internal string NewDetectionId(Func<int, int> next = null) {
             var ids = File?.Items.SelectMany(SharedAdditions.IdsOf) ?? Enumerable.Empty<string>();
             var used = new HashSet<string>(ids, StringComparer.Ordinal);
             string Refusal(string id) => used.Contains(id) ? $"Detection addition {id} already exists." : null;

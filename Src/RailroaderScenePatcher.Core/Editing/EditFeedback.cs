@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System.Collections.Generic;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.PatchFiles;
@@ -17,21 +18,22 @@ namespace RailroaderScenePatcher.Core.Editing {
             working ? PrimaryMessage.Working
             : worldChoice ? PrimaryMessage.WorldChoice : backupDiagnosis ? PrimaryMessage.BackupDiagnosis : PrimaryMessage.None;
         internal static bool HasBackupNotice(PatchEditingSession session) =>
-            session?.LastBackup != null && session.VersionMessage != null && session.ScenePatchFileDiagnostics.Count != 0;
+            session?.VersionRecovery.LastBackup != null && session.VersionRecovery.VersionMessage != null
+            && session.VersionRecovery.ScenePatchFileDiagnostics.Count != 0;
         long messageOrder, confirmedAt;
         string backupAtConfirmation;
         internal void ChoiceConfirmed(PatchEditingSession session) {
             confirmedAt = messageOrder;
-            backupAtConfirmation = session?.LastBackup;
+            backupAtConfirmation = session?.VersionRecovery.LastBackup;
         }
         internal PrimaryMessage Primary(PatchEditingSession session, bool working, bool worldChoice, bool confirmedChoice) {
             var primary = Primary(session, working, worldChoice);
             if (!confirmedChoice || working || worldChoice) return primary;
-            if (primary == PrimaryMessage.BackupDiagnosis && session.LastBackup != backupAtConfirmation) return primary;
+            if (primary == PrimaryMessage.BackupDiagnosis && session.VersionRecovery.LastBackup != backupAtConfirmation) return primary;
             return messages.Count != 0 && messages[0].Order > confirmedAt ? PrimaryMessage.Reported : PrimaryMessage.ConfirmedChoice;
         }
         internal static string BackupNotice(PatchEditingSession session) =>
-            "Scene Patcher backed up the original file at " + session.LastBackup + ". " + session.VersionMessage;
+            $"Scene Patcher backed up the original file at {session.VersionRecovery.LastBackup}. {session.VersionRecovery.VersionMessage}";
 
         internal sealed class Message {
             internal string Source { get; }
@@ -42,24 +44,40 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal bool Kept { get; }
             internal Recovery Recovery { get; set; }
             internal Message(string source, string text, long order, bool followUp, bool general, bool kept) {
-                Source = source; Text = text; Order = order; FollowUp = followUp; General = general; Kept = kept;
+                Source = source;
+                Text = text;
+                Order = order;
+                FollowUp = followUp;
+                General = general;
+                Kept = kept;
             }
         }
         internal Recovery Recovery => messages.Select(m => m.Recovery).FirstOrDefault(r => r != null);
-        internal readonly System.Collections.Generic.HashSet<string> GeneralPlaces = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-        Message New(string place, string message, bool followUp) => new Message(place, message ?? "", ++messageOrder, followUp, GeneralPlaces.Contains(place), ReferenceEquals(inspected, released));
-        readonly System.Collections.Generic.List<Message> messages = new System.Collections.Generic.List<Message>();
-        internal System.Collections.Generic.IReadOnlyList<Message> Messages => messages;
+        internal readonly HashSet<string> GeneralPlaces = new HashSet<string>(StringComparer.Ordinal);
+        Message New(string place, string message, bool followUp) =>
+            new Message(place, message ?? "", ++messageOrder, followUp, GeneralPlaces.Contains(place),
+                ReferenceEquals(inspected, released));
+        readonly List<Message> messages = new List<Message>();
+        internal IReadOnlyList<Message> Messages => messages;
         internal string Place => messages.Count == 0 ? null : messages[0].Source;
         internal string Result => messages.Count == 0 ? "" : messages[0].Text;
         internal Func<string, string> Describe;
-        internal readonly System.Collections.Generic.HashSet<string> FilePlaces = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        internal readonly HashSet<string> FilePlaces = new HashSet<string>(StringComparer.Ordinal);
         internal string LogLine(string message, string objectPath, string fileLabel) =>
             CommandBand.LogLine(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
-        void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
+        void Log() {
+            var result = Result;
+            var describe = Describe;
+            PatcherLog.Debug(() => describe == null ? result : describe(result));
+        }
         string pendingHistoryNotice;
         internal void QueueHistoryNotice(string message) { pendingHistoryNotice = message; }
-        internal void FlushHistoryNotice() { if (pendingHistoryNotice == null) return; var message = pendingHistoryNotice; pendingHistoryNotice = null; Report(HistoryPlace, message); }
+        internal void FlushHistoryNotice() {
+            if (pendingHistoryNotice == null) return;
+            var message = pendingHistoryNotice;
+            pendingHistoryNotice = null;
+            Report(HistoryPlace, message);
+        }
         object inspected;
         internal void Inspecting(object handle, bool preserve = false) {
             if (handle == null || ReferenceEquals(handle, inspected)) return;
@@ -67,10 +85,22 @@ namespace RailroaderScenePatcher.Core.Editing {
             inspected = handle;
         }
         // Keeps post-clear refusals until another object is inspected.
-        internal void Released() { messages.Clear(); inspected = released; }
+        internal void Released() {
+            messages.Clear();
+            inspected = released;
+        }
         static readonly object released = new object();
         internal void Refreshed() { messages.Clear(); }
-        internal void Clear() { messages.Clear(); pendingHistoryNotice = null; inspected = null; context = null; observedSession = null; observedState = FileVersionState.None; observedMessage = null; observedBackup = null; }
+        internal void Clear() {
+            messages.Clear();
+            pendingHistoryNotice = null;
+            inspected = null;
+            context = null;
+            observedSession = null;
+            observedState = FileVersionState.None;
+            observedMessage = null;
+            observedBackup = null;
+        }
         string context;
         internal void View(string key, bool preserve = false) {
             if (key == context) return;
@@ -80,7 +110,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Undo/Redo may invalidate completed edits, but not Kept post-clear refusals.
         internal void HistoryMoved() { messages.RemoveAll(m => !m.Kept); }
         internal void ChoiceStarted() { messages.RemoveAll(m => !m.Kept); }
-        internal void InventoryCurrent() { messages.RemoveAll(m => m.Text.IndexOf(SceneInventory.StaleRefusal, StringComparison.Ordinal) >= 0); }
+        internal void InventoryCurrent() =>
+            messages.RemoveAll(m => m.Text.IndexOf(SceneInventory.StaleRefusal, StringComparison.Ordinal) >= 0);
         // Gizmo keeps the earlier Copy ID result for the same inspection.
         internal void Report(string place, string message) {
             if (place == CommandBand.GizmoPlace) messages.RemoveAll(m => m.Source != CopyIdPlace || m.FollowUp);
@@ -101,16 +132,18 @@ namespace RailroaderScenePatcher.Core.Editing {
         FileVersionState observedState;
         string observedMessage, observedBackup;
         internal bool ObserveFileVersion(PatchEditingSession session, string place) {
-            var changed = !ReferenceEquals(observedSession, session) || observedState != session.VersionState
-                || observedMessage != session.VersionMessage || observedBackup != session.LastBackup;
-            if (changed)
-                messages.RemoveAll(m => m.Source == place);
-            observedSession = session; observedState = session.VersionState;
-            observedMessage = session.VersionMessage; observedBackup = session.LastBackup;
+            var version = session.VersionRecovery;
+            var changed = !ReferenceEquals(observedSession, session) || observedState != version.VersionState
+                || observedMessage != version.VersionMessage || observedBackup != version.LastBackup;
+            if (changed) messages.RemoveAll(m => m.Source == place);
+            observedSession = session;
+            observedState = version.VersionState;
+            observedMessage = version.VersionMessage;
+            observedBackup = version.LastBackup;
             return changed;
         }
         internal bool CheckFileVersion(PatchEditingSession session, string place) {
-            session.CheckFileVersion();
+            session.VersionRecovery.CheckFileVersion();
             return ObserveFileVersion(session, place);
         }
         internal void ClearPlace(string place) { messages.RemoveAll(m => m.Source == place && !m.Kept); }
@@ -122,7 +155,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void Refuse(string place, string action, string reason) =>
             Report(place, action + " refused. " + CommandBand.Sentence(reason));
         // Pinning compares the scene first unless a pre-pinned token is passed.
-        internal bool Run(string place, string action, string blocked, SceneInventory inventory, SceneObservation selected, Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null, Func<Outcome> guard = null) {
+        internal bool Run(
+            string place, string action, string blocked, SceneInventory inventory, SceneObservation selected,
+            Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null,
+            Func<Outcome> guard = null) {
             void RefuseCaught(Exception e) {
                 var code = Refusal.CodeOf(e);
                 if (code != RefusalCode.None) Refuse(place, action, new Refusal(code, PatcherLog.Reason(e)));

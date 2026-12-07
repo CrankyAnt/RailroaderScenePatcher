@@ -20,7 +20,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public static bool Same(TrackLocation a, TrackLocation b) => TrackLocation.Same(a, b);
         public static TrackLocation FromEndA(TrackLocation location, double length) =>
-            location == null || location.End != "b" ? location : new TrackLocation(location.Segment, "a", Math.Round(length - location.Distance, Decimals));
+            location == null || location.End != "b" ? location
+                : new TrackLocation(location.Segment, "a", Math.Round(length - location.Distance, Decimals));
         public static TrackLocation Along(string segment, double fromA, double length) =>
             new TrackLocation(segment, "a", Math.Round(Math.Max(0, Math.Min(length, fromA)), Decimals));
         public static TrackLocation At(ISegmentGeometry geometry, string segment, double[] position) {
@@ -28,7 +29,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Along(segment.Trim(), geometry.DistanceFromA(segment.Trim(), position), length);
         }
         public static string CannotBuild(TrackLocation location, double? padLength) =>
-            "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad") + " at " + location.Display
+            "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad")
+            + " at " + location.Display
             + ". This can happen when the pad extends onto a short neighboring segment. Move the pad along the track";
         public static TrackLocation Start(ISegmentGeometry geometry, string segment, TrackLocation entered) {
             var length = Length(geometry, segment);

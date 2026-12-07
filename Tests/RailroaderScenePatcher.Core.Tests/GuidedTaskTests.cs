@@ -52,38 +52,38 @@ static class GuidedTaskTests {
         GuidedTaskState Applied(bool known = true) {
             var g = new GuidedTaskState();
             g.Start(GuidedTaskKind.Placement, Target("p"), new[] { "1", "2", "3", "0", "0", "0" }); g.Review();
-            Check(session.Edit(p, new Placement(new[] { x++, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Guided edit applied");
-            if (known) g.Complete(true, null, null, session.HistoryState); else g.Complete(true, null, null);
+            Check(session.Placements.Edit(p, new Placement(new[] { x++, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Guided edit applied");
+            if (known) g.Complete(true, null, null, session.History.Current); else g.Complete(true, null, null);
             return g;
         }
 
         var state = Applied();
-        var complete = state.AppliedText(session.StepOf);
+        var complete = state.AppliedText(session.History.StepOf);
         Check(!String.IsNullOrEmpty(complete), "Applied status present");
-        editor.NativeEdit(5); Check(state.AppliedText(session.StepOf) == complete, "Later edit keeps status");
+        editor.NativeEdit(5); Check(state.AppliedText(session.History.StepOf) == complete, "Later edit keeps status");
         editor.Undo(); editor.Undo();
-        var undone = state.AppliedText(session.StepOf);
+        var undone = state.AppliedText(session.History.StepOf);
         Check(!String.IsNullOrEmpty(undone) && undone != complete, "Undo status distinct");
-        editor.Redo(); Check(state.AppliedText(session.StepOf) == complete, "Redo restores complete status");
+        editor.Redo(); Check(state.AppliedText(session.History.StepOf) == complete, "Redo restores complete status");
         editor.Undo(); editor.NativeEdit(7);
-        var discarded = state.AppliedText(session.StepOf);
+        var discarded = state.AppliedText(session.History.StepOf);
         Check(!String.IsNullOrEmpty(discarded) && discarded != complete && discarded != undone, "Discarded status distinct");
 
         editor.MaxLevels = 2;
         var pruned = Applied();
         for (var i = 0; i < 4; i++) editor.NativeEdit(10 + i);
-        Check(pruned.AppliedText(session.StepOf) == complete, "Pruned step stays complete");
+        Check(pruned.AppliedText(session.History.StepOf) == complete, "Pruned step stays complete");
 
         editor.MaxLevels = 50;
         var next = Applied();
         next.AnotherTask();
-        Check(next.Step == GuidedTaskStep.Target && next.AppliedText(session.StepOf) == null, "AnotherTask leaves Applied");
+        Check(next.Step == GuidedTaskStep.Target && next.AppliedText(session.History.StepOf) == null, "AnotherTask leaves Applied");
         next.Start(GuidedTaskKind.Activity, Target("p"), new[] { "Yes" }); next.Review(); next.Complete(true, null, null);
         editor.Undo();
-        Check(next.AppliedText(session.StepOf) == complete, "New task forgets earlier step");
+        Check(next.AppliedText(session.History.StepOf) == complete, "New task forgets earlier step");
 
         var unknown = Applied(known: false); editor.Undo();
-        Check(unknown.AppliedText(session.StepOf) == complete, "Unknown step keeps complete status");
+        Check(unknown.AppliedText(session.History.StepOf) == complete, "Unknown step keeps complete status");
     }
 
     static void CrossingControllerMovesItsSetupAndKeepsItsActivity() {

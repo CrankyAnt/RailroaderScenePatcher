@@ -121,14 +121,14 @@ static class PartCullingTests {
 
     static void WholeGroupMoveRecomputesOwnSpheres() {
         var f = Plain(); var root = Root(f); var (_, _, session) = Session(f);
-        Assert(session.Edit(PartId("Ramp"), new Placement(new[] { 1103.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0, "Inside sphere gets none");
-        Assert(session.Edit(GroupId, new Placement(new[] { 1200.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0 && Near(root.Registered, new[] { 200.0, 10, 20 }) && root.Radius == 10, "Group move keeps inside");
-        Assert(session.Edit(GroupId, new Placement(new[] { 1100.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0 && root.Handler == null, "Moved back stays clear");
-        Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single().Owner == f.Jetty, "Outside gets own sphere");
+        Assert(session.Placements.Edit(PartId("Ramp"), new Placement(new[] { 1103.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0, "Inside sphere gets none");
+        Assert(session.Placements.Edit(GroupId, new Placement(new[] { 1200.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0 && Near(root.Registered, new[] { 200.0, 10, 20 }) && root.Radius == 10, "Group move keeps inside");
+        Assert(session.Placements.Edit(GroupId, new Placement(new[] { 1100.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0 && root.Handler == null, "Moved back stays clear");
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single().Owner == f.Jetty, "Outside gets own sphere");
         var carried = Spheres(f).Single();
-        Assert(session.Edit(GroupId, new Placement(new[] { 1158.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single() == carried && Near(f.World.Native.Sphere(carried).Take(3).ToArray(), new[] { 1218.5, 10, 20 }), "Group move carries sphere");
-        Assert(session.Edit(GroupId, new Placement(new[] { 1100.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single() == carried, "Group move back keeps sphere");
-        Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1170.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single() == carried && Near(f.World.Native.Sphere(carried).Take(3).ToArray(), new[] { 1170.5, 10, 20 }), "Sphere follows part");
+        Assert(session.Placements.Edit(GroupId, new Placement(new[] { 1158.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single() == carried && Near(f.World.Native.Sphere(carried).Take(3).ToArray(), new[] { 1218.5, 10, 20 }), "Group move carries sphere");
+        Assert(session.Placements.Edit(GroupId, new Placement(new[] { 1100.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single() == carried, "Group move back keeps sphere");
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(new[] { 1170.0, 10, 20 }, Identity), null).Applied && Spheres(f).Single() == carried && Near(f.World.Native.Sphere(carried).Take(3).ToArray(), new[] { 1170.5, 10, 20 }), "Sphere follows part");
     }
 
     static void NestedMovedPartsFollowTheFirstEnclosingSphere() {
@@ -147,12 +147,12 @@ static class PartCullingTests {
     static void PartWithItsOwnSimpleCullerKeepsIt() {
         var f = new Fixture(); var root = Root(f); var own = OnJetty(f); own.Simple = true;
         var (_, _, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0 && own.Radius == 10 && own.Handler != null && root.Handler != null, "Own simple culler kept and wrapped");
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0 && own.Radius == 10 && own.Handler != null && root.Handler != null, "Own simple culler kept and wrapped");
         f.World.See(f.Group, own, false); Assert(!f.Jetty.Active && f.Group.Active, "Own culler hides jetty");
         f.World.See(f.Group, root, false); Assert(!f.Group.Active, "Both hidden hides group");
         f.World.See(f.Group, own, true); Assert(f.Jetty.Active && f.Group.Active && !f.Platform.Active, "Own culler keeps group active");
         f.World.See(f.Group, root, true);
-        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == null && root.Handler == null && f.World.Culling.Leftovers.Count == 0, "Remove restores handlers");
+        Assert(session.Settings.Remove(PartId("Jetty")).Applied && own.Handler == null && root.Handler == null && f.World.Culling.Leftovers.Count == 0, "Remove restores handlers");
     }
 
     static void ActivityFollowsTheSpheresEachObjectNeeds() {
@@ -172,16 +172,16 @@ static class PartCullingTests {
         Assert(Applies(f, Part("far-post", "Jetty/Post", FarPost, active: false)) && Spheres(f).Count == 0 && !f.Post.Active, "Disabled part gets no sphere");
         Assert(Applies(f, Part("far-post", "Jetty/Post", FarPost, active: true)) && Spheres(f).Count == 1 && f.Post.Active, "Enabled part gets sphere");
         var (_, _, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty/Post"), null, false).Applied && !f.Post.Active && Spheres(f).Count == 0, "Disabling releases sphere");
+        Assert(session.Placements.Edit(PartId("Jetty/Post"), null, false).Applied && !f.Post.Active && Spheres(f).Count == 0, "Disabling releases sphere");
         var (g, sphere) = WithFarPost();
         Assert(g.World.Culling.SetDesired(g.Post, false), "Owned by culling");
         g.World.Show(sphere, false); g.World.Show(sphere, true);
         Assert(!g.Post.Active && g.Jetty.Active, "Undesired part stays off");
 
         var (d, _) = WithFarPost(); var root = Root(d); var (_, _, ds) = Session(d);
-        Assert(ds.Edit(GroupId, null, false).Applied && Spheres(d).Count == 0 && root.Handler == null && !d.Group.Active && d.Post.Active && d.Platform.Active, "Disabled group releases own spheres");
+        Assert(ds.Placements.Edit(GroupId, null, false).Applied && Spheres(d).Count == 0 && root.Handler == null && !d.Group.Active && d.Post.Active && d.Platform.Active, "Disabled group releases own spheres");
         root.Visible = false;
-        Assert(ds.Edit(GroupId, null, true).Applied && Spheres(d).Count == 1 && d.Group.Active && d.Post.Active && d.Jetty.Active && !d.Platform.Active, "Re-enabling applies current visibility");
+        Assert(ds.Placements.Edit(GroupId, null, true).Applied && Spheres(d).Count == 1 && d.Group.Active && d.Post.Active && d.Jetty.Active && !d.Platform.Active, "Re-enabling applies current visibility");
     }
 
     static void ObservedActivityIsTheModdersValue() {
@@ -192,7 +192,7 @@ static class PartCullingTests {
         f.World.See(f.Group, root, false);
         Assert(!f.Group.Active && f.World.Observe(f.Group).Root.Active == true, "Group reads modder activity");
         inventory.CheckFreshness();
-        Assert(!inventory.IsStale && session.Edit(PartId("Ramp"), new Placement(new[] { 1103.0, 10, 20 }, Identity), null).Applied, "Not stale while culled");
+        Assert(!inventory.IsStale && session.Placements.Edit(PartId("Ramp"), new Placement(new[] { 1103.0, 10, 20 }, Identity), null).Applied, "Not stale while culled");
         f.World.See(f.Group, root, true); f.World.Show(Spheres(f).Single(), true);
         inventory.CheckFreshness(); Assert(f.Post.Active && f.Platform.Active, "Camera shows both again");
     }
@@ -213,14 +213,14 @@ static class PartCullingTests {
 
     static void HistoryRemovalReleaseAndReload() {
         var f = Plain(); var root = Root(f); var (store, mapEditor, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && Spheres(f).Count == 1, "Edit registers sphere");
+        Assert(session.Placements.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && Spheres(f).Count == 1, "Edit registers sphere");
         mapEditor.Undo(); Assert(Spheres(f).Count == 0 && root.Handler == null && Near(f.MapOf(f.Post).Position, new[] { 1101.0, 10, 14 }), "Undo releases");
         mapEditor.Redo(); Assert(Spheres(f).Count == 1 && Near(f.World.Native.Sphere(Spheres(f).Single()).Take(3).ToArray(), FarPost) && mapEditor.Save() == null, "Redo restores and saves");
         var fresh = Plain();
         Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Spheres(fresh).Count == 1, "Reload reproduces");
         var first = Spheres(fresh).Single();
         Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Spheres(fresh).Single() == first && fresh.World.Culling.RegionCount == 1, "Reapply keeps single sphere");
-        Assert(session.Remove(PartId("Jetty/Post")).Applied && Spheres(f).Count == 0 && root.Handler == null && Near(f.MapOf(f.Post).Position, new[] { 1101.0, 10, 14 }), "Remove releases");
+        Assert(session.Settings.Remove(PartId("Jetty/Post")).Applied && Spheres(f).Count == 0 && root.Handler == null && Near(f.MapOf(f.Post).Position, new[] { 1101.0, 10, 14 }), "Remove releases");
         var (g, _) = WithFarPost(); g.Group.Parts.Remove(g.Post); g.Parts.Release(g.Post);
         Assert(Spheres(g).Count == 0 && g.World.Culling.RegionCount == 0 && Root(g).Handler == null, "Release of destroyed part frees sphere");
     }
@@ -322,10 +322,10 @@ static class PartCullingTests {
         gl.Shows = false; g.World.Show(gs, false); Assert(g.Jetty.Active && g.Post.Active, "Simple sphere keeps post shown");
 
         var h = Plain(); h.Jetty.Empty = true; var hl = Lister(h); var (_, mapEditor, session) = Session(h);
-        Assert(session.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && Spheres(h).Single().Owner == h.Post && hl.Lists.Count == 0, "Edit hands over");
+        Assert(session.Placements.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && Spheres(h).Single().Owner == h.Post && hl.Lists.Count == 0, "Edit hands over");
         mapEditor.Undo(); Assert(Spheres(h).Count == 0 && hl.Lists.Single() == h.Jetty, "Undo returns");
         mapEditor.Redo(); Assert(Spheres(h).Single().Owner == h.Post && hl.Lists.Count == 0 && h.World.Culling.Regions(h.Group).Single().Owner == h.Post, "Redo restores");
-        Assert(session.Remove(PartId("Jetty/Post")).Applied && Spheres(h).Count == 0 && hl.Lists.Single() == h.Jetty, "Remove returns");
+        Assert(session.Settings.Remove(PartId("Jetty/Post")).Applied && Spheres(h).Count == 0 && hl.Lists.Single() == h.Jetty, "Remove returns");
     }
 
     static void NestedListedObjectsPlanTheSameInAnyOrder() {
@@ -492,7 +492,7 @@ static class PartCullingTests {
         Assert(f.World.Native.Writes == writes && f.Post.Active, "Gone manager ignored");
         f.Group.Parts.Remove(f.Post); f.World.Show(own, false); f.Group.Parts.Add(f.Post);
         Assert(f.World.Native.Writes == writes, "Destroyed part ignored");
-        Assert(session.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && session.Remove(PartId("Jetty/Post")).Applied && own.Removed, "Removal releases");
+        Assert(session.Placements.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && session.Settings.Remove(PartId("Jetty/Post")).Applied && own.Removed, "Removal releases");
         writes = f.World.Native.Writes; f.World.Show(own, false);
         Assert(f.World.Native.Writes == writes && f.Post.Active, "Removed registration ignored");
         var (g, sphere) = WithFarPost(); var faults = new List<string>();
@@ -529,9 +529,9 @@ static class PartCullingTests {
 
     static void LeftoverWrapperIsReported() {
         var f = new Fixture(); var own = OnJetty(f); own.Simple = true; var (_, _, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && own.Handler != null, "Wrapped");
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && own.Handler != null, "Wrapped");
         Action other = () => { }; own.Handler = other;
-        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == other && f.World.Culling.Leftovers.SequenceEqual(new[] { own.Id }), "Replaced handler retained");
+        Assert(session.Settings.Remove(PartId("Jetty")).Applied && own.Handler == other && f.World.Culling.Leftovers.SequenceEqual(new[] { own.Id }), "Replaced handler retained");
         var faults = new List<string>(); f.World.Culling.Fault = faults.Add;
         LoadAttempt.Reset(); RecordingLog log;
         try { LoadAttempt.Begin("rr/bushnell-whittier"); log = RecordingLog.Capture(true, () => { f.World.Culling.Report(); f.World.Culling.Report(); }); }

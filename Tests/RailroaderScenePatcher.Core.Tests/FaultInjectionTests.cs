@@ -46,10 +46,10 @@ static class FaultInjectionTests {
         scene.Objects["p"] = new List<object> { p };
         var session = new PatchEditingSession(new PatchEngine(scene), new NativeMapEditor(), new Store());
         FaultInjection.Arm(FaultInjection.DuringRestoration);
-        var failed = session.Edit(new TargetIdentity("s", "p", "c"), new Placement(new[] { 80.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null);
+        var failed = session.Placements.Edit(new TargetIdentity("s", "p", "c"), new Placement(new[] { 80.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null);
         Assert(failed.Failure == FailureKind.IncompleteCleanup && p.X == 80 && failed.Remaining.Any(l => l.StartsWith("Position: now 80, 2, 3, before 4, 2, 3", StringComparison.Ordinal)), "A failed restoration leaves the attempt's state and names it: " + String.Join(" | ", failed.Remaining));
         Assert(FaultInjection.Armed == null, "The failure disarmed");
-        var recheck = session.Recheck(new TargetIdentity("s", "p", "c"));
+        var recheck = session.Commits.Recheck(new TargetIdentity("s", "p", "c"));
         Assert(recheck.Applied && p.X == 4 && !session.CleanupUnverified(new TargetIdentity("s", "p", "c")), "Recheck returns the object to the scene patch file and ends the guard: " + recheck.Error);
     }
     // The unreadable-parts point makes the family read the parts of one chosen top scene object as unreadable, each time it

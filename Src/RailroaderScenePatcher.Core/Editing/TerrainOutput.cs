@@ -25,12 +25,15 @@ namespace RailroaderScenePatcher.Core.Editing {
         double Now { get; }
         event Action<double[], double[]> TileBuilt;
     }
+
     public sealed class TerrainOutput : IDisposable {
         public const double Timeout = 30;
+        const string ReloadedLater = " (the game will use the current mask when it loads this tile again)";
         readonly ITerrainWorld world;
         readonly Dictionary<object, Work> work = new Dictionary<object, Work>();
         readonly Action<double[], double[]> built;
         internal long Revision { get; private set; }
+
         sealed class Write { internal double[] Position; internal string Label; internal (long X, long Z) Key; internal bool Built; }
         sealed class Work {
             internal readonly List<Write> Outstanding = new List<Write>();
@@ -40,64 +43,107 @@ namespace RailroaderScenePatcher.Core.Editing {
             internal string Error;
             internal bool Settled => Outstanding.Count == 0 && Error == null;
         }
+
         public TerrainOutput(ITerrainWorld world) {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
             built = TileBuilt;
             world.TileBuilt += built;
         }
+
         public void Track(object target, double[] position) {
             if (!work.TryGetValue(target, out var item)) work.Add(target, item = new Work());
             else if (item.Settled) item.Completed.Clear();
-            item.Error = null; item.Since = world.Now;
+            item.Error = null;
+            item.Since = world.Now;
             item.Revision = ++Revision;
             var label = "terrain output at map x=" + Text(position[0]) + ", z=" + Text(position[2]);
-            if (!world.TileLoaded(position)) { item.Completed.Add(label + " (the game will build this tile from the current mask)"); return; }
+            if (!world.TileLoaded(position)) {
+                item.Completed.Add(label + " (the game will build this tile from the current mask)");
+                return;
+            }
             var key = KeyOf(position);
-            if (item.Outstanding.Any(w => w.Key == key)) { foreach (var w in item.Outstanding.Where(w => w.Key == key)) w.Built = false; return; }
+            if (item.Outstanding.Any(w => w.Key == key)) {
+                foreach (var w in item.Outstanding.Where(w => w.Key == key)) w.Built = false;
+                return;
+            }
             item.Outstanding.Add(new Write { Position = (double[])position.Clone(), Label = label, Key = key });
         }
+
         void TileBuilt(double[] min, double[] max) {
             foreach (var item in work.Values)
                 foreach (var write in item.Outstanding)
-                    if (write.Position[0] >= min[0] && write.Position[0] <= max[0] && write.Position[2] >= min[2] && write.Position[2] <= max[2]) write.Built = true;
+                    if (write.Position[0] >= min[0] && write.Position[0] <= max[0]
+                        && write.Position[2] >= min[2] && write.Position[2] <= max[2])
+                        write.Built = true;
         }
+
         // Tile completes only once TileBuilt has fired and TerrainIdle is true.
         public void Poll() {
             foreach (var item in work.Values) {
                 if (item.Error != null || item.Outstanding.Count == 0) continue;
-                foreach (var write in item.Outstanding.ToArray())
-                    if (!world.TileLoaded(write.Position)) { item.Outstanding.Remove(write); item.Completed.Add(write.Label + " (the game will use the current mask when it loads this tile again)"); }
+                foreach (var write in item.Outstanding.ToArray()) {
+                    if (world.TileLoaded(write.Position)) continue;
+                    item.Outstanding.Remove(write);
+                    item.Completed.Add(write.Label + ReloadedLater);
+                }
                 if (world.TerrainIdle) {
                     var done = item.Outstanding.Where(w => w.Built).ToArray();
-                    foreach (var write in done) { item.Outstanding.Remove(write); item.Completed.Add(write.Label); }
+                    foreach (var write in done) {
+                        item.Outstanding.Remove(write);
+                        item.Completed.Add(write.Label);
+                    }
                 }
-                if (item.Outstanding.Count != 0 && world.Now - item.Since > Timeout) item.Error = "Terrain output didn't complete within " + Timeout.ToString(CultureInfo.InvariantCulture) + " seconds";
+                if (item.Outstanding.Count != 0 && world.Now - item.Since > Timeout) {
+                    item.Error = "Terrain output didn't complete within " + Timeout.ToString(CultureInfo.InvariantCulture) + " seconds";
+                }
             }
         }
+
         public DependentOutput Output(object target) {
             if (target == null || !work.TryGetValue(target, out var item)) return DependentOutput.None;
             return new DependentOutput(item.Completed, item.Outstanding.Select(w => w.Label), item.Error);
         }
+
         public void RetryOutput(object target) {
             if (target == null || !work.TryGetValue(target, out var item) || item.Outstanding.Count == 0) return;
-            item.Error = null; item.Since = world.Now;
+            item.Error = null;
+            item.Since = world.Now;
             item.Revision = ++Revision;
             foreach (var write in item.Outstanding.ToArray()) {
-                if (!world.TileLoaded(write.Position)) { item.Outstanding.Remove(write); item.Completed.Add(write.Label + " (the game will use the current mask when it loads this tile again)"); continue; }
+                if (!world.TileLoaded(write.Position)) {
+                    item.Outstanding.Remove(write);
+                    item.Completed.Add(write.Label + ReloadedLater);
+                    continue;
+                }
                 write.Built = false;
                 try { world.InvalidateTile(write.Position); }
-                catch (Exception e) { item.Error = "Couldn't request terrain output again: " + PatcherLog.Reason(e); return; }
+                catch (Exception e) {
+                    item.Error = "Couldn't request terrain output again: " + PatcherLog.Reason(e);
+                    return;
+                }
             }
         }
-        public IEnumerable<KeyValuePair<object, DependentOutput>> Failures => work.Where(p => p.Value.Error != null).Select(p => new KeyValuePair<object, DependentOutput>(p.Key, Output(p.Key))).ToArray();
+
+        public IEnumerable<KeyValuePair<object, DependentOutput>> Failures =>
+            work.Where(p => p.Value.Error != null).Select(p => new KeyValuePair<object, DependentOutput>(p.Key, Output(p.Key))).ToArray();
         public int Stopped => work.Count(p => p.Value.Error != null);
         public int Outstanding => work.Values.Sum(w => w.Outstanding.Count);
+
         internal bool WorkingSince(long revision) =>
             work.Values.Any(item => item.Revision > revision && item.Error == null && item.Outstanding.Count != 0);
-        public void Dispose() { world.TileBuilt -= built; work.Clear(); }
+
+        public void Dispose() {
+            world.TileBuilt -= built;
+            work.Clear();
+        }
+
         static string Text(double v) => ShownNumber.Text(v);
+
         // Coalesces positions within 0.05 m (0.1 m grid) to deduplicate retried tile invalidations.
-        static (long X, long Z) KeyOf(double[] position) =>
-            ((long)Math.Round(position[0] * 10, MidpointRounding.AwayFromZero), (long)Math.Round(position[2] * 10, MidpointRounding.AwayFromZero));
+        static (long X, long Z) KeyOf(double[] position) {
+            var x = (long)Math.Round(position[0] * 10, MidpointRounding.AwayFromZero);
+            var z = (long)Math.Round(position[2] * 10, MidpointRounding.AwayFromZero);
+            return (x, z);
+        }
     }
 }

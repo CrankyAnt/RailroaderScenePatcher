@@ -134,7 +134,7 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         JObject WithDependencies(JObject value, TargetIdentity target, object resolved, JObject existing) {
             value = Dependencies.WithIdDependencies(value, resolved, existing);
-            value = ModObjectOperations.WithModObjectDependency(session, value, target);
+            value = session.ModObjectEdits.WithDependency(value, target);
             return Dependencies.WithMarkerGroupDependency(value, resolved, existing);
         }
 

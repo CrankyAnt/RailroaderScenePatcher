@@ -106,42 +106,42 @@ static class DuplicateMarkerIdTests {
         var pair = new[] { "Mg6m", MarkerIdTestWorld.SpeedPath, MarkerIdTestWorld.YardPath };
         var group = new[] { "Mkft" }.Concat(MarkerIdTestWorld.WhistlePaths).ToArray();
         foreach (var (name, attempt, holders) in new (string, Func<Outcome>, string[])[] {
-            ("enable yard", () => w.Session.Edit(Marker(MarkerIdTestWorld.YardPath), null, true), pair),
-            ("rebind yard", () => w.Session.Bind(Marker(MarkerIdTestWorld.YardPath), MarkerBinding.At(new TrackLocation("pi3pzp", "a", 3))), pair),
-            ("detach yard", () => w.Session.Bind(Marker(MarkerIdTestWorld.YardPath), MarkerBinding.Detached), pair),
-            ("rebind speed", () => w.Session.Bind(Marker(MarkerIdTestWorld.SpeedPath), MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))), pair),
-            ("disable speed", () => w.Session.Edit(Marker(MarkerIdTestWorld.SpeedPath), null, false), pair),
-            ("disable whistle", () => w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), group),
-            ("rebind whistle", () => w.Session.Bind(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerBinding.At(new TrackLocation("Sb", "a", 30))), group),
-            ("follow whistle", () => w.Session.Follow(Marker(MarkerIdTestWorld.WhistlePaths[2]), FollowAnchor.Endpoint("N1")), group),
+            ("enable yard", () => w.Session.Placements.Edit(Marker(MarkerIdTestWorld.YardPath), null, true), pair),
+            ("rebind yard", () => w.Session.Settings.Bind(Marker(MarkerIdTestWorld.YardPath), MarkerBinding.At(new TrackLocation("pi3pzp", "a", 3))), pair),
+            ("detach yard", () => w.Session.Settings.Bind(Marker(MarkerIdTestWorld.YardPath), MarkerBinding.Detached), pair),
+            ("rebind speed", () => w.Session.Settings.Bind(Marker(MarkerIdTestWorld.SpeedPath), MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))), pair),
+            ("disable speed", () => w.Session.Placements.Edit(Marker(MarkerIdTestWorld.SpeedPath), null, false), pair),
+            ("disable whistle", () => w.Session.Placements.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), group),
+            ("rebind whistle", () => w.Session.Settings.Bind(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerBinding.At(new TrackLocation("Sb", "a", 30))), group),
+            ("follow whistle", () => w.Session.Placements.Follow(Marker(MarkerIdTestWorld.WhistlePaths[2]), FollowAnchor.Endpoint("N1")), group),
         }) AssertRefused(w, attempt(), before, file, name, holders);
 
-        var whistleErr = w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false).Error;
+        var whistleErr = w.Session.Placements.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false).Error;
         Assert(!whistleErr.Contains(MarkerIdTestWorld.SpeedPath) && !whistleErr.Contains("Mg6m"), "Refusal names only holders of its own ID");
-        Assert(w.Session.Bind(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))).Applied && w.Unrelated.End == "b", "Unique marker binds");
+        Assert(w.Session.Settings.Bind(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))).Applied && w.Unrelated.End == "b", "Unique marker binds");
 
         var f = new MarkerIdTestWorld();
         f.Markers.Groups["Sb"] = "bryson"; f.Markers.EnabledGroups.Add("bryson"); f.Markers.LoadFollower(f.Whistles[1]);
-        AssertRefused(f, f.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), f.Registrations(), f.Session.ScenePatchFileText, "group follower disable", group);
+        AssertRefused(f, f.Session.Placements.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), f.Registrations(), f.Session.ScenePatchFileText, "group follower disable", group);
         Assert(!f.Whistles[1].Held && f.Whistles[1].Active && f.Whistles[1].Subscriptions == 1, "Group subscription preserved");
     }
 
     static void AnotherHoldersRegistrationNeverCountsAsThisMarkers() {
         var w = new MarkerIdTestWorld(); var regs = w.Markers.Registrations(w.Yard);
         Assert(regs.Count == 1 && !regs[0].HoldsMarker && ReferenceEquals(regs[0].Owner, w.Speed), "Graph entry under Mg6m owned by speed sign");
-        Assert(w.Session.Edit(Marker(MarkerIdTestWorld.YardPath), MarkerIdTestWorld.Place(1045), null).Applied, "Coherent registration allows placement");
+        Assert(w.Session.Placements.Edit(Marker(MarkerIdTestWorld.YardPath), MarkerIdTestWorld.Place(1045), null).Applied, "Coherent registration allows placement");
     }
 
     static void PlacementOfAHolderKeepsEveryRegistration() {
         var w = new MarkerIdTestWorld(); var before = w.Registrations();
-        Assert(w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerIdTestWorld.Place(1090), null).Applied && w.Whistles[0].Position[0] == 90 && w.Registrations() == before, "Fixed placement keeps registrations");
+        Assert(w.Session.Placements.Edit(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerIdTestWorld.Place(1090), null).Applied && w.Whistles[0].Position[0] == 90 && w.Registrations() == before, "Fixed placement keeps registrations");
         w.MapEditor.Undo();
         Assert(w.Whistles[0].Position[0] == 80 && w.Registrations() == before, "Undo keeps registrations");
 
         var failPlacement = true;
         var failed = new MarkerIdTestWorld(markers: new FakeMarkerWorld { OnSetPlacement = _ => { if (failPlacement) { failPlacement = false; throw new InvalidOperationException("placement injected"); } } });
         var prior = failed.Registrations();
-        var placed = failed.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), MarkerIdTestWorld.Place(1041), null);
+        var placed = failed.Session.Placements.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), MarkerIdTestWorld.Place(1041), null);
         Assert(!placed.Applied && placed.Failure == FailureKind.Restored && failed.Whistles[1].Position[0] == 81 && failed.Registrations() == prior, "Failed edit restores position and registrations");
         failPlacement = true;
         var load = new PatchEngine(failed.Capabilities).Apply(Doc(Item("move-yard", MarkerIdTestWorld.YardPath, MarkerIdTestWorld.Fix(1041))));
@@ -194,10 +194,10 @@ static class DuplicateMarkerIdTests {
         foreach (var key in new[] { "disable-pad", "rebind-pad", "detach-pad" })
             Assert(!load.Outcomes[key].Applied && load.Outcomes[key].Error.Contains("Mpad") && load.Outcomes[key].Error.Contains(MarkerIdTestWorld.PadPath) && load.Outcomes[key].Error.Contains(MarkerIdTestWorld.OtherPadPath), key + " fails");
         var id = MarkerIdTestWorld.PadMarker(MarkerIdTestWorld.PadPath);
-        Assert(!session.Edit(id, null, false).Applied && !session.Bind(id, MarkerBinding.At(new TrackLocation("Sj7c", "a", 186))).Applied && world.Mutations == 0 && Registered() == before && !editor.CanUndo, "Pad edits refused without mutation");
+        Assert(!session.Placements.Edit(id, null, false).Applied && !session.Settings.Bind(id, MarkerBinding.At(new TrackLocation("Sj7c", "a", 186))).Applied && world.Mutations == 0 && Registered() == before && !editor.CanUndo, "Pad edits refused without mutation");
 
         var inactive = MarkerIdTestWorld.PadWorld(padActive: false);
-        var enable = inactive.Session.Edit(id, null, true);
+        var enable = inactive.Session.Placements.Edit(id, null, true);
         Assert(!enable.Applied && enable.Error.Contains("Mpad") && enable.Error.Contains(MarkerIdTestWorld.OtherPadPath) && !inactive.Pad.Active, "Inactive pad refuses enable");
         var follow = new PatchEngine(inactive.Capabilities).Apply(Doc(MarkerIdTestWorld.PadItem("follow-pad", MarkerIdTestWorld.PadPath, FollowingPlacementJson(TrackNodeAnchor("N1")))));
         var refusal = follow.Outcomes["follow-pad"];
@@ -208,7 +208,7 @@ static class DuplicateMarkerIdTests {
         var w = new MarkerIdTestWorld();
         var elsewhere = new FakeMarker { Id = "Mown", Segment = "Sjdl", End = "b", Distance = 30 };
         w.Markers.Unloaded[elsewhere] = "OtherScene/World/Signs/Elsewhere"; w.Markers.Buckets["Sjdl"]["Mown"] = ("b", 30, elsewhere);
-        AssertRefused(w, w.Session.Bind(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))), w.Registrations(), w.Session.ScenePatchFileText,
+        AssertRefused(w, w.Session.Settings.Bind(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))), w.Registrations(), w.Session.ScenePatchFileText,
             "unloaded owner", "Mown", MarkerIdTestWorld.UnrelatedPath, "OtherScene/World/Signs/Elsewhere");
         Assert(ReferenceEquals(w.Markers.Buckets["Sjdl"]["Mown"].owner, elsewhere) && Lines(w, w.Unrelated).Any(l => l.Contains("OtherScene/World/Signs/Elsewhere") && l.Contains("Sjdl")), "Unloaded owner keeps registration and appears in inspector");
     }
@@ -224,11 +224,11 @@ static class DuplicateMarkerIdTests {
     static void StaleDependentCacheOfAHolderIsRefusedBeforeMutation() {
         var w = new MarkerIdTestWorld(); w.Whistles[0].CachedGroup = "stale";
         var before = w.Registrations(); var file = w.Session.ScenePatchFileText;
-        var moved = w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerIdTestWorld.Place(1090), null);
+        var moved = w.Session.Placements.Edit(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerIdTestWorld.Place(1090), null);
         Assert(!moved.Applied && moved.Error.Contains("stale") && moved.Error.Contains("Mkft") && MarkerIdTestWorld.WhistlePaths.All(moved.Error.Contains), "Stale cache placement refused");
         Assert(w.Registrations() == before && w.Markers.Mutations == 0 && w.Session.ScenePatchFileText == file && w.Whistles[0].Position[0] == 80, "Nothing changed");
         var unrelated = new MarkerIdTestWorld(); unrelated.Unrelated.CachedGroup = "stale";
-        Assert(unrelated.Session.Edit(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerIdTestWorld.Place(1061), null).Applied && unrelated.Unrelated.CachedGroup == "extension", "Unique marker corrects cache");
+        Assert(unrelated.Session.Placements.Edit(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerIdTestWorld.Place(1061), null).Applied && unrelated.Unrelated.CachedGroup == "extension", "Unique marker corrects cache");
     }
 
     static void WriteRefusesARestoreThatWouldReRegisterAHolder() {
@@ -244,7 +244,7 @@ static class DuplicateMarkerIdTests {
         foreach (var registration in new[] { true, false }) {
             string Others(MarkerIdTestWorld t) => String.Join(" ", t.Whistles.Skip(1).Select(m => String.Join(",", t.Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket))));
             var w = new MarkerIdTestWorld(markers: Breaking(registration)); var others = Others(w);
-            Assert(w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerIdTestWorld.Place(1090), null).Failure == FailureKind.IncompleteCleanup && Others(w) == others, "Edit leaves other holders registered");
+            Assert(w.Session.Placements.Edit(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerIdTestWorld.Place(1090), null).Failure == FailureKind.IncompleteCleanup && Others(w) == others, "Edit leaves other holders registered");
             var load = new MarkerIdTestWorld(markers: Breaking(registration)); others = Others(load);
             var result = new PatchEngine(load.Capabilities).Apply(Doc(Item("move", MarkerIdTestWorld.WhistlePaths[0], MarkerIdTestWorld.Fix(1090))));
             Assert(result.Outcomes["move"].Failure == FailureKind.IncompleteCleanup && Others(load) == others, "Load leaves other holders registered");

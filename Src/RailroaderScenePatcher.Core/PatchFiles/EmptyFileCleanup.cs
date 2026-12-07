@@ -33,8 +33,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         }
 
         int ModificationCount => session.ModificationCount;
-        bool CanChooseCleanup => session.Document != null && session.Blocked == null && session.SaveRefusal == null
-            && !session.FreshStartPending && !session.VersionRecovery.AcceptedVersion;
+        bool CanChooseCleanup => session.Document != null && session.Blocked == null && session.VersionRecovery.SaveRefusal == null
+            && !session.VersionRecovery.FreshStartPending && !session.VersionRecovery.AcceptedVersion;
         internal bool CanOfferEmptyFileCleanup => CanChooseCleanup && ModificationCount == 0 && session.Saving.DiskText != null && !HasPendingEmptyFileCleanup;
         internal bool HasPendingEmptyFileCleanup => ModificationCount == 0 && emptyFileRemoval?.Choice == EmptyFileChoice.Remove
             && !emptyFileRemoval.Cancelled && !emptyFileRemoval.Completed;
@@ -64,10 +64,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
 
         internal IReadOnlyList<string> CleanupForRemoval(TargetIdentity target) {
             if (!CanChooseCleanup || target == null || ModificationCount == 0) return null;
-            var modObject = ModObjectOperations.ModObjectKey(session, target);
+            var modObject = session.ModObjectEdits.Key(target);
             if (modObject != null) {
                 var root = (string)session.Document.Modifications[modObject]["target"]["path"];
-                return ModObjectOperations.ModObjectChildKeys(session, modObject, root).Count + 1 == ModificationCount ? CleanupUnknownContent : null;
+                return session.ModObjectEdits.ChildKeys(modObject, root).Count + 1 == ModificationCount ? CleanupUnknownContent : null;
             }
             return ModificationCount == 1 && session.IsChanged(target) ? CleanupUnknownContent : null;
         }
@@ -75,24 +75,25 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         internal Outcome Remove(TargetIdentity target, InspectedTarget inspected, EmptyFileChoice choice) {
             if (choice == EmptyFileChoice.Cancel) return new Outcome();
             if (CleanupForRemoval(target) == null) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
-            return ApplyRemoval(choice, "Remove scene modification", () => session.Remove(target, inspected));
+            return ApplyRemoval(choice, "Remove scene modification", () => session.Settings.Remove(target, inspected));
         }
 
         // Several targets with one owner leave together, in the given order, as one Undo step; a failure undoes all of them.
         internal IReadOnlyList<string> CleanupForRemoval(IReadOnlyList<TargetIdentity> targets) {
             if (targets == null || targets.Count == 0) return null;
             if (targets.Count == 1) return CleanupForRemoval(targets[0]);
-            if (!CanChooseCleanup || ModificationCount == 0 || targets.Any(target => ModObjectOperations.ModObjectKey(session, target) != null)) return null;
+            if (!CanChooseCleanup || ModificationCount == 0 || targets.Any(target => session.ModObjectEdits.Key(target) != null)) return null;
             return targets.Count(session.IsChanged) == ModificationCount ? CleanupUnknownContent : null;
         }
 
-        internal Outcome RemoveTogether(IReadOnlyList<TargetIdentity> targets, InspectedTarget inspected, EmptyFileChoice? choice) {
+        internal Outcome RemoveTogether(
+            IReadOnlyList<TargetIdentity> targets, InspectedTarget inspected, EmptyFileChoice? choice = null) {
             if (choice == EmptyFileChoice.Cancel) return new Outcome();
             Outcome RemoveEach() {
                 var outcome = new Outcome { Applied = true, Unchanged = true };
                 for (var i = 0; i < targets.Count; i++) {
                     if (!session.IsChanged(targets[i])) continue;
-                    outcome = session.Remove(targets[i], i == 0 ? inspected : null);
+                    outcome = session.Settings.Remove(targets[i], i == 0 ? inspected : null);
                     if (!outcome.Applied) return outcome;
                 }
                 return outcome;
@@ -153,8 +154,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         ReplayUnappliedRemoval(key, null, notApplied.Reason, session.VersionRecovery.VersionGeneration, session.Imports.KeyGeneration(key));
                         session.Imports.RecordStepKey(key);
                     } else if (value[ModObjects.SourceMember] != null) {
-                        var entries = ModObjectOperations.Withdraw(session, key, target);
-                        session.History.RecordStep(RemoveAllName, key, (g, kg) => ModObjectOperations.ReplayModObject(session, RemoveAllName, key, target, entries, g, kg));
+                        var entries = session.ModObjectEdits.Withdraw(key, target);
+                        session.History.RecordStep(RemoveAllName, key, (g, kg) => session.ModObjectEdits.Replay(RemoveAllName, key, target, entries, g, kg));
                     } else {
                         if (resolved == null) throw new InvalidOperationException("The patcher couldn't find the object for modification " + key + ".");
                         session.Scene.Preflight(resolved);
@@ -232,7 +233,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     if (String.Equals(session.Saving.InfoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, session.PatcherId, out _);
                     CancelIfFileChanged(session.Storage.ReadScenePatchFile());
                     if (!HasPendingEmptyFileCleanup) {
-                        session.CheckFileVersion();
+                        session.VersionRecovery.CheckFileVersion();
                         throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
                     }
                     var hadFile = session.Saving.DiskText != null;

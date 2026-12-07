@@ -21,20 +21,20 @@ namespace RailroaderScenePatcher.Core.Editing {
             scene = session.Scene;
         }
 
-        internal Outcome Place(TargetIdentity target, TrackLocation location, InspectedTarget inspected) {
+        internal Outcome Place(TargetIdentity target, TrackLocation location, InspectedTarget inspected = null) {
             return Change("Place starter marker", target, inspected, existing => {
                 if (location == null) throw new InvalidOperationException("Select a location on the track.");
                 return WithField(target, existing, "track", ModificationJson.Location(location));
             });
         }
 
-        internal Outcome SetWreck(TargetIdentity target, bool wreck, InspectedTarget inspected) =>
+        internal Outcome SetWreck(TargetIdentity target, bool wreck, InspectedTarget inspected = null) =>
             Change("Set starter wreck", target, inspected, existing => WithField(target, existing, "wreck", wreck));
 
         Outcome Change(string name, TargetIdentity target, InspectedTarget inspected, Func<JObject, JObject> next) =>
             session.Steps.Change(name, target, inspected, next, null, "starter-");
 
-        internal Outcome ClearTrack(TargetIdentity target, InspectedTarget inspected) {
+        internal Outcome ClearTrack(TargetIdentity target, InspectedTarget inspected = null) {
             return session.Steps.Change("Clear starter track location", target, inspected, existing => {
                 if (existing?["starterPlacement"]?["track"] == null) {
                     throw new InvalidOperationException("This mod doesn't set a track location for this marker");

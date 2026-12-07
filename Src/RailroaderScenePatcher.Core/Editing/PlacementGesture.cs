@@ -36,10 +36,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             this.identity = identity ?? throw new ArgumentNullException(nameof(identity));
             original = expected = inspected ?? throw new ArgumentNullException(nameof(inspected));
             scene = engine.Scene;
-            if (scene.Capability == Capability.Incompatible) throw new InvalidOperationException("Placement isn't supported on this game build");
+            if (scene.Capability == Capability.Incompatible)
+                throw new InvalidOperationException("Placement isn't supported on this game build");
             if (session.Blocked != null) throw new InvalidOperationException(session.Blocked);
             target = engine.ResolveUnique(identity); maps = scene.MapIds.ToArray();
-            if (engine.Guards.IsUnsafe(target)) throw new InvalidOperationException("Target cleanup is unverified. " + WindowGuidance.RecheckBeforeEditing);
+            if (engine.Guards.IsUnsafe(target))
+                throw new InvalidOperationException("Target cleanup is unverified. " + WindowGuidance.RecheckBeforeEditing);
             engine.GuardMutation(identity, target, maps, inspected);
             var own = ScenePatchFile.Load(session.ScenePatchFileText).Items.Where(item => {
                 try { return ReferenceEquals(engine.ResolveUnique(TargetIdentity.Parse(item["target"] as JObject)), target); }
@@ -66,7 +68,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 mutated = true; writingPreview = true;
                 // Preview modifies placement only, leaving activity (including explicit disables) untouched.
                 scene.Apply(target, previewState);
-                if (!SamePlacement(scene.Read(target).Placement, previewState.Placement)) throw new InvalidOperationException("Scene Patcher couldn't verify the gizmo preview");
+                if (!SamePlacement(scene.Read(target).Placement, previewState.Placement))
+                    throw new InvalidOperationException("Scene Patcher couldn't verify the gizmo preview");
                 expected = Observed();
                 writingPreview = false; desired = checkedPlacement; result.Applied = true;
             } catch (Exception e) {
@@ -78,7 +81,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Observes only the gesture target so drag previews scale with target rather than scene size.
         InspectedTarget Observed() {
             var observed = ((IInspectionScene)scene).Observe(target, identity);
-            if (observed == null || !ReferenceEquals(observed.Handle, target) || observed.Identity.Scene != identity.Scene || observed.Identity.Path != identity.Path || observed.Identity.Component != identity.Component)
+            if (observed == null || !ReferenceEquals(observed.Handle, target)
+                || observed.Identity.Scene != identity.Scene || observed.Identity.Path != identity.Path
+                || observed.Identity.Component != identity.Component)
                 throw new InvalidOperationException("Scene Patcher can no longer find the object you were moving");
             return new InspectedTarget(maps, observed);
         }
@@ -88,14 +93,18 @@ namespace RailroaderScenePatcher.Core.Editing {
                 engine.GuardMutation(identity, target, maps, expected);
                 var restored = mutated;
                 Restore(); active = false;
-                if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired)) { engine.Guards.AwaitOutput(target); return new Outcome { Applied = true, Unchanged = true, ResolvedTarget = target }; }
+                if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired)) {
+                    engine.Guards.AwaitOutput(target);
+                    return new Outcome { Applied = true, Unchanged = true, ResolvedTarget = target };
+                }
                 // Re-observe after Restore because native transform read-back can differ by 1 ULP from initial inspection.
-                var result = session.Edit(identity, desired, null, restored ? Observed() : original);
+                var result = session.Placements.Edit(identity, desired, null, restored ? Observed() : original);
                 if (!result.Applied) engine.Guards.AwaitOutput(target);
                 return result;
             } catch (Exception e) {
                 var restored = Cancel();
-                return new Outcome { Error = PatcherLog.Reason(e) + (restored.Error == null ? "" : "; " + restored.Error), ResolvedTarget = target };
+                var reason = PatcherLog.Reason(e) + (restored.Error == null ? "" : "; " + restored.Error);
+                return new Outcome { Error = reason, ResolvedTarget = target };
             }
         }
         public Outcome Cancel() {
@@ -104,7 +113,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             try { Restore(); engine.Guards.AwaitOutput(target); return new Outcome { Applied = true, ResolvedTarget = target }; }
             catch (Exception e) {
                 engine.Guards.SetUnsafe(target, true);
-                CleanupFailure = "Scene Patcher couldn't verify that it reverted the gizmo preview: " + PatcherLog.Reason(e).TrimEnd('.') + ". " + WindowGuidance.RecheckBeforeEditing;
+                CleanupFailure = "Scene Patcher couldn't verify that it reverted the gizmo preview: "
+                    + PatcherLog.Reason(e).TrimEnd('.') + ". " + WindowGuidance.RecheckBeforeEditing;
                 return new Outcome { Error = CleanupFailure, ResolvedTarget = target };
             }
         }
@@ -113,10 +123,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             engine.GuardMutation(identity, target, maps, writingPreview ? null : expected);
             if (!scene.Restore(target, snapshot)) throw new InvalidOperationException("Captured dependent state did not restore");
             var state = scene.Read(target);
-            if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement)) throw new InvalidOperationException("Restored state did not verify");
+            if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement))
+                throw new InvalidOperationException("Restored state did not verify");
             mutated = false;
         }
-        static Placement Copy(Placement placement) => new Placement((double[])placement.Position.Clone(), (double[])placement.Rotation.Clone());
+        static Placement Copy(Placement placement) =>
+            new Placement((double[])placement.Position.Clone(), (double[])placement.Rotation.Clone());
         // Native transforms can read back a rotation slightly off the one written; allow ~0.51 deg (cos(theta/2) >= 0.99999).
         static readonly double PreviewAngleToleranceDegrees = 2 * Math.Acos(0.99999) * 180 / Math.PI;
         static bool SamePlacement(Placement a, Placement b) =>
@@ -125,7 +137,9 @@ namespace RailroaderScenePatcher.Core.Editing {
 
     public static class GizmoDrag {
         public static Placement Moved(Placement start, double[] translation) =>
-            new Placement(new[] { start.Position[0] + translation[0], start.Position[1] + translation[1], start.Position[2] + translation[2] }, (double[])start.Rotation.Clone());
+            new Placement(new[] {
+                start.Position[0] + translation[0], start.Position[1] + translation[1], start.Position[2] + translation[2],
+            }, (double[])start.Rotation.Clone());
         public static Placement Turned(Placement start, double[] rotation, WorldPoint? middle = null) {
             var turn = QuaternionMath.Normalize(rotation);
             var position = (double[])start.Position.Clone();
@@ -140,7 +154,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static Placement AtRoot(Placement placement, WorldPoint middle) => Offset(placement, middle, -1);
         static Placement Offset(Placement placement, WorldPoint middle, int direction) {
             var offset = QuaternionMath.Rotate(QuaternionMath.Normalize(placement.Rotation), new[] { middle.X, middle.Y, middle.Z });
-            return new Placement(new[] { placement.Position[0] + direction * offset[0], placement.Position[1] + direction * offset[1], placement.Position[2] + direction * offset[2] },
+            return new Placement(new[] {
+                placement.Position[0] + direction * offset[0], placement.Position[1] + direction * offset[1],
+                placement.Position[2] + direction * offset[2],
+            },
                 placement.Rotation);
         }
     }

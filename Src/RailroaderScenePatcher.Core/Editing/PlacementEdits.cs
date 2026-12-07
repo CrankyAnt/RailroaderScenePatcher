@@ -22,7 +22,8 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         // placement is in map coordinates; null leaves the placement alone. A null active leaves the activity alone.
         internal Outcome Edit(
-            TargetIdentity target, Placement placement, bool? active, InspectedTarget inspected, Action validateBeforeMutation) {
+            TargetIdentity target, Placement placement, bool? active, InspectedTarget inspected = null,
+            Action validateBeforeMutation = null) {
             return session.Steps.Change("Edit scene object", target, inspected, existing => {
                 if (placement == null && active == null) throw new InvalidOperationException("Nothing to change");
                 if (placement != null) Placement.Checked(placement.Position, placement.Rotation);
@@ -42,7 +43,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             return ModificationJson.Following(relative);
         }
 
-        internal Outcome Follow(TargetIdentity target, FollowAnchor anchor, InspectedTarget inspected, Action validateBeforeMutation) {
+        internal Outcome Follow(
+            TargetIdentity target, FollowAnchor anchor, InspectedTarget inspected = null, Action validateBeforeMutation = null) {
             return session.Steps.Change("Follow track", target, inspected, existing => {
                 if (anchor == null) throw new InvalidOperationException("Select a track or endpoint to follow.");
                 if (existing != null) ModificationParser.Parse(existing);
@@ -53,7 +55,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             }, validateBeforeMutation, "follow-");
         }
 
-        internal Outcome StopFollowing(TargetIdentity target, InspectedTarget inspected) {
+        internal Outcome StopFollowing(TargetIdentity target, InspectedTarget inspected = null) {
             return session.Steps.Change("Stop following track", target, inspected, existing => {
                 if (FollowingIn(existing) == null) {
                     throw new InvalidOperationException("The edited mod doesn't set a following placement for this object");

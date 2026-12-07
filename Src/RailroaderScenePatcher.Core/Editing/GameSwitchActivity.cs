@@ -31,14 +31,19 @@ namespace RailroaderScenePatcher.Core.Editing {
 
     public static class SwitchSlots {
         // Rolls back already-diverted slots on failure so no unrecorded entry stays diverted.
-        public static IReadOnlyList<KeyValuePair<IList, int>> Divert(IEnumerable<KeyValuePair<IList, GameSwitch>> lists, object node, object standIn, out GameSwitch kinds) {
+        public static IReadOnlyList<KeyValuePair<IList, int>> Divert(IEnumerable<KeyValuePair<IList, GameSwitch>> lists,
+            object node, object standIn, out GameSwitch kinds) {
             var slots = new List<KeyValuePair<IList, int>>();
             kinds = GameSwitch.None;
             try {
                 foreach (var list in (lists ?? Enumerable.Empty<KeyValuePair<IList, GameSwitch>>()).ToArray()) {
                     if (list.Key == null) continue;
                     for (var i = 0; i < list.Key.Count; i++)
-                        if (ReferenceEquals(list.Key[i], node)) { list.Key[i] = standIn; slots.Add(new KeyValuePair<IList, int>(list.Key, i)); kinds |= list.Value; }
+                        if (ReferenceEquals(list.Key[i], node)) {
+                            list.Key[i] = standIn;
+                            slots.Add(new KeyValuePair<IList, int>(list.Key, i));
+                            kinds |= list.Value;
+                        }
                 }
             } catch {
                 Restore(slots, node, standIn);
@@ -49,7 +54,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static bool Restore(IEnumerable<KeyValuePair<IList, int>> slots, object node, object standIn) {
             var complete = true;
             foreach (var slot in slots ?? Enumerable.Empty<KeyValuePair<IList, int>>()) {
-                try { if (slot.Key != null && slot.Value < slot.Key.Count && ReferenceEquals(slot.Key[slot.Value], standIn)) slot.Key[slot.Value] = node; }
+                try {
+                    if (slot.Key != null && slot.Value < slot.Key.Count && ReferenceEquals(slot.Key[slot.Value], standIn))
+                        slot.Key[slot.Value] = node;
+                }
                 catch { complete = false; }
             }
             return complete;
@@ -63,7 +71,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         readonly IGameSwitchHost host;
         readonly PartCullingController culling;
         public GameSwitchActivity(IGameSwitchHost host, PartCullingController culling) {
-            this.host = host ?? throw new ArgumentNullException(nameof(host)); this.culling = culling ?? throw new ArgumentNullException(nameof(culling));
+            this.host = host ?? throw new ArgumentNullException(nameof(host));
+            this.culling = culling ?? throw new ArgumentNullException(nameof(culling));
         }
         public GameSwitch Switches(object node) => node == null ? GameSwitch.None : host.Switches(node);
         public bool Switched(object node) => Switches(node) != GameSwitch.None;
@@ -77,7 +86,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public void HoldFollower(object node, bool hold) => SetProgression(node, !hold);
         public bool Held(object node) => node != null && diverted.TryGetValue(node, out var entry) && entry.Held;
         public GameSwitch HeldAgainst(object node) => Held(node) ? Switches(node) : GameSwitch.None;
-        public bool? Effective(object node) => node != null && diverted.TryGetValue(node, out var entry) ? entry.Choice && !entry.Held : (bool?)null;
+        public bool? Effective(object node) =>
+            node != null && diverted.TryGetValue(node, out var entry) ? entry.Choice && !entry.Held : (bool?)null;
         public bool Set(object node, bool active) {
             if (!Switched(node)) return false;
             // Skip diverting on active:true if not diverted yet so a failed diversion cannot complicate restore.
@@ -119,7 +129,9 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (host.Alive(node)) host.SetActive(node, entry.Choice);
             } else if (owned) Write(node, Divert(node));
         }
-        public void Settle(IEnumerable<object> nodes) { foreach (var node in (nodes ?? Enumerable.Empty<object>()).ToArray()) Settle(node); }
+        public void Settle(IEnumerable<object> nodes) {
+            foreach (var node in (nodes ?? Enumerable.Empty<object>()).ToArray()) Settle(node);
+        }
         public IReadOnlyList<object> Diverted => diverted.Keys.ToArray();
         public void ReleaseAll() {
             foreach (var pair in diverted.ToArray()) {
@@ -130,24 +142,37 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public void Unload() => diverted.Clear();
 
-        public const string ConstructionHoldWarning = "This object stays disabled even when track construction would switch it on. Click Enable or Clear activity to let construction progress control it again.";
-        public const string ProgressionHoldWarning = "This object stays disabled even when progression would switch it on. Click Enable or Clear activity to let progression control it again.";
-        public const string MapFeatureHoldWarning = "This object stays disabled even when unlocking a map feature would switch it on. Click Enable or Clear activity to let the map feature control it again.";
-        public const string ProgressionOrMapFeatureHoldWarning = "This object stays disabled even when progression or a map feature would switch it on. Click Enable or Clear activity to let them control it again.";
+        public const string ConstructionHoldWarning =
+            "This object stays disabled even when track construction would switch it on. "
+            + "Click Enable or Clear activity to let construction progress control it again.";
+        public const string ProgressionHoldWarning =
+            "This object stays disabled even when progression would switch it on. "
+            + "Click Enable or Clear activity to let progression control it again.";
+        public const string MapFeatureHoldWarning =
+            "This object stays disabled even when unlocking a map feature would switch it on. "
+            + "Click Enable or Clear activity to let the map feature control it again.";
+        public const string ProgressionOrMapFeatureHoldWarning =
+            "This object stays disabled even when progression or a map feature would switch it on. "
+            + "Click Enable or Clear activity to let them control it again.";
         public static string HoldWarning(GameSwitch held, bool clearOnly = false) {
             string text;
             if ((held & GameSwitch.Construction) != 0) text = ConstructionHoldWarning;
             else {
                 var progression = (held & GameSwitch.Progression) != 0; var feature = (held & GameSwitch.MapFeature) != 0;
-                text = progression && feature ? ProgressionOrMapFeatureHoldWarning : progression ? ProgressionHoldWarning : feature ? MapFeatureHoldWarning : null;
+                text = progression && feature ? ProgressionOrMapFeatureHoldWarning
+                    : progression ? ProgressionHoldWarning : feature ? MapFeatureHoldWarning : null;
             }
             return text != null && clearOnly ? text.Replace("Click Enable or Clear activity", "Click Clear activity") : text;
         }
-        public const string UnsharedRefusal = "Scene Patcher can't keep this object disabled because progression or a map feature can still switch it on.";
-        public const string ProgressionMembersRefusal = "Scene Patcher can't keep this object disabled on this game build. Progression could still switch it on.";
-        public const string MapFeatureMembersRefusal = "Scene Patcher can't keep this object disabled on this game build. The map feature could still switch it on.";
+        public const string UnsharedRefusal =
+            "Scene Patcher can't keep this object disabled because progression or a map feature can still switch it on.";
+        public const string ProgressionMembersRefusal =
+            "Scene Patcher can't keep this object disabled on this game build. Progression could still switch it on.";
+        public const string MapFeatureMembersRefusal =
+            "Scene Patcher can't keep this object disabled on this game build. The map feature could still switch it on.";
         public static readonly Refusal UnsharedRefusalDetail = new Refusal(RefusalCode.SharedActivity, UnsharedRefusal);
-        public static readonly Refusal ProgressionMembersRefusalDetail = new Refusal(RefusalCode.ProgressionUnread, ProgressionMembersRefusal);
+        public static readonly Refusal ProgressionMembersRefusalDetail =
+            new Refusal(RefusalCode.ProgressionUnread, ProgressionMembersRefusal);
         public static readonly Refusal MapFeatureMembersRefusalDetail = new Refusal(RefusalCode.MapFeatureUnread, MapFeatureMembersRefusal);
     }
 }

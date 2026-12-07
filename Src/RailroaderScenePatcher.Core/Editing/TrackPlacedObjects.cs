@@ -15,7 +15,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (placedByTrack && world != null) held[target] = world; else held.Remove(target);
         }
         internal sealed class Kept {
-            internal Kept(object target, ITrackMarkerWorld world) { Target = target; World = world; Position = world.Position(target); Rotation = world.Rotation(target); }
+            internal Kept(object target, ITrackMarkerWorld world) {
+                Target = target;
+                World = world;
+                Position = world.Position(target);
+                Rotation = world.Rotation(target);
+            }
             internal object Target { get; }
             internal ITrackMarkerWorld World { get; }
             internal double[] Position { get; }

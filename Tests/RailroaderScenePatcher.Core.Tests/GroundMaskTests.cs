@@ -303,10 +303,10 @@ static class GroundMaskTests {
         var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, new Store { Patch = text }, scenePatchFileKey: "author/pack"); mapEditor.Session = session;
         var refusal = session.Refusal(StationId);
-        Assert(refusal != null && refusal.Contains("can't be placed in this test") && session.IsChanged(StationId) && session.Changes(StationId).Count == 1, "Session exposes refusal");
+        Assert(refusal != null && refusal.Contains("can't be placed in this test") && session.IsChanged(StationId) && session.Readout.Lines(StationId).Count == 1, "Session exposes refusal");
         Assert(CommandBand.ShownFailure(true, FailureKind.Refused) == FailureKind.Refused && CommandBand.ShownFailure(false, FailureKind.Refused) == null && CommandBand.ShownFailure(true, null) == null, "ShownFailure requires changed state");
         Assert(new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = text }, scenePatchFileKey: "other/pack").Refusal(StationId) == null, "Other key sees no refusal");
-        Assert(session.Remove(StationId).Applied && session.Refusal(StationId) == null && !session.IsChanged(StationId), "Remove clears refusal");
+        Assert(session.Settings.Remove(StationId).Applied && session.Refusal(StationId) == null && !session.IsChanged(StationId), "Remove clears refusal");
         mapEditor.Undo();
         Assert(session.IncompleteOperation == null && session.Refusal(StationId) != null && Close(f.At(f.Group), Serialized), "Undo restores refusal");
     }
@@ -384,7 +384,7 @@ static class GroundMaskTests {
 
     static void TerrainWriteFailureIsIdentifiableAndRetryable() {
         var f = new Stop(); var (_, mapEditor, session) = Session(f);
-        Assert(session.Edit(StationId, new Placement(Far, Upright), null).Applied, "Move applies");
+        Assert(session.Placements.Edit(StationId, new Placement(Far, Upright), null).Applied, "Move applies");
         f.Terrain.PendingTiles.Remove("3,0"); f.Terrain.BuildTiles(); f.Masks.Poll();
         f.Terrain.Clock = TerrainOutput.Timeout + 1; f.Masks.Poll();
         var output = session.Output(StationId);
@@ -401,19 +401,19 @@ static class GroundMaskTests {
         var f = new Stop(flattens: flattens); var (store, mapEditor, session) = Session(f);
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
         var none = Array.Empty<string>();
-        void Persistence(bool dirty, string[] outstanding, string step) => Assert(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step);
-        Assert(session.Edit(StationId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 70), "Move applies"); Persistence(true, all, "After move");
+        void Persistence(bool dirty, string[] outstanding, string step) => Assert(mapEditor.IsDirty == dirty && session.Saving.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step);
+        Assert(session.Placements.Edit(StationId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 70), "Move applies"); Persistence(true, all, "After move");
         mapEditor.Undo(); Assert(Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 30), "Undo"); Persistence(false, none, "Clean");
         mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70) && session.Output(StationId).Outstanding.Count == 2, "Redo tracks terrain"); Persistence(true, all, "Dirty");
         f.Terrain.BuildTiles(); f.Masks.Poll();
-        Assert(session.Output(StationId).Settled && session.Remove(StationId).Applied && Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 30), "Settle and remove");
+        Assert(session.Output(StationId).Settled && session.Settings.Remove(StationId).Applied && Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 30), "Settle and remove");
         mapEditor.Undo(); Assert(f.RegisteredOnceAt(Far, 70) && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Undo removal and save");
         Persistence(false, none, "After Save");
         var fresh = new Stop(flattens: flattens);
         Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.Single().Applied && fresh.RegisteredOnceAt(Far, 70) && fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 70), "Reload and reapply");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var (_, strictEditor, kept) = Session(new Stop(flattens: flattens), strict);
-        Assert(kept.Edit(StationId, new Placement(Far, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency kept");
+        Assert(kept.Placements.Edit(StationId, new Placement(Far, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency kept");
     }
 
     static Node SmallStation(string name) => new Node(name,

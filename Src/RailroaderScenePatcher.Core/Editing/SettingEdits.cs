@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         EditSteps Steps => session.Steps;
 
         // A null binding clears the track binding this mod sets.
-        internal Outcome Bind(TargetIdentity target, MarkerBinding binding, InspectedTarget inspected) {
+        internal Outcome Bind(TargetIdentity target, MarkerBinding binding, InspectedTarget inspected = null) {
             var stored = StoredBinding(target, binding);
             var name = stored == null ? "Clear track binding" : "Edit track binding";
             return Steps.Change(name, target, inspected, existing => {
@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         // A null length clears the length this mod sets.
-        internal Outcome SetPadLength(TargetIdentity target, double? length, InspectedTarget inspected) {
+        internal Outcome SetPadLength(TargetIdentity target, double? length, InspectedTarget inspected = null) {
             var name = length.HasValue ? "Edit pad length" : "Clear pad length";
             return Steps.Change(name, target, inspected, existing => {
                 if (existing != null) ModificationParser.Parse(existing);
@@ -73,7 +73,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         // Null IDs without detach clear the construction segments this mod sets.
-        internal Outcome SetConstructionSegments(TargetIdentity target, IReadOnlyList<string> ids, InspectedTarget inspected, bool detach) {
+        internal Outcome SetConstructionSegments(
+            TargetIdentity target, IReadOnlyList<string> ids, InspectedTarget inspected, bool detach = false) {
             var clears = ids == null && !detach;
             var name = clears ? "Clear construction segments" : "Edit construction segments";
             return Steps.Change(name, target, inspected, existing => {
@@ -91,7 +92,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return new JObject { ["segments"] = new JArray(sorted) };
         }
 
-        internal Outcome SetCrossingBell(TargetIdentity target, string identifier, InspectedTarget inspected) {
+        internal Outcome SetCrossingBell(TargetIdentity target, string identifier, InspectedTarget inspected = null) {
             return Steps.Change("Set crossing bell sound", target, inspected, existing => {
                 var value = ModificationJson.Copy(target, existing);
                 if (existing == null) value["dependsOn"] = new JArray();
@@ -122,7 +123,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return fixedOptions.Concat(scene.BellOptions(resolved)).ToArray();
         }
 
-        internal Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected) {
+        internal Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected = null) {
             return Steps.Change("Clear activity", target, inspected, existing => {
                 if (existing?["active"] == null) throw new InvalidOperationException("This mod doesn't set activity for this object");
                 ModificationParser.Parse(existing);
@@ -151,15 +152,15 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         internal string TeleportNameOf(TargetIdentity target) {
-            var key = ModObjectOperations.ModObjectKey(session, target);
+            var key = session.ModObjectEdits.Key(target);
             if (key == null) return null;
             return ModificationJson.Text(session.Document.Modifications[key]?[ModObjects.TeleportNameMember]);
         }
 
         // Removes the object's modification; a mod object goes from the scene with it.
-        internal Outcome Remove(TargetIdentity target, InspectedTarget inspected) {
-            var modObject = ModObjectOperations.ModObjectKey(session, target);
-            if (modObject != null) return ModObjectOperations.RemoveModObject(session, target, modObject, inspected);
+        internal Outcome Remove(TargetIdentity target, InspectedTarget inspected = null) {
+            var modObject = session.ModObjectEdits.Key(target);
+            if (modObject != null) return session.ModObjectEdits.Remove(target, modObject, inspected);
             return Steps.Change("Remove scene modification", target, inspected, existing => {
                 if (existing == null) throw new InvalidOperationException("The edited mod has no modification for this object");
                 ModificationParser.Parse(existing);

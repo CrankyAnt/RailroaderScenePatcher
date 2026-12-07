@@ -83,7 +83,8 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         // Identity disambiguates multiple components sharing one object handle.
         public bool AppliesTo(object inspectedHandle, SelectionIdentity inspectedIdentity) =>
-            inspectedIdentity != null ? inspectedIdentity.Equals(owner.Identity) : inspectedHandle != null && ReferenceEquals(owner.Handle, inspectedHandle);
+            inspectedIdentity != null ? inspectedIdentity.Equals(owner.Identity)
+                : inspectedHandle != null && ReferenceEquals(owner.Handle, inspectedHandle);
     }
 
     public sealed class PendingSelection {
@@ -110,7 +111,8 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         public bool InspectOnly { get; set; }
         bool crossingSetup;
-        public void Offer(IEnumerable<SelectionCandidate> hits, bool isCrossingSetup = false, IEnumerable<SelectionCandidate> currentBindings = null) {
+        public void Offer(IEnumerable<SelectionCandidate> hits, bool isCrossingSetup = false,
+            IEnumerable<SelectionCandidate> currentBindings = null) {
             if (!IsPending) return;
             Offers = Array.AsReadOnly(hits.Where(c => c != null && c.Identity.Kind == Kind).ToArray());
             crossingSetup = isCrossingSetup && Kind == SelectionKind.SceneObject;
@@ -134,7 +136,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string NoOffer = NoOfferStart + "Try a different point.";
         const string NoOfferStart = "No candidate where you clicked. ";
         public static string CurrentBindingOffer(SelectionIdentity current) => NoOfferStart + current + " is already the current binding.";
-        public static bool IsInstruction(string problem) => problem == SeveralOffers || (problem != null && problem.StartsWith(NoOfferStart, StringComparison.Ordinal));
+        public static bool IsInstruction(string problem) => problem == SeveralOffers
+            || (problem != null && problem.StartsWith(NoOfferStart, StringComparison.Ordinal));
         public int Number(SelectionCandidate candidate) {
             for (var i = 0; i < Offers.Count; i++) if (ReferenceEquals(Offers[i], candidate)) return i + 1;
             return 0;
@@ -162,13 +165,19 @@ namespace RailroaderScenePatcher.Core.Editing {
             var sharedSource = false;
             var difference = Source == null ? null : Difference(Source, out sharedSource);
             if (difference != null)
-                return Refuse(sharedSource ? "The inspected object shares its identity " + Source.Identity + " with another object, so a scene patch cannot target it. Cancel; a choice for this object can't be confirmed."
+                return Refuse(sharedSource
+                    ? "The inspected object shares its identity " + Source.Identity
+                        + " with another object, so a scene patch cannot target it. "
+                        + "Cancel; a choice for this object can't be confirmed."
                     : "Scene Patcher couldn't confirm the inspected object. Details: " + difference + ". Cancel and inspect it again.");
             difference = Difference(Candidate, out var sharedCandidate);
             // InspectOnly skips shared-identity rejection because no patch entry will name the target.
-            if (difference != null && sharedCandidate && InspectOnly && Source == null && Kind == SelectionKind.SceneObject && StillOffered(Candidate)) difference = null;
+            if (difference != null && sharedCandidate && InspectOnly && Source == null
+                && Kind == SelectionKind.SceneObject && StillOffered(Candidate)) difference = null;
             if (difference != null)
-                return Refuse(sharedCandidate ? "The candidate shares its identity " + Candidate.Identity + " with another object, so a scene patch cannot target it. Pick an object whose path is unique."
+                return Refuse(sharedCandidate
+                    ? "The candidate shares its identity " + Candidate.Identity
+                        + " with another object, so a scene patch cannot target it. Pick an object whose path is unique."
                     : "Scene Patcher couldn't confirm the selected object. Details: " + difference + ". Pick again.");
             if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
                 return Refuse("The map changed while you were selecting in the world. " + WindowGuidance.CancelAndStartAgain);
@@ -183,8 +192,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             var matches = current.Where(c => c.Identity.Equals(candidate.Identity)).Take(2).ToArray();
             if (matches.Length == 1 && candidate.Matches(matches[0])) return null;
             if (matches.Length > 1) { shared = true; return "several candidates share its identity"; }
-            if (matches.Length == 1) return ReferenceEquals(matches[0].Handle, candidate.Handle) ? "its shape or placement changed" : "another object has its identity";
-            return current.Any(c => ReferenceEquals(c.Handle, candidate.Handle)) ? "its identity or its supported edits changed" : "Scene Patcher can no longer find it";
+            if (matches.Length == 1) return ReferenceEquals(matches[0].Handle, candidate.Handle)
+                ? "its shape or placement changed" : "another object has its identity";
+            return current.Any(c => ReferenceEquals(c.Handle, candidate.Handle))
+                ? "its identity or its supported edits changed" : "Scene Patcher can no longer find it";
         }
 
         bool StillOffered(SelectionCandidate candidate) =>
@@ -210,13 +221,17 @@ namespace RailroaderScenePatcher.Core.Editing {
 
     // Non-inspect choices exclude shared identities and current bindings to prevent guaranteed refusals.
     public static class SelectionOffers {
-        public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly, SelectionIdentity excluded = null) =>
+        public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly,
+            SelectionIdentity excluded = null) =>
             For(candidates, inspectOnly, excluded == null ? null : new[] { excluded });
-        public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly, IEnumerable<SelectionIdentity> excluded) {
+        public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly,
+            IEnumerable<SelectionIdentity> excluded) {
             var all = (candidates ?? Enumerable.Empty<SelectionCandidate>()).Where(c => c != null).ToArray();
             if (inspectOnly) return all;
-            var shared = new HashSet<SelectionIdentity>(all.GroupBy(c => c.Identity).Where(group => group.Count() > 1).Select(group => group.Key));
-            var current = new HashSet<SelectionIdentity>((excluded ?? Enumerable.Empty<SelectionIdentity>()).Where(identity => identity != null));
+            var shared = new HashSet<SelectionIdentity>(
+                all.GroupBy(c => c.Identity).Where(group => group.Count() > 1).Select(group => group.Key));
+            var current = new HashSet<SelectionIdentity>(
+                (excluded ?? Enumerable.Empty<SelectionIdentity>()).Where(identity => identity != null));
             return all.Where(c => !current.Contains(c.Identity) && !shared.Contains(c.Identity)).ToArray();
         }
     }

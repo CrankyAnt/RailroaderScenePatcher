@@ -67,7 +67,7 @@ static class SpawnPointTests {
         Assert(early.Error == null && early.Outcomes["move-alarka"].Applied && Moved(spawn) && !spawn.Active, "Spawn point is moved and disabled before new game reads it");
         Assert(engine.Apply(doc, "").Outcomes["move-alarka"].Applied && Moved(spawn) && !spawn.Active, "World-load apply keeps the move");
         var session = new PatchEditingSession(engine, new NativeMapEditor(), new Store { Patch = doc });
-        Assert(session.Remove(AlarkaId).Applied && Unedited(spawn), "Remove returns serialized state captured before early apply");
+        Assert(session.Settings.Remove(AlarkaId).Applied && Unedited(spawn), "Remove returns serialized state captured before early apply");
     }
     static void NewGameStartLeavesOtherWorkForTheWorldLoad() {
         var (world, spawn, scene) = Setup();

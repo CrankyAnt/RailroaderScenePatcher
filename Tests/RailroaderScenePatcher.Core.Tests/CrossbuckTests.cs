@@ -207,7 +207,7 @@ static class CrossbuckTests {
         Check(!outcome.Applied && outcome.Failure == FailureKind.Refused && fixture.World.Mutations == 0 && fixture.State() == before, "Refused crossbuck untouched");
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(fixture.Scene), mapEditor, new Store()); mapEditor.Session = session;
         var text = session.ScenePatchFileText;
-        Check(!session.Edit(Identity, new Placement(new[] { 1500.0, 0, 25 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.ScenePatchFileText == text && fixture.World.Mutations == 0 && !mapEditor.CanUndo, "Session refusal preserves scene, file, and history");
+        Check(!session.Placements.Edit(Identity, new Placement(new[] { 1500.0, 0, 25 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.ScenePatchFileText == text && fixture.World.Mutations == 0 && !mapEditor.CanUndo, "Session refusal preserves scene, file, and history");
     }
 
     static void FailureAfterMutationRestoresTheCrossbuck() {
@@ -231,12 +231,12 @@ static class CrossbuckTests {
         var fixture = new Fixture(); var buck = fixture.Bucks[IdentityKey]; var position = buck.Position.ToArray();
         var store = new Store(); var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(fixture.Scene), mapEditor, store); mapEditor.Session = session;
         var moved = new Placement(new[] { 1500.0, 0, 25 }, new[] { 0, 0.707107, 0, 0.707107 });
-        Check(session.Edit(Identity, moved, null).Applied && buck.Position[0] == 500 && session.Edit(Identity, null, false).Applied && !buck.Active, "Move and disable apply");
+        Check(session.Placements.Edit(Identity, moved, null).Applied && buck.Position[0] == 500 && session.Placements.Edit(Identity, null, false).Applied && !buck.Active, "Move and disable apply");
         var item = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First; var target = (JObject)item["target"];
         Check((string)target["path"] == OldRiver + "/Sign-Crossing0 (1)" && (string)target["padMarkerId"] == "Mbkd" && (string)target["structure"] == SceneObjects.Structure
             && item["placement"] != null && (bool)item["active"] == false && target.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure", "padMarkerId" }), "File records crossbuck identity in canonical property order");
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) => Check(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
+        void Persistence(bool dirty, string[] outstanding, string step) => Check(mapEditor.IsDirty == dirty && session.Saving.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
         Persistence(true, all, "After edits");
         mapEditor.Undo(); Check(buck.Active && buck.Position[0] == 500, "Undo enables"); Persistence(true, all, "After Undo disable");
         mapEditor.Undo(); Check(buck.Position.SequenceEqual(position), "Undo restores placement"); Persistence(false, new string[0], "After Undo all");
@@ -246,11 +246,11 @@ static class CrossbuckTests {
         var reloaded = new Fixture(); var replay = new PatchEngine(reloaded.Scene).Apply(store.Patch); var again = reloaded.Bucks[IdentityKey];
         Check(replay.Outcomes.Values.Single().Applied && again.Position[0] == 500 && !again.Active && again.Parts.Count == 3 && reloaded.Bucks.Count == 10
             && reloaded.Bucks.Where(pair => pair.Key != IdentityKey).All(pair => pair.Value.Active), "Reload reproduces target crossbuck edits only");
-        Check(session.Remove(Identity).Applied && buck.Position.SequenceEqual(position) && buck.Active, "Remove restores native state");
+        Check(session.Settings.Remove(Identity).Applied && buck.Position.SequenceEqual(position) && buck.Active, "Remove restores native state");
         mapEditor.Undo(); Check(buck.Position[0] == 500 && !buck.Active && !mapEditor.IsDirty, "Undo removal restores edits and clean state");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(new PatchEngine(new Fixture().Scene), strictEditor, strict); strictEditor.Session = kept;
-        Check(kept.Edit(Identity, moved, null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency constraint retained");
+        Check(kept.Placements.Edit(Identity, moved, null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency constraint retained");
     }
 
     static void ObjectTabAndOutliner() {

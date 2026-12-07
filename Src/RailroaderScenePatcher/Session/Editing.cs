@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.Session {
         internal Action VersionChanged = () => { };
         internal Action<string> SaveRefused = _ => { };
         internal string FileLabel => "[" + Session.ScenePatchFileKey + "] scene patch file";
-        internal string Outstanding() { var list = Session.Outstanding(NativeDirty); return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem)); }
+        internal string Outstanding() { var list = Session.Saving.Outstanding(NativeDirty); return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem)); }
         readonly Action handler;
         readonly NativeDirtyTracker nativeDirty;
         int ChangeCount => Manager.ChangeCount;
@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher.Session {
             // Native controller rebuilds title/Save before this handler runs, so patch-only edits and Undo/Redo refresh chrome afterward.
             Session.OutstandingMayHaveChanged = RefreshChrome;
             handler = () => {
-                try { Session.HistoryChanged(); var ignored = NativeDirty; }
+                try { Session.History.Changed(); var ignored = NativeDirty; }
                 catch (Exception e) { Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Reason(e, useBaseException: true)); }
             };
             Manager.DidChange += handler;
@@ -61,12 +61,12 @@ namespace RailroaderScenePatcher.Session {
             get {
                 var initialPending = nativeDirty.InitialDirtyPending;
                 var dirty = nativeDirty.Observe(ChangeCount, MapEditorAccess.UpgradedOnLoad(MapEditor));
-                if (initialPending && !nativeDirty.InitialDirtyPending) Session.AlignNativeCleanHistory();
+                if (initialPending && !nativeDirty.InitialDirtyPending) Session.History.AlignNativeClean();
                 return dirty;
             }
         }
-        internal void BeginHistoryExecution() { nativeDirty.BeginHistoryExecution(); Session.BeginHistoryExecution(); }
-        internal void EndHistoryExecution(Exception error) { try { Session.EndHistoryExecution(error); } finally { nativeDirty.EndHistoryExecution(); } }
+        internal void BeginHistoryExecution() { nativeDirty.BeginHistoryExecution(); Session.History.BeginExecution(); }
+        internal void EndHistoryExecution(Exception error) { try { Session.History.EndExecution(error); } finally { nativeDirty.EndHistoryExecution(); } }
         internal void NativeSaved() => nativeDirty.Saved(ChangeCount);
         // Rebuild native title and Save button after dirty accounting changes.
         internal void RefreshChrome() {

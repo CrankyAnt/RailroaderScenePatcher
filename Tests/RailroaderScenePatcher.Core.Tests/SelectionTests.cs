@@ -241,7 +241,7 @@ static class SelectionTests {
         var choices = new SelectionSession(candidates);
         Start(choices, SelectionKind.SceneObject, null, source); Check(choices.Confirm(), "Confirm before placement");
         var confirmed = choices.Confirmed; inventory.Refresh();
-        var edit = editing.Edit(confirmed.Identity.Target, new Placement(new[] { 112.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null, inventory.Pin(inventory.Entries.Single()));
+        var edit = editing.Placements.Edit(confirmed.Identity.Target, new Placement(new[] { 112.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null, inventory.Pin(inventory.Entries.Single()));
         Check(edit.Applied && board.X == 12 && mapEditor.CanUndo && mapEditor.Save() == null && !mapEditor.IsDirty, "Edit applies, records history, and saves");
         mapEditor.NativeEdit(1); mapEditor.Undo();
         var undo = mapEditor.UndoGroups.ToArray(); var redo = mapEditor.RedoGroups.ToArray();

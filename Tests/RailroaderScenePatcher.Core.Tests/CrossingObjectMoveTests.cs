@@ -251,14 +251,14 @@ static class CrossingObjectMoveTests {
 
     static void ACrossbuckWithItsOwnPlacementMovesWithTheCrossing() {
         var f = new Fixture(); var session = f.Session(out _, out _); var held = new[] { 1610.0, 9, 1222 }; var post = new[] { 1611.0, 9, 1222 };
-        Assert(session.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(held, Identity), null).Applied && Near(Fixture.Where(f.NwSign), held)
-            && session.Edit(PostId(AlarkaPath, Se), new Placement(post, Identity), null).Applied && session.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied, "Crossbuck, post, and crossing moves apply");
+        Assert(session.Placements.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(held, Identity), null).Applied && Near(Fixture.Where(f.NwSign), held)
+            && session.Placements.Edit(PostId(AlarkaPath, Se), new Placement(post, Identity), null).Applied && session.Placements.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied, "Crossbuck, post, and crossing moves apply");
         Assert(Near(Fixture.Where(f.NwSign), new[] { 1641.0, 9, 1226 }) && SameTurn(Fixture.Facing(f.NwSign), Quarter)
             && Near(Fixture.Where(f.NwPost), Plus(Fixture.Where(f.NwSign), Turn.Rotate(Quarter, new[] { 0.0, 0, 0.5 })))
             && Near(Fixture.Where(f.SeSign.Kids.Single()), At(Shifted, Quarter, Minus(post, Home))), "Held crossbuck and posts move and turn with crossing");
         var crossbuck = JObject.Parse(session.ScenePatchFileText)["modifications"].Children<JProperty>().Select(p => (JObject)p.Value).Single(m => ((string)m["target"]["path"]).EndsWith("/" + Nw, StringComparison.Ordinal));
         Assert(Near(crossbuck["placement"]["position"].Select(v => (double)v).ToArray(), held)
-            && session.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(new[] { 1645.0, 9, 1226 }, Quarter), null).Applied && Near(Fixture.Where(f.NwSign), new[] { 1645.0, 9, 1226 }), "File stores relative crossbuck placement and subsequent edit uses map placement");
+            && session.Placements.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(new[] { 1645.0, 9, 1226 }, Quarter), null).Applied && Near(Fixture.Where(f.NwSign), new[] { 1645.0, 9, 1226 }), "File stores relative crossbuck placement and subsequent edit uses map placement");
     }
 
     static void OwnPlacementsReachTheSamePlaceInEitherKeyOrderAndInTwoFiles() {
@@ -278,8 +278,8 @@ static class CrossingObjectMoveTests {
 
     static void RemovalReturnsACrossbuckToItsPlaceInTheMovedCrossing() {
         var f = new Fixture(); f.Remember(); var session = f.Session(out _, out var editor);
-        Assert(session.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(new[] { 1610.0, 9, 1222 }, Identity), null).Applied && session.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied, "Crossbuck and crossing move");
-        Assert(session.Remove(CrossbuckId(AlarkaPath, Nw)).Applied && f.Together(f.Alarka, Shifted, Quarter), "Remove restores crossbuck relative to moved crossing");
+        Assert(session.Placements.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(new[] { 1610.0, 9, 1222 }, Identity), null).Applied && session.Placements.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied, "Crossbuck and crossing move");
+        Assert(session.Settings.Remove(CrossbuckId(AlarkaPath, Nw)).Applied && f.Together(f.Alarka, Shifted, Quarter), "Remove restores crossbuck relative to moved crossing");
         editor.Undo(); Assert(Near(Fixture.Where(f.NwSign), new[] { 1641.0, 9, 1226 }), "Undo restores held crossbuck placement");
     }
 
@@ -295,13 +295,13 @@ static class CrossingObjectMoveTests {
 
     static void ADuplicatedCrossingMovesAndRotatesAsAWhole() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        var placed = session.PlaceModObject(CrossingId(), new Placement(AtNewSiding, Identity), null, null, n => 0);
+        var placed = session.ModObjectEdits.Place(CrossingId(), new Placement(AtNewSiding, Identity), null, null, n => 0);
         Assert(placed.Applied && ModObjects.IsPath(placed.Target.Path), "Crossing duplicated");
         var copy = (Node)placed.ResolvedTarget; var copyPad = copy.Kids.Single(k => k.Pad); var copySign = copy.Kids.Single(k => k.Name == Nw);
         Assert(copyPad.Binding == "Nnew/a/20" && copyPad.PadId != "Malk", "Duplicate pad gets own marker ID and binding");
         var held = Plus(AtNewSiding, new[] { -10.0, 0, 11 }); var target = Plus(AtNewSiding, new[] { 30.0, 0, 0 });
-        Assert(session.Edit(new TargetIdentity(Scene, placed.Target.Path + "/" + Nw, SceneObjects.ComponentType, SceneObjects.Structure), new Placement(held, Identity), null).Applied, "Duplicate crossbuck takes own placement");
-        Assert(session.Edit(placed.Target, new Placement(target, Quarter), null).Applied && Near(Tree.World(copy).Position, target)
+        Assert(session.Placements.Edit(new TargetIdentity(Scene, placed.Target.Path + "/" + Nw, SceneObjects.ComponentType, SceneObjects.Structure), new Placement(held, Identity), null).Applied, "Duplicate crossbuck takes own placement");
+        Assert(session.Placements.Edit(placed.Target, new Placement(target, Quarter), null).Applied && Near(Tree.World(copy).Position, target)
             && Near(Tree.World(copy.Kids.Single(k => k.Name == Se)).Position, At(target, Quarter, new[] { 8.0, 0, -8 })) && Near(Tree.World(copySign).Position, At(target, Quarter, new[] { -10.0, 0, 11 }))
             && Near(Tree.World(copyPad).Position, AtNewSiding) && copyPad.Binding == "Nnew/a/20" && Near(Tree.World(f.Alarka).Position, Home) && Near(Fixture.Where(f.NwSign), At(Home, Turn.Yaw(0), new[] { -8.0, 0, 8 })), "Duplicate moves and turns while pad and source stay");
         editor.Undo(); Assert(Near(Tree.World(copy).Position, AtNewSiding) && Near(Tree.World(copySign).Position, held), "Undo restores duplicate");
@@ -329,7 +329,7 @@ static class CrossingObjectMoveTests {
 
     static void HistorySaveAndReload() {
         var f = new Fixture(); f.Remember(); var session = f.Session(out var store, out var editor);
-        Assert(session.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied && f.Together(f.Alarka, Shifted, Quarter), "Session moves crossing");
+        Assert(session.Placements.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied && f.Together(f.Alarka, Shifted, Quarter), "Session moves crossing");
         editor.Undo(); Assert(f.Together(f.Alarka, Home, Identity) && Near(Tree.World(f.Alarka).Position, Home), "Undo returns crossing");
         editor.Redo(); Assert(f.Together(f.Alarka, Shifted, Quarter) && editor.Save() == null, "Redo moves crossing and saves");
         var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value;
@@ -337,7 +337,7 @@ static class CrossingObjectMoveTests {
         var fresh = new Fixture(); fresh.Remember();
         Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Together(fresh.Alarka, Shifted, Quarter) && Near(Tree.World(fresh.Pad).Position, Home), "Reload reproduces move with pad in place");
         Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Together(fresh.Alarka, Shifted, Quarter), "Repeat apply adds no offset");
-        Assert(session.Remove(CrossingId()).Applied && f.Together(f.Alarka, Home, Identity), "Remove returns scene placement");
+        Assert(session.Settings.Remove(CrossingId()).Applied && f.Together(f.Alarka, Home, Identity), "Remove returns scene placement");
     }
 
     static void TheCrossingObjectIsTheRowOfItsNode() {
@@ -357,11 +357,11 @@ static class CrossingObjectMoveTests {
     static void TheNodeEditIsPinnedToTheInventory() {
         var f = new Fixture(); f.Remember(); var session = f.Session(out _, out _);
         var inventory = new SceneInventory(f.Scene); inventory.Refresh(); var entry = inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Alarka));
-        Assert(session.Edit(entry.Identity, new Placement(Shifted, Quarter), null, inventory.Pin(entry)).Applied && f.Together(f.Alarka, Shifted, Quarter), "Pinned edit moves crossing");
+        Assert(session.Placements.Edit(entry.Identity, new Placement(Shifted, Quarter), null, inventory.Pin(entry)).Applied && f.Together(f.Alarka, Shifted, Quarter), "Pinned edit moves crossing");
         var g = new Fixture(); var edits = g.Session(out _, out _);
         var current = new SceneInventory(g.Scene); current.Refresh(); var seen = current.Entries.Single(e => ReferenceEquals(e.Handle, g.Alarka)); var pin = current.Pin(seen);
         Tree.SetWorld(g.Alarka, new Placement(new[] { 1625.0, 9, 1211 }, Identity));
-        var refused = edits.Edit(seen.Identity, new Placement(Shifted, Quarter), null, pin);
+        var refused = edits.Placements.Edit(seen.Identity, new Placement(Shifted, Quarter), null, pin);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && Near(Tree.World(g.Alarka).Position, new[] { 1625.0, 9, 1211 }), "External move refuses pinned edit");
         string stale = null; try { current.Pin(seen); } catch (InvalidOperationException e) { stale = e.Message; }
         Assert(stale != null && current.IsStale, "Stale inventory refuses pin");

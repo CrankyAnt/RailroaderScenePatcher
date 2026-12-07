@@ -66,7 +66,7 @@ static class GizmoRefusalTests {
         var f = new Marker { Drift = false };
         var pinned = f.Inventory.PinCompared(f.Entry);
         var xBefore = f.Station.Position[0] += 1;
-        var refused = f.Session.Edit(Station, f.Moved(1040), null, pinned);
+        var refused = f.Session.Placements.Edit(Station, f.Moved(1040), null, pinned);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && refused.Error != null && f.Station.Position[0] == xBefore && f.MapEditor.UndoGroups.Count == 0,
             "Moved target is refused without mutation");
     }

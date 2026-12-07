@@ -33,33 +33,33 @@ static class ConstructionSegmentTests {
             var f = Split(); var store = new Store(); var mapEditor = new NativeMapEditor();
             var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
             string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(x => x, StringComparer.Ordinal));
-            store.Patch = Doc(Segments("bad", Bryson, relationship)); session.CheckFileVersion();
-            var used = session.UseFileVersion();
-            var outcome = session.LastVersionApplication?.Outcomes?["bad"];
+            store.Patch = Doc(Segments("bad", Bryson, relationship)); session.VersionRecovery.CheckFileVersion();
+            var used = session.VersionRecovery.UseFileVersion();
+            var outcome = session.VersionRecovery.LastVersionApplication?.Outcomes?["bad"];
             Assert(used.Applied && outcome != null && !outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.SegmentWrites == 0 && Now() == "S-bryson"
                 && (!isDetach || outcome.Error == ConstructionSegmentRule.NoDetach), "Use file version refuses " + relationship + " before mutation");
-            Assert(FilePanelState.FileVersionApplied(session.LastVersionApplication).Contains("bad (") && session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Refused), StringComparison.Ordinal),
+            Assert(FilePanelState.FileVersionApplied(session.VersionRecovery.LastVersionApplication).Contains("bad (") && session.Readout.Lines(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Refused), StringComparison.Ordinal),
                 "Footer and Changes tab report the refusal");
-            var afterUse = session.Outstanding(mapEditor.NativeDirty).ToArray(); var dirtyAfterUse = mapEditor.IsDirty;
-            Assert(session.Remove(GroupId(Bryson)).Applied && Now() == "S-bryson" && !session.HasConstructionSegments(GroupId(Bryson)) && mapEditor.IsDirty, "Remove removes refused modification");
+            var afterUse = session.Saving.Outstanding(mapEditor.NativeDirty).ToArray(); var dirtyAfterUse = mapEditor.IsDirty;
+            Assert(session.Settings.Remove(GroupId(Bryson)).Applied && Now() == "S-bryson" && !session.HasConstructionSegments(GroupId(Bryson)) && mapEditor.IsDirty, "Remove removes refused modification");
             mapEditor.Undo();
             Assert(session.IncompleteOperation == null && Now() == "S-bryson" && f.World.SegmentWrites == 0
-                && session.HasConstructionSegments(GroupId(Bryson)) && mapEditor.IsDirty == dirtyAfterUse && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse),
+                && session.HasConstructionSegments(GroupId(Bryson)) && mapEditor.IsDirty == dirtyAfterUse && session.Saving.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse),
                 "Undo puts refused modification back with matching persistence");
             mapEditor.Redo();
             Assert(session.IncompleteOperation == null && Now() == "S-bryson" && !session.HasConstructionSegments(GroupId(Bryson)) && mapEditor.IsDirty, "Redo removes it again");
-            Assert(session.Edit(GroupId(Almond), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Later edit applies");
+            Assert(session.Placements.Edit(GroupId(Almond), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Later edit applies");
             for (var round = 0; round < 3; round++) {
                 mapEditor.Undo(); mapEditor.Undo(); mapEditor.Redo(); mapEditor.Redo();
                 Assert(session.IncompleteOperation == null && Now() == "S-bryson" && f.World.SegmentWrites == 0, "Round " + round + " Undo/Redo stays complete");
             }
             mapEditor.Undo(); mapEditor.Undo();
-            Assert(session.IncompleteOperation == null && mapEditor.IsDirty == dirtyAfterUse && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse), "Back at file version");
+            Assert(session.IncompleteOperation == null && mapEditor.IsDirty == dirtyAfterUse && session.Saving.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse), "Back at file version");
             var g = Split(); var importStore = new Store(); var importEditor = new NativeMapEditor();
             var importing = new PatchEditingSession(g.Engine, importEditor, importStore); importEditor.Session = importing;
-            importStore.Patch = Doc(Segments("bad", Bryson, relationship)); importing.CheckFileVersion();
-            Assert(importing.OpenImport().Applied, "Import opens");
-            var imported = importing.ApplyImport();
+            importStore.Patch = Doc(Segments("bad", Bryson, relationship)); importing.VersionRecovery.CheckFileVersion();
+            Assert(importing.Imports.OpenImport().Applied, "Import opens");
+            var imported = importing.Imports.ApplyImport();
             Assert(!imported.Applied && imported.Failure == FailureKind.Refused && g.World.SegmentWrites == 0, "Import refuses " + relationship + " before mutation");
         }
     }
@@ -68,9 +68,9 @@ static class ConstructionSegmentTests {
         var f = Split(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         var girder = new TargetIdentity(SceneName, RailBridgeTests.Girder, SceneObjects.ComponentType, SceneObjects.Structure);
-        Assert(session.Edit(girder, new Placement(new[] { 4100.0, 529, 5667 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.Remove(girder).Applied, "Plate girder edit and removal apply");
+        Assert(session.Placements.Edit(girder, new Placement(new[] { 4100.0, 529, 5667 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.Settings.Remove(girder).Applied, "Plate girder edit and removal apply");
         f.World.PlacementRefused[f.Bridge1] = "S-gone placement refused";
-        var refused = session.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null);
+        var refused = session.Placements.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused, "Bryson move is refused");
         f.World.Objects.Remove(RailBridgeTests.Girder);
         mapEditor.Undo();
@@ -145,29 +145,29 @@ static class ConstructionSegmentTests {
         var edited = new Scenery(); var editedScene = new SceneCapabilities(() => edited.MapIds, null); editedScene.Add(new ConstructionSceneryScene(edited));
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(editedScene), mapEditor, new Store()); mapEditor.Session = session;
         var id = new TargetIdentity(SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);
-        Assert(session.SetConstructionSegments(id, new[] { "S-ela-b" }, null).Applied && String.Join(",", edited.Ids) == "S-ela-b"
+        Assert(session.Settings.SetConstructionSegments(id, new[] { "S-ela-b" }, null).Applied && String.Join(",", edited.Ids) == "S-ela-b"
             && session.MinimumPatcherVersion == ConstructionSegmentRule.RequiredVersion
-            && session.Remove(id).Applied && String.Join(",", edited.Ids) == "S-ela", "Ela controller repair and removal work in editing");
+            && session.Settings.Remove(id).Applied && String.Join(",", edited.Ids) == "S-ela", "Ela controller repair and removal work in editing");
     }
 
     static void RepairInScenePatchEditing() {
         var f = Split(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(s => s, StringComparer.Ordinal));
-        var detach = session.SetConstructionSegments(GroupId(Bryson), null, null, detach: true);
+        var detach = session.Settings.SetConstructionSegments(GroupId(Bryson), null, null, detach: true);
         Assert(!detach.Applied && detach.Failure == FailureKind.Refused && !mapEditor.IsDirty, "Explicit detachment is refused before mutation");
-        var repair = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-b", "S-bryson-a" }, null);
+        var repair = session.Settings.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-b", "S-bryson-a" }, null);
         Assert(repair.Applied && Now() == "S-bryson-a,S-bryson-b" && session.ConstructionSegmentsOf(GroupId(Bryson)).Display == "S-bryson-a, S-bryson-b" && session.HasConstructionSegments(GroupId(Bryson)),
             "Repair to both halves applies and reads back");
-        Assert(session.Changes(GroupId(Bryson)).Any(c => c.Contains("S-bryson") && c.Contains("S-bryson-a") && c.Contains("S-bryson-b")), "Changes tab names repair");
-        Assert(session.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Move of repaired bridge applies");
+        Assert(session.Readout.Lines(GroupId(Bryson)).Any(c => c.Contains("S-bryson") && c.Contains("S-bryson-a") && c.Contains("S-bryson-b")), "Changes tab names repair");
+        Assert(session.Placements.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Move of repaired bridge applies");
         Assert(mapEditor.Save() == null, "Save succeeds");
         var item = (JObject)JObject.Parse(store.Patch)["modifications"].First.First;
         Assert(item.Properties().Select(p => p.Name).SequenceEqual(new[] { "target", "relationships", "placement", "dependsOn" })
             && item["relationships"]["constructionSegments"]["segments"].Select(s => (string)s).SequenceEqual(new[] { "S-bryson-a", "S-bryson-b" }),
             "Save writes relationship in canonical order and segments in ordinal order");
-        Assert(session.SetConstructionSegments(GroupId(Bryson), null, null).Applied && Now() == "S-bryson", "Clearing returns native set");
-        var same = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson" }, null);
+        Assert(session.Settings.SetConstructionSegments(GroupId(Bryson), null, null).Applied && Now() == "S-bryson", "Clearing returns native set");
+        var same = session.Settings.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson" }, null);
         Assert(same.Applied && (same.Unchanged || same.Reverted), "Setting native set stores no modification");
     }
 

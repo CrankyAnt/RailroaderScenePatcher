@@ -235,14 +235,14 @@ static class ChildObjectTests {
 
     static void FollowingPartKeepsItsPlaceWhenTheGroupMoves() {
         var f = new Fixture(); var track = new OneTrack(); f.Scene.Tracks = track; var (_, _, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied
-            && session.Follow(PartId("Jetty"), FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied, "Part follows track");
-        var moved = session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null);
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied
+            && session.Placements.Follow(PartId("Jetty"), FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied, "Part follows track");
+        var moved = session.Placements.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null);
         Assert(moved.Applied, "Group with a following part moves: " + moved.Failure + " " + moved.Error);
         Assert(Near(f.MapOf(f.Jetty).Position, JettyTarget) && SameTurn(f.MapOf(f.Jetty).Rotation, JettyTurn)
             && Near(f.MapOf(f.Platform).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, 5 })), "Following part stays at its track while the group moves: " + Final(f));
         track.Pose = new TrackPose(new[] { 1135.0, 10, 30 }, Identity);
-        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(f.MapOf(f.Jetty).Position, new[] { 1140.0, 10, 30 }), "Following part follows its track after the group move: " + Final(f));
+        Assert(session.TrackReconciliation.Run().Single().Value.Applied && Near(f.MapOf(f.Jetty).Position, new[] { 1140.0, 10, 30 }), "Following part follows its track after the group move: " + Final(f));
     }
 
     static void GroupAndPartInOneFileInEitherKeyOrder() {
@@ -265,7 +265,7 @@ static class ChildObjectTests {
     static void OwnPlacementMovesThroughAGroupGizmoPreview() {
         foreach (var complete in new[] { true, false }) {
             var f = new Fixture(); var (_, _, session) = Session(f);
-            Assert(session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied, "Part edit applies");
+            Assert(session.Placements.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied, "Part edit applies");
             var inventory = new SceneInventory(f.Scene); inventory.Refresh();
             var gesture = new PlacementGesture(f.Engine, session, GroupId, inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Group))));
             foreach (var x in new[] { 1105.0, 1110.0 })
@@ -281,13 +281,13 @@ static class ChildObjectTests {
 
     static void RemovalReturnsThePartToItsPlaceInTheGroup() {
         var f = new Fixture(); var (_, mapEditor, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied
-            && session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied && Near(f.MapOf(f.Jetty).Position, JettyAt(GroupTarget, GroupTurn)), "Setup");
-        Assert(session.Remove(PartId("Jetty")).Applied
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied
+            && session.Placements.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied && Near(f.MapOf(f.Jetty).Position, JettyAt(GroupTarget, GroupTurn)), "Setup");
+        Assert(session.Settings.Remove(PartId("Jetty")).Applied
             && Near(f.MapOf(f.Jetty).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, -6 })) && SameTurn(f.MapOf(f.Jetty).Rotation, GroupTurn)
             && Near(f.MapOf(f.Post).Position, InGroup(GroupTarget, GroupTurn, new[] { 1.0, 0, -6 }))
             && f.Group.Cullers.Single(c => c.OnRoot).Radius == 10 && f.World.Native.Registered.Count == 0, "Remove returns part and releases culling");
-        Assert(session.Edit(GroupId, new Placement(new[] { 1120.0, 10, 20 }, GroupTurn), null).Applied && Near(f.MapOf(f.Jetty).Position, InGroup(new[] { 1120.0, 10, 20 }, GroupTurn, new[] { 0.0, 0, -6 })), "Returned part follows group");
+        Assert(session.Placements.Edit(GroupId, new Placement(new[] { 1120.0, 10, 20 }, GroupTurn), null).Applied && Near(f.MapOf(f.Jetty).Position, InGroup(new[] { 1120.0, 10, 20 }, GroupTurn, new[] { 0.0, 0, -6 })), "Returned part follows group");
         mapEditor.Undo(); mapEditor.Undo();
         Assert(Near(f.MapOf(f.Jetty).Position, JettyAt(GroupTarget, GroupTurn)), "Undo restores held placement");
     }
@@ -295,7 +295,7 @@ static class ChildObjectTests {
     static void SeparatePlacementSurvivesSaveAndReload() {
         var outside = new[] { 1600.0, 10, 20 };
         var f = new Fixture(membership: true); var (store, editor, session) = Session(f);
-        Assert(session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied && editor.Save() == null, "Edit and save");
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied && editor.Save() == null, "Edit and save");
         var placement = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value["placement"];
         Assert((bool?)placement["separatePart"] == true && Near(placement["position"].Values<double>().ToArray(), outside), "Records separatePart");
         var reload = new Fixture(membership: true);
@@ -354,11 +354,11 @@ static class ChildObjectTests {
     static void RemovingSeparatePlacementRestoresMapMembership() {
         var f = new Fixture(membership: true); var (_, editor, session) = Session(f);
         var outside = new[] { 1600.0, 10, 20 };
-        Assert(session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied && f.World.IsSeparatePart(f.Jetty), "Separate");
-        Assert(session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied && session.Remove(PartId("Jetty")).Applied && !f.World.IsSeparatePart(f.Jetty)
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied && f.World.IsSeparatePart(f.Jetty), "Separate");
+        Assert(session.Placements.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied && session.Settings.Remove(PartId("Jetty")).Applied && !f.World.IsSeparatePart(f.Jetty)
             && Near(f.MapOf(f.Jetty).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, -6 })) && SameTurn(f.MapOf(f.Jetty).Rotation, GroupTurn), "Remove restores map membership");
         editor.Undo(); Assert(f.World.IsSeparatePart(f.Jetty) && Near(f.MapOf(f.Jetty).Position, outside), "Undo restores separation");
-        Assert(session.Edit(PartId("Jetty"), new Placement(JettyAt(GroupTarget, GroupTurn), JettyTurnAt(GroupTurn)), null).Applied && !f.World.IsSeparatePart(f.Jetty) && editor.Save() == null, "Rejoin saves");
+        Assert(session.Placements.Edit(PartId("Jetty"), new Placement(JettyAt(GroupTarget, GroupTurn), JettyTurnAt(GroupTurn)), null).Applied && !f.World.IsSeparatePart(f.Jetty) && editor.Save() == null, "Rejoin saves");
         var savedPart = ((JObject)JObject.Parse(session.ScenePatchFileText)["modifications"]).Properties().Single(p => (string)p.Value["target"]["path"] == PartId("Jetty").Path).Value;
         Assert((bool?)savedPart["placement"]["separatePart"] == false, "Records rejoined membership");
     }
@@ -384,10 +384,10 @@ remove    | yes";
         foreach (var line in DissolveSteps.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
             switch (cells[0]) {
-                case "drag out": Assert(session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied, line + ": the drag commits"); break;
+                case "drag out": Assert(session.Placements.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied, line + ": the drag commits"); break;
                 case "undo": editor.Undo(); break;
                 case "redo": editor.Redo(); break;
-                case "remove": Assert(session.Remove(PartId("Jetty")).Applied, line + ": Remove applies"); break;
+                case "remove": Assert(session.Settings.Remove(PartId("Jetty")).Applied, line + ": Remove applies"); break;
             }
             var root = f.World.Observe(f.Group).Root;
             var group = new SceneObservation(f.Group, GroupId, SceneObjectRules.Family, true, root.Placement.Position, root.Placement.Rotation, new string[0], new string[0], new string[0], "group");
@@ -409,10 +409,10 @@ remove    | yes";
         var original = f.MapOf(f.Jetty); var document = session.ScenePatchFileText;
         var outside = new Placement(new[] { 1600.0, 10, 20 }, JettyTurn);
         f.World.ThrowAfterPartPlacement = true;
-        var failed = session.Edit(PartId("Jetty"), outside, null);
+        var failed = session.Placements.Edit(PartId("Jetty"), outside, null);
         Assert(!failed.Applied && failed.Failure == FailureKind.Restored && session.ScenePatchFileText == document
             && !f.World.IsSeparatePart(f.Jetty) && Near(f.MapOf(f.Jetty).Position, original.Position) && SameTurn(f.MapOf(f.Jetty).Rotation, original.Rotation), "Failure restores");
-        Assert(session.Edit(PartId("Jetty"), outside, null).Applied && f.World.IsSeparatePart(f.Jetty), "Retry succeeds");
+        Assert(session.Placements.Edit(PartId("Jetty"), outside, null).Applied && f.World.IsSeparatePart(f.Jetty), "Retry succeeds");
     }
 
     static void UnmatchedAndAmbiguousPartPathsFailBeforeMutation() {
@@ -462,29 +462,29 @@ remove    | yes";
         double[] PostOnJetty(Fixture f) => Plus(f.MapOf(f.Jetty).Position, Turn.Rotate(f.MapOf(f.Jetty).Rotation, new[] { 1.0, 0, 0 }));
         foreach (var undo in new[] { false, true }) {
             var f = new Fixture(); var (_, mapEditor, session) = Session(f);
-            Assert(session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied && session.Edit(PartId("Jetty/Post"), null, false).Applied && session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied, "Setup");
-            if (undo) { mapEditor.Undo(); mapEditor.Undo(); } else Assert(session.Edit(PartId("Jetty/Post"), null, true).Applied, "Enable applies");
+            Assert(session.Placements.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied && session.Placements.Edit(PartId("Jetty/Post"), null, false).Applied && session.Placements.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied, "Setup");
+            if (undo) { mapEditor.Undo(); mapEditor.Undo(); } else Assert(session.Placements.Edit(PartId("Jetty/Post"), null, true).Applied, "Enable applies");
             Assert(f.Post.Active && Near(f.MapOf(f.Post).Position, PostOnJetty(f)) && Near(f.MapOf(f.Jetty).Position, undo ? JettyTarget : JettyAt(GroupTarget, GroupTurn)), "Nested post keeps place");
         }
         var g = new Fixture(); var (_, _, edits) = Session(g);
         var postTarget = new[] { 1150.0, 10, 40 };
-        Assert(edits.Edit(PartId("Jetty/Post"), new Placement(postTarget, Identity), null).Applied && edits.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied && Near(g.MapOf(g.Post).Position, postTarget), "Held post stays");
-        Assert(edits.Remove(PartId("Jetty/Post")).Applied && Near(g.MapOf(g.Post).Position, PostOnJetty(g)), "Remove post returns to jetty");
-        Assert(edits.Remove(PartId("Jetty")).Applied && Near(g.MapOf(g.Jetty).Position, new[] { 1100.0, 10, 14 }) && Near(g.MapOf(g.Post).Position, new[] { 1101.0, 10, 14 }), "Remove jetty returns both");
+        Assert(edits.Placements.Edit(PartId("Jetty/Post"), new Placement(postTarget, Identity), null).Applied && edits.Placements.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied && Near(g.MapOf(g.Post).Position, postTarget), "Held post stays");
+        Assert(edits.Settings.Remove(PartId("Jetty/Post")).Applied && Near(g.MapOf(g.Post).Position, PostOnJetty(g)), "Remove post returns to jetty");
+        Assert(edits.Settings.Remove(PartId("Jetty")).Applied && Near(g.MapOf(g.Jetty).Position, new[] { 1100.0, 10, 14 }) && Near(g.MapOf(g.Post).Position, new[] { 1101.0, 10, 14 }), "Remove jetty returns both");
     }
 
     static void CullerSwitchedPartKeepsTheCullersState() {
         var f = new Fixture(); f.Lamp.Switched = true; var (_, _, session) = Session(f);
-        Assert(session.Edit(PartId("Lamp"), new Placement(new[] { 1095.0, 12, 20 }, Identity), null).Applied, "Move applies");
+        Assert(session.Placements.Edit(PartId("Lamp"), new Placement(new[] { 1095.0, 12, 20 }, Identity), null).Applied, "Move applies");
         f.Lamp.Active = false; f.Lamp.Shown = false;
-        Assert(session.Edit(PartId("Lamp"), new Placement(new[] { 1094.0, 12, 20 }, Identity), null).Applied && !f.Lamp.Active, "Move keeps culler state");
+        Assert(session.Placements.Edit(PartId("Lamp"), new Placement(new[] { 1094.0, 12, 20 }, Identity), null).Applied && !f.Lamp.Active, "Move keeps culler state");
         f.Lamp.Active = true; f.Lamp.Shown = true;
-        Assert(session.Remove(PartId("Lamp")).Applied && f.Lamp.Active && Near(f.MapOf(f.Lamp).Position, new[] { 1097.0, 12, 20 }), "Remove keeps culler state");
+        Assert(session.Settings.Remove(PartId("Lamp")).Applied && f.Lamp.Active && Near(f.MapOf(f.Lamp).Position, new[] { 1097.0, 12, 20 }), "Remove keeps culler state");
 
         var g = new Fixture(); g.Lamp.Switched = true; g.Lamp.Active = false; var (store, editor, edits) = Session(g);
-        Assert(edits.Edit(PartId("Lamp"), new Placement(new[] { 1095.0, 12, 20 }, Identity), null).Applied && !g.Lamp.Active, "Initial move keeps off");
+        Assert(edits.Placements.Edit(PartId("Lamp"), new Placement(new[] { 1095.0, 12, 20 }, Identity), null).Applied && !g.Lamp.Active, "Initial move keeps off");
         g.Lamp.Active = true;
-        Assert(edits.Edit(PartId("Lamp"), new Placement(new[] { 1094.0, 12, 20 }, Identity), null).Applied && g.Lamp.Active && editor.Save() == null, "Second move keeps on");
+        Assert(edits.Placements.Edit(PartId("Lamp"), new Placement(new[] { 1094.0, 12, 20 }, Identity), null).Applied && g.Lamp.Active && editor.Save() == null, "Second move keeps on");
         var saved = JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value;
         Assert(saved["placement"] != null && saved["active"] == null, "No active key written");
         var reloaded = new Fixture(); reloaded.Lamp.Switched = true; reloaded.Lamp.Active = false;
@@ -497,9 +497,9 @@ remove    | yes";
             var inventory = new SceneInventory(f); inventory.Refresh();
             SceneObservation Entry(object handle) => inventory.Entries.Single(e => ReferenceEquals(e.Handle, handle));
             foreach (var (name, edit, handle) in new (string, Func<bool>, object)[] {
-                ("moving jetty", () => session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied, f.Jetty),
-                ("disabling jetty", () => session.Edit(PartId("Jetty"), null, false).Applied, f.Jetty),
-                ("moving group", () => session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied, f.Group),
+                ("moving jetty", () => session.Placements.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied, f.Jetty),
+                ("disabling jetty", () => session.Placements.Edit(PartId("Jetty"), null, false).Applied, f.Jetty),
+                ("moving group", () => session.Placements.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied, f.Group),
             }) {
                 Assert(edit() && inventory.ReobserveRelated(Entry(handle)) != null, name);
                 inventory.CheckFreshness();
@@ -523,9 +523,9 @@ remove    | yes";
         var inventory = new SceneInventory(f); inventory.Refresh();
         Assert(!inventory.Entries.Any(e => ReferenceEquals(e.Handle, hand)), "Animated hand not listed");
         hand.Rotation = Turn.Yaw(90); inventory.CheckFreshness(); Assert(!inventory.IsStale, "Animated rotation not stale");
-        Assert(session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied, "Group moves");
+        Assert(session.Placements.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied, "Group moves");
         hand.Rotation = Turn.Yaw(180);
-        Assert(session.Edit(GroupId, new Placement(Plus(GroupTarget, new[] { 1.0, 0, 0 }), GroupTurn), null).Applied && inventory.ReobserveRelated(inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Group))) != null, "Group moves again");
+        Assert(session.Placements.Edit(GroupId, new Placement(Plus(GroupTarget, new[] { 1.0, 0, 0 }), GroupTurn), null).Applied && inventory.ReobserveRelated(inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Group))) != null, "Group moves again");
         inventory.CheckFreshness(); Assert(!inventory.IsStale, "Inventory current");
         var groups = new SceneObjects(f.World, holds: f.Holds); var captured = groups.Capture(f.Group);
         hand.Rotation = Turn.Yaw(270); Assert(groups.Restore(f.Group, captured), "Restore ignores animated hand");

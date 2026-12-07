@@ -12,7 +12,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (points.Count != count || points.Any(p => p.Count != 3 || p.Any(v => Double.IsNaN(v) || Double.IsInfinity(v))))
                 throw new InvalidOperationException("The snap target has invalid map coordinates");
             if (count == 1) return points[0].ToArray();
-            if (points.Skip(1).All(p => p.SequenceEqual(points[0]))) throw new InvalidOperationException("Selected track curve has no length");
+            if (points.Skip(1).All(p => p.SequenceEqual(points[0])))
+                throw new InvalidOperationException("Selected track curve has no length");
 
             // B(t) - origin in power form; stationary squared distances are roots of (B(t) - origin) dot B'(t) (degree <= 5).
             var coefficients = new double[3][];
@@ -23,7 +24,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 coefficients[axis] = p;
                 for (var i = 0; i < 4; i++) for (var j = 1; j < 4; j++) derivative[i + j - 1] += p[i] * j * p[j];
             }
-            if (derivative.Any(v => Double.IsInfinity(v) || Double.IsNaN(v))) throw new InvalidOperationException("Snap geometry exceeds the supported numeric range");
+            if (derivative.Any(v => Double.IsInfinity(v) || Double.IsNaN(v)))
+                throw new InvalidOperationException("Snap geometry exceeds the supported numeric range");
             var candidates = new List<double> { 0, 1 }; candidates.AddRange(Roots(derivative));
             double best = 0, distance = Double.PositiveInfinity;
             foreach (var t in candidates.OrderBy(v => v)) {

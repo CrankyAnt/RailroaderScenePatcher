@@ -188,8 +188,8 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.ActionRow(builder, Array.Empty<UiAct>(), null);
         }
 
-        HistoryStep StepOf(long state) { try { return host.Editor.Attachment?.Session.StepOf(state) ?? HistoryStep.Stands; } catch { return HistoryStep.Stands; } }
-        long? HistoryState() { try { return host.Editor.Attachment?.Session.HistoryState; } catch { return null; } }
+        HistoryStep StepOf(long state) { try { return host.Editor.Attachment?.Session.History.StepOf(state) ?? HistoryStep.Stands; } catch { return HistoryStep.Stands; } }
+        long? HistoryState() { try { return host.Editor.Attachment?.Session.History.Current; } catch { return null; } }
 
         void DrawValues(UIPanelBuilder builder) {
             var choiceBlock = host.Inspector.ChoiceBlock;
@@ -258,7 +258,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         string Unchanged() {
-            var follow = host.Editor.Attachment?.Session.FollowingOf(guided.Target.Identity) != null;
+            var follow = host.Editor.Attachment?.Session.Placements.FollowingOf(guided.Target.Identity) != null;
             const string track = " The object keeps the same follow anchor at the new offset.";
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement: return "Activity and logical bindings." + (follow ? track : "");
@@ -312,7 +312,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     guidedInspection.Validate(host.World.Capabilities, guided.Target.Identity, guided.Target.Handle);
                     guided.Review();
                     var session = host.Editor.Attachment?.Session;
-                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string, string>)session.MarkerIdRefusal, GuidedValuesRecovery);
+                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string, string>)session.MarkerIds.Refusal, GuidedValuesRecovery);
                     if (refusal != null) host.Feedback.Refuse(GuidedPlace, "Review", refusal);
                 } catch (Exception e) {
                     host.Feedback.Refuse(GuidedPlace, "Review", PatcherLog.Reason(e, useBaseException: true));
@@ -367,19 +367,19 @@ namespace RailroaderScenePatcher.UI.Panels {
             var identity = guided.Target.Identity;
             switch (guided.Kind) {
                 case GuidedTaskKind.Snap: return host.Snapping.Controller.Apply(guidedSnap);
-                case GuidedTaskKind.Activity: return session.Edit(identity, null, guidedFields[0] == "Yes", guidedInspection);
-                case GuidedTaskKind.DetachBinding: return session.Bind(identity, MarkerBinding.Detached, guidedInspection);
-                case GuidedTaskKind.MarkerId: return session.SetMarkerId(identity, guidedFields[0], guidedInspection);
-                case GuidedTaskKind.Wreck: return session.SetStarterWreck(identity, guidedFields[0] == "Yes", guidedInspection);
+                case GuidedTaskKind.Activity: return session.Placements.Edit(identity, null, guidedFields[0] == "Yes", guidedInspection);
+                case GuidedTaskKind.DetachBinding: return session.Settings.Bind(identity, MarkerBinding.Detached, guidedInspection);
+                case GuidedTaskKind.MarkerId: return session.MarkerIds.Set(identity, guidedFields[0], guidedInspection);
+                case GuidedTaskKind.Wreck: return session.Starters.SetWreck(identity, guidedFields[0] == "Yes", guidedInspection);
                 case GuidedTaskKind.Binding:
                 case GuidedTaskKind.StarterPlacement:
                     var location = EnteredEditValues.TrackLocation(guidedFields);
                     if (location == null) throw new InvalidOperationException("One or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation);
-                    return guided.Kind == GuidedTaskKind.StarterPlacement ? session.PlaceStarter(identity, location, guidedInspection) : session.Bind(identity, MarkerBinding.At(location), guidedInspection);
+                    return guided.Kind == GuidedTaskKind.StarterPlacement ? session.Starters.Place(identity, location, guidedInspection) : session.Settings.Bind(identity, MarkerBinding.At(location), guidedInspection);
                 default:
                     var placement = host.Inspector.PlacementTab.Numeric.Entered(guidedFields, guidedPlacement, guided.Target);
                     if (placement == null) throw new InvalidOperationException("One or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement);
-                    return session.Edit(identity, placement, null, guidedInspection);
+                    return session.Placements.Edit(identity, placement, null, guidedInspection);
             }
         }
 

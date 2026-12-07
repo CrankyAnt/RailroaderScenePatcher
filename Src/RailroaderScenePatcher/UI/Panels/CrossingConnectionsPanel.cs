@@ -118,7 +118,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         CrossingCoverage ReadCoverage(out string reason) {
             reason = null;
             if (host.Editor.Attachment == null) return null;
-            try { return host.Editor.Attachment.Session.Coverage(host.Selected.Identity); }
+            try { return host.Editor.Attachment.Session.Coverages.Current(host.Selected.Identity); }
             catch (Exception e) { reason = PatcherLog.Reason(e, useBaseException: true); return null; }
         }
 
@@ -408,7 +408,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             preparedCoverage = null;
             if (DraftDirty) return;
             try {
-                var circuit = host.Editor.Attachment.Session.Coverage(host.Selected.Identity).Circuits.FirstOrDefault(c => c.Key == coverageCircuit);
+                var circuit = host.Editor.Attachment.Session.Coverages.Current(host.Selected.Identity).Circuits.FirstOrDefault(c => c.Key == coverageCircuit);
                 if (circuit.Key != null) ReadForm(circuit.Value);
             } catch (Exception) { }
         }
@@ -531,7 +531,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         void DrawNewDetectionId(UIPanelBuilder builder, CrossingCoverage current, string block) {
             ui.IdRow(builder, "Detection addition ID", newAddition, value => { newAddition = value; DraftChanged(); }, block,
                 "Use an ID that is unique in this mod's scene patch file.", "Generate detection addition ID",
-                "Fill the field with an unused detection addition ID. You can edit the ID.", () => host.Editor.Attachment.Session.NewDetectionId(), expand: true);
+                "Fill the field with an unused detection addition ID. You can edit the ID.", () => host.Editor.Attachment.Session.Coverages.NewDetectionId(), expand: true);
             string Existing() {
                 var id = (newAddition ?? "").Trim();
                 return current?.Circuits.Select(c => c.Key).FirstOrDefault(key => OwnDetection(key) && DetectionAddition.Id(key) == id);
@@ -651,7 +651,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 CoveragePreview preview;
                 CoverageRoutes routes = null;
                 try {
-                    preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(host.Selected)) : session.PreviewAddition(identity, addition, value, pin(host.Selected));
+                    preview = addition == null ? session.Coverages.PreviewCoverage(identity, circuit, value, pin(host.Selected)) : session.Coverages.PreviewAddition(identity, addition, value, pin(host.Selected));
                     if (preview.Ranges != null) routes = CoverageRoutes.Preview(preview.Ranges);
                 } catch (Exception e) {
                     host.Feedback.Refuse(FeedbackPlace.Coverage, "Coverage preview", PatcherLog.Reason(e, useBaseException: true));
@@ -709,9 +709,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             host.Edits.Edit(FeedbackPlace.Coverage, prepared.Addition != null ? RecoveryGuidance.DetectionAddition : "Crossing coverage", (edit, inspection) => {
                 if (coverageCircuit != prepared.Circuit || newAddition != draftId || !prepared.Matches(draft.Stamp) || prepared.Stamp != host.Editor.ChangeStamp())
                     throw new EditRefusal("The track, the circuit route or the island span changed. Click Preview again before you apply.");
-                if (prepared.Addition == null) return edit.Cover(identity, prepared.Circuit, prepared.Value, inspection);
-                return deleting ? edit.DeleteDetection(identity, prepared.Addition, inspection)
-                    : edit.AddDetection(identity, prepared.Addition, prepared.Value, inspection);
+                if (prepared.Addition == null) return edit.Coverages.Cover(identity, prepared.Circuit, prepared.Value, inspection);
+                return deleting ? edit.Coverages.DeleteDetection(identity, prepared.Addition, inspection)
+                    : edit.Coverages.AddDetection(identity, prepared.Addition, prepared.Value, inspection);
             }, true, completed: applied => {
                 if (!ReferenceEquals(owner, host.Selected?.Handle)) return;
                 if (!applied) { preparedCoverage = null; ui.Presentation.RequestRefresh(); return; }

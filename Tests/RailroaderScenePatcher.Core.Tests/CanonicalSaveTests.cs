@@ -28,7 +28,7 @@ static class CanonicalSaveTests {
             if (patch != null) Applied = engine.Apply(patch, "author/pack");
             Session = new PatchEditingSession(engine, MapEditor, Store); MapEditor.Session = Session;
         }
-        public bool PatchOutstanding => Session.Outstanding(MapEditor.NativeDirty).Contains(PatchEditingSession.PatchData);
+        public bool PatchOutstanding => Session.Saving.Outstanding(MapEditor.NativeDirty).Contains(PatchEditingSession.PatchData);
     }
     public static void Run() {
         ReadWithoutEditIsSaved(); EqualValueInAnotherLiteralIsSaved(); EditAndInverseAreSavedAndAnEditIsOutstanding();
@@ -41,10 +41,10 @@ static class CanonicalSaveTests {
     static void RemoveLastWithCleanup() {
         var text = Doc(Mod("move-p", "p", "[112,2,3]"));
         var w = new World(text);
-        Assert(w.Session.CleanupForRemoval(P) != null, "Removing last entry offers cleanup");
-        w.Session.Remove(P, null, EmptyFileChoice.Cancel);
+        Assert(w.Session.Cleanup.CleanupForRemoval(P) != null, "Removing last entry offers cleanup");
+        w.Session.Cleanup.Remove(P, null, EmptyFileChoice.Cancel);
         Assert(w.Box.X == 12 && !w.MapEditor.CanUndo && !w.PatchOutstanding, "Cancel keeps scene and saved state");
-        Assert(w.Session.Remove(P, null, EmptyFileChoice.Remove).Applied && w.PatchOutstanding && w.Box.X == -93 && w.Store.Patch == text && w.Store.Info.Contains("crankyant/scene-patcher"), "Confirmed removal stages cleanup");
+        Assert(w.Session.Cleanup.Remove(P, null, EmptyFileChoice.Remove).Applied && w.PatchOutstanding && w.Box.X == -93 && w.Store.Patch == text && w.Store.Info.Contains("crankyant/scene-patcher"), "Confirmed removal stages cleanup");
         w.MapEditor.Undo(); Assert(!w.PatchOutstanding && w.Box.X == 12, "Undo cancels cleanup");
         w.MapEditor.Redo();
         Assert(w.MapEditor.Save() == null && w.Store.Patch == null && JArray.Parse(JObject.Parse(w.Store.Info)["dependencies"]["required"].ToString()).Values<string>().SequenceEqual(new[] { "rr/game >=0.6.2" }), "Save deletes file and dependency");
@@ -54,8 +54,8 @@ static class CanonicalSaveTests {
     static void RemoveAllAndKeepEmptyFile() {
         var w = new World(Doc(Mod("move-p", "p", "[112,2,3]") + "," + Mod("move-q", "q", "[160,2,3]", "[\"move-p\"]")));
         var info = w.Store.Info;
-        Assert(w.Session.ModificationCount == 2 && w.Session.CleanupForRemoval(P) == null, "Single removal leaving another entry offers no cleanup");
-        Assert(w.Session.RemoveAll(EmptyFileChoice.Keep).Applied && w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "RemoveAll restores dependent and prerequisite");
+        Assert(w.Session.ModificationCount == 2 && w.Session.Cleanup.CleanupForRemoval(P) == null, "Single removal leaving another entry offers no cleanup");
+        Assert(w.Session.Cleanup.RemoveAll(EmptyFileChoice.Keep).Applied && w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "RemoveAll restores dependent and prerequisite");
         Assert(w.MapEditor.Save() == null && ((JObject)JObject.Parse(w.Store.Patch)["modifications"]).Count == 0 && w.Store.Info == info, "Keep writes empty file and keeps dependency");
         w.MapEditor.Undo(); Assert(w.Session.ModificationCount == 2 && w.Box.X == 12 && w.Other.X == 60 && !w.MapEditor.CanUndo, "One Undo restores all");
         w.MapEditor.Redo(); Assert(w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "One Redo removes all");
@@ -63,45 +63,45 @@ static class CanonicalSaveTests {
     static void EmptyFileCleanupNamesUnknownContent() {
         var text = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\",\"futureMap\":true},\"modifications\":{},\"futureRoot\":7}";
         var w = new World(text); var info = JObject.Parse(w.Store.Info);
-        Assert(w.Session.CanOfferEmptyFileCleanup && w.Session.ModificationCount == 0 && !w.MapEditor.IsDirty && w.Session.CleanupUnknownContent.SequenceEqual(new[] { "futureRoot", "sourceMap.futureMap" }), "Empty file offers cleanup naming unknown fields");
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Keep).Applied && !w.MapEditor.CanUndo && w.Store.Patch == text, "Keep leaves empty file untouched");
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup && w.PatchOutstanding, "Standalone cleanup is unsaved");
-        w.MapEditor.Undo(); Assert(w.Store.Patch == text && !w.Session.HasPendingEmptyFileCleanup && !w.PatchOutstanding, "Undo cancels standalone cleanup");
+        Assert(w.Session.Cleanup.CanOfferEmptyFileCleanup && w.Session.ModificationCount == 0 && !w.MapEditor.IsDirty && w.Session.Cleanup.CleanupUnknownContent.SequenceEqual(new[] { "futureRoot", "sourceMap.futureMap" }), "Empty file offers cleanup naming unknown fields");
+        Assert(w.Session.Cleanup.ChooseEmptyFileCleanup(EmptyFileChoice.Keep).Applied && !w.MapEditor.CanUndo && w.Store.Patch == text, "Keep leaves empty file untouched");
+        Assert(w.Session.Cleanup.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.Cleanup.HasPendingEmptyFileCleanup && w.PatchOutstanding, "Standalone cleanup is unsaved");
+        w.MapEditor.Undo(); Assert(w.Store.Patch == text && !w.Session.Cleanup.HasPendingEmptyFileCleanup && !w.PatchOutstanding, "Undo cancels standalone cleanup");
         w.MapEditor.Redo(); Assert(w.MapEditor.Save() == null && w.Store.Patch == null, "Redo and Save delete empty file");
         w.MapEditor.Undo(); Assert(w.MapEditor.Save() == null && ScenePatchFile.SameContent(w.Store.Patch, text) && JToken.DeepEquals(JObject.Parse(w.Store.Info), info), "Undo after Save restores empty file and unknown fields");
     }
     static void OutsideChangesProtectEachFile() {
         var text = Doc(Mod("move-p", "p", "[112,2,3]"));
         var patchChanged = new World(text);
-        Assert(patchChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
+        Assert(patchChanged.Session.Cleanup.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
         var otherPatch = text.Replace("112", "120"); var info = patchChanged.Store.Info;
         patchChanged.Store.Patch = otherPatch;
-        Assert(patchChanged.MapEditor.ClickSave() != null && !patchChanged.Session.HasPendingEmptyFileCleanup && patchChanged.Store.Patch == otherPatch && patchChanged.Store.Info == info, "Outside patch change cancels cleanup and keeps files");
-        Assert(patchChanged.Session.KeepEditorVersion().Applied && patchChanged.MapEditor.Save() == null && patchChanged.Store.Patch != null && patchChanged.Store.Info == info, "Explicit keep writes empty file");
+        Assert(patchChanged.MapEditor.ClickSave() != null && !patchChanged.Session.Cleanup.HasPendingEmptyFileCleanup && patchChanged.Store.Patch == otherPatch && patchChanged.Store.Info == info, "Outside patch change cancels cleanup and keeps files");
+        Assert(patchChanged.Session.VersionRecovery.KeepEditorVersion().Applied && patchChanged.MapEditor.Save() == null && patchChanged.Store.Patch != null && patchChanged.Store.Info == info, "Explicit keep writes empty file");
 
         var infoChanged = new World(text);
-        Assert(infoChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
+        Assert(infoChanged.Session.Cleanup.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
         var outsideInfo = infoChanged.Store.Info.Replace("0.5.0", "0.5.1").Replace("1.0.0", "1.2.0");
         infoChanged.Store.Info = outsideInfo;
         Assert(infoChanged.MapEditor.Save() == null && infoChanged.Store.Patch == null && infoChanged.Store.Info == outsideInfo && infoChanged.Store.InfoWrites == 0, "Outside Info.json change keeps its bytes while deleting patch");
 
         var reformatted = new World(text);
-        Assert(reformatted.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
+        Assert(reformatted.Session.Cleanup.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
         reformatted.Store.Patch = JObject.Parse(text).ToString();
         Assert(reformatted.MapEditor.Save() == null && reformatted.Store.Patch == null, "Equal-content reformatting does not cancel cleanup");
     }
     static void CleanupChecksDocumentAgainOnSave() {
         var w = new World(Doc(""));
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup && w.Session.Edit(P, PlacementAt(112), null).Applied, "New edit makes file nonempty");
+        Assert(w.Session.Cleanup.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.Cleanup.HasPendingEmptyFileCleanup && w.Session.Placements.Edit(P, PlacementAt(112), null).Applied, "New edit makes file nonempty");
         Assert(w.MapEditor.Save() == null && JObject.Parse(w.Store.Patch)["modifications"].HasValues && w.Store.Info.Contains("crankyant/scene-patcher"), "Save writes nonempty file and keeps dependency");
-        w.MapEditor.Undo(); Assert(!w.Session.HasPendingEmptyFileCleanup && w.MapEditor.Save() == null && w.Store.Patch != null, "Undo after Save does not revive older deletion");
+        w.MapEditor.Undo(); Assert(!w.Session.Cleanup.HasPendingEmptyFileCleanup && w.MapEditor.Save() == null && w.Store.Patch != null, "Undo after Save does not revive older deletion");
     }
     static void CleanupReportsPartialSaveAndCanRetry() {
         var w = new World(Doc(""));
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm cleanup");
+        Assert(w.Session.Cleanup.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm cleanup");
         w.Store.FailInfo = true;
         Assert(w.MapEditor.Save() != null && w.Store.Patch == null && w.Store.Info.Contains("crankyant/scene-patcher")
-            && w.Session.LastSave.Completed.Contains(PatchEditingSession.PatchData) && w.Session.LastSave.Outstanding.Contains(PatchEditingSession.Metadata), "Failed metadata write reports completed deletion");
+            && w.Session.Saving.LastSave.Completed.Contains(PatchEditingSession.PatchData) && w.Session.Saving.LastSave.Outstanding.Contains(PatchEditingSession.Metadata), "Failed metadata write reports completed deletion");
         w.Store.FailInfo = false;
         Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.Store.Info.Contains("crankyant/scene-patcher"), "Retry completes remaining metadata removal");
     }
@@ -114,25 +114,25 @@ static class CanonicalSaveTests {
     static void EqualValueInAnotherLiteralIsSaved() {
         var text = Doc(Mod("move-p", "p", "[112,12,3]"));
         var w = new World(text);
-        Assert(w.Session.Edit(P, PlacementAt(112.0, 12.0, 3.0), null).Applied && !w.PatchOutstanding && w.Box.Position[1] == 12 && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text), "Equal value in another literal stays Saved");
+        Assert(w.Session.Placements.Edit(P, PlacementAt(112.0, 12.0, 3.0), null).Applied && !w.PatchOutstanding && w.Box.Position[1] == 12 && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text), "Equal value in another literal stays Saved");
         var literal = new World(Doc(Mod("move-p", "p", "[112,1.20E1,3.0]")));
-        Assert(literal.Session.Edit(P, PlacementAt(130, 12, 3), null).Applied && literal.PatchOutstanding && literal.MapEditor.Save() == null && literal.Store.PatchWrites == 1, "Changed coordinate saves");
+        Assert(literal.Session.Placements.Edit(P, PlacementAt(130, 12, 3), null).Applied && literal.PatchOutstanding && literal.MapEditor.Save() == null && literal.Store.PatchWrites == 1, "Changed coordinate saves");
         Assert(literal.Store.Patch.Substring(literal.Store.Patch.IndexOf("\"position\"", StringComparison.Ordinal)).StartsWith("\"position\": [\n          130.0,\n          1.20E1,\n          3.0\n        ]", StringComparison.Ordinal), "Untouched coordinates keep source literals");
     }
     static void EditAndInverseAreSavedAndAnEditIsOutstanding() {
         var text = Doc(Mod("move-p", "p", "[112,2,3]"));
         var w = new World(text);
-        Assert(w.Session.Edit(P, PlacementAt(130), null).Applied && w.PatchOutstanding && w.MapEditor.IsDirty, "Edit is outstanding");
-        Assert(w.Session.Edit(P, PlacementAt(112), null).Applied && !w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text) && !w.MapEditor.IsDirty, "Edit and inverse stay Saved");
-        Assert(w.Session.Edit(P, PlacementAt(140), null).Applied && w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.PatchOutstanding && !w.MapEditor.IsDirty, "Outstanding edit saves and clears dirty");
+        Assert(w.Session.Placements.Edit(P, PlacementAt(130), null).Applied && w.PatchOutstanding && w.MapEditor.IsDirty, "Edit is outstanding");
+        Assert(w.Session.Placements.Edit(P, PlacementAt(112), null).Applied && !w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text) && !w.MapEditor.IsDirty, "Edit and inverse stay Saved");
+        Assert(w.Session.Placements.Edit(P, PlacementAt(140), null).Applied && w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.PatchOutstanding && !w.MapEditor.IsDirty, "Outstanding edit saves and clears dirty");
         var two = new World(Doc(Mod("move-p", "p", "[112,2,3]") + "," + Mod("move-q", "q", "[160,2,3]")));
-        Assert(two.Session.Remove(P).Applied && two.PatchOutstanding, "Removal is outstanding");
+        Assert(two.Session.Settings.Remove(P).Applied && two.PatchOutstanding, "Removal is outstanding");
         two.MapEditor.Undo(); Assert(!two.PatchOutstanding && two.Box.X == 12, "Undo of removal is Saved");
     }
     static void WithoutScenePatchFileSavedWhileEmpty() {
         var w = new World(null);
-        Assert(!w.PatchOutstanding && !w.MapEditor.IsDirty && w.Session.Edit(P, PlacementAt(112), null).Applied && w.PatchOutstanding, "First edit on empty session is outstanding");
-        Assert(w.Session.Remove(P).Applied && !w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.Patch == null, "Removing back to empty writes no file");
+        Assert(!w.PatchOutstanding && !w.MapEditor.IsDirty && w.Session.Placements.Edit(P, PlacementAt(112), null).Applied && w.PatchOutstanding, "First edit on empty session is outstanding");
+        Assert(w.Session.Settings.Remove(P).Applied && !w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.Patch == null, "Removing back to empty writes no file");
     }
 
     static string JsonArr(int indent, params string[] items) =>
@@ -189,12 +189,12 @@ static class CanonicalSaveTests {
             ("reverse-order", fixedSource, fixedExpected, w => {
                 Assert(w.Session.Blocked == null && w.Applied.Outcomes.Values.All(o => o.Applied) && w.Box.X == 12 && w.Other.X == 60 && w.Third.X == -20
                     && !w.PatchOutstanding && w.MapEditor.Save() == null && ReferenceEquals(w.Store.Patch, fixedSource), "Reverse order applies without rewrite");
-                Assert(w.Session.Edit(P, null, false).Applied && !w.Box.Active && w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Edit and Save write file");
+                Assert(w.Session.Placements.Edit(P, null, false).Applied && !w.Box.Active && w.PatchOutstanding && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Edit and Save write file");
             }),
             ("every-known-object", allObjectsSource, allObjectsExpected, w => {
                 Assert(w.Session.Blocked == null && w.Applied.Outcomes["move-p"].Applied && !w.Applied.Outcomes["wide"].Applied && w.Applied.Outcomes["wide"].MapEditorOnly
                     && !w.Applied.Outcomes["future"].Applied && w.Applied.Outcomes["future"].MapEditorOnly, "Unsupported entries are not executed");
-                Assert(w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Neighbor edit saves");
+                Assert(w.Session.Placements.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Neighbor edit saves");
             }),
         };
         foreach (var (name, source, expected, check) in cases) {
@@ -202,13 +202,13 @@ static class CanonicalSaveTests {
             Assert(w.Store.Patch == expected && Encoding.UTF8.GetBytes(w.Store.Patch).SequenceEqual(Encoding.UTF8.GetBytes(expected)), name + ": canonical byte-for-byte match");
         }
         var again = new World(fixedExpected);
-        Assert(again.Session.Edit(P, null, true).Applied && again.Session.Edit(P, null, false).Applied && !again.PatchOutstanding, "Canonical fixed point stays Saved");
-        Assert(again.Session.Edit(Q, PlacementAt(160, 2, 4), null).Applied && again.Session.Edit(Q, PlacementAt(160, 2, 3), null).Applied && again.MapEditor.Save() == null && again.Store.PatchWrites == 0, "No further write follows");
+        Assert(again.Session.Placements.Edit(P, null, true).Applied && again.Session.Placements.Edit(P, null, false).Applied && !again.PatchOutstanding, "Canonical fixed point stays Saved");
+        Assert(again.Session.Placements.Edit(Q, PlacementAt(160, 2, 4), null).Applied && again.Session.Placements.Edit(Q, PlacementAt(160, 2, 3), null).Applied && again.MapEditor.Save() == null && again.Store.PatchWrites == 0, "No further write follows");
     }
 
     static void UnchangedNumbersKeepTheirLiteralInsideAnEditedMember() {
         var w = new World(Doc(Mod("b", "q", "[1.600E2,2,3]") + "," + Mod("a", "p", "[112,2,3]", "[\"b\"]")));
-        Assert(w.Session.Edit(P, PlacementAt(112, 2, 5), null).Applied && w.MapEditor.Save() == null
+        Assert(w.Session.Placements.Edit(P, PlacementAt(112, 2, 5), null).Applied && w.MapEditor.Save() == null
             && w.Store.Patch.Contains("1.600E2") && w.Store.Patch.IndexOf("\"a\":", StringComparison.Ordinal) < w.Store.Patch.IndexOf("\"b\":", StringComparison.Ordinal), "Untouched literal kept and keys ordinal");
     }
     static void EngineOrderIsIndependentOfTextOrder() {
@@ -237,7 +237,7 @@ static class CanonicalSaveTests {
     static void ExternalChangeGuard() {
         var canonical = Doc(Mod("a", "p", "[112,2,3]") + "," + Mod("z", "q", "[160,2,3]"));
         var w = new World(canonical);
-        Assert(w.Session.Edit(P, PlacementAt(130), null).Applied, "Edit pending");
+        Assert(w.Session.Placements.Edit(P, PlacementAt(130), null).Applied, "Edit pending");
         w.Store.Patch = "{\n  \"modifications\": {\n    " + Mod("z", "q", "[1.6E2,2.0,3]") + ",\n    " + Mod("a", "p", "[112,2,3]") + "\n  },\n  \"formatVersion\": 1,\n  \"sourceMap\": { \"mapId\": \"map\" }\n}\n";
         Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && (double)JObject.Parse(w.Store.Patch)["modifications"]["a"]["placement"]["position"][0] == 130 && !w.MapEditor.IsDirty, "Reordered file does not block Save");
         foreach (var (scenario, load, outside, expectedState) in new (string, string, string, FileVersionState)[] {
@@ -249,10 +249,10 @@ static class CanonicalSaveTests {
             ("created", null, canonical, FileVersionState.Changed),
         }) {
             var g = new World(load);
-            Assert(g.Session.Edit(P, PlacementAt(130), null).Applied, scenario + ": edit pending");
+            Assert(g.Session.Placements.Edit(P, PlacementAt(130), null).Applied, scenario + ": edit pending");
             g.Store.Patch = outside;
             var message = g.MapEditor.Save();
-            Assert(message != null && g.Session.VersionState == expectedState && message.Contains(PatchEditingSession.PatchData)
+            Assert(message != null && g.Session.VersionRecovery.VersionState == expectedState && message.Contains(PatchEditingSession.PatchData)
                 && ReferenceEquals(g.Store.Patch, outside) && g.Store.PatchWrites == 0 && g.MapEditor.IsDirty && g.Box.X == 30, scenario + ": Save refuses without overwriting");
         }
     }
@@ -271,21 +271,21 @@ static class CanonicalSaveTests {
     }
     static void SurrogatePairsSortByTheirCodeUnits() {
         var w = new World("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"\uFFFD\":3,\"\uE000\":2,\"\uD83D\uDE00\":1,\"_\":0,\"Z\":0,\"a\":0,\"B\":0,\"ab\":0,\"modifications\":{" + Mod("move-p", "p", "[112,2,3]") + "}}");
-        Assert(w.Session.Blocked == null && w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Unknown root members save");
+        Assert(w.Session.Blocked == null && w.Session.Placements.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Unknown root members save");
         Assert(JObject.Parse(w.Store.Patch).Properties().Select(p => p.Name).SequenceEqual(new[] { "formatVersion", "sourceMap", "modifications", "B", "Z", "_", "a", "ab", "\uD83D\uDE00", "\uE000", "\uFFFD" }), "Unknown members sort by UTF-16 ordinal order");
     }
     static void DependenciesCompareAsSortedLists() {
         string With(string deps) => Doc(Mod("a", "p", "[112,2,3]") + "," + Mod("b", "q", "[160,2,3]") + "," + Mod("c", "r", "[80,2,3]", deps));
         var w = new World(With("[\"a\",\"b\"]"));
-        Assert(w.Session.Edit(P, PlacementAt(130), null).Applied, "Edit pending");
+        Assert(w.Session.Placements.Edit(P, PlacementAt(130), null).Applied, "Edit pending");
         w.Store.Patch = With("[\"b\",\"a\"]");
         Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1, "Reordered dependencies equal");
         var g = new World(With("[\"a\",\"a\"]"));
-        Assert(g.Third.X == -20 && g.Applied.Outcomes["c"].Applied && g.Session.Edit(P, PlacementAt(130), null).Applied, "Repeated dependency applies");
+        Assert(g.Third.X == -20 && g.Applied.Outcomes["c"].Applied && g.Session.Placements.Edit(P, PlacementAt(130), null).Applied, "Repeated dependency applies");
         var single = With("[\"a\"]"); g.Store.Patch = single;
-        Assert(g.MapEditor.Save() != null && g.Session.VersionState == FileVersionState.Changed && ReferenceEquals(g.Store.Patch, single), "Missing duplicate dependency is external change");
+        Assert(g.MapEditor.Save() != null && g.Session.VersionRecovery.VersionState == FileVersionState.Changed && ReferenceEquals(g.Store.Patch, single), "Missing duplicate dependency is external change");
         var kept = new World(With("[\"b\",\"a\",\"b\"]"));
-        Assert(kept.Session.Edit(P, PlacementAt(130), null).Applied && kept.MapEditor.Save() == null
+        Assert(kept.Session.Placements.Edit(P, PlacementAt(130), null).Applied && kept.MapEditor.Save() == null
             && String.Join(",", JObject.Parse(kept.Store.Patch)["modifications"]["c"]["dependsOn"].Select(d => (string)d)) == "a,b,b", "Save sorts dependencies and keeps duplicates");
     }
 }

@@ -139,7 +139,7 @@ dissolved, nothing in file  | yes | no";
             Assert(session.IsChanged(GroupId()) == modified && !session.IsChanged(yard.Identity), line + ": the file changes only the group");
             Assert(GroupChanges.IsChanged(session, entries, yard) == (dissolved && modified), line + ": the part left in range shows as Changed");
             var lines = GroupChanges.ChangeLines(session, entries, yard);
-            Assert(lines.Count == (modified ? session.Changes(GroupId()).Count : 0) && lines.Count != (modified ? 0 : 1) && lines.All(l => l.StartsWith("By the modification of the group Bryson Signs: ", StringComparison.Ordinal)),
+            Assert(lines.Count == (modified ? session.Readout.Lines(GroupId()).Count : 0) && lines.Count != (modified ? 0 : 1) && lines.All(l => l.StartsWith("By the modification of the group Bryson Signs: ", StringComparison.Ordinal)),
                 line + ": the Changes tab lists the group modification");
             Assert(GroupChanges.ChangeLines(session, entries, speed).Count == 0, line + ": a split-off part lists no group modification");
             Assert(!GroupChanges.IsChanged(session, entries, speed) && GroupChanges.IsChanged(session, entries, group) == modified, line + ": a split-off part keeps no group modification");
@@ -166,8 +166,8 @@ kept group                | no  | yes";
             Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied, line + ": hand-written group modification applies");
             var store = new Store { Patch = doc }; var editor = new NativeMapEditor();
             var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
-            if (partOwn) Assert(session.Edit(MarkerId(YardPath), new Placement(new[] { 4470.0, 11, 5380 }, Identity), null).Applied, line + ": part edit");
-            Assert(session.Edit(MarkerId(SpeedPath), null, false).Applied && editor.Save() == null, line + ": other edit and save");
+            if (partOwn) Assert(session.Placements.Edit(MarkerId(YardPath), new Placement(new[] { 4470.0, 11, 5380 }, Identity), null).Applied, line + ": part edit");
+            Assert(session.Placements.Edit(MarkerId(SpeedPath), null, false).Applied && editor.Save() == null, line + ": other edit and save");
             JObject Modifications() => (JObject)JObject.Parse(store.Patch)["modifications"];
             JToken EntryFor(string path) => Modifications().Properties().Select(p => p.Value).SingleOrDefault(v => (string)v["target"]["path"] == path);
             var other = EntryFor(SpeedPath).DeepClone();
@@ -178,7 +178,7 @@ kept group                | no  | yes";
             var before = Modifications().Count;
             bool Removed() => EntryFor(YardPath) == null && (EntryFor(Group) == null) == dissolved && JToken.DeepEquals(EntryFor(SpeedPath), other)
                 && Modifications().Count == before - (partOwn ? 1 : 0) - (dissolved ? 1 : 0);
-            Assert(session.RemoveTogether(targets, null).Applied && editor.Save() == null && Removed(), line + ": saved file keeps only the other modifications");
+            Assert(session.Cleanup.RemoveTogether(targets, null).Applied && editor.Save() == null && Removed(), line + ": saved file keeps only the other modifications");
             Assert(!session.IsChanged(MarkerId(YardPath)) && session.IsChanged(GroupId()) == !dissolved, line + ": the part shows no change; a kept group keeps its own");
             if (!dissolved) continue;
             editor.Undo();
@@ -201,7 +201,7 @@ empty-file question    | remove";
             Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied, line + ": hand-written group modification applies");
             var store = new Store { Patch = doc }; var editor = new NativeMapEditor();
             var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
-            Assert(session.Edit(MarkerId(YardPath), new Placement(new[] { 4470.0, 11, 5380 }, Identity), null).Applied && editor.Save() == null, line + ": part edit and save");
+            Assert(session.Placements.Edit(MarkerId(YardPath), new Placement(new[] { 4470.0, 11, 5380 }, Identity), null).Applied && editor.Save() == null, line + ": part edit and save");
             // A fresh session over the saved file has recorded no steps, so the removal records the part's key anew.
             editor = new NativeMapEditor();
             session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
@@ -210,13 +210,13 @@ empty-file question    | remove";
             var entries = SignRows(true);
             var targets = GroupChanges.ChangeTargets(entries, entries[1]);
             OutlinerGrouping.InvalidatePlaces();
-            Assert(targets.Count == 2 && (choice == null || session.CleanupForRemoval(targets) != null), line + ": both modifications are removal targets");
+            Assert(targets.Count == 2 && (choice == null || session.Cleanup.CleanupForRemoval(targets) != null), line + ": both modifications are removal targets");
             f.World.Objects.Remove(Group);
-            var outcome = session.RemoveTogether(targets, null, choice);
+            var outcome = session.Cleanup.RemoveTogether(targets, null, choice);
             Assert(!outcome.Applied && outcome.Error != null, line + ": the removal fails at the group");
             Assert(session.IsChanged(MarkerId(YardPath)) && session.IsChanged(GroupId()) && editor.UndoGroups.Count == steps, line + ": the part's removal is undone and no Undo step remains");
             Assert(session.Imports.SnapshotStepKeys().OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(stepKeys), line + ": the recorded step keys are restored");
-            Assert(editor.Save() == null && store.Patch == saved && store.PatchWrites == writes && !session.HasPendingEmptyFileCleanup, line + ": the file stays as it was");
+            Assert(editor.Save() == null && store.Patch == saved && store.PatchWrites == writes && !session.Cleanup.HasPendingEmptyFileCleanup, line + ": the file stays as it was");
         }
     }
     const string Bound = "Mspd=S9sc|a|120 registered S9sc|a|120 cache ela; Myrd=Sjdl|b|38.6 registered Sjdl|b|38.6 cache alarka; Myr1=S9sc|b|10 registered S9sc|b|10 cache ela";
@@ -295,10 +295,10 @@ empty-file question    | remove";
         var session = f.Session(out var store, out var editor);
         var anchor = FollowAnchor.At(new TrackLocation("Sitz", "a", 0));
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(f.At(f.Yard), Identity);
-        Assert(session.Follow(MarkerId(YardPath), anchor).Applied && f.Placed.Contains(f.Yard), "yard limit follows track");
+        Assert(session.Placements.Follow(MarkerId(YardPath), anchor).Applied && f.Placed.Contains(f.Yard), "yard limit follows track");
         var trackPoint = f.At(f.Yard); var bindings = f.Bindings();
         var move = GizmoDrag.Turned(new Placement(Home, Identity), Quarter, new WorldPoint(4421, 10, 5345.5));
-        Assert(session.Edit(GroupId(), move, null).Applied && Near(f.Root(), new[] { 4420.5, 10, 5366.5 })
+        Assert(session.Placements.Edit(GroupId(), move, null).Applied && Near(f.Root(), new[] { 4420.5, 10, 5366.5 })
             && Near(f.At(f.Speed), new[] { 4459.5, 10, 5274.5 }) && Near(f.At(f.Yard1), new[] { 4382.5, 10, 5416.5 })
             && Near(f.At(f.Yard), trackPoint) && f.Bindings() == bindings, "turn carries non-following signs keeping track-following marker and bindings");
         Assert(editor.Save() == null, "Save writes turn");
@@ -348,7 +348,7 @@ empty-file question    | remove";
 
     static void HistorySaveReloadAndRemoval() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        Assert(session.Edit(GroupId(), new Placement(Shifted, Identity), null).Applied && session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied, "move and rotate apply");
+        Assert(session.Placements.Edit(GroupId(), new Placement(Shifted, Identity), null).Applied && session.Placements.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied, "move and rotate apply");
         editor.Undo(); Assert(f.Together(Shifted), "Undo rotation");
         editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home), "Undo move");
         editor.Redo(); editor.Redo(); Assert(f.Together(Shifted, 90) && f.Bindings() == Bound, "Redo both");
@@ -359,7 +359,7 @@ empty-file question    | remove";
         var fresh = new Fixture();
         Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90) && fresh.Bindings() == Bound, "reload reproduces layout and bindings");
         Assert(new PatchEngine(fresh.Capabilities()).Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90), "repeat load keeps layout");
-        Assert(session.Remove(GroupId()).Applied && Near(f.Root(), Home) && f.Together(Home) && f.Bindings() == Bound, "Remove restores home layout");
+        Assert(session.Settings.Remove(GroupId()).Applied && Near(f.Root(), Home) && f.Together(Home) && f.Bindings() == Bound, "Remove restores home layout");
     }
 
     static void FixedMarkerPlacementSurvivesSaveAndReload() {
@@ -368,9 +368,9 @@ empty-file question    | remove";
             var marker = MarkerId(SpeedPath);
             var atHome = new Placement(new[] { 4494.0, 10, 5384 }, Turn.Yaw(30));
             var afterMove = new Placement(new[] { 4451.0, 11, 5256 }, Turn.Yaw(120));
-            if (partFirst) Assert(session.Edit(marker, atHome, null).Applied, "part first");
-            Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied, "group move");
-            if (!partFirst) Assert(session.Edit(marker, afterMove, null).Applied, "part second");
+            if (partFirst) Assert(session.Placements.Edit(marker, atHome, null).Applied, "part first");
+            Assert(session.Placements.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied, "group move");
+            if (!partFirst) Assert(session.Placements.Edit(marker, afterMove, null).Applied, "part second");
             Assert(Near(f.At(f.Speed), afterMove.Position) && SameTurn(f.Speed.Rotation, afterMove.Rotation)
                 && f.Together(Shifted, 90, f.Speed) && editor.Save() == null, "placements apply and save");
             var modifications = (JObject)JObject.Parse(store.Patch)["modifications"];
@@ -389,7 +389,7 @@ empty-file question    | remove";
             Assert(separate.Engine.Apply(Doc("\"marker\":" + unscheduled), "author/sign").Outcomes["marker"].Applied
                 && separate.Engine.Apply(Doc("\"group\":" + group.Value), "author/group").Outcomes["group"].Applied
                 && Near(separate.At(separate.Speed), afterMove.Position) && SameTurn(separate.Speed.Rotation, afterMove.Rotation), "separate files keep relative placement");
-            Assert(session.Remove(GroupId()).Applied && Near(f.At(f.Speed), atHome.Position), "Remove group keeps sign placement");
+            Assert(session.Settings.Remove(GroupId()).Applied && Near(f.At(f.Speed), atHome.Position), "Remove group keeps sign placement");
             editor.Undo(); Assert(Near(f.At(f.Speed), afterMove.Position), "Undo restores group move");
         }
     }
@@ -402,9 +402,9 @@ empty-file question    | remove";
             return f;
         }
         var f = WithInactiveYard(); var session = f.Session(out var store, out var editor);
-        Assert(session.Edit(MarkerId(SpeedPath), new Placement(new[] { 4494.0, 10, 5384 }, Turn.Yaw(30)), null).Applied
-            && session.Edit(GroupId(), new Placement(new[] { 4405.0, 10, 5345 }, Identity), null).Applied
-            && session.Edit(GroupId(), new Placement(new[] { 4405.0, 10, 5345 }, Quarter), null).Applied, "edits apply");
+        Assert(session.Placements.Edit(MarkerId(SpeedPath), new Placement(new[] { 4494.0, 10, 5384 }, Turn.Yaw(30)), null).Applied
+            && session.Placements.Edit(GroupId(), new Placement(new[] { 4405.0, 10, 5345 }, Identity), null).Applied
+            && session.Placements.Edit(GroupId(), new Placement(new[] { 4405.0, 10, 5345 }, Quarter), null).Applied, "edits apply");
         var expected = new[] { 4428.79345703125, 10, 5287.78076171875 };
         Assert(!f.Yard.Active && Near(f.At(f.Yard), expected) && SameTurn(f.Yard.Rotation, Quarter) && editor.Save() == null, "inactive marker orbits and saves");
         var fresh = WithInactiveYard();
@@ -414,9 +414,9 @@ empty-file question    | remove";
 
     static void AMarkerStaysEditableInItsOwnFamily() {
         var f = new Fixture(); var session = f.Session(out _, out _);
-        Assert(session.Edit(GroupId(), new Placement(Shifted, Identity), null).Applied, "group moves");
+        Assert(session.Placements.Edit(GroupId(), new Placement(Shifted, Identity), null).Applied, "group moves");
         var at = f.At(f.Yard);
-        Assert(session.Bind(MarkerId(YardPath), MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))).Applied
+        Assert(session.Settings.Bind(MarkerId(YardPath), MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))).Applied
             && f.Yard.Segment == "Sjdl" && f.Yard.End == "a" && f.Yard.Distance == 12 && Near(f.At(f.Yard), at)
             && Near(f.Root(), Shifted) && f.Speed.Distance == 120 && f.Yard1.Distance == 10, "marker rebind leaves group and siblings");
     }
@@ -448,20 +448,20 @@ empty-file question    | remove";
                 && Near(f.Root(), Home) && f.Together(Home) && f.Signs.Active && f.Bindings() == Bound && f.World.Mutations == 0 && f.Markers.Mutations == 0, "activity " + active + " refused");
         }
         var g = new Fixture(); var session = g.Session(out var store, out _);
-        var disable = session.Edit(GroupId(), null, false);
+        var disable = session.Placements.Edit(GroupId(), null, false);
         Assert(!disable.Applied && disable.Failure == FailureKind.Refused && g.Signs.Active && g.Bindings() == Bound && store.Patch == null, "window Disable refused");
-        Assert(session.Edit(GroupId(), new Placement(Shifted, Identity), null).Applied && g.Signs.Active, "move without activity applies");
+        Assert(session.Placements.Edit(GroupId(), new Placement(Shifted, Identity), null).Applied && g.Signs.Active, "move without activity applies");
     }
 
     static void AMarkerThatFollowsItsTrackStaysOnItsTrackPoint() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
         var anchor = FollowAnchor.At(new TrackLocation("Sitz", "a", 0));
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 3920.16, 529, 5015.7 }, Identity);
-        Assert(session.Follow(MarkerId(YardPath), anchor).Applied && f.Placed.Contains(f.Yard), "yard limit follows");
+        Assert(session.Placements.Follow(MarkerId(YardPath), anchor).Applied && f.Placed.Contains(f.Yard), "yard limit follows");
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 4420.16, 529, 5015.7 }, Identity);
-        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied, "reconciles 500m move");
+        Assert(session.TrackReconciliation.Run().Single().Value.Applied, "reconciles 500m move");
         var onTrack = f.At(f.Yard); var facing = (double[])f.Yard.Rotation.Clone();
-        Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied && Near(f.Root(), Shifted) && f.Together(Shifted, 90, f.Yard)
+        Assert(session.Placements.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied && Near(f.Root(), Shifted) && f.Together(Shifted, 90, f.Yard)
             && Near(f.At(f.Yard), onTrack) && SameTurn(f.Yard.Rotation, facing) && f.Bindings() == Bound, "group moves around track-following yard limit");
         editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home, 0, f.Yard) && Near(f.At(f.Yard), onTrack), "Undo group move");
         editor.Redo(); Assert(f.Together(Shifted, 90, f.Yard) && Near(f.At(f.Yard), onTrack) && editor.Save() == null, "Redo and Save");
@@ -473,8 +473,8 @@ empty-file question    | remove";
             Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90, fresh.Yard) && Near(fresh.At(fresh.Yard), onTrack) && fresh.Placed.Contains(fresh.Yard), "reload in either key order");
         }
         f.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 4430.16, 529, 5015.7 }, Identity);
-        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(f.At(f.Yard), new[] { onTrack[0] + 10, onTrack[1], onTrack[2] }) && f.Together(Shifted, 90, f.Yard), "later track move carries yard limit");
-        Assert(session.StopFollowing(MarkerId(YardPath)).Applied && !f.Placed.Contains(f.Yard), "StopFollowing releases track hold");
+        Assert(session.TrackReconciliation.Run().Single().Value.Applied && Near(f.At(f.Yard), new[] { onTrack[0] + 10, onTrack[1], onTrack[2] }) && f.Together(Shifted, 90, f.Yard), "later track move carries yard limit");
+        Assert(session.Placements.StopFollowing(MarkerId(YardPath)).Applied && !f.Placed.Contains(f.Yard), "StopFollowing releases track hold");
         var standing = f.At(f.Yard);
         editor.Undo(); Assert(f.Placed.Contains(f.Yard) && Near(f.At(f.Yard), standing), "Undo StopFollowing");
     }

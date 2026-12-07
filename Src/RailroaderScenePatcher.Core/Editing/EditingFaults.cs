@@ -29,36 +29,50 @@ namespace RailroaderScenePatcher.Core.Editing {
     public sealed class EditingFault {
         readonly LogOnce written = new LogOnce();
         public string Text { get; private set; }
+
         public static string Describe(EditingFailure failure, string detail) {
             switch (failure) {
                 case EditingFailure.ReloadPending:
                 case EditingFailure.ReloadStopped:
                 case EditingFailure.HookUnavailable: return detail;
                 case EditingFailure.ReloadCancelled: return "Reload cancelled: " + detail;
-                case EditingFailure.ReturnTimedOut: return "Scene Patcher couldn't return to your working location within five minutes. Check the Player log for loading errors before trying again.";
-                case EditingFailure.LocationNotRestored: return "The Map Editor reloaded, but your working location could not be restored: " + detail;
-                case EditingFailure.OutstandingUnknown: return "Scene Patcher couldn't check for unsaved changes. It assumes there are unsaved changes. Details: " + detail;
-                case EditingFailure.HistoryError: return "A Map Editor Undo or Redo step failed. The scene and scene patch file may differ. Details: " + detail;
-                case EditingFailure.ExitCancelled: return "The Map Editor stayed open because the patcher couldn't check for unsaved changes. " + detail;
+                case EditingFailure.ReturnTimedOut:
+                    return "Scene Patcher couldn't return to your working location within five minutes. "
+                        + "Check the Player log for loading errors before trying again.";
+                case EditingFailure.LocationNotRestored:
+                    return "The Map Editor reloaded, but your working location could not be restored: " + detail;
+                case EditingFailure.OutstandingUnknown:
+                    return "Scene Patcher couldn't check for unsaved changes. It assumes there are unsaved changes. Details: " + detail;
+                case EditingFailure.HistoryError:
+                    return "A Map Editor Undo or Redo step failed. The scene and scene patch file may differ. Details: " + detail;
+                case EditingFailure.ExitCancelled:
+                    return "The Map Editor stayed open because the patcher couldn't check for unsaved changes. " + detail;
                 case EditingFailure.FileCheck: return "Couldn't check the scene patch file: " + detail;
                 case EditingFailure.GizmoRestore: return detail;
                 case EditingFailure.GizmoPreview: return "The gizmo drag failed: " + detail;
                 case EditingFailure.GizmoUnavailable: return "The patcher couldn't show the gizmo: " + detail;
-                case EditingFailure.GizmoCleanup: return "Scene Patcher couldn't verify that it reverted the gizmo preview. " + WindowGuidance.ReloadMapEditor + " " + detail;
-                case EditingFailure.HistoryTracking: return "Scene Patcher couldn't record a change to the Map Editor's Undo or Redo history: " + detail;
+                case EditingFailure.GizmoCleanup:
+                    return "Scene Patcher couldn't verify that it reverted the gizmo preview. "
+                        + WindowGuidance.ReloadMapEditor + " " + detail;
+                case EditingFailure.HistoryTracking:
+                    return "Scene Patcher couldn't record a change to the Map Editor's Undo or Redo history: " + detail;
                 case EditingFailure.ChromeRefresh: return "The Map Editor title and Save button couldn't be updated: " + detail;
                 case EditingFailure.HistoryCheck: return "The Map Editor Undo or Redo step couldn't be checked: " + detail;
                 default: throw new ArgumentOutOfRangeException(nameof(failure));
             }
         }
+
         public void Fail(EditingFailure failure, string detail = null, string subject = null) {
             var text = Describe(failure, detail);
             if (failure != EditingFailure.HistoryError) Text = text;
             var sentence = PatcherLog.WithoutReportToAuthor(text.TrimEnd());
-            if (!sentence.EndsWith(".", StringComparison.Ordinal) && !sentence.EndsWith("!", StringComparison.Ordinal) && !sentence.EndsWith("?", StringComparison.Ordinal)) sentence += ".";
-            var line = (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence + " " + PatcherLog.ReportToAuthor;
+            if (!sentence.EndsWith(".", StringComparison.Ordinal) && !sentence.EndsWith("!", StringComparison.Ordinal)
+                && !sentence.EndsWith("?", StringComparison.Ordinal)) sentence += ".";
+            var prefix = String.IsNullOrEmpty(subject) ? "" : subject + ": ";
+            var line = prefix + sentence + " " + PatcherLog.ReportToAuthor;
             written.Error(line, line);
         }
+
         public void Refuse(string text) { Text = text; }
         public void Clear() { Text = null; }
     }
@@ -66,11 +80,15 @@ namespace RailroaderScenePatcher.Core.Editing {
     // Stops before mutating; Check converts check-step exceptions into refusals.
     public sealed class EditRefusal : Exception {
         public EditRefusal(string message, Exception cause = null) : base(message, cause) { }
+
         public static T Check<T>(Func<T> check) {
             try { return check(); }
             catch (EditRefusal) { throw; }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { throw new EditRefusal(PatcherLog.Reason(e), e); }
+            catch (Exception e) when (!(e is OutOfMemoryException)) {
+                throw new EditRefusal(PatcherLog.Reason(e), e);
+            }
         }
+
         public static void Check(Action check) => Check<object>(() => { check(); return null; });
     }
 
@@ -78,8 +96,10 @@ namespace RailroaderScenePatcher.Core.Editing {
     public sealed class DragFault {
         readonly EditingFault fault;
         bool written;
+
         public DragFault(EditingFault fault) { this.fault = fault ?? throw new ArgumentNullException(nameof(fault)); }
         public void Begin() => written = false;
+
         public bool Fail(EditingFailure failure, string detail, string subject) {
             if (written) return false;
             written = true;

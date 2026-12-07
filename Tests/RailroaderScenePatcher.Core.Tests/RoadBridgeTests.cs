@@ -243,9 +243,9 @@ static class RoadBridgeTests {
         var s = new Span(OldHomeTown, flattens: true); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(s.Engine, mapEditor, store); mapEditor.Session = session;
         var id = new TargetIdentity(SceneName, OldHomeTown, SceneObjects.ComponentType, SceneObjects.Structure);
-        Assert(session.Edit(id, new Placement(Far, Upright), null).Applied && s.RegisteredOnceAt(Far, 90) && mapEditor.IsDirty && mapEditor.CanUndo, "Move applies in editing");
+        Assert(session.Placements.Edit(id, new Placement(Far, Upright), null).Applied && s.RegisteredOnceAt(Far, 90) && mapEditor.IsDirty && mapEditor.CanUndo, "Move applies in editing");
         mapEditor.Undo(); Assert(s.RegisteredOnceAt(Serialized, 90) && !mapEditor.IsDirty, "Undo returns bridge and mask");
-        Assert(session.Edit(id, null, false).Applied && !s.Group.Active && s.Mask.Keys.Count == 0, "Disable releases flattening mask");
+        Assert(session.Placements.Edit(id, null, false).Applied && !s.Group.Active && s.Mask.Keys.Count == 0, "Disable releases flattening mask");
         mapEditor.Undo(); Assert(s.Group.Active && s.RegisteredOnceAt(Serialized, 90), "Undo enables it with mask registered once");
     }
 
@@ -263,7 +263,7 @@ static class RoadBridgeTests {
         var refused = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(refused.Engine, mapEditor, store); mapEditor.Session = session;
         refused.World.Refused = "The group's scene is not loaded";
-        var edit = session.Edit(BridgeId, new Placement(Far, Upright), null);
+        var edit = session.Placements.Edit(BridgeId, new Placement(Far, Upright), null);
         Assert(!edit.Applied && edit.Failure == FailureKind.Refused && refused.World.Mutations == 0 && store.Patch == null && !mapEditor.IsDirty
             && refused.RegisteredOnceAt(Serialized, 90) && Close(refused.Culls(), Serialized) && refused.Terrain.Rebuilds == 0,
             "Preflight refusal leaves scene and file unchanged");
@@ -296,7 +296,7 @@ static class RoadBridgeTests {
     static void TerrainWriteFailureIsIdentifiableAndRetryable() {
         var f = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        Assert(session.Edit(BridgeId, new Placement(Far, Upright), null).Applied, "Bridge move applies");
+        Assert(session.Placements.Edit(BridgeId, new Placement(Far, Upright), null).Applied, "Bridge move applies");
         f.Terrain.PendingTiles.Remove("5,0"); f.Terrain.BuildTiles(); f.Masks.Poll();
         f.Terrain.Clock = TerrainOutput.Timeout + 1; f.Masks.Poll();
         var output = session.Output(BridgeId);
@@ -313,13 +313,13 @@ static class RoadBridgeTests {
     static void EditingHistorySaveAndReload() {
         var f = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
-        Assert(session.Edit(BridgeId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far), "Bridge move carries mask and culling");
+        Assert(session.Placements.Edit(BridgeId, new Placement(Far, Turn.Yaw(40)), null).Applied && f.RegisteredOnceAt(Far, 130) && Close(f.Culls(), Far), "Bridge move carries mask and culling");
         mapEditor.Undo(); Assert(Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 90) && Close(f.Culls(), Serialized) && f.CollidersFollow(), "Undo returns bridge, mask, and culling");
         mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 130) && session.Output(BridgeId).Outstanding.Count == 2, "Redo tracks terrain at both places");
         f.Terrain.BuildTiles(); f.Masks.Poll(); Assert(session.Output(BridgeId).Settled, "Terrain output completes");
         var held = new[] { 2720.0, 527, 350 };
-        Assert(session.Edit(DeckId, new Placement(held, Upright), null).Applied, "Deck takes placement");
-        var removed = session.Remove(BridgeId);
+        Assert(session.Placements.Edit(DeckId, new Placement(held, Upright), null).Applied, "Deck takes placement");
+        var removed = session.Settings.Remove(BridgeId);
         var inBridge = Turn.Rotate(Turn.Inverse(Turn.Yaw(40)), new[] { held[0] - Far[0], held[1] - Far[1], held[2] - Far[2] });
         var deckHome = new[] { Serialized[0] + inBridge[0], Serialized[1] + inBridge[1], Serialized[2] + inBridge[2] };
         Assert(removed.Applied && Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 90) && Close(f.Culls(), Serialized) && Close(f.At(f.Deck), deckHome)

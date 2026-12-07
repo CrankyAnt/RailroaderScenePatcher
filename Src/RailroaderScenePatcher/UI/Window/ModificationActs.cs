@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         string RemoveTipFor(SceneObservation inspected) {
             var identity = inspected?.Identity;
-            var modObject = inspector.ModChanges.Holds(identity, session => session.IsModObject(identity));
+            var modObject = inspector.ModChanges.Holds(identity, session => session.ModObjectEdits.IsModObject(identity));
             if (modObject) return DuplicateState.RemoveTip;
             var coverage = inspected != null && inspected.Identity.Structure == CrossingCoverageScene.Structure;
             return coverage ? CoverageRemoveTip : RemoveTip;

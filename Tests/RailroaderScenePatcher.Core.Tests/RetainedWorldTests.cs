@@ -84,7 +84,7 @@ static class RetainedWorldTests {
         Assert(peer.Enter("map", "rebuilt-graph") == WorldEntry.Reentered && peer.Engine.Apply(json, "pack").Outcomes["move-board"].Applied && board.X == 112, "The retained board keeps its patched placement through re-entry");
         var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(peer.Engine, mapEditor, new Store { Patch = json }, scenePatchFileKey: "pack"); mapEditor.Session = session;
-        var removed = session.Remove(new TargetIdentity("s", "board", "c"));
+        var removed = session.Settings.Remove(new TargetIdentity("s", "board", "c"));
         Assert(removed.Applied && board.X == 1 && board.Position[1] == 1 && board.Position[2] == 1, "Removal after re-entry returns the board to its native placement, not to the patched one: " + removed.Error + " at " + board.X);
     }
     // A scene check that throws during reconciliation cannot show that the object is gone, so the engine keeps its state.

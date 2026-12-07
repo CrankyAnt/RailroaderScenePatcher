@@ -196,7 +196,7 @@ static class DuplicateTests {
         // One frame of the window with the recorded input.
         public TargetIdentity Play(Frame frame) {
             Pointer.Now = frame;
-            return State.Tick(Pointer, (source, placement) => { Clicks++; return Session.PlaceModObject(source.Identity, placement, null, DuplicateState.GroupOf(source)); });
+            return State.Tick(Pointer, (source, placement) => { Clicks++; return Session.ModObjectEdits.Place(source.Identity, placement, null, DuplicateState.GroupOf(source)); });
         }
     }
 
@@ -207,7 +207,7 @@ static class DuplicateTests {
         Assert(window.State.Step == DuplicateStep.Blank && ReferenceEquals(window.State.Source, window.Source), "Duplicate opens the blank object window for the source");
         Assert(DuplicateState.Title(window.State.Source).Contains("Alarka Jct Station"), "The title names the duplicated source");
         Assert(window.State.Instruction == DuplicateState.BlankInstruction && window.State.Actions.SequenceEqual(new[] { DuplicateState.PlaceLabel, DuplicateState.CancelLabel }), "The blank window says what to do and offers Place");
-        Assert(window.Modifications == 0 && window.World.World.Objects.Count == 1 && !window.Session.IsDirty(false), "The unplaced mod object has no object and no entry in the scene patch file");
+        Assert(window.Modifications == 0 && window.World.World.Objects.Count == 1 && !window.Session.Saving.IsDirty(false), "The unplaced mod object has no object and no entry in the scene patch file");
         window.State.Begin(Row(ModObjectTests.Station + "/Mask"));
         Assert(ReferenceEquals(window.State.Source, window.Source), "The open blank window keeps its source");
     }
@@ -227,7 +227,7 @@ static class DuplicateTests {
         var made = window.World.ModObject;
         Assert(made != null && Near(window.World.At(made), new[] { 4493.0, 12, 5415 }), "It stands at the world point of the click");
         Assert(made.Rotation.Zip(Turn.Yaw(90), (a, b) => Math.Abs(a - b)).All(d => d < 0.000001), "It has the source's rotation");
-        Assert(!window.State.Open && window.Modifications == 1 && window.Session.Changes(placed).Count == 0, "The blank window ended with the saved placement and no change delta");
+        Assert(!window.State.Open && window.Modifications == 1 && window.Session.Readout.Lines(placed).Count == 0, "The blank window ended with the saved placement and no change delta");
         Assert(window.Play(new Frame { Button = 0, X = 600, Y = 500 }) == null && window.Clicks == 1 && window.Modifications == 1, "A later click places nothing more");
     }
 
@@ -241,7 +241,7 @@ static class DuplicateTests {
         window.State.Place();
         var source = window.State.Cancel();
         Assert(ReferenceEquals(source, window.Source) && !window.State.Open && window.State.Source == null, "Cancel ends the duplicate and returns the source object");
-        Assert(window.Modifications == 0 && window.World.ModObject == null && !window.Session.IsDirty(false), "Cancel adds nothing");
+        Assert(window.Modifications == 0 && window.World.ModObject == null && !window.Session.Saving.IsDirty(false), "Cancel adds nothing");
         window.State.Begin(window.Source); window.State.Place();
         window.State.End();
         Assert(!window.State.Open && window.Play(new Frame { Button = 0, X = 493, Y = 415 }) == null && window.Modifications == 0, "Closing the window or reloading removes the unplaced mod object");
@@ -287,7 +287,7 @@ static class DuplicateTests {
             Assert(window.State.Actions.SequenceEqual(new[] { DuplicateState.PlaceLabel, DuplicateState.CancelLabel }), "The blank window offers Place and Cancel again");
             window.Play(new Frame { X = 150, Y = 420 });
             Assert(window.State.Ghost == null && window.Play(new Frame { Button = 0, X = 150, Y = 420 }) == null, "Afterward no ghost follows and a click places nothing");
-            Assert(window.Modifications == 0 && window.World.ModObject == null && !window.Session.IsDirty(false), "No mod object was created");
+            Assert(window.Modifications == 0 && window.World.ModObject == null && !window.Session.Saving.IsDirty(false), "No mod object was created");
         }
         Assert(!String.IsNullOrEmpty(DuplicateState.ReleaseLabel) && !String.IsNullOrEmpty(DuplicateState.ReleaseTip), "Release has its label and tooltip");
     }
@@ -344,7 +344,7 @@ static class DuplicateTests {
             Assert(window.State.Ghost != null && window.State.AskBeforeSelecting(other), "After declining Place puts the ghost on the pointer and asks again");
             var chosen = window.State.CancelForSelection();
             Assert(ReferenceEquals(chosen, other) && !window.State.Open && window.State.Selecting == null && window.State.Ghost == null, "Confirming cancels the duplicate and gives the selected object");
-            Assert(window.Modifications == 0 && window.World.ModObject == null && !window.Session.IsDirty(false), "Confirming adds nothing");
+            Assert(window.Modifications == 0 && window.World.ModObject == null && !window.Session.Saving.IsDirty(false), "Confirming adds nothing");
         }
         var question = DuplicateState.SelectQuestion(Row(ModObjectTests.Station), "Bryson Depot");
         Assert(question.Contains("Alarka Jct Station") && question.Contains("Bryson Depot"), "The question names both objects");

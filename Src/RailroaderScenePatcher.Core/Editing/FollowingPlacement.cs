@@ -9,7 +9,8 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.Editing {
     public sealed class FollowAnchor {
         FollowAnchor(TrackLocation location, string node) { Location = location; Node = node; }
-        public static FollowAnchor At(TrackLocation location) => new FollowAnchor(location ?? throw new ArgumentNullException(nameof(location)), null);
+        public static FollowAnchor At(TrackLocation location) =>
+            new FollowAnchor(location ?? throw new ArgumentNullException(nameof(location)), null);
         public static FollowAnchor Endpoint(string node) {
             if (String.IsNullOrWhiteSpace(node)) throw new ArgumentException("A track node needs a node ID", nameof(node));
             return new FollowAnchor(null, node);
@@ -35,7 +36,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public double[] Rotation { get; }
         public Placement Evaluate(TrackPose track) {
             if (track?.Position == null || track.Rotation == null || track.Position.Length != 3 || track.Rotation.Length != 4
-                || track.Position.Concat(track.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v)) || QuaternionMath.Length(track.Rotation) == 0)
+                || track.Position.Concat(track.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v))
+                || QuaternionMath.Length(track.Rotation) == 0)
                 throw new InvalidOperationException("Followed track " + Anchor + " has an invalid position or rotation");
             var frame = QuaternionMath.Normalize(track.Rotation);
             var turned = QuaternionMath.Rotate(frame, Offset);
@@ -43,13 +45,17 @@ namespace RailroaderScenePatcher.Core.Editing {
             return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(frame, Rotation))) { Following = this };
         }
         public static FollowingPlacement Relative(FollowAnchor anchor, TrackPose track, double[] position, double[] rotation) {
-            if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0) throw new InvalidOperationException("Followed track " + anchor + " has an invalid position or rotation");
+            if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0)
+                throw new InvalidOperationException("Followed track " + anchor + " has an invalid position or rotation");
             var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(track.Rotation));
-            var offset = QuaternionMath.Rotate(inverse, new[] { position[0] - track.Position[0], position[1] - track.Position[1], position[2] - track.Position[2] });
+            var delta = new[] { position[0] - track.Position[0], position[1] - track.Position[1], position[2] - track.Position[2] };
+            var offset = QuaternionMath.Rotate(inverse, delta);
             return new FollowingPlacement(anchor, offset, QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation)));
         }
         internal static bool Same(FollowingPlacement a, FollowingPlacement b) =>
-            a == null ? b == null : b != null && FollowAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset) && a.Rotation.SequenceEqual(b.Rotation);
+            a == null ? b == null
+                : b != null && FollowAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset)
+                    && a.Rotation.SequenceEqual(b.Rotation);
     }
     public interface ITrackPoseScene {
         TrackPose TrackPose(FollowAnchor anchor);
@@ -58,7 +64,10 @@ namespace RailroaderScenePatcher.Core.Editing {
     // Quaternions in x, y, z, w order, as the game stores them.
     internal static class QuaternionMath {
         internal static double Length(IReadOnlyList<double> q) => Math.Sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-        internal static double[] Normalize(IReadOnlyList<double> q) { var l = Length(q); return new[] { q[0] / l, q[1] / l, q[2] / l, q[3] / l }; }
+        internal static double[] Normalize(IReadOnlyList<double> q) {
+            var l = Length(q);
+            return new[] { q[0] / l, q[1] / l, q[2] / l, q[3] / l };
+        }
         internal static double[] Conjugate(IReadOnlyList<double> q) => new[] { -q[0], -q[1], -q[2], q[3] };
         internal static double[] Multiply(IReadOnlyList<double> a, IReadOnlyList<double> b) => new[] {
             a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],

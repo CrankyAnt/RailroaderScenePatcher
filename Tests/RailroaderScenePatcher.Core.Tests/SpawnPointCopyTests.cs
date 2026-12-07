@@ -123,7 +123,7 @@ static class SpawnPointCopyTests {
             Assert(remaining != null && !result.Applied && result.Failure == FailureKind.IncompleteCleanup && ReferenceEquals(result.ResolvedTarget, remaining) && result.Remaining.Count > 0,
                 "Failed removal leaves tracked mod object after " + (failDuringPreparation ? "preparation" : "application"));
             var session = Session(world, out _, out _);
-            Assert(!session.Recheck(Id(Made)).Applied && session.CleanupUnverified(Id(Made)), "Recheck cannot verify failed removal");
+            Assert(!session.Commits.Recheck(Id(Made)).Applied && session.CleanupUnverified(Id(Made)), "Recheck cannot verify failed removal");
             world.RejectRemoval = false;
             world.Engine.Apply(Doc(), Mod);
             Assert(world.Copy == null && world.At(Made) == null, "Removing entry lets later application remove unfinished mod object");
@@ -136,12 +136,12 @@ static class SpawnPointCopyTests {
         var before = session.ScenePatchFileText;
         var undoCount = editor.UndoGroups.Count;
         world.Spawns.ThrowAfterPlacement = true;
-        var result = session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
+        var result = session.ModObjectEdits.Place(Id(Alarka), new Placement(AtBryson, Upright));
         Assert(!result.Applied && result.Failure == FailureKind.IncompleteCleanup && result.Remaining.Count > 0
             && TargetIdentity.SameObject(result.Target, Id(Made)) && world.At(Made) == world.Copy && world.Copy != null,
             "Placement and removal failure reports incomplete cleanup");
         Assert(session.ScenePatchFileText == before && editor.UndoGroups.Count == undoCount, "Failed placement leaves file and Undo history unchanged");
-        Assert(session.CleanupNeedsReload(result.Target) && !session.Recheck(result.Target).Applied, "Recheck cannot clear guard while mod object still needs removal");
+        Assert(session.CleanupNeedsReload(result.Target) && !session.Commits.Recheck(result.Target).Applied, "Recheck cannot clear guard while mod object still needs removal");
         world.RejectRemoval = false;
         world.Engine.Apply(Doc(), Mod);
         Assert(world.Copy == null && !session.CleanupUnverified(result.Target), "Reapplying file removes unfinished mod object and clears guard");
@@ -154,33 +154,33 @@ static class SpawnPointCopyTests {
 
     static void PlacingLeavesTheTeleportNameEmpty() {
         var world = new World(); var session = Session(world, out _, out _);
-        var placed = session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
+        var placed = session.ModObjectEdits.Place(Id(Alarka), new Placement(AtBryson, Upright));
         Assert(placed.Applied && TargetIdentity.SameObject(placed.Target, Id(Made)), "Spawn point is duplicated");
         var item = (JObject)Modifications(session)[Key];
-        Assert(item != null && item[ModObjects.TeleportNameMember] == null && session.TeleportNameOf(Id(Made)) == null && world.Copy.Name == ModObjects.NameOf(Made),
+        Assert(item != null && item[ModObjects.TeleportNameMember] == null && session.Settings.TeleportNameOf(Id(Made)) == null && world.Copy.Name == ModObjects.NameOf(Made),
             "Copy has no teleport name after placing and uses mark name");
     }
 
     static void TheTeleportNameIsTheObjectName() {
         var world = new World(); var session = Session(world, out _, out var editor);
-        session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
-        var named = session.SetTeleportName(Id(Made), "  Bryson Yard ", null);
+        session.ModObjectEdits.Place(Id(Alarka), new Placement(AtBryson, Upright));
+        var named = session.Settings.SetTeleportName(Id(Made), "  Bryson Yard ", null);
         var item = (JObject)Modifications(session)[Key];
-        Assert(named.Applied && (string)item[ModObjects.TeleportNameMember] == "Bryson Yard" && session.TeleportNameOf(Id(Made)) == "Bryson Yard"
+        Assert(named.Applied && (string)item[ModObjects.TeleportNameMember] == "Bryson Yard" && session.Settings.TeleportNameOf(Id(Made)) == "Bryson Yard"
             && world.Copy.Name == "Bryson Yard" && (string)item["target"]["path"] == Made && Modifications(session).Count == 1,
             "Teleport name sets modification value and object name while keeping target path");
-        editor.Undo(); Assert(world.Copy.Name == ModObjects.NameOf(Made) && session.TeleportNameOf(Id(Made)) == null, "Undo returns mark name");
-        editor.Redo(); Assert(world.Copy.Name == "Bryson Yard" && session.TeleportNameOf(Id(Made)) == "Bryson Yard", "Redo restores teleport name");
-        Assert(session.SetTeleportName(Id(Made), "", null).Applied && world.Copy.Name == ModObjects.NameOf(Made) && Modifications(session)[Key][ModObjects.TeleportNameMember] == null,
+        editor.Undo(); Assert(world.Copy.Name == ModObjects.NameOf(Made) && session.Settings.TeleportNameOf(Id(Made)) == null, "Undo returns mark name");
+        editor.Redo(); Assert(world.Copy.Name == "Bryson Yard" && session.Settings.TeleportNameOf(Id(Made)) == "Bryson Yard", "Redo restores teleport name");
+        Assert(session.Settings.SetTeleportName(Id(Made), "", null).Applied && world.Copy.Name == ModObjects.NameOf(Made) && Modifications(session)[Key][ModObjects.TeleportNameMember] == null,
             "Empty field clears teleport name");
     }
 
     static void ASlashIsRefusedWithItsReason() {
         var world = new World(); var session = Session(world, out _, out _);
-        session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
-        session.SetTeleportName(Id(Made), "Bryson Yard", null);
+        session.ModObjectEdits.Place(Id(Alarka), new Placement(AtBryson, Upright));
+        session.Settings.SetTeleportName(Id(Made), "Bryson Yard", null);
         var before = session.ScenePatchFileText;
-        var refused = session.SetTeleportName(Id(Made), "Bryson/Yard", null);
+        var refused = session.Settings.SetTeleportName(Id(Made), "Bryson/Yard", null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && session.ScenePatchFileText == before && world.Copy.Name == "Bryson Yard", "Slash is refused and changes nothing");
         Assert(TeleportNameField.Refusal("Bryson/Yard") == ModObjects.TeleportNameSlash && TeleportNameField.Refusal(" Bryson Yard ") == null && TeleportNameField.Refusal("") == null, "Field validates slash");
         var load = new World().Engine.Apply(Doc(ModObject(Key, Alarka, ",\"teleportName\":\"Bryson/Yard\"")), Mod).Outcomes[Key];
@@ -189,15 +189,15 @@ static class SpawnPointCopyTests {
 
     static void MovingAndRenamingKeepTheIdentity() {
         var world = new World(); var session = Session(world, out _, out var editor);
-        session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
-        session.SetTeleportName(Id(Made), "Bryson Yard", null);
-        var move = session.Edit(Id(Made), new Placement(new[] { 4520.0, 12, 5390 }, Upright), null);
-        var disable = session.Edit(Id(Made), null, false);
+        session.ModObjectEdits.Place(Id(Alarka), new Placement(AtBryson, Upright));
+        session.Settings.SetTeleportName(Id(Made), "Bryson Yard", null);
+        var move = session.Placements.Edit(Id(Made), new Placement(new[] { 4520.0, 12, 5390 }, Upright), null);
+        var disable = session.Placements.Edit(Id(Made), null, false);
         var item = (JObject)Modifications(session)[Key];
         Assert(move.Applied && disable.Applied && (string)item[ModObjects.TeleportNameMember] == "Bryson Yard" && world.Copy.Name == "Bryson Yard" && !world.Copy.Active,
             "Moving and disabling keep teleport name");
         var target = item["target"].DeepClone(); var source = item["source"].DeepClone(); var placement = item["placement"].DeepClone();
-        var renamed = session.SetTeleportName(Id(Made), "Whittier Siding", null);
+        var renamed = session.Settings.SetTeleportName(Id(Made), "Whittier Siding", null);
         item = (JObject)Modifications(session)[Key];
         Assert(renamed.Applied && JToken.DeepEquals(target, item["target"]) && JToken.DeepEquals(source, item["source"]) && JToken.DeepEquals(placement, item["placement"]) && (bool)item["active"] == false,
             "Rename leaves target path, source, placement, and activity unchanged");
@@ -207,15 +207,15 @@ static class SpawnPointCopyTests {
 
     static void TheTeleportNameHoldsThroughSaveAndReload() {
         var world = new World(); var session = Session(world, out var store, out _);
-        session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
-        session.SetTeleportName(Id(Made), "Bryson Yard", null);
-        session.BeginSave(); session.CompleteNativeSave();
+        session.ModObjectEdits.Place(Id(Alarka), new Placement(AtBryson, Upright));
+        session.Settings.SetTeleportName(Id(Made), "Bryson Yard", null);
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         Assert(store.Patch != null && store.Patch.Contains("\"teleportName\": \"Bryson Yard\""), "Save writes teleport name");
         var next = new World();
         Assert(next.Engine.Apply(store.Patch, Mod).Outcomes[Key].Applied && next.At(Made)?.Name == "Bryson Yard", "Reload builds copy under mark with teleport name");
         var nextEditor = new NativeMapEditor();
         var nextSession = new PatchEditingSession(next.Engine, nextEditor, new Store { Patch = store.Patch }, LoadedMod.PatcherId, Mod); nextEditor.Session = nextSession;
-        Assert(nextSession.TeleportNameOf(Id(Made)) == "Bryson Yard" && nextSession.Edit(Id(Made), new Placement(new[] { 4500.0, 12, 5400 }, Upright), null).Applied && next.At(Made).Name == "Bryson Yard",
+        Assert(nextSession.Settings.TeleportNameOf(Id(Made)) == "Bryson Yard" && nextSession.Placements.Edit(Id(Made), new Placement(new[] { 4500.0, 12, 5400 }, Upright), null).Applied && next.At(Made).Name == "Bryson Yard",
             "Reloaded session reads teleport name and edits copy by mark");
     }
 
@@ -224,18 +224,18 @@ static class SpawnPointCopyTests {
         var map = "\"move-alarka\":{\"target\":" + Target(Alarka) + ",\"teleportName\":\"Home\"," + FixedPlacement(new[] { 5210.0, 650, -3100 }, Upright) + ",\"dependsOn\":[]}";
         var outcome = world.Engine.Apply(Doc(map), Mod).Outcomes["move-alarka"];
         Assert(!outcome.Applied && outcome.Error == ModObjects.TeleportNameOnlySpawnPoints, "Map spawn point modification refuses teleport name");
-        var refused = Session(world, out _, out _).SetTeleportName(Id(Alarka), "Home", null);
+        var refused = Session(world, out _, out _).Settings.SetTeleportName(Id(Alarka), "Home", null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && world.At(Alarka).Name == "Alarka", "Set teleport name refuses map spawn point");
         Assert(ModObjects.TakesTeleportName(SpawnPoints.Structure) && !ModObjects.TakesTeleportName(SceneObjects.Structure), "Only spawn point structure takes teleport name");
     }
 
     static void TheCopyRanksBelowEveryMapSpawnPointWithItsSourceRadius() {
         var world = new World(); var session = Session(world, out _, out _);
-        session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
+        session.ModObjectEdits.Place(Id(Alarka), new Placement(AtBryson, Upright));
         var copy = world.Copy;
         Assert(copy.Priority == -6 && world.Loaded.All(p => p.Value.Priority > copy.Priority) && copy.Radius == 7.5, "Copy ranks below map spawn points and keeps source radius");
         Assert(SpawnPointCopies.Priority(new[] { 3, 1 }, 9) == 0 && SpawnPointCopies.Priority(new int[0], 4) == 3 && SpawnPointCopies.Priority(new[] { Int32.MinValue }, 0) == Int32.MinValue, "Priority rule: one below lowest");
-        var again = session.PlaceModObject(Id(Made), new Placement(new[] { 4600.0, 12, 5400 }, Upright));
+        var again = session.ModObjectEdits.Place(Id(Made), new Placement(new[] { 4600.0, 12, 5400 }, Upright));
         var second = (JObject)Modifications(session).Properties().Single(p => p.Name != Key).Value;
         Assert(again.Applied && (string)second["source"]["path"] == Alarka && second[ModObjects.TeleportNameMember] == null && world.Marks.Keys.All(c => c.Priority == -6),
             "Copy of a copy names map spawn point as source and ranks below map");

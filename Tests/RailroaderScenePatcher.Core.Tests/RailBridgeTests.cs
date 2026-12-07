@@ -102,17 +102,17 @@ static class RailBridgeTests {
         var f = new Bridges(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         const string Beam = Bryson + "/Steel/Plate Girder E (4)";
-        Assert(session.Edit(PartId(Beam), new Placement(BeamTarget, Upright), null).Applied && session.Edit(GroupId(Bryson), new Placement(BridgeTarget, Upright), null).Applied, "Girder and construction moves apply");
+        Assert(session.Placements.Edit(PartId(Beam), new Placement(BeamTarget, Upright), null).Applied && session.Placements.Edit(GroupId(Bryson), new Placement(BridgeTarget, Upright), null).Applied, "Girder and construction moves apply");
         Assert(Near(f.At(f.Beam), BeamWithBridge) && Near(f.Culls(), BridgeTarget) && f.CollidersFollow(), "Held girder, culling, and colliders follow construction");
         mapEditor.Undo(); Assert(Near(f.At(f.Bridge1), BridgeSerialized) && Near(f.Culls(), BridgeSerialized) && f.CollidersFollow() && Near(f.At(f.Beam), BeamTarget), "Undo returns construction with held girder");
         mapEditor.Redo();
-        Assert(session.Remove(PartId(Beam)).Applied && Near(f.At(f.Beam), new[] { 3540.0, 539, 4429 }), "Remove returns girder to moved construction");
+        Assert(session.Settings.Remove(PartId(Beam)).Applied && Near(f.At(f.Beam), new[] { 3540.0, 539, 4429 }), "Remove returns girder to moved construction");
         mapEditor.Undo(); Assert(Near(f.At(f.Beam), BeamWithBridge), "Undo of removal holds girder again");
         Assert(mapEditor.Save() == null, "Save succeeds");
         var fresh = new Bridges();
         Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Near(fresh.At(fresh.Beam), BeamWithBridge) && Near(fresh.Culls(), BridgeTarget) && fresh.Bridge1.Colliders.Count == 2, "Reload reproduces bridge and girder");
         var held = new Bridges(); var heldEditor = new NativeMapEditor(); var heldSession = new PatchEditingSession(held.Engine, heldEditor, new Store()); heldEditor.Session = heldSession;
-        Assert(heldSession.Edit(PartId(Bryson + "/Steel"), null, false).Applied && !held.Steel.Active, "Disable of steel applies");
+        Assert(heldSession.Placements.Edit(PartId(Bryson + "/Steel"), null, false).Applied && !held.Steel.Active, "Disable of steel applies");
         held.World.Controller(held.Steel, true);
         Assert(!held.Steel.Active, "Disabled steel holds");
         heldEditor.Undo(); Assert(held.Steel.Active && !held.World.Diverted(held.Steel), "Undo returns steel to controller choice");
@@ -282,9 +282,9 @@ static class RailBridgeTests {
             var editor = new NativeMapEditor(); var store = new Store();
             var session = new PatchEditingSession(f.Engine, editor, store); editor.Session = session;
             var initial = group ? f.At(f.Bridge1) : f.At(f.Steel);
-            Assert(session.Follow(target, anchor).Applied && Near(group ? f.At(f.Bridge1) : f.At(f.Steel), initial), target.Path + " starts following without moving");
+            Assert(session.Placements.Follow(target, anchor).Applied && Near(group ? f.At(f.Bridge1) : f.At(f.Steel), initial), target.Path + " starts following without moving");
             tracks.Poses["S1|a|10"] = new TrackPose(new[] { 2416.0, 534, 4315 }, Upright);
-            var moved = session.ReconcileFollowingAndPads().Single().Value;
+            var moved = session.TrackReconciliation.Run().Single().Value;
             var expected = new[] { initial[0] + 25, initial[1], initial[2] };
             Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeSerialized), target.Path + " moves with track");
             Assert(editor.Save() == null && store.Patch.Contains("\"mode\": \"following\""), target.Path + " saves following placement");
@@ -310,11 +310,11 @@ static class RailBridgeTests {
             "Load fails move after mutation and dependent move by dependency");
         Assert(f.Engine.Apply(text, Key).Outcomes["move-bryson"].Failure == FailureKind.AlreadyFailed, "Second apply in same load reports AlreadyFailed");
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = text }, scenePatchFileKey: Key);
-        var bryson = session.NotApplied(GroupId(Bryson)); var plate = session.NotApplied(GroupId(Girder));
+        var bryson = session.NotAppliedEntries.For(GroupId(Bryson)); var plate = session.NotAppliedEntries.For(GroupId(Girder));
         Assert(bryson?.Kind == FailureKind.Restored && session.Refusal(GroupId(Bryson)) == null && plate?.Kind == FailureKind.DependencyFailed,
             "Failed/restored and dependency-failed show as not applied");
-        Assert(session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Restored), StringComparison.Ordinal)
-            && session.Changes(GroupId(Girder)).Single().StartsWith(FailureLabels.Of(FailureKind.DependencyFailed), StringComparison.Ordinal),
+        Assert(session.Readout.Lines(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Restored), StringComparison.Ordinal)
+            && session.Readout.Lines(GroupId(Girder)).Single().StartsWith(FailureLabels.Of(FailureKind.DependencyFailed), StringComparison.Ordinal),
             "Changes tab names each failure kind");
         Assert(ReferenceEquals(CommandBand.Badges(true, false, CommandBand.ShownFailure(true, bryson.Kind)).Single(), CommandBand.NotApplied)
             && CommandBand.RowMarkers(false, true, false, CommandBand.ShownFailure(true, plate.Kind)) == "\u00d7", "Both show the not applied badge and marker");
@@ -326,8 +326,8 @@ static class RailBridgeTests {
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), store, scenePatchFileKey: Key);
         Assert(session.Blocked != null, "Session starts protected");
         store.Patch = Doc(GroupMod("move-bryson", Bryson, BridgeTarget));
-        var reread = session.Reread(true);
-        Assert(reread.Applied && session.LastReread.Outcomes["move-bryson"].Failure == FailureKind.Restored && session.NotApplied(GroupId(Bryson))?.Kind == FailureKind.Restored,
+        var reread = session.VersionRecovery.Reread(true);
+        Assert(reread.Applied && session.VersionRecovery.LastReread.Outcomes["move-bryson"].Failure == FailureKind.Restored && session.NotAppliedEntries.For(GroupId(Bryson))?.Kind == FailureKind.Restored,
             "Read again applies the file and shows the failure");
     }
 
@@ -338,18 +338,18 @@ static class RailBridgeTests {
         f.Engine.Apply(text, Key);
         var store = new Store { Patch = text }; var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store, scenePatchFileKey: Key); mapEditor.Session = session;
-        Assert(session.NotApplied(GroupId(Bryson))?.Kind == FailureKind.Restored && session.NotApplied(GroupId(Gone))?.Kind == FailureKind.Refused, "Both load failures show");
+        Assert(session.NotAppliedEntries.For(GroupId(Bryson))?.Kind == FailureKind.Restored && session.NotAppliedEntries.For(GroupId(Gone))?.Kind == FailureKind.Refused, "Both load failures show");
         f.World.DetachCollider = false;
         void Import(string patch, string step) {
-            store.Patch = patch; session.CheckFileVersion();
-            Assert(session.OpenImport().Applied && session.ApplyImport().Applied, step + ": Import opens and applies");
+            store.Patch = patch; session.VersionRecovery.CheckFileVersion();
+            Assert(session.Imports.OpenImport().Applied && session.Imports.ApplyImport().Applied, step + ": Import opens and applies");
         }
         var other = new[] { 3510.0, 540, 4400 };
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, other)), "First import");
-        Assert(session.NotApplied(GroupId(Bryson)) == null && Near(f.At(f.Bridge1), other), "Applied entry clears its failure");
-        Assert(session.LastImport.NotApplied.Any(line => line.StartsWith("move-gone", StringComparison.Ordinal)), "Unresolved entry is kept but not applied");
+        Assert(session.NotAppliedEntries.For(GroupId(Bryson)) == null && Near(f.At(f.Bridge1), other), "Applied entry clears its failure");
+        Assert(session.Imports.LastImport.NotApplied.Any(line => line.StartsWith("move-gone", StringComparison.Ordinal)), "Unresolved entry is kept but not applied");
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, BridgeTarget)), "Second import");
-        Assert(session.NotApplied(GroupId(Gone))?.Kind == FailureKind.Refused, "Back at loaded entry, unresolved modification shows load refusal again");
+        Assert(session.NotAppliedEntries.For(GroupId(Gone))?.Kind == FailureKind.Refused, "Back at loaded entry, unresolved modification shows load refusal again");
     }
 
     static void FailuresRestoreColliderState() {

@@ -23,7 +23,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public virtual IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Array.Empty<SourceInstance>();
 
         public virtual IReadOnlyList<object> PartMarkers(object source) => Array.Empty<object>();
-        public virtual object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
+        public virtual object Build(
+            TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
             throw new InvalidOperationException(ModObjects.Unavailable);
 
         public virtual bool SupportsPads => false;
@@ -31,7 +32,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             throw new InvalidOperationException(ModObjects.Unavailable);
         public virtual double[] PlacedPadPosition(object crossing, object pad, Placement placement) =>
             throw new InvalidOperationException(ModObjects.Unavailable);
-        public virtual object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
+        public virtual object BuildCrossing(
+            TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids,
+            IReadOnlyList<TrackLocation> locations) =>
             throw new InvalidOperationException(ModObjects.Unavailable);
 
         public virtual bool SupportsMasts => false;
@@ -54,22 +57,27 @@ namespace RailroaderScenePatcher.Core.Editing {
         const string Open = " [mod object ", Close = "]";
         public const string Unavailable = "Mod objects are unavailable in this scene.";
         public const string NeedsPlacement = "Add a placement to the mod object's modification.";
-        public const string TargetShape = "Invalid mod object. Use the source's scene, component, and structure in the target. If the source is a part, use scene-object-v1 for the structure. End the target path with [mod object <mod ID> <modification ID>]. Use the ID of the mod that supplies the scene patch file.";
+        public const string TargetShape = "Invalid mod object. Use the source's scene, component, and structure in the target. "
+            + "If the source is a part, use scene-object-v1 for the structure. End the target path with "
+            + "[mod object <mod ID> <modification ID>]. Use the ID of the mod that supplies the scene patch file.";
         public const string SourceMissing = "The source of this mod object doesn't match any object in the loaded map.";
         public const string SourceAmbiguous = "The source of this mod object matches more than one object in the loaded map.";
         public const string InvalidBuild = "Invalid mod object: the source's build must be a non-empty string.";
         public static string FallbackWarning(string scenePatchFile, string id, string original, string instance) =>
-            "The patcher built mod object " + id + " in " + scenePatchFile + " from " + instance + " because its source " + original + " isn't in the loaded map.";
+            $"The patcher built mod object {id} in {scenePatchFile} from {instance} because its source {original} isn't in the loaded map.";
         public const string Taken = "Another object already has this mod object's path.";
         public const string UnfinishedRemoval = "Scene Patcher hasn't removed the unfinished mod object.";
         public const string NeedsMarkerId = "Invalid mod object: a mod object that is a scene marker needs a marker ID of its own.";
         public const string TeleportNameMember = "teleportName";
         public const string TeleportNameNotAString = "Invalid teleport name: a teleport name must be a non-empty string.";
         public const string TeleportNameOnlySpawnPoints = "Invalid teleport name: only a duplicated spawn point can have a teleport name.";
-        public const string TeleportNameSlash = "Remove any slashes (/) from the teleport name. Slashes separate parts of an object's path.";
+        public const string TeleportNameSlash =
+            "Remove any slashes (/) from the teleport name. Slashes separate parts of an object's path.";
         public const string NamesUnavailable = "Mod object names are unavailable in this scene.";
         public static string TeleportNameProblem(string name) =>
-            name == null || name.Length == 0 ? null : name.Trim().Length == 0 ? TeleportNameNotAString : name.IndexOf('/') >= 0 ? TeleportNameSlash : null;
+            String.IsNullOrEmpty(name) ? null
+            : name.Trim().Length == 0 ? TeleportNameNotAString
+            : name.IndexOf('/') >= 0 ? TeleportNameSlash : null;
         public static bool TakesTeleportName(string structure) => structure == SpawnPoints.Structure;
         public const string KeepsMarkerId = "A mod object keeps a marker ID of its own.";
         public const string NoPadTrack = "The game couldn't find track near the crossing pad. Place it closer to the track.";
@@ -78,8 +86,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string ChooseMastController = "The nearest crossing controllers are the same distance away. Select one.";
         public const string MastControllerChanged = "The nearest crossing controller changed. Place the mast again.";
         internal const string MastDestinationMissing = "The recorded crossing controller doesn't match a unique object in the loaded map.";
-        internal const string MastDestinationRequired = "A duplicated crossing mast needs a destinationController that names its crossing controller.";
-        internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. It must name the crossing controller that holds the mast.";
+        internal const string MastDestinationRequired =
+            "A duplicated crossing mast needs a destinationController that names its crossing controller.";
+        internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. "
+            + "It must name the crossing controller that holds the mast.";
         internal static IModObjectScene Scene(SceneTargetHandler scene) =>
             scene is SceneCapabilities capabilities ? capabilities.ModObjectWorld : scene?.ModObjectBuilder;
         internal static ModObjectHost Host(SceneTargetHandler scene) => Scene(scene) as ModObjectHost;
@@ -91,7 +101,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static IReadOnlyList<TargetIdentity> NearestMastControllers(ModObjectHost world, double[] at) {
             const double limit = 100, tieTolerance = 0.01;
             var nearby = world.MastControllers()
-                .Select(candidate => (candidate.Identity, Distance: Math.Sqrt(candidate.Position.Zip(at, (x, y) => (x - y) * (x - y)).Sum())))
+                .Select(candidate => (candidate.Identity, Distance: Math.Sqrt(
+                    candidate.Position.Zip(at, (x, y) => (x - y) * (x - y)).Sum())))
                 .Where(candidate => candidate.Distance <= limit).ToArray();
             if (nearby.Length == 0) return Array.Empty<TargetIdentity>();
             var nearest = nearby.Min(candidate => candidate.Distance);
@@ -101,29 +112,35 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string PartMarkerIdsMember = "partMarkerIds";
         public const string PartTrackLocationsMember = "partTrackLocations";
         public const string PartTrackLocationsShape = "A mod object made from a crossing needs one track location for each pad marker ID.";
-        internal static bool HasCrossingPads(string structure) => structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
+        internal static bool HasCrossingPads(string structure) =>
+            structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
         internal static ModObjectHost PadScene(SceneTargetHandler scene) {
             var host = Host(scene);
             return host != null && host.SupportsPads ? host : null;
         }
-        public const string PartMarkerIdsShape = "Invalid mod object: partMarkerIds must be a list of marker IDs that differ from each other and from markerId.";
+        public const string PartMarkerIdsShape =
+            "Invalid mod object: partMarkerIds must be a list of marker IDs that differ from each other and from markerId.";
         public const string PartMarkerIdsOnlyModObject = "Invalid modification: only a mod object can have partMarkerIds.";
         public static string PartMarkerIdCount(int pads, int ids) =>
-            "Invalid mod object: partMarkerIds must contain a marker ID for each crossing pad of the source. The source has " + pads + " pads, and partMarkerIds has " + ids + " IDs.";
+            "Invalid mod object: partMarkerIds must contain a marker ID for each crossing pad of the source. "
+            + $"The source has {pads} pads, and partMarkerIds has {ids} IDs.";
         // Appends mod-object mark so save/multiplayer key-value objects do not collide with the source's ID.
         public static string OwnGlobalId(string sourceId, string path) {
             var mark = MarkOf(path);
             return String.IsNullOrEmpty(sourceId) || mark == null ? sourceId : sourceId + " " + mark;
         }
         // Clears Helpers.MilePost.origin so FindObjectsByType order cannot make a copy the prefix origin.
-        public static readonly IReadOnlyList<KeyValuePair<string, string>> NotCopied = new[] { new KeyValuePair<string, string>("Helpers.MilePost", "origin") };
+        public static readonly IReadOnlyList<KeyValuePair<string, string>> NotCopied =
+            new[] { new KeyValuePair<string, string>("Helpers.MilePost", "origin") };
         public static bool StandsBesideHolder(string structure) => structure == CrossingPadScene.Structure;
-        public static bool IsSceneMarker(string structure) => structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure || structure == CrossingPadScene.Structure;
-        public static bool BindsAtPlacement(string structure) => structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure;
+        public static bool IsSceneMarker(string structure) => BindsAtPlacement(structure) || structure == CrossingPadScene.Structure;
+        public static bool BindsAtPlacement(string structure) =>
+            structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure;
         static string Safe(string text) => (text ?? "").Replace('/', ':');
         public static string Path(string sourcePath, string modId, string key) => Plain(sourcePath) + " " + Mark(modId, key);
         public static string Mark(string modId, string key) => Open.Substring(1) + Safe(modId) + " " + Safe(key) + Close;
-        static bool IsName(string name) => name.EndsWith(Close, StringComparison.Ordinal) && name.IndexOf(Open, StringComparison.Ordinal) > 0;
+        static bool IsName(string name) =>
+            name.EndsWith(Close, StringComparison.Ordinal) && name.IndexOf(Open, StringComparison.Ordinal) > 0;
         public static bool IsPath(string path) => path != null && IsName(path.Substring(path.LastIndexOf('/') + 1));
         public static string RootOf(string path) {
             if (path == null) return null;
@@ -137,7 +154,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             return root;
         }
         public static bool Within(string path) => RootOf(path) != null;
-        public static bool MadeBy(string path, string modId) => !String.IsNullOrEmpty(modId) && MarkOf(path) != null && PlacementKey(path).Mod == Safe(modId);
+        public static bool MadeBy(string path, string modId) =>
+            !String.IsNullOrEmpty(modId) && MarkOf(path) != null && PlacementKey(path).Mod == Safe(modId);
         public static string MarkOf(string path) {
             var root = RootOf(path);
             if (root == null) return null;
@@ -160,7 +178,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public static long Sequence(string key) {
             var dash = key?.LastIndexOf('-') ?? -1;
-            if (dash > 0 && dash < key.Length - 1 && key.Length - dash <= 10 && key[dash + 1] != '0' && key.Substring(dash + 1).All(Char.IsDigit))
+            var digits = dash > 0 && dash < key.Length - 1 && key.Length - dash <= 10 && key[dash + 1] != '0';
+            if (digits && key.Substring(dash + 1).All(Char.IsDigit))
                 return Int64.Parse(key.Substring(dash + 1), System.Globalization.CultureInfo.InvariantCulture);
             return 1;
         }
@@ -189,7 +208,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 while (IsName(segments[i])) segments[i] = segments[i].Substring(0, segments[i].LastIndexOf(Open, StringComparison.Ordinal));
             return String.Join("/", segments);
         }
-        public static string StructureOf(string sourceStructure) => sourceStructure == ChildObjects.Structure ? SceneObjects.Structure : sourceStructure;
+        public static string StructureOf(string sourceStructure) =>
+            sourceStructure == ChildObjects.Structure ? SceneObjects.Structure : sourceStructure;
         public static string Beside(string sourcePath, string group) {
             var source = Plain(sourcePath);
             var parent = group == null ? null : ParentOf(Plain(group));
@@ -203,11 +223,15 @@ namespace RailroaderScenePatcher.Core.Editing {
             return parent;
         }
         public static string NameOf(string path) => path.Substring(path.LastIndexOf('/') + 1);
-        public static string ParentOf(string path) { var slash = path.LastIndexOf('/'); return slash < 0 ? null : path.Substring(0, slash); }
+        public static string ParentOf(string path) {
+            var slash = path.LastIndexOf('/');
+            return slash < 0 ? null : path.Substring(0, slash);
+        }
     }
 
     public static class PlacingGhostRules {
-        public static bool ShownWhenPlaced<T>(T node, T source, Func<T, T> parent, Func<T, bool> active, ICollection<T> culled) where T : class {
+        public static bool ShownWhenPlaced<T>(T node, T source, Func<T, T> parent, Func<T, bool> active, ICollection<T> culled)
+            where T : class {
             if (node == null || source == null || parent == null || active == null) return false;
             for (var at = node; at != null; at = parent(at)) {
                 if (ReferenceEquals(at, source)) return true;

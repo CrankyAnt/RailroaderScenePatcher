@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Scene;
@@ -17,7 +18,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const float OutlinerRow = 26;
         internal const int OutlinerRows = 6;
         // Extra height in shorter contexts goes to the message area, never the outliner.
-        internal const float ExpandedLeastContent = CollapsedContent + (PlacementBody - PlacementCollapsedBody) + OutlinerRows * OutlinerRow + Spacing;
+        internal const float ExpandedLeastContent =
+            CollapsedContent + (PlacementBody - PlacementCollapsedBody) + OutlinerRows * OutlinerRow + Spacing;
         internal const int ContextLines = 3;
 
         internal static float WholeRows(float available, float row = OutlinerRow) =>
@@ -42,8 +44,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         internal static PanelPlacement.Area DefaultPlace(float width, float height, float screenWidth, float screenHeight) {
-            width = Math.Min(width, screenWidth); height = Math.Min(height, screenHeight);
-            return new PanelPlacement.Area { X = Math.Max(0, screenWidth - width), Y = Math.Max(0, screenHeight - height), Width = width, Height = height };
+            width = Math.Min(width, screenWidth);
+            height = Math.Min(height, screenHeight);
+            return new PanelPlacement.Area {
+                X = Math.Max(0, screenWidth - width), Y = Math.Max(0, screenHeight - height), Width = width, Height = height };
         }
 
         internal static PanelPlacement.Area ToCanvas(PanelPlacement.Area pixels, float scale) {
@@ -51,7 +55,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             return new PanelPlacement.Area { X = pixels.X / s, Y = pixels.Y / s, Width = pixels.Width / s, Height = pixels.Height / s };
         }
 
-        internal static PanelPlacement.Area RestoredFull(PanelPlacement.Area canvas, float scale, float minimumWidth, float minimumHeight, float screenWidth, float screenHeight) {
+        internal static PanelPlacement.Area RestoredFull(
+            PanelPlacement.Area canvas, float scale, float minimumWidth, float minimumHeight, float screenWidth, float screenHeight) {
             var width = Math.Min(Math.Max(canvas.Width, minimumWidth) * scale, screenWidth);
             var height = Math.Min(Math.Max(canvas.Height, minimumHeight) * scale, screenHeight);
             return new PanelPlacement.Area {
@@ -61,7 +66,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         // Keeps top-left corner fixed on UI scale change and clamps size inside screen.
-        internal static PanelPlacement.Area Rescaled(PanelPlacement.Area pixels, float oldScale, float newScale, float leastWidth, float leastHeight, float screenWidth, float screenHeight) {
+        internal static PanelPlacement.Area Rescaled(
+            PanelPlacement.Area pixels, float oldScale, float newScale, float leastWidth, float leastHeight,
+            float screenWidth, float screenHeight) {
             var ratio = oldScale > 0 ? newScale / oldScale : 1;
             var width = Math.Min(Math.Max(pixels.Width * ratio, leastWidth), screenWidth);
             var height = Math.Min(Math.Max(pixels.Height * ratio, leastHeight), screenHeight);
@@ -74,8 +81,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string LocationText(string[] fields, ReferenceStatus status, string empty = "None") {
             if (fields == null || fields.Length < 3 || fields.All(String.IsNullOrWhiteSpace)) return empty;
             if (String.IsNullOrWhiteSpace(fields[0]) && String.IsNullOrWhiteSpace(fields[2])) return empty;
-            var parsed = Double.TryParse(fields[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var distance);
-            return ReferenceReadout.Location(fields[0], fields[1], parsed && !Double.IsNaN(distance) && !Double.IsInfinity(distance) ? (double?)distance : null, status);
+            var parsed = Double.TryParse(fields[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var distance);
+            var finite = parsed && !Double.IsNaN(distance) && !Double.IsInfinity(distance);
+            return ReferenceReadout.Location(fields[0], fields[1], finite ? (double?)distance : null, status);
         }
 
         internal static string FilterName(OutlinerFilter value) =>
@@ -106,22 +114,32 @@ namespace RailroaderScenePatcher.Core.Editing {
         PanelPlacement.Area placed;
         float placedScale;
         internal PanelPlacement.Area? Dragged { get; private set; }
+
         internal void Placed(PanelPlacement.Area rect, float scale) {
-            placed = rect; placedScale = scale;
+            placed = rect;
+            placedScale = scale;
             if (Dragged != null) Dragged = rect;
         }
+
         // Bounds differing by >1px at the same scale with button up indicate user drag; scale changes resize natively.
         internal bool Observe(PanelPlacement.Area bounds, float scale, bool buttonDown) {
             if (buttonDown || scale != placedScale || bounds.Width <= 0 || bounds.Height <= 0) return false;
-            if (Math.Abs(bounds.X - placed.X) <= 1 && Math.Abs(bounds.Y - placed.Y) <= 1 && Math.Abs(bounds.Width - placed.Width) <= 1 && Math.Abs(bounds.Height - placed.Height) <= 1) return false;
-            placed = bounds; Dragged = bounds;
+            var near = Near(bounds.X, placed.X) && Near(bounds.Y, placed.Y);
+            if (near && Near(bounds.Width, placed.Width) && Near(bounds.Height, placed.Height)) return false;
+            placed = bounds;
+            Dragged = bounds;
             return true;
         }
-        internal PanelPlacement.Area? AfterScaleChange(float scale, float leastWidth, float leastHeight, float screenWidth, float screenHeight) {
+
+        static bool Near(float a, float b) => Math.Abs(a - b) <= 1;
+
+        internal PanelPlacement.Area? AfterScaleChange(
+            float scale, float leastWidth, float leastHeight, float screenWidth, float screenHeight) {
             if (Dragged == null) return null;
             Dragged = CompactRail.Rescaled(Dragged.Value, placedScale, scale, leastWidth, leastHeight, screenWidth, screenHeight);
             return Dragged;
         }
+
         internal void Forget() { Dragged = null; }
     }
 }

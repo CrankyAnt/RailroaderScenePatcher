@@ -32,12 +32,12 @@ static class DetectionAdditionTests {
         var (_, session, _, _) = Session();
         // The draws repeat from the start for each Generate: a, a, ... for the first ID, then b, b, ...
         Func<int, int> Draws() { var n = 0; return _ => n++ / ReplacementMarkerIds.GeneratedDraws; }
-        var first = session.NewDetectionId(Draws());
-        Assert(first == IdPrefix.Current + "_Paaaaaa" && session.AddDetection(Crossing, first, Extra()).Applied, "Proposed ID has the generated ID form and applies: " + first);
-        Assert(session.PreviewAddition(Other, first, Extra("Sspur")).Error != null, "Duplicate typed ID refused");
-        var second = session.NewDetectionId(Draws());
-        Assert(second == IdPrefix.Current + "_Pbbbbbb" && session.AddDetection(Other, second, Extra("Sspur")).Applied, "Next proposal skips unsaved ID: " + second);
-        var drawn = session.NewDetectionId();
+        var first = session.Coverages.NewDetectionId(Draws());
+        Assert(first == IdPrefix.Current + "_Paaaaaa" && session.Coverages.AddDetection(Crossing, first, Extra()).Applied, "Proposed ID has the generated ID form and applies: " + first);
+        Assert(session.Coverages.PreviewAddition(Other, first, Extra("Sspur")).Error != null, "Duplicate typed ID refused");
+        var second = session.Coverages.NewDetectionId(Draws());
+        Assert(second == IdPrefix.Current + "_Pbbbbbb" && session.Coverages.AddDetection(Other, second, Extra("Sspur")).Applied, "Next proposal skips unsaved ID: " + second);
+        var drawn = session.Coverages.NewDetectionId();
         Assert(drawn != null && drawn.StartsWith(IdPrefix.Current + "_P", StringComparison.Ordinal) && drawn.Length == IdPrefix.Current.Length + 8, "A random draw has the same form: " + drawn);
     }
 
@@ -162,32 +162,32 @@ static class DetectionAdditionTests {
 
     static void EditingPreviewAddUndoRedoAndDelete() {
         var (f, session, mapEditor, _) = Session();
-        var preview = session.PreviewAddition(Crossing, "siding", Extra());
+        var preview = session.Coverages.PreviewAddition(Crossing, "siding", Extra());
         Assert(preview.Error == null && preview.Lines.Count == 3 && preview.Lines[2].Contains("siding") && preview.Lines[2].Contains("308 to 550 m")
             && f.World.Mutations == 0 && f.Native && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.UndoGroups.Count == 0, "Preview reports addition without mutating");
-        Assert(session.PreviewAddition(Crossing, "siding", Extra("Smissing")).Error != null && session.PreviewAddition(Crossing, " ", Extra()).Error != null, "Preview refuses missing track or blank ID");
-        Assert(!session.AddDetection(Crossing, "siding", null).Applied && !session.AddDetection(Crossing, "siding", Selected()).Applied && f.World.Mutations == 0 && mapEditor.UndoGroups.Count == 0, "Addition requires explicit tracks");
-        Assert(session.AddDetection(Crossing, "siding", Extra()).Applied && f.Crossing.Circuits.Count == 3 && DetectsBothWays(f, f.Crossing, "Snew") && DetectsBothWays(f, f.Crossing, "Sold") && f.RetainedDetectsBothWays, "Session addition detects on selected tracks");
+        Assert(session.Coverages.PreviewAddition(Crossing, "siding", Extra("Smissing")).Error != null && session.Coverages.PreviewAddition(Crossing, " ", Extra()).Error != null, "Preview refuses missing track or blank ID");
+        Assert(!session.Coverages.AddDetection(Crossing, "siding", null).Applied && !session.Coverages.AddDetection(Crossing, "siding", Selected()).Applied && f.World.Mutations == 0 && mapEditor.UndoGroups.Count == 0, "Addition requires explicit tracks");
+        Assert(session.Coverages.AddDetection(Crossing, "siding", Extra()).Applied && f.Crossing.Circuits.Count == 3 && DetectsBothWays(f, f.Crossing, "Snew") && DetectsBothWays(f, f.Crossing, "Sold") && f.RetainedDetectsBothWays, "Session addition detects on selected tracks");
         var only = (JProperty)JObject.Parse(session.ScenePatchFileText)["modifications"].Single();
         var item = (JObject)only.Value; var entry = (JObject)item["relationships"]["crossingCoverage"]["additions"]["siding"];
         Assert(only.Name.StartsWith("cover-", StringComparison.Ordinal) && item["id"] == null && item["relationships"]["crossingCoverage"]["circuits"] == null
             && (double)entry["approachA"]["to"]["distance"] == 550 && (string)entry["island"]["from"]["segment"] == "Snew"
             && item["placement"] == null && item["active"] == null && session.MinimumPatcherVersion == "0.5.0", "File stores addition and version");
         var id = only.Name; var set = f.Crossing.Circuits[2]; var spans = set.Spans.ToArray();
-        Assert(session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 2 && ReferenceEquals(f.Crossing.Circuits[1], set) && Entries(session, id) == 2, "Native circuit detached beside addition");
+        Assert(session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 2 && ReferenceEquals(f.Crossing.Circuits[1], set) && Entries(session, id) == 2, "Native circuit detached beside addition");
         var groups = mapEditor.UndoGroups.Count;
-        Assert(session.AddDetection(Other, "siding", Extra("Sspur")).Failure == FailureKind.Refused && f.Other.Circuits.Count == 1 && mapEditor.UndoGroups.Count == groups, "Duplicate ID at other crossing refused without history");
-        Assert(session.AddDetection(Other, "spur", Extra("Sspur")).Applied && f.Other.Circuits.Count == 2 && DetectsBothWays(f, f.Other, "Sspur"), "Distinct ID at other crossing applies");
-        var changed = session.AddDetection(Crossing, "siding", CircuitCoverage.Added(R("Sother", 350, 395), R("Sother", 340, 350), R("Sother", 340, 220)));
+        Assert(session.Coverages.AddDetection(Other, "siding", Extra("Sspur")).Failure == FailureKind.Refused && f.Other.Circuits.Count == 1 && mapEditor.UndoGroups.Count == groups, "Duplicate ID at other crossing refused without history");
+        Assert(session.Coverages.AddDetection(Other, "spur", Extra("Sspur")).Applied && f.Other.Circuits.Count == 2 && DetectsBothWays(f, f.Other, "Sspur"), "Distinct ID at other crossing applies");
+        var changed = session.Coverages.AddDetection(Crossing, "siding", CircuitCoverage.Added(R("Sother", 350, 395), R("Sother", 340, 350), R("Sother", 340, 220)));
         Assert(changed.Applied && ReferenceEquals(f.Crossing.Circuits[1], set) && spans.All(s => s.Destroyed) && DetectsNowhere(f, f.Crossing, "Snew") && f.World.Detects(f.Crossing, "Sother", 345) && Entries(session, id) == 2, "Changed tracks replace spans");
         mapEditor.Undo(); Assert(DetectsBothWays(f, f.Crossing, "Snew") && f.Crossing.Circuits.Count == 2 && OwnedAnywhere(f) == 6, "Undo restores prior tracks");
-        var deletePreview = session.PreviewAddition(Crossing, "siding", null);
+        var deletePreview = session.Coverages.PreviewAddition(Crossing, "siding", null);
         Assert(deletePreview.Error == null && !deletePreview.Unchanged && deletePreview.Lines.Any(l => l.Contains("siding")), "Delete preview valid");
-        Assert(session.DeleteDetection(Crossing, "siding").Applied && f.Crossing.Circuits.Count == 1 && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted)
+        Assert(session.Coverages.DeleteDetection(Crossing, "siding").Applied && f.Crossing.Circuits.Count == 1 && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted)
             && DetectsNowhere(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 3 && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && DetectsBothWays(f, f.Crossing, "Sold")
             && f.Scene.Read(f.Crossing).Coverage["P6id"].Kind == CircuitKind.Detached && f.Scene.Read(f.Crossing).Coverage.Residue.Count == 0
             && f.Other.Circuits.Count == 2 && DetectsBothWays(f, f.Other, "Sspur") && Entries(session, id) == 1 && Coverage(session, id)["circuits"]["P6id"] != null && Coverage(session, id)["additions"] == null, "Delete removes only target addition");
-        Assert(!session.DeleteDetection(Crossing, "siding").Applied && !session.DeleteDetection(Crossing, "Pipr").Applied, "Deleting absent addition or native circuit refused");
+        Assert(!session.Coverages.DeleteDetection(Crossing, "siding").Applied && !session.Coverages.DeleteDetection(Crossing, "Pipr").Applied, "Deleting absent addition or native circuit refused");
         mapEditor.Undo(); Assert(f.Crossing.Circuits.Count == 2 && DetectsBothWays(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 6 && Entries(session, id) == 2, "Undo restores deleted addition");
         mapEditor.Redo(); Assert(f.Crossing.Circuits.Count == 1 && DetectsNowhere(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 3, "Redo deletes addition");
         mapEditor.Undo(); while (mapEditor.CanUndo) mapEditor.Undo();
@@ -195,22 +195,22 @@ static class DetectionAdditionTests {
         while (mapEditor.CanRedo) mapEditor.Redo();
         Assert(f.Crossing.Circuits.Count == 1 && DetectsNowhere(f, f.Crossing, "Snew") && f.Other.Circuits.Count == 2 && OwnedAnywhere(f) == 3, "Full redo replays history");
         mapEditor.Undo(); Assert(f.Crossing.Circuits.Count == 2 && DetectsBothWays(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 6, "Undo of redone delete restores addition");
-        Assert(session.Remove(Crossing).Applied && Untouched(f) && DetectsNowhere(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 3 && f.Other.Circuits.Count == 2, "Remove leaves no owned addition at crossing");
+        Assert(session.Settings.Remove(Crossing).Applied && Untouched(f) && DetectsNowhere(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 3 && f.Other.Circuits.Count == 2, "Remove leaves no owned addition at crossing");
         mapEditor.Undo(); Assert(f.Crossing.Circuits.Count == 2 && DetectsBothWays(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 6, "Undo of removal restores addition");
     }
 
     static void EditingKeepsDetectionAndRestoresAfterFailure() {
-        var (f, session, mapEditor, _) = Session(); session.AddDetection(Crossing, "siding", Extra());
-        Assert(session.Cover(Crossing, "Pipr", CircuitCoverage.Detached).Applied && session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 1 && DetectsBothWays(f, f.Crossing, "Snew"), "Addition satisfies minimum detection");
-        var groups = mapEditor.UndoGroups.Count; f.World.Mutations = 0; var last = session.DeleteDetection(Crossing, "siding");
-        Assert(!last.Applied && last.Failure == FailureKind.Refused && f.World.Mutations == 0 && mapEditor.UndoGroups.Count == groups && f.Crossing.Circuits.Count == 1 && session.PreviewAddition(Crossing, "siding", null).Error != null, "Deleting last detection refused in edit and preview");
-        (f, session, mapEditor, _) = Session(); f.World.FailSetSpansOnce = true; var failed = session.AddDetection(Crossing, "siding", Extra());
+        var (f, session, mapEditor, _) = Session(); session.Coverages.AddDetection(Crossing, "siding", Extra());
+        Assert(session.Coverages.Cover(Crossing, "Pipr", CircuitCoverage.Detached).Applied && session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 1 && DetectsBothWays(f, f.Crossing, "Snew"), "Addition satisfies minimum detection");
+        var groups = mapEditor.UndoGroups.Count; f.World.Mutations = 0; var last = session.Coverages.DeleteDetection(Crossing, "siding");
+        Assert(!last.Applied && last.Failure == FailureKind.Refused && f.World.Mutations == 0 && mapEditor.UndoGroups.Count == groups && f.Crossing.Circuits.Count == 1 && session.Coverages.PreviewAddition(Crossing, "siding", null).Error != null, "Deleting last detection refused in edit and preview");
+        (f, session, mapEditor, _) = Session(); f.World.FailSetSpansOnce = true; var failed = session.Coverages.AddDetection(Crossing, "siding", Extra());
         Assert(!failed.Applied && failed.Failure == FailureKind.Restored && f.Native && OwnedAnywhere(f) == 0 && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.UndoGroups.Count == 0, "Failed addition restores file and scene");
-        f.World.FailSetSpansOnce = true; f.World.StickyDestroy = true; failed = session.AddDetection(Crossing, "siding", Extra());
+        f.World.FailSetSpansOnce = true; f.World.StickyDestroy = true; failed = session.Coverages.AddDetection(Crossing, "siding", Extra());
         Assert(!failed.Applied && failed.Failure == FailureKind.IncompleteCleanup && OwnedAnywhere(f) == 3, "Incomplete cleanup reported");
-        f.World.StickyDestroy = false; Assert(session.AddDetection(Crossing, "siding", Extra()).Failure == FailureKind.Blocked, "Further edit blocked until recheck");
-        Assert(session.Recheck(Crossing).Applied && f.Native && OwnedAnywhere(f) == 0, "Recheck clears residue and guard");
-        Assert(session.AddDetection(Crossing, "siding", Extra()).Applied && OwnedAnywhere(f) == 3 && f.Crossing.Circuits.Count == 3, "Addition applies after recheck");
+        f.World.StickyDestroy = false; Assert(session.Coverages.AddDetection(Crossing, "siding", Extra()).Failure == FailureKind.Blocked, "Further edit blocked until recheck");
+        Assert(session.Commits.Recheck(Crossing).Applied && f.Native && OwnedAnywhere(f) == 0, "Recheck clears residue and guard");
+        Assert(session.Coverages.AddDetection(Crossing, "siding", Extra()).Applied && OwnedAnywhere(f) == 3 && f.Crossing.Circuits.Count == 3, "Addition applies after recheck");
     }
 
     static void CoverageWritesLeaveNoEmptyObject() {
@@ -220,28 +220,28 @@ static class DetectionAdditionTests {
             var text = session.ScenePatchFileText;
             Assert(!text.Contains("\"circuits\": {}") && !text.Contains("\"additions\": {}") && !text.Contains("\"crossingCoverage\": {}") && !text.Contains("\"relationships\": {}"), step + ": empty object written");
         }
-        Assert(session.AddDetection(Crossing, "siding", Extra()).Applied, "Addition set"); NoEmptyObject("first addition");
+        Assert(session.Coverages.AddDetection(Crossing, "siding", Extra()).Applied, "Addition set"); NoEmptyObject("first addition");
         Assert(Relationships()["crossingCoverage"]["additions"]["siding"] != null && Relationships()["crossingCoverage"]["circuits"] == null, "Addition omits empty circuits");
-        Assert(session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && session.Cover(Crossing, "Pipr", Selected()).Applied, "Two circuits set"); NoEmptyObject("circuits beside addition");
-        Assert(session.Cover(Crossing, "P6id", null).Applied && ((JObject)Relationships()["crossingCoverage"]["circuits"]).Count == 1, "Clearing one keeps circuits");
-        Assert(session.Cover(Crossing, "Pipr", null).Applied, "Last circuit cleared"); NoEmptyObject("last circuit cleared");
+        Assert(session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && session.Coverages.Cover(Crossing, "Pipr", Selected()).Applied, "Two circuits set"); NoEmptyObject("circuits beside addition");
+        Assert(session.Coverages.Cover(Crossing, "P6id", null).Applied && ((JObject)Relationships()["crossingCoverage"]["circuits"]).Count == 1, "Clearing one keeps circuits");
+        Assert(session.Coverages.Cover(Crossing, "Pipr", null).Applied, "Last circuit cleared"); NoEmptyObject("last circuit cleared");
         Assert(Relationships()["crossingCoverage"]["circuits"] == null && ((JObject)Relationships()["crossingCoverage"]).Count == 1 && Relationships()["crossingCoverage"]["additions"]["siding"] != null, "Empty circuits removed");
-        Assert(session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && session.DeleteDetection(Crossing, "siding").Applied, "Circuit set and last addition deleted"); NoEmptyObject("last addition deleted");
+        Assert(session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && session.Coverages.DeleteDetection(Crossing, "siding").Applied, "Circuit set and last addition deleted"); NoEmptyObject("last addition deleted");
         Assert(Relationships()["crossingCoverage"]["additions"] == null && Relationships()["crossingCoverage"]["circuits"]["P6id"] != null, "Empty additions removed");
-        Assert(session.Cover(Crossing, "P6id", null).Applied && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.Save() == null && store.Patch == null, "Empty crossingCoverage and modification removed");
-        Assert(session.AddDetection(Crossing, "siding", Extra()).Applied && session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && session.DeleteDetection(Crossing, "siding").Applied && mapEditor.Save() == null
+        Assert(session.Coverages.Cover(Crossing, "P6id", null).Applied && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.Save() == null && store.Patch == null, "Empty crossingCoverage and modification removed");
+        Assert(session.Coverages.AddDetection(Crossing, "siding", Extra()).Applied && session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && session.Coverages.DeleteDetection(Crossing, "siding").Applied && mapEditor.Save() == null
             && !store.Patch.Contains("additions") && !store.Patch.Contains("{}") && JObject.Parse(store.Patch)["modifications"].Single().First["relationships"]["crossingCoverage"]["circuits"]["P6id"] != null, "Saved file holds circuits alone");
     }
 
     static void SaveAndReloadReproduceAdditionOnce() {
-        var (f, session, mapEditor, store) = Session(); session.AddDetection(Crossing, "siding", Extra()); session.Cover(Crossing, "P6id", CircuitCoverage.Detached);
+        var (f, session, mapEditor, store) = Session(); session.Coverages.AddDetection(Crossing, "siding", Extra()); session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached);
         Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && JObject.Parse(store.Patch)["modifications"].First.First["relationships"]["crossingCoverage"]["additions"]["siding"] != null, "Save writes addition and dependency");
         var fresh = new Fixture(); var engine = new PatchEngine(fresh.Scene);
         Assert(engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Crossing.Circuits.Count == 2 && DetectsBothWays(fresh, fresh.Crossing, "Snew") && !fresh.RetainedDetectsBothWays, "Reload reproduces saved detection");
         engine.Apply(store.Patch, "author/pack"); Assert(OwnedAnywhere(fresh) == 3 && fresh.World.Created == 3 && fresh.Crossing.Circuits.Count == 2, "Repeat load keeps one owned addition");
         var reopenedMapEditor = new NativeMapEditor(); var reopened = new PatchEditingSession(engine, reopenedMapEditor, new Store { Patch = store.Patch }, scenePatchFileKey: "author/pack"); reopenedMapEditor.Session = reopened;
         var set = fresh.Crossing.Circuits[1];
-        Assert(reopened.Blocked == null && reopened.Cover(Crossing, "P6id", null).Applied && fresh.Crossing.Circuits.Count == 3 && ReferenceEquals(fresh.Crossing.Circuits[2], set) && fresh.World.Created == 3, "Reopened session edits beside loaded addition");
-        Assert(reopened.DeleteDetection(Crossing, "siding").Applied && fresh.Native && OwnedAnywhere(fresh) == 0, "Reopened session deletes loaded addition");
+        Assert(reopened.Blocked == null && reopened.Coverages.Cover(Crossing, "P6id", null).Applied && fresh.Crossing.Circuits.Count == 3 && ReferenceEquals(fresh.Crossing.Circuits[2], set) && fresh.World.Created == 3, "Reopened session edits beside loaded addition");
+        Assert(reopened.Coverages.DeleteDetection(Crossing, "siding").Applied && fresh.Native && OwnedAnywhere(fresh) == 0, "Reopened session deletes loaded addition");
     }
 }

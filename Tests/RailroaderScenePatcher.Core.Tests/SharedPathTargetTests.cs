@@ -145,12 +145,12 @@ static class SharedPathTargetTests {
         var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
         var identity = new TargetIdentity("s", Shared, "c") { MapPosition = new[] { 1859.5, 775.25 } };
-        Check(session.Edit(identity, new Placement(new[] { 5000.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && second.Position[0] == 5000 - scene.Origin, "a keyed edit moves the sign");
-        Check(session.Edit(identity, new Placement(new[] { 6000.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && second.Position[0] == 6000 - scene.Origin, "a second edit finds the moved sign by its key");
+        Check(session.Placements.Edit(identity, new Placement(new[] { 5000.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && second.Position[0] == 5000 - scene.Origin, "a keyed edit moves the sign");
+        Check(session.Placements.Edit(identity, new Placement(new[] { 6000.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && second.Position[0] == 6000 - scene.Origin, "a second edit finds the moved sign by its key");
         var target = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First["target"];
         Check(target.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "mapPosition" }) && (double)target["mapPosition"][0] == 1859.5 && (double)target["mapPosition"][1] == 775.25,
             "the scene patch file names the sign by its path and map position: " + target);
-        Check(session.Remove(identity).Applied && second.Position[0] == 1859.5 - scene.Origin && first.Position[0] == 2286.12 - scene.Origin, "Remove modification returns the sign and leaves the other");
+        Check(session.Settings.Remove(identity).Applied && second.Position[0] == 1859.5 - scene.Origin && first.Position[0] == 2286.12 - scene.Origin, "Remove modification returns the sign and leaves the other");
     }
 
     sealed class SnapTracks : ISnapScene {

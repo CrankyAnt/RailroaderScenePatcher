@@ -28,14 +28,14 @@ static class ReceiptFeedbackTests {
         feedback.Report("Scene patch file", "applied");
         store.Patch = DocWith("", "\"other\":true,");
         feedback.CheckFileVersion(session, "Scene patch file");
-        Check(session.VersionState == FileVersionState.Changed && feedback.Messages.Count == 0, "Version change clears old result");
+        Check(session.VersionRecovery.VersionState == FileVersionState.Changed && feedback.Messages.Count == 0, "Version change clears old result");
         feedback.Report("Scene patch file", "old");
-        store.Patch = "{broken"; session.CheckFileVersion();
+        store.Patch = "{broken"; session.VersionRecovery.CheckFileVersion();
         feedback.ObserveFileVersion(session, "Scene patch file");
-        Check(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0, "Repair state clears old result");
+        Check(session.VersionRecovery.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0, "Repair state clears old result");
         feedback.Report("Scene patch file", "refused"); feedback.Follow("Undo/Redo", "warning");
         store.Patch = Doc(); feedback.CheckFileVersion(session, "Scene patch file");
-        Check(session.VersionState == FileVersionState.None && feedback.Messages.Count == 1 && feedback.Result == "warning", "Restored file clears file result only");
+        Check(session.VersionRecovery.VersionState == FileVersionState.None && feedback.Messages.Count == 1 && feedback.Result == "warning", "Restored file clears file result only");
     }
 
     internal static void DiscardedHistoryUsesFeedback() {
@@ -43,11 +43,11 @@ static class ReceiptFeedbackTests {
         scene.Objects["p"] = new List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
         var history = new NativeMapEditor(); var store = new Store { Patch = Doc() };
         var session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
-        Check(session.Edit(new TargetIdentity("s", "p", "c"), null, false).Applied, "Fixture edit applied");
+        Check(session.Placements.Edit(new TargetIdentity("s", "p", "c"), null, false).Applied, "Fixture edit applied");
         store.Patch = DocWith("", "\"retained\":true,");
-        session.CheckFileVersion();
-        Check(session.UseFileVersion().Applied, "Fixture version choice applied");
-        session.BeginHistoryExecution(); session.EndHistoryExecution(new Exception("native history failure"));
+        session.VersionRecovery.CheckFileVersion();
+        Check(session.VersionRecovery.UseFileVersion().Applied, "Fixture version choice applied");
+        session.History.BeginExecution(); session.History.EndExecution(new Exception("native history failure"));
         var warning = session.IncompleteOperation;
         var exitBefore = session.ExitWarning(false);
         var feedback = new EditFeedback(); session.HistoryNotice = feedback.QueueHistoryNotice;
@@ -72,8 +72,8 @@ static class ReceiptPriorityTests {
         var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
         var feedback = new EditFeedback();
         feedback.ChoiceConfirmed(session);
-        store.Patch = "{\n broken"; session.CheckFileVersion();
-        Check(session.KeepEditorVersion().Applied && EditFeedback.Primary(session, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis
+        store.Patch = "{\n broken"; session.VersionRecovery.CheckFileVersion();
+        Check(session.VersionRecovery.KeepEditorVersion().Applied && EditFeedback.Primary(session, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis
             && feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Newer backup overrides confirmation");
         feedback.Report("Placement", "prev"); feedback.ChoiceConfirmed(session);
         Check(feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.ConfirmedChoice
@@ -81,10 +81,10 @@ static class ReceiptPriorityTests {
         feedback.Report("Placement", "next");
         Check(feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.Reported
             && feedback.Primary(session, false, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Reported / released backup priority");
-        var diagnosis = session.ScenePatchFileDiagnostics[0];
-        session.BeginSave();
+        var diagnosis = session.VersionRecovery.ScenePatchFileDiagnostics[0];
+        session.Saving.Begin();
         Check(EditFeedback.Primary(session, false, false) == EditFeedback.PrimaryMessage.None
-            && session.LastBackup != null && session.ScenePatchFileDiagnostics.Count > 0 && session.ScenePatchFileDiagnostics[0] == diagnosis,
+            && session.VersionRecovery.LastBackup != null && session.VersionRecovery.ScenePatchFileDiagnostics.Count > 0 && session.VersionRecovery.ScenePatchFileDiagnostics[0] == diagnosis,
             "Save releases footer slot and retains backup diagnosis");
     }
 }
@@ -109,10 +109,10 @@ static class ExitPromptTests {
     internal static void Run() {
         var store = new Store { Patch = Doc() };
         var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
-        store.Patch = DocWith("", "\"other\":true,"); session.CheckFileVersion();
-        Check(session.ExitWarning(false) == null && !String.IsNullOrEmpty(session.ExitPrompt(false)), "Pending version choice prompts on exit");
+        store.Patch = DocWith("", "\"other\":true,"); session.VersionRecovery.CheckFileVersion();
+        Check(session.ExitWarning(false) == null && !String.IsNullOrEmpty(session.ReloadAdvisor.ExitPrompt(false)), "Pending version choice prompts on exit");
         store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":\"unterminated";
-        session.CheckFileVersion();
-        Check(!String.IsNullOrEmpty(session.ExitPrompt(false)), "Repair state prompts on exit");
+        session.VersionRecovery.CheckFileVersion();
+        Check(!String.IsNullOrEmpty(session.ReloadAdvisor.ExitPrompt(false)), "Repair state prompts on exit");
     }
 }

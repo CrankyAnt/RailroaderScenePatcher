@@ -161,18 +161,18 @@ static class ModObjectSourceTests {
     static void PlacingWritesTheBuildOfTheSource() {
         var world = new World((Station, 733, Build));
         var session = Session(world);
-        var placed = session.PlaceModObject(ModObjectTests.Id(Station), new Placement(AtBryson, new[] { 0.0, 0, 0, 1 }));
+        var placed = session.ModObjectEdits.Place(ModObjectTests.Id(Station), new Placement(AtBryson, new[] { 0.0, 0, 0, 1 }));
         Assert(placed.Applied && (string)Modifications(session)[Key]["source"]["build"] == Build, "Source keeps its build");
         var fallback = new World((Dillsboro, 1000, Build));
         var later = Session(fallback, Doc(ModObject(Key, Station, Made)));
         fallback.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
-        var again = later.PlaceModObject(ModObjectTests.Id(Made), new Placement(new[] { 2084.0, 12, -288 }, new[] { 0.0, 0, 0, 1 }));
+        var again = later.ModObjectEdits.Place(ModObjectTests.Id(Made), new Placement(new[] { 2084.0, 12, -288 }, new[] { 0.0, 0, 0, 1 }));
         var second = (JObject)Modifications(later)[Key + "-2"];
         Assert(again.Applied && second != null && (string)second["source"]["path"] == Station && (string)second["source"]["build"] == Build, "Re-duplicated mod object keeps source and build");
         Assert(ReferenceEquals(fallback.Builder.BuiltFrom.Last(), fallback.At[Dillsboro]), "Built from identical instance");
         var unknown = new World((Station, 733, null));
         var plain = Session(unknown);
-        plain.PlaceModObject(ModObjectTests.Id(Station), new Placement(AtBryson, new[] { 0.0, 0, 0, 1 }));
+        plain.ModObjectEdits.Place(ModObjectTests.Id(Station), new Placement(AtBryson, new[] { 0.0, 0, 0, 1 }));
         Assert(Modifications(plain)[Key]?["source"]?["build"] == null, "Unknown build writes no build member");
     }
 
@@ -184,8 +184,8 @@ static class ModObjectSourceTests {
         var store = new Store { Patch = text };
         var editor = new NativeMapEditor();
         var session = new PatchEditingSession(world.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
-        var disable = session.Edit(ModObjectTests.Id(Made), null, false);
-        session.BeginSave(); session.CompleteNativeSave();
+        var disable = session.Placements.Edit(ModObjectTests.Id(Made), null, false);
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var source = (JObject)JObject.Parse(store.Patch)["modifications"][Key]["source"];
         Assert(disable.Applied && source.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure", "build" }), "Build stands last in source");
     }
@@ -259,17 +259,17 @@ static class ModObjectSourceTests {
 
         var editor = new NativeMapEditor(); var store = new Store { Patch = doc };
         var session = new PatchEditingSession(engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
-        Assert(session.IsModObject(At(written)) && session.IsModObject(At(standing)), "Both paths name the mod object");
-        var disable = session.Edit(At(standing), null, false);
-        var moveClock = session.Edit(At(standing + "/Clock"), new Placement(new[] { 402.0, 7, 3 }, new[] { 0.0, 0, 0, 1 }), null);
+        Assert(session.ModObjectEdits.IsModObject(At(written)) && session.ModObjectEdits.IsModObject(At(standing)), "Both paths name the mod object");
+        var disable = session.Placements.Edit(At(standing), null, false);
+        var moveClock = session.Placements.Edit(At(standing + "/Clock"), new Placement(new[] { 402.0, 7, 3 }, new[] { 0.0, 0, 0, 1 }), null);
         var mods = Modifications(session);
         Assert(disable.Applied && moveClock.Applied && !((Box)scene.Objects[standing][0]).Active && ((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 7, "Edits by standing path apply");
         Assert(mods.Count == 2 && (string)mods[key]["target"]["path"] == written && (string)mods["clock"]["target"]["path"] == written + "/Clock" && (bool)mods[key]["active"] == false, "Targets stay as written");
-        Assert(session.Edit(At(written), null, true).Applied && ((Box)scene.Objects[standing][0]).Active, "Edit by written path applies");
-        session.BeginSave(); session.CompleteNativeSave();
+        Assert(session.Placements.Edit(At(written), null, true).Applied && ((Box)scene.Objects[standing][0]).Active, "Edit by written path applies");
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var saved = store.Patch;
 
-        var removed = session.Remove(At(standing));
+        var removed = session.Settings.Remove(At(standing));
         Assert(removed.Applied && scene.Removes == 1 && !scene.Objects.Keys.Any(k => k.StartsWith(standing, StringComparison.Ordinal)) && Modifications(session).Count == 0, "Remove clears mod object and part edit");
         Assert(scene.Objects.ContainsKey("Dillsboro/Station") && ((Box)scene.Objects["Dillsboro/Station/Clock"][0]).Position[1] == 5, "Identical instance stays untouched");
         editor.Undo();
@@ -280,7 +280,7 @@ static class ModObjectSourceTests {
         freshEngine.Apply(only, "author/pack");
         var freshEditor = new NativeMapEditor();
         var freshSession = new PatchEditingSession(freshEngine, freshEditor, new Store { Patch = only }, LoadedMod.PatcherId, "author/pack"); freshEditor.Session = freshSession;
-        var partEdit = freshSession.Edit(At(standing + "/Clock"), new Placement(new[] { 403.0, 8, 3 }, new[] { 0.0, 0, 0, 1 }), null);
+        var partEdit = freshSession.Placements.Edit(At(standing + "/Clock"), new Placement(new[] { 403.0, 8, 3 }, new[] { 0.0, 0, 0, 1 }), null);
         var part = Modifications(freshSession).Properties().SingleOrDefault(p => p.Name != key)?.Value;
         Assert(partEdit.Applied && part != null && ((JArray)part["dependsOn"]).Select(d => (string)d).SequenceEqual(new[] { key }), "New part edit depends on mod object");
 

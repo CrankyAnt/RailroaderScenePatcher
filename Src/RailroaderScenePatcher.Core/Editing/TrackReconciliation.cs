@@ -52,6 +52,15 @@ namespace RailroaderScenePatcher.Core.Editing {
         static bool NeedsTrackUpdates(JObject item) =>
             ModificationJson.RecordsFollowingPlacement(item) || ModificationJson.MayTargetPad(item["target"] as JObject);
 
+        // The debug log line for one outcome that Run returned.
+        internal static string FollowLogLine(string key, Outcome outcome) {
+            var target = outcome.Target?.Path ?? "an unresolved target";
+            var did = outcome.UpdatesPadGeometry ? "updated its crossing pad geometry" : "followed its track";
+            var failed = outcome.UpdatesPadGeometry ? "could not update its crossing pad geometry" : "could not follow its track";
+            var result = outcome.Applied ? did : $"{failed}: {outcome.Error}";
+            return $"Modification {key} at {target} {result}";
+        }
+
         // Brings every following placement and edited pad up to date; returns an outcome per modification that changed
         // its object or failed to, under the modification's key.
         internal IReadOnlyList<KeyValuePair<string, Outcome>> Run() {

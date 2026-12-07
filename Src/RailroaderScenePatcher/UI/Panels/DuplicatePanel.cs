@@ -116,7 +116,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.Field(builder, DuplicateState.CrossingField, ScenePatcherUi.Breakable(ReferenceReadout.Target(identity,
                 ReferenceReadout.Current(ReferenceStatus.Observed, host.Scan.Inventory?.IsStale == true))));
             var made = false;
-            try { made = host.Editor.Attachment != null && host.Editor.Attachment.Session.IsModObject(identity); } catch { }
+            try { made = host.Editor.Attachment != null && host.Editor.Attachment.Session.ModObjectEdits.IsModObject(identity); } catch { }
             var remove = !made ? DuplicateState.NotThisMods : host.EmptyFileCleanup.CleanupCommandBlock();
             ui.ActionRow(builder, new[] { DuplicateAct(), ScenePatcherUi.Slot(CommandBand.RemoveModification, DuplicateState.RemoveTip, remove,
                 () => host.EmptyFileCleanup.RemoveWithCleanup(identity, DuplicatePlace, () => key == host.Outliner.CrossingNodeKey, (choice, _) => RemoveCrossing(identity, choice))) }, null);
@@ -249,7 +249,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             placingPointer.At = host.Window.Presentation.PanelBounds.Contains(pointer) ? (Vector2?)null : pointer;
             placingPointer.Click = host.Input.Blocker?.WorldClick;
             var message = duplicate.Message;
-            Run(() => duplicate.Tick(placingPointer, (from, placement) => Place(from, placement, null), host.Editor.Attachment.Session.MastControllersAt));
+            Run(() => duplicate.Tick(placingPointer, (from, placement) => Place(from, placement, null), host.Editor.Attachment.Session.ModObjectEdits.MastControllersAt));
             if (Placing && duplicate.Ghost != null && !StationMapIconRules.ShowsMapIcon(duplicate.Source)) {
                 var turn = duplicate.Source.Rotation;
                 try { placingGhost.Show(source, duplicate.Ghost, new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3])); }
@@ -260,7 +260,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         Outcome Place(SceneObservation from, Placement placement, TargetIdentity controller) {
-            var outcome = host.Terrain.TrackEdit(() => host.Editor.Attachment.Session.PlaceModObject(from.Identity, placement, null, DuplicateState.GroupOf(from), host.MarkerIds.Random.Next, controller));
+            var outcome = host.Terrain.TrackEdit(() => host.Editor.Attachment.Session.ModObjectEdits.Place(from.Identity, placement, null, DuplicateState.GroupOf(from), host.MarkerIds.Random.Next, controller));
             if (outcome != null && !outcome.Applied) PatcherLog.Debug("Duplicate couldn't place a copy of " + ReferenceReadout.Target(from.Identity, ReferenceStatus.Observed) + ": " + outcome.Error);
             return outcome;
         }

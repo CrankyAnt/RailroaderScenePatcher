@@ -22,7 +22,7 @@ static class NativeDirtyTests {
 
     public static void Run() {
         var (history, _, session, dirty) = Setup();
-        history.ChangeCount++; Assert(session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Ungrouped native edit outstanding");
+        history.ChangeCount++; Assert(session.Saving.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Ungrouped native edit outstanding");
         history.ChangeCount--; Assert(dirty.Observe(history.ChangeCount, false), "Returning to clean count does not clear ungrouped edit");
         dirty.Saved(history.ChangeCount); Assert(!dirty.Observe(history.ChangeCount, false), "Native Save clears ungrouped edit");
         history.NativeEdit(1);
@@ -35,30 +35,30 @@ static class NativeDirtyTests {
     static void DiscardedHistoryDuringNativeTransition() {
         var (history, store, session, dirty) = Setup(withBox: true, patch: Doc());
         history.HistoryStarted = dirty.BeginHistoryExecution; session.HistoryNotice = _ => dirty.Observe(history.ChangeCount, false); history.HistoryFinished = dirty.EndHistoryExecution;
-        Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
+        Assert(session.Placements.Edit(P, null, false).Applied, "Fixture edit failed");
         dirty.Observe(history.ChangeCount, false);
         store.Patch = store.Patch.Replace("\"modifications\"", "\"retained\":true,\"modifications\"");
-        session.CheckFileVersion(); Assert(session.UseFileVersion().Applied, "Fixture version choice failed");
-        history.Undo(); Assert(!session.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Undo does not dirty title");
-        history.Redo(); Assert(!session.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Redo does not dirty title");
+        session.VersionRecovery.CheckFileVersion(); Assert(session.VersionRecovery.UseFileVersion().Applied, "Fixture version choice failed");
+        history.Undo(); Assert(!session.Saving.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Undo does not dirty title");
+        history.Redo(); Assert(!session.Saving.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Redo does not dirty title");
     }
     static void DeferredAlignmentFollowsSuccessfulHistory() {
         var (history, _, session, _) = Setup();
-        session.BeginHistoryExecution(); history.NativeEdit(1); session.AlignNativeCleanHistory(); session.EndHistoryExecution(null);
-        Assert(!session.Outstanding(false).Contains(PatchEditingSession.NativeData), "Deferred alignment uses settled history");
-        history.NativeEdit(2); Assert(session.Outstanding(false).Contains(PatchEditingSession.NativeData), "Divergence after alignment is outstanding");
+        session.History.BeginExecution(); history.NativeEdit(1); session.History.AlignNativeClean(); session.History.EndExecution(null);
+        Assert(!session.Saving.Outstanding(false).Contains(PatchEditingSession.NativeData), "Deferred alignment uses settled history");
+        history.NativeEdit(2); Assert(session.Saving.Outstanding(false).Contains(PatchEditingSession.NativeData), "Divergence after alignment is outstanding");
     }
     static void FailedHistoryKeepsNativeWorkOutstanding() {
         var (history, _, session, _) = Setup();
-        session.BeginHistoryExecution(); history.NativeEdit(1); session.AlignNativeCleanHistory(); session.EndHistoryExecution(new Exception("history failure"));
-        Assert(session.Outstanding(false).Contains(PatchEditingSession.NativeData) && session.IncompleteOperation != null, "Failed history stays unrecovered");
+        session.History.BeginExecution(); history.NativeEdit(1); session.History.AlignNativeClean(); session.History.EndExecution(new Exception("history failure"));
+        Assert(session.Saving.Outstanding(false).Contains(PatchEditingSession.NativeData) && session.IncompleteOperation != null, "Failed history stays unrecovered");
     }
     static void InitiallyDirtyClearsOnUndoToNativeCleanCount() {
         var (history, _, session, dirty) = Setup(preEdit: true, initialDirty: true);
-        bool Observe() { var p = dirty.InitialDirtyPending; var r = dirty.Observe(history.ChangeCount, false); if (p && !dirty.InitialDirtyPending) session.AlignNativeCleanHistory(); return r; }
-        Assert(session.Outstanding(Observe()).Contains(PatchEditingSession.NativeData), "Pre-existing edit outstanding");
-        history.Undo(); Assert(!session.Outstanding(Observe()).Contains(PatchEditingSession.NativeData), "Undo to clean count clears pre-existing work");
-        history.Redo(); Assert(session.Outstanding(Observe()).Contains(PatchEditingSession.NativeData), "Redo keeps pre-existing work outstanding");
+        bool Observe() { var p = dirty.InitialDirtyPending; var r = dirty.Observe(history.ChangeCount, false); if (p && !dirty.InitialDirtyPending) session.History.AlignNativeClean(); return r; }
+        Assert(session.Saving.Outstanding(Observe()).Contains(PatchEditingSession.NativeData), "Pre-existing edit outstanding");
+        history.Undo(); Assert(!session.Saving.Outstanding(Observe()).Contains(PatchEditingSession.NativeData), "Undo to clean count clears pre-existing work");
+        history.Redo(); Assert(session.Saving.Outstanding(Observe()).Contains(PatchEditingSession.NativeData), "Redo keeps pre-existing work outstanding");
     }
     static void InitiallyDirtyDoesNotClearUnexplainedChange() {
         var (history, _, _, dirty) = Setup(preEdit: true, initialDirty: true);
@@ -69,28 +69,28 @@ static class NativeDirtyTests {
     }
     static void PatchOnlyHistoryDoesNotDirtyNativeData() {
         var (history, _, session, dirty) = Setup(withBox: true);
-        Assert(session.Edit(P, At120, null).Applied && !dirty.Observe(history.ChangeCount, false), "Patch-only edit does not dirty native");
+        Assert(session.Placements.Edit(P, At120, null).Applied && !dirty.Observe(history.ChangeCount, false), "Patch-only edit does not dirty native");
         history.Undo(); Assert(!dirty.Observe(history.ChangeCount, false), "Undo of patch edit does not dirty native");
         history.Redo(); Assert(!dirty.Observe(history.ChangeCount, false), "Redo of patch edit does not dirty native");
-        history.ChangeCount++; Assert(session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Ungrouped native edit outstanding");
+        history.ChangeCount++; Assert(session.Saving.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Ungrouped native edit outstanding");
         history.Undo(); Assert(dirty.Observe(history.ChangeCount, false), "Undo of patch edit keeps native latch");
         dirty.Saved(history.ChangeCount); Assert(!dirty.Observe(history.ChangeCount, false), "Native Save clears latch");
     }
     static void CoalescedNativeAndPatchChangesRemainDirty() {
         var (history, _, session, dirty) = Setup(withBox: true);
-        history.ChangeCount++; Assert(session.Edit(P, At120, null).Applied && dirty.Observe(history.ChangeCount, false), "Coalesced edits stay dirty");
+        history.ChangeCount++; Assert(session.Placements.Edit(P, At120, null).Applied && dirty.Observe(history.ChangeCount, false), "Coalesced edits stay dirty");
         dirty.Saved(history.ChangeCount); history.ChangeCount++; history.Undo();
         Assert(dirty.Observe(history.ChangeCount, false), "Native edit stays dirty when patch Undo cancels count change");
     }
     static void GroupedNativeUndoReturnsToSavedState() {
         var (history, _, session, dirty) = Setup();
-        history.NativeEdit(1); Assert(session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Grouped edit outstanding");
-        history.Undo(); Assert(!session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Undo returns to saved state");
+        history.NativeEdit(1); Assert(session.Saving.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Grouped edit outstanding");
+        history.Undo(); Assert(!session.Saving.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData), "Undo returns to saved state");
     }
     static void PruningHistoryDoesNotLatchPatchOnlyWork() {
         var (history, _, session, _) = Setup(withBox: true, maxLevels: 2);
-        history.NativeEdit(1); history.NativeEdit(2); session.CompleteNativeSave();
+        history.NativeEdit(1); history.NativeEdit(2); session.Saving.CompleteNativeSave();
         var dirty = new NativeDirtyTracker(history, history.ChangeCount, false, history.ChangeCount);
-        Assert(session.Edit(P, At120, null).Applied && !dirty.Observe(history.ChangeCount, false), "Pruning for patch-only edit does not dirty native");
+        Assert(session.Placements.Edit(P, At120, null).Applied && !dirty.Observe(history.ChangeCount, false), "Pruning for patch-only edit does not dirty native");
     }
 }

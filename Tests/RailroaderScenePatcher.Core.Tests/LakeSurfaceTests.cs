@@ -104,7 +104,7 @@ static class LakeSurfaceTests {
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && part.World.Mutations == 0, "A batched water part move is refused before mutation: " + outcome.Error);
         var session = new Lakes(); session.World.PlacementRefused[session.Fontana] = reason;
         var store = new Store(); var mapEditor = new NativeMapEditor(); var editing = new PatchEditingSession(session.Engine, mapEditor, store); mapEditor.Session = editing;
-        var edit = editing.Edit(GroupId(Fontana1), new Placement(FontanaTarget, Upright), null);
+        var edit = editing.Placements.Edit(GroupId(Fontana1), new Placement(FontanaTarget, Upright), null);
         Assert(!edit.Applied && session.World.Mutations == 0 && !mapEditor.IsDirty, "In scene patch editing the move is refused and nothing is outstanding: " + edit.Error);
         // A gizmo drag sets the placement itself; the gesture is refused when it starts, before any preview moves the
         // object. The inspectable group of the part tests stands in for a batched lake surface.

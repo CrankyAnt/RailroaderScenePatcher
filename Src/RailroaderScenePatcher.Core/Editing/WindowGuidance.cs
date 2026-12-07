@@ -30,7 +30,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string SelectActionAgain = "Select the action again.";
         public const string ReloadMap = "Reload the map.";
         public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
-        public const string PlacementKeptUntilReload = "The object stays at its current placement. Reload the map to regenerate the output.";
+        public const string PlacementKeptUntilReload =
+            "The object stays at its current placement. Reload the map to regenerate the output.";
         public const string RetryOnChanges = "Click Retry on the Changes tab.";
     }
 }

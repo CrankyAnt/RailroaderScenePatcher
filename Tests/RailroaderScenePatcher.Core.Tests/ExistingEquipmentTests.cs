@@ -107,15 +107,15 @@ static class ExistingEquipmentTests {
     static void MastDuplicateWaitsForAnExplicitTieChoice() {
         var f = new Fixture(); var world = new MastCopyWorld(f); f.Controller.Position[0] += 120;
         var (_, _, session) = Session(f);
-        Assert(session.MastControllersAt(new Placement(new[] { 1310.006, 10, 20 }, Identity)).Count == 1, "12 mm difference selects one controller");
+        Assert(session.ModObjectEdits.MastControllersAt(new Placement(new[] { 1310.006, 10, 20 }, Identity)).Count == 1, "12 mm difference selects one controller");
         var duplicate = new DuplicateState(); duplicate.Begin(f.Observe(f.Mast1, MastId())); duplicate.Place();
-        Outcome Place(SceneObservation source, Placement at, TargetIdentity controller) => session.PlaceModObject(source.Identity, at, mastController: controller);
-        Assert(duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (s, at) => Place(s, at, null), session.MastControllersAt) == null
+        Outcome Place(SceneObservation source, Placement at, TargetIdentity controller) => session.ModObjectEdits.Place(source.Identity, at, mastController: controller);
+        Assert(duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (s, at) => Place(s, at, null), session.ModObjectEdits.MastControllersAt) == null
             && duplicate.MastChoices.Count == 2 && !duplicate.CanConfirmMast && world.Copies.Count == 0, "Tie waits for explicit controller choice");
         duplicate.SelectMastController(duplicate.MastChoices.Single(id => id.Path == MastCopyWorld.OtherPath));
         world.Other.Position[0] += 350; Assert(duplicate.ConfirmMast(Place) == null && world.Copies.Count == 0, "Confirm re-checks nearest controller");
         world.Other.Position[0] -= 350; duplicate.Place();
-        duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (s, at) => Place(s, at, null), session.MastControllersAt);
+        duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (s, at) => Place(s, at, null), session.ModObjectEdits.MastControllersAt);
         duplicate.SelectMastController(duplicate.MastChoices.Single(id => id.Path == MastCopyWorld.OtherPath));
         Assert(duplicate.ConfirmMast(Place) != null && world.Copies.Single().Value.Group == world.Other, "Confirm places mast on chosen controller");
     }
@@ -123,11 +123,11 @@ static class ExistingEquipmentTests {
     static void MastDuplicateUsesNearestControllerAtTheLimit() {
         var f = new Fixture(); var world = new MastCopyWorld(f); var (store, history, session) = Session(f);
         f.Controller.Position[0] += 250;
-        var nearest = session.MastControllersAt(new Placement(new double[] { 1390, 10, 20 }, Identity));
+        var nearest = session.ModObjectEdits.MastControllersAt(new Placement(new double[] { 1390, 10, 20 }, Identity));
         Assert(nearest.Count == 1 && nearest[0].Path == MastCopyWorld.OtherPath, "Closer controller wins");
-        var tooFar = session.PlaceModObject(MastId(), new Placement(new[] { 1500.001, 10, 20 }, Identity));
+        var tooFar = session.ModObjectEdits.Place(MastId(), new Placement(new[] { 1500.001, 10, 20 }, Identity));
         Assert(!tooFar.Applied && tooFar.Failure == FailureKind.Refused, "Mast beyond 100 m refused");
-        var placed = session.PlaceModObject(MastId(), new Placement(new double[] { 1500, 10, 20 }, Identity));
+        var placed = session.ModObjectEdits.Place(MastId(), new Placement(new double[] { 1500, 10, 20 }, Identity));
         Assert(placed.Applied && world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf((FakePart)placed.ResolvedTarget).Position, new double[] { 1500, 10, 20 }), "Mast placed 100 m away joins nearest controller");
         Assert((string)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["destinationController"]["path"] == MastCopyWorld.OtherPath, "File records destinationController");
         history.Undo(); Assert(world.Copies.Count == 0, "Undo removes mast copy");
@@ -141,10 +141,10 @@ static class ExistingEquipmentTests {
 
     static void MovingADuplicatedMastKeepsItsDestination() {
         var f = new Fixture(); var world = new MastCopyWorld(f); var (_, _, session) = Session(f);
-        var placed = session.PlaceModObject(MastId(), new Placement(new[] { 1490.0, 10, 20 }, Identity));
+        var placed = session.ModObjectEdits.Place(MastId(), new Placement(new[] { 1490.0, 10, 20 }, Identity));
         Assert(placed.Applied && world.Copies.Single().Value.Group == world.Other, "Placed mast joins other crossing");
         var newPosition = new[] { 1080.0, 10, 20 };
-        Assert(session.Edit(placed.Target, new Placement(newPosition, Quarter), null).Applied && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf(world.Copies.Single().Value).Position, newPosition), "Moved mast keeps destination controller");
+        Assert(session.Placements.Edit(placed.Target, new Placement(newPosition, Quarter), null).Applied && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf(world.Copies.Single().Value).Position, newPosition), "Moved mast keeps destination controller");
         Assert((string)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["destinationController"]["path"] == MastCopyWorld.OtherPath, "File keeps destinationController");
     }
 
@@ -213,18 +213,18 @@ static class ExistingEquipmentTests {
         Assert(Apply(f, Mast("far-mast", position: Near1)).Applied && f.World.Native.Registered.Count == 0 && f.Culler.Lists.Contains(f.Outer1) && f.Culler.Lists.Count == 2, "Returning inside culler releases own sphere");
         var g = new Fixture(); var (_, mapEditor, session) = Session(g);
         bool OnlyTheMast() => g.World.Native.Registered.Count == 1 && g.World.Native.Registered.Single().Owner == g.Mast1 && g.World.Culling.Regions(g.Controller).Count == 1;
-        Assert(session.Edit(MastId(), new Placement(Far, Identity), null).Applied && OnlyTheMast(), "Session move holds mast sphere");
+        Assert(session.Placements.Edit(MastId(), new Placement(Far, Identity), null).Applied && OnlyTheMast(), "Session move holds mast sphere");
         mapEditor.Undo(); Assert(g.World.Native.Registered.Count == 0 && g.Culler.Lists.SequenceEqual(new[] { g.Outer1, g.Outer2 }), "Undo releases sphere");
         mapEditor.Redo(); Assert(OnlyTheMast() && !g.Culler.Lists.Contains(g.Outer1), "Redo restores sphere");
-        Assert(session.Remove(MastId()).Applied && g.World.Native.Registered.Count == 0 && g.Culler.Lists.SequenceEqual(new[] { g.Outer1, g.Outer2 }), "Remove releases sphere");
+        Assert(session.Settings.Remove(MastId()).Applied && g.World.Native.Registered.Count == 0 && g.Culler.Lists.SequenceEqual(new[] { g.Outer1, g.Outer2 }), "Remove releases sphere");
     }
 
     static void DisabledFarMastNeedsNoCulling() {
         var f = new Fixture(); var (_, _, session) = Session(f);
-        Assert(session.Edit(MastId(), new Placement(Far, Identity), null).Applied && session.Edit(MastId(), null, false).Applied, "Far mast disabled");
+        Assert(session.Placements.Edit(MastId(), new Placement(Far, Identity), null).Applied && session.Placements.Edit(MastId(), null, false).Applied, "Far mast disabled");
         Assert(!f.Mast1.Active && f.World.ObservePart(f.Mast1).Part.Active == false && f.World.Native.Registered.Count == 0
             && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }) && f.World.Culling.HandedOver(f.Culler).Count == 0, "Disabled mast releases own sphere and restores culler list");
-        Assert(session.Edit(MastId(), null, true).Applied && f.Mast1.Active && f.World.Native.Registered.Any(r => r.Owner == f.Mast1) && !f.Culler.Lists.Contains(f.Outer1), "Re-enabling far mast acquires sphere");
+        Assert(session.Placements.Edit(MastId(), null, true).Applied && f.Mast1.Active && f.World.Native.Registered.Any(r => r.Owner == f.Mast1) && !f.Culler.Lists.Contains(f.Outer1), "Re-enabling far mast acquires sphere");
     }
 
     static void FollowingPlacementApplies() {
@@ -264,7 +264,7 @@ static class ExistingEquipmentTests {
             var refusedOff = Apply(u, bell ? Bell("off", active: false) : Mast("off", active: false));
             Assert(!refusedOff.Applied && refusedOff.Failure == FailureKind.Refused && u.World.Mutations == 0 && part.Active, "Unheld disable refused before mutation");
             var (_, uEditor, uSession) = Session(u); var uBefore = uSession.ScenePatchFileText;
-            Assert(!uSession.Edit(bell ? BellId : MastId(), null, false).Applied && uSession.ScenePatchFileText == uBefore && !uEditor.CanUndo && u.World.Mutations == 0, "Session disable refused without file/history change");
+            Assert(!uSession.Placements.Edit(bell ? BellId : MastId(), null, false).Applied && uSession.ScenePatchFileText == uBefore && !uEditor.CanUndo && u.World.Mutations == 0, "Session disable refused without file/history change");
             Assert(Apply(u, bell ? Bell("move", position: new[] { 1101.0, 10, 21 }) : Mast("move", position: Near1)).Applied, "Placement still applies");
             Assert(Apply(u, bell ? Bell("on", active: true) : Mast("on", active: true)).Applied, "Enable still applies");
         }
@@ -280,7 +280,7 @@ static class ExistingEquipmentTests {
         var refused = Apply(group, Mast("mast-off", active: false));
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && group.World.Mutations == 0 && group.Mast1.Active, "Track-group follower disable refused");
         var before = session.ScenePatchFileText;
-        Assert(!session.Edit(MastId(), null, false).Applied && session.ScenePatchFileText == before && !editor.CanUndo && group.World.Mutations == 0, "Session refuses track-group follower disable");
+        Assert(!session.Placements.Edit(MastId(), null, false).Applied && session.ScenePatchFileText == before && !editor.CanUndo && group.World.Mutations == 0, "Session refuses track-group follower disable");
         group.World.Controller(group.Mast1, false); Assert(!group.Mast1.Active, "Track group switches mast off");
         group.World.Controller(group.Mast1, true); Assert(group.Mast1.Active, "Track group switches mast on");
     }
@@ -292,9 +292,9 @@ static class ExistingEquipmentTests {
             Mod("wrong-kind", Mast1Path, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.MastStructure, Near1), Mast("other", Mast2Path, new[] { 1108.0, 10, 16 })));
         Assert(!result.Outcomes["missing"].Applied && !result.Outcomes["twin"].Applied && !result.Outcomes["wrong-kind"].Applied && result.Outcomes["other"].Applied && f.World.Mutations == 1, "Invalid targets refused without blocking valid edit");
         var g = new Fixture(); var (_, editor, session) = Session(g); g.World.PartRefused = "nonconforming"; var before = session.ScenePatchFileText;
-        var refused = session.Edit(MastId(), new Placement(Near1, Identity), null);
+        var refused = session.Placements.Edit(MastId(), new Placement(Near1, Identity), null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && session.ScenePatchFileText == before && g.World.Mutations == 0 && !editor.CanUndo, "Nonconforming mast refused without mutation");
-        Assert(!session.Edit(BellId, null, false).Applied && g.World.Mutations == 0, "Nonconforming bell refused without mutation");
+        Assert(!session.Placements.Edit(BellId, null, false).Applied && g.World.Mutations == 0, "Nonconforming bell refused without mutation");
     }
 
     static void FailureAfterMutationRestoresEquipmentAndCulling() {
@@ -308,7 +308,7 @@ static class ExistingEquipmentTests {
 
     static void HistorySaveReloadAndRemoval() {
         var f = new Fixture(); var (store, mapEditor, session) = Session(f);
-        Assert(session.Edit(MastId(), new Placement(Far, Quarter), null).Applied && session.Edit(MastId(), null, false).Applied, "Mast edits apply");
+        Assert(session.Placements.Edit(MastId(), new Placement(Far, Quarter), null).Applied && session.Placements.Edit(MastId(), null, false).Applied, "Mast edits apply");
         mapEditor.Undo(); Assert(f.Mast1.Active && Near(f.MapOf(f.Mast1).Position, Far) && f.World.Native.Registered.Any(r => r.Owner == f.Mast1), "Undo disable restores own sphere");
         mapEditor.Undo(); Assert(Near(f.MapOf(f.Mast1).Position, new[] { 1094.0, 10, 24 }) && f.World.Native.Registered.Count == 0 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }), "Undo move restores culler");
         mapEditor.Redo(); mapEditor.Redo();
@@ -316,7 +316,7 @@ static class ExistingEquipmentTests {
         var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single(p => (string)p.Value["target"]["path"] == Mast1Path).Value;
         Assert((string)item["target"]["structure"] == ExistingEquipmentScene.MastStructure && (string)item["target"]["component"] == ExistingEquipmentScene.MastComponent && (string)item["placement"]["mode"] == "fixed" && (bool)item["active"] == false
             && item["equipment"] == null && item["coverage"] == null && item["trackMarker"] == null, "File records physical placement and activity only");
-        Assert(session.Remove(MastId()).Applied && Near(f.MapOf(f.Gate1).Position, new[] { 1094.0, 13, 24 }) && f.World.Native.Registered.Count == 0 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }), "Remove restores gate and culling");
+        Assert(session.Settings.Remove(MastId()).Applied && Near(f.MapOf(f.Gate1).Position, new[] { 1094.0, 13, 24 }) && f.World.Native.Registered.Count == 0 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }), "Remove restores gate and culling");
     }
 
     static void RepeatedApplicationAccumulatesNothing() {

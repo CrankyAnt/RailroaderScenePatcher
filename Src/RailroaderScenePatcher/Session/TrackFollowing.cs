@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher.Session {
             var key = update.Key;
             var outcome = update.Value;
             if (outcome.Applied) {
-                PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(key, outcome));
+                PatcherLog.Debug(() => TrackReconciliation.FollowLogLine(key, outcome));
                 if (outcome.ResolvedTarget != null) host.Replay.Moved(outcome.ResolvedTarget);
                 host.Input.Selection?.ClearSurface();
                 return;
@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.Session {
             if (!host.Reports.FirstTime($"follow/{key}/{outcome.Error}")) return;
             var failed = outcome.UpdatesPadGeometry ? "couldn't rebuild at its bound track location" : "couldn't follow its track";
             host.Reports.Diagnostics.Add($"{key} {failed}: {outcome.Error}");
-            PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(key, outcome));
+            PatcherLog.Debug(() => TrackReconciliation.FollowLogLine(key, outcome));
         }
     }
 }

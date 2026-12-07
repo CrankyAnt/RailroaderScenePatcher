@@ -11,30 +11,45 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing {
-    internal static class ModObjectOperations {
+    internal sealed class ModObjectEdits {
         static readonly Random MarkerIdRandom = new Random();
 
-        internal static string ModObjectKey(PatchEditingSession session, TargetIdentity target) {
-            if (session.Document == null || target == null) return null;
-            foreach (var item in session.Document.Items) if (item[ModObjects.SourceMember] != null && ModificationJson.Targets(item, target)) return ScenePatchFile.Key(item);
+        readonly PatchEditingSession session;
+
+        internal ModObjectEdits(PatchEditingSession session) {
+            this.session = session;
+        }
+
+        ScenePatchFile File => session.Document;
+        string FileKey => session.ScenePatchFileKey;
+
+        internal string Key(TargetIdentity target) {
+            if (File == null || target == null) return null;
+            foreach (var item in File.Items)
+                if (item[ModObjects.SourceMember] != null && ModificationJson.Targets(item, target)) return ScenePatchFile.Key(item);
             return null;
         }
 
+        internal bool IsModObject(TargetIdentity target) => Key(target) != null;
+
         // Resolves root original source so mod objects never chain-depend on another mod object.
-        internal static TargetIdentity DuplicateSource(PatchEditingSession session, TargetIdentity target) {
-            var key = ModObjectKey(session, target);
-            if (key == null) return target == null || !ModObjects.Within(target.Path) ? target : new TargetIdentity(target.Scene, ModObjects.Plain(target.Path), target.Component, target.Structure);
-            try { return ModificationParser.Parse((JObject)session.Document.Modifications[key], session.ScenePatchFileKey, key).Source ?? target; }
+        internal TargetIdentity DuplicateSource(TargetIdentity target) {
+            var key = Key(target);
+            if (key == null) return target == null || !ModObjects.Within(target.Path) ? target
+                : new TargetIdentity(target.Scene, ModObjects.Plain(target.Path), target.Component, target.Structure);
+            try { return ModificationParser.Parse((JObject)File.Modifications[key], FileKey, key).Source ?? target; }
             catch (InvalidOperationException) { return target; }
         }
 
-        internal static IReadOnlyList<TargetIdentity> MastControllersAt(PatchEditingSession session, Placement placement) {
+        internal IReadOnlyList<TargetIdentity> MastControllersAt(Placement placement) {
             var world = ModObjects.MastScene(session.Scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
             var at = Placement.Checked(placement?.Position, placement?.Rotation);
             return ModObjects.NearestMastControllers(world, at.Position);
         }
 
-        internal static Outcome PlaceModObject(PatchEditingSession session, TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected, string group, Func<int, int> next, TargetIdentity mastController) {
+        internal Outcome Place(
+            TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected = null, string group = null,
+            Func<int, int> next = null, TargetIdentity mastController = null) {
             const string name = "Place mod object";
             var outcome = new Outcome();
             try {
@@ -47,25 +62,30 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var origin = engine.ResolveUnique(inspectedObject);
                 inspected?.Validate(scene, inspectedObject, origin);
                 var mastSource = engine.BuiltObjects.MastCopyOf(origin);
-                var from = mastSource?.Source ?? DuplicateSource(session, inspectedObject);
-                var key = session.Entries.NewId(new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component), ModObjects.KeyPrefix);
+                var from = mastSource?.Source ?? DuplicateSource(inspectedObject);
+                var plainPath = ModObjects.Plain(from.Path);
+                var key = session.Entries.NewId(new TargetIdentity(from.Scene, plainPath, from.Component), ModObjects.KeyPrefix);
                 // Crossing pad copies stand beside the holding crossing, like part copies beside their group.
-                if (group == null && ModObjects.StandsBesideHolder(from.Structure)) group = ModObjects.ParentOf(ModObjects.Plain(from.Path));
-                var beside = ModObjects.Beside(ModObjects.Within(inspectedObject.Path) && group == null ? inspectedObject.Path : from.Path, group);
-                var identity = new TargetIdentity(from.Scene, ModObjects.Path(beside, session.ScenePatchFileKey, key), from.Component, ModObjects.StructureOf(from.Structure));
+                if (group == null && ModObjects.StandsBesideHolder(from.Structure)) group = ModObjects.ParentOf(plainPath);
+                var besidePath = ModObjects.Within(inspectedObject.Path) && group == null ? inspectedObject.Path : from.Path;
+                var path = ModObjects.Path(ModObjects.Beside(besidePath, group), FileKey, key);
+                var identity = new TargetIdentity(from.Scene, path, from.Component, ModObjects.StructureOf(from.Structure));
                 TargetIdentity destination = null;
                 if (identity.Structure == ExistingEquipmentScene.MastStructure) {
-                    var nearest = MastControllersAt(session, at);
+                    var nearest = MastControllersAt(at);
                     if (nearest.Count == 0) throw new InvalidOperationException(ModObjects.NoMastController);
                     destination = mastController == null && nearest.Count == 1 ? nearest[0]
                         : nearest.FirstOrDefault(candidate => TargetIdentity.SameObject(candidate, mastController));
-                    if (destination == null) throw new InvalidOperationException(mastController == null ? ModObjects.ChooseMastController : ModObjects.MastControllerChanged);
+                    if (destination == null) throw new InvalidOperationException(
+                        mastController == null ? ModObjects.ChooseMastController : ModObjects.MastControllerChanged);
                     var controller = engine.ResolveUnique(destination);
                     var masts = (scene as SceneCapabilities)?.MastCapability ?? throw new InvalidOperationException(ModObjects.Unavailable);
                     at = masts.RecordForController(controller, at);
-                    identity = new TargetIdentity(destination.Scene, destination.Path + "/" + ModObjects.Path(ModObjects.NameOf(from.Path), session.ScenePatchFileKey, key), from.Component, identity.Structure);
+                    path = destination.Path + "/" + ModObjects.Path(ModObjects.NameOf(from.Path), FileKey, key);
+                    identity = new TargetIdentity(destination.Scene, path, from.Component, identity.Structure);
                 }
-                var value = new JObject { ["target"] = identity.ToJson(), [ModObjects.SourceMember] = SourceJson(session, inspectedObject, from, origin, mastSource) };
+                var value = new JObject { ["target"] = identity.ToJson() };
+                value[ModObjects.SourceMember] = SourceJson(inspectedObject, from, origin, mastSource);
                 if (destination != null) value[ModObjects.DestinationControllerMember] = destination.ToJson();
                 var drawn = new HashSet<string>(StringComparer.Ordinal);
                 var isMarker = ModObjects.IsSceneMarker(identity.Structure);
@@ -74,13 +94,14 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var parts = ModObjects.Host(scene)?.PartMarkers(holder) ?? Array.Empty<object>();
                 if (isMarker || parts.Count != 0) {
                     var file = session.Entries.MarkerIds();
-                    var other = engine.OtherMarkerIdClaims(session.ScenePatchFileKey);
-                    if (isMarker) value[ReplacementMarkerIds.Member] = NewMarkerId(scene, engine.ResolveUnique(from), next, drawn, file, other);
-                    if (parts.Count != 0) value[ModObjects.PartMarkerIdsMember] = new JArray(parts.Select(part => (object)NewMarkerId(scene, part, next, drawn, file, other)).ToArray());
+                    var other = engine.OtherMarkerIdClaims(FileKey);
+                    string NewId(object source) => NewMarkerId(scene, source, next, drawn, file, other);
+                    if (isMarker) value[ReplacementMarkerIds.Member] = NewId(engine.ResolveUnique(from));
+                    if (parts.Count != 0) value[ModObjects.PartMarkerIdsMember] = new JArray(parts.Select(NewId).ToArray<object>());
                 }
                 if (ModObjects.HasCrossingPads(identity.Structure) && parts.Count != 0) {
                     var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
-                    var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
+                    var tracks = Tracks(scene);
                     var locations = new JArray();
                     foreach (var part in parts) {
                         var location = tracks?.TrackAt(pads.PlacedPadPosition(holder, part, at));
@@ -92,7 +113,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 value["placement"] = ModificationJson.Fixed(at);
                 bool isPad = identity.Structure == CrossingPadScene.Structure;
                 if (isPad || ModObjects.BindsAtPlacement(identity.Structure)) {
-                    var track = (scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks)?.TrackAt(at.Position);
+                    var track = Tracks(scene)?.TrackAt(at.Position);
                     if (isPad) {
                         if (track == null) throw new InvalidOperationException(ModObjects.NoPadTrack);
                         track = engine.StoredBinding(origin, MarkerBinding.At(track)).Location;
@@ -100,36 +121,41 @@ namespace RailroaderScenePatcher.Core.Editing {
                     value["relationships"] = new JObject { ["trackMarker"] = track == null ? new JObject { ["detach"] = true }
                         : ModificationJson.Location(track) };
                 }
-                var destinationKey = ModObjectKey(session, destination);
+                var destinationKey = Key(destination);
                 value["dependsOn"] = destinationKey == null ? new JArray() : new JArray(destinationKey);
                 outcome.Target = identity;
-                outcome.ResolvedTarget = Establish(session, key, identity, value);
-                session.History.RecordStep(name, key, (g, kg) => ReplayModObject(session, name, key, identity, null, g, kg));
+                outcome.ResolvedTarget = Establish(key, identity, value);
+                session.History.RecordStep(name, key, (g, kg) => Replay(name, key, identity, null, g, kg));
                 outcome.Applied = true;
             } catch (Exception e) { EditFailures.Record(outcome, e); }
             if (outcome.Applied || outcome.Failure == FailureKind.IncompleteCleanup) session.NotifyModObjectsChanged();
             return outcome;
         }
 
-        static string NewMarkerId(SceneTargetHandler scene, object source, Func<int, int> next, HashSet<string> drawn, HashSet<string> file, IReadOnlyDictionary<string, List<PatchSource>> other) {
+        static ITrackPoseScene Tracks(SceneTargetHandler scene) => scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
+
+        static string NewMarkerId(
+            SceneTargetHandler scene, object source, Func<int, int> next, HashSet<string> drawn, HashSet<string> file,
+            IReadOnlyDictionary<string, List<PatchSource>> other) {
             if (!scene.SupportsMarkerId) throw new RefusalException(RefusalCode.Replacement, ReplacementMarkerIds.NotSupported);
-            var id = ReplacementMarkerIds.Generate(next ?? MarkerIdRandom.Next, candidate => drawn.Contains(candidate) ? ReplacementMarkerIds.Shared(candidate)
+            var id = ReplacementMarkerIds.Generate(next ?? MarkerIdRandom.Next, candidate => drawn.Contains(candidate)
+                ? ReplacementMarkerIds.Shared(candidate)
                 : MarkerIdClaims.Refusal(candidate, file, other) ?? scene.NewMarkerIdRefusal(source, candidate), out var reason);
             if (id == null) throw new InvalidOperationException(reason);
             drawn.Add(id);
             return id;
         }
 
-        static JObject SourceJson(PatchEditingSession session, TargetIdentity inspectedObject, TargetIdentity from, object origin, Modification mastSource) {
-            var key = ModObjectKey(session, inspectedObject);
-            if (key != null && session.Document.Modifications[key]?[ModObjects.SourceMember] is JObject written) return (JObject)written.DeepClone();
+        JObject SourceJson(TargetIdentity inspectedObject, TargetIdentity from, object origin, Modification mastSource) {
+            var key = Key(inspectedObject);
+            if (key != null && File.Modifications[key]?[ModObjects.SourceMember] is JObject written) return (JObject)written.DeepClone();
             var json = from.ToJson();
             var build = mastSource == null ? ModObjects.Host(session.Scene)?.BuildOf(origin) : mastSource.SourceBuild;
             if (!String.IsNullOrEmpty(build)) json[ModObjects.BuildMember] = build;
             return json;
         }
 
-        static object Establish(PatchEditingSession session, string key, TargetIdentity identity, JObject value) {
+        object Establish(string key, TargetIdentity identity, JObject value) {
             session.Entries.CheckMarkerIdDeclarations(null, value);
             session.Document.Replace(key, value);
             object built = null;
@@ -147,38 +173,46 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return resolved;
             } catch (Exception failure) {
                 session.Document.Replace(key, null);
-                if (built != null && session.Engine.BuiltObjects.CleanupFailed(session.ScenePatchFileKey, key, built, failure) is AttemptFailure incomplete)
+                if (built != null && session.Engine.BuiltObjects.CleanupFailed(FileKey, key, built, failure) is AttemptFailure incomplete)
                     throw incomplete;
                 throw;
             }
         }
 
-        internal static Outcome RemoveModObject(PatchEditingSession session, TargetIdentity target, string key, InspectedTarget inspected) {
+        internal Outcome Remove(TargetIdentity target, string key, InspectedTarget inspected) {
             const string name = "Remove mod object";
             var outcome = new Outcome();
             try {
                 if (session.Blocked != null) throw new InvalidOperationException(session.Blocked);
-                var identity = ModificationParser.Parse((JObject)session.Document.Modifications[key], session.ScenePatchFileKey, key).Identity;
+                var identity = ModificationParser.Parse((JObject)File.Modifications[key], FileKey, key).Identity;
                 var resolved = session.Resolve(identity);
                 if (resolved != null) inspected?.Validate(session.Scene, target, resolved);
-                var entries = Withdraw(session, key, identity);
-                session.History.RecordStep(name, key, (g, kg) => ReplayModObject(session, name, key, identity, entries, g, kg));
+                var entries = Withdraw(key, identity);
+                session.History.RecordStep(name, key, (g, kg) => Replay(name, key, identity, entries, g, kg));
                 outcome.Applied = true;
                 session.NotifyModObjectsChanged();
             } catch (Exception e) { EditFailures.Record(outcome, e); }
             return outcome;
         }
 
-        internal static List<string> ModObjectChildKeys(PatchEditingSession session, string key, string path) {
+        internal List<string> ChildKeys(string key, string path) {
             var below = path + "/";
-            return session.Document.Modifications.Properties()
-                .Where(p => p.Name != key && p.Value is JObject item && item["target"] is JObject target && target["path"]?.Type == JTokenType.String
-                    && ((string)target["path"]).StartsWith(below, StringComparison.Ordinal) && ModObjects.MarkOf((string)target["path"]) == ModObjects.MarkOf(path))
-                .Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            var mark = ModObjects.MarkOf(path);
+            return File.Modifications.Properties()
+                .Where(p => p.Name != key && TargetPath(p.Value) is string inside
+                    && inside.StartsWith(below, StringComparison.Ordinal) && ModObjects.MarkOf(inside) == mark)
+                .Select(p => p.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
         }
 
-        internal static List<KeyValuePair<string, JObject>> Withdraw(PatchEditingSession session, string key, TargetIdentity identity) {
-            var inside = ModObjectChildKeys(session, key, identity.Path);
+        static string TargetPath(JToken item) {
+            var path = item is JObject entry && entry["target"] is JObject target ? target["path"] : null;
+            return path?.Type == JTokenType.String ? (string)path : null;
+        }
+
+        internal List<KeyValuePair<string, JObject>> Withdraw(string key, TargetIdentity identity) {
+            var inside = ChildKeys(key, identity.Path);
             // A modification elsewhere that names it in dependsOn would stop taking effect.
             session.Dependencies.CheckBeforeRemoval(key, inside);
             var resolved = session.Resolve(identity);
@@ -192,8 +226,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             return entries;
         }
 
-        static void Reinstate(PatchEditingSession session, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries) {
-            Establish(session, key, identity, entries[0].Value);
+        void Reinstate(string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries) {
+            Establish(key, identity, entries[0].Value);
             foreach (var entry in entries.Skip(1)) {
                 try {
                     var target = TargetIdentity.Parse(entry.Value["target"] as JObject);
@@ -202,42 +236,46 @@ namespace RailroaderScenePatcher.Core.Editing {
                     session.Document.Replace(entry.Key, entry.Value);
                     var reason = PatcherLog.Reason(e);
                     session.NotAppliedEntries.Refuse(entry.Key, entry.Value, reason);
-                    session.NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + reason + ".");
+                    session.NotifyHistory($"Modification {entry.Key} is back in the scene patch file but is not applied: {reason}.");
                 }
             }
         }
 
         // Undo and Redo of placing or removing a mod object. entries holds what the step puts back; null removes the
         // mod object. Runs inside native Undo or Redo and must not throw.
-        internal static void ReplayModObject(PatchEditingSession session, string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries, int generation, int keyGeneration) {
+        internal void Replay(
+            string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries, int generation,
+            int keyGeneration) {
             if (generation != session.VersionRecovery.VersionGeneration || keyGeneration != session.Imports.KeyGeneration(key)) {
-                session.History.Register(() => ReplayModObject(session, name, key, identity, entries, generation, keyGeneration), name);
+                session.History.Register(() => Replay(name, key, identity, entries, generation, keyGeneration), name);
                 session.NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
                 return;
             }
             List<KeyValuePair<string, JObject>> inverse;
             try {
-                if (entries == null) inverse = Withdraw(session, key, identity);
-                else { Reinstate(session, key, identity, entries); inverse = null; }
+                if (entries == null) inverse = Withdraw(key, identity);
+                else { Reinstate(key, identity, entries); inverse = null; }
                 session.NotifyModObjectsChanged();
             } catch (Exception e) {
                 inverse = entries;
                 session.Uncertain = true;
-                session.IncompleteOperation = name + " couldn't be reversed or reapplied: " + PatcherLog.Reason(e) + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
+                session.IncompleteOperation = name + " couldn't be reversed or reapplied: " + PatcherLog.Reason(e)
+                    + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
                 if (e is AttemptFailure attempt && attempt.Kind == FailureKind.IncompleteCleanup) {
                     session.IncompleteOperation += " " + WindowGuidance.ReloadMapEditor;
                     session.NotifyModObjectsChanged();
                 }
             }
-            session.History.Register(() => ReplayModObject(session, name, key, identity, inverse, generation, keyGeneration), name);
+            session.History.Register(() => Replay(name, key, identity, inverse, generation, keyGeneration), name);
         }
 
-        internal static JObject WithModObjectDependency(PatchEditingSession session, JObject value, TargetIdentity target) {
+        internal JObject WithDependency(JObject value, TargetIdentity target) {
             if (value == null || target == null) return value;
             var root = ModObjects.RootOf(target.Path);
             if (root == null || root == target.Path) return value;
-            var owner = session.Document.Modifications.Properties().FirstOrDefault(p => p.Value is JObject item && item[ModObjects.SourceMember] != null
-                && item["target"] is JObject made && made["path"]?.Type == JTokenType.String && ModObjects.SamePath((string)made["path"], root) && made["scene"]?.Type == JTokenType.String && (string)made["scene"] == target.Scene)?.Name;
+            var owner = File.Modifications.Properties().FirstOrDefault(p => p.Value is JObject item && item[ModObjects.SourceMember] != null
+                && TargetPath(item) is string made && ModObjects.SamePath(made, root)
+                && item["target"]["scene"]?.Type == JTokenType.String && (string)item["target"]["scene"] == target.Scene)?.Name;
             if (owner == null) return value;
             return ModificationDependencies.Update(value, new[] { owner });
         }

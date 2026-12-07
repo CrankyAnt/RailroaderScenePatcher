@@ -25,10 +25,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
         const string UnreadableScenePatchFile = "The edited mod's scene patch file cannot be read. ";
 
-        readonly MarkerIdEdits markerIds;
-        readonly CoverageEdits coverages;
-        readonly ChangeReadout readout;
-
         public PatchEditingSession(
             PatchEngine engine, INativeHistory history, IStorage storage, string patcherId = LoadedMod.PatcherId,
             string scenePatchFileKey = "") {
@@ -49,12 +45,14 @@ namespace RailroaderScenePatcher.Core.Editing {
             Commits = new ModificationCommit(this);
             Steps = new EditSteps(this);
             Placements = new PlacementEdits(this);
-            markerIds = new MarkerIdEdits(this);
-            coverages = new CoverageEdits(this);
+            MarkerIds = new MarkerIdEdits(this);
+            Coverages = new CoverageEdits(this);
             Starters = new StarterEdits(this);
             Settings = new SettingEdits(this);
+            ModObjectEdits = new ModObjectEdits(this);
             TrackReconciliation = new TrackReconciliation(this, Commits);
-            readout = new ChangeReadout(this);
+            Readout = new ChangeReadout(this);
+            ReloadAdvisor = new ReloadAdvisor(this);
             Load();
         }
 
@@ -78,22 +76,25 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal ModificationCommit Commits { get; }
         internal EditSteps Steps { get; }
         internal PlacementEdits Placements { get; }
+        internal MarkerIdEdits MarkerIds { get; }
+        internal CoverageEdits Coverages { get; }
         internal StarterEdits Starters { get; }
         internal SettingEdits Settings { get; }
+        internal ModObjectEdits ModObjectEdits { get; }
         internal TrackReconciliation TrackReconciliation { get; }
+        internal ChangeReadout Readout { get; }
+        internal ReloadAdvisor ReloadAdvisor { get; }
 
         // The key under which the scene patch file was applied; it scopes the identities of what the file adds.
         public string ScenePatchFileKey { get; }
-        public string ModId => ScenePatchFileKey;
         // Why the file can't be edited; null when it can.
         public string Blocked { get; internal set; }
         // An operation that left the session in a state that Save or a reload has to settle.
         public string IncompleteOperation { get; internal set; }
-        public SaveReport LastSave => Saving.LastSave;
         public string ScenePatchFileText => Document == null ? Saving.DiskText : Document.Serialize();
         public string MinimumPatcherVersion => RequiredPatcherVersion.Of(Document, Scene);
         public int ModificationCount => Document?.Modifications.Count ?? 0;
-        public string SceneTargetMap => Document == null ? null : (string)Document.Root["sourceMap"]["mapId"];
+        string SceneTargetMap => Document == null ? null : (string)Document.Root["sourceMap"]["mapId"];
 
         // Listeners. Replayed and HistoryNotice run inside native Undo and Redo.
         public Action ModObjectsChanged;
@@ -183,71 +184,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             }
         }
 
-        // File version on disk and recovery of a protected file.
-        public FileVersionState VersionState => VersionRecovery.VersionState;
-        public string ObservedVersion => VersionRecovery.ObservedVersion;
-        public string VersionMessage => VersionRecovery.VersionMessage;
-        public bool VersionFileMissing => VersionRecovery.VersionFileMissing;
-        public ScenePatchFileResult LastVersionApplication => VersionRecovery.LastVersionApplication;
-        public bool CanSaveForReload => VersionRecovery.CanSaveForReload;
-        public string SaveRefusal => VersionRecovery.SaveRefusal;
-        public string BackupPreview => VersionRecovery.BackupPreview;
-        public void CheckFileVersion() => VersionRecovery.CheckFileVersion();
-        public Outcome KeepEditorVersion() => VersionRecovery.KeepEditorVersion();
-        public Outcome UseFileVersion() => VersionRecovery.UseFileVersion();
-        public bool CanStartFresh => VersionRecovery.CanStartFresh;
-        public IReadOnlyList<ScenePatchFileDiagnostic> ScenePatchFileDiagnostics => VersionRecovery.ScenePatchFileDiagnostics;
-        public ScenePatchFileResult LastReread => VersionRecovery.LastReread;
-        public string LastBackup => VersionRecovery.LastBackup;
-        public bool FreshStartPending => VersionRecovery.FreshStartPending;
-        public Outcome Reread(bool confirmed, bool nativeDirty = false) => VersionRecovery.Reread(confirmed, nativeDirty);
-        public Outcome FreshStart(bool confirmed, bool nativeDirty = false) => VersionRecovery.FreshStart(confirmed, nativeDirty);
-
-        // Import.
-        public ImportOverview Import => Imports.Import;
-        public bool ImportOutdated { get => Imports.ImportOutdated; set => Imports.ImportOutdated = value; }
-        public ImportResult LastImport => Imports.LastImport;
-        public bool HasSteps(string key) => Imports.HasSteps(key);
-        public Outcome OpenImport() => Imports.OpenImport();
-        public void CancelImport() => Imports.CancelImport();
-        public void ChooseImportVersion(int conflict, bool useFile) => Imports.ChooseImportVersion(conflict, useFile);
-        public Outcome ApplyImport() => Imports.ApplyImport();
-
-        // Removal, with the choice what to do with a file that ends up empty.
-        public bool CanOfferEmptyFileCleanup => Cleanup.CanOfferEmptyFileCleanup;
-        public bool HasPendingEmptyFileCleanup => Cleanup.HasPendingEmptyFileCleanup;
-        public IReadOnlyList<string> CleanupUnknownContent => Cleanup.CleanupUnknownContent;
-        public IReadOnlyList<string> CleanupForRemoval(TargetIdentity target) => Cleanup.CleanupForRemoval(target);
-        public IReadOnlyList<string> CleanupForRemoval(IReadOnlyList<TargetIdentity> targets) => Cleanup.CleanupForRemoval(targets);
-        public Outcome RemoveTogether(IReadOnlyList<TargetIdentity> targets, InspectedTarget inspected, EmptyFileChoice? choice = null) =>
-            Cleanup.RemoveTogether(targets, inspected, choice);
-        public Outcome Remove(TargetIdentity target, InspectedTarget inspected, EmptyFileChoice choice) =>
-            Cleanup.Remove(target, inspected, choice);
-        public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice) => Cleanup.ChooseEmptyFileCleanup(choice);
-        public Outcome RemoveAll(EmptyFileChoice choice) => Cleanup.RemoveAll(choice);
-        public Outcome Remove(TargetIdentity target, InspectedTarget inspected = null) => Settings.Remove(target, inspected);
-
-        // Mod objects.
-        public bool IsModObject(TargetIdentity target) => ModObjectOperations.ModObjectKey(this, target) != null;
-        public TargetIdentity DuplicateSource(TargetIdentity target) => ModObjectOperations.DuplicateSource(this, target);
-        public IReadOnlyList<TargetIdentity> MastControllersAt(Placement placement) =>
-            ModObjectOperations.MastControllersAt(this, placement);
-        public Outcome PlaceModObject(
-            TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected = null, string group = null,
-            Func<int, int> next = null, TargetIdentity mastController = null) =>
-            ModObjectOperations.PlaceModObject(this, inspectedObject, placement, inspected, group, next, mastController);
-        public Outcome SetTeleportName(TargetIdentity target, string name, InspectedTarget inspected) =>
-            Settings.SetTeleportName(target, name, inspected);
-        public string TeleportNameOf(TargetIdentity target) => Settings.TeleportNameOf(target);
-
-        // Reload and exit of the Map Editor.
-        public string ReloadPrompt(bool nativeDirty) => ReloadAdvisor.ReloadPrompt(this, nativeDirty);
-        public bool ReloadDiscardsWork(bool nativeDirty) => ReloadAdvisor.ReloadDiscardsWork(this, nativeDirty);
-        public string ExitPrompt(bool nativeDirty) => ReloadAdvisor.ExitPrompt(this, nativeDirty);
-        public string ReloadRequirement => History.Unrecovered;
-        public string Reload(ReloadChoice choice, Func<bool> nativeDirty, Action save, Action reload) =>
-            ReloadAdvisor.Reload(this, choice, nativeDirty, save, reload);
-
         // Copy ID: the text that identifies a scene object for a hand-written modification.
         public string CopyIdRefusal => Document == null ? Blocked ?? "The scene patch file is unavailable" : null;
 
@@ -278,14 +214,13 @@ namespace RailroaderScenePatcher.Core.Editing {
         public bool HasConstructionSegments(TargetIdentity target) => HasRelationship(target, "constructionSegments");
         public bool HasStarterTrack(TargetIdentity target) => Entries.Any(target, item => item["starterPlacement"]?["track"] != null);
         public bool HasStarterWreck(TargetIdentity target) => Entries.Any(target, item => item["starterPlacement"]?["wreck"] != null);
-        public NotAppliedModification NotApplied(TargetIdentity target) => NotAppliedEntries.For(target);
 
         bool HasRelationship(TargetIdentity target, string relation) =>
             Entries.Any(target, item => item["relationships"]?[relation] != null);
 
         // Why the object's modification was refused; null when it is applied or failed in another way.
         public string Refusal(TargetIdentity target) {
-            var failure = NotApplied(target);
+            var failure = NotAppliedEntries.For(target);
             return failure?.Kind == FailureKind.Refused ? failure.Reason : null;
         }
 
@@ -294,7 +229,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Entries.Own(Engine.ResolveUnique(target)).Count > 1 ? SeveralModifications : null;
         }
 
-        public IReadOnlyList<string> Changes(TargetIdentity target) => readout.Lines(target);
         public static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before) =>
             ObjectStateFormatter.ChangeLines(state, before, state?.Placement, false);
 
@@ -344,97 +278,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             return outcome;
         }
 
-        public Outcome Recheck(TargetIdentity target, InspectedTarget inspected = null) => Commits.Recheck(target, inspected);
-
-        // Placement and activity.
-        public Outcome Edit(
-            TargetIdentity target, Placement placement, bool? active, InspectedTarget inspected = null,
-            Action validateBeforeMutation = null) =>
-            Placements.Edit(target, placement, active, inspected, validateBeforeMutation);
-        public Outcome Follow(
-            TargetIdentity target, FollowAnchor anchor, InspectedTarget inspected = null, Action validateBeforeMutation = null) =>
-            Placements.Follow(target, anchor, inspected, validateBeforeMutation);
-        public Outcome StopFollowing(TargetIdentity target, InspectedTarget inspected = null) =>
-            Placements.StopFollowing(target, inspected);
-        public FollowingPlacement FollowingOf(TargetIdentity target) => Placements.FollowingOf(target);
-        public Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected = null) => Settings.ClearActivity(target, inspected);
-
-        // Objects that follow moving track.
-        public bool HasFollowingPlacement => TrackReconciliation.HasFollowingPlacement;
-        public bool HasTrackUpdates => TrackReconciliation.HasTrackUpdates;
-        public IReadOnlyList<KeyValuePair<string, Outcome>> ReconcileFollowingAndPads() => TrackReconciliation.Run();
-
-        public static string FollowLogLine(string key, Outcome outcome) {
-            var target = outcome.Target?.Path ?? "an unresolved target";
-            var did = outcome.UpdatesPadGeometry ? "updated its crossing pad geometry" : "followed its track";
-            var failed = outcome.UpdatesPadGeometry ? "could not update its crossing pad geometry" : "could not follow its track";
-            var result = outcome.Applied ? did : $"{failed}: {outcome.Error}";
-            return $"Modification {key} at {target} {result}";
-        }
-
-        // Track binding, pad length and construction segments.
-        public Outcome Bind(TargetIdentity target, MarkerBinding binding, InspectedTarget inspected = null) =>
-            Settings.Bind(target, binding, inspected);
-        public Outcome SetPadLength(TargetIdentity target, double? length, InspectedTarget inspected = null) =>
-            Settings.SetPadLength(target, length, inspected);
-        public Outcome SetConstructionSegments(
-            TargetIdentity target, IReadOnlyList<string> ids, InspectedTarget inspected, bool detach = false) =>
-            Settings.SetConstructionSegments(target, ids, inspected, detach);
+        // What the loaded object currently has, read from the scene.
         public ConstructionSegments ConstructionSegmentsOf(TargetIdentity target) => Scene.Read(Engine.ResolveUnique(target)).Segments;
-
-        // Replacement marker IDs.
-        public Outcome SetMarkerId(TargetIdentity target, string id, InspectedTarget inspected) => markerIds.Set(target, id, inspected);
-        public string MarkerIdOf(TargetIdentity target) => markerIds.Current(target);
-        public string UnderlyingMarkerId(TargetIdentity target) => markerIds.Underlying(target);
-        public string RepairedMarkerId(TargetIdentity target) => markerIds.Repaired(target);
-        public IReadOnlyList<string> MarkerIdUsers(TargetIdentity target, string id) => markerIds.Users(target, id);
-        public string MarkerIdRefusal(TargetIdentity target, string id) => markerIds.Refusal(target, id);
-        public string GenerateMarkerId(TargetIdentity target, Func<int, int> next, out string reason) =>
-            markerIds.Generate(target, next, out reason);
-
-        // Crossing detection and bell sound.
-        public Outcome Cover(TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected = null) =>
-            coverages.Cover(target, circuit, coverage, inspected);
-        public Outcome AddDetection(TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected = null) =>
-            coverages.AddDetection(target, id, tracks, inspected);
-        public Outcome DeleteDetection(TargetIdentity target, string id, InspectedTarget inspected = null) =>
-            coverages.DeleteDetection(target, id, inspected);
-        public CoveragePreview PreviewCoverage(
-            TargetIdentity target, string circuit, CircuitCoverage coverage, InspectedTarget inspected = null) =>
-            coverages.PreviewCoverage(target, circuit, coverage, inspected);
-        public CoveragePreview PreviewAddition(
-            TargetIdentity target, string id, CircuitCoverage tracks, InspectedTarget inspected = null) =>
-            coverages.PreviewAddition(target, id, tracks, inspected);
-        public CrossingCoverage Coverage(TargetIdentity target) => coverages.Current(target);
-        public string NewDetectionId(Func<int, int> next = null) => coverages.NewDetectionId(next);
         public string CrossingBell(TargetIdentity target) => Scene.Read(Engine.ResolveUnique(target)).CrossingBell;
 
-        // Starter placement markers.
-        public Outcome PlaceStarter(TargetIdentity target, TrackLocation location, InspectedTarget inspected = null) =>
-            Starters.Place(target, location, inspected);
-        public Outcome ClearStarterTrack(TargetIdentity target, InspectedTarget inspected = null) => Starters.ClearTrack(target, inspected);
-        public Outcome SetStarterWreck(TargetIdentity target, bool wreck, InspectedTarget inspected = null) =>
-            Starters.SetWreck(target, wreck, inspected);
-        public bool? StarterWreck(TargetIdentity target) => Starters.Wreck(target);
-
-        // Undo and Redo history.
-        public long HistoryState => History.Current;
-        public HistoryStep StepOf(long state) => History.StepOf(state);
-        public void BeginHistoryExecution() => History.BeginExecution();
-        public void EndHistoryExecution(Exception error) => History.EndExecution(error);
-        public void HistoryChanged() => History.Changed();
-        public void AlignNativeCleanHistory() => History.AlignNativeClean();
-
-        // Save.
-        public IReadOnlyList<string> Outstanding(bool nativeDirty) => Saving.Outstanding(nativeDirty);
-        public bool IsDirty(bool nativeDirty) => Outstanding(nativeDirty).Count != 0;
-        public string SaveRefusalBeforeWrite() => Saving.RefusalBeforeWrite();
-        public void BeginSave() => Saving.Begin();
-        public void CompleteNativeSave() => Saving.CompleteNativeSave();
-        public string FailSave(Exception error) => Saving.Fail(error);
-
         public string ExitWarning(bool nativeDirty) {
-            var outstanding = Outstanding(nativeDirty);
+            var outstanding = Saving.Outstanding(nativeDirty);
             if (outstanding.Count == 0) return null;
             var incomplete = IncompleteOperation == null ? "" : $" {IncompleteOperation}";
             return $"Changes to the {OutstandingWriteList(outstanding)} are still unsaved.{incomplete}";

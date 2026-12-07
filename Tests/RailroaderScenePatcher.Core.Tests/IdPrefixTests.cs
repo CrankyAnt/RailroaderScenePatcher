@@ -118,25 +118,25 @@ static class IdPrefixTests {
     static void ASetReplacementIdTeachesThePrefix() {
         var settings = new Settings(); IdPrefix.Install(settings);
         var w = new MarkerIdTestWorld(); var yard = MarkerIdTestWorld.Marker(MarkerIdTestWorld.YardPath); var speed = MarkerIdTestWorld.Marker(MarkerIdTestWorld.SpeedPath);
-        var generated = w.Session.GenerateMarkerId(yard, _ => 1, out _);
+        var generated = w.Session.MarkerIds.Generate(yard, _ => 1, out _);
         Assert(generated == "SP_Mbbbbbb", "Generate fills SP_Mbbbbbb");
-        var refused = w.Session.SetMarkerId(yard, "C-A_Mbbbbbb", null);
+        var refused = w.Session.MarkerIds.Set(yard, "C-A_Mbbbbbb", null);
         Assert(refused.Applied && IdPrefix.Current == "SP" && refused.Notice != null && refused.Notice.Contains("C-A") && settings.Writes == 0, "A prefix with other characters is not remembered and the window says why");
-        Assert(w.Session.GenerateMarkerId(yard, _ => 2, out _) == "SP_Mcccccc", "Generate again");
-        var set = w.Session.SetMarkerId(yard, "CA_Mcccccc", null);
+        Assert(w.Session.MarkerIds.Generate(yard, _ => 2, out _) == "SP_Mcccccc", "Generate again");
+        var set = w.Session.MarkerIds.Set(yard, "CA_Mcccccc", null);
         Assert(set.Applied && IdPrefix.Current == "CA" && set.Notice != null && set.Notice.Contains("CA_") && Stored(settings.Text) == "CA", "A replaced prefix is remembered after the edit applies");
-        Assert(w.Session.GenerateMarkerId(speed, _ => 3, out _) == "CA_Mdddddd", "The next generated ID carries the prefix");
+        Assert(w.Session.MarkerIds.Generate(speed, _ => 3, out _) == "CA_Mdddddd", "The next generated ID carries the prefix");
 
-        var same = w.Session.SetMarkerId(speed, "CA_Mdddddd", null);
+        var same = w.Session.MarkerIds.Set(speed, "CA_Mdddddd", null);
         Assert(same.Applied && same.Notice == null && IdPrefix.Current == "CA" && settings.Writes == 1, "Keeping the generated prefix stores nothing");
 
         IdPrefix.Remember("XY");
-        var code = w.Session.SetMarkerId(speed, "CA_Myard01", null);
+        var code = w.Session.MarkerIds.Set(speed, "CA_Myard01", null);
         Assert(code.Applied && code.Notice == null && IdPrefix.Current == "XY", "Changing only the code of a stored generated ID keeps the remembered prefix");
-        var failed = w.Session.SetMarkerId(speed, "ZZ_Myard01 ", null);
+        var failed = w.Session.MarkerIds.Set(speed, "ZZ_Myard01 ", null);
         Assert(!failed.Applied && failed.Notice == null && IdPrefix.Current == "XY", "A refused edit remembers nothing");
-        var back = w.Session.SetMarkerId(speed, "SP_Myard01", null);
+        var back = w.Session.MarkerIds.Set(speed, "SP_Myard01", null);
         Assert(back.Applied && back.Notice != null && IdPrefix.Current == "SP" && Stored(settings.Text) == null, "Typing SP returns later generated IDs to SP");
-        Assert(w.Session.GenerateMarkerId(speed, _ => 4, out _) == "SP_Meeeeee", "The next generated ID carries SP");
+        Assert(w.Session.MarkerIds.Generate(speed, _ => 4, out _) == "SP_Meeeeee", "The next generated ID carries SP");
     }
 }

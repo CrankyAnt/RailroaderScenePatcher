@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 entryFor = identity;
                 entry = TeleportNameField.Value(selected);
             }
-            var ofOtherMod = host.Editor.Attachment != null && !host.Editor.Attachment.Session.IsModObject(identity);
+            var ofOtherMod = host.Editor.Attachment != null && !host.Editor.Attachment.Session.ModObjectEdits.IsModObject(identity);
             var block = ofOtherMod ? TeleportNameField.OtherMod : host.Blocks.EditBlock();
             ui.FieldLabel(builder, TeleportNameField.Label);
             builder.HStack(row => {

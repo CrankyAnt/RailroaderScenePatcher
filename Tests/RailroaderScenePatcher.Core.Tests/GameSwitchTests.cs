@@ -99,9 +99,9 @@ static class GameSwitchTests {
         foreach (var shows in new[] { true, false }) {
             foreach (var way in new[] { "enable", "clear", "remove" }) {
                 var f = new Stations(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(f.Engine, editor, new Store()); editor.Session = session;
-                Assert(session.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active, way + " disable");
+                Assert(session.Placements.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active, way + " disable");
                 f.Progression(f.Cochran, shows);
-                var outcome = way == "enable" ? session.Edit(GroupId(Cochran), null, true) : way == "clear" ? session.ClearActivity(GroupId(Cochran)) : session.Remove(GroupId(Cochran));
+                var outcome = way == "enable" ? session.Placements.Edit(GroupId(Cochran), null, true) : way == "clear" ? session.Settings.ClearActivity(GroupId(Cochran)) : session.Settings.Remove(GroupId(Cochran));
                 Assert(outcome.Applied && f.Cochran.Active == shows && f.Reads(f.Cochran) && !f.World.Diverted(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None, way + " returns to switch");
                 f.Progression(f.Cochran, !shows);
                 Assert(f.Cochran.Active == !shows, way + " switch drives again");
@@ -111,7 +111,7 @@ static class GameSwitchTests {
 
     static void UndoRedoSaveAndReloadOfAStationGroup() {
         var f = new Stations(); var store = new Store(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(f.Engine, editor, store); editor.Session = session;
-        Assert(session.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "disable applies");
+        Assert(session.Placements.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "disable applies");
         f.Progression(f.Cochran, false); editor.Undo();
         Assert(!f.Cochran.Active && f.Reads(f.Cochran) && f.Warned(f.Cochran) == GameSwitch.None && !f.World.Diverted(f.Cochran), "Undo while off leaves off without warning");
         f.Progression(f.Cochran, true); Assert(f.Cochran.Active, "Undo returns to progression");
@@ -216,7 +216,7 @@ static class GameSwitchTests {
     static void StationMapIconHoldsThroughProgression() {
         var w = IconFixture(out var icon, out var control, out var e);
         var store = new Store(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(e, editor, store); editor.Session = session;
-        var outcome = session.Edit(IconId(CochranIcon), null, false);
+        var outcome = session.Placements.Edit(IconId(CochranIcon), null, false);
         Assert(outcome.Applied && !icon.Active && !w.Registered.Contains(icon) && w.Switches.Activity.HeldAgainst(icon) == GameSwitch.Progression, "The icon's disable applies with its warning: " + outcome.Error);
         Assert(!w.Switches.Listed(icon) && w.Switches.Diverted(icon), "While the disable holds, the controller's list names the stand-in instead of the icon");
         w.Switches.Write(icon, true);
@@ -237,7 +237,7 @@ static class GameSwitchTests {
         Assert(freshEngine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "The reloaded world applies the icon's disable");
         fresh.Switches.Write(reloaded, false); fresh.Switches.Write(reloaded, true);
         Assert(!reloaded.Active && !fresh.Registered.Contains(reloaded), "Progression after the reload does not put the disabled icon on the map");
-        outcome = new PatchEditingSession(freshEngine, new NativeMapEditor(), new Store { Patch = store.Patch, Info = store.Info }).Remove(IconId(CochranIcon));
+        outcome = new PatchEditingSession(freshEngine, new NativeMapEditor(), new Store { Patch = store.Patch, Info = store.Info }).Settings.Remove(IconId(CochranIcon));
         Assert(outcome.Applied && reloaded.Active && fresh.Registered.Contains(reloaded) && !fresh.Switches.Diverted(reloaded) && fresh.Switches.Listed(reloaded), "Remove modification returns the icon to progression's current choice: " + outcome.Error);
     }
 
@@ -272,7 +272,7 @@ static class GameSwitchTests {
     static void TrackMarkerHoldsThroughTheMapFeature() {
         var w = MarkerFixture(out var sign, out var control, out var signals, out var e);
         var store = new Store(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(e, editor, store); editor.Session = session;
-        Assert(session.Edit(MarkerId(Sylva), null, false).Applied && !sign.Active && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature
+        Assert(session.Placements.Edit(MarkerId(Sylva), null, false).Applied && !sign.Active && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature
             && ReferenceEquals(signals[1], control) && signals[0] is StandIn, "sign disable diverts stand-in");
         w.Switches.Write(signals, true);
         Assert(!sign.Active && w.Registrations(sign).Count == 0 && control.Active && w.Registrations(control).Count == 1
@@ -284,7 +284,7 @@ static class GameSwitchTests {
         Assert(freshEngine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "reload disables sign");
         fresh.Switches.Write(freshSignals, true);
         Assert(!reloaded.Active && fresh.Registrations(reloaded).Count == 0 && freshControl.Active, "reload unlock skips disabled sign");
-        var cleared = new PatchEditingSession(freshEngine, new NativeMapEditor(), new Store { Patch = store.Patch, Info = store.Info }).ClearActivity(MarkerId(Sylva));
+        var cleared = new PatchEditingSession(freshEngine, new NativeMapEditor(), new Store { Patch = store.Patch, Info = store.Info }).Settings.ClearActivity(MarkerId(Sylva));
         Assert(cleared.Applied && reloaded.Active && fresh.Registrations(reloaded).Count == 1 && !fresh.Switches.Diverted(reloaded), "ClearActivity returns sign to unlocked feature");
     }
 
@@ -292,12 +292,12 @@ static class GameSwitchTests {
         var w = MarkerFixture(out var sign, out var control, out var signals, out var e, followers: true);
         w.Switches.Write(signals, true); Assert(sign.Active && control.Active, "both followers start active");
         var editor = new NativeMapEditor(); var session = new PatchEditingSession(e, editor, new Store()); editor.Session = session;
-        Assert(session.Edit(MarkerId(Sylva), null, false).Applied && !sign.Active && sign.Held && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "follower disable holds both");
+        Assert(session.Placements.Edit(MarkerId(Sylva), null, false).Applied && !sign.Active && sign.Held && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "follower disable holds both");
         w.Switches.Write(signals, false); w.Switches.Write(signals, true);
         w.SetGroupEnabled("ela", false); w.SetGroupEnabled("ela", true);
-        var enabled = session.Edit(MarkerId(Sylva), null, true);
+        var enabled = session.Placements.Edit(MarkerId(Sylva), null, true);
         Assert(!sign.Active && w.Registrations(sign).Count == 0 && !enabled.Applied && enabled.Failure == FailureKind.Refused, "switches keep off and enable refused: " + enabled.Failure + " / " + enabled.Error);
-        Assert(session.ClearActivity(MarkerId(Sylva)).Applied && !sign.Held && !w.Switches.Diverted(sign) && sign.Active && w.Registrations(sign).Count == 1 && ReferenceEquals(signals[0], sign), "ClearActivity releases both holds");
+        Assert(session.Settings.ClearActivity(MarkerId(Sylva)).Applied && !sign.Held && !w.Switches.Diverted(sign) && sign.Active && w.Registrations(sign).Count == 1 && ReferenceEquals(signals[0], sign), "ClearActivity releases both holds");
         w.Switches.Write(signals, false); Assert(!sign.Active, "feature drives released follower");
         editor.Undo(); Assert(!sign.Active && sign.Held && w.Switches.Diverted(sign), "Undo holds again");
         editor.Redo(); Assert(!sign.Held && !w.Switches.Diverted(sign), "Redo releases again");
@@ -335,7 +335,7 @@ static class GameSwitchTests {
         var f = new Stations(); f.World.DisableRefused = GameSwitchActivity.ProgressionMembersRefusal;
         Refuses(f.Engine, Doc(Mod("hide", Cochran, false)), "hide", () => f.World.Mutations == 0 && f.Cochran.Active && !f.World.Diverted(f.Cochran), "station group");
         var editor = new NativeMapEditor(); var store = new Store(); var session = new PatchEditingSession(f.Engine, editor, store); editor.Session = session;
-        var editOut = session.Edit(GroupId(Cochran), null, false);
+        var editOut = session.Placements.Edit(GroupId(Cochran), null, false);
         Assert(!editOut.Applied && editOut.Failure == FailureKind.Refused && store.Patch == null && !editor.IsDirty, "editing refused disable writes nothing");
     }
 

@@ -152,7 +152,7 @@ static class ModObjectMarkerTests {
     static void APlacedMarkerTakesAGeneratedIdWithTheSpPrefix(bool milepost) {
         foreach (var seed in new[] { 1, 2, 3, 17, 404 }) {
             var world = new World(milepost); world.LayTrack();
-            var placed = world.Session(out _, out _).PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, new Random(seed).Next);
+            var placed = world.Session(out _, out _).ModObjectEdits.Place(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, new Random(seed).Next);
             var id = placed.Applied ? world.Copy(placed.Target)?.Id : null;
             Assert(id != null && System.Text.RegularExpressions.Regex.IsMatch(id, "^SP_M[a-z0-9]{6}$"), Kind(milepost) + " copy with seed " + seed + " takes SP_ and a base-game style code: " + id + placed.Error);
         }
@@ -161,13 +161,13 @@ static class ModObjectMarkerTests {
     static void APlacedMarkerHoldsAMarkerIdOfItsOwn(bool milepost) {
         var world = new World(milepost); world.LayTrack();
         var session = world.Session(out var store, out _);
-        var placed = session.PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
         Assert(placed.Applied, Kind(milepost) + " placed: " + placed.Error);
         var item = Item(session, placed.Target);
         var copy = world.Copy(placed.Target);
         Assert((string)item[ReplacementMarkerIds.Member] == ThirdDraw && copy.Id == ThirdDraw && world.Builder.BuiltWith.SequenceEqual(new[] { ThirdDraw }), "Copy holds first free generated ID");
         Assert(world.Source.Id == SecondDraw && world.Own(world.Source) == "Sjdl|a|10" && world.Other.Id == FirstDraw && world.Own(world.Other) == "Nnew|a|5", "Source and other marker keep IDs and registrations");
-        session.BeginSave(); session.CompleteNativeSave();
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World(milepost); next.LayTrack();
         var result = next.Engine.Apply(store.Patch, "author/pack");
         Assert(result.Outcomes.Values.Single().Applied && next.Copy(placed.Target)?.Id == ThirdDraw && next.Own(next.Source) == "Sjdl|a|10", "Fresh load builds mod object with own ID");
@@ -176,7 +176,7 @@ static class ModObjectMarkerTests {
     static void APlacedMarkerBindsToTheTrackTheGameFinds(bool milepost) {
         var world = new World(milepost); world.LayTrack();
         var session = world.Session(out _, out var editor);
-        var placed = session.PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
         var bound = Item(session, placed.Target)["relationships"]?["trackMarker"];
         Assert(bound != null && (string)bound["segment"] == "S9sc" && (string)bound["end"] == "a" && (double)bound["distance"] == 20, Kind(milepost) + " binds to track at position");
         var copy = world.Copy(placed.Target);
@@ -188,7 +188,7 @@ static class ModObjectMarkerTests {
     static void AMarkerWithoutATrackStaysUnboundAndIsAProblem(bool milepost) {
         var world = new World(milepost); world.LayTrack();
         var session = world.Session(out _, out _);
-        var placed = session.PlaceModObject(world.Id(world.Path), new Placement(world.AwayFromTrack, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(world.Id(world.Path), new Placement(world.AwayFromTrack, Upright), null, null, Draws());
         Assert(placed.Applied, Kind(milepost) + " placed away from track: " + placed.Error);
         var item = Item(session, placed.Target);
         var copy = world.Copy(placed.Target);
@@ -203,20 +203,20 @@ static class ModObjectMarkerTests {
     static void SetReplacementMarkerIdChangesTheModObjectsId(bool milepost) {
         var world = new World(milepost); world.LayTrack();
         var session = world.Session(out var store, out var editor);
-        var placed = session.PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
         var copy = world.Copy(placed.Target);
-        Assert(session.MarkerIdRefusal(placed.Target, "Mnew1") == null, "New ID allowed");
-        var set = session.SetMarkerId(placed.Target, "Mnew1", null);
+        Assert(session.MarkerIds.Refusal(placed.Target, "Mnew1") == null, "New ID allowed");
+        var set = session.MarkerIds.Set(placed.Target, "Mnew1", null);
         Assert(set.Applied && copy.Id == "Mnew1" && world.Own(copy) == "S9sc|a|20" && (string)Item(session, placed.Target)[ReplacementMarkerIds.Member] == "Mnew1", "Marker takes replacement ID and moves registration");
         Assert(world.Own(world.Source) == "Sjdl|a|10" && world.Markers.Registrations(copy).Count == 1, "Source keeps registration and old ID is released");
         foreach (var taken in new[] { FirstDraw, SecondDraw, "water-tower-1" }) {
-            var refused = session.SetMarkerId(placed.Target, taken, null);
+            var refused = session.MarkerIds.Set(placed.Target, taken, null);
             Assert(!refused.Applied && refused.Failure == FailureKind.Refused && refused.Error.Contains(taken) && copy.Id == "Mnew1", "Used ID refused: " + taken);
         }
-        var cleared = session.SetMarkerId(placed.Target, null, null);
+        var cleared = session.MarkerIds.Set(placed.Target, null, null);
         Assert(!cleared.Applied && cleared.Error == ModObjects.KeepsMarkerId && cleared.Failure == FailureKind.Refused && copy.Id == "Mnew1", "Clearing marker ID refused");
         editor.Undo(); Assert(copy.Id == ThirdDraw && world.Own(copy) == "S9sc|a|20" && (string)Item(session, placed.Target)[ReplacementMarkerIds.Member] == ThirdDraw, "Undo restores previous ID");
-        editor.Redo(); session.BeginSave(); session.CompleteNativeSave();
+        editor.Redo(); session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World(milepost); next.LayTrack();
         Assert(next.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.Single().Applied && next.Copy(placed.Target).Id == "Mnew1", "Fresh load uses updated ID");
     }
@@ -245,7 +245,7 @@ static class ModObjectMarkerTests {
         world.Markers.UnregisterOwn(world.Other);
         world.Other.Id = world.Source.Id;
         world.Markers.Register(world.Other);
-        var repair = session.SetMarkerId(world.Id(PostPath), "Mnew1", null);
+        var repair = session.MarkerIds.Set(world.Id(PostPath), "Mnew1", null);
         Assert(repair.Applied && world.Source.Id == "Mnew1" && world.Other.Id == SecondDraw && world.Markers.Registrations(world.Other).Any(r => r.HoldsMarker), "Milepost repair preserves other holder");
     }
 
@@ -262,10 +262,10 @@ static class ModObjectMarkerTests {
     static void AMarkerBuiltFromAnIdenticalInstanceKeepsItsOwnIdAndBinding(bool milepost) {
         var world = new World(milepost); world.LayTrack();
         var session = world.Session(out var store, out _);
-        var placed = session.PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
+        var placed = session.ModObjectEdits.Place(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws());
         var item = Item(session, placed.Target);
         Assert(placed.Applied && (string)item["source"]["build"] == World.Build, Kind(milepost) + " placed with source build");
-        session.BeginSave(); session.CompleteNativeSave();
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World(milepost, original: false); next.LayTrack();
         var key = item.Parent is JProperty owner ? owner.Name : JObject.Parse(store.Patch)["modifications"].Cast<JProperty>().Single().Name;
         var outcome = next.Engine.Apply(store.Patch, "author/pack").Outcomes[key];
@@ -286,7 +286,7 @@ static class ModObjectMarkerTests {
         var sign = new FakeMarker { Id = "Mwhis", Segment = "Sjdl", End = "b", Distance = 60, Position = new[] { fixture.At[0] - world.Markers.Origin, 0, fixture.At[1] } };
         world.Markers.Objects[Whistle] = new List<object> { sign }; world.Markers.Load(sign); world.Markers.Relative(sign);
         var session = world.Session(out var store, out _);
-        var placed = session.PlaceModObject(world.Id(Whistle), new Placement(world.BesideTrack, Upright), null, Group, Draws());
+        var placed = session.ModObjectEdits.Place(world.Id(Whistle), new Placement(world.BesideTrack, Upright), null, Group, Draws());
         Assert(placed.Applied && ModObjects.ParentOf(placed.Target.Path) == "World/Large Scenery/Alarka Jct"
             && ModObjects.NameOf(placed.Target.Path).StartsWith("Whistle Sign E [mod object ", StringComparison.Ordinal), "Whistle sign copy stands beside group");
         var copy = world.Copy(placed.Target);
@@ -294,7 +294,7 @@ static class ModObjectMarkerTests {
         Assert(copy != null && copy.Id == ThirdDraw && (string)item[ReplacementMarkerIds.Member] == ThirdDraw
             && copy.Segment == "S9sc" && world.Own(copy) == "S9sc|a|20" && (string)item["relationships"]["trackMarker"]["segment"] == "S9sc", "Copy holds own ID and track binding");
         Assert(sign.Id == "Mwhis" && world.Own(sign) == "Sjdl|b|60" && world.Markers.Objects[Whistle].Single() == sign, "Whistle sign keeps ID, registration and group");
-        session.BeginSave(); session.CompleteNativeSave();
+        session.Saving.Begin(); session.Saving.CompleteNativeSave();
         var next = new World(false); next.LayTrack();
         var twin = new FakeMarker { Id = "Mwhis", Segment = "Sjdl", End = "b", Distance = 60 };
         next.Markers.Objects[Whistle] = new List<object> { twin }; next.Markers.Load(twin); next.Markers.Relative(twin);
@@ -310,7 +310,7 @@ static class ModObjectMarkerTests {
             posts.OriginCache["T"] = world.Source;
             world.Builder.KeepsOrigin = keeps;
             var session = world.Session(out _, out _);
-            var placed = session.PlaceModObject(world.Id(PostPath), new Placement(world.BesideTrack, Upright), null, null, Draws());
+            var placed = session.ModObjectEdits.Place(world.Id(PostPath), new Placement(world.BesideTrack, Upright), null, null, Draws());
             Assert(posts.Posts[world.Source].Origin && posts.OriginCache["T"] == world.Source && world.Own(world.Source) == "Sjdl|a|10", "Source stays prefix origin");
             if (!keeps) {
                 var copy = world.Copy(placed.Target);

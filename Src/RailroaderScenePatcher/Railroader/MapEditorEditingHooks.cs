@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.Railroader {
             var current = Hooks.Current;
             if (current == null || !ReferenceEquals(readMapEditor?.Invoke(__instance), current.MapEditor)) return true;
             string refusal;
-            try { refusal = current.Session.SaveRefusalBeforeWrite(); }
+            try { refusal = current.Session.Saving.RefusalBeforeWrite(); }
             catch (Exception e) { refusal = "The patcher couldn't check the scene patch file before saving: " + PatcherLog.Reason(e, useBaseException: true); }
             if (refusal == null) return true;
             try { PatcherLog.Debug("Save refused for " + current.FileLabel + ": " + refusal); current.SaveRefused(refusal); }
@@ -77,29 +77,29 @@ namespace RailroaderScenePatcher.Railroader {
         static void BeforeSave(object __instance) {
             var current = For(__instance);
             if (current == null) return;
-            try { var ignored = current.NativeDirty; current.Session.BeginSave(); }
+            try { var ignored = current.NativeDirty; current.Session.Saving.Begin(); }
             finally { current.VersionChanged(); }
         }
         static void AfterSave(object __instance) {
             var current = For(__instance);
             if (current == null) return;
-            current.Session.CompleteNativeSave();
+            current.Session.Saving.CompleteNativeSave();
             current.NativeSaved();
-            PatcherLog.Debug(() => "Save completed for " + current.FileLabel + ": " + String.Join(", ", current.Session.LastSave.Completed.Select(PatchEditingSession.DisplayItem)) + "; still to save: " + current.Outstanding());
+            PatcherLog.Debug(() => "Save completed for " + current.FileLabel + ": " + String.Join(", ", current.Session.Saving.LastSave.Completed.Select(PatchEditingSession.DisplayItem)) + "; still to save: " + current.Outstanding());
         }
         static Exception SaveFinalizer(object __instance, Exception __exception) {
             var current = For(__instance);
             if (__exception == null || current == null) return __exception;
             try {
-                var failure = new IOException(current.Session.FailSave(__exception), __exception);
-                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. " + current.Session.LastSave.WriteStatus + " " + PatcherLog.ReportToAuthor, __exception);
+                var failure = new IOException(current.Session.Saving.Fail(__exception), __exception);
+                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. " + current.Session.Saving.LastSave.WriteStatus + " " + PatcherLog.ReportToAuthor, __exception);
                 return failure;
             } catch { return __exception; }
         }
         static void AfterIsDirty(object __instance, ref bool __result) {
             var current = For(__instance);
             if (current == null) return;
-            try { __result = current.Session.IsDirty(current.NativeDirty); }
+            try { __result = current.Session.Saving.IsDirty(current.NativeDirty); }
             catch (Exception e) { __result = true; current.Fault.Fail(EditingFailure.OutstandingUnknown, PatcherLog.Reason(e, useBaseException: true), current.FileLabel); }
         }
         static void BeforeHistory(object __instance) { ForManager(__instance)?.BeginHistoryExecution(); }
@@ -120,8 +120,8 @@ namespace RailroaderScenePatcher.Railroader {
             var current = Current;
             if (current == null) return true;
             try {
-                current.Session.CheckFileVersion();
-                var message = current.Session.ExitPrompt(current.NativeDirty);
+                current.Session.VersionRecovery.CheckFileVersion();
+                var message = current.Session.ReloadAdvisor.ExitPrompt(current.NativeDirty);
                 if (message == null) return true;
                 Action<int> choose = choice => {
                     if (choice == 1 && DefinitionEditorModeController.IsEditing) DefinitionEditorModeController.ExitEditorMode();

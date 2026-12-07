@@ -189,8 +189,8 @@ static class StarterTrackLocationTests {
             Check(result.Outcomes[keys[0]].Applied && result.Outcomes[keys[1]].Applied && Entry(world, hopper) == "S2|a|50" && shed.Distance == 90, "Swapped cuts apply in either key order");
         }
         var (_, _, session, mapEditor, store) = Session();
-        Check(session.PlaceStarter(Shed, new TrackLocation("S1", "a", 80)).Applied && session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 50)).Applied
-            && session.Recheck(Shed).Applied && session.Recheck(Hopper).Applied && mapEditor.Save() == null, "Sequential swapped moves save and pass Recheck");
+        Check(session.Starters.Place(Shed, new TrackLocation("S1", "a", 80)).Applied && session.Starters.Place(Hopper, new TrackLocation("S2", "a", 50)).Applied
+            && session.Commits.Recheck(Shed).Applied && session.Commits.Recheck(Hopper).Applied && mapEditor.Save() == null, "Sequential swapped moves save and pass Recheck");
         var (world2, _, shed2, hopper2, scene2) = Setup();
         Check(new PatchEngine(scene2).Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Entry(world2, hopper2) == "S2|a|50" && shed2.Segment == "S1" && shed2.Distance == 80, "Saved swapped cuts reload cleanly");
 
@@ -202,7 +202,7 @@ static class StarterTrackLocationTests {
         var (world, wreck, shed, hopper, scene) = Setup();
         shed.Id = wreck.Id;
         var editor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(scene), editor, new Store()); editor.Session = session;
-        var repair = session.SetMarkerId(Shed, "Mstarter-repair", null);
+        var repair = session.MarkerIds.Set(Shed, "Mstarter-repair", null);
         Check(repair.Applied && shed.Id == "Mstarter-repair" && !shed.Active && shed.Distance == 50 && !world.WreckOf(shed)
             && ReferenceEquals(world.Setups().Reader(shed, out _).Marker, shed) && Entry(world, wreck) == "S1|a|50", "Repair preserves inactive starter and other registration");
         editor.Undo(); Check(shed.Id == wreck.Id && !shed.Active && Entry(world, wreck) == "S1|a|50", "Undo preserves other starter registration");
@@ -231,36 +231,36 @@ static class StarterTrackLocationTests {
         hopper.Distance = 30; foreach (var b in world.Buckets.Values) b.Remove("Mhop"); world.Load(hopper);
         Check(engine.Apply(file).Outcomes["move-hopper"].Applied && Entry(world, hopper) == "S2|a|80", "Drifted marker reapplies");
         var (w2, _, session, _, _) = Session(); w2.StickyRegistration = true;
-        var failed = session.PlaceStarter(Hopper, new TrackLocation("S1", "a", 80));
+        var failed = session.Starters.Place(Hopper, new TrackLocation("S1", "a", 80));
         w2.StickyRegistration = false;
-        Check(!failed.Applied && failed.Failure == FailureKind.IncompleteCleanup && !session.Recheck(Hopper).Applied,
+        Check(!failed.Applied && failed.Failure == FailureKind.IncompleteCleanup && !session.Commits.Recheck(Hopper).Applied,
             "Recheck refuses while stray registration remains");
     }
     static void EditingHistoryRemovalAndSave() {
         var (world, hopper, session, mapEditor, store) = Session();
-        var placed = session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80));
+        var placed = session.Starters.Place(Hopper, new TrackLocation("S2", "a", 80));
         var item = Only(session);
         Check(placed.Applied && Entry(world, hopper) == "S2|a|80" && hopper.Position[0] == 20
             && ((JProperty)item.Parent).Name == "starter-ewh-int2" && (string)item["starterPlacement"]["setup"] == "ewh-steam"
             && (string)item["starterPlacement"]["track"]["segment"] == "S2" && (double)item["starterPlacement"]["track"]["distance"] == 80
             && item["placement"] == null && item["active"] == null && item["relationships"] == null && (string)item["target"]["structure"] == StarterPlacementScene.Structure
-            && session.HasStarterTrack(Hopper) && session.Changes(Hopper).Count == 1, "Place writes canonical entry");
-        Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 90)).Reverted && session.ScenePatchFileText.Contains("\"modifications\": {}") && Entry(world, hopper) == "S2|a|90", "Underlying location reverts");
+            && session.HasStarterTrack(Hopper) && session.Readout.Lines(Hopper).Count == 1, "Place writes canonical entry");
+        Check(session.Starters.Place(Hopper, new TrackLocation("S2", "a", 90)).Reverted && session.ScenePatchFileText.Contains("\"modifications\": {}") && Entry(world, hopper) == "S2|a|90", "Underlying location reverts");
 
         (world, hopper, session, mapEditor, store) = Session();
         var before = session.ScenePatchFileText;
         foreach (var bad in new[] { new TrackLocation("Sgone", "a", 1), new TrackLocation("S1", "a", 999), new TrackLocation("S1", "a", 10), new TrackLocation("S1", "a", 45) }) {
-            var refused = session.PlaceStarter(Hopper, bad);
+            var refused = session.Starters.Place(Hopper, bad);
             Check(!refused.Applied && refused.Error != null && session.ScenePatchFileText == before && Entry(world, hopper) == "S2|a|90" && !mapEditor.CanUndo, $"Invalid location refused: {bad.Display}");
         }
-        Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 90)).Unchanged && !mapEditor.CanUndo
-            && !session.ClearStarterTrack(Hopper).Applied && hopper.Position[0] == 20, "No-op edits record nothing");
+        Check(session.Starters.Place(Hopper, new TrackLocation("S2", "a", 90)).Unchanged && !mapEditor.CanUndo
+            && !session.Starters.ClearTrack(Hopper).Applied && hopper.Position[0] == 20, "No-op edits record nothing");
         var (pw, ph, ps, pm, _) = Session();
-        Check(ps.Edit(Hopper, new Placement(new[] { 1001.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && ph.Position[0] == 1 && Entry(pw, ph) == "S2|a|90" && pm.CanUndo,
+        Check(ps.Placements.Edit(Hopper, new Placement(new[] { 1001.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && ph.Position[0] == 1 && Entry(pw, ph) == "S2|a|90" && pm.CanUndo,
             "A placement edit moves the object and keeps the setup's track location");
 
-        session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80));
-        Check(session.ClearStarterTrack(Hopper).Applied && Entry(world, hopper) == "S2|a|90" && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Clear returns underlying location");
+        session.Starters.Place(Hopper, new TrackLocation("S2", "a", 80));
+        Check(session.Starters.ClearTrack(Hopper).Applied && Entry(world, hopper) == "S2|a|90" && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Clear returns underlying location");
         mapEditor.Undo(); Check(Entry(world, hopper) == "S2|a|80" && mapEditor.Save() == null, "Undo restores cleared location and saves");
         var saved = JObject.Parse(store.Patch); var savedItem = (JObject)saved["modifications"].Single().First;
         Check((int)saved["formatVersion"] == 1 && String.Join(",", savedItem.Properties().Select(p => p.Name)) == "target,starterPlacement,dependsOn"
@@ -269,7 +269,7 @@ static class StarterTrackLocationTests {
 
         var reordered = "{\"modifications\":{\"starter-int2\":{\"dependsOn\":[],\"starterPlacement\":{\"track\":{\"distance\":80,\"end\":\"a\",\"segment\":\"S2\"},\"setup\":\"ewh-steam\"},\"target\":{\"structure\":\"starter-placement-v1\",\"component\":\"Track.TrackMarker\",\"path\":\"" + HopperPath + "\",\"scene\":\"level4\"}}},\"sourceMap\":{\"mapId\":\"map\"},\"formatVersion\":1}";
         var (w3, h3, s2, m2, st2) = Session(reordered);
-        Check(Entry(w3, h3) == "S2|a|90" && !s2.Outstanding(m2.NativeDirty).Contains(PatchEditingSession.PatchData) && s2.PlaceStarter(Hopper, new TrackLocation("S2", "a", 85)).Applied && m2.Save() == null, "Reordered file loads clean and saves");
+        Check(Entry(w3, h3) == "S2|a|90" && !s2.Saving.Outstanding(m2.NativeDirty).Contains(PatchEditingSession.PatchData) && s2.Starters.Place(Hopper, new TrackLocation("S2", "a", 85)).Applied && m2.Save() == null, "Reordered file loads clean and saves");
         var written = (JObject)JObject.Parse(st2.Patch)["modifications"]["starter-int2"];
         Check(String.Join(",", written.Properties().Select(p => p.Name)) == "target,starterPlacement,dependsOn" && String.Join(",", ((JObject)written["starterPlacement"]).Properties().Select(p => p.Name)) == "setup,track", "Saved reordered file uses canonical order");
     }

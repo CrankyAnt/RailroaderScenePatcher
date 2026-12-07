@@ -128,8 +128,8 @@ static class StationMapIconTests {
         Assert(Near(f.At(f.BrysonIcon), BrysonSerialized) && f.World.Registered.Contains(f.BrysonIcon), "The source icon stays as it is");
         Assert(f.Scene.Resolve(Id(made)).Count == 1 && !ScenePlaces.SourcesOf(made, new[] { CochranTarget[0], CochranTarget[2] }).Any(), "It is a station map icon that names no place and no station");
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = doc }, LoadedMod.PatcherId, "author/pack");
-        Assert(session.Edit(Id(made), null, false).Applied && !icon.Active && !f.World.Registered.Contains(icon), "A duplicated icon is disabled like any station map icon");
-        Assert(session.Remove(Id(made)).Applied && !f.World.Objects.ContainsKey(made) && f.World.Registered.Contains(f.BrysonIcon), "Remove modification removes the duplicated icon and leaves the source");
+        Assert(session.Placements.Edit(Id(made), null, false).Applied && !icon.Active && !f.World.Registered.Contains(icon), "A duplicated icon is disabled like any station map icon");
+        Assert(session.Settings.Remove(Id(made)).Applied && !f.World.Objects.ContainsKey(made) && f.World.Registered.Contains(f.BrysonIcon), "Remove modification removes the duplicated icon and leaves the source");
     }
     static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
     static Func<IReadOnlyList<double>, ClipPoint> CameraAt(double x, double y, double z) =>
@@ -152,9 +152,9 @@ static class StationMapIconTests {
         Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1), 1260, 700, 1300, 740), "Square icon centred on Bryson");
         Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 2), 1240, 700, 1320, 740), "Wide icon drawn 80x40");
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store(), LoadedMod.PatcherId, "author/pack");
-        Assert(session.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), null).Applied, "The Bryson icon moves");
+        Assert(session.Placements.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), null).Applied, "The Bryson icon moves");
         Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1), 2385, 700, 2425, 740), "Icon follows move");
-        Assert(session.Edit(Id(Bryson), null, false).Applied, "The Bryson icon is switched off");
+        Assert(session.Placements.Edit(Id(Bryson), null, false).Applied, "The Bryson icon is switched off");
         var off = Observed(f, f.BrysonIcon, Bryson);
         Assert(StationMapIconRules.ShowsMapIcon(off) && At(StationMapIconRules.WorldIcon(eye(off.Position), View, 1), 2385, 700, 2425, 740), "Switched-off icon still shows while selected");
         Assert(!f.BrysonIcon.Active && !f.World.Registered.Contains(f.BrysonIcon) && f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon), "Showing icon leaves activity and registration untouched");

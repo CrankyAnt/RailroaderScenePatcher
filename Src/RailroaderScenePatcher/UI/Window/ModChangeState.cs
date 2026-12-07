@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string EditedModId {
             get {
                 try {
-                    return host.Editor.Attachment?.Session.ModId;
+                    return host.Editor.Attachment?.Session.ScenePatchFileKey;
                 } catch {
                     return null;
                 }

@@ -33,11 +33,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
         internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) {
             Review(place, CommandBand.RemoveModification, "Removing this modification leaves the scene patch file empty.",
-                session => session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
+                session => session.Cleanup.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
         }
 
         internal static Outcome RemoveModification(PatchEditingSession session, TargetIdentity target, InspectedTarget inspected, EmptyFileChoice? choice) =>
-            choice.HasValue ? session.Remove(target, inspected, choice.Value) : session.Remove(target, inspected);
+            choice.HasValue ? session.Cleanup.Remove(target, inspected, choice.Value) : session.Settings.Remove(target, inspected);
 
         void Review(string place, string action, string introduction,
             Func<PatchEditingSession, IReadOnlyList<string>> content, Func<bool> sameTarget, Action<EmptyFileChoice, Action> apply,
@@ -48,15 +48,15 @@ namespace RailroaderScenePatcher.UI.Panels {
             try {
                 var unknown = content(session);
                 if (unknown == null) { if (sameTarget()) proceedWithoutQuestion?.Invoke(); return; }
-                var history = session.HistoryState;
+                var history = session.History.Current;
                 var stamp = host.Editor.ChangeStamp();
-                var fileVersion = session.VersionState;
-                var observedVersion = session.ObservedVersion;
+                var fileVersion = session.VersionRecovery.VersionState;
+                var observedVersion = session.VersionRecovery.ObservedVersion;
                 var document = session.ScenePatchFileText;
                 void ValidateReview() {
                     if (!ReferenceEquals(editor, host.Editor.Attachment) || host.Window.Presentation?.IsOpen != true || !sameTarget()
-                        || session.HistoryState != history || host.Editor.ChangeStamp() != stamp
-                        || session.VersionState != fileVersion || session.ObservedVersion != observedVersion
+                        || session.History.Current != history || host.Editor.ChangeStamp() != stamp
+                        || session.VersionRecovery.VersionState != fileVersion || session.VersionRecovery.ObservedVersion != observedVersion
                         || session.ScenePatchFileText != document
                         || !(content(session)?.SequenceEqual(unknown, StringComparer.Ordinal) ?? false))
                         throw new InvalidOperationException("The editing session changed. " + WindowGuidance.SelectActionAgain);
@@ -100,21 +100,21 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal void Draw(UIPanelBuilder builder, PatchEditingSession session) {
-            if (session.HasPendingEmptyFileCleanup) { ui.PlainLabel(builder, CleanupPending); return; }
-            if (session.Blocked != null || session.VersionState != FileVersionState.None) return;
+            if (session.Cleanup.HasPendingEmptyFileCleanup) { ui.PlainLabel(builder, CleanupPending); return; }
+            if (session.Blocked != null || session.VersionRecovery.VersionState != FileVersionState.None) return;
             var blocked = CleanupCommandBlock();
             if (session.ModificationCount > 0) {
                 const string tip = "Remove every modification in the edited mod's scene patch file. Choose what to do with the empty file before removing anything.";
                 ui.Button(builder, RemoveAllModifications, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications,
                     "Removing all modifications leaves the scene patch file empty.",
-                    current => current.ModificationCount > 0 ? current.CleanupUnknownContent : null, () => ui.Presentation.Details.Open,
+                    current => current.ModificationCount > 0 ? current.Cleanup.CleanupUnknownContent : null, () => ui.Presentation.Details.Open,
                     RemoveAllWithCleanup))
                     .Disable(blocked != null).Tooltip(RemoveAllModifications, CommandBand.Tooltip(tip, blocked));
-            } else if (session.CanOfferEmptyFileCleanup) {
+            } else if (session.Cleanup.CanOfferEmptyFileCleanup) {
                 const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
                 ui.Button(builder, RemoveEmptyFile, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile,
                     "The scene patch file has no modifications.",
-                    current => current.CanOfferEmptyFileCleanup ? current.CleanupUnknownContent : null, () => ui.Presentation.Details.Open,
+                    current => current.Cleanup.CanOfferEmptyFileCleanup ? current.Cleanup.CleanupUnknownContent : null, () => ui.Presentation.Details.Open,
                     (choice, _) => ChooseEmptyFileCleanup(choice)))
                     .Disable(blocked != null).Tooltip(RemoveEmptyFile, CommandBand.Tooltip(tip, blocked));
             }
@@ -131,7 +131,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 try {
                     validateReview();
                     var drafts = host.Fields.ReadDrafts();
-                    var outcome = host.Editor.Attachment.Session.RemoveAll(choice);
+                    var outcome = host.Editor.Attachment.Session.Cleanup.RemoveAll(choice);
                     if (!outcome.Applied) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, outcome.Error); return; }
                     host.CrossingConnections.CloseForm();
                     host.Outliner.ClearCrossingNode();
@@ -145,7 +145,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void ChooseEmptyFileCleanup(EmptyFileChoice choice) {
-            var outcome = host.Editor.Attachment.Session.ChooseEmptyFileCleanup(choice);
+            var outcome = host.Editor.Attachment.Session.Cleanup.ChooseEmptyFileCleanup(choice);
             if (!outcome.Applied) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile, outcome.Error); return; }
             host.Editor.Attachment.RefreshChrome();
             host.Window.Presentation?.RequestRefresh();

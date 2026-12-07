@@ -169,22 +169,22 @@ static class CrossingSetupTests {
         var f = new Fixture(); var session = f.Session(out _, out _); f.Pad1.Offset = new[] { -410.0, 0, -3 }; f.East.Offset = new[] { 520.0, 0, 0 };
         var stationary = new[] { f.Pad1, f.Pad2, f.East, f.Island, f.West, f.Sign }; var positions = stationary.Select(f.At).ToArray();
         bool StationaryPartsStay() => stationary.Select(f.At).Zip(positions, (after, original) => Near(after, original)).All(same => same) && stationary.All(part => SameTurn(f.Facing(part), Identity));
-        var before = session.Coverage(ControllerId()).Circuits.Single();
+        var before = session.Coverages.Current(ControllerId()).Circuits.Single();
         Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540), "Initial detection works");
-        Assert(session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied && f.Together(Shifted, 90) && StationaryPartsStay(), "Whole move leaves pads, spans, and whistle sign in place");
-        var after = session.Coverage(ControllerId()).Circuits.Single();
+        Assert(session.Placements.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied && f.Together(Shifted, 90) && StationaryPartsStay(), "Whole move leaves pads, spans, and whistle sign in place");
+        var after = session.Coverages.Current(ControllerId()).Circuits.Single();
         Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIds.SequenceEqual(new[] { "T1E", "T1I", "T1W" })
             && f.Crossing.Circuits.Single().Spans.SequenceEqual(f.NativeSpans) && f.NativeSpans.All(s => f.Crossings.Inner.Registered(s)) && f.Crossings.Inner.Graph.Count == 3 && f.Crossings.Inner.Mutations == 0
             && f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540) && !f.Triggers("Snew", 300), "Move leaves native detection unchanged");
-        Assert(session.AddDetection(ControllerId(), "siding", CircuitCoverage.Added(Range("Snew", 308, 550), Range("Snew", 292, 308), Range("Snew", 292, 50))).Applied
+        Assert(session.Coverages.AddDetection(ControllerId(), "siding", CircuitCoverage.Added(Range("Snew", 308, 550), Range("Snew", 292, 308), Range("Snew", 292, 50))).Applied
             && f.Triggers("Snew", 300) && f.Triggers("Sold", 300) && f.Together(Shifted, 90) && StationaryPartsStay(), "Added detection keeps moved setup");
-        Assert(session.Edit(ControllerId(), new Placement(Home, Identity), null).Applied && f.Together(Home) && StationaryPartsStay() && f.Triggers("Snew", 300) && f.Triggers("Sold", 300), "Moving back keeps added detection");
+        Assert(session.Placements.Edit(ControllerId(), new Placement(Home, Identity), null).Applied && f.Together(Home) && StationaryPartsStay() && f.Triggers("Snew", 300) && f.Triggers("Sold", 300), "Moving back keeps added detection");
     }
     static SpanRange Range(string segment, double from, double to) => new SpanRange(new TrackLocation(segment, "a", from), new TrackLocation(segment, "a", to));
 
     static void AMastWithItsOwnPlacementMovesWithTheSetup() {
         var f = new Fixture(); var session = f.Session(out _, out _); var held = new[] { 1090.0, 10, 26 };
-        Assert(session.Edit(Mast1Id, new Placement(held, Identity), null).Applied && session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied
+        Assert(session.Placements.Edit(Mast1Id, new Placement(held, Identity), null).Applied && session.Placements.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied
             && Near(f.At(f.Mast1), new[] { 1116.0, 10, 35 }) && SameTurn(f.Facing(f.Mast1), Quarter) && Near(f.At(f.Gate1), new[] { 1116.0, 13, 35 }), "Held mast and gate move and turn with setup");
         var item = JObject.Parse(session.ScenePatchFileText)["modifications"].Children<JProperty>().Select(p => (JObject)p.Value).Single(m => (string)m["target"]["structure"] == ExistingEquipmentScene.MastStructure);
         Assert(Near(item["placement"]["position"].Select(v => (double)v).ToArray(), held) && Near(f.At(f.Mast2), new[] { 1106.0, 10, 19 }) && SameTurn(f.Facing(f.Mast2), Quarter) && Near(f.At(f.Bell), Shifted) && f.Kept(), "File keeps relative mast placement while other parts move");
@@ -194,22 +194,22 @@ static class CrossingSetupTests {
         var f = new Fixture(); var far = new[] { 1500.0, 10, 20 };
         Assert(ApplyOne(f, Move("far", far)).Applied && Near(f.Culler.Registered, new[] { 500.0, 10, 20 }) && f.Culler.Radius == 30 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }) && f.World.Native.Registered.Count == 0, "Setup culler follows far move");
         var g = new Fixture(); var session = g.Session(out _, out _);
-        Assert(session.Edit(Mast1Id, new Placement(new[] { 1090.0, 10, 26 }, Identity), null).Applied && g.World.Native.Registered.Count == 0
-            && session.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(g.At(g.Mast1), new[] { 1490.0, 10, 26 }) && g.World.Native.Registered.Count == 0, "Held inside-culler mast needs no own sphere");
+        Assert(session.Placements.Edit(Mast1Id, new Placement(new[] { 1090.0, 10, 26 }, Identity), null).Applied && g.World.Native.Registered.Count == 0
+            && session.Placements.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(g.At(g.Mast1), new[] { 1490.0, 10, 26 }) && g.World.Native.Registered.Count == 0, "Held inside-culler mast needs no own sphere");
         var h = new Fixture(); var edits = h.Session(out _, out _);
-        Assert(edits.Edit(Mast1Id, new Placement(new[] { 1150.0, 10, 20 }, Identity), null).Applied && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1 && !h.Culler.Lists.Contains(h.Outer1) && h.Culler.Lists.Contains(h.Outer2), "Held outside-culler mast gets own sphere");
-        Assert(edits.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(h.At(h.Mast1), new[] { 1550.0, 10, 20 }) && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1, "Own sphere follows setup move");
+        Assert(edits.Placements.Edit(Mast1Id, new Placement(new[] { 1150.0, 10, 20 }, Identity), null).Applied && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1 && !h.Culler.Lists.Contains(h.Outer1) && h.Culler.Lists.Contains(h.Outer2), "Held outside-culler mast gets own sphere");
+        Assert(edits.Placements.Edit(ControllerId(), new Placement(far, Identity), null).Applied && Near(h.At(h.Mast1), new[] { 1550.0, 10, 20 }) && h.World.Native.Registered.Count == 1 && h.World.Native.Registered[0].Owner == h.Mast1, "Own sphere follows setup move");
     }
 
     static void AFollowingMastKeepsItsPlaceWhenTheSetupMoves() {
         var f = new Fixture(); var tracks = new FakeTrackPoses(new TrackPose(new[] { 1090.0, 10, 26 }, Identity)); f.Scene.Tracks = tracks;
         var session = f.Session(out _, out _);
-        Assert(session.Follow(Mast1Id, FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied, "Mast follows track");
+        Assert(session.Placements.Follow(Mast1Id, FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied, "Mast follows track");
         var mast = f.At(f.Mast1);
-        var moved = session.Edit(ControllerId(), new Placement(Shifted, Identity), null);
+        var moved = session.Placements.Edit(ControllerId(), new Placement(Shifted, Identity), null);
         Assert(moved.Applied && Near(f.At(f.Mast1), mast) && Near(f.At(f.Mast2), new[] { 1116.0, 10, 21 }), "Following mast stays at its track while the setup moves: " + moved.Error);
         tracks.DefaultPose = new TrackPose(new[] { 1095.0, 10, 26 }, Identity);
-        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(f.At(f.Mast1), new[] { mast[0] + 5, mast[1], mast[2] }), "Following mast follows its track after the setup move");
+        Assert(session.TrackReconciliation.Run().Single().Value.Applied && Near(f.At(f.Mast1), new[] { mast[0] + 5, mast[1], mast[2] }), "Following mast follows its track after the setup move");
     }
 
     static void RefusalsLeaveSceneAndFileUnchanged() {
@@ -221,7 +221,7 @@ static class CrossingSetupTests {
         Assert(follows.Applied && f.Together(new[] { 1202.0, 10, 20 }) && f.Controller.Active, "Following placement moves the whole setup to its track");
         var g = new Fixture(); g.World.Refused = "The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts.";
         var session = g.Session(out _, out var editor); var text = session.ScenePatchFileText;
-        var refused = session.Edit(ControllerId(), new Placement(Shifted, Identity), null);
+        var refused = session.Placements.Edit(ControllerId(), new Placement(Shifted, Identity), null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && g.World.Mutations == 0 && session.ScenePatchFileText == text && !editor.CanUndo, "World-refused move changes neither scene nor file");
     }
 
@@ -240,7 +240,7 @@ static class CrossingSetupTests {
 
     static void HistorySaveReloadAndRemoval() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
-        Assert(session.Edit(ControllerId(), new Placement(Shifted, Identity), null).Applied && session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied, "Move and rotation apply");
+        Assert(session.Placements.Edit(ControllerId(), new Placement(Shifted, Identity), null).Applied && session.Placements.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied, "Move and rotation apply");
         editor.Undo(); Assert(f.Together(Shifted) && f.Kept(), "Undo reverts rotation");
         editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home) && f.Kept(), "Undo reverts move");
         editor.Redo(); editor.Redo(); Assert(f.Together(Shifted, 90) && f.Kept() && editor.Save() == null, "Redo reapplies both and saves");
@@ -253,7 +253,7 @@ static class CrossingSetupTests {
         Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Where() == first && fresh.Controller.Parts.Count == 12, "Repeat apply is idempotent");
         fresh.World.Origin = 1010;
         Assert(new PatchEngine(Later(fresh)).Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && Near(fresh.Root(), Shifted), "Different origin reaches same map placement");
-        Assert(session.Remove(ControllerId()).Applied && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Remove restores scene placement");
+        Assert(session.Settings.Remove(ControllerId()).Applied && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Remove restores scene placement");
     }
     static SceneCapabilities Later(Fixture f) {
         var scene = new SceneCapabilities(() => f.World.Maps); scene.Add(ExistingEquipmentScene.Masts(f.World, f.Holds));
@@ -263,11 +263,11 @@ static class CrossingSetupTests {
     static void ADuplicatedCrossingMovesAndRotatesAsAWhole() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
         var built = new[] { 5200.0, 14, 5900 }; var moved = new[] { 5230.0, 14, 5910 };
-        var placed = session.PlaceModObject(ControllerId(), new Placement(built, Identity));
+        var placed = session.ModObjectEdits.Place(ControllerId(), new Placement(built, Identity));
         Assert(placed.Applied && ModObjects.IsPath(placed.Target.Path), "Crossing duplicated");
         var copy = f.Copy(placed.Target); Assert(copy != null && f.Together(built, 0, copy) && f.Kept(built, copy), "Duplicate placed at target");
-        Assert(session.Edit(placed.Target, new Placement(moved, Identity), null).Applied && Near(f.Root(copy), moved) && f.Together(moved, 0, copy) && f.Kept(built, copy), "Duplicate moves while pads stay");
-        Assert(session.Edit(placed.Target, new Placement(moved, Quarter), null).Applied && f.Together(moved, 90, copy) && f.Kept(built, copy)
+        Assert(session.Placements.Edit(placed.Target, new Placement(moved, Identity), null).Applied && Near(f.Root(copy), moved) && f.Together(moved, 0, copy) && f.Kept(built, copy), "Duplicate moves while pads stay");
+        Assert(session.Placements.Edit(placed.Target, new Placement(moved, Quarter), null).Applied && f.Together(moved, 90, copy) && f.Kept(built, copy)
             && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Duplicate rotates without touching source");
         editor.Undo(); editor.Undo(); Assert(f.Together(built, 0, copy) && f.Kept(built, copy), "Undo returns duplicate");
         editor.Redo(); editor.Redo();

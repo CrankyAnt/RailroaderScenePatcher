@@ -64,7 +64,7 @@ static class ShapeTests {
             var store = new Store { Patch = text }; var mapEditor = new NativeMapEditor();
             var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
             Assert(session.Blocked != null && session.Blocked.Contains("protected from overwrite"), scenario + ": scene patch editing reports the protected scene patch file: " + session.Blocked);
-            var edit = session.Edit(P, new Placement(new[] { 130.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null);
+            var edit = session.Placements.Edit(P, new Placement(new[] { 130.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null);
             Assert(!edit.Applied && w.Untouched && mapEditor.Save() == null && store.PatchWrites == 0 && ReferenceEquals(store.Patch, text), scenario + ": an edit is refused and a Save leaves the file's text as it is");
         }
         Assert(ScenePatchFile.Load(Head + "[]}").Error.Contains("keyed by modification ID"), "An array-form scene patch file is told what modifications must be: " + ScenePatchFile.Load(Head + "[]}").Error);
@@ -130,7 +130,7 @@ static class ShapeTests {
         var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
         Assert(session.Blocked == null, scenario + ": the scene patch file opens in scene patch editing: " + session.Blocked);
         var key = JObject.Parse(text)["modifications"].Children<JProperty>().First().Name;
-        var edit = session.Edit(Q, new Placement(new[] { 170.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null);
+        var edit = session.Placements.Edit(Q, new Placement(new[] { 170.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null);
         Assert(edit.Applied && w.Other.X == 70 && mapEditor.Save() == null && store.PatchWrites == 1, scenario + ": the valid modification is edited and saved: " + edit.Error);
         var saved = JObject.Parse(store.Patch)["modifications"];
         Assert(JToken.DeepEquals(saved[key], JObject.Parse(text)["modifications"][key]) && (double)saved["good"]["placement"]["position"][0] == 170, scenario + ": the failed modification is preserved through the Save: " + saved[key]);

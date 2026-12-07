@@ -64,6 +64,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         static bool IsUnreadableJson(Exception e) =>
             e is JsonException || e is ArgumentException || e is InvalidOperationException || e is OverflowException;
 
+        internal bool IsDirty(bool nativeDirty) => Outstanding(nativeDirty).Count != 0;
+
         internal IReadOnlyList<string> Outstanding(bool nativeDirty) {
             var history = session.History;
             var nativeOutstanding = nativeDirty || session.Uncertain || history.Unrecovered != null || history.NativeChangedSinceSave;
@@ -110,7 +112,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Why a Save can't start; null when it can.
         internal string RefusalBeforeWrite() {
             if (File == null) return null;
-            if (session.Import != null) return PatchEditingSession.ImportSaveRefusal;
+            if (session.Imports.Import != null) return PatchEditingSession.ImportSaveRefusal;
             VersionRecovery.CheckFileVersion();
             if (VersionRecovery.SaveRefusal != null) return VersionRecovery.SaveRefusal;
             if (VersionRecovery.FreshStartPending) {

@@ -45,13 +45,13 @@ static class CrossingInspectionTests {
         Assert(!CommandBand.EditsCoverage(identity) && CommandBand.EditsCoverage(Crossing) && !CommandBand.EditableStructure(identity.Structure), "Unstructured controller has no coverage edits");
         foreach (var target in new[] { identity, Crossing }) {
             string coverageError = null;
-            try { session.Coverage(target); } catch (Exception e) { coverageError = e.Message; }
+            try { session.Coverages.Current(target); } catch (Exception e) { coverageError = e.Message; }
             Assert(coverageError == reason, "Coverage read refuses with pattern reason: " + coverageError);
-            var preview = session.PreviewCoverage(target, "Pipr", Selected());
-            var addition = session.PreviewAddition(target, "siding", Extra());
+            var preview = session.Coverages.PreviewCoverage(target, "Pipr", Selected());
+            var addition = session.Coverages.PreviewAddition(target, "siding", Extra());
             Assert(preview.Error != null && preview.Error.Contains(reason) && preview.Lines.Count == 0
                 && addition.Error != null && addition.Error.Contains(reason) && addition.Lines.Count == 0, "Previews refuse with pattern reason");
-            Assert(session.Cover(target, "Pipr", Selected()).Failure == FailureKind.Refused && session.AddDetection(target, "siding", Extra()).Failure == FailureKind.Refused, "Coverage edits refused");
+            Assert(session.Coverages.Cover(target, "Pipr", Selected()).Failure == FailureKind.Refused && session.Coverages.AddDetection(target, "siding", Extra()).Failure == FailureKind.Refused, "Coverage edits refused");
         }
         Assert(f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Refused edits change nothing");
         var findings = Judge(f.World, f.Crossing, identity.Structure, reason, track);
@@ -63,7 +63,7 @@ static class CrossingInspectionTests {
 
     static void InspectionChangesNoObjectPatchDataOrHistory() {
         var (f, session, mapEditor, store) = Session();
-        Assert(session.Cover(Crossing, "Pipr", Selected()).Applied && session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied, "Edits apply");
+        Assert(session.Coverages.Cover(Crossing, "Pipr", Selected()).Applied && session.Coverages.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied, "Edits apply");
         mapEditor.Undo();
         Assert(mapEditor.UndoGroups.Count == 1 && mapEditor.RedoGroups.Count == 1 && f.Crossing.Circuits.Count == 2, "History holds undo and redo");
         f.World.Segments["Sother"] = new List<double> { 380 };
@@ -77,10 +77,10 @@ static class CrossingInspectionTests {
         var mutations = f.World.Mutations; var created = f.World.Created;
         var file = session.ScenePatchFileText; var saved = store.Patch; var info = store.Info;
         var undo = mapEditor.UndoGroups.ToArray(); var redo = mapEditor.RedoGroups.ToArray(); var changeCount = mapEditor.ChangeCount;
-        var changes = session.Changes(Crossing).ToArray(); var incomplete = session.IncompleteOperation;
+        var changes = session.Readout.Lines(Crossing).ToArray(); var incomplete = session.IncompleteOperation;
         string first = null;
         for (var pass = 0; pass < 2; pass++) {
-            var coverage = session.Coverage(Crossing);
+            var coverage = session.Coverages.Current(Crossing);
             Assert(coverage["Pipr"].Kind == CircuitKind.Tracks && coverage["P6id"].Kind == CircuitKind.Native, "Inspection reads coverage");
             f.Scene.CoveredSegments(f.Crossing);
             new FakeCrossingInspection(f.World).Discover().ToArray();
@@ -93,7 +93,7 @@ static class CrossingInspectionTests {
             && f.World.Mutations == mutations && f.World.Created == created
             && session.ScenePatchFileText == file && store.Patch == saved && store.Info == info
             && mapEditor.UndoGroups.SequenceEqual(undo) && mapEditor.RedoGroups.SequenceEqual(redo) && mapEditor.ChangeCount == changeCount
-            && session.Changes(Crossing).SequenceEqual(changes) && session.IncompleteOperation == incomplete, "Inspection mutates no scene, file, or history");
+            && session.Readout.Lines(Crossing).SequenceEqual(changes) && session.IncompleteOperation == incomplete, "Inspection mutates no scene, file, or history");
         mapEditor.Redo();
         Assert(f.Crossing.Circuits.Count == 1 && f.NewRouteDetectsBothWays, "Redo still works after inspection");
     }
