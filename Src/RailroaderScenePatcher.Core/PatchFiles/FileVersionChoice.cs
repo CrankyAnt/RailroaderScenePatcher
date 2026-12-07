@@ -136,7 +136,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     try { if (PreservingJson.SameContent(PreservingJson.Parse(text).Root, acceptedContent)) return; }
                     catch { /* A damaged replacement goes through the diagnostic read below. */ }
                 }
-                if (!session.ChangedOutside(text)) {
+                if (!session.Saving.ChangedOutside(text)) {
                     // Re-diagnose restored files so stale diagnostics from the damaged version clear.
                     if (previous != FileVersionState.None && text != null) ScenePatchFileDiagnostics = ScenePatchFile.Load(text).Diagnostics;
                     VersionState = FileVersionState.None; VersionMessage = null; ClearVersionAcceptance(); session.Imports.Import = null; return;
@@ -226,7 +226,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     catch (InvalidOperationException) { continue; }
                     if (engine.Guards.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
                     // Unapplied modifications changed nothing, so skip snapshot/restore to keep them isolated.
-                    if (session.NotAppliedOf(ScenePatchFile.Key(item)) != null) continue;
+                    if (session.NotAppliedEntries.Of(ScenePatchFile.Key(item)) != null) continue;
                     Capture(target, resolved);
                 }
                 foreach (var item in loaded.Items) {
@@ -245,19 +245,19 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     try { target = TargetIdentity.Parse(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                     catch (InvalidOperationException) { continue; }
                     if (engine.Guards.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
-                    if (session.NotAppliedOf(property.Name) != null) continue;
+                    if (session.NotAppliedEntries.Of(property.Name) != null) continue;
                     scene.Preflight(resolved);
                     mutationStarted = true;
-                    session.Commit(target, resolved, null, property.Name, item, null);
+                    session.Commits.Commit(target, resolved, null, property.Name, item, null);
                 }
                 if ((session.Storage is IVersionBackupStorage finalStorage ? finalStorage.VersionFingerprint() : session.Storage.ReadScenePatchFile()) != shown)
                     throw new InvalidOperationException("The file changed while the choice was being applied. " + WindowGuidance.ReviewUpdatedChoice);
-                session.Document = loaded; session.AdoptSavedText(text);
+                session.Document = loaded; session.Saving.AdoptSavedText(text);
                 session.Imports.ResetStartState(); session.Imports.ClearStepKeys(); session.Imports.Import = null;
                 ClearAfterImport();
                 LastVersionApplication = engine.ApplyFileVersion(text, session.ScenePatchFileKey);
                 // Reset applied baseline so failures belong to the new entries in the Changes tab.
-                session.ResetApplied(loaded.Modifications);
+                session.NotAppliedEntries.Reset(loaded.Modifications);
                 versionGeneration++;
                 outcome.Applied = true;
             } catch (Exception e) {
@@ -276,7 +276,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         // Recovery is allowed only before any edits, history changes, or unrecovered native history occur.
         void CheckRecoverable(bool nativeDirty) {
             if (session.Blocked == null || session.Document != null) throw new InvalidOperationException("Only a protected scene patch file needs recovery");
-            if (nativeDirty || session.Identity.Current != session.SavedIdentity || session.Unrecovered != null || session.Uncertain)
+            if (nativeDirty || session.History.ChangedSinceSave || session.History.Unrecovered != null || session.Uncertain)
                 throw new InvalidOperationException("Scene patch file recovery is unavailable after map edits have started. Save your map edits and reopen the Map Editor before trying to recover the scene patch file.");
         }
 
@@ -299,10 +299,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 string metadata;
                 try { metadata = session.Storage.ReadModInfo(); }
                 catch (Exception e) { scenePatchFileProblem = false; throw new InvalidOperationException("The edited mod's Info.json cannot be read. " + ScenePatchFile.Sentence(e.Message) + ". Scene patch editing stays unavailable"); }
-                session.Document = loaded; session.InfoText = metadata; session.AdoptSavedText(text); session.Imports.ResetStartState();
-                session.BlockedReason = null;
+                session.Document = loaded; session.Saving.InfoText = metadata; session.Saving.AdoptSavedText(text); session.Imports.ResetStartState();
+                session.Blocked = null;
                 // Reset applied baseline before Apply so a failing application cannot leave stale baseline state.
-                session.ResetApplied(loaded.Modifications);
+                session.NotAppliedEntries.Reset(loaded.Modifications);
                 LastReread = session.Engine.Apply(text, session.ScenePatchFileKey);
                 outcome.Applied = true;
             } catch (Exception e) { outcome.Error = PatcherLog.Reason(e); }
@@ -321,10 +321,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 var backup = recovery.BackupScenePatchFile();
                 if (String.IsNullOrWhiteSpace(backup) || !recovery.MatchesPatchBackup(backup)) throw new InvalidOperationException("The patcher couldn't verify the backup, so the original scene patch file stays protected");
                 session.Document = ScenePatchFile.Create(PatchEditingSession.SceneTargetMapFor(session.Scene.MapIds));
-                session.Imports.ResetStartState(); session.ResetApplied(session.Document.Modifications);
-                replacementBackup = backup; LastBackup = backup; session.ResetSavedRoot();
+                session.Imports.ResetStartState(); session.NotAppliedEntries.Reset(session.Document.Modifications);
+                replacementBackup = backup; LastBackup = backup; session.Saving.ResetSavedRoot();
                 ScenePatchFileDiagnostics = Array.Empty<ScenePatchFileDiagnostic>();
-                session.BlockedReason = null;
+                session.Blocked = null;
                 outcome.Applied = true;
             } catch (Exception e) { outcome.Error = PatcherLog.Reason(e); }
             return outcome;

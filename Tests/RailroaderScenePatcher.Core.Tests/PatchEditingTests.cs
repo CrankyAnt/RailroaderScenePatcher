@@ -315,8 +315,8 @@ static class PatchEditingTests {
         var posTol = PatchEditingSession.ChangeLines(new ObjectState(new Placement(new[] { 1.0003, 2, 3 }, new[] { 0.0, 1.0, 0, 0 }), null), before);
         Assert(rotOnly.Count == 1 && !rotOnly[0].Contains("Rotation") && posTol.Count == 1 && !posTol[0].Contains("Position")
             && PatchEditingSession.ChangeLines(new ObjectState(new Placement(new[] { 1.0, 2, 3 }, new[] { 0.0, 0.7071068, 0, 0.7071068 }), null), before).Count == 1
-            && PatchEditingSession.SameRotation(new[] { 0.0, 1, 0, 0 }, new[] { 0.0, -1, 0, 0 }) && !PatchEditingSession.SameRotation(new[] { 0.0, 1, 0, 0 }, new[] { 0.0, 0.9999, 0, 0.01414 })
-            && PatchEditingSession.SamePosition(new[] { 1.0, 2, 3 }, new[] { 1.0005, 2, 3 }) && !PatchEditingSession.SamePosition(new[] { 1.0, 2, 3 }, new[] { 1.0006, 2, 3 }) && !PatchEditingSession.SamePosition(new[] { 1.0 }, null), "Tolerances");
+            && PlacementTolerance.SameRotation(new[] { 0.0, 1, 0, 0 }, new[] { 0.0, -1, 0, 0 }) && !PlacementTolerance.SameRotation(new[] { 0.0, 1, 0, 0 }, new[] { 0.0, 0.9999, 0, 0.01414 })
+            && PlacementTolerance.SamePosition(new[] { 1.0, 2, 3 }, new[] { 1.0005, 2, 3 }) && !PlacementTolerance.SamePosition(new[] { 1.0, 2, 3 }, new[] { 1.0006, 2, 3 }) && !PlacementTolerance.SamePosition(new[] { 1.0 }, null), "Tolerances");
 
         var hand = NewWorld(Doc(Mod("m", "p", "\"active\":true")));
         Assert(hand.Session.IsChanged(P) && hand.Box.Active && hand.Session.Edit(P, PlacementAt(112), null).Applied && (bool)hand.ScenePatchFile["modifications"].First.First["active"]

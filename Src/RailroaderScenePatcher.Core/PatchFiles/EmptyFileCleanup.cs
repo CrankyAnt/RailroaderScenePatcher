@@ -35,11 +35,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         int ModificationCount => session.ModificationCount;
         bool CanChooseCleanup => session.Document != null && session.Blocked == null && session.SaveRefusal == null
             && !session.FreshStartPending && !session.VersionRecovery.AcceptedVersion;
-        internal bool CanOfferEmptyFileCleanup => CanChooseCleanup && ModificationCount == 0 && session.DiskText != null && !HasPendingEmptyFileCleanup;
+        internal bool CanOfferEmptyFileCleanup => CanChooseCleanup && ModificationCount == 0 && session.Saving.DiskText != null && !HasPendingEmptyFileCleanup;
         internal bool HasPendingEmptyFileCleanup => ModificationCount == 0 && emptyFileRemoval?.Choice == EmptyFileChoice.Remove
             && !emptyFileRemoval.Cancelled && !emptyFileRemoval.Completed;
-        internal bool KeepNewEmptyFile => ModificationCount == 0 && session.DiskText == null && emptyFileRemoval?.Choice == EmptyFileChoice.Keep && !emptyFileRemoval.Cancelled;
-        internal bool PendingFileDeletion => HasPendingEmptyFileCleanup && !deletedForCleanup && session.DiskText != null;
+        internal bool KeepNewEmptyFile => ModificationCount == 0 && session.Saving.DiskText == null && emptyFileRemoval?.Choice == EmptyFileChoice.Keep && !emptyFileRemoval.Cancelled;
+        internal bool PendingFileDeletion => HasPendingEmptyFileCleanup && !deletedForCleanup && session.Saving.DiskText != null;
         internal bool RestoreDeletedFile => deletedForCleanup && !HasPendingEmptyFileCleanup
             && (emptyFileRemoval?.Choice != EmptyFileChoice.Remove || emptyFileRemoval.Cancelled);
         internal bool HasRemovedDependency => removedDependency != null;
@@ -112,13 +112,13 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 session.Imports.RestoreStepKeys(priorSteps);
                 return removed;
             }
-            if (actions.Count > 0) session.RegisterPatchAction(() => ReplayTogether(actions), "Remove scene modification");
+            if (actions.Count > 0) session.History.Register(() => ReplayTogether(actions), "Remove scene modification");
             return removed;
         }
 
         void ReplayTogether(List<Action> actions) {
             var inverse = RunRemovalActions(actions);
-            session.RegisterPatchAction(() => ReplayTogether(inverse), "Remove scene modification");
+            session.History.Register(() => ReplayTogether(inverse), "Remove scene modification");
         }
 
         internal Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice) {
@@ -139,10 +139,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 while (ModificationCount != 0) {
                     var keys = session.Document.Modifications.Properties().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
                     // Withdraw dependents before prerequisites; a cycle has no scene effect if all its entries failed to apply.
-                    var key = keys.FirstOrDefault(k => session.Dependents(k).Count == 0) ?? keys.FirstOrDefault(k => session.NotAppliedOf(k) != null);
+                    var key = keys.FirstOrDefault(k => session.Dependencies.Dependents(k).Count == 0) ?? keys.FirstOrDefault(k => session.NotAppliedEntries.Of(k) != null);
                     if (key == null) throw new InvalidOperationException("The patcher couldn't remove the modifications in dependency order.");
                     var value = (JObject)session.Document.Modifications[key];
-                    var notApplied = session.NotAppliedOf(key);
+                    var notApplied = session.NotAppliedEntries.Of(key);
                     TargetIdentity target = null;
                     try { target = TargetIdentity.Parse(value["target"] as JObject); }
                     catch (InvalidOperationException) when (notApplied != null) { }
@@ -154,16 +154,16 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                         session.Imports.RecordStepKey(key);
                     } else if (value[ModObjects.SourceMember] != null) {
                         var entries = ModObjectOperations.Withdraw(session, key, target);
-                        session.RecordStep(RemoveAllName, key, (g, kg) => ModObjectOperations.ReplayModObject(session, RemoveAllName, key, target, entries, g, kg));
+                        session.History.RecordStep(RemoveAllName, key, (g, kg) => ModObjectOperations.ReplayModObject(session, RemoveAllName, key, target, entries, g, kg));
                     } else {
                         if (resolved == null) throw new InvalidOperationException("The patcher couldn't find the object for modification " + key + ".");
                         session.Scene.Preflight(resolved);
-                        session.Commit(target, resolved, null, key, value, null);
-                        session.RecordStep(RemoveAllName, key, (g, kg) => session.Replay(RemoveAllName, key, target, value, g, kg));
+                        session.Commits.Commit(target, resolved, null, key, value, null);
+                        session.History.RecordStep(RemoveAllName, key, (g, kg) => session.Steps.Replay(RemoveAllName, key, target, value, g, kg));
                     }
                 }
                 outcome.Applied = true;
-            } catch (Exception e) { PatchEditingSession.Fail(outcome, e); }
+            } catch (Exception e) { EditFailures.Record(outcome, e); }
             return outcome;
         }
 
@@ -172,9 +172,9 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (generation == session.VersionRecovery.VersionGeneration && keyGeneration == session.Imports.KeyGeneration(key)) {
                 current = (JObject)session.Document.Modifications[key];
                 session.Document.Replace(key, value);
-                if (value != null) session.Refuse(key, value, reason);
+                if (value != null) session.NotAppliedEntries.Refuse(key, value, reason);
             }
-            session.RegisterPatchAction(() => ReplayUnappliedRemoval(key, current, reason, generation, keyGeneration), RemoveAllName);
+            session.History.Register(() => ReplayUnappliedRemoval(key, current, reason, generation, keyGeneration), RemoveAllName);
         }
 
         Outcome ApplyRemoval(EmptyFileChoice choice, string name, Func<Outcome> remove, bool keepStepKeys = false) {
@@ -192,7 +192,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             }
             emptyFileRemoval = new EmptyFileRemoval { Choice = choice };
             var generation = session.VersionRecovery.VersionGeneration;
-            session.RegisterPatchAction(() => ReplayRemoval(name, actions, prior, generation), name);
+            session.History.Register(() => ReplayRemoval(name, actions, prior, generation), name);
             return outcome;
         }
 
@@ -212,11 +212,11 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 emptyFileRemoval = prior;
                 if (prior != null && !deletedForCleanup) prior.Completed = false;
             }
-            session.RegisterPatchAction(() => ReplayRemoval(name, inverse, current, generation), name);
+            session.History.Register(() => ReplayRemoval(name, inverse, current, generation), name);
         }
 
         internal void CancelIfFileChanged(string text) {
-            if (HasPendingEmptyFileCleanup && session.ChangedOutside(text)) CancelPending();
+            if (HasPendingEmptyFileCleanup && session.Saving.ChangedOutside(text)) CancelPending();
         }
 
         internal void CancelPending() {
@@ -229,23 +229,23 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             if (!deletedForCleanup) {
                 try {
                     var fresh = ReadCleanupInfo();
-                    if (String.Equals(session.InfoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, session.PatcherId, out _);
+                    if (String.Equals(session.Saving.InfoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, session.PatcherId, out _);
                     CancelIfFileChanged(session.Storage.ReadScenePatchFile());
                     if (!HasPendingEmptyFileCleanup) {
                         session.CheckFileVersion();
                         throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
                     }
-                    var hadFile = session.DiskText != null;
-                    if (hadFile) { session.Storage.DeleteScenePatchFile(); session.Written.Add(PatchEditingSession.PatchData); }
+                    var hadFile = session.Saving.DiskText != null;
+                    if (hadFile) { session.Storage.DeleteScenePatchFile(); session.Saving.Written.Add(PatchEditingSession.PatchData); }
                     deletedForCleanup = hadFile;
-                    session.AdoptSavedText(null);
+                    session.Saving.AdoptSavedText(null);
                 } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
             }
             try {
                 var fresh = ReadCleanupInfo();
-                if (String.Equals(session.InfoText, fresh, StringComparison.Ordinal)) {
+                if (String.Equals(session.Saving.InfoText, fresh, StringComparison.Ordinal)) {
                     var next = DependencyMetadata.Remove(fresh, session.PatcherId, out var removed);
-                    if (next != null) { session.Storage.WriteModInfo(next); session.InfoText = next; removedDependency = removed; session.Written.Add(PatchEditingSession.Metadata); }
+                    if (next != null) { session.Storage.WriteModInfo(next); session.Saving.InfoText = next; removedDependency = removed; session.Saving.Written.Add(PatchEditingSession.Metadata); }
                 }
                 emptyFileRemoval.Completed = true;
             } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
@@ -263,8 +263,8 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             try {
                 var fresh = session.Storage.ReadModInfo();
                 var next = DependencyMetadata.Restore(fresh, session.PatcherId, removedDependency);
-                if (next != null) { session.Storage.WriteModInfo(next); session.Written.Add(PatchEditingSession.Metadata); }
-                session.InfoText = next ?? fresh;
+                if (next != null) { session.Storage.WriteModInfo(next); session.Saving.Written.Add(PatchEditingSession.Metadata); }
+                session.Saving.InfoText = next ?? fresh;
                 removedDependency = null;
             } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't restore the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
         }

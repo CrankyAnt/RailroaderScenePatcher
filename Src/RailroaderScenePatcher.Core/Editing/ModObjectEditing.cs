@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         internal static string ModObjectKey(PatchEditingSession session, TargetIdentity target) {
             if (session.Document == null || target == null) return null;
-            foreach (var item in session.Document.Items) if (item[ModObjects.SourceMember] != null && PatchEditingSession.Targets(item, target)) return ScenePatchFile.Key(item);
+            foreach (var item in session.Document.Items) if (item[ModObjects.SourceMember] != null && ModificationJson.Targets(item, target)) return ScenePatchFile.Key(item);
             return null;
         }
 
@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 inspected?.Validate(scene, inspectedObject, origin);
                 var mastSource = engine.BuiltObjects.MastCopyOf(origin);
                 var from = mastSource?.Source ?? DuplicateSource(session, inspectedObject);
-                var key = session.NewId(new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component), ModObjects.KeyPrefix);
+                var key = session.Entries.NewId(new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component), ModObjects.KeyPrefix);
                 // Crossing pad copies stand beside the holding crossing, like part copies beside their group.
                 if (group == null && ModObjects.StandsBesideHolder(from.Structure)) group = ModObjects.ParentOf(ModObjects.Plain(from.Path));
                 var beside = ModObjects.Beside(ModObjects.Within(inspectedObject.Path) && group == null ? inspectedObject.Path : from.Path, group);
@@ -73,7 +73,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 try { holder = engine.ResolveUnique(from); } catch (InvalidOperationException) { holder = origin; }
                 var parts = ModObjects.Host(scene)?.PartMarkers(holder) ?? Array.Empty<object>();
                 if (isMarker || parts.Count != 0) {
-                    var file = session.FileMarkerIds();
+                    var file = session.Entries.MarkerIds();
                     var other = engine.OtherMarkerIdClaims(session.ScenePatchFileKey);
                     if (isMarker) value[ReplacementMarkerIds.Member] = NewMarkerId(scene, engine.ResolveUnique(from), next, drawn, file, other);
                     if (parts.Count != 0) value[ModObjects.PartMarkerIdsMember] = new JArray(parts.Select(part => (object)NewMarkerId(scene, part, next, drawn, file, other)).ToArray());
@@ -85,11 +85,11 @@ namespace RailroaderScenePatcher.Core.Editing {
                     foreach (var part in parts) {
                         var location = tracks?.TrackAt(pads.PlacedPadPosition(holder, part, at));
                         if (location == null) throw new InvalidOperationException(ModObjects.NoPadTrack);
-                        locations.Add(PatchEditingSession.LocationJson(location));
+                        locations.Add(ModificationJson.Location(location));
                     }
                     value[ModObjects.PartTrackLocationsMember] = locations;
                 }
-                value["placement"] = PatchEditingSession.FixedJson(at);
+                value["placement"] = ModificationJson.Fixed(at);
                 bool isPad = identity.Structure == CrossingPadScene.Structure;
                 if (isPad || ModObjects.BindsAtPlacement(identity.Structure)) {
                     var track = (scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks)?.TrackAt(at.Position);
@@ -98,15 +98,15 @@ namespace RailroaderScenePatcher.Core.Editing {
                         track = engine.StoredBinding(origin, MarkerBinding.At(track)).Location;
                     }
                     value["relationships"] = new JObject { ["trackMarker"] = track == null ? new JObject { ["detach"] = true }
-                        : PatchEditingSession.LocationJson(track) };
+                        : ModificationJson.Location(track) };
                 }
                 var destinationKey = ModObjectKey(session, destination);
                 value["dependsOn"] = destinationKey == null ? new JArray() : new JArray(destinationKey);
                 outcome.Target = identity;
                 outcome.ResolvedTarget = Establish(session, key, identity, value);
-                session.RecordStep(name, key, (g, kg) => ReplayModObject(session, name, key, identity, null, g, kg));
+                session.History.RecordStep(name, key, (g, kg) => ReplayModObject(session, name, key, identity, null, g, kg));
                 outcome.Applied = true;
-            } catch (Exception e) { PatchEditingSession.Fail(outcome, e); }
+            } catch (Exception e) { EditFailures.Record(outcome, e); }
             if (outcome.Applied || outcome.Failure == FailureKind.IncompleteCleanup) session.NotifyModObjectsChanged();
             return outcome;
         }
@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         static object Establish(PatchEditingSession session, string key, TargetIdentity identity, JObject value) {
-            session.CheckMarkerIdDeclarations(null, value);
+            session.Entries.CheckMarkerIdDeclarations(null, value);
             session.Document.Replace(key, value);
             object built = null;
             try {
@@ -142,8 +142,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 session.Engine.Underlying(resolved);
                 var desired = session.Engine.Desired(session.Document.Modifications, resolved, session.ScenePatchFileKey);
                 session.Engine.CheckRelationships(resolved, parsed.State);
-                session.ApplyAndVerify(resolved, desired);
-                session.Reapplied(key);
+                session.Commits.ApplyAndVerify(resolved, desired);
+                session.NotAppliedEntries.Reapplied(key);
                 return resolved;
             } catch (Exception failure) {
                 session.Document.Replace(key, null);
@@ -162,10 +162,10 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var resolved = session.Resolve(identity);
                 if (resolved != null) inspected?.Validate(session.Scene, target, resolved);
                 var entries = Withdraw(session, key, identity);
-                session.RecordStep(name, key, (g, kg) => ReplayModObject(session, name, key, identity, entries, g, kg));
+                session.History.RecordStep(name, key, (g, kg) => ReplayModObject(session, name, key, identity, entries, g, kg));
                 outcome.Applied = true;
                 session.NotifyModObjectsChanged();
-            } catch (Exception e) { PatchEditingSession.Fail(outcome, e); }
+            } catch (Exception e) { EditFailures.Record(outcome, e); }
             return outcome;
         }
 
@@ -180,14 +180,14 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static List<KeyValuePair<string, JObject>> Withdraw(PatchEditingSession session, string key, TargetIdentity identity) {
             var inside = ModObjectChildKeys(session, key, identity.Path);
             // A modification elsewhere that names it in dependsOn would stop taking effect.
-            session.CheckDependentsBeforeRemoval(key, inside);
+            session.Dependencies.CheckBeforeRemoval(key, inside);
             var resolved = session.Resolve(identity);
             if (resolved != null) session.Engine.BuiltObjects.Remove(session.ScenePatchFileKey, key, resolved);
             var entries = new List<KeyValuePair<string, JObject>>();
             foreach (var slot in new[] { key }.Concat(inside)) {
                 entries.Add(new KeyValuePair<string, JObject>(slot, (JObject)session.Document.Modifications[slot]));
                 session.Document.Replace(slot, null);
-                session.RemoveRefusal(slot);
+                session.NotAppliedEntries.Forget(slot);
             }
             return entries;
         }
@@ -197,11 +197,11 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var entry in entries.Skip(1)) {
                 try {
                     var target = TargetIdentity.Parse(entry.Value["target"] as JObject);
-                    session.Commit(target, session.Engine.ResolveUnique(target), null, entry.Key, null, entry.Value);
+                    session.Commits.Commit(target, session.Engine.ResolveUnique(target), null, entry.Key, null, entry.Value);
                 } catch (Exception e) {
                     session.Document.Replace(entry.Key, entry.Value);
                     var reason = PatcherLog.Reason(e);
-                    session.Refuse(entry.Key, entry.Value, reason);
+                    session.NotAppliedEntries.Refuse(entry.Key, entry.Value, reason);
                     session.NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + reason + ".");
                 }
             }
@@ -211,7 +211,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // mod object. Runs inside native Undo or Redo and must not throw.
         internal static void ReplayModObject(PatchEditingSession session, string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries, int generation, int keyGeneration) {
             if (generation != session.VersionRecovery.VersionGeneration || keyGeneration != session.Imports.KeyGeneration(key)) {
-                session.RegisterPatchAction(() => ReplayModObject(session, name, key, identity, entries, generation, keyGeneration), name);
+                session.History.Register(() => ReplayModObject(session, name, key, identity, entries, generation, keyGeneration), name);
                 session.NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
                 return;
             }
@@ -223,13 +223,13 @@ namespace RailroaderScenePatcher.Core.Editing {
             } catch (Exception e) {
                 inverse = entries;
                 session.Uncertain = true;
-                session.IncompleteOperationText = name + " couldn't be reversed or reapplied: " + PatcherLog.Reason(e) + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
+                session.IncompleteOperation = name + " couldn't be reversed or reapplied: " + PatcherLog.Reason(e) + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
                 if (e is AttemptFailure attempt && attempt.Kind == FailureKind.IncompleteCleanup) {
-                    session.IncompleteOperationText += " " + WindowGuidance.ReloadMapEditor;
+                    session.IncompleteOperation += " " + WindowGuidance.ReloadMapEditor;
                     session.NotifyModObjectsChanged();
                 }
             }
-            session.RegisterPatchAction(() => ReplayModObject(session, name, key, identity, inverse, generation, keyGeneration), name);
+            session.History.Register(() => ReplayModObject(session, name, key, identity, inverse, generation, keyGeneration), name);
         }
 
         internal static JObject WithModObjectDependency(PatchEditingSession session, JObject value, TargetIdentity target) {
@@ -239,7 +239,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var owner = session.Document.Modifications.Properties().FirstOrDefault(p => p.Value is JObject item && item[ModObjects.SourceMember] != null
                 && item["target"] is JObject made && made["path"]?.Type == JTokenType.String && ModObjects.SamePath((string)made["path"], root) && made["scene"]?.Type == JTokenType.String && (string)made["scene"] == target.Scene)?.Name;
             if (owner == null) return value;
-            return PatchEditingSession.UpdateDependencies(value, new[] { owner });
+            return ModificationDependencies.Update(value, new[] { owner });
         }
     }
 }

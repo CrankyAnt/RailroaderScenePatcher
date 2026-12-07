@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
 
         // Groups overlapping conflicts so shared entries or targets are decided together.
         ImportOverview Classify(ScenePatchFile loaded, string text, string fingerprint) {
-            var file = loaded.Modifications; var read = ModificationsOf(session.SavedRoot); var start = ModificationsOf(startContent); var editor = session.Document.Modifications;
+            var file = loaded.Modifications; var read = ModificationsOf(session.Saving.SavedRoot); var start = ModificationsOf(startContent); var editor = session.Document.Modifications;
             var changes = new List<ImportChange>();
             var groups = new List<List<string>>();
             var cases = new List<ImportConflictCase>();
@@ -142,7 +142,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             var conflicts = groups.Select((g, i) => Conflict(i + 1, cases[i], g, file, read, start, editor)).ToList();
             changes.RemoveAll(c => conflicts.Any(conflict => conflict.Keys.Contains(c.Key)));
             // Non-modification root members come only from the file; fall back to Document.Root when SavedRoot is absent.
-            var fileRoot = loaded.Root; var readRoot = session.SavedRoot as JObject ?? session.Document.Root;
+            var fileRoot = loaded.Root; var readRoot = session.Saving.SavedRoot as JObject ?? session.Document.Root;
             foreach (var member in UnionKeys(fileRoot, readRoot)) {
                 if (member == "modifications") continue;
                 var mine = fileRoot[member]; var theirs = readRoot?[member];
@@ -312,26 +312,26 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                 session.Document = merged;
                 foreach (var target in targets) {
                     var desired = engine.Desired(modifications, target.Item2, session.ScenePatchFileKey);
-                    session.CheckEffectiveCoverage(target.Item2, desired.Coverage);
+                    session.Commits.CheckEffectiveCoverage(target.Item2, desired.Coverage);
                     engine.GuardMutation(target.Item1, target.Item2, context, null);
                     mutationStarted = true;
-                    session.ApplyAndVerify(target.Item2, desired, tripFault: true,
+                    session.Commits.ApplyAndVerify(target.Item2, desired, tripFault: true,
                         failureMessage: "The patcher couldn't verify the changes to " + target.Item1.Path + ".");
                 }
-                session.AdoptSavedText(text);
+                session.Saving.AdoptSavedText(text);
                 var fileChoices = overview.Conflicts.Where(c => c.UseFile == true).ToList();
                 foreach (var key in fileKeys) keyGenerations[key] = KeyGeneration(key) + 1;
                 foreach (var conflict in fileChoices) stepKeys.ExceptWith(conflict.Keys);
                 vr.ClearAfterImport(); Import = null;
                 LastImport = new ImportResult(overview.Changes.Count, fileChoices.Count, overview.Conflicts.Count - fileChoices.Count, notApplied);
-                foreach (var key in changed) if (!unapplied.Contains(key)) session.Reapplied(key);
+                foreach (var key in changed) if (!unapplied.Contains(key)) session.NotAppliedEntries.Reapplied(key);
                 outcome.Applied = true;
             } catch (Exception e) {
                 session.Document = original;
                 var incomplete = new List<string>();
                 if (mutationStarted) {
                     foreach (var snapshot in snapshots) {
-                        if (!session.TryRestoreAndDescribe(snapshot.Target, snapshot.Before,
+                        if (!session.Commits.TryRestoreAndDescribe(snapshot.Target, snapshot.Before,
                             () => scene.Restore(snapshot.Target, snapshot.Snapshot), out var left, tripFault: true))
                             incomplete.AddRange(left);
                     }
