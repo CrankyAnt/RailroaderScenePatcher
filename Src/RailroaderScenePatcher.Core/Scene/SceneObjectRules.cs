@@ -288,6 +288,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             return descriptor.SceneCategory == null ? null : SceneClassification.Class(descriptor.SceneCategory, descriptor.SceneSubcategory);
         }
 
+        // A separate child object keeps its complex's category: on its own characteristics a piece of a building or bridge is
+        // rarely what its complex is. It keeps its own kind only where its own class has that same category, as a yard limit
+        // board split from a mixed sign group; otherwise it takes the complex's kind. Without a complex it keeps its own class.
+        public static SceneClass SeparatePartClass(SceneClass complex, SceneClass own) => complex == null || own?.Category == complex.Category ? own : complex;
+
         // Category and kind come from the unpatched state, so no edit changes them and a mod object has its source's.
         // A grade crossing's kind is whether a crossing controller drives it: every object of a crossing shares its kind.
         public static SceneClass ClassOf(IHierarchyNode node, string path, string family, bool crossingSpan, ISceneEvidence evidence = null) {

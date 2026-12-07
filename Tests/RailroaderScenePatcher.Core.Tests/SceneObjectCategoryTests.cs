@@ -109,6 +109,7 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
         VerdictsKeepObjectsOut();
         OutlinerNestsAndSelectsGroups();
         OutlinerDissolvesGroupsWithOnePartAndNoGeometryOfTheirOwn();
+        SeparatePartsKeepTheirComplexsCategory();
         BridgesOutsideTheTable();
         BridgePlacementFollowsTheEvidence();
         Console.WriteLine("PASS: scene objects categories");
@@ -280,9 +281,11 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
     // The group's facts hold every listed part as a solid child, which must not count, and optionally an unlisted solid model.
     sealed class Solidity : IOutlinerScene {
         public SceneObservation Group; public IReadOnlyList<SceneObservation> Rows; public bool Present, UnlistedModel;
+        public Dictionary<SceneObservation, IHierarchyNode> Given = new Dictionary<SceneObservation, IHierarchyNode>();
         public string WorldKey => "dissolve";
         public ISceneEvidence Evidence => null;
         public IHierarchyNode Facts(SceneObservation entry) {
+            if (Given.TryGetValue(entry, out var given)) return given;
             var node = new Node(Last(entry.Identity.Path));
             if (!ReferenceEquals(entry, Group)) return node.Solid();
             if (Present) node.Solid();
@@ -324,6 +327,75 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
                 Check(listed == (cells[6] == "yes"), line + ": group listed");
                 Check(split.All(AtTop), line + ": split-off parts sit beside the group");
                 Check(kept.All(r => listed ? groupNode.Children.Any(c => ReferenceEquals(c.Row, r)) : AtTop(r)), line + ": parts in range nest only in a listed group");
+            } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
+        }
+    }
+
+    // A part dragged out of its group range keeps the group's category, and its own kind only where its own category is the
+    // same. The group's own class never changes, and a part back in range is listed in its group again. A Duplicate copy of the
+    // part, which stands beside the group, is listed under the class its source is listed under as an object of its own.
+    // part's place | group's class | part's own class | part listed as | group listed as | copy listed as
+    const string SeparatePartTable = @"
+out of a standing group  | Industry props         | Loading docks            | Industry props           | Industry props        | Industry props
+out of a standing group  | Stations / Depots      | Unclassified             | Stations / Depots        | Stations / Depots     | Stations / Depots
+out of a standing group  | Bridge / Road bridges  | Other props              | Bridge / Road bridges    | Bridge / Road bridges | Bridge / Road bridges
+out of a standing group  | Signs / Other signs    | Signs / Yard limit signs | Signs / Yard limit signs | Signs / Other signs   | Signs / Yard limit signs
+out of a standing group  | Bridge / Rail bridges  | Bridge                   | Bridge                   | Bridge / Rail bridges | Bridge
+out of a dissolved group | Industry props         | Loading docks            | Industry props           | -                     | Industry props
+left in dissolved group  | Industry props         | Other props              | Industry props           | -                     | Industry props
+left in dissolved group  | Signs / Station signs  | Signs / Painted signs    | Signs / Painted signs    | -                     | Signs / Painted signs
+out of a crossing holder | Industry props         | Loading docks            | Loading docks            | Industry props        | Loading docks
+back in its group        | Industry props         | Loading docks            | Industry props           | Industry props        | Loading docks";
+    static void SeparatePartsKeepTheirComplexsCategory() {
+        const string Group = "World/Large Scenery/Whittier/Whittier Saw Mill", Holder = "World/Large Scenery/Whittier/Crossing Unprotected";
+        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        (string, string) Class(string text) { var at = text.IndexOf(" / ", StringComparison.Ordinal); return at < 0 ? (text, null) : (text.Substring(0, at), text.Substring(at + 3)); }
+        foreach (var line in SeparatePartTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            var (groupCategory, groupKind) = Class(cells[1]); var (ownCategory, ownKind) = Class(cells[2]);
+            bool dissolved = cells[0].Contains("dissolved"), left = cells[0].StartsWith("left", StringComparison.Ordinal), back = cells[0].StartsWith("back", StringComparison.Ordinal);
+            var from = cells[0].Contains("holder") ? Holder : Group;
+            var group = new SceneObservation(new object(), new TargetIdentity("scene", Group, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
+                new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
+                new SceneObservationDetails { Category = groupCategory, Subcategory = groupKind });
+            SceneObservation Part(string name, bool separate, string category, string kind) =>
+                new SceneObservation(new object(), new TargetIdentity("scene", (separate ? from : Group) + "/" + name, "UnityEngine.Transform", ChildObjects.Structure), SceneObjectRules.ChildFamily, true,
+                    new double[] { separate ? 1600 : 1, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
+                    new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? from : null, GroupPath = separate ? null : Group, Category = category, Subcategory = kind });
+            // The part under test, and one other part of the group in range, which keeps the group when it stands.
+            var part = Part("Jetty", !left && !back, ownCategory, ownKind);
+            var rows = new List<SceneObservation> { group, part };
+            if (!left) rows.Add(Part("Log Deck", false, "Other props", null));
+            // A copy beside the group; on its own it has its source's own class, as the unpatched state gives it.
+            var copyPath = ModObjects.Path(Group.Substring(0, Group.LastIndexOf('/')) + "/Jetty", "author/pack", "mod-object-jetty");
+            var copy = new SceneObservation(new object(), new TargetIdentity("scene", copyPath, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
+                new double[] { 2, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
+                new SceneObservationDetails { Category = ownCategory, Subcategory = ownKind });
+            var source = new Node("Jetty");
+            var hierarchy = new Node("World", new Node("Large Scenery", new Node("Whittier", new Node(from.Substring(from.LastIndexOf('/') + 1), source))));
+            void Link(IHierarchyNode node) { foreach (var child in node.Children) Link(child); }
+            Link(hierarchy);
+            var scene = new Solidity { Group = group, Rows = rows.ToList(), Present = !dissolved && !left };
+            scene.Given[copy] = new Node(copyPath.Substring(copyPath.LastIndexOf('/') + 1)).CopyOf(new Node("Jetty (2)").CopyOf(source));
+            rows.Add(copy);
+            OutlinerGrouping.InvalidatePlaces(); OutlinerGrouping.Scene = scene;
+            try {
+                var built = OutlinerGrouping.Build(rows, rows, "", false, null);
+                var (category, kind) = Class(cells[3]);
+                // A part in its group is listed within the group's row; an object of its own is listed under its own class.
+                var listed = back ? OutlinerGrouping.ListedClass(rows, group) : OutlinerGrouping.ListedClass(rows, part);
+                Check(listed.Category == category && listed.Kind == kind && built.Shown[part][0] == category, line + ": the part is listed as " + cells[3] + ", got " + listed);
+                var groupNode = All(built.Tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
+                Check((groupNode != null) == (cells[4] != "-"), line + ": the group row is listed only while the group stands");
+                if (groupNode != null) {
+                    var (shownCategory, shownKind) = Class(cells[4]);
+                    var groupClass = OutlinerGrouping.ListedClass(rows, group);
+                    Check(groupClass.Category == shownCategory && groupClass.Kind == shownKind && built.Shown[group][0] == shownCategory, line + ": the group keeps " + cells[4] + ", got " + groupClass);
+                }
+                Check(!back || groupNode != null && groupNode.Children.Any(c => ReferenceEquals(c.Row, part)), line + ": the part back in range is listed in its group");
+                var (copyCategory, copyKind) = Class(cells[5]);
+                var copied = OutlinerGrouping.ListedClass(rows, copy);
+                Check(copied.Category == copyCategory && copied.Kind == copyKind && built.Shown[copy][0] == copyCategory, line + ": a copy of the part is listed as " + cells[5] + ", got " + copied);
             } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
         }
     }

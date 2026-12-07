@@ -78,7 +78,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             internal readonly HashSet<SceneObservation> Hidden = new HashSet<SceneObservation>();
             internal Unit Make(SceneObservation row, ScenePath at, bool context) {
                 var label = row == null ? Last(at.Path) : OwnName(row);
-                var kind = row == null ? SceneClassification.Class(SceneObjectCategories.Unclassified, null) : ClassOf(row);
+                var kind = row == null ? SceneClassification.Class(SceneObjectCategories.Unclassified, null) : ClassOf(Signs, row);
                 var unit = new Unit { Row = row, Category = kind.Category, Kind = kind.Kind,
                     Node = new OutlineNode { Key = at + (row?.Identity.PadMarkerId == null ? "" : "\n" + row.Identity.PadMarkerId), Label = label, Row = row, Context = context } };
                 Units.Add(unit);
@@ -178,7 +178,9 @@ namespace RailroaderScenePatcher.Core.Scene {
             internal readonly HashSet<SceneObservation> Dissolved = new HashSet<SceneObservation>();
             internal readonly Dictionary<ScenePath, SceneObservation> DissolvedAt = new Dictionary<ScenePath, SceneObservation>();
             // Listed top scene objects, the only groups a separate part can be split from.
-            internal readonly HashSet<ScenePath> Tops = new HashSet<ScenePath>();
+            internal readonly Dictionary<ScenePath, SceneObservation> Tops = new Dictionary<ScenePath, SceneObservation>();
+            // The map's parts by path, the sources a Duplicate copy of a part can stand for; null where two parts share a path.
+            internal readonly Dictionary<ScenePath, SceneObservation> Parts = new Dictionary<ScenePath, SceneObservation>();
         }
         static IReadOnlyList<SceneObservation> signsFrom;
         static SignGroups signs = new SignGroups();
@@ -211,6 +213,11 @@ namespace RailroaderScenePatcher.Core.Scene {
                     if (!groupsWithParts.Contains(new ScenePath(group.Identity.Scene, group.Identity.Path))) groups.Hidden.Add(group);
                 }
             }
+            foreach (var e in entries) {
+                if ((e.GroupPath == null && !e.SeparatePart) || ModObjects.Within(e.Identity.Path)) continue;
+                var at = new ScenePath(e.Identity.Scene, e.Identity.Path);
+                groups.Parts[at] = groups.Parts.ContainsKey(at) ? null : e;
+            }
             DissolveOnePartGroups(entries, groups);
             signsFrom = entries;
             signs = groups;
@@ -222,13 +229,12 @@ namespace RailroaderScenePatcher.Core.Scene {
         // culler-only wrapper, is the top's own and keeps the group. A group with no part left keeps its row, so its own
         // modification stays visible and removable.
         static void DissolveOnePartGroups(IReadOnlyList<SceneObservation> entries, SignGroups groups) {
-            var tops = new Dictionary<ScenePath, SceneObservation>();
+            var tops = groups.Tops;
             foreach (var e in entries)
                 if (e.GroupPath == null && e.HolderPath == null && !e.SeparatePart && e.FamilyId == FamilyId.SceneObject) {
                     var at = new ScenePath(e.Identity.Scene, e.Identity.Path);
                     if (!tops.ContainsKey(at)) tops[at] = e;
                 }
-            groups.Tops.UnionWith(tops.Keys);
             if (tops.Count == 0) return;
             var members = new Dictionary<ScenePath, int>();
             foreach (var e in entries) {
@@ -275,7 +281,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static bool ShowsSeparateGroup(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
             if (entries == null || row?.SeparateFrom == null) return false;
             var groups = SignGroupsFor(entries); var at = new ScenePath(row.Identity.Scene, row.SeparateFrom);
-            return groups.Tops.Contains(at) && !groups.DissolvedAt.ContainsKey(at);
+            return groups.Tops.ContainsKey(at) && !groups.DissolvedAt.ContainsKey(at);
         }
         // A separate part split from a dissolved group is an object of its own; it has no group to show or select.
         internal static bool SplitFromDissolved(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
@@ -376,6 +382,43 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (classCache.TryGetValue(e, out var known)) return known;
             return classCache[e] = ReadFacts(e, node => SceneObjectRules.ClassOf(e, node, Scene?.Evidence));
         }
+        // The class a row is listed under. A separate part, split off by the group range or dragged out, and the one part
+        // left in a dissolved group are objects of their own that keep their game group's category (SeparatePartClass).
+        internal static SceneClass ListedClass(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
+            Prepare(entries, null);
+            return ClassOf(SignGroupsFor(entries ?? Array.Empty<SceneObservation>()), row);
+        }
+        static SceneClass ClassOf(SignGroups groups, SceneObservation e) {
+            var own = ClassOf(e);
+            if (groups == null || e == null || e.HolderPath != null) return own;
+            SceneObservation complex = null;
+            if (e.SeparatePart) {
+                if (e.SeparateFrom == null) return own;
+                var at = new ScenePath(e.Identity.Scene, e.SeparateFrom);
+                groups.Tops.TryGetValue(at, out complex);
+            } else {
+                var path = GroupPathOf(groups, e);
+                if (path == null) {
+                    // A Duplicate copy of a part keeps its source's category and kind, also where the source keeps its group's.
+                    var source = SourcePart(groups, e);
+                    return source == null ? own : ClassOf(groups, source);
+                }
+                if (!groups.DissolvedAt.TryGetValue(new ScenePath(e.Identity.Scene, path), out complex)) return own;
+            }
+            return complex == null ? own : SceneObjectRules.SeparatePartClass(ClassOf(complex), own);
+        }
+        // The map's part a mod object was duplicated from, through a chain of copies, or null.
+        static SceneObservation SourcePart(SignGroups groups, SceneObservation copy) {
+            if (groups.Parts.Count == 0 || !ModObjects.IsPath(copy.Identity.Path)) return null;
+            var path = ReadFacts(copy, node => {
+                if (node?.Source == null) return null;
+                var names = new List<string>();
+                for (var at = UnpatchedState.Of(node); at != null; at = at.Parent) names.Add(at.Name);
+                names.Reverse();
+                return String.Join("/", names);
+            });
+            return path != null && groups.Parts.TryGetValue(new ScenePath(copy.Identity.Scene, path), out var source) ? source : null;
+        }
         static ScenePlace PlaceOf(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
             if (placeCache.TryGetValue(e, out var cached)) return cached;
@@ -429,7 +472,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Indexes category, kind, crossing name, and place aliases so search matches grouping metadata.
         static string GroupingSearchText(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (searchTags.TryGetValue(e, out var cached)) return cached;
-            var found = e.GroupPath == null && e.HolderPath == null ? ClassOf(e) : null;
+            var found = e.GroupPath == null && e.HolderPath == null ? ClassOf(SignGroupsFor(preparedEntries), e) : null;
             var place = e.GroupPath == null && e.HolderPath == null ? PlaceOf(e, trackPoint) : null;
             var crossing = CanJoinCrossing(e) ? Last(Parent(e.Identity.Path) ?? "") : null;
             var text = String.Join(" ", new[] { found?.Category, found?.Kind, crossing }.Concat(place?.Names ?? new string[0]).Where(s => !String.IsNullOrEmpty(s)));
