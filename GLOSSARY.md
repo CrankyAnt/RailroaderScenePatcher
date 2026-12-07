@@ -388,6 +388,10 @@ The identifier under which the game registers a scene marker. The scene markers 
 **Duplicate marker ID**:
 A marker ID that more than one scene marker holds.
 
+**ID prefix**:
+The part of a marker ID that Scene Patcher generates before the underscore, which shows who added the marker: `SP` by default, or the prefix the modder last used. Base-game marker IDs have no ID prefix.
+_Avoid_: Modder prefix, mod prefix
+
 **Replacement ID**:
 A new, unique marker ID that repairs a duplicate marker ID by replacing the ID of one of its holders. A mod object that is a scene marker holds a marker ID of its own from its placement; a replacement ID changes it.
 
