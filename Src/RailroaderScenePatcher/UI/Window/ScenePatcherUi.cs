@@ -121,6 +121,21 @@ namespace RailroaderScenePatcher.UI.Window {
             if (!String.IsNullOrEmpty(full)) line.Tooltip(title, full);
             return line;
         }
+        // A one-line label exactly as wide as its text, so that a row never shortens or wraps it.
+        internal RectTransform FittedLine(UIPanelBuilder builder, string markup, string title, string full, float height = LineHeight) {
+            var line = builder.AddLabel(markup).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.NoWrap).Height(height);
+            if (!String.IsNullOrEmpty(full)) line.Tooltip(title, full);
+            var text = line.GetComponent<TMP_Text>() ?? line.GetComponentInChildren<TMP_Text>(true);
+            if (text == null) return line;
+            var fitter = line.GetComponent<ContentSizeFitter>();
+            if (fitter != null) fitter.enabled = false;
+            var width = Mathf.Ceil(text.GetPreferredValues(markup).x) + 1f;
+            var layout = line.Ensure<LayoutElement>();
+            layout.minWidth = width;
+            layout.preferredWidth = width;
+            layout.flexibleWidth = 0;
+            return line;
+        }
         internal static RectTransform WrappedLine(UIPanelBuilder builder, string markup) =>
             builder.AddLabel(markup).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
 
@@ -224,8 +239,11 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal ReferenceStatus MarkerIdReadoutStatus() => ReferenceReadout.Current(host.Selected.MarkerIdStatus, host.Inventory?.IsStale == true);
 
+        // A null caption shows the value alone, for a section whose header already names the binding.
         internal void CurrentMarkerBinding(UIPanelBuilder builder, string caption) {
-            Field(builder, caption, Breakable(StoredBindingReadout()));
+            var binding = Breakable(StoredBindingReadout());
+            if (caption == null) builder.AddLabel(Literal(binding));
+            else Field(builder, caption, binding);
             Field(builder, "Marker ID", Breakable(ReferenceReadout.Id(ReferenceKind.Marker, host.Selected.MarkerId, MarkerIdReadoutStatus(), captionNamesKind: true)));
             if (host.Selected.MarkerType != null) Field(builder, "Marker type", host.Selected.MarkerType);
             foreach (var line in host.Selected.Bindings.Where(line => line.StartsWith("Marker binding note:", StringComparison.Ordinal))) BindingFields(builder, line);

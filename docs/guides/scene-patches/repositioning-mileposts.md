@@ -27,7 +27,7 @@ Use the **Object** tab to check that the post is in the **Milepost** family and 
 
 ## Set, replace, or detach the binding in the native map editor
 
-1. On the **Connections** tab, check **Current binding** for the stored segment, end, and distance. Each track location registered under the marker ID appears as a **Named location**. The row tells you if another object holds that location.
+1. On the **Connections** tab, check **Track binding** for the stored segment, end, and distance. Each track location registered under the marker ID appears as a **Named location**. The row tells you if another object holds that location.
 2. In **Track location (m)**, enter the segment ID, **End** (`a` or `b`), and **Distance** in meters. To fill the **Segment** field from the world, click **Segment** under **Replacement targets**, click the track, and click **Confirm**.
 3. Click **Set** to save the binding to the modification. Click **Detach** to remove the binding or **Clear binding** to restore its effective underlying value.
 

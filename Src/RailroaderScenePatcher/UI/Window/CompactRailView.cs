@@ -63,11 +63,10 @@ namespace RailroaderScenePatcher.UI.Window {
                 else inspector.ObjectHeading(row).EqualFlexibleWidth(0);
                 DrawModeLabel(row, view);
             }, spacing: 0f);
-            var state = inspector.StateLine(out var states);
             if (host.Selected == null) {
                 var instruction = DuplicateState.EmptyInstruction(host.Duplicate.CrossingNodeLabel());
                 if (instruction != null) ScenePatcherUi.WrappedLine(builder, instruction);
-            } else inspector.StateLineRow(builder, state, states);
+            } else inspector.StateRow(builder, inspector.StateOf(), kind: true, ScenePatcherUi.RowHeight);
         }
 
         void DrawModeLabel(UIPanelBuilder row, CompactView view) {
@@ -247,7 +246,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var locationText = picked ? CompactRail.LocationText(host.BindingFields, ReferenceStatus.Observed) : ui.StoredBindingReadout();
             ui.Line(builder, "<style=FieldLabel>" + (picked ? "PICKED LOCATION" : "TRACK LOCATION") + "</style> " + (picked ? ScenePatcherUi.Tint(ScenePatcherUi.Green, locationText) : ScenePatcherUi.Literal(locationText)),
                 picked ? "Picked track location" : "Track location",
-                (picked ? "Picked track location ready for Set: " : "Stored track binding: ") + locationText + ".", ScenePatcherUi.LineHeight);
+                (picked ? "Picked track location ready for Set: " : "Track binding: ") + locationText + ".", ScenePatcherUi.LineHeight);
         }
 
         void EnabledLine(UIPanelBuilder builder) {

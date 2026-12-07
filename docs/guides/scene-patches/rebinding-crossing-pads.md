@@ -24,7 +24,7 @@ The inventory shows a supported pad as a `Crossing pad marker` with the structur
 ## Set or replace the binding in the native map editor
 
 1. Open **Scene Patcher**. Select the pad under **Grade crossing** in the outliner or use [**Select in world**](select-world-targets.md).
-2. On the **Connections** tab, find **Crossing pad binding**. **Current binding** shows the stored segment, end, and distance. Under **Observed bindings**, check **Registered track location** and **Registration owner** for each registration under this marker ID.
+2. On the **Connections** tab, find **Crossing pad binding**. **Track binding** shows the stored segment, end, and distance. Under **Observed bindings**, check **Registered track location** and **Registration owner** for each registration under this marker ID.
 3. In **Track location (m)**, enter the segment ID in **Segment**, enter `a` or `b` in **End**, and enter the distance along the segment from that end in **Distance**. When you enter or select a segment for an empty binding, **End** defaults to `a`.
 
    The game builds the pad from end A. If you enter `b`, Scene Patcher subtracts your distance from the segment length to store the same point measured from end A. The note below the row shows the converted distance, for example `Same place, stored as End a, 100.945 m.`

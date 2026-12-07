@@ -256,14 +256,13 @@ namespace RailroaderScenePatcher.UI.Window {
             RectTransform headingRow;
             if (host.Selected == null) {
                 headingRow = ui.HRow(builder, row => { host.Duplicate.EmptyHeading(row).EqualFlexibleWidth(0); DrawModeSwitch(row); }, spacing: 0f);
-            } else headingRow = ui.HRow(builder, row => { ObjectHeading(row).EqualFlexibleWidth(0); DrawModeSwitch(row); }, spacing: 0f);
+            } else headingRow = ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
             host.FilePanel.LockControls(headingRow);
-            var state = StateLine(out var states);
             if (host.Selected == null) {
                 var instruction = DuplicateState.EmptyInstruction(host.Duplicate.CrossingNodeLabel());
                 if (instruction != null) ui.Heading(builder, instruction, null, null, wrap: true);
                 if (host.Outliner.CrossingNode?.Identity != null && !host.FilePanel.Locked && !host.Guided.Enabled) host.Duplicate.DrawCrossingNode(builder);
-            } else StateLineRow(builder, state, states);
+            } else DrawStateRows(builder);
 
             if (host.FilePanel.Locked) host.FilePanel.Draw(builder);
             else if (host.Guided.Enabled) host.Guided.Draw(builder);
@@ -293,6 +292,17 @@ namespace RailroaderScenePatcher.UI.Window {
             DrawFooter(builder);
         }
 
+        // The kind is a small subtitle under the name, beside the switch; the state row below has the full width,
+        // so the badges and the problem count fit even at the narrowest window.
+        void DrawStateRows(UIPanelBuilder builder) {
+            var state = StateOf();
+            host.FilePanel.LockControls(ui.HRow(builder, row => {
+                ui.Line(row, state.Kind, "State", state.Plain, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0);
+                DrawModeSwitch(row);
+            }, spacing: 0f));
+            StateRow(builder, state, kind: false, ScenePatcherUi.LineHeight);
+        }
+
         void DrawModeSwitch(UIPanelBuilder row) => ui.TwoSegmentSwitch(row,
             "Inspector", !host.Guided.Enabled, host.Guided.Leave, "Show the object's values and edits in tabs. An unfinished guided task ends without writing anything.",
             "Guided", host.Guided.Enabled, host.Guided.Open, "Work through Target, Values, Review, and Apply to complete an edit.", compact: true);
@@ -301,27 +311,68 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.Heading(builder, ScenePatcherUi.Literal(OutlinerGrouping.InspectorName(host.Selected, host.Inventory, host.Outliner.TrackPoint)),
                 "Object", OutlinerGrouping.InspectorPath(host.Selected, host.Inventory, host.Outliner.TrackPoint));
 
-        // The state line wraps so that a long kind stays readable at the default width.
-        internal RectTransform StateLineRow(UIPanelBuilder builder, string state, string states) {
-            var line = ScenePatcherUi.WrappedLine(builder, state);
-            if (!String.IsNullOrEmpty(states)) line.Tooltip("State", states);
-            return line;
+        // The object's state in two parts: the badges and the problem count, which a row never shortens,
+        // and the kind and plain words, which shorten with an ellipsis.
+        internal sealed class HeadingState {
+            internal string Kind, Fixed, Rest, Plain;
+
+            internal string RestWith(bool kind) {
+                var parts = new[] { kind ? Kind : null, Rest };
+                return String.Join("   ", parts.Where(part => !String.IsNullOrEmpty(part)));
+            }
         }
 
-        internal string StateLine(out string plain) {
+        internal HeadingState StateOf() {
             var selected = host.Selected;
-            if (selected == null) { plain = CommandBand.SelectInstruction; return plain; }
-            var text = new List<string> { CommandBand.ShownFamily(selected, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected)) };
-            if (!selected.Active) text.Add("Inactive");
+            if (selected == null) return null;
+            var standsAlone = OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected);
+            var family = CommandBand.ShownFamily(selected, standsAlone);
             var badges = CommandBand.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
-            foreach (var badge in badges) text.Add(ReferenceEquals(badge, CommandBand.Changed) ? "Changed by this mod" : ReferenceEquals(badge, CommandBand.Refused) ? "Modification refused" : ReferenceEquals(badge, CommandBand.NotApplied) ? "Modification not applied" : "Added by this mod");
+            var count = ProblemCount(selected.Problems.Count);
+            var inactive = selected.Active ? null : "Inactive";
+            var inspectionOnly = selected.InspectionOnly == null ? null : "Inspection only";
+            var problems = count == null ? null : $"<color={ScenePatcherUi.Red}>{count}</color>";
+            var fixedParts = CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, problems);
+            var restParts = CommandBand.StateParts(null, inactive, null, inspectionOnly, null);
+            return new HeadingState {
+                Kind = $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
+                Fixed = String.Join("   ", fixedParts),
+                Rest = String.Join("   ", restParts),
+                Plain = PlainState(selected, family, badges, count),
+            };
+        }
+
+        string PlainState(SceneObservation selected, string family, IEnumerable<CommandBand.Badge> badges, string count) {
+            var text = new List<string> { family };
+            if (!selected.Active) text.Add("Inactive");
+            text.AddRange(badges.Select(BadgeWords));
             if (selected.InspectionOnly != null) text.Add(CommandBand.InspectionOnlyLine(selected.InspectionOnly));
-            var count = selected.Problems.Count == 0 ? null : selected.Problems.Count == 1 ? "1 problem" : selected.Problems.Count + " problems";
             if (count != null) text.Add(count);
-            plain = String.Join("; ", text) + "\n" + ReferenceReadout.Target(selected.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true));
-            var parts = CommandBand.StateParts(ScenePatcherUi.Literal(CommandBand.ShownFamily(selected, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected))), selected.Active ? null : "Inactive", badges.Select(badge => badge.Markup),
-                selected.InspectionOnly == null ? null : "Inspection only", count == null ? null : "<color=" + ScenePatcherUi.Red + ">" + count + "</color>");
-            return String.Join("   ", parts);
+            var current = ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true);
+            return $"{String.Join("; ", text)}\n{ReferenceReadout.Target(selected.Identity, current)}";
+        }
+
+        static string BadgeWords(CommandBand.Badge badge) {
+            if (ReferenceEquals(badge, CommandBand.Changed)) return "Changed by this mod";
+            if (ReferenceEquals(badge, CommandBand.Refused)) return "Modification refused";
+            if (ReferenceEquals(badge, CommandBand.NotApplied)) return "Modification not applied";
+            return "Added by this mod";
+        }
+
+        static string ProblemCount(int problems) => problems switch {
+            0 => null,
+            1 => "1 problem",
+            _ => $"{problems} problems",
+        };
+
+        // One row that never wraps: the badges and the problem count keep their width, and the rest shortens with an ellipsis.
+        internal RectTransform StateRow(UIPanelBuilder builder, HeadingState state, bool kind, float height,
+            Action<UIPanelBuilder> trailing = null) {
+            return ui.HRow(builder, row => {
+                if (state.Fixed.Length != 0) ui.FittedLine(row, state.Fixed, "State", state.Plain, height);
+                ui.Line(row, state.RestWith(kind), "State", state.Plain, height).EqualFlexibleWidth(0);
+                trailing?.Invoke(row);
+            }, height, spacing: 12f);
         }
 
         void DrawTab(UIPanelBuilder builder, string id, Action<UIPanelBuilder> body) {
@@ -343,6 +394,9 @@ namespace RailroaderScenePatcher.UI.Window {
             }
         }
 
+        // An empty map is a plain fact, not a failure, so its line keeps the neutral status style.
+        string SelectionProblemMarkup => host.SelectionProblem == CommandBand.NothingToSelect
+            ? ScenePatcherUi.Literal(host.SelectionProblem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem);
         string HoldWarning => host.Selected?.Handle is GameObject held ? GroupWorld.HoldWarning(held, FollowsGroup) : null;
         bool FollowsGroup => SupportedEdits.FollowsGroup(host.Selected);
 
@@ -723,13 +777,13 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (pad) host.PadBinding.SetPadEndNote(ui.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(host.PadBinding.PadEndNoteNow()) + "</style>", null, null).GetComponentInChildren<TMP_Text>(true));
                 if (pad && host.PadBinding.Shown) ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(CommandBand.PadGizmoState(false)) + "</style>");
                 ui.DrawBindingProposal(builder, host.BindingFields, block);
-                ui.CurrentMarkerBinding(builder, "Current binding");
+                ui.CurrentMarkerBinding(builder, pad ? "Track binding" : null);
             }
             if (pad) DrawPadLength(builder);
             if (marker) host.MarkerIds.Draw(builder);
             var others = selected.Bindings.Where(line => !line.StartsWith("Marker", StringComparison.Ordinal) && !IsReader(line));
             ui.ObservedBindings(builder, selected.ConnectionReferences, others, showNoneIfEmpty: true,
-                beforeReferences: !HoldsBinding && selected.MarkerId != null ? (Action)(() => ui.CurrentMarkerBinding(builder, "Stored track binding")) : null);
+                beforeReferences: !HoldsBinding && selected.MarkerId != null ? (Action)(() => ui.CurrentMarkerBinding(builder, "Track binding")) : null);
         }
 
         void DrawPadLength(UIPanelBuilder builder) {
@@ -923,7 +977,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var problem = pending.Problem == null || pending.Problem == PendingSelection.SeveralOffers ? ""
                     : " " + (PendingSelection.IsInstruction(pending.Problem) ? ScenePatcherUi.Literal(pending.Problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, pending.Problem));
                 var blocker = host.InputBlocker.WorldInputProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, host.InputBlocker.WorldInputProblem);
-                var selectionError = host.SelectionProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem);
+                var selectionError = host.SelectionProblem == null ? "" : " " + SelectionProblemMarkup;
                 var candidateLine = "";
                 if (candidate != null) {
                     var noun = pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate";
@@ -943,7 +997,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 state = intro + paused + problem + blocker + selectionError + candidateLine + details;
             } else if (host.Guided.Enabled && !String.IsNullOrEmpty(host.Guided.Recovery)) { source = "Guided task"; state = ScenePatcherUi.Literal(host.Guided.Recovery); }
             else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(session)); }
-            else if (host.SelectionProblem != null) { source = host.SelectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem); }
+            else if (host.SelectionProblem != null) { source = host.SelectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = SelectionProblemMarkup; }
             else if (primary == EditFeedback.PrimaryMessage.Reported) { state = null; }
             else if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice) { source = "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Green, "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)); }
             else if (!host.Guided.Enabled && host.Selected != null && host.FooterEditBlock() is string block) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, CommandBand.EditingLine(block)); }

@@ -218,7 +218,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal string SearchText => Id ?? Location?.Segment ?? Target?.Path;
 
         public static ObservedReference StoredMarkerBinding(TrackLocation location, ISet<string> loadedSegments) =>
-            ForLocation("Stored track binding", String.IsNullOrWhiteSpace(location?.Segment) ? null : location,
+            ForLocation("Track binding", String.IsNullOrWhiteSpace(location?.Segment) ? null : location,
                 ReferenceReadout.Membership(location?.Segment, loadedSegments), location == null ? "Unknown" : "Detached");
 
         public static IEnumerable<ObservedReference> MarkerRegistrations(IReadOnlyList<MarkerRegistration> registrations, ISet<string> loadedSegments) {
