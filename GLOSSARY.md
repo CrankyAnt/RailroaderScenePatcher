@@ -91,7 +91,7 @@ These are project terms for editing and applying scene patches, not additional R
 An object in a Unity scene loaded for the map that may have physical placement, activity, logical bindings, or dependent state. A top scene object is the scene object at the top of a complex; a child object is a scene object below it.
 
 **Mod object**:
-An added object that a mod created with Duplicate from a supported scene object and rebuilds at each load from a source in the scene; its identity, placement and state are its own. Unlike a modded object, it is not an existing target.
+An added object that a mod created with Duplicate from a supported scene object and rebuilds at each load from a source in the scene; its identity, placement and state are its own, and its category and kind are its source's. Unlike a modded object, it is not an existing target.
 _Avoid_: Copy, duplicate (for the object), user object
 
 **Location sign**:
@@ -187,7 +187,7 @@ A loaded map whose scene objects a later load attempt in the same map context ma
 The state that remains for an existing target without a particular modification by its supplying mod, including the applicable native context and other retained modifications in that editing or runtime context.
 
 **Unpatched state**:
-A scene object as the map holds it before any scene patch applies. Unlike its effective underlying state, it keeps no modification of any supplying mod.
+A scene object as the map holds it before any scene patch applies. Unlike its effective underlying state, it keeps no modification of any supplying mod. A scene object's category and kind come from its unpatched state, so no edit changes them.
 _Avoid_: Unpatched traits, original state
 
 **Informational overlap notice**:
@@ -266,6 +266,9 @@ State that a supplying mod's coherent operation constructs or registers, such as
 An edit or a modification that the patcher refuses before it changes anything, with the reason stated. Nothing needs restoring after a refusal.
 _Avoid_: Rejection
 
+**Real risk**:
+A consequence that alone lets the patcher refuse an edit: a crash or exception, an unsavable or irreparable state, including a state the scene patch file would keep but the game does not, or a game error the patcher cannot catch. An edit without one, even one with no effect, is the modder's choice.
+
 **Restored failure**:
 An edit that failed after it began to change the scene, and whose captured prior state the patcher restored and verified. It is distinct from a refusal and from incomplete cleanup.
 
@@ -299,11 +302,12 @@ The development reference, outside scene patch editing, that names each rule kee
 A kind of scene object that the patcher supports under its own rules, such as track markers, scene spawn points or station map icons. An object's family decides what an edit of it may do. A family is named after its game class when that class carries one family, such as Milepost, Spawn point, Track span or Grade crossing controller. When one class carries several families, the family name joins the class to the game's word for the role, such as Crossing pad marker, Starter placement marker or Station map icon. Generic track marker joins the class to the game's marker type Generic: it holds the Generic track markers that no more specific family claims, and a track marker of another type that no family claims is not listed. A family with no game class of its own, such as Crossing mast, keeps its name. The window shows family names in sentence case with spaces; Milepost is one word.
 
 **Category**:
-What a scene object is to a modder, such as Station building, Platform, Lights, Sign, Mileposts, Grade crossing, Bridge, Industry building, Storage display, Railroad service building, Water or Road scenery. Spawn point, Starter placement, Station map icon and Track marker are categories too. An object that fits none of them is Unclassified.
-_Avoid_: Other
+What a scene object is to a modder: Stations, Platform, Loading docks, Lights, Signs, Grade crossing, Bridge, Storage display, Water, Industry props, Trackside props, Other props, Spawn point, Starter placement, Station map icon or Track marker. A scene object that fits none of them is Unclassified.
+_Avoid_: Other (for Unclassified), Station building, Industry building, Railroad service building, Road scenery
 
 **Kind**:
-What tells the objects of one category apart, such as Rail bridges and Road bridges under Bridge, or Speed signs and Whistle signs under Sign.
+What tells the objects of one category apart, such as Depots and Flag stops under Stations, Lamp posts and Spotlights under Lights, Crossings with signals and Crossings without signals under Grade crossing, or Speed signs, Whistle signs and Mileposts under Signs. Some categories have no kinds.
+_Avoid_: Subcategory, Floodlights
 
 **Characteristic**:
 What a scene object shows by itself, such as one of its components, a field value or its shape.
@@ -313,7 +317,7 @@ _Avoid_: Property, feature
 A link between a scene object and another object: its place below or above it, or a reference that one holds to the other.
 
 **Name fallback**:
-A word in a scene object's name that fills its category or kind where no characteristic or relationship settles it. It decides nothing else.
+A word in a sign's name that fills the sign's kind where no characteristic, the text its board shows included, and no relationship settles it. It decides nothing else.
 
 **Place**:
 A place on the map that the game names, such as Alarka Jct or Connelly Creek, and at which a scene object stands.
