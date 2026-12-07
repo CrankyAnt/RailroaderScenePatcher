@@ -350,6 +350,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Kind levels and copied-crossing names depend on the full inventory regardless of active filters.
         static void PrepareWhole(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
             if (ReferenceEquals(wholeFrom, entries) && wholeContext != null && (!LogPending || wholeDiagnostics)) return;
+            wholeTrackPoint = trackPoint; wholeCrossings = null;
             var diagnostics = LogPending;
             var whole = Shape(new BuildContext { Rows = entries, Entries = entries, Signs = SignGroupsFor(entries), Search = "", Diagnostics = diagnostics, TrackPoint = trackPoint });
             kindCategories = OutlineTree.KindCategories(whole.Units.Select(Entry));
@@ -358,6 +359,33 @@ namespace RailroaderScenePatcher.Core.Scene {
             wholeDiagnostics = diagnostics;
             wholeFrom = entries;
         }
+
+        // The crossing a part is listed under: Row is its controller or its crossing object. A crossing without a
+        // controller and without a row of its own is opened through its outliner node instead.
+        internal sealed class CrossingHolder { internal string Label, Path, NodeKey; internal SceneObservation Row; internal GroupNode Node; }
+        static Func<SceneObservation, double[]> wholeTrackPoint;
+        static Dictionary<SceneObservation, CrossingHolder> wholeCrossings;
+        // Reads the outliner of the whole inventory, so a search or filter never hides a part's crossing.
+        // Detection spans have no row and so no way back of their own.
+        internal static CrossingHolder CrossingOf(IReadOnlyList<SceneObservation> entries, SceneObservation part) {
+            if (entries == null || part == null || part.GroupPath != null) return null;
+            if (!ReferenceEquals(wholeFrom, entries) || wholeContext == null) {
+                if (wholeTrackPoint == null) return null;
+                Prepare(entries, wholeTrackPoint);
+                PrepareWhole(entries, wholeTrackPoint);
+            }
+            if (wholeCrossings == null) {
+                wholeCrossings = new Dictionary<SceneObservation, CrossingHolder>();
+                foreach (var u in wholeContext.Units) {
+                    if (u.Row?.FamilyId != FamilyId.CrossingController && u.CrossingPath == null) continue;
+                    var holder = new CrossingHolder { Label = u.Node.Label, Path = u.CrossingPath ?? u.Row.Identity.Path, NodeKey = u.Node.Key, Row = u.Row, Node = u.Row == null ? GroupNodeOf(u) : null };
+                    foreach (var child in u.Node.Children) if (child.Row != null && !ReferenceEquals(child.Row, u.Row)) wholeCrossings[child.Row] = holder;
+                }
+            }
+            return wholeCrossings.TryGetValue(part, out var found) ? found : null;
+        }
+        static GroupNode GroupNodeOf(Unit u) => new GroupNode { Label = u.Node.Label, Point = Centre(u),
+            Identity = u.CrossingScene == null ? null : CrossingObjectScene.Identity(u.CrossingScene, u.CrossingPath, u.CrossingPadMarkerId), Member = u.Members.Select(m => m.Row).FirstOrDefault(r => r != null), Members = u.Members.Select(m => m.Row).Where(r => r != null).ToArray() };
 
         internal static Result Build(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> inventory, string search, bool narrowed, Func<SceneObservation, double[]> trackPoint) {
             // Clear lastTops first so a failed build leaves no stale tree for FitLabels.
@@ -387,8 +415,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var tops = placeView ? OutlineTree.ByPlace(shown, kindCategories) : OutlineTree.ByCategory(shown, kindCategories);
             foreach (var u in units) {
                 Remember(result, u.Node, u);
-                if (u.Row == null && u.CrossingPath != null) result.GroupNodes[u.Node.Key] = new GroupNode { Label = u.Node.Label, Point = Centre(u),
-                    Identity = u.CrossingScene == null ? null : CrossingObjectScene.Identity(u.CrossingScene, u.CrossingPath, u.CrossingPadMarkerId), Member = u.Members.Select(m => m.Row).FirstOrDefault(r => r != null), Members = u.Members.Select(m => m.Row).Where(r => r != null).ToArray() };
+                if (u.Row == null && u.CrossingPath != null) result.GroupNodes[u.Node.Key] = GroupNodeOf(u);
             }
             result.Tops = lastTops = tops;
             result.Signs = signGroups;
@@ -498,6 +525,8 @@ namespace RailroaderScenePatcher.Core.Scene {
                 var railBridge = item.Bridge == BridgeKind.Rail || (shown?[1] ?? item.Subcategory) == SceneObjectCategories.RailBridges;
                 lines.Add(CommandBand.GroupLine(CommandBand.TrackSide(ComplexKind.SceneObject, shown?[0] ?? item.Category, railBridge ? BridgeKind.Rail : item.Bridge)));
             }
+            // A crossbuck is a group of its own and a part of its crossing, so it gets both lines.
+            if (groupPath == null && CrossingOf(wholeFrom, item) is CrossingHolder crossing) lines.Add(InventoryPresentationState.PartOf(item, crossing.Label));
             if (shown != null) {
                 lines.Add(shown[0] + (shown[1] == null ? "" : " / " + shown[1]));
                 if (shown[2] != null) lines.Add("Place: " + shown[2]);

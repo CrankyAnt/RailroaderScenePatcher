@@ -351,6 +351,9 @@ namespace RailroaderScenePatcher.UI.Window {
             DrawOrigin(builder);
             var groupPath = OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, selected);
             var partOf = InventoryPresentationState.PartOf(selected, groupPath);
+            // A crossing's parts lie under its controller or crossing object, which near the crossing has no mark to click.
+            var crossing = partOf == null ? CrossingOfSelected() : null;
+            if (crossing != null) { partOf = InventoryPresentationState.PartOf(selected, crossing.Label); groupPath = crossing.Path; }
             if (partOf != null)
                 ui.HRow(builder, row => { ui.Line(row, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0); ui.ActButton(row, SelectGroupAct()); }, spacing: 0f);
             if (selected.InspectionOnly != null) { ui.Section(builder, "Inspection only"); ui.PlainLabel(builder, selected.InspectionOnly); }
@@ -417,9 +420,21 @@ namespace RailroaderScenePatcher.UI.Window {
             foreach (var line in HierarchyReference.Describe(selected.RuntimeReferences, selected.Identity, !runtimeLong, host.Inventory?.IsStale == true)) ui.PlainLabel(builder, ScenePatcherUi.Breakable(line));
         }
 
-        internal UiAct SelectGroupAct() => ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip,
-            InventoryPresentationState.GroupOf(host.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
-            () => InspectHolder(InventoryPresentationState.GroupOf(host.Inventory, host.Selected)));
+        OutlinerGrouping.CrossingHolder CrossingOfSelected() =>
+            OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null ? null : OutlinerGrouping.CrossingOf(host.Inventory?.Entries, host.Selected);
+        // True for a part of a group and for a part of a crossing: both have a group to go back to.
+        internal bool SelectedHasGroup => OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null || CrossingOfSelected() != null;
+        internal UiAct SelectGroupAct() {
+            if (CrossingOfSelected() != null)
+                return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip, null, () => {
+                    var crossing = CrossingOfSelected();
+                    if (crossing?.Row != null) InspectHolder(crossing.Row);
+                    else if (crossing != null) host.Outliner.SelectCrossingNode(crossing.NodeKey, crossing.Node);
+                });
+            return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip,
+                InventoryPresentationState.GroupOf(host.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
+                () => InspectHolder(InventoryPresentationState.GroupOf(host.Inventory, host.Selected)));
+        }
 
         void InspectHolder(SceneObservation entry) {
             if (entry == null || !host.InventoryPresentation.CanSelect(host.Inventory, entry)) return;

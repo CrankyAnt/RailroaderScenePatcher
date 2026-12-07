@@ -64,11 +64,18 @@ namespace RailroaderScenePatcher.World.Overlay {
             for (var i = 0; i < visible.Length; i++) visible[i] = default;
         }
 
+        // Out of sight and out of reach until the next Draw, with its scroll position kept.
+        internal void Hide() {
+            Bounds = rowsView = bar = default;
+            dragging = false;
+            for (var i = 0; i < visible.Length; i++) visible[i] = default;
+        }
+
         // The part of row index that takes clicks; empty for a row scrolled out of view.
         internal Rect RowRect(int index) => index >= 0 && index < visible.Length ? visible[index] : default;
 
         internal void Scroll(float wheel) =>
-            scroll = CommandBand.WheelOffset(scroll, wheel, RowHeight * 3, maxScroll + rowsView.height, rowsView.height);
+            scroll = CommandBand.WheelOffset(scroll, wheel, RowHeight * CommandBand.WheelRows, maxScroll + rowsView.height, rowsView.height);
 
         // A press on the list outside its rows. On the scrollbar it starts a drag that lasts while the button is held;
         // beside the handle, the handle first jumps to the pointer.

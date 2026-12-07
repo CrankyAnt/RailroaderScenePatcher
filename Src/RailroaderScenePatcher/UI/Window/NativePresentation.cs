@@ -707,11 +707,18 @@ namespace RailroaderScenePatcher.UI.Window {
             return nativeStep = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor ? 20 : Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? 2 : 1;
         }
 
+        // The native outline view's row height (UIOutlineViewController.RowHeight).
+        const float OutlinerRowHeight = 26;
+        // The outliner scrolls as many rows per notch as the world choice list; every other view keeps the native step.
         void ApplyScrollStep() {
             var step = NativeStep();
             foreach (var root in new Component[] { window, details, help }) {
                 if (root == null) continue;
-                foreach (var rect in root.GetComponentsInChildren<ScrollRect>(true)) if (rect != null && rect.scrollSensitivity != step) rect.scrollSensitivity = step;
+                foreach (var rect in root.GetComponentsInChildren<ScrollRect>(true)) {
+                    if (rect == null) continue;
+                    var wanted = rect == OutlinerView ? OutlinerRowHeight * CommandBand.WheelRows : step;
+                    if (rect.scrollSensitivity != wanted) rect.scrollSensitivity = wanted;
+                }
             }
         }
 
@@ -827,6 +834,9 @@ namespace RailroaderScenePatcher.UI.Window {
                     native.GetComponentsInParent<CanvasGroup>().Any(group => group.alpha == 0)) continue;
                 WindowGeometry.AddBounds(bounds, WindowGeometry.Bounds((RectTransform)native.transform));
             }
+            // The native tooltip follows the pointer and takes no clicks, so it covers no world: counting it would move
+            // world labels and the choice list each time a tooltip shows or hides.
+            try { tooltipCallout = UiAccess.TooltipCalloutGroup(global::UI.Tooltips.UITooltipController.Shared)?.transform; } catch { tooltipCallout = null; }
             // Walk root canvases while pruning Window subtrees so thousands of outliner graphics are never visited.
             foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
                 if (canvas == null || !canvas.isActiveAndEnabled || !canvas.isRootCanvas) continue;
@@ -834,8 +844,9 @@ namespace RailroaderScenePatcher.UI.Window {
             }
         }
 
+        Transform tooltipCallout;
         void CollectNonWindowGraphics(Transform node, Canvas rootCanvas, List<Rect> bounds, bool includeOwned) {
-            if (!node.gameObject.activeSelf) return;
+            if (!node.gameObject.activeSelf || node == tooltipCallout) return;
             if (node.GetComponent<global::UI.Windows.Window>() != null || node.GetComponent<InspectionInputBlocker>() != null) return;
             if (!includeOwned && Owns(node.gameObject)) return;
             var graphic = node.GetComponent<Graphic>();

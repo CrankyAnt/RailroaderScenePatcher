@@ -261,7 +261,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         UiAct[] ObjectActs() {
             var acts = new List<UiAct>(inspector.TabActs(ScenePatcherUi.ObjectTab).Where(act => act.Label != DuplicateState.Label));
-            if (OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null) acts.Add(inspector.SelectGroupAct());
+            if (inspector.SelectedHasGroup) acts.Add(inspector.SelectGroupAct());
             return acts.ToArray();
         }
 

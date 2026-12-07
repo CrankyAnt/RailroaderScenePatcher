@@ -42,7 +42,7 @@ To move a crossing's masts and bell together, move the setup through its crossin
 2. On the **Placement** tab, choose **Numeric**, **Gizmo**, **Snap**, or **Follow**, as for a mast. With **Follow**, the whole setup moves with its track, as described in [follow a track or endpoint](following-track.md).
 3. Check the result in the world.
 
-The masts and bell within the crossing's [group range](moving-scene-objects.md#move-a-group-in-the-native-map-editor) move and rotate with the controller. Each keeps its placement relative to the controller, including any mast or bell you've moved on its own. A mast or bell with its own following placement stays on its track instead. To move a separate part, select its own row in the outliner.
+The masts and bell within the crossing's [group range](moving-scene-objects.md#move-a-group-in-the-native-map-editor) move and rotate with the controller. Each keeps its placement relative to the controller, including any mast or bell you've moved on its own. A mast or bell with its own following placement stays on its track instead. To move a separate part, select its own row in the outliner. The **Placement** tab and the gizmo use the middle of the parts that move together, without the pads, while the crossing's object frame and square marker enclose every part the outliner lists, pads included. See [what an object frame includes](select-world-targets.md#what-an-object-frame-includes).
 
 These objects stay where they are:
 

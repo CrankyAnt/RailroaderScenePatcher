@@ -518,6 +518,21 @@ namespace RailroaderScenePatcher.Core.Scene {
             var spread = sources != null && box != null && held.Count > 1 && Spread(held);
             return new ObjectMarkingGroupPiece(box, center, spread, sources, orientation, listed);
         }
+        // A grade crossing's frame: one upright box that holds every part the outliner lists for the crossing.
+        // along is the direction of a crossing pad, which lies along its track, so the box lies along the crossing
+        // whatever way its controller or its holder is turned. Without a pad the box fits the parts.
+        public static ObjectMarkingGroupPiece CrossingPiece(IEnumerable<IReadOnlyList<WorldPoint>> parts, WorldPoint? along) {
+            var held = parts?.Where(part => part != null && part.Any(Valid)).ToList() ?? new List<IReadOnlyList<WorldPoint>>();
+            WorldPoint[] box = null;
+            if (along.HasValue && Valid(along.Value)) {
+                double x = along.Value.X, z = along.Value.Z, length = Math.Sqrt(x * x + z * z);
+                if (length > 1e-6)
+                    box = Enclose(held.SelectMany(part => part), new WorldBasis(new WorldPoint(x / length, 0, z / length), new WorldPoint(0, 1, 0), new WorldPoint(-z / length, 0, x / length)));
+            }
+            if (box == null) box = BoxAlongPieces(held, WorldBasis.World);
+            var center = box == null ? default : CenterOf(box) ?? default;
+            return new ObjectMarkingGroupPiece(box, center, held.Count > 1 && Spread(held), null, null, null);
+        }
         internal static object[] Sources(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames) {
             var sources = new object[anchors.Count];
             for (var k = 0; k < anchors.Count; k++) {

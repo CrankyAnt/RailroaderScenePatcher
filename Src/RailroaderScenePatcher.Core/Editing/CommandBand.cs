@@ -137,6 +137,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         // All buttons use 6-unit compact padding per side; toggling buttons reserve their widest label.
         // Matches ScrollRectSettingsApplicator per-notch wheel steps (Unity default is 1).
         internal static float WheelStep(bool windows, bool mac) => windows ? 20 : mac ? 2 : 1;
+        // Rows per wheel notch in the patcher's own lists: the world choice list and the outliner.
+        internal const int WheelRows = 3;
         internal static float WheelOffset(float offset, float notches, float step, float contentHeight, float viewHeight) =>
             Math.Min(Math.Max(0, offset - notches * step), Math.Max(0, contentHeight - viewHeight));
         internal const float ButtonPadding = 6;
