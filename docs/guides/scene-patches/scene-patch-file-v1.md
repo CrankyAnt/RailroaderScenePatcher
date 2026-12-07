@@ -485,7 +485,7 @@ To appear in this family, a group must meet all these conditions:
 
 A candidate without one of those components isn't listed at all. A collider built by the game while the camera is near doesn't count. For a storage pile, the pile itself counts, but its generated collider doesn't.
 
-`World/Large Scenery/Robinson Gap Mine/Coal Loader`, which has a car loader (`RollingStock.CarContentSwapper`), is a decorative group under Industry building. Target the group with `scene-object-v1` and its parts with `child-object-v1`. The game loads Robinson Gap coal by teleport between the industry's native track spans, not at the loader, so neither `placement` nor `active` changes where loading happens.
+`World/Large Scenery/Robinson Gap Mine/Coal Loader`, which has a car loader (`RollingStock.CarContentSwapper`), is a decorative group under Industry props. Target the group with `scene-object-v1` and its parts with `child-object-v1`. The game loads Robinson Gap coal by teleport between the industry's native track spans, not at the loader, so neither `placement` nor `active` changes where loading happens.
 
 Groups with a station click spot, spawn point, or map icon anywhere in their hierarchy are inspection only. The same applies to a group with a construction controller (`Game.Mow.TrackConstructionScenery`) unless it's a rail bridge construction. You can't move a group with a spawn point as a whole. Edit its spawn points individually in the [Spawn point](#spawn-point) family.
 
@@ -556,13 +556,13 @@ If a part moves outside the sphere of a culler above it, the part keeps its own 
 
 If a check fails, the modification fails and the patcher restores the captured part state. Incomplete cleanup blocks further operations on the part for the load.
 
-#### Storage piles and industry buildings
+#### Storage piles and industry props
 
 The storage displays `Andrews Snowbird Paper`, `Sylva Paperboard`, and `Connelly` below `World/Large Scenery` are groups, and each storage pile in them is a part, such as `World/Large Scenery/Whittier/Connelly/Log Pile L1a` or `World/Large Scenery/Andrews/Andrews Snowbird Paper/Pulpwood Piles/Pile (3)`. Target each group with `scene-object-v1` and each part with `child-object-v1`. A pile shows the storage of its industry through a `Scenery.BulkIndustryStorageSynchronizer`, which names the industry component and the load by ID. Neither `placement` nor `active` changes that storage.
 
 After a change, every enabled pile in the group that has moved updates its culling sphere to its new position. If the pile is showing logs, it lays them out again there. A pile culled by the camera lays them out when it becomes visible again. If a sphere isn't at the pile's new position with the pile's radius, the modification fails and restores the group or part. The game builds a pile's collider child while the camera is near. The scene doesn't save that child, and it isn't a part, but it moves with the pile. If the game members needed to refresh piles are unavailable, the patcher refuses edits to any group that contains a pile and to its parts before making any change.
 
-Industry positions, native track spans, and their delivery and loading points are native map data in `Map.json`. No modification targets them, and moving a decorative industry building or a storage display leaves them in place, so loading and unloading on the native track spans are unchanged.
+Industry positions, native track spans, and their delivery and loading points are native map data in `Map.json`. No modification targets them, and moving a decorative industry prop or a storage display leaves them in place, so loading and unloading on the native track spans are unchanged.
 
 #### Lake surfaces
 
@@ -594,7 +594,7 @@ In Railroader 0.6.3, the US19 Gov Island road bridge's tree-cutting mask moved w
 
 #### Buildings with pickable toggles
 
-The groups `World/Large Scenery/Bryson/Bryson Section House`, `World/Large Scenery/Bryson/Bryson Tower Chance Clayton`, `World/Large Scenery/Bryson/Bryson Turntable`, and `World/Large Scenery/Dillsboro Turntable/Roundhouse 3` are listed under Railroad service building. They have pickable toggles (`RollingStock.Controls.KeyValuePickableToggle`). Target the groups with `scene-object-v1` and their parts with `child-object-v1`.
+The groups `World/Large Scenery/Bryson/Bryson Section House`, `World/Large Scenery/Bryson/Bryson Tower Chance Clayton`, `World/Large Scenery/Bryson/Bryson Turntable`, and `World/Large Scenery/Dillsboro Turntable/Roundhouse 3` are listed under Trackside props. They have pickable toggles (`RollingStock.Controls.KeyValuePickableToggle`). Target the groups with `scene-object-v1` and their parts with `child-object-v1`.
 
 - A lantern's toggle stands on its `TrainmanLantern` part, with the `Effects.LanternController` that switches the lantern: `.../Bryson Section House/TrainmanLantern` and `.../Bryson Tower Chance Clayton/Culling Container/TrainmanLantern`. Every frame, the game turns the lantern's flame toward the camera and scales it. The flame is the object named by the controller's `filamentRenderer`. It and every object below it aren't parts, but move with the lantern.
 - A stall's toggle stands on `Roundhouse Modular A Stall` below each stall, with the `KeyValueBoolAnimator` that opens its doors. That object and everything below it are not parts; the stall above it is, such as `.../Bryson Turntable/Roundhouse/Stall (2)` or `.../Roundhouse 3/Stall (1)`. A modification that names the animated object or a door fails before any change.

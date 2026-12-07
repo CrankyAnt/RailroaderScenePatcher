@@ -29,6 +29,7 @@ class Node : IHierarchyNode {
     public string MarkerId { get; set; }
     public string MarkerType { get; set; }
     public string SynchronizedText { get; set; }
+    public string ShownText { get; set; }
     public int? Layer { get; set; }
     public IReadOnlyList<string> Components => Own;
     public IReadOnlyList<IHierarchyNode> Children {
@@ -463,12 +464,13 @@ static class SceneObjectTests {
         Node End(string name) => new Node(name, Enumerable.Range(0, 6).Select(i => Mesh("Model " + i)).ToArray()).With("UnityEngine.Transform");
         var deck = new Node("Unlabelled Deck", new[] { End("First End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh("Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
             .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
-        var deckVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(deck)));
+        var rails = new TestEvidence(); rails.Give(deck, "carries track", 0, 0);
+        var deckVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(deck)), rails);
         var bridge = deckVerdicts.Single(v => ReferenceEquals(v.Node, deck));
         var bridgeParts = SceneObjectRules.Parts(deckVerdicts, n => new[] { 0.0, 0, deck.Kids.IndexOf((Node)n) * 2.0 });
-        Assert(bridge.Bridge == BridgeKind.Rail && bridge.Disposition == GroupDisposition.Group
+        Assert(bridge.Category == SceneObjectCategories.Bridge && bridge.Subcategory == SceneObjectCategories.RailBridges && bridge.Disposition == GroupDisposition.Group
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids)
-            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusal(null, p) == SceneObjectRules.BridgePartIsGrouped), "Collider deck is one rail bridge with 7 parts");
+            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusal(null, p) == SceneObjectRules.BridgePartIsGrouped), "Collider deck carrying track is one rail bridge with 7 parts");
         var oldTarget = bridgeParts.First(p => p.FormerBridgeGroup);
         var (worldWithBridge, oldPart, scene) = Setup();
         worldWithBridge.Objects[oldTarget.Path] = new List<object> { oldPart };
@@ -678,15 +680,16 @@ static class SceneObjectTests {
         }
         var signs = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Bryson", new Node("Bryson Signs", new Node("Yard Limit").With("Track.TrackMarker").Solid().Family()))))), "World/Large Scenery/Bryson/Bryson Signs");
         Assert(signs?.Disposition == GroupDisposition.Group && signs.Reason == null, "Group with track markers stays Group");
+        var girder = RailBridgeTests.PlateGirderBridge(); var rails = new TestEvidence(); rails.Give(girder, "carries track", 0, 0);
         var verdicts = SceneObjectRules.Classify(new Node("World",
             Node.Scenery(
                 new Node("Almond Bridge", new Node("Abutments", new Node("Abutment").Solid()), new Node("Steel", new Node("Girder").Solid())).With("Helpers.SimpleCuller", "Game.Mow.TrackConstructionScenery"),
-                RailBridgeTests.PlateGirderBridge(),
+                girder,
                 new Node("Bryson", new Node("Bridge 1", new Node("Deck").Solid()).With("Helpers.Culling.RendererCuller", "Game.Mow.TrackConstructionScenery")),
                 new Node("Almond", new Node("Almond Road Bridge", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", "Helpers.Culling.RendererCuller"))),
             new Node("Roads Sylva", new Node("Sylva Road Bridge 20m", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", "Helpers.Culling.RendererCuller")),
             new Node("POIs", new Node("Alarka").With("Character.SpawnPoint"), new Node("Bryson").With("Character.SpawnPoint")),
-            new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))).With(SceneObjectRules.WorldTransformer));
+            new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))).With(SceneObjectRules.WorldTransformer), rails);
         foreach (var path in new[] { "World/Large Scenery/Almond Bridge", RailBridgeTests.Girder, "World/Large Scenery/Bryson/Bridge 1" })
             Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Subcategory == SceneObjectCategories.RailBridges, path);
         foreach (var path in new[] { "World/Large Scenery/Almond/Almond Road Bridge", "World/Roads Sylva/Sylva Road Bridge 20m" })
@@ -738,12 +741,16 @@ static class SceneObjectTests {
                     new Node("Roundhouse Modular A Stall", new Node("Door").Solid()).With("UnityEngine.Animator", animator, toggle)),
                 new Node("TrainmanLantern", new Node("Flame").Solid().Driven(), new Node("Globe").Solid()).With(toggle, lantern))
                 .With(SceneObjectRules.RendererCuller))));
-        var verdicts = SceneObjectRules.Classify(world);
+        var repair = new TestEvidence(); repair.Give(world.Kids[0].Kids.Single(k => k.Name == "Dillsboro Turntable").Kids[0], "repair span", 0, 0);
+        repair.Give(world.Kids[0].Kids.Single(k => k.Name == "Robinson Gap Mine").Kids[0], "loading span", 500, 0);
+        // A roundhouse floor also holds a loading span: the repair track decides first.
+        repair.Give(world.Kids[0].Kids.Single(k => k.Name == "Dillsboro Turntable").Kids[0], "loading span", 0, 0);
+        var verdicts = SceneObjectRules.Classify(world, repair);
         var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);
         const string loader = "World/Large Scenery/Robinson Gap Mine/Coal Loader", connelly = "World/Large Scenery/Whittier/Connelly",
             roundhouse = "World/Large Scenery/Dillsboro Turntable/Roundhouse 3";
         foreach (var (path, category) in new[] {
-            (loader, SceneObjectCategories.IndustryBuilding), (connelly, SceneObjectCategories.StorageDisplay), (roundhouse, SceneObjectCategories.RailroadServiceBuilding)
+            (loader, SceneObjectCategories.IndustryProps), (connelly, SceneObjectCategories.StorageDisplay), (roundhouse, SceneObjectCategories.TracksideProps)
         }) Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Category == category, "Group category: " + path);
         foreach (var (path, disp, reason) in new[] {
             (loader + "/Model", PartDisposition.NotListed, SceneObjectRules.CullerOnlyChildren),

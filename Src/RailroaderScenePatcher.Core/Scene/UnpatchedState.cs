@@ -18,8 +18,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             return new View(node);
         }
 
+        // The live node a view stands for; the node itself when it is no view.
+        public static IHierarchyNode Live(IHierarchyNode node) => node is View view ? view.live : node;
+
         sealed class View : IHierarchyNode {
-            readonly IHierarchyNode live;
+            internal readonly IHierarchyNode live;
             IHierarchyNode parent; bool hasParent;
             IReadOnlyList<IHierarchyNode> children, targets;
 
@@ -47,6 +50,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             public string MarkerId => live.MarkerId;
             public string MarkerType => live.MarkerType;
             public string SynchronizedText => live.SynchronizedText;
+            public string ShownText => live.ShownText;
             public int? Layer => live.Layer;
             public IReadOnlyList<IHierarchyNode> Children =>
                 children ?? (children = live.Children.Where(child => !child.PatcherOwned).Select(child => (IHierarchyNode)new View(child)).ToArray());

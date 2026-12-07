@@ -93,14 +93,15 @@ namespace RailroaderScenePatcher.Core.Scene {
                 MilepostScene.Structure,
                 MilepostScene.RequiredVersion,
                 matchesComponentWithoutStructure: true,
-                sceneCategory: SceneClassification.Mileposts,
+                sceneCategory: SceneObjectCategories.Signs,
+                sceneSubcategory: SceneClassification.Mileposts,
                 holdsBinding: true),
             new FamilyDescriptor(
                 FamilyId.LocationSign,
                 SceneFamilies.LocationSign,
                 LocationSigns.CullerType,
                 LocationSigns.Structure,
-                sceneCategory: SceneObjectCategories.Sign,
+                sceneCategory: SceneObjectCategories.Signs,
                 sceneSubcategory: SceneClassification.LocationSigns),
             new FamilyDescriptor(
                 FamilyId.CrossingController,

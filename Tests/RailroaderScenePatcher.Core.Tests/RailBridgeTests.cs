@@ -16,7 +16,7 @@ using RailroaderScenePatcher.Core.Scene;
 // scene (Records/InventoryLedger level4_mb_rows): Bryson Bridge 1 carries a renderer culler and its track construction
 // controller on its root, above Abutments and Steel; the Almond Bridge top scene object below World/Large Scenery carries a simple
 // culler and its construction controller above Abutments and Steel. Plate Girder Bridge has a box collider, five panels
-// and two end sections.
+// and two end sections, and is a rail bridge because it carries track.
 static class RailBridgeTests {
     const string Large = "World/Large Scenery/", Bryson = Large + "Bryson/Bridge 1", Almond = Large + "Almond Bridge";
     internal const string Girder = Large + "Plate Girder Bridge";
@@ -381,7 +381,9 @@ static class RailBridgeTests {
     }
 
     static void InventoryListsEachConstructionOnceWithItsParts() {
-        var verdicts = SceneObjectRules.Classify(World());
+        var world = World(); var evidence = new TestEvidence();
+        evidence.Give(world.Kids[0].Kids.Single(k => k.Name == "Plate Girder Bridge"), "carries track", 0, 0);
+        var verdicts = SceneObjectRules.Classify(world, evidence);
         foreach (var path in new[] { Bryson, Almond, Girder }) {
             var found = verdicts.Where(v => v.Path == path).ToArray();
             Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Subcategory == SceneObjectCategories.RailBridges,

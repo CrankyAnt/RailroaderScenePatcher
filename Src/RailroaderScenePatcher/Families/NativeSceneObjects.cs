@@ -320,6 +320,21 @@ namespace RailroaderScenePatcher.Families {
         static ulong verdictHash;
         static bool hasVerdictHash;
         static int verdictFrame = -1;
+        static ClassificationEvidence evidence;
+        internal static ISceneEvidence Evidence => evidence;
+        // Map-space pose of each transform before its first Scene Patcher write (SceneHierarchy.WritePlacement), for the shape and relation rules.
+        static readonly ConditionalWeakTable<Transform, StrongBox<Matrix4x4>> unpatched = new ConditionalWeakTable<Transform, StrongBox<Matrix4x4>>();
+        internal static void RememberUnpatched(Transform root) {
+            if (root == null) return;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (!unpatched.TryGetValue(t, out _)) unpatched.Add(t, new StrongBox<Matrix4x4>(MapMatrix(t)));
+        }
+        internal static Matrix4x4 UnpatchedMatrix(Transform t) => unpatched.TryGetValue(t, out var known) ? known.Value : MapMatrix(t);
+        static Matrix4x4 MapMatrix(Transform t) {
+            var m = t.localToWorldMatrix;
+            m.SetColumn(3, (Vector4)NativeInventory.MapPosition(t) + new Vector4(0, 0, 0, 1));
+            return m;
+        }
         // Keep initial map placement per Transform across verdict refreshes.
         static readonly ConditionalWeakTable<Transform, double[]> mapPositions = new ConditionalWeakTable<Transform, double[]>();
         static IReadOnlyList<double> MapPosition(IHierarchyNode node) {
@@ -374,7 +389,9 @@ namespace RailroaderScenePatcher.Families {
             foreach (var world in worlds) AddDriven(world.transform, drivenNow);
             foreach (var world in worlds) {
                 var worldNode = HierarchyNode.Get(world.transform, drivenNow, nodeCache);
-                var classified = SceneObjectRules.Classify(worldNode);
+                // One evidence read per load attempt.
+                if (evidence == null || !evidence.Current) evidence = new ClassificationEvidence(node => (UnpatchedState.Live(node) as HierarchyNode)?.Transform);
+                var classified = SceneObjectRules.Classify(worldNode, evidence);
                 foreach (var verdict in classified) found[((HierarchyNode)verdict.Node).Transform.gameObject] = verdict;
                 // Groups with unreadable parts keep their root entry and log one diagnostic.
                 foreach (var group in classified.Where(v => v.Disposition == GroupDisposition.Group)) {
@@ -677,6 +694,13 @@ namespace RailroaderScenePatcher.Families {
                 get {
                     Read();
                     for (var i = 0; i < raw.Length; i++) if (raw[i] is TextSynchronizer text) return text.text;
+                    return null;
+                }
+            }
+            public string ShownText {
+                get {
+                    Read();
+                    for (var i = 0; i < raw.Length; i++) if (raw[i] is TMPro.TMP_Text text) return text.text;
                     return null;
                 }
             }

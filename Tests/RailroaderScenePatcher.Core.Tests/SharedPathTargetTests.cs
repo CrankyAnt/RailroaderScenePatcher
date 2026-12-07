@@ -203,6 +203,7 @@ static class SharedPathTargetTests {
         public IHierarchyNode Facts(SceneObservation entry) => null;
         public double[] Bounds(SceneObservation entry) => null;
         public double[] Displacement(SceneObservation entry) => null;
+        public ISceneEvidence Evidence => null;
         public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) => new[] {
             new PlaceSource(PlaceSourceKind.MapDataArea, "Alarka", new[] { 4144.0, -3108 }), new PlaceSource(PlaceSourceKind.MapDataArea, "Cochran", new[] { 2084.0, -288 }),
             new PlaceSource(PlaceSourceKind.MapDataArea, "Alarka Jct", new[] { 1604.0, 1659 }), new PlaceSource(PlaceSourceKind.MapDataArea, "McClain", new[] { -6660.0, -176 }),

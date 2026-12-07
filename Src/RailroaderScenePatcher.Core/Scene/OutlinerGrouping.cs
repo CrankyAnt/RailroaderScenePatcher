@@ -23,6 +23,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes);
         // Map x/z offset from authored placement (now minus then), or null if unmoved/unknown.
         double[] Displacement(SceneObservation entry);
+        // The evidence the classification read before patches, or null.
+        ISceneEvidence Evidence { get; }
     }
 
     internal static class OutlinerGrouping {
@@ -133,7 +135,8 @@ namespace RailroaderScenePatcher.Core.Scene {
                 var groups = entries.Where(e => !hidden.Contains(e) && !SceneObjectRules.SpanWithoutRow(e))
                     .GroupBy(e => {
                         var kind = ClassOf(e);
-                        return (kind.Category, Kind: kind.Kind ?? e.Family);
+                        // A crossing's kind spans its masts, bell and pads; copies number among their own family.
+                        return (kind.Category, Kind: kind.Category == SceneObjectCategories.GradeCrossing ? e.Family : kind.Kind ?? e.Family);
                     })
                     .Where(kind => kind.Any(e => ModObjects.IsPath(e.Identity.Path)))
                     .SelectMany(kind => kind.GroupBy(e => PlaceOf(e, trackPoint)));
@@ -371,7 +374,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         static SceneClass ClassOf(SceneObservation e) {
             if (classCache.TryGetValue(e, out var known)) return known;
-            return classCache[e] = ReadFacts(e, node => SceneObjectRules.ClassOf(e, node, places.StripPlaces));
+            return classCache[e] = ReadFacts(e, node => SceneObjectRules.ClassOf(e, node, Scene?.Evidence));
         }
         static ScenePlace PlaceOf(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
             if (e == null) return null;
@@ -403,7 +406,9 @@ namespace RailroaderScenePatcher.Core.Scene {
                 catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("The patcher couldn't read the world's places: " + PatcherLog.Reason(e, useBaseException: true)); }
             }
             // Use authored map positions so scene edits never shift place origins.
-            foreach (var e in entries.Where(e => e.GroupPath == null && e.HolderPath == null && !SceneObjectRules.SpanWithoutRow(e))) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, Placed(e, trackPoint)));
+            var tops = entries.Where(e => e.GroupPath == null && e.HolderPath == null && !SceneObjectRules.SpanWithoutRow(e)).ToArray();
+            var topPaths = new HashSet<string>(tops.Select(e => e.Identity.Path), StringComparer.Ordinal);
+            foreach (var e in tops) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, Placed(e, trackPoint), topPaths));
             places = ScenePlaces.From(sources);
             NumberSharedPaths(entries);
             NameModObjects(entries, trackPoint);

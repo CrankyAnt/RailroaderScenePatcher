@@ -46,7 +46,6 @@ static class SupportedEditsTests {
         var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations, bindings: new[] { StarterPlacements.ReaderPrefix + "Kitchen: 3 cars" });
         foreach (var (name, entry, live, key) in new (string, SceneObservation, SupportedEdits.Live, string)[] {
             ("road bridge", Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, bridge: BridgeKind.Road), null, SupportedEdits.Follow),
-            ("name-only bridge", Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, bridge: BridgeKind.Plain), null, SupportedEdits.Follow),
             ("road bridge part", Entry(SceneObjectRules.ChildFamily, ChildObjects.Structure, CommandBand.PartOperations, groupPath: "World/G", bridge: BridgeKind.Road), null, SupportedEdits.Follow),
             ("crossbuck", Entry(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.CrossbuckOperations), null, SupportedEdits.Follow),
             ("milepost", Entry("Milepost", MilepostScene.Structure, "Edits"), null, SupportedEdits.Follow),
@@ -207,7 +206,7 @@ static class SupportedEditsTests {
 
     const string Placed = "Move,Rotate,Follow a track,Activity";
     static readonly Dictionary<string, string> Expected = new Dictionary<string, string> {
-        ["scenery"] = "+" + Placed + "|-", ["rail bridge"] = "+" + Placed + "|-", ["road or name-only bridge"] = "+" + Placed + "|-",
+        ["scenery"] = "+" + Placed + "|-", ["rail bridge"] = "+" + Placed + "|-", ["road bridge"] = "+" + Placed + "|-",
         ["construction root"] = "+" + Placed + ",Set construction segments|-", ["marker"] = "+" + Placed + ",Set track binding,Set replacement marker ID|-",
         ["pad"] = "+Activity,Set track binding,Set pad length,Set replacement marker ID|-Move=PadFollowsTrack,Rotate=PadFollowsTrack,Follow a track=PadFollowsTrack",
         ["milepost"] = "+" + Placed + ",Set track binding,Set replacement marker ID|-", ["mast"] = "+" + Placed + ",Duplicate|-",
@@ -235,7 +234,7 @@ static class SupportedEditsTests {
             if (o.TopSceneObject && o.Structure == null) { refusal = CommandBand.GroupInspectionOnlyRefusal(verdict, o.Family); only = refusal.Detail; cls = "inspection-only group"; }
             else if (o.TopSceneObject && o.Components.Contains(SceneObjectRules.ConstructionController)) { references.Add(ObservedReference.ForId("Construction segment", ReferenceKind.Segment, "s1", ReferenceStatus.Observed, isBinding: true)); cls = "construction root"; }
             else if (o.TopSceneObject && verdict?.HoldsTrackMarkers == true) { activity = new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal); cls = "marker group"; }
-            else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road || bridge == BridgeKind.Plain ? "road or name-only bridge" : "scenery";
+            else cls = bridge == BridgeKind.Rail ? "rail bridge" : bridge == BridgeKind.Road ? "road bridge" : "scenery";
         } else if (o.Family == "Track span") {
             holder = map.Objects.Any(c => c.Listed && c.Path == parent && c.Structure == CrossingCoverageScene.Structure) ? parent : null;
             if (holder != null) { operations = CommandBand.DetectionSpanOperations; refusal = new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations); cls = "detection span"; }
@@ -267,7 +266,7 @@ static class SupportedEditsTests {
         var map = new BaseMapFixture(); var classes = new Dictionary<string, int>();
         var wrong = Mismatches(map, map.Objects, classes);
         Check(wrong.Count == 0 && classes.Keys.All(cls => !cls.StartsWith("unknown", StringComparison.Ordinal)), "Base-map edits: " + String.Join(" || ", wrong.Take(6)));
-        foreach (var cls in new[] { "scenery", "rail bridge", "road or name-only bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller", "construction controller", "starter", "detection span", "marker group", "refused marker" })
+        foreach (var cls in new[] { "scenery", "rail bridge", "road bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller", "construction controller", "starter", "detection span", "marker group", "refused marker" })
             Check(classes.ContainsKey(cls), "Base map has " + cls);
     }
 
@@ -286,7 +285,7 @@ static class SupportedEditsTests {
         var map = new BaseMapFixture(fiction); var classes = new Dictionary<string, int>();
         var wrong = Mismatches(map, fiction, classes);
         Check(wrong.Count == 0, "Fictional edits: " + String.Join(" || ", wrong.Take(6)));
-        foreach (var cls in new[] { "scenery", "road or name-only bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller" })
+        foreach (var cls in new[] { "scenery", "road bridge", "marker", "pad", "milepost", "mast", "bell", "crossing controller" })
             Check(classes.ContainsKey(cls), "Fictional has " + cls);
         var verdicts = map.Verdicts.GroupBy(v => v.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         foreach (var path in new[] { "World/Roads Judson/Crossing Unprotected - Mill Road/Sign-Crossing0 (1)", "World/Roads Judson/Crossing Unprotected - Mill Road/Crossing Pad", "World/Mile Posts/M-12",

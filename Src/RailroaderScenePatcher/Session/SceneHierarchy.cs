@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.World;
 using UnityEngine;
@@ -41,6 +42,7 @@ namespace RailroaderScenePatcher.Session {
             var roundTrip = floatingOriginOnly ? SceneCoordinates.CheckedMap(scene) : NativeInventory.MapPosition(scene, moves);
             if ((roundTrip - map).sqrMagnitude > 0.0001f)
                 throw new InvalidOperationException("Converting the position to scene coordinates and back changed the map coordinates.");
+            NativeSceneObjects.RememberUnpatched(transform);
             transform.SetPositionAndRotation(scene, q);
         }
 

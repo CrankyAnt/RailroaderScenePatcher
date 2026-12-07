@@ -12,7 +12,7 @@ using RailroaderScenePatcher.Core.Scene;
 // without pinning Railroader map inventories or row counts.
 sealed class BaseMapObject {
     public bool Listed;
-    public string Path, Family, Structure, Expected;
+    public string Path, Family, Structure, Expected, Text, Cue;
     public string[] Components;
     public double[] At;
     public Node Node;
@@ -20,6 +20,49 @@ sealed class BaseMapObject {
     public bool TopSceneObject => Listed && Family == SceneObjectRules.Family;
     public bool ChildObject => Listed && Family == SceneObjectRules.ChildFamily;
     public const string Part = "child-object-v1";
+    public BaseMapObject Says(string text) { Text = text; return this; }
+    public BaseMapObject Shows(string cue) { Cue = cue; return this; }
+}
+
+// Game data the name-free rules read, given per node as the cue the game object shows.
+sealed class TestEvidence : ISceneEvidence {
+    readonly Dictionary<IHierarchyNode, SceneBox> boxes = new Dictionary<IHierarchyNode, SceneBox>();
+    readonly Dictionary<IHierarchyNode, string[]> tags = new Dictionary<IHierarchyNode, string[]>();
+    readonly List<SpanEvidence> spans = new List<SpanEvidence>();
+    readonly List<TrackEvidence> track = new List<TrackEvidence>();
+    // The rules hand over the unpatched view of a node; the cues are given per live node.
+    public SceneBox BoxOf(IHierarchyNode node) => boxes.TryGetValue(UnpatchedState.Live(node), out var box) ? box : null;
+    public IReadOnlyList<string> PropTags(IHierarchyNode node) => tags.TryGetValue(UnpatchedState.Live(node), out var found) ? found : null;
+    public IReadOnlyList<SpanEvidence> Spans => spans;
+    public IReadOnlyList<TrackEvidence> Track => track;
+
+    // Measured game data: a box with the given footprint and height, and the nearest rail and spans at the given distances from it.
+    public void Measure(Node node, double x, double z, double foot, double height, double rail, params (string Kind, double Distance)[] near) {
+        boxes[node] = new SceneBox(new[] { x - foot / 2, 0, z - foot / 2 }, new[] { x + foot / 2, height, z + foot / 2 });
+        double[][] Along(double distance) => new[] { new[] { x - 1, 0.3, z + foot / 2 + distance }, new[] { x + 1, 0.3, z + foot / 2 + distance } };
+        track.Add(new TrackEvidence(Along(rail)));
+        foreach (var (kind, distance) in near) spans.Add(new SpanEvidence(kind, Along(distance)));
+    }
+    public void Give(Node node, string cue, double x, double z) {
+        void Box(double foot, double height, double bottom = 0) => boxes[node] = new SceneBox(new[] { x - foot / 2, bottom, z - foot / 2 }, new[] { x + foot / 2, bottom + height, z + foot / 2 });
+        void Span(string kind) { Box(20, 8); spans.Add(new SpanEvidence(kind, new[] { new[] { x - 5, 0.0, z }, new[] { x + 5, 0.0, z } })); }
+        switch (cue) {
+            case "flag stop": tags[node] = new[] { "station", "small" }; break;
+            case "passenger span": Span("PassengerStop"); break;
+            case "low collider": node.Collider = true; Box(6, 1.3); break;
+            case "dock on loading span": case "dock on team track":
+                Span(cue == "dock on team track" ? "TeamTrack" : "IndustryUnloader"); node.Collider = true; Box(6, 1.3); break;
+            case "team track span": Span("TeamTrack"); break;
+            case "low collider by a team track": node.Collider = true; Box(6, 1.3); spans.Add(new SpanEvidence("TeamTrack", new[] { new[] { x - 5, 0.0, z + 8 }, new[] { x + 5, 0.0, z + 8 } })); break;
+            case "single board": Box(0.5, 2.6); break;
+            case "loading span": Span("IndustryLoader"); break;
+            case "repair span": Span("RepairTrack"); break;
+            case "beside track": Box(6, 3); track.Add(new TrackEvidence(new[] { -6.0, 0, 6 }.Select(d => new[] { x + d, 0.3, z + 8 }).ToArray())); break;
+            case "away from track": Box(6, 3); break;
+            case "carries track": Box(20, 3, -3); track.Add(new TrackEvidence(new[] { -6.0, -3, 0, 3, 6 }.Select(d => new[] { x, 0.3, z + d }).ToArray())); break;
+            default: throw new ArgumentException("Unknown cue " + cue);
+        }
+    }
 }
 
 sealed class BaseMapFixture {
@@ -32,10 +75,12 @@ sealed class BaseMapFixture {
         Crossing = "Track.Crossings.GradeCrossingController", KvObj = "KeyValue.Runtime.KeyValueObject",
         GlobalKv = "RollingStock.Controls.GlobalKeyValueObject", Mast = "Track.KeyValueLampMaterialController",
         Bell = "Audio.IntegerLoopingPlayer", Span = "Track.TrackSpan", Spawn = "Character.SpawnPoint",
-        MapIcon = "UI.Map.MapIcon", Canvas = "UnityEngine.Canvas", Rect = "UnityEngine.RectTransform";
+        MapIcon = "UI.Map.MapIcon", Canvas = "UnityEngine.Canvas", Rect = "UnityEngine.RectTransform",
+        Clock = "RollingStock.ClockController", Light = "UnityEngine.Light", Text = "TMPro.TextMeshPro";
 
     public readonly List<BaseMapObject> Objects = new List<BaseMapObject>();
     public readonly List<PlaceSource> MapData = new List<PlaceSource>();
+    public readonly TestEvidence Evidence = new TestEvidence();
     public readonly Node World = new Node("World").With(SceneObjectRules.WorldTransformer);
     public ScenePlaces Places;
     public IReadOnlyList<SceneObjectVerdict> Verdicts;
@@ -101,18 +146,18 @@ sealed class BaseMapFixture {
             Unlisted("World/Large Scenery/Sylva", 25075, -681, SceneObjectRules.AreaProgression),
 
             // Stations and depots with child parts / ground masks.
-            Obj("World/Large Scenery/Alarka Jct/Alarka Jct Station", sc, sStruct, 1733, 1473, "Station building / Stations @ Alarka Jct", Mesh),
+            Obj("World/Large Scenery/Alarka Jct/Alarka Jct Station", sc, sStruct, 1733, 1473, "Stations / Flag stops @ Alarka Jct", Mesh).Shows("flag stop"),
             Child("World/Large Scenery/Alarka Jct/Alarka Jct Station/Mask", 1732, 1473, RectMask, Mesh),
-            Obj("World/Large Scenery/Alarka/Alarka Depot", sc, sStruct, 4180, -3133, "Station building / Depots @ Alarka", Mesh),
+            Obj("World/Large Scenery/Alarka/Alarka Depot", sc, sStruct, 4180, -3133, "Stations / Depots @ Alarka", Mesh, Clock),
             Child("World/Large Scenery/Alarka/Alarka Depot/Mask", 4180, -3133, RectMask, Mesh),
-            Obj("World/Large Scenery/Nantahala/Nantahala Station", sc, sStruct, -15586, -10599, "Station building / Stations @ Nantahala", Mesh),
+            Obj("World/Large Scenery/Nantahala/Nantahala Station", sc, sStruct, -15586, -10599, "Stations / Flag stops @ Nantahala", Mesh).Shows("flag stop"),
             Child("World/Large Scenery/Nantahala/Nantahala Station/Hall", -15586, -10599, Mesh),
 
             // GroupHolder container (Bryson Yard) holding multiple independent lights.
-            Obj("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade", sc, sStruct, 4168, 5317, "Lights / Tall Post Shade @ Bryson", Culler, Mesh),
-            Child("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade/Bulb", 4168, 5317, Mesh),
-            Obj("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade (1)", sc, sStruct, 4801, 5576, "Lights / Tall Post Shade @ Bryson", Culler, Mesh),
-            Child("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade (1)/Bulb", 4801, 5575, Mesh),
+            Obj("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade", sc, sStruct, 4168, 5317, "Lights / Lamp posts @ Bryson", Culler, Mesh),
+            Child("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade/Bulb", 4168, 5317, Mesh, Light),
+            Obj("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade (1)", sc, sStruct, 4801, 5576, "Lights / Lamp posts @ Bryson", Culler, Mesh),
+            Child("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade (1)/Bulb", 4801, 5575, Mesh, Light),
 
             // Rail bridges, road bridges, dedicated Bridge family, and bridge construction scenery.
             Obj("World/Large Scenery/Almond/Almond Road Bridge", sc, sStruct, -6338, -1095, "Bridge / Road bridges @ Almond", RectMask, Culler, Mesh),
@@ -123,56 +168,56 @@ sealed class BaseMapFixture {
             Obj("World/Large Scenery/Ela/Ela Bridge Scenery", SceneFamilies.BridgeConstruction, ConstructionSceneryScene.Structure, 8617, 7278, "Bridge / Rail bridges @ Ela", Construction),
 
             // Marker groups and their child track markers.
-            Obj("World/Large Scenery/Bryson/Bryson Signs", sc, null, 4400, 5345, "Sign / Yard limits @ Bryson", Simple),
-            Obj("World/Large Scenery/Bryson/Bryson Signs/Speed Sign (2)", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 5323, 5736, "Sign / Speed signs @ Bryson", TextSync, Marker, Relative, Culler),
-            Obj("World/Large Scenery/Bryson/Bryson Signs/Yard Limit", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 4957, 5589, "Sign / Yard limits @ Bryson", Marker, Relative, Culler),
-            Obj("World/Large Scenery/Bryson/Bryson Signs/Yard Limit (1)", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 3904, 4966, "Sign / Yard limits @ Bryson", Marker, Relative, Culler),
-            Obj("World/Large Scenery/Ela/Signs", sc, null, 9257, 7558, "Sign / Station signs @ Ela"),
-            Obj("World/Large Scenery/Ela/Signs/Station Sign", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 8889, 7593, "Sign / Station signs @ Ela", Marker, Relative),
-            Obj("World/Large Scenery/Sylva/Sylva Signs", sc, null, 24333, -922, "Sign / Yard limits @ Sylva"),
-            Obj("World/Large Scenery/Sylva/Sylva Signs/Yard Limit Trackside", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 24333, -922, "Sign / Yard limits @ Sylva", Marker, Relative, Culler),
+            Obj("World/Large Scenery/Bryson/Bryson Signs", sc, null, 4400, 5345, "Signs / Other signs @ Bryson", Simple),
+            Obj("World/Large Scenery/Bryson/Bryson Signs/Speed Sign (2)", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 5323, 5736, "Signs / Speed signs @ Bryson", TextSync, Marker, Relative, Culler).Says("25"),
+            Obj("World/Large Scenery/Bryson/Bryson Signs/Yard Limit", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 4957, 5589, "Signs / Yard limit signs @ Bryson", Marker, Relative, Culler),
+            Obj("World/Large Scenery/Bryson/Bryson Signs/Yard Limit (1)", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 3904, 4966, "Signs / Yard limit signs @ Bryson", Marker, Relative, Culler),
+            Obj("World/Large Scenery/Ela/Signs", sc, null, 9257, 7558, "Signs / Station signs @ Ela"),
+            Obj("World/Large Scenery/Ela/Signs/Station Sign", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 8889, 7593, "Signs / Station signs @ Ela", Marker, Relative, Culler),
+            Obj("World/Large Scenery/Sylva/Sylva Signs", sc, null, 24333, -922, "Signs / Yard limit signs @ Sylva"),
+            Obj("World/Large Scenery/Sylva/Sylva Signs/Yard Limit Trackside", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 24333, -922, "Signs / Yard limit signs @ Sylva", Marker, Relative, Culler, Text),
 
             // Protected grade crossing with bell, 3 pads, 2 masts, and detection spans.
-            Obj(brysonCrossing, SceneFamilies.CrossingController, CrossingCoverageScene.Structure, 4387, 5379, "Grade crossing @ Bryson", Crossing, KvObj, GlobalKv, GoCuller),
-            Obj(brysonCrossing + "/Crossing Bell", SceneFamilies.CrossingBell, ExistingEquipmentScene.BellStructure, 4387, 5379, "Grade crossing @ Bryson", Bell),
-            Obj(brysonCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 4387, 5376, "Grade crossing @ Bryson", Marker, Relative, Pad),
-            Obj(brysonCrossing + "/Crossing Pad 2", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 4385, 5381, "Grade crossing @ Bryson", Marker, Relative, Pad),
-            Obj(brysonCrossing + "/Crossing Pad 3", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 4384, 5386, "Grade crossing @ Bryson", Marker, Relative, Pad),
-            Obj(brysonCrossing + "/Signal 1/Signal 1", SceneFamilies.CrossingMast, ExistingEquipmentScene.MastStructure, 4378, 5389, "Grade crossing @ Bryson", Mast),
-            Obj(brysonCrossing + "/Signal 2/Signal 2", SceneFamilies.CrossingMast, ExistingEquipmentScene.MastStructure, 4393, 5376, "Grade crossing @ Bryson", Mast),
-            Obj(brysonCrossing + "/Track 1 East", SceneFamilies.TrackSpan, null, 4387, 5379, "Grade crossing @ Bryson", Span),
-            Obj(brysonCrossing + "/Track 1 Island", SceneFamilies.TrackSpan, null, 4387, 5379, "Grade crossing @ Bryson", Span),
+            Obj(brysonCrossing, SceneFamilies.CrossingController, CrossingCoverageScene.Structure, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Crossing, KvObj, GlobalKv, GoCuller),
+            Obj(brysonCrossing + "/Crossing Bell", SceneFamilies.CrossingBell, ExistingEquipmentScene.BellStructure, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Bell),
+            Obj(brysonCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 4387, 5376, "Grade crossing / Crossings with signals @ Bryson", Marker, Relative, Pad),
+            Obj(brysonCrossing + "/Crossing Pad 2", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 4385, 5381, "Grade crossing / Crossings with signals @ Bryson", Marker, Relative, Pad),
+            Obj(brysonCrossing + "/Crossing Pad 3", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 4384, 5386, "Grade crossing / Crossings with signals @ Bryson", Marker, Relative, Pad),
+            Obj(brysonCrossing + "/Signal 1/Signal 1", SceneFamilies.CrossingMast, ExistingEquipmentScene.MastStructure, 4378, 5389, "Grade crossing / Crossings with signals @ Bryson", Mast),
+            Obj(brysonCrossing + "/Signal 2/Signal 2", SceneFamilies.CrossingMast, ExistingEquipmentScene.MastStructure, 4393, 5376, "Grade crossing / Crossings with signals @ Bryson", Mast),
+            Obj(brysonCrossing + "/Track 1 East", SceneFamilies.TrackSpan, null, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Span),
+            Obj(brysonCrossing + "/Track 1 Island", SceneFamilies.TrackSpan, null, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Span),
 
             // Unprotected crossings (Alarka Jct, Nantahala, and shared-path Old River Rd).
-            Obj(alarkaCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 1620, 1211, "Grade crossing @ Alarka Jct", Marker, Relative, Pad),
-            Obj(alarkaCrossing + "/Sign-Crossing0 (1)", sc, sStruct, 1617, 1216, "Grade crossing @ Alarka Jct", Culler, Mesh),
-            Obj(alarkaCrossing + "/Sign-Crossing0 (2)", sc, sStruct, 1623, 1206, "Grade crossing @ Alarka Jct", Culler, Mesh),
-            Obj(alarkaCrossing + "/Whistle Sign E", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 1618, 1231, "Sign / Whistle signs @ Alarka Jct", Marker, Relative),
-            Obj(nantahalaCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, -15583, -10584, "Grade crossing @ Nantahala", Marker, Relative, Pad),
-            Obj(nantahalaCrossing + "/Sign-Crossing0 (1)", sc, sStruct, -15594, -10582, "Grade crossing @ Nantahala", Culler, Mesh),
-            Obj(nantahalaCrossing + "/Sign-Crossing0 (2)", sc, sStruct, -15577, -10584, "Grade crossing @ Nantahala", Culler, Mesh),
-            Obj(oldRiver + "/Crossing Pad", SceneFamilies.CrossingPad, null, 6676, 5474, "Grade crossing @ Bryson", Marker, Relative, Pad),
-            Obj(oldRiver + "/Crossing Pad", SceneFamilies.CrossingPad, null, 6924, 5505, "Grade crossing @ Bryson", Marker, Relative, Pad),
-            Obj(oldRiver + "/Crossing Pad", SceneFamilies.CrossingPad, null, 5350, 5747, "Grade crossing @ Bryson", Marker, Relative, Pad),
-            Obj(oldRiver + "/Sign-Crossing0 (1)", sc, sStruct, 5370, 5743, "Grade crossing @ Bryson", Culler, Mesh),
-            Obj(oldRiver + "/Sign-Crossing0 (1)", sc, sStruct, 6708, 5473, "Grade crossing @ Bryson", Culler, Mesh),
-            Obj(oldRiver + "/Sign-Crossing0 (1)", sc, sStruct, 6938, 5505, "Grade crossing @ Bryson", Culler, Mesh),
-            Obj(oldRiver + "/Whistle Sign E", SceneFamilies.TrackMarker, null, 6913, 5504, "Sign / Whistle signs @ Bryson", Marker, Relative),
-            Obj(oldRiver + "/Whistle Sign E", SceneFamilies.TrackMarker, null, 5680, 5737, "Sign / Whistle signs @ Bryson", Marker, Relative),
+            Obj(alarkaCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 1620, 1211, "Grade crossing / Crossings without signals @ Alarka Jct", Marker, Relative, Pad),
+            Obj(alarkaCrossing + "/Sign-Crossing0 (1)", sc, sStruct, 1617, 1216, "Grade crossing / Crossings without signals @ Alarka Jct", Culler, Mesh),
+            Obj(alarkaCrossing + "/Sign-Crossing0 (2)", sc, sStruct, 1623, 1206, "Grade crossing / Crossings without signals @ Alarka Jct", Culler, Mesh),
+            Obj(alarkaCrossing + "/Whistle Sign E", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 1618, 1231, "Signs / Whistle signs @ Alarka Jct", Marker, Relative, Culler),
+            Obj(nantahalaCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, -15583, -10584, "Grade crossing / Crossings without signals @ Nantahala", Marker, Relative, Pad),
+            Obj(nantahalaCrossing + "/Sign-Crossing0 (1)", sc, sStruct, -15594, -10582, "Grade crossing / Crossings without signals @ Nantahala", Culler, Mesh),
+            Obj(nantahalaCrossing + "/Sign-Crossing0 (2)", sc, sStruct, -15577, -10584, "Grade crossing / Crossings without signals @ Nantahala", Culler, Mesh),
+            Obj(oldRiver + "/Crossing Pad", SceneFamilies.CrossingPad, null, 6676, 5474, "Grade crossing / Crossings without signals @ Bryson", Marker, Relative, Pad),
+            Obj(oldRiver + "/Crossing Pad", SceneFamilies.CrossingPad, null, 6924, 5505, "Grade crossing / Crossings without signals @ Bryson", Marker, Relative, Pad),
+            Obj(oldRiver + "/Crossing Pad", SceneFamilies.CrossingPad, null, 5350, 5747, "Grade crossing / Crossings without signals @ Bryson", Marker, Relative, Pad),
+            Obj(oldRiver + "/Sign-Crossing0 (1)", sc, sStruct, 5370, 5743, "Grade crossing / Crossings without signals @ Bryson", Culler, Mesh),
+            Obj(oldRiver + "/Sign-Crossing0 (1)", sc, sStruct, 6708, 5473, "Grade crossing / Crossings without signals @ Bryson", Culler, Mesh),
+            Obj(oldRiver + "/Sign-Crossing0 (1)", sc, sStruct, 6938, 5505, "Grade crossing / Crossings without signals @ Bryson", Culler, Mesh),
+            Obj(oldRiver + "/Whistle Sign E", SceneFamilies.TrackMarker, null, 6913, 5504, "Signs / Whistle signs @ Bryson", Marker, Relative, Culler),
+            Obj(oldRiver + "/Whistle Sign E", SceneFamilies.TrackMarker, null, 5680, 5737, "Signs / Whistle signs @ Bryson", Marker, Relative, Culler),
 
             // Mileposts, location signs, markers (including refused), spawn points, map icons, starters.
-            Obj("World/Mile Posts/T-45.1 Origin", SceneFamilies.Milepost, MilepostScene.Structure, 25581, 364, "Mileposts @ Sylva", Culler, TextSync, Marker, Relative, Milepost),
-            Obj("World/Mile Posts/T-47", SceneFamilies.Milepost, MilepostScene.Structure, 23406, -1036, "Mileposts @ Dillsboro", Culler, TextSync, Marker, Relative, Milepost),
-            Obj("World/Large Scenery/Alarka Signs/Speed Sign", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 1206, 1177, "Sign / Speed signs @ Alarka Jct", TextSync, Marker, Relative, Culler),
-            Obj("World/Signs/Loc: Alarka", SceneFamilies.LocationSign, LocationSigns.Structure, 3795, -2732, "Sign / Location signs @ Alarka", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Connelly", SceneFamilies.LocationSign, LocationSigns.Structure, 12505, 2506, "Sign / Location signs @ Connelly Creek", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Barker's", SceneFamilies.LocationSign, LocationSigns.Structure, 18414, 203, "Sign / Location signs @ Barker's Creek", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Sylva Int", SceneFamilies.LocationSign, LocationSigns.Structure, 24636, -940, "Sign / Location signs @ Sylva", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: E Whittier", SceneFamilies.LocationSign, LocationSigns.Structure, 12365, 4914, "Sign / Location signs @ Whittier", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Whittier E", SceneFamilies.LocationSign, LocationSigns.Structure, 12365, 4914, "Sign / Location signs @ Whittier", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Whittier W", SceneFamilies.LocationSign, LocationSigns.Structure, 12255, 5873, "Sign / Location signs @ Whittier", Culler, CircleMask, TextSync),
+            Obj("World/Mile Posts/T-45.1 Origin", SceneFamilies.Milepost, MilepostScene.Structure, 25581, 364, "Signs / Mileposts @ Sylva", Culler, TextSync, Marker, Relative, Milepost),
+            Obj("World/Mile Posts/T-47", SceneFamilies.Milepost, MilepostScene.Structure, 23406, -1036, "Signs / Mileposts @ Dillsboro", Culler, TextSync, Marker, Relative, Milepost),
+            Obj("World/Large Scenery/Alarka Signs/Speed Sign", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 1206, 1177, "Signs / Speed signs @ Alarka Jct", TextSync, Marker, Relative, Culler).Says("25"),
+            Obj("World/Signs/Loc: Alarka", SceneFamilies.LocationSign, LocationSigns.Structure, 3795, -2732, "Signs / Location signs @ Alarka", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Connelly", SceneFamilies.LocationSign, LocationSigns.Structure, 12505, 2506, "Signs / Location signs @ Connelly Creek", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Barker's", SceneFamilies.LocationSign, LocationSigns.Structure, 18414, 203, "Signs / Location signs @ Barker's Creek", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Sylva Int", SceneFamilies.LocationSign, LocationSigns.Structure, 24636, -940, "Signs / Location signs @ Sylva", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: E Whittier", SceneFamilies.LocationSign, LocationSigns.Structure, 12365, 4914, "Signs / Location signs @ Whittier", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Whittier E", SceneFamilies.LocationSign, LocationSigns.Structure, 12365, 4914, "Signs / Location signs @ Whittier", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Whittier W", SceneFamilies.LocationSign, LocationSigns.Structure, 12255, 5873, "Signs / Location signs @ Whittier", Culler, CircleMask, TextSync),
             Unlisted("World/Roads Barkers", 18414, 203),
-            Obj("World/Signs/Refused Speed Sign", SceneFamilies.TrackMarker, null, 4450, 5350, "Sign / Speed signs @ Bryson", Marker, Relative),
+            Obj("World/Signs/Refused Speed Sign", SceneFamilies.TrackMarker, null, 4450, 5350, "Signs / Speed signs @ Bryson", TextSync, Marker, Relative, Culler).Says("25"),
             Obj("World/POIs/Alarka", SpawnPoints.Family, SpawnPoints.Structure, 4195, -3139, "Spawn point @ Alarka", Spawn),
             Obj("World/POIs/Alarka Jct", SpawnPoints.Family, SpawnPoints.Structure, 1759, 1366, "Spawn point @ Alarka Jct", Spawn),
             Obj("World/POIs/Bryson", SpawnPoints.Family, SpawnPoints.Structure, 4477, 5399, "Spawn point @ Bryson", Spawn),
@@ -181,16 +226,16 @@ sealed class BaseMapFixture {
             Obj("Setups/Starter Equipment Setup/starter-ewh-btrk1", StarterPlacements.Family, StarterPlacementScene.Structure, 12278, 5770, "Starter placement @ Whittier", Marker),
 
             // Shared-path directional pairs (Alarka branch, Cochran, Andrews, Sylva, E Sylva).
-            Obj("World/Signs/Speed - Alarka Branch", SceneFamilies.TrackMarker, null, 2286, -1678, "Sign / Speed signs @ Alarka", TextSync, Marker, Relative, Culler),
-            Obj("World/Signs/Speed - Alarka Branch", SceneFamilies.TrackMarker, null, 1859, 775, "Sign / Speed signs @ Alarka Jct", TextSync, Marker, Relative, Culler),
-            Obj("World/Signs/Loc: Cochran", SceneFamilies.LocationSign, null, 2250, -474, "Sign / Location signs @ Cochran", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Cochran", SceneFamilies.LocationSign, null, 1881, -81, "Sign / Location signs @ Cochran", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Andrews", SceneFamilies.LocationSign, null, -30354, -20284, "Sign / Location signs @ Andrews", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Andrews", SceneFamilies.LocationSign, null, -28881, -19781, "Sign / Location signs @ Andrews", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Sylva", SceneFamilies.LocationSign, null, 24756, -931, "Sign / Location signs @ Sylva", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: Sylva", SceneFamilies.LocationSign, null, 24344, -924, "Sign / Location signs @ Sylva", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: E Sylva", SceneFamilies.LocationSign, null, 25136, -884, "Sign / Location signs @ Sylva", Culler, CircleMask, TextSync),
-            Obj("World/Signs/Loc: E Sylva", SceneFamilies.LocationSign, null, 25418, -81, "Sign / Location signs @ Sylva", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Speed - Alarka Branch", SceneFamilies.TrackMarker, null, 2286, -1678, "Signs / Speed signs @ Alarka", TextSync, Marker, Relative, Culler).Says("25"),
+            Obj("World/Signs/Speed - Alarka Branch", SceneFamilies.TrackMarker, null, 1859, 775, "Signs / Speed signs @ Alarka Jct", TextSync, Marker, Relative, Culler).Says("25"),
+            Obj("World/Signs/Loc: Cochran", SceneFamilies.LocationSign, null, 2250, -474, "Signs / Location signs @ Cochran", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Cochran", SceneFamilies.LocationSign, null, 1881, -81, "Signs / Location signs @ Cochran", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Andrews", SceneFamilies.LocationSign, null, -30354, -20284, "Signs / Location signs @ Andrews", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Andrews", SceneFamilies.LocationSign, null, -28881, -19781, "Signs / Location signs @ Andrews", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Sylva", SceneFamilies.LocationSign, null, 24756, -931, "Signs / Location signs @ Sylva", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: Sylva", SceneFamilies.LocationSign, null, 24344, -924, "Signs / Location signs @ Sylva", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: E Sylva", SceneFamilies.LocationSign, null, 25136, -884, "Signs / Location signs @ Sylva", Culler, CircleMask, TextSync),
+            Obj("World/Signs/Loc: E Sylva", SceneFamilies.LocationSign, null, 25418, -81, "Signs / Location signs @ Sylva", Culler, CircleMask, TextSync),
         };
     }
 
@@ -217,12 +262,15 @@ sealed class BaseMapFixture {
                 node = new Node(o.Name) { Parent = parent }; node.Own.Add("UnityEngine.Transform"); parent.Kids.Add(node);
             }
             node.Own.AddRange(o.Components);
+            node.SynchronizedText = o.Text;
+            if (o.Family == SceneFamilies.TrackMarker) node.MarkerType = "Generic";
+            if (o.Cue != null) Evidence.Give(node, o.Cue, o.At[0], o.At[1]);
             node.HasFamily = o.Listed && o.Family != null && !SceneObjectRules.InFamilies(o.Family);
             node.Physical = node.HasFamily || o.Components.Any(GivesPresence);
             o.Node = node;
         }
         Places = ScenePlaces.From(MapData.Concat(Objects.Where(o => !o.ChildObject).SelectMany(o => ScenePlaces.SourcesOf(o.Path, o.At))));
-        Verdicts = SceneObjectRules.Classify(World);
+        Verdicts = SceneObjectRules.Classify(World, Evidence);
     }
 
     public SceneClass ClassOf(BaseMapObject o) {
@@ -230,7 +278,7 @@ sealed class BaseMapFixture {
         var crossingSpan = false;
         if (o.Family == SceneFamilies.TrackSpan)
             for (var parent = node.Parent; parent != null; parent = parent.Parent) crossingSpan |= parent.Components.Contains(SceneObjectRules.CrossingController);
-        return SceneObjectRules.ClassOf(node, o.Path, o.Family, crossingSpan, Places.StripPlaces);
+        return SceneObjectRules.ClassOf(node, o.Path, o.Family, crossingSpan, Evidence);
     }
     public string Outcome(BaseMapObject o) => ClassOf(o) + " @ " + (Places.Of(o.Path, o.At)?.Name ?? "no place");
 
@@ -268,6 +316,7 @@ sealed class BaseMapFixture {
         public IHierarchyNode Facts(SceneObservation entry) => Source[entry].Node;
         public double[] Bounds(SceneObservation entry) => null;
         public double[] Displacement(SceneObservation entry) => null;
+        public ISceneEvidence Evidence => Map.Evidence;
         public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) =>
             Map.MapData.Concat(Map.Objects.Where(o => !o.Listed).SelectMany(o => ScenePlaces.SourcesOf(o.Path, o.At)));
     }

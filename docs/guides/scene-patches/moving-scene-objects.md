@@ -17,7 +17,7 @@ To be listed, a group must be saved in the scene, have a renderer, collider, lig
 - Objects without a renderer, collider, light, storage pile, or log pond. A spawn point under `World/POIs` has its own **Spawn point** family; see [move player spawn points](moving-spawn-points.md).
 - Visual effects, such as the fireflies under `World/Environment Effects`.
 - Objects that only contain other groups, such as `World/Large Scenery/Bryson/Bryson Yard`. The patcher doesn't list them. Each of the 13 yard lamp posts below Bryson Yard is its own group.
-- `Almond/Cube` and `Bryson/Bryson Appalachian Hardwoods`, which have no model or game function.
+- `Almond/Cube`, which has no model or game function.
 
 A group contains only the objects saved below its top scene object in the scene. Moving it leaves nearby native map data in place. Edit Props, tanks, conveyors, and terrain masks from `Map.json` in the native map editor. For example, the coal and oil tanks beside the lamp post `Bryson Oil` and the conveyor beside the coal pile `Coal & Oil` at Andrews are Props, so they don't move with those groups.
 
@@ -82,18 +82,18 @@ A marker or part that follows a track stays on its track point when the group mo
 
 The modification records only the group's placement. It records no track binding.
 
-## Industry buildings and storage piles
+## Industry props and storage piles
 
 You can move or disable an industry's decorative buildings and its storage piles to make room for extra track. The industry keeps working on its native track spans. In Railroader 0.6.3, Connelly still loaded on its original spans with a storage pile moved and with both its building and storage groups disabled.
 
-- **Industry building** lists decorative buildings of industries, such as `Bryson Coal Dealer`, `Whittier Saw Mill Culled`, and `Mine 1` at Hewitt. On their **Object** tab, **Use in the game** says that the industry works on its native track spans, so moving or disabling the group or a part does not change loading or unloading.
+- **Industry props** lists the decorative objects of industries, such as `Bryson Coal Dealer`, `Whittier Saw Mill Culled`, and `Mine 1` at Hewitt. **Loading docks** lists the low docks that stand at a track where cars load or unload, such as `Bryson House Track` and `Grain Elevator` at Andrews. On their **Object** tab, **Use in the game** says that the industry works on its native track spans, so moving or disabling the group or a part does not change loading or unloading.
 - **Storage display** lists the storage piles of `Andrews Snowbird Paper`, `Sylva Paperboard`, and `Connelly` as groups. Each pile is a part of its group, such as `Connelly / Log Pile L1a` or `Andrews Snowbird Paper / Pulpwood Piles / Pile (3)`. Move a pile on its own, or move the whole group with all its piles.
 
 On a pile's **Object** tab, **Use in the game** names the storage it shows, such as the industry's pulpwood storage. Moving or disabling the pile leaves that storage unchanged. The game links the pile to storage by ID, so it still fills and empties at its new position. Its logs, collider, and culling move with it. Disabling the pile hides it.
 
 The industry itself is native map data. Its position, its track spans, and their delivery and loading points stay with the native map editor. The patcher does not move them, and moving a building or pile never moves a track span. To change where cars load and unload, edit the industry's track spans in the native map editor.
 
-The `Coal Loader` at Robinson Gap Mine is a decorative group under **Industry building**, and you move or disable it like any other group. The game loads Robinson Gap coal by teleport between the industry's native track spans, not at the loader, so moving or disabling the loader doesn't change where loading happens. On its **Object** tab, **Use in the game** shows the same decorative text as the other decorative groups.
+The `Coal Loader` at Robinson Gap Mine is a decorative group under **Industry props**, and you move or disable it like any other group. The game loads Robinson Gap coal by teleport between the industry's native track spans, not at the loader, so moving or disabling the loader doesn't change where loading happens. On its **Object** tab, **Use in the game** shows the same decorative text as the other decorative groups.
 
 ## Lake surfaces
 
@@ -135,7 +135,7 @@ The game's progression switches the `Cochran flagstopstation`, `Alarka Depot`, a
 
 ## Buildings with lanterns and doors
 
-Four buildings under **Railroad service building** have objects that you click in the game:
+Four buildings under **Trackside props** have objects that you click in the game:
 
 - `Bryson Section House` has a trainman's lantern, `Bryson Section House / TrainmanLantern`, that switches on and off.
 - `Bryson Tower Chance Clayton`, the tower at Bryson, has a lantern, `Bryson Tower Chance Clayton / Culling Container / TrainmanLantern`, and a name sign with its text on the part `Bryson Tower Chance Clayton / Culling Container / Sign-Station / Text`.
@@ -195,7 +195,7 @@ You can move, rotate or disable a road bridge so that it stands where you moved 
 - `Concrete Road Bridge - 20m` and `Whittier Road Bridge` below `World/Roads Whittier`.
 - `Wilmot Road Bridge` below `World/Roads Wilmot`.
 
-The road is native map data. The **Placement** tab offers fixed placement and **Follow** for a road bridge and its parts, as for other groups. Bridges identified by name alone have the same options. Move the road before moving the bridge onto it.
+The road is native map data. The **Placement** tab offers fixed placement and **Follow** for a road bridge and its parts, as for other groups. Move the road before moving the bridge onto it.
 
 1. In the native map editor, move the road that the bridge carries.
 1. In **Scene Patcher**, select the bridge under **Bridge** > **Road bridges** in the outliner and move it onto the moved road, as described in [move a group in the native map editor](#move-a-group-in-the-native-map-editor). To move only one object of the bridge, select that part instead.

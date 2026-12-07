@@ -10,97 +10,97 @@ using RailroaderScenePatcher.Core.Scene;
 
 // Top scene object categories, group holders, exclusions, bridge evidence, and outliner nesting.
 static class SceneObjectCategoryTests {
-    // Railroader 0.6.3 Large Scenery catalogue: parent | child | kind | category.
+    // Railroader 0.6.3 Large Scenery catalogue: parent | child | kind | category | cue the game object shows.
     const string Table = @"
-Alarka Jct | Alarka Jct Station | Group | Station building
-Alarka Jct | Crossing Unprotected (1)/Sign-Crossing0 (1) | Group | Grade crossing
-Alarka Jct | Crossing Unprotected (1)/Sign-Crossing0 (2) | Group | Grade crossing
-Alarka Jct | Crossing Unprotected/Sign-Crossing0 (1) | Group | Grade crossing
-Alarka Jct | Crossing Unprotected/Sign-Crossing0 (2) | Group | Grade crossing
-Alarka Jct | Tall Post Shade | Group | Lights
-Alarka Signs | Sign-Station | Group | Sign
-Alarka | Alarka Depot | Group | Station building
-Alarka | Platform | Group | Platform
-Alarka | Tall Post Shade | Group | Lights
-Alarka | Wood Platform 2 x 2 (6) | Group | Platform
-Alarka | Wood Platform 2 x 2 (7) | Group | Platform
-Alarka | Wood Platform 2 x 2 (8) | Group | Platform
-Alarka | Wood Platform 2 x 2 (9) | Group | Platform
-Alarka | Wood Platform Ramp 2 x 4 (1) | Group | Platform
+Alarka Jct | Alarka Jct Station | Group | Stations / Flag stops | flag stop
+Alarka Jct | Crossing Unprotected (1)/Sign-Crossing0 (1) | Group | Grade crossing / Crossings without signals
+Alarka Jct | Crossing Unprotected (1)/Sign-Crossing0 (2) | Group | Grade crossing / Crossings without signals
+Alarka Jct | Crossing Unprotected/Sign-Crossing0 (1) | Group | Grade crossing / Crossings without signals
+Alarka Jct | Crossing Unprotected/Sign-Crossing0 (2) | Group | Grade crossing / Crossings without signals
+Alarka Jct | Tall Post Shade | Group | Lights / Lamp posts | lamp
+Alarka Signs | Sign-Station | Group | Signs / Station signs | single board
+Alarka | Alarka Depot | Group | Stations / Depots | clock
+Alarka | Platform | Group | Loading docks | dock on loading span
+Alarka | Tall Post Shade | Group | Lights / Lamp posts | lamp
+Alarka | Wood Platform 2 x 2 (6) | Group | Loading docks | dock on team track
+Alarka | Wood Platform 2 x 2 (7) | Group | Loading docks | dock on team track
+Alarka | Wood Platform 2 x 2 (8) | Group | Loading docks | dock on team track
+Alarka | Wood Platform 2 x 2 (9) | Group | Loading docks | dock on team track
+Alarka | Wood Platform Ramp 2 x 4 (1) | Group | Loading docks | dock on team track
 Almond Bridge |  | Group | Bridge / Rail bridges
-Almond | Almond Depot | Group | Station building
+Almond | Almond Depot | Group | Stations / Depots | clock
 Almond | Almond Road Bridge | Group | Bridge / Road bridges
-Almond | Tall Post Shade | Group | Lights
-Andrews | Andrews Depot | Group | Station building
-Andrews | Andrews Snowbird Paper | Group | Storage display
-Andrews | Coal & Oil | Group | Industry building
-Andrews | Grain Elevator | Group | Industry building
-Andrews | Tall Post Shade | Group | Lights
-Andrews | Tall Post Shade (1) | Group | Lights
-Andrews | Tall Post Shade (2) | Group | Lights
+Almond | Tall Post Shade | Group | Lights / Lamp posts | lamp
+Andrews | Andrews Depot | Group | Stations / Depots | name board
+Andrews | Andrews Snowbird Paper | Group | Storage display / Storage piles
+Andrews | Coal & Oil | Group | Industry props | loading span
+Andrews | Grain Elevator | Group | Loading docks | dock on loading span
+Andrews | Tall Post Shade | Group | Lights / Lamp posts | lamp
+Andrews | Tall Post Shade (1) | Group | Lights / Lamp posts | lamp
+Andrews | Tall Post Shade (2) | Group | Lights / Lamp posts | lamp
 Bryson | Bridge 1 | Group | Bridge / Rail bridges
-Bryson | Bryson Coal Dealer | Group | Industry building
-Bryson | Bryson Depot | Group | Station building
-Bryson | Bryson House Track | Group | Platform
-Bryson | Bryson Oil | Group | Industry building
-Bryson | Bryson Oil Crossing/Crossing Unprotected/Sign-Crossing0 (1) | Group | Grade crossing
-Bryson | Bryson Oil Crossing/Crossing Unprotected/Sign-Crossing0 (2) | Group | Grade crossing
-Bryson | Bryson Section House | Group | Railroad service building
-Bryson | Bryson Signs | Group | Sign
-Bryson | Bryson Tower Chance Clayton | Group | Railroad service building
-Bryson | Bryson Turntable | Group | Railroad service building
+Bryson | Bryson Coal Dealer | Group | Industry props | loading span
+Bryson | Bryson Depot | Group | Stations / Depots | clock
+Bryson | Bryson House Track | Group | Loading docks | dock on team track
+Bryson | Bryson Oil | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Oil Crossing/Crossing Unprotected/Sign-Crossing0 (1) | Group | Grade crossing / Crossings without signals
+Bryson | Bryson Oil Crossing/Crossing Unprotected/Sign-Crossing0 (2) | Group | Grade crossing / Crossings without signals
+Bryson | Bryson Section House | Group | Trackside props | beside track
+Bryson | Bryson Signs | Group | Signs / Other signs | mixed markers
+Bryson | Bryson Tower Chance Clayton | Group | Trackside props | beside track
+Bryson | Bryson Turntable | Group | Trackside props | repair span
 Bryson | Bryson Yard | Container | -
-Bryson | Bryson Yard/Tall Post Shade | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (1) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (2) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (3) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (4) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (6) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (7) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (8) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (9) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (10) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (11) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (12) | Group | Lights
-Bryson | Bryson Yard/Tall Post Shade (13) | Group | Lights
-Cochran | Cochran flagstopstation | Group | Station building
-Dillsboro Turntable | Roundhouse 3 | Group | Railroad service building
-Ela | Crossing Unprotected - Bryson Everett/Sign-Crossing0 (1) | Group | Grade crossing
-Ela | Crossing Unprotected - Bryson Everett/Sign-Crossing0 (2) | Group | Grade crossing
-Ela | Signs | Group | Sign
-Ela | flagstopstation | Group | Station building
-Hewitt | Mine 1 | Group | Industry building
-Nantahala | Crossing Unprotected/Sign-Crossing0 (1) | Group | Grade crossing
-Nantahala | Crossing Unprotected/Sign-Crossing0 (2) | Group | Grade crossing
-Nantahala | Nantahala Station | Group | Station building
+Bryson | Bryson Yard/Tall Post Shade | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (1) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (2) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (3) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (4) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (6) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (7) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (8) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (9) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (10) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (11) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (12) | Group | Lights / Lamp posts | lamp
+Bryson | Bryson Yard/Tall Post Shade (13) | Group | Lights / Lamp posts | lamp
+Cochran | Cochran flagstopstation | Group | Stations / Flag stops | flag stop
+Dillsboro Turntable | Roundhouse 3 | Group | Trackside props | repair span
+Ela | Crossing Unprotected - Bryson Everett/Sign-Crossing0 (1) | Group | Grade crossing / Crossings without signals
+Ela | Crossing Unprotected - Bryson Everett/Sign-Crossing0 (2) | Group | Grade crossing / Crossings without signals
+Ela | Signs | Group | Signs / Station signs | station boards
+Ela | flagstopstation | Group | Stations / Flag stops | flag stop
+Hewitt | Mine 1 | Group | Industry props | loading span
+Nantahala | Crossing Unprotected/Sign-Crossing0 (1) | Group | Grade crossing / Crossings without signals
+Nantahala | Crossing Unprotected/Sign-Crossing0 (2) | Group | Grade crossing / Crossings without signals
+Nantahala | Nantahala Station | Group | Stations / Flag stops | flag stop
 Nantahala | Whittier Haywood Road Bridge | Group | Bridge / Road bridges
-Plate Girder Bridge |  | Group | Bridge / Rail bridges
-Rhodo | Rhodo Station | Group | Station building
-Sylva | Sylva Culled | Group | Industry building
-Sylva | Sylva Depot | Group | Station building
-Sylva | Sylva Paperboard | Group | Storage display
-Sylva | Sylva Signs | Group | Sign
-Topton | Topton Station | Group | Station building
-Whittier | Connelly | Group | Storage display
-Whittier | Connelly Culled | Group | Industry building
-Whittier | Southern Combination Depot | Group | Station building
-Whittier | Spotlight Outdoor | Group | Lights
-Whittier | Spotlight Outdoor (1) | Group | Lights
-Whittier | Tall Post Shade | Group | Lights
-Whittier | Tall Post Shade (1) | Group | Lights
-Whittier | Whittier Log Pond | Group | Storage display
-Whittier | Whittier Saw Mill Culled | Group | Industry building
-Whittier | Whittier Signs | Group | Sign
-Whittier | Whittier Stenzel | Group | Lights
-Wilmot | Wilmot Station | Group | Station building";
+Plate Girder Bridge |  | Group | Bridge / Rail bridges | carries track
+Rhodo | Rhodo Station | Group | Stations / Flag stops | flag stop
+Sylva | Sylva Culled | Group | Industry props | loading span
+Sylva | Sylva Depot | Group | Stations / Depots | passenger span
+Sylva | Sylva Paperboard | Group | Storage display / Storage piles
+Sylva | Sylva Signs | Group | Signs / Text signs | text markers
+Topton | Topton Station | Group | Stations / Flag stops | flag stop
+Whittier | Connelly | Group | Storage display / Storage piles
+Whittier | Connelly Culled | Group | Industry props | loading span
+Whittier | Southern Combination Depot | Group | Stations / Depots | clock
+Whittier | Spotlight Outdoor | Group | Lights / Spotlights | light
+Whittier | Spotlight Outdoor (1) | Group | Lights / Spotlights | light
+Whittier | Tall Post Shade | Group | Lights / Lamp posts | lamp
+Whittier | Tall Post Shade (1) | Group | Lights / Lamp posts | lamp
+Whittier | Whittier Log Pond | Group | Storage display / Log ponds
+Whittier | Whittier Saw Mill Culled | Group | Industry props | loading span
+Whittier | Whittier Signs | Group | Signs / Station signs | single board
+Whittier | Whittier Stenzel | Group | Lights / Spotlights
+Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
 
-    sealed class Row { public string Path; public bool Container; public string Category, Subcategory; }
+    sealed class Row { public string Path, Cue; public bool Container; public string Category, Subcategory; }
     static readonly Row[] Rows = Table.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0).Select(l => {
         var cells = l.Split('|').Select(c => c.Trim()).ToArray();
         var cat = cells[3].Split(new[] { " / " }, StringSplitOptions.None);
-        return new Row { Path = ("World/Large Scenery/" + cells[0] + "/" + cells[1]).TrimEnd('/'), Container = cells[2] == "Container", Category = cells[2] == "Container" ? null : cat[0], Subcategory = cat.Length > 1 ? cat[1] : null };
+        return new Row { Path = ("World/Large Scenery/" + cells[0] + "/" + cells[1]).TrimEnd('/'), Container = cells[2] == "Container", Category = cells[2] == "Container" ? null : cat[0], Subcategory = cat.Length > 1 ? cat[1] : null, Cue = cells.Length > 4 ? cells[4] : "" };
     }).ToArray();
-    static readonly string[] Categories = { "Station building", "Platform", "Lights", "Sign", "Grade crossing", "Bridge", "Industry building", "Storage display", "Railroad service building", "Water", "Road scenery", "Unclassified" };
+    static readonly string[] Categories = { "Stations", "Platform", "Lights", "Signs", "Grade crossing", "Bridge", "Storage display", "Water", "Industry props", "Loading docks", "Trackside props", "Other props", "Unclassified" };
 
     public static void Run() {
         Check(Rows.Where(r => !r.Container).All(r => Categories.Contains(r.Category)), "Catalogue categories belong to rules");
@@ -123,6 +123,7 @@ Wilmot | Wilmot Station | Group | Station building";
         ["Andrews Snowbird Paper"] = n => n.Kids.Add(new Node("Pulpwood Piles", new Node("P1").With("Scenery.Pile"))),
         ["Sylva Paperboard"] = n => n.Kids.Add(new Node("Pulpwood Piles", new Node("P1").With("Scenery.Pile"))),
         ["Whittier Log Pond"] = n => n.Kids.Add(new Node("LogPond").With("Scenery.LogPond")),
+        ["Whittier Signs"] = n => n.Kids.Add(new Node("Sign-Station").Solid()),
         ["Almond Bridge"] = n => { n.With("Helpers.SimpleCuller", "Game.Mow.TrackConstructionScenery"); n.Kids.Add(new Node("Steel").Solid()); },
         ["Bridge 1"] = n => { n.With(SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController); n.Kids.Add(new Node("Steel").Solid()); },
         ["Plate Girder Bridge"] = n => { n.Solid().With("UnityEngine.BoxCollider"); n.Kids.AddRange(RailBridgeTests.PlateGirderBridge().Kids); },
@@ -133,16 +134,34 @@ Wilmot | Wilmot Station | Group | Station building";
         node.With(SceneObjectRules.RendererCuller, "Map.Runtime.MaskComponents.RectangleMapMask");
         node.Kids.Add(new Node("Deck").Solid());
     }
+    // Component cues sit on the object; game data cues go to the evidence.
+    static void Cue(Node node, string cue, TestEvidence evidence, double x) {
+        Node Marker(string name, bool text) => new Node(name) { MarkerType = "Generic" }.With(SceneObjectRules.Marker, SceneObjectRules.RendererCuller).With(text ? new[] { "TMPro.TextMeshPro" } : new string[0]).Solid().Family();
+        switch (cue) {
+            case "": break;
+            case "clock": node.Kids.Add(new Node("Clock").With("RollingStock.ClockController")); break;
+            case "name board": node.Kids.Add(new Node("Name Board", new Node("Board").Solid()) { SynchronizedText = "Andrews" }.With(SceneObjectRules.TextSynchronizer)); break;
+            case "lamp": node.With(SceneObjectRules.RendererCuller).Kids.Add(new Node("Bulb").With("UnityEngine.Light", "UnityEngine.MeshRenderer").Solid()); break;
+            case "light": node.With("UnityEngine.Light"); break;
+            case "single board": node.With("UnityEngine.MeshRenderer"); evidence.Give(node, cue, x, 0); break;
+            case "station boards": node.Kids.Clear(); node.Kids.Add(Marker("Station Sign", false)); node.Kids.Add(Marker("Station Sign (1)", false)); break;
+            case "painted markers": case "text markers": case "mixed markers":
+                node.Kids.Clear(); node.Kids.Add(Marker("Marker", cue != "painted markers")); node.Kids.Add(Marker("Marker (1)", cue == "text markers")); break;
+            default: evidence.Give(node, cue, x, 0); break;
+        }
+    }
     static Node Find(Node parent, string name) { var found = parent.Kids.FirstOrDefault(k => k.Name == name); if (found == null) parent.Kids.Add(found = new Node(name)); return found; }
-    static Node World() {
+    static Node World(TestEvidence evidence) {
         var world = new Node("World");
+        var x = 0.0;
         foreach (var row in Rows) {
             var at = world;
             foreach (var name in row.Path.Split('/').Skip(1)) at = Find(at, name);
             if (row.Container) continue;
             if (at.Name.StartsWith("Sign-Crossing0", StringComparison.Ordinal)) { at.With("Helpers.Culling.RendererCuller"); at.Kids.Add(new Node("LOD0").Solid()); }
             else if (Contents.TryGetValue(at.Name, out var fill)) fill(at);
-            else { at.Kids.Add(new Node("Model").Solid()); if (at.Name.StartsWith("Tall Post Shade", StringComparison.Ordinal)) at.With("Helpers.Culling.RendererCuller"); }
+            else at.Kids.Add(new Node("Model").Solid());
+            Cue(at, row.Cue, evidence, x += 100);
         }
         Find(Find(world, "Large Scenery"), "Almond").With(SceneObjectRules.AreaProgression);
         void Pads(Node node) {
@@ -155,7 +174,8 @@ Wilmot | Wilmot Station | Group | Station building";
     static SceneObjectVerdict At(IEnumerable<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 
     static void EveryRootTakesItsTableCategory() {
-        var verdicts = SceneObjectRules.Classify(World());
+        var evidence = new TestEvidence();
+        var verdicts = SceneObjectRules.Classify(World(evidence), evidence);
         foreach (var row in Rows.Where(r => !r.Container)) {
             var v = At(verdicts, row.Path);
             Check(v != null && (v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly), row.Path + " is listed");
@@ -171,7 +191,7 @@ Wilmot | Wilmot Station | Group | Station building";
 
     static void GroupHolderHasNoGroupEntry() {
         var posts = new[] { "", " (1)", " (2)", " (3)", " (4)", " (6)", " (7)", " (8)", " (9)", " (10)", " (11)", " (12)", " (13)" }.Select(n => "Tall Post Shade" + n).ToArray();
-        var yard = new Node("Bryson Yard", posts.Select(name => new Node(name, new Node("Post").Solid(), new Node("Bulb").Solid()).With("Helpers.Culling.RendererCuller")).ToArray());
+        var yard = new Node("Bryson Yard", posts.Select(name => new Node(name, new Node("Post").Solid(), new Node("Bulb").With("UnityEngine.Light").Solid()).With("Helpers.Culling.RendererCuller")).ToArray());
         var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Bryson", yard, new Node("Bryson Depot", new Node("Roof").Solid())))));
         const string Yard = "World/Large Scenery/Bryson/Bryson Yard";
         Check(At(verdicts, Yard)?.Disposition == GroupDisposition.GroupHolder, "Bryson Yard is a group holder");
@@ -181,8 +201,8 @@ Wilmot | Wilmot Station | Group | Station building";
         Check(posts.All(n => parts.Count(p => p.GroupPath == Yard + "/" + n) == 2) && !parts.Any(p => p.GroupPath == Yard), "Parts belong to each lamp, none to the holder");
 
         var elsewhere = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("East Yard",
-            new Node("Tall Post Shade", new Node("Post").Solid()).With(SceneObjectRules.RendererCuller),
-            new Node("Tall Post Shade (1)", new Node("Post").Solid()).With(SceneObjectRules.RendererCuller))))));
+            new Node("Tall Post Shade", new Node("Post").Solid(), new Node("Bulb").With("UnityEngine.Light").Solid()).With(SceneObjectRules.RendererCuller),
+            new Node("Tall Post Shade (1)", new Node("Post").Solid(), new Node("Bulb").With("UnityEngine.Light").Solid()).With(SceneObjectRules.RendererCuller))))));
         Check(At(elsewhere, "World/Large Scenery/Sylva/East Yard")?.Disposition == GroupDisposition.GroupHolder && At(elsewhere, "World/Large Scenery/Sylva/East Yard/Tall Post Shade")?.Category == "Lights",
             "Group-holder rule is position/name independent");
 
@@ -195,16 +215,20 @@ Wilmot | Wilmot Station | Group | Station building";
     static void VerdictsKeepObjectsOut() {
         var world = new Node("World", Node.Scenery(
             new Node("Almond", new Node("Cube").Solid()),
-            new Node("Bryson", new Node("Bryson Appalachian Hardwoods", new Node("A").Solid(), new Node("B").Solid())),
+            new Node("Almond", new Node("Cube (1)", new Node("Box").Solid())),
+            new Node("Bryson", new Node("Bryson Appalachian Hardwoods", new Node("Building").With(SceneObjectRules.SimpleCuller),
+                new Node("Spotlight Outdoor").With("UnityEngine.Light").Solid(), new Node("Spotlight Outdoor (1)").With("UnityEngine.Light").Solid())),
             new Node("Sylva", new Node("New Shed", new Node("Wall").Solid()), new Node("Thing", new Node("Wall").Solid()), new Node("Masked Thing", new Node("Wall").Solid()).With("Character.SpawnPoint"))));
         var verdicts = SceneObjectRules.Classify(world);
-        foreach (var path in new[] { "World/Large Scenery/Almond/Cube", "World/Large Scenery/Bryson/Bryson Appalachian Hardwoods" }) {
-            var v = At(verdicts, path);
-            Check(v?.Disposition == GroupDisposition.NotListed && v.Reason == SceneObjectRules.NoFunction && v.Category == null, path + " is not listed");
-        }
-        Check(!SceneObjectRules.Parts(verdicts).Any(p => p.Path.Contains("Appalachian")), "Unlisted group lists no parts");
-        Check(At(verdicts, "World/Large Scenery/Sylva/New Shed")?.Category == "Industry building", "New shed -> Industry building");
-        Check(At(verdicts, "World/Large Scenery/Sylva/Thing")?.Category == "Unclassified", "Unrecognised listed group -> Unclassified");
+        var cube = At(verdicts, "World/Large Scenery/Almond/Cube");
+        Check(cube?.Disposition == GroupDisposition.NotListed && cube.Reason == SceneObjectRules.NoFunction && cube.Category == null, "The Almond cube is not listed");
+        Check(!SceneObjectRules.Parts(verdicts).Any(p => p.Path.StartsWith("World/Large Scenery/Almond/Cube/", StringComparison.Ordinal)), "Unlisted group lists no parts");
+        Check(At(verdicts, "World/Large Scenery/Almond/Cube (1)")?.Disposition == GroupDisposition.Group, "Only the Almond cube's own path is excluded");
+        // Joint session 2026-12-07: the Hardwoods lamps move and stay lit with the patcher; the owner supports the group as lights.
+        var hardwoods = At(verdicts, "World/Large Scenery/Bryson/Bryson Appalachian Hardwoods");
+        Check(hardwoods?.Disposition == GroupDisposition.Group && hardwoods.Category == "Lights" && hardwoods.Subcategory == "Spotlights", "Hardwoods is a group of spotlights");
+        Check(At(verdicts, "World/Large Scenery/Sylva/New Shed")?.Category == "Unclassified" && At(verdicts, "World/Large Scenery/Sylva/Thing")?.Category == "Unclassified",
+            "A name alone gives no class: unrecognised listed groups -> Unclassified");
         var masked = At(verdicts, "World/Large Scenery/Sylva/Masked Thing");
         Check(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Category == null, "Unrecognised inspection-only group has null verdict category");
     }
@@ -217,14 +241,14 @@ Wilmot | Wilmot Station | Group | Station building";
     static void OutlinerNestsAndSelectsGroups() {
         const string Bryson = "World/Large Scenery/Bryson/", Dealer = Bryson + "Bryson Coal Dealer";
         var scene = new FakeInspectionScene();
-        var group = Entry(Dealer, "Industry building", dependencies: new[] { "Component scene/" + Dealer + "/Heap [UnityEngine.MeshRenderer]", "Culling and colliders of every part follow the top scene object" });
+        var group = Entry(Dealer, "Industry props", dependencies: new[] { "Component scene/" + Dealer + "/Heap [UnityEngine.MeshRenderer]", "Culling and colliders of every part follow the top scene object" });
         var part = Entry(Dealer + "/Heap", groupPath: Dealer);
         var sign = Entry("World/Sign", family: "Generic track marker");
         scene.Objects.AddRange(new[] {
             Entry(Dealer + "/Bent/Beams", groupPath: Dealer),
             Entry(Bryson + "Bridge 1", "Bridge", "Rail bridges", only: "not yet supported"),
             group, part, Entry("World/Large Scenery/Almond/Almond Road Bridge", "Bridge", "Road bridges"),
-            Entry(Bryson + "Bryson Depot", "Station building"),
+            Entry(Bryson + "Bryson Depot", "Stations"),
             Entry("World/Large Scenery/Sylva/New Pond", only: "not yet supported"), sign,
         });
         var inventory = new SceneInventory(scene); inventory.Refresh();
@@ -257,6 +281,7 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
     sealed class Solidity : IOutlinerScene {
         public SceneObservation Group; public IReadOnlyList<SceneObservation> Rows; public bool Present, UnlistedModel;
         public string WorldKey => "dissolve";
+        public ISceneEvidence Evidence => null;
         public IHierarchyNode Facts(SceneObservation entry) {
             var node = new Node(Last(entry.Identity.Path));
             if (!ReferenceEquals(entry, Group)) return node.Solid();
@@ -315,7 +340,7 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
             Check(v?.Disposition == GroupDisposition.Group && v.Category == "Bridge" && v.Subcategory == "Road bridges", path + " expected Bridge / Road bridges");
         }
         var span = At(verdicts, "World/Large Scenery/Newtown/Plate Girder Bridge Span");
-        Check(span?.Category == "Bridge" && span.Subcategory == null, "Name-only bridge is a kindless bridge");
+        Check(span?.Category == SceneObjectCategories.Unclassified && span.Bridge == BridgeKind.None, "A bridge name alone gives no class");
         Check(SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Span", "Bridge", false).ToString() == "Bridge / Rail bridges"
             && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Scenery", "Bridge construction scenery", false).ToString() == "Bridge / Rail bridges"
             && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Marker", "Generic track marker", false).ToString() == "Track marker",
@@ -335,9 +360,9 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
                 var root = new Node(name, deck).With(components);
                 root.ConstructionTargets = components.Contains(SceneObjectRules.ConstructionController) ? new[] { deck } : Array.Empty<Node>();
                 var verdict = At(SceneObjectRules.Classify(new Node("World", new Node("Scenery", root))), "World/Scenery/" + name);
-                var kind = recognizedKind == BridgeKind.None && name != "Depot" ? BridgeKind.Plain : recognizedKind;
+                var kind = recognizedKind;
                 Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind, name + " bridge kind");
-                var category = kind == BridgeKind.None ? "Station building" : "Bridge";
+                var category = kind == BridgeKind.None ? SceneObjectCategories.Unclassified : "Bridge";
                 Check(verdict.Category == category && verdict.Subcategory == subcategory, name + " category/subcategory");
                 var edits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, verdict.Bridge));
                 Check(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null, name + " SupportedEdits");

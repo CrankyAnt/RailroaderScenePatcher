@@ -420,9 +420,9 @@ static class GroundMaskTests {
         new Node("Station").With("Helpers.PropInstance"),
         new Node("Spotlight Outdoor (3)").With("UnityEngine.Light", "Effects.NightLightController").Solid(),
         new Node("Mask").With(RectangleMask),
-        new Node("Sign-Station Synchronized", new Node("Text").With("TMPro.TextMeshPro").Solid(), new Node("Sign-Station").Solid()).With("Helpers.TextSynchronizer"),
-        new Node("Sign-Station Synchronized (1)", new Node("Text").With("TMPro.TextMeshPro").Solid(), new Node("Sign-Station").Solid()).With("Helpers.TextSynchronizer"));
-    static Node Depot(string name) => new Node(name, new Node("Southern Railway Combination Depot Heath Springs, SC (1)", new Node("Wall").Solid()), new Node("Mask").With(RectangleMask));
+        new Node("Sign-Station Synchronized", new Node("Text").With("TMPro.TextMeshPro").Solid(), new Node("Sign-Station").Solid()) { SynchronizedText = "Station" }.With("Helpers.TextSynchronizer"),
+        new Node("Sign-Station Synchronized (1)", new Node("Text").With("TMPro.TextMeshPro").Solid(), new Node("Sign-Station").Solid()) { SynchronizedText = "Station" }.With("Helpers.TextSynchronizer"));
+    static Node Depot(string name) => new Node(name, new Node("Southern Railway Combination Depot Heath Springs, SC (1)", new Node("Wall").Solid(), new Node("Clock").With("RollingStock.ClockController")), new Node("Mask").With(RectangleMask));
     static readonly string[][] Stations = {
         new[] { "Alarka Jct", "Alarka Jct Station" }, new[] { "Cochran", "Cochran flagstopstation" }, new[] { "Ela", "flagstopstation" }, new[] { "Nantahala", "Nantahala Station" },
         new[] { "Rhodo", "Rhodo Station" }, new[] { "Topton", "Topton Station" }, new[] { "Wilmot", "Wilmot Station" } };
@@ -436,7 +436,7 @@ static class GroundMaskTests {
         foreach (var item in Stations.Concat(Depots)) {
             var path = "World/Large Scenery/" + item[0] + "/" + item[1];
             var v = verdicts.SingleOrDefault(x => x.Path == path);
-            Assert(v?.Disposition == GroupDisposition.Group && v.Category == SceneObjectCategories.StationBuilding && parts[path + "/Mask"].Disposition == PartDisposition.Part, path);
+            Assert(v?.Disposition == GroupDisposition.Group && v.Category == SceneObjectCategories.Stations && parts[path + "/Mask"].Disposition == PartDisposition.Part, path);
         }
         var rhodo = "World/Large Scenery/Rhodo/Rhodo Station/";
         Assert(parts.Values.Where(p => p.Disposition == PartDisposition.Part && p.Path.StartsWith(rhodo, StringComparison.Ordinal)).Select(p => p.Path.Substring(rhodo.Length))

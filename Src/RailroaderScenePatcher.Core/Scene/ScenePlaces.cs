@@ -114,18 +114,6 @@ namespace RailroaderScenePatcher.Core.Scene {
                 }
             return best;
         }
-        public string StripPlaces(string name) {
-            if (String.IsNullOrEmpty(name)) return name;
-            for (var guard = 0; guard < 4; guard++) {
-                // Match tokens without apostrophes so indices align with the stripped string.
-                var plain = name.Replace("'", "").Replace("’", "");
-                var words = Word.Matches(plain).Cast<Match>().ToArray();
-                if (Match(words.Select(m => m.Value.ToLowerInvariant()).ToArray(), out var at, out var length) == null) return name;
-                name = (plain.Substring(0, words[at].Index) + plain.Substring(words[at + length - 1].Index + words[at + length - 1].Length)).Trim();
-            }
-            return name;
-        }
-
         public string NameAt(string name, ScenePlace place) {
             if (place == null) return name;
             var words = NameWord.Matches(name).Cast<Match>().ToArray();
@@ -164,7 +152,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             return near ?? Nearest(at) ?? named.FirstOrDefault();
         }
 
-        public static IEnumerable<PlaceSource> SourcesOf(string path, double[] at) {
+        // A folder that is itself a listed object (tops) is a structure, not a place.
+        public static IEnumerable<PlaceSource> SourcesOf(string path, double[] at, ISet<string> tops = null) {
             // Ignore mod-duplicated station icons and location signs.
             if (path == null || ModObjects.Within(path)) yield break;
             var name = path.Substring(path.LastIndexOf('/') + 1);
@@ -174,7 +163,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             } else if (path.StartsWith(MapLabels, StringComparison.Ordinal)) { if (!(path + "/").StartsWith(StationIcons, StringComparison.Ordinal)) yield return new PlaceSource(PlaceSourceKind.MapLabel, First(path, MapLabels.Length), at); }
             else if (path.StartsWith(Scenery, StringComparison.Ordinal)) {
                 var folder = First(path, Scenery.Length);
-                if (path.Length > Scenery.Length + folder.Length && !SceneClassification.NamesStructure(folder)) yield return new PlaceSource(PlaceSourceKind.SceneFolder, folder, at);
+                if (path.Length > Scenery.Length + folder.Length && tops?.Contains(Scenery + folder) != true) yield return new PlaceSource(PlaceSourceKind.SceneFolder, folder, at);
             } else if (path.StartsWith(Roads, StringComparison.Ordinal)) yield return new PlaceSource(PlaceSourceKind.RoadsFolder, First(path, Roads.Length), at);
         }
         static string First(string path, int from) { var slash = path.IndexOf('/', from); return slash < 0 ? path.Substring(from) : path.Substring(from, slash - from); }

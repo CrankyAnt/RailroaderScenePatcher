@@ -260,7 +260,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string UseInGame(bool part, string category, string storage, bool holdsPiles, bool standsAlone = false) {
             if (storage != null) return "Displays " + storage + ". Moving or disabling it does not change industry storage.";
             if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing) return CrossbuckUse;
-            if (category != SceneObjectCategories.IndustryBuilding && category != SceneObjectCategories.StorageDisplay) return standsAlone ? ObjectDecorative : part ? PartDecorative : Decorative;
+            if (category != SceneObjectCategories.IndustryProps && category != SceneObjectCategories.LoadingDocks && category != SceneObjectCategories.StorageDisplay) return standsAlone ? ObjectDecorative : part ? PartDecorative : Decorative;
             return "Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " Storage piles still display." : "");
         }
         // Railroader 0.6.3: KeyValuePickableToggle flips nearest ancestor KeyValueObject; GlobalKeyValueObject unregisters when disabled.
@@ -547,7 +547,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Flag trackside scene objects so users do not mistake them for native track groups.
         internal static bool TrackSide(ComplexKind kind, string category, BridgeKind bridge) =>
             kind == ComplexKind.GradeCrossingSetup || kind == ComplexKind.RailBridgeConstruction
-            || (kind == ComplexKind.SceneObject && (category == SceneObjectCategories.GradeCrossing || category == SceneObjectCategories.StationBuilding || (category == SceneObjectCategories.Bridge && bridge == BridgeKind.Rail)));
+            || (kind == ComplexKind.SceneObject && (category == SceneObjectCategories.GradeCrossing || category == SceneObjectCategories.Stations || (category == SceneObjectCategories.Bridge && bridge == BridgeKind.Rail)));
         internal static string GroupLine(bool trackSide) => "Group of scene objects" + (trackSide ? ", not a track group" : "");
         internal static string GroupMarkerText(string name, bool trackSide) => (String.IsNullOrEmpty(name) ? "" : name + "\n") + GroupLine(trackSide);
         internal const string SelectGroupTip = "Inspect this part's group of scene objects.";

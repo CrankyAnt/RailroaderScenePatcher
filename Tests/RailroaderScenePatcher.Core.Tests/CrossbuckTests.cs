@@ -85,7 +85,7 @@ static class CrossbuckTests {
     static void InventoryListsEachCrossbuckOnce() {
         var verdicts = SceneObjectRules.Classify(World(OldRiverIds));
         var bucks = verdicts.Where(v => v.Node.Name.StartsWith("Sign-Crossing0 (", StringComparison.Ordinal)).ToArray();
-        Check(bucks.Length == 10 && bucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck && v.Category == SceneObjectCategories.GradeCrossing && v.Subcategory == null), "Ten crossbucks classified under Grade crossing");
+        Check(bucks.Length == 10 && bucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck && v.Category == SceneObjectCategories.GradeCrossing && v.Subcategory == SceneClassification.UnprotectedCrossings), "Ten crossbucks classified under Grade crossing, without signals");
         Check(bucks.Select(v => v.Path + "|" + v.PadMarkerId).Distinct().Count() == 10 && bucks.Count(v => v.Path.StartsWith(OldRiver + "/", StringComparison.Ordinal)) == 6, "Crossbucks unique with padMarkerId");
         Check(!verdicts.Any(v => v.Crossbuck && (v.Disposition == GroupDisposition.InspectionOnly || v.Category != SceneObjectCategories.GradeCrossing))
             && At(verdicts, Nantahala + "/Sign-Crossing0 (1)")?.Category == SceneObjectCategories.GradeCrossing
