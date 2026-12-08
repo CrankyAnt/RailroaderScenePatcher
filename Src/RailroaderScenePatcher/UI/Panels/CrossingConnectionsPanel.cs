@@ -384,7 +384,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (pick != CoveragePick.Island) PickEnd(pick == CoveragePick.Start, at);
             else {
                 var problem = draft.Place(at);
-                if (problem != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem, StatusTone.Plain);
+                if (problem != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem.Text, StatusTone.Plain);
             }
         }
 
@@ -431,7 +431,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 host.Inspector.CoveragePickBlock, () => BeginPick(CoveragePick.End), "Pick the end of the circuit route"),
             ScenePatcherUi.Slot("Place island",
                 "Click the circuit route where the road crosses it, then click Confirm. The island span centers on that point.",
-                host.Inspector.CoveragePickBlock ?? draft.RouteProblem, () => BeginPick(CoveragePick.Island), "Place the island span"),
+                host.Inspector.CoveragePickBlock ?? draft.RouteProblem?.Text, () => BeginPick(CoveragePick.Island), "Place the island span"),
         };
 
         // What to do now, step by step; a route fault takes the place of the step.
@@ -446,7 +446,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (draft.RouteFault != null) return draft.RouteFault.Text;
             if (draft.Start == null) return "Step 1 of 3: " + CircuitDraft.PickStart;
             if (draft.End == null) return "Step 2 of 3: " + CircuitDraft.PickEnd;
-            if (draft.Route == null) return draft.RouteProblem;
+            if (draft.Route == null) return draft.RouteProblem.Text;
             if (draft.Island == null) return CircuitDraft.PlaceIsland;
             if (draft.Changed) return "Step 3 of 3: Check the island span, then click Preview.";
             return "This circuit keeps its spans until you pick a new start or end, or move or resize the island span.";
@@ -597,10 +597,10 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (creating && current?.Circuits.Any(c => OwnDetection(c.Key) && DetectionAddition.Id(c.Key) == id) == true) {
                     RefuseDraft("This detection addition already exists. Click Open existing addition.", StatusTone.Plain); return;
                 }
-                CircuitCoverage value; string problem;
+                CircuitCoverage value; CircuitFault problem;
                 try { value = draft.Value(id != null, CrossingDetectionTrack.Routes(), out problem); }
-                catch (Exception e) { value = null; problem = PatcherLog.Reason(e, useBaseException: true); }
-                if (value == null) RefuseDraft(problem, problem == CircuitDraft.IslandNotNumbers ? StatusTone.Warning : StatusTone.Plain);
+                catch (Exception e) { RefuseDraft(PatcherLog.Reason(e, useBaseException: true), StatusTone.Plain); return; }
+                if (value == null) RefuseDraft(problem?.Text, problem?.Kind == CircuitFaultKind.IslandNotNumbers ? StatusTone.Warning : StatusTone.Plain);
                 else Prepare(session, identity, circuit, value, id);
             });
             string ApplyBlock() => block ?? InspectorActions.CoverageApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null

@@ -174,7 +174,10 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             return lowest;
         }
     }
-    internal enum CircuitFaultKind { Incomplete, NoRoute, TurnsBack, SamePoint, NotAlongOneRoute, IslandOffRoute, NoSearchRoute, SearchDetour }
+    internal enum CircuitFaultKind {
+        Incomplete, NoRoute, TurnsBack, SamePoint, NotAlongOneRoute, IslandOffRoute, NoSearchRoute, SearchDetour,
+        PickStart, PickEnd, PlaceIsland, IslandNotNumbers, OffRoute
+    }
     // A fault that blocks a circuit: what it is, the segments it names and the sentence the window shows.
     internal sealed class CircuitFault {
         internal CircuitFault(CircuitFaultKind kind, string text, params string[] segments) { Kind = kind; Text = text; Segments = segments ?? Array.Empty<string>(); }
@@ -346,6 +349,10 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         internal const string PlaceIsland = "There's no crossing pad or road on this circuit route to center the island span on. Click Place island, then click where the road crosses the route.";
         internal const string IslandNotNumbers = "Preview needs the island span's center and length in meters. Enter numbers, such as 45 or 45.5.";
         internal const string OffRoute = "Select a track segment on the circuit route.";
+        static readonly CircuitFault StartMissing = new(CircuitFaultKind.PickStart, PickStart), EndMissing = new(CircuitFaultKind.PickEnd, PickEnd),
+            RouteMissing = new(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete), IslandMissing = new(CircuitFaultKind.PlaceIsland, PlaceIsland),
+            IslandNotEntered = new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers), ClickOffRoute = new(CircuitFaultKind.OffRoute, OffRoute),
+            IslandOutside = new(CircuitFaultKind.IslandOffRoute, CircuitSpans.IslandOffRoute);
         string[] shown = { "", "" };
         bool moved;
         // The island span of the last circuit route, with the track location of its center.
@@ -369,12 +376,12 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         // An opened circuit changes no span until the modder picks a new end or moves or resizes the island span.
         internal bool Changed => moved || IslandFields[0] != shown[0] || IslandFields[1] != shown[1];
         // Why there is no circuit route yet, with what to do; null when there is one.
-        internal string RouteProblem {
+        internal CircuitFault RouteProblem {
             get {
                 if (Route != null) return null;
-                if (RouteFault != null) return RouteFault.Text;
-                if (Start == null) return PickStart;
-                return End == null ? PickEnd : CircuitRoute.Incomplete;
+                if (RouteFault != null) return RouteFault;
+                if (Start == null) return StartMissing;
+                return End == null ? EndMissing : RouteMissing;
             }
         }
 
@@ -416,38 +423,37 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var span = kept?.Span;
             Show(along == null ? propose?.Invoke(Route) : IslandProposal.Fit(Route, along.Value, span.Length, span.Basis));
         }
-        internal string Place(TrackLocation click) {
+        internal CircuitFault Place(TrackLocation click) {
             if (Route == null) return RouteProblem;
             var along = Route.Coordinate(click);
-            if (along == null) return OffRoute;
+            if (along == null) return ClickOffRoute;
             var length = Entered(out var entered) == null && entered != null ? entered.Length : IslandProposal.ClickLength;
             var placed = IslandProposal.Fit(Route, along.Value, length, IslandBasis.Click);
-            if (placed == null) return CircuitSpans.IslandOffRoute;
+            if (placed == null) return IslandOutside;
             Show(placed); moved = true; revision++;
             return null;
         }
         // The island span as the fields give it.
-        string Entered(out IslandSpan island) {
+        CircuitFault Entered(out IslandSpan island) {
             island = Island;
-            if (Island == null) return PlaceIsland;
+            if (Island == null) return IslandMissing;
             if (IslandFields[0] == shown[0] && IslandFields[1] == shown[1]) return null;
             if (!EnteredEditValues.Entered(IslandFields[0], Island.Center, out var center, Math.Round(Island.Center, 2)) || !EnteredEditValues.Entered(IslandFields[1], Island.Length, out var length, Math.Round(Island.Length, 2))
                 || Double.IsNaN(center + length) || Double.IsInfinity(center + length)) {
                 island = null;
-                return IslandNotNumbers;
+                return IslandNotEntered;
             }
             island = new IslandSpan(center - length / 2, center + length / 2, IslandBasis.Entered);
             return null;
         }
         // What Preview checks and Apply writes; the problem says what to do when there is nothing to preview yet.
-        internal CircuitCoverage Value(bool addition, ICircuitRoutes routes, out string problem) {
+        internal CircuitCoverage Value(bool addition, ICircuitRoutes routes, out CircuitFault problem) {
             problem = null;
             if (!Changed && Stored != null) return addition ? CircuitCoverage.Added(Stored[0], Stored[1], Stored[2]) : CircuitCoverage.Tracks(Stored[0], Stored[1], Stored[2]);
             IslandSpan island = null;
             problem = RouteProblem ?? Entered(out island);
             if (problem != null) return null;
-            var value = CircuitSpans.Derive(Route, island, addition, Stored, routes, out var fault);
-            problem = fault?.Text;
+            var value = CircuitSpans.Derive(Route, island, addition, Stored, routes, out problem);
             return value;
         }
     }

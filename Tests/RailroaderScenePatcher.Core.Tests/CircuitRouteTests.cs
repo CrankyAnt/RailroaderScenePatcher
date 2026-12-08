@@ -263,14 +263,14 @@ static class CircuitRouteTests {
             draft.IslandFields[1] = "14";
             var resized = draft.Value(kind.Addition, net, out problem);
             Assert(draft.Changed && draft.Stamp != stamp && problem == null && resized.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 57 / S1 b 10", "S2 a 43 / S2 b 43", "S2 a 57 / S4 b 20" }),
-                kind.Name + ": a resized island span moves both approach spans: " + (problem ?? String.Join("; ", resized.Ranges.Select(Text))));
+                kind.Name + ": a resized island span moves both approach spans: " + (problem?.Text ?? String.Join("; ", resized.Ranges.Select(Text))));
             draft.IslandFields[0] = "130"; draft.IslandFields[1] = "10";
             var moved = draft.Value(kind.Addition, net, out problem);
             Assert(problem == null && moved.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 45 / S1 b 10", "S2 a 55 / S2 b 35", "S2 a 65 / S4 b 20" }), kind.Name + ": a moved island span moves both approach spans: " + problem);
             draft.IslandFields[0] = "120";
             Assert(!draft.Changed && draft.Value(kind.Addition, net, out _).Ranges[0] == Existing[0], kind.Name + ": the island span back where it was is no change");
             draft.IslandFields[0] = "here";
-            Assert(draft.Value(kind.Addition, net, out problem) == null && problem == CircuitDraft.IslandNotNumbers, kind.Name + ": a center that is no number is named: " + problem);
+            Assert(draft.Value(kind.Addition, net, out problem) == null && problem?.Kind == CircuitFaultKind.IslandNotNumbers, kind.Name + ": a center that is no number is named: " + problem);
         }
         // Each end changes on its own: the other end and the island span stay where they are.
         var relaid = new CircuitDraft(); relaid.Open(kinds[1].Value, net);
@@ -288,7 +288,7 @@ static class CircuitRouteTests {
             "S2 a 55 / S5 b 30" }), "A new start keeps the end: " + reroutedProblem);
         relaid.Pick(true, At("T1", 30), net, _ => throw new InvalidOperationException("no proposal without a route"));
         Assert(relaid.Route == null && relaid.RouteFault.Kind == CircuitFaultKind.NoRoute && relaid.Value(false, net,
-            out reroutedProblem) == null && reroutedProblem == CircuitRoute.NoRoute,
+            out reroutedProblem) == null && reroutedProblem?.Kind == CircuitFaultKind.NoRoute,
             "A start with no route to the end blocks Preview with what to do: " + reroutedProblem);
         relaid.Pick(true, At("S2", 10), net, _ => throw new InvalidOperationException("the island span comes back where it was"));
         Assert(relaid.Value(false, net, out _).Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S2 a 10", "S2 a 45 / S2 b 45",
@@ -314,7 +314,7 @@ static class CircuitRouteTests {
         Assert(odd.Route == null && odd.RouteFault?.Kind == CircuitFaultKind.NotAlongOneRoute && !odd.Changed && odd.Value(false, net, out var oddProblem).Ranges.Zip(folded, ReferenceEquals).All(x => x) && oddProblem == null,
             "A circuit whose spans don't lie along one route opens unchanged and asks for a route");
         odd.Pick(true, LineStart, net, null);
-        Assert(odd.Value(false, net, out oddProblem) == null && oddProblem == CircuitDraft.PickEnd,
+        Assert(odd.Value(false, net, out oddProblem) == null && oddProblem?.Kind == CircuitFaultKind.PickEnd,
             "With its start picked it asks for the end: " + oddProblem);
         odd.Pick(false, LineEnd, net, route => IslandProposal.Fit(route, 120, 10, IslandBasis.Click));
         Assert(odd.Value(false, net, out oddProblem).Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S1 b 10", "S2 a 45 / S2 b 45",
@@ -339,7 +339,7 @@ static class CircuitRouteTests {
         Assert(session.Cover(Crossing, "P6id", null).Applied && f.Native && session.Coverage(Crossing)["P6id"].Kind == CircuitKind.Native, "Clear circuit restores native detection");
         var fileOnly = new CircuitDraft(); fileOnly.Open(CircuitCoverage.Detached, routes);
         Assert(fileOnly.Stored == null && fileOnly.Route == null && fileOnly.Value(false, routes, out var none) == null
-            && none == CircuitDraft.PickStart, "A detach without the map's spans starts empty");
+            && none?.Kind == CircuitFaultKind.PickStart, "A detach without the map's spans starts empty");
     }
 
     static void AddDetectionStartsEmptyAndBuildsFromTwoPickedEnds() {
@@ -348,17 +348,17 @@ static class CircuitRouteTests {
         Assert(draft.Stored == null && draft.Start == null && draft.End == null && draft.Route == null && draft.Island == null
             && draft.RouteFault == null && !draft.Changed
             && draft.IslandFields.All(v => v == ""), "Add detection starts with no circuit route");
-        Assert(draft.Value(true, net, out var problem) == null && problem == CircuitDraft.PickStart, "Preview asks for the start: "
+        Assert(draft.Value(true, net, out var problem) == null && problem?.Kind == CircuitFaultKind.PickStart, "Preview asks for the start: "
             + problem);
-        Assert(draft.Place(At("S2", 50)) == CircuitDraft.PickStart, "The island span needs a route first");
+        Assert(draft.Place(At("S2", 50))?.Kind == CircuitFaultKind.PickStart, "The island span needs a route first");
 
         // The ends can be picked in either order; one end alone gives no route yet.
         draft.Pick(false, LineEnd, net, _ => throw new InvalidOperationException("no proposal without a route"));
         Assert(draft.Changed && draft.Route == null && draft.RouteFault == null && draft.Value(true, net, out problem) == null
-            && problem == CircuitDraft.PickStart, "With only its end the circuit asks for the start: " + problem);
+            && problem?.Kind == CircuitFaultKind.PickStart, "With only its end the circuit asks for the start: " + problem);
         draft.Pick(true, At("T1", 30), net, _ => throw new InvalidOperationException("no proposal without a route"));
         Assert(draft.Route == null && draft.RouteFault.Kind == CircuitFaultKind.NoRoute && draft.Value(true, net, out problem) == null
-            && problem == CircuitRoute.NoRoute,
+            && problem?.Kind == CircuitFaultKind.NoRoute,
             "Two ends with no route between them block Preview with what to do: " + problem);
 
         CircuitRoute proposedFor = null;
@@ -366,14 +366,14 @@ static class CircuitRouteTests {
         Assert(draft.Route != null && ReferenceEquals(proposedFor, draft.Route) && draft.RouteFault == null && draft.Island == null
             && String.Join(",", draft.Route.Segments) == "S1,S2,S3,S4",
             "The second end gives the route and asks for an island span proposal");
-        Assert(draft.Value(true, net, out problem) == null && problem == CircuitDraft.PlaceIsland, "Without pad or road the island span waits for a click: " + problem);
-        Assert(draft.Place(At("T1", 5)) == CircuitDraft.OffRoute && draft.Island == null, "A click off the route places nothing");
+        Assert(draft.Value(true, net, out problem) == null && problem?.Kind == CircuitFaultKind.PlaceIsland, "Without pad or road the island span waits for a click: " + problem);
+        Assert(draft.Place(At("T1", 5))?.Kind == CircuitFaultKind.OffRoute && draft.Island == null, "A click off the route places nothing");
         Assert(draft.Place(At("S2", 50)) == null && draft.Island.Basis == IslandBasis.Click && draft.Island.Center == 120 && draft.Island.Length == 11 && draft.IslandFields.SequenceEqual(new[] { "120", "11" }), "A click places the island span");
         var value = draft.Value(true, net, out problem);
         Assert(problem == null && value.Kind == CircuitKind.Added
             && value.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55.5 / S1 b 10", "S2 a 44.5 / S2 b 44.5", "S2 a 55.5 / S4 b 20" }),
             "Two ends and one island span give the whole circuit: "
-            + (problem ?? String.Join("; ", value.Ranges.Select(Text))));
+            + (problem?.Text ?? String.Join("; ", value.Ranges.Select(Text))));
         draft.IslandFields[1] = "9";
         Assert(draft.Place(At("S3", 30)) == null && draft.Island.Center == 200 && draft.Island.Length == 9, "A new click moves the island span and keeps the entered length");
         draft.Pick(true, At("S2", 90), net, _ => throw new InvalidOperationException("the island span stays where it was"));
