@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (Busy) return;
             const string reason = " refused. Another edit is still running.";
             foreach (var refusal in busyRefusals)
-                feedback.AddNotice(refusal.Place, refusal.Action + reason);
+                feedback.AddNotice(refusal.Place, refusal.Action + reason, StatusTone.Bad);
             busyRefusals.Clear();
         }
         internal void Enqueue(string place, string action, Action run) {

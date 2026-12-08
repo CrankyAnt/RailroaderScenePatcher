@@ -454,13 +454,9 @@ namespace RailroaderScenePatcher.UI.Window {
             return label;
         }
 
-        internal static string ToneOf(string text) {
-            if (text.StartsWith("Preview needs ", StringComparison.Ordinal) || text.StartsWith("Preview ready with ", StringComparison.Ordinal)) return Amber;
-            foreach (var word in new[] { " refused", " failed", "unavailable", "could not", " stopped", " blocked by" }) if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return Red;
-            foreach (var word in new[] { " completed", " complete.", " copied", "requested again", "Terrain updated" }) if (text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return Green;
-            if (text.IndexOf("outstanding", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("Terrain pending", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("taking longer than", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("the column stops", StringComparison.OrdinalIgnoreCase) >= 0) return Amber;
-            return null;
-        }
+        internal static string? ToneColor(StatusTone tone) =>
+            tone == StatusTone.Good ? Green : tone == StatusTone.Warning ? Amber : tone == StatusTone.Bad ? Red : null;
+        internal static string BadgeMarkup(ObjectLabels.Badge badge) => "<color=" + ToneColor(badge.Tone) + "><b><size=90%>" + badge.Text + "</size></b></color>";
 
         internal static RectTransform AddLampDot(RectTransform lamp, string color) {
             if (lampSprite == null) {

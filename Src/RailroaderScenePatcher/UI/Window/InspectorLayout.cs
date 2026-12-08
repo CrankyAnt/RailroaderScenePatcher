@@ -229,14 +229,14 @@ namespace RailroaderScenePatcher.UI.Window {
             if (host.Selected == null) return;
             try {
                 GUIUtility.systemCopyBuffer = host.CopyIdText(host.Selected);
-                host.Feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed) + ".");
-            } catch (Exception e) { host.Feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true)); }
+                host.Feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed) + ".", StatusTone.Plain);
+            } catch (Exception e) { host.Feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Plain); }
         }
 
         internal string EditedModId { get { try { return host.Attachment?.Session.ModId; } catch { return null; } } }
         internal bool IsAdded(SceneObservation entry) => InventoryPresentationState.IsAdded(entry, EditedModId);
         internal string ChangesBadge(bool changed, FailureKind? failure) =>
-            String.Join(" ", ObjectLabels.Badges(changed, IsAdded(host.Selected), failure).Select(badge => badge.Markup).DefaultIfEmpty("Unchanged"));
+            String.Join(" ", ObjectLabels.Badges(changed, IsAdded(host.Selected), failure).Select(ScenePatcherUi.BadgeMarkup).DefaultIfEmpty("Unchanged"));
         // Includes the modification of a group the range dissolved, shown on the part left in range.
         internal bool IsChanged(SceneObservation entry) { try { return host.Attachment != null && InventoryPresentationState.IsChanged(host.Attachment.Session, host.Inventory?.Entries, entry); } catch { return false; } }
         internal FailureKind? FailureOf(SceneObservation entry) {
@@ -356,7 +356,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var restParts = ObjectLabels.StateParts(null, inactive, null, inspectionOnly, null);
             string FixedWith(string problems) {
                 var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
-                return String.Join(HeadingState.Gap, ObjectLabels.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
+                return String.Join(HeadingState.Gap, ObjectLabels.StateParts(null, null, badges.Select(ScenePatcherUi.BadgeMarkup), null, markup));
             }
             return new HeadingState {
                 Kind = $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
@@ -1047,8 +1047,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
                 void ReportSlot(int i) {
                     var message = messages[i]; var older = i > 0;
-                    var tone = message.Recovery != null ? (EditFeedback.RecoveryWarning(message.Recovery.Kind) ? ScenePatcherUi.Amber : ScenePatcherUi.Red) :
-                        message.Source == PatcherBehaviour.CoveragePlace && CrossingConnectionsPanel.SuccessfulReport(message.Text) ? ScenePatcherUi.Green : ScenePatcherUi.ToneOf(message.Text);
+                    var tone = ScenePatcherUi.ToneColor(message.Tone);
                     var text = EditFeedback.WithoutSource(message.Source, message.Text);
                     ui.MessageSlot(lines, message.Source, ScenePatcherUi.PathBreaks(tone == null ? ScenePatcherUi.Literal(text) : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)), older);
                 }
@@ -1214,7 +1213,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     return new[] {
                         ScenePatcherUi.Slot("Retry", "Ask the game to rebuild the pending terrain output.", idle, () => {
                             var outcome = host.TrackEditTerrain(() => host.Attachment.Session.RetryOutput(retried));
-                            host.Feedback.Report(PatcherBehaviour.TerrainPlace, outcome.Applied ? "Terrain requested again." : "Terrain retry refused: " + outcome.Error);
+                            host.Feedback.Report(PatcherBehaviour.TerrainPlace, outcome.Applied ? "Terrain requested again." : "Terrain retry refused: " + outcome.Error, outcome.Applied ? StatusTone.Good : StatusTone.Bad);
                         }, "Retry terrain output") };
                 }
                 default: {

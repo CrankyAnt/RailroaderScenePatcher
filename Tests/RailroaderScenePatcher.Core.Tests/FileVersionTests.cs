@@ -91,13 +91,13 @@ static class FileVersionTests {
         var (files, storage, session) = MemorySession(Doc()); var feedback = new EditFeedback();
         files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes(DocWith("", "\"extra\":true,"));
         feedback.CheckFileVersion(session, "Scene patch file"); Assert(session.KeepEditorVersion().Applied, "Fixture choice failed");
-        session.BeginSave(); feedback.Report("Scene patch file", "Placeholder");
+        session.BeginSave(); feedback.Report("Scene patch file", "Placeholder", StatusTone.Plain);
         files.Data[storage.PatchPath] = new byte[] { 0xff }; feedback.CheckFileVersion(session, "Scene patch file");
         var encoding = session.ScenePatchFileDiagnostics.Single();
         Assert(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0 && encoding.StartLine == 0 && encoding.Fragment.Length == 0
             && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !session.VersionMessage.Contains(encoding.TechnicalDetail), "Invalid UTF-8 isolates technical detail");
         Assert(session.KeepEditorVersion().Applied && session.LastBackup != null, "Fixture backup failed");
-        feedback.ObserveFileVersion(session, "Scene patch file"); feedback.Report("Scene patch file", "Backup retained.");
+        feedback.ObserveFileVersion(session, "Scene patch file"); feedback.Report("Scene patch file", "Backup retained.", StatusTone.Plain);
         files.Delete(session.LastBackup); feedback.CheckFileVersion(session, "Scene patch file");
         Assert(session.LastBackup == null && feedback.Messages.Count == 0, "Polling clears deleted backup feedback");
     }

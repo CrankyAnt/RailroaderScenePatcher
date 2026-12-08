@@ -519,12 +519,12 @@ namespace RailroaderScenePatcher.Session {
             var entries = inventory?.Entries;
             if (after.SeparatePart && OutlinerGrouping.SplitFromDissolved(entries, after)) {
                 var group = after.SeparateFrom.Substring(after.SeparateFrom.LastIndexOf('/') + 1);
-                feedback.AddNotice(place, "This part is outside its group's range, so " + group + " is no longer a group. Its parts are now listed on their own.");
+                feedback.AddNotice(place, "This part is outside its group's range, so " + group + " is no longer a group. Its parts are now listed on their own.", StatusTone.Plain);
                 return;
             }
             feedback.AddNotice(place, after.SeparatePart
                 ? "This part is outside its group's range. Scene Patcher now treats it as a separate part."
-                : "This part is within its group's range again. It now belongs to the group.");
+                : "This part is within its group's range again. It now belongs to the group.", StatusTone.Plain);
         }
 
         ReferenceScan KnownReferrers() => inMapEditor && inventory != null && !inventory.IsStale && (running || Compared()) ? NativeInventory.LastReferrers : null;
@@ -590,7 +590,7 @@ namespace RailroaderScenePatcher.Session {
             try {
                 var session = attachment.Session;
                 var changed = feedback.CheckFileVersion(session, ScenePatchFileRecoveryPanel.RecoveryPlace);
-                if (session.ImportOutdated) { session.ImportOutdated = false; feedback.Report(FilePanel.ImportPlace, FilePanelState.ImportOutdated); changed = true; }
+                if (session.ImportOutdated) { session.ImportOutdated = false; feedback.Report(FilePanel.ImportPlace, FilePanelState.ImportOutdated, StatusTone.Plain); changed = true; }
                 if (changed) VersionChanged();
             } catch (Exception e) { attachment.Fault.Fail(EditingFailure.FileCheck, PatcherLog.Reason(e, useBaseException: true), attachment.FileLabel); }
         }
@@ -757,7 +757,7 @@ namespace RailroaderScenePatcher.Session {
             }
             if (Requests.WaitingForTerrain) {
                 Requests.ObserveTerrain(!terrainReadFailed && TerrainWorkingSince(editTerrain));
-                if (terrainReadFailed) feedback.AddNotice(TerrainPlace, "Couldn't verify the terrain update. " + WindowGuidance.ReloadMapBeforeRetrying);
+                if (terrainReadFailed) feedback.AddNotice(TerrainPlace, "Couldn't verify the terrain update. " + WindowGuidance.ReloadMapBeforeRetrying, StatusTone.Plain);
             }
             ShowEditBusy();
             if (presentation != null) {
@@ -847,10 +847,10 @@ namespace RailroaderScenePatcher.Session {
             else if (state != terrainState) {
                 var was = terrainState;
                 terrainState = state; terrainOverdueAt = null;
-                if (state == "outstanding") { feedback.Follow(TerrainPlace, "Updating terrain…"); terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds; }
-                else if (state == "none" && was == "outstanding") feedback.Follow(TerrainPlace, "Terrain unchanged.");
-                else if (state == "complete") { feedback.Follow(TerrainPlace, "Terrain updated."); selection?.ClearSurface(); }
-                else if (state == "stopped") feedback.Follow(TerrainPlace, "Terrain update stopped: " + (output.Error ?? "").TrimEnd('.') + ". " + WindowGuidance.RetryOnChanges);
+                if (state == "outstanding") { feedback.Follow(TerrainPlace, "Updating terrain…", StatusTone.Plain); terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds; }
+                else if (state == "none" && was == "outstanding") feedback.Follow(TerrainPlace, "Terrain unchanged.", StatusTone.Plain);
+                else if (state == "complete") { feedback.Follow(TerrainPlace, "Terrain updated.", StatusTone.Good); selection?.ClearSurface(); }
+                else if (state == "stopped") feedback.Follow(TerrainPlace, "Terrain update stopped: " + (output.Error ?? "").TrimEnd('.') + ". " + WindowGuidance.RetryOnChanges, StatusTone.Bad);
             }
             // A new edit or Undo while still outstanding starts a new regeneration, so the wait starts again.
             else if (state == "outstanding" && changeKey != terrainChangeKey) terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
@@ -858,7 +858,7 @@ namespace RailroaderScenePatcher.Session {
             // Regeneration normally settles within about a second; advise Retry only once it clearly lingers.
             if (state == "outstanding" && terrainOverdueAt is float due && Time.unscaledTime >= due) {
                 terrainOverdueAt = null;
-                feedback.Follow(TerrainPlace, "The terrain update is taking longer than " + TerrainOverdueSeconds + " seconds. " + WindowGuidance.RetryOnChanges);
+                feedback.Follow(TerrainPlace, "The terrain update is taking longer than " + TerrainOverdueSeconds + " seconds. " + WindowGuidance.RetryOnChanges, StatusTone.Warning);
             }
             return problem ?? String.Join("|", String.Join(";", output.Completed), String.Join(";", output.Outstanding), output.Error);
         }
@@ -1229,7 +1229,7 @@ namespace RailroaderScenePatcher.Session {
             feedback.Inspecting(Selected?.Handle, preserve: true);
             foreach (var draft in drafts.Groups) {
                 if (sameTarget) Array.Copy(draft.Draft, draft.Fields, draft.Fields.Length);
-                else feedback.AddNotice(ModificationPlace, "Cleared unapplied values for " + draft.Label + " (" + String.Join(" / ", draft.Draft) + ").");
+                else feedback.AddNotice(ModificationPlace, "Cleared unapplied values for " + draft.Label + " (" + String.Join(" / ", draft.Draft) + ").", StatusTone.Plain);
             }
         }
         internal void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocusForEdit(); ReadPlacement(); }
@@ -1301,7 +1301,7 @@ namespace RailroaderScenePatcher.Session {
                 var target = Selected?.Identity;
                 Func<Outcome> guard = guarded && target != null ? () => attachment.Session.GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = ReadEditDrafts(submitted);
-                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, truthful ?? result, guard);
+                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, truthful ?? result, guard, truthful != null ? StatusTone.Plain : StatusTone.Good);
                 if (applied) {
                     if (consumes) selection?.Consume();
                     OwnChange(); RefreshAfterEdit(drafts, fixedPlacement ? place : null);
@@ -1381,11 +1381,12 @@ namespace RailroaderScenePatcher.Session {
                 EditDrafts drafts = null;
                 gizmo.Initialize(engine, capabilities, attachment, Selected.Identity, inspection, mode, trackPlaced, () => Requests.Busy, () => {
                     terrainBeforeGizmo = TerrainRevision(); drafts = ReadEditDrafts();
-                }, (outcome, message) => {
+                }, (outcome, message, tone) => {
                     gizmo = null; gizmoEnded = Time.frameCount; gizmoArmKey = null;
                     if (outcome?.Applied == true && !outcome.Unchanged) CrossingConnections.ResetPreview();
                     const string refusal = "Gizmo placement refused: ";
-                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Placement unchanged." : IsPad ? PadBindingWindow.PadPlacement("Gizmo placement") : "Placement completed.") : refusal + outcome?.Error));
+                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Placement unchanged." : IsPad ? PadBindingWindow.PadPlacement("Gizmo placement") : "Placement completed.") : refusal + outcome?.Error),
+                        message != null ? tone : outcome?.Applied == true ? (outcome.Unchanged || IsPad ? StatusTone.Plain : StatusTone.Good) : StatusTone.Bad);
                     OwnChange(); RefreshAfterEdit(drafts, outcome?.Applied == true && !outcome.Unchanged ? GizmoPlace : null);
                     WaitForEditTerrain(terrainBeforeGizmo);
                     attachment?.RefreshChrome();
@@ -1396,7 +1397,7 @@ namespace RailroaderScenePatcher.Session {
         internal void GizmoUnavailable(Exception e) {
             var reason = e is EditRefusal ? e.Message : PatcherLog.Reason(e, useBaseException: true);
             if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path);
-            feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason);
+            feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad);
         }
 
         void LogGroupVerdicts() {
@@ -1500,7 +1501,7 @@ namespace RailroaderScenePatcher.Session {
                 var point = FocusTarget.Point(entry.Family, new double[] { map.x, map.y, map.z }, TrackPoints(entry), out var refusal);
                 if (point == null) throw new InvalidOperationException(refusal);
                 JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
-            } catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
         }
 
         internal double[][] TrackPoints(SceneObservation entry) {

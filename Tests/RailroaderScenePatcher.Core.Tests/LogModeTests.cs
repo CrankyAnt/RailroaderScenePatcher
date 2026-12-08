@@ -288,7 +288,7 @@ static class LogModeTests {
 
     static void EditResults() {
         var described = 0;
-        void Edit(EditFeedback feedback) { feedback.Report("Placement", "Placement completed."); feedback.Follow("Terrain output", "Terrain output completed."); feedback.Refuse("Track binding", "Track binding", "The segment doesn't exist."); }
+        void Edit(EditFeedback feedback) { feedback.Report("Placement", "Placement completed.", StatusTone.Plain); feedback.Follow("Terrain output", "Terrain output completed.", StatusTone.Plain); feedback.Refuse("Track binding", "Track binding", "The segment doesn't exist."); }
         EditFeedback Feedback() => new EditFeedback { Describe = text => { described++; return "[x] " + text; } };
         var offFeedback = Feedback();
         Assert(RecordingLog.Capture(false, () => Edit(offFeedback)).Lines.Count == 0 && described == 0 && offFeedback.Messages.Count != 0, "Debug off writes no edit log");
@@ -297,7 +297,7 @@ static class LogModeTests {
 
         var subject = new EditFeedback(); subject.FilePlaces.Add("Save");
         subject.Describe = text => subject.LogLine(text, "World/Roads Sylva/Grade Crossing - Allen", "[crankyant/maptest] scene patch file");
-        var named = RecordingLog.Capture(true, () => { subject.Refuse("Save", "Save", "An import is open."); subject.Report("Placement", "Placement completed."); }).Lines.Select(l => l.Value).ToArray();
+        var named = RecordingLog.Capture(true, () => { subject.Refuse("Save", "Save", "An import is open."); subject.Report("Placement", "Placement completed.", StatusTone.Plain); }).Lines.Select(l => l.Value).ToArray();
         Assert(named.Length == 2 && named[0].Contains("[Save]") && named[0].Contains("[crankyant/maptest]") && named[1].Contains("[Placement]") && named[1].Contains("World/Roads Sylva/Grade Crossing - Allen"), "File vs object subject naming");
     }
 }

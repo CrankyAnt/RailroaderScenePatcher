@@ -371,7 +371,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
             // The Circuit route section already shows a route fault in red, so the status line stays clear.
             if (draft.RouteFault != null) host.Feedback.ClearPlace(PatcherBehaviour.CoveragePlace);
-            else host.Feedback.Report(PatcherBehaviour.CoveragePlace, NextStep());
+            else host.Feedback.Report(PatcherBehaviour.CoveragePlace, NextStep(), StatusTone.Plain);
         }
         internal void HandleConfirmedPick(SpatialCandidate candidate, ConfirmedSelection picked) {
             if (!(choosing is CoveragePick pick)) return;
@@ -384,7 +384,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (pick != CoveragePick.Island) PickEnd(pick == CoveragePick.Start, at);
             else {
                 var problem = draft.Place(at);
-                if (problem != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem);
+                if (problem != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem, StatusTone.Plain);
             }
         }
 
@@ -536,7 +536,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ConfirmDiscard(() => {
                     State.Circuit = key;
                     OpenEditor(key, current[key]);
-                    host.Feedback.Report(PatcherBehaviour.CoveragePlace, "Opened detection addition " + DetectionAddition.Id(key) + ".");
+                    host.Feedback.Report(PatcherBehaviour.CoveragePlace, "Opened detection addition " + DetectionAddition.Id(key) + ".", StatusTone.Plain);
                 });
             }), OpenBlock);
             ui.ActionRow(builder, new[] { open }, null);
@@ -593,14 +593,14 @@ namespace RailroaderScenePatcher.UI.Panels {
             var preview = ScenePatcherUi.Slot("Preview", "Check the circuit route and see the spans that Apply would write. Preview changes nothing.", block ?? reason ??
                 (DetachPrepared ? "The detach preview is ready. Click Close editor to return without applying it." : null), () => {
                 var id = creating ? (newAddition ?? "").Trim() : coverageAddition;
-                if (id == "") { RefuseDraft("Preview needs a detection addition ID."); return; }
+                if (id == "") { RefuseDraft("Preview needs a detection addition ID.", StatusTone.Warning); return; }
                 if (creating && current?.Circuits.Any(c => OwnDetection(c.Key) && DetectionAddition.Id(c.Key) == id) == true) {
-                    RefuseDraft("This detection addition already exists. Click Open existing addition."); return;
+                    RefuseDraft("This detection addition already exists. Click Open existing addition.", StatusTone.Plain); return;
                 }
                 CircuitCoverage value; string problem;
                 try { value = draft.Value(id != null, CrossingDetectionTrack.Routes(), out problem); }
                 catch (Exception e) { value = null; problem = PatcherLog.Reason(e, useBaseException: true); }
-                if (value == null) RefuseDraft(problem);
+                if (value == null) RefuseDraft(problem, problem == CircuitDraft.IslandNotNumbers ? StatusTone.Warning : StatusTone.Plain);
                 else Prepare(session, identity, circuit, value, id);
             });
             string ApplyBlock() => block ?? InspectorActions.CoverageApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null
@@ -666,8 +666,11 @@ namespace RailroaderScenePatcher.UI.Panels {
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Warnings = warnings, Stamp = host.ChangeStamp() };
                 preparedCoverage.CaptureDraft(draft.Stamp);
                 if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error);
-                else host.Feedback.Report(PatcherBehaviour.CoveragePlace, InspectorActions.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
-                    retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count));
+                else {
+                    var (text, tone) = InspectorActions.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
+                        retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count);
+                    host.Feedback.Report(PatcherBehaviour.CoveragePlace, text, tone);
+                }
                 host.Presentation?.RequestRefresh();
             });
         }
@@ -681,16 +684,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
         }
 
-        void RefuseDraft(string reason) {
+        void RefuseDraft(string reason, StatusTone tone) {
             preparedCoverage = null; appliedRoutes = null;
-            host.Feedback.Report(PatcherBehaviour.CoveragePlace, reason);
+            host.Feedback.Report(PatcherBehaviour.CoveragePlace, reason, tone);
             ui.Presentation.RequestRefresh();
         }
-
-        internal static bool SuccessfulReport(string message) =>
-            message.StartsWith("Apply ", StringComparison.Ordinal) || message.StartsWith("Preview ready.", StringComparison.Ordinal) ||
-            message.StartsWith("Detach preview ready.", StringComparison.Ordinal) || message.StartsWith("Clear circuit preview ready.", StringComparison.Ordinal) ||
-            message.StartsWith("Delete preview ready.", StringComparison.Ordinal);
 
         void Apply(TargetIdentity identity, PreparedCoverage prepared) {
             var owner = host.Selected.Handle;
@@ -713,7 +711,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (!deleting) ShowAppliedRoutes(owner, key);
                 host.Feedback.Report(PatcherBehaviour.CoveragePlace, prepared.Value?.Kind == CircuitKind.Detached ? "Apply stopped detection on " + name + "."
                     : deleting ? "Apply deleted detection addition " + prepared.Addition + "."
-                    : prepared.Value == null ? "Apply removed this mod's coverage setting for " + name + " and restored coverage from the map or other mods." : "Apply updated detection for " + name + ".");
+                    : prepared.Value == null ? "Apply removed this mod's coverage setting for " + name + " and restored coverage from the map or other mods." : "Apply updated detection for " + name + ".", StatusTone.Good);
             });
         }
     }

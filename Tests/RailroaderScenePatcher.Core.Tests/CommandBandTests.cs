@@ -93,7 +93,7 @@ static class CommandBandTests {
         shown.Written("pack", "{}"); shown.Reset(); Check(!shown.ShownOutdated, "Reset clears shown outdated");
 
         var messages = new EditFeedback();
-        messages.Report("Placement", "done"); messages.Follow("Terrain output", "done"); messages.Clear();
+        messages.Report("Placement", "done", StatusTone.Plain); messages.Follow("Terrain output", "done", StatusTone.Plain); messages.Clear();
         Check(messages.Messages.Count == 0 && messages.Result == "", "Clear empties messages");
     }
 
@@ -239,13 +239,13 @@ static class CommandBandTests {
         Check(ran == 1 && feedback.Messages.Count == 1, "Leaving cancels preview");
 
         object board = new object(), other = new object();
-        feedback.Inspecting(board); feedback.Report("Activity", "done");
+        feedback.Inspecting(board); feedback.Report("Activity", "done", StatusTone.Plain);
         queue.Enqueue("Activity", "Enable", () => ran++);
         Check(queue.Release("cleared") && !queue.Pending && ran == 1 && feedback.Messages.Count == 1, "Release cancels waiting request");
         feedback.Inspecting(null); Check(feedback.Messages.Count == 1, "Refusal stays when cleared");
         feedback.Inspecting(board); Check(feedback.Messages.Count == 0, "Next inspection clears refusal");
-        feedback.Report("Activity", "done"); Check(!queue.Release("cleared") && feedback.Messages.Count == 0, "Release without request clears");
-        feedback.Inspecting(other); feedback.Report("Activity", "done"); Check(feedback.Messages.Count == 1, "Messages resume");
+        feedback.Report("Activity", "done", StatusTone.Plain); Check(!queue.Release("cleared") && feedback.Messages.Count == 0, "Release without request clears");
+        feedback.Inspecting(other); feedback.Report("Activity", "done", StatusTone.Plain); Check(feedback.Messages.Count == 1, "Messages resume");
 
         var steps = new List<string>();
         queue.Enqueue("Activity", "Disable", () => ran++);

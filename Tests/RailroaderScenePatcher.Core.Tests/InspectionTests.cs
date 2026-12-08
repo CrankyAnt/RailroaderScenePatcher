@@ -736,43 +736,43 @@ static class InspectionTests {
         var feedback = new EditFeedback { Describe = text => { log.Add(text); return text; } };
         string Line(EditFeedback.Message m) => m.Source + ": " + m.Text;
         Check(feedback.Messages.Count == 0, "Starts empty");
-        feedback.Follow("Terrain output", "complete"); Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Terrain output: complete" }), "Standalone follow-up");
-        feedback.Report("Placement", "placed"); Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Placement: placed" }), "Result replaces follow-up");
-        feedback.Report("Activity", "enabled"); feedback.Follow("Terrain output", "outstanding"); feedback.Follow("Terrain output", "complete");
+        feedback.Follow("Terrain output", "complete", StatusTone.Plain); Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Terrain output: complete" }), "Standalone follow-up");
+        feedback.Report("Placement", "placed", StatusTone.Plain); Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Placement: placed" }), "Result replaces follow-up");
+        feedback.Report("Activity", "enabled", StatusTone.Plain); feedback.Follow("Terrain output", "outstanding", StatusTone.Plain); feedback.Follow("Terrain output", "complete", StatusTone.Plain);
         Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Terrain output: complete", "Activity: enabled" }) && feedback.Messages.Count(m => m.FollowUp) == 1 && log.Count == 5 && feedback.Result == "complete", "Latest follow-up above result");
-        feedback.Report("Activity", "disabled"); Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Activity: disabled" }), "New result clears follow-up");
+        feedback.Report("Activity", "disabled", StatusTone.Plain); Check(feedback.Messages.Select(Line).SequenceEqual(new[] { "Activity: disabled" }), "New result clears follow-up");
 
         log.Clear(); feedback.Clear();
         feedback.Refuse("Track binding", "Track binding", "enter a segment ID");
         Check(feedback.Messages.Count == 1 && feedback.Messages[0].Source == "Track binding" && !String.IsNullOrEmpty(feedback.Messages[0].Text), "Source kept");
-        feedback.Report("Placement", "done"); Check(feedback.Place == "Placement" && feedback.Result == "done" && feedback.Messages.Count == 1 && log.Count == 2, "Newest shown and logged");
+        feedback.Report("Placement", "done", StatusTone.Plain); Check(feedback.Place == "Placement" && feedback.Result == "done" && feedback.Messages.Count == 1 && log.Count == 2, "Newest shown and logged");
 
         log.Clear(); feedback.Clear();
         feedback.Refuse("Placement", "Placement", "stale"); feedback.Refuse("Placement", "Placement", "stale");
         Check(feedback.Messages.Count == 1 && log.Count == 2, "Duplicate refusal collapses");
-        feedback.Refuse("Placement", "Placement", "bad"); feedback.Report("Placement", "done");
+        feedback.Refuse("Placement", "Placement", "bad"); feedback.Report("Placement", "done", StatusTone.Plain);
         Check(feedback.Messages.Select(m => m.Text).SequenceEqual(new[] { "done" }), "Success replaces refusal");
 
         feedback.GeneralPlaces.Add("Modification");
         object board = new object(), sign = new object();
-        feedback.Inspecting(board); feedback.View("object/0"); feedback.Report("Activity", "disabled"); Check(!feedback.Messages[0].General, "Tab-scoped");
+        feedback.Inspecting(board); feedback.View("object/0"); feedback.Report("Activity", "disabled", StatusTone.Plain); Check(!feedback.Messages[0].General, "Tab-scoped");
         feedback.View("changes/0"); Check(feedback.Messages.Count == 0, "Tab switch clears");
-        feedback.Report("Modification", "removed"); Check(feedback.Messages[0].General, "General flag");
+        feedback.Report("Modification", "removed", StatusTone.Plain); Check(feedback.Messages[0].General, "General flag");
         feedback.View("placement/0"); feedback.View("placement/2"); feedback.View("object/0"); Check(feedback.Result == "removed", "General survives switches");
-        feedback.Follow("Terrain output", "complete"); feedback.View("connections/0"); Check(feedback.Messages.Count == 1 && feedback.Result == "removed", "Tab follow-up clears");
-        feedback.Report("Activity", "enabled"); Check(feedback.Messages.Count == 1 && feedback.Result == "enabled", "New result replaces general");
-        feedback.Report("Modification", "rechecked"); feedback.HistoryMoved(); Check(feedback.Messages.Count == 0, "History clears general");
-        feedback.Report("Modification", "rechecked"); feedback.Inspecting(sign); Check(feedback.Messages.Count == 0, "New object clears general");
+        feedback.Follow("Terrain output", "complete", StatusTone.Plain); feedback.View("connections/0"); Check(feedback.Messages.Count == 1 && feedback.Result == "removed", "Tab follow-up clears");
+        feedback.Report("Activity", "enabled", StatusTone.Plain); Check(feedback.Messages.Count == 1 && feedback.Result == "enabled", "New result replaces general");
+        feedback.Report("Modification", "rechecked", StatusTone.Plain); feedback.HistoryMoved(); Check(feedback.Messages.Count == 0, "History clears general");
+        feedback.Report("Modification", "rechecked", StatusTone.Plain); feedback.Inspecting(sign); Check(feedback.Messages.Count == 0, "New object clears general");
 
-        feedback.View("placement/0"); feedback.Report("Placement", "done"); feedback.View("placement/0"); Check(feedback.Messages.Count == 1, "Same view retains");
+        feedback.View("placement/0"); feedback.Report("Placement", "done", StatusTone.Plain); feedback.View("placement/0"); Check(feedback.Messages.Count == 1, "Same view retains");
         feedback.View("placement/2"); Check(feedback.Messages.Count == 0 && feedback.Result == "", "Mode switch clears");
-        feedback.Report("Snap", "done"); feedback.View("object"); Check(feedback.Messages.Count == 0, "Tab switch clears");
-        feedback.Report("Activity", "done"); feedback.Follow("Terrain output", "done"); feedback.HistoryMoved(); Check(feedback.Messages.Count == 0 && feedback.Result == "", "History clears");
+        feedback.Report("Snap", "done", StatusTone.Plain); feedback.View("object"); Check(feedback.Messages.Count == 0, "Tab switch clears");
+        feedback.Report("Activity", "done", StatusTone.Plain); feedback.Follow("Terrain output", "done", StatusTone.Plain); feedback.HistoryMoved(); Check(feedback.Messages.Count == 0 && feedback.Result == "", "History clears");
 
         feedback.Refuse("Track binding", "Set", "missing"); Check(feedback.Messages.Count == 1 && !String.IsNullOrEmpty(feedback.Result), "Refusal visible");
         feedback.ChoiceStarted(); Check(feedback.Messages.Count == 0, "ChoiceStarted clears");
         feedback.Released(); feedback.Refuse("Activity", "Enable", "closed"); feedback.ChoiceStarted(); Check(feedback.Messages.Count == 1, "Kept survives ChoiceStarted");
-        feedback.Clear(); feedback.Report("Crossing coverage", "open"); feedback.Withdraw("Crossing coverage", "open"); Check(feedback.Messages.Count == 0, "Withdraw removes");
+        feedback.Clear(); feedback.Report("Crossing coverage", "open", StatusTone.Plain); feedback.Withdraw("Crossing coverage", "open"); Check(feedback.Messages.Count == 0, "Withdraw removes");
 
         log.Clear();
         feedback.Inspecting(board); feedback.Refuse("placement", "Placement", "Target must resolve uniquely");
@@ -780,7 +780,7 @@ static class InspectionTests {
         Check(feedback.Place == "placement" && !String.IsNullOrEmpty(shown) && feedback.Result == shown, "Same object retains");
         feedback.Inspecting(null); Check(feedback.Result == shown, "Null keeps result");
         feedback.Inspecting(sign); Check(feedback.Place == null && feedback.Result == "" && log.Count == 1, "New object clears without log");
-        feedback.Report("modification", "done"); feedback.Inspecting(sign); Check(feedback.Result == "done", "New object stays");
+        feedback.Report("modification", "done", StatusTone.Plain); feedback.Inspecting(sign); Check(feedback.Result == "done", "New object stays");
         feedback.Inspecting(board); Check(feedback.Result == "", "Returning does not restore old result");
     }
 

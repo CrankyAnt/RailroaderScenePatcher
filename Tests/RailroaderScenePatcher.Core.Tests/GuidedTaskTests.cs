@@ -158,7 +158,7 @@ static class GuidedTaskTests {
 
     static void FeedbackViewAndRefreshRules() {
         var feedback = new EditFeedback(); var first = new object();
-        void ReturnPreserved() { feedback.Inspecting(first); feedback.View("guided"); feedback.Report("Placement", "done"); feedback.View("inspector/placement", preserve: true); }
+        void ReturnPreserved() { feedback.Inspecting(first); feedback.View("guided"); feedback.Report("Placement", "done", StatusTone.Plain); feedback.View("inspector/placement", preserve: true); }
         ReturnPreserved();
         Check(feedback.Result == "done", "Preserved return keeps result");
         feedback.View("inspector/connections"); Check(feedback.Result == "", "Tab change clears result");
@@ -166,16 +166,16 @@ static class GuidedTaskTests {
             ReturnPreserved(); clear();
             Check(feedback.Result == "", "Event clears preserved result");
         }
-        feedback.Inspecting(first); feedback.View("guided"); feedback.Report("Placement", "done"); feedback.View("inspector/placement", preserve: false);
+        feedback.Inspecting(first); feedback.View("guided"); feedback.Report("Placement", "done", StatusTone.Plain); feedback.View("inspector/placement", preserve: false);
         Check(feedback.Result == "", "Non-preserved view change clears result");
 
         feedback.Inspecting(first); feedback.View("guided/Values");
         feedback.Refuse("Placement", "Move", "stale"); feedback.Refreshed();
         Check(feedback.Messages.Count == 0, "Refresh clears refusal");
-        feedback.Report("Placement", "done"); feedback.Inspecting(first); feedback.View("guided/Values");
+        feedback.Report("Placement", "done", StatusTone.Plain); feedback.Inspecting(first); feedback.View("guided/Values");
         Check(feedback.Result == "done", "Refresh preserves context");
         feedback.View("guided/Review"); Check(feedback.Messages.Count == 0, "View change clears post-refresh result");
-        feedback.Report("Placement", "done"); feedback.Inspecting(new object());
+        feedback.Report("Placement", "done", StatusTone.Plain); feedback.Inspecting(new object());
         Check(feedback.Messages.Count == 0, "Different object clears result");
 
         feedback.Inspecting(new object()); feedback.View("guided/Values");
@@ -183,7 +183,7 @@ static class GuidedTaskTests {
         Check(feedback.Messages.Count == 0, "Review clears Values refusal");
         feedback.Refuse("Placement", "Move", "stale"); feedback.View("guided/Target");
         Check(feedback.Messages.Count == 0, "Target clears Review refusal");
-        feedback.View("guided/Review"); feedback.Report("Placement", "done"); feedback.View("guided/Applied", preserve: true);
+        feedback.View("guided/Review"); feedback.Report("Placement", "done", StatusTone.Plain); feedback.View("guided/Applied", preserve: true);
         Check(feedback.Result == "done", "Applied keeps result");
         feedback.View("inspector/placement", preserve: true);
         Check(feedback.Result == "done", "Inspector return keeps Apply result");

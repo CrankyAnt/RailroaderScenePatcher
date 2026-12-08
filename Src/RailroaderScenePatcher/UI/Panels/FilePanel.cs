@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case FilePanelState.Kind.Repair: return new[] {
                     ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !session.VersionFileMissing && session.BackupPreview == null ? "The backup path is unavailable." : null, Current(() => host.Recovery.ChooseFileVersion(false))),
                     ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null, () => ui.Presentation.ToggleDetails()),
-                    ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => { GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(session); host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard."); }) };
+                    ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => { GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(session); host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard.", StatusTone.Good); }) };
                 case FilePanelState.Kind.Import: return new[] {
                     ScenePatcherUi.Slot(FilePanelState.Import, "Import the listed changes and apply your choices for each conflict.", session.Import?.ApplyRefusal, Current(ApplyImport)),
                     ScenePatcherUi.Slot(FilePanelState.Cancel, "Discard your conflict choices and return to the version options.", null, Current(CancelImport)) };
@@ -113,12 +113,12 @@ namespace RailroaderScenePatcher.UI.Panels {
             var drafts = host.ReadEditDrafts();
             var result = host.TrackEditTerrain(session.ApplyImport);
             host.Feedback.ObserveFileVersion(session, ScenePatchFileRecoveryPanel.RecoveryPlace);
-            if (!result.Applied) host.Feedback.Report(ImportPlace, "Import failed. " + EditReasons.Sentence(result.Error));
+            if (!result.Applied) host.Feedback.Report(ImportPlace, "Import failed. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
             else {
                 host.Attachment.Fault.Clear();
                 host.Inspect();
                 host.ReadPlacement();
-                host.Feedback.Report(ImportPlace, FilePanelState.Completed(session.LastImport, session.Outstanding(false).Contains(PatchEditingSession.PatchData)));
+                host.Feedback.Report(ImportPlace, FilePanelState.Completed(session.LastImport, session.Outstanding(false).Contains(PatchEditingSession.PatchData)), StatusTone.Good);
                 host.RestoreEditDrafts(drafts);
             }
             host.VersionChanged();
@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void CancelImport() {
             host.Attachment.Session.CancelImport();
-            host.Feedback.Report(ImportPlace, "Import canceled. Nothing changed. Choose a version to continue.");
+            host.Feedback.Report(ImportPlace, "Import canceled. Nothing changed. Choose a version to continue.", StatusTone.Plain);
             host.VersionChanged();
         }
 

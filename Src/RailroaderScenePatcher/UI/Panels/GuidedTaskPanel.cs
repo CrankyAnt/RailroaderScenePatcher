@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal bool Select(SceneObservation observation) {
             if (guided.Select(observation)) return true;
-            host.Feedback.Report(GuidedPlace, guided.Message);
+            host.Feedback.Report(GuidedPlace, guided.Message, StatusTone.Plain);
             host.Presentation?.RequestRefresh();
             return false;
         }

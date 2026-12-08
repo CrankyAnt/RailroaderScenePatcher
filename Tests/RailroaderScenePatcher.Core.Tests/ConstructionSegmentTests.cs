@@ -38,7 +38,7 @@ static class ConstructionSegmentTests {
             var outcome = session.LastVersionApplication?.Outcomes?["bad"];
             Assert(used.Applied && outcome != null && !outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.SegmentWrites == 0 && Now() == "S-bryson"
                 && (!isDetach || outcome.Error == ConstructionSegmentRule.NoDetach), "Use file version refuses " + relationship + " before mutation");
-            Assert(FilePanelState.FileVersionApplied(session.LastVersionApplication).Contains("bad (") && session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Refused), StringComparison.Ordinal),
+            Assert(FilePanelState.FileVersionApplied(session.LastVersionApplication).Text.Contains("bad (") && session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Refused), StringComparison.Ordinal),
                 "Footer and Changes tab report the refusal");
             var afterUse = session.Outstanding(mapEditor.NativeDirty).ToArray(); var dirtyAfterUse = mapEditor.IsDirty;
             Assert(session.Remove(GroupId(Bryson)).Applied && Now() == "S-bryson" && !session.HasConstructionSegments(GroupId(Bryson)) && mapEditor.IsDirty, "Remove removes refused modification");

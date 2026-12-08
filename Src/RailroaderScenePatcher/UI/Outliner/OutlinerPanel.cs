@@ -148,7 +148,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             var point = crossingNode?.Point;
             if (point == null) return;
             try { PatcherBehaviour.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2])); }
-            catch (Exception e) { host.Feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true)); }
+            catch (Exception e) { host.Feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
         }
 
         internal void Draw(UIPanelBuilder builder) {
@@ -330,7 +330,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             var divider = NativePresentation.DividerWidth + 26;
             Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
             var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-            if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.");
+            if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
         }
     }
 }

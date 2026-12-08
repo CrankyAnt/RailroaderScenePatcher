@@ -138,7 +138,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     host.OwnChange();
                     host.MarkFullRefresh();
                     host.RefreshAfterEdit(drafts);
-                    host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "All modifications removed.");
+                    host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "All modifications removed.", StatusTone.Plain);
                     host.Attachment.RefreshChrome();
                 } catch (Exception e) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, PatcherLog.Reason(e)); }
             });

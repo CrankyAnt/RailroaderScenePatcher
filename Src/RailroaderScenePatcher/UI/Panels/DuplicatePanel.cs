@@ -123,11 +123,14 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void RemoveCrossing(TargetIdentity identity, EmptyFileChoice? choice) {
-            string refused = null;
-            try { var outcome = EmptyFileCleanupPanel.RemoveModification(host.Attachment.Session, identity, null, choice); if (outcome == null || !outcome.Applied) refused = outcome?.Error ?? "The crossing could not be removed."; }
+            string refused = null; var tone = StatusTone.Plain;
+            try {
+                var outcome = EmptyFileCleanupPanel.RemoveModification(host.Attachment.Session, identity, null, choice);
+                if (outcome == null || !outcome.Applied) { refused = outcome?.Error; if (refused == null) { refused = "The crossing could not be removed."; tone = StatusTone.Bad; } }
+            }
             catch (Exception e) { refused = PatcherLog.Reason(e); }
-            if (refused != null) host.Feedback.Report(DuplicatePlace, "Couldn't remove the crossing. " + refused.TrimEnd('.') + ".");
-            else { host.Outliner.ClearCrossingNode(); host.Feedback.Report(DuplicatePlace, DuplicateState.Removed); host.ModObjectsChanged(); }
+            if (refused != null) host.Feedback.Report(DuplicatePlace, "Couldn't remove the crossing. " + refused.TrimEnd('.') + ".", tone);
+            else { host.Outliner.ClearCrossingNode(); host.Feedback.Report(DuplicatePlace, DuplicateState.Removed, StatusTone.Plain); host.ModObjectsChanged(); }
             host.Presentation?.RequestRefresh();
         }
 
@@ -170,7 +173,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     onCancel: dismiss => Choose(false, dismiss));
             } catch (Exception e) {
                 duplicate.KeepDuplicate();
-                host.Feedback.Report(DuplicatePlace, "Couldn't open the confirmation to cancel Duplicate. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.");
+                host.Feedback.Report(DuplicatePlace, "Couldn't open the confirmation to cancel Duplicate. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.", StatusTone.Plain);
             }
             return true;
         }
@@ -268,10 +271,10 @@ namespace RailroaderScenePatcher.UI.Panels {
         void Run(Func<TargetIdentity> place) {
             TargetIdentity placed = null;
             try { placed = place(); }
-            catch (Exception e) { duplicate.End(); host.Feedback.Report(DuplicatePlace, "The object couldn't be placed: " + PatcherLog.Reason(e).TrimEnd('.') + "."); }
+            catch (Exception e) { duplicate.End(); host.Feedback.Report(DuplicatePlace, "The object couldn't be placed: " + PatcherLog.Reason(e).TrimEnd('.') + ".", StatusTone.Plain); }
             if (placed != null) {
                 placedModObject = placed;
-                host.Feedback.Report(DuplicatePlace, DuplicateState.Placed);
+                host.Feedback.Report(DuplicatePlace, DuplicateState.Placed, StatusTone.Plain);
                 host.ModObjectsChanged();
             }
             if (!Placing) host.Presentation?.RequestRefresh();
@@ -292,7 +295,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 host.Feedback.View(host.Inspector.FeedbackView());
             }
             // The refresh after placing cleared the messages, and so would inspecting the new object: report the placing again as the confirmation.
-            host.Feedback.Report(DuplicatePlace, DuplicateState.Placed);
+            host.Feedback.Report(DuplicatePlace, DuplicateState.Placed, StatusTone.Plain);
         }
 
         static float UiScale() { try { return Game.Settings.CanvasSettingsApplicator.EffectiveCanvasScale; } catch (Exception) { return 1f; } }

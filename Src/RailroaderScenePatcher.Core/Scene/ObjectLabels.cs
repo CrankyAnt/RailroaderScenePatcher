@@ -13,17 +13,15 @@ internal static class ObjectLabels {
     internal const string GroupFamily = "Group";
     internal const string StandaloneFamily = "Scene object";
     internal const string SelectGroupTip = "Inspect this part's group of scene objects.";
-    const string Green = "#7FB86B", Amber = "#E8A33D", Red = "#FF8080";
 
     internal sealed class Badge {
-        internal Badge(string text, string color) { Text = text; Color = color; }
+        internal Badge(string text, StatusTone tone) { Text = text; Tone = tone; }
         internal string Text { get; }
-        internal string Color { get; }
-        internal string Markup => "<color=" + Color + "><b><size=90%>" + Text + "</size></b></color>";
+        internal StatusTone Tone { get; }
     }
 
-    internal static readonly Badge Changed = new("* CHANGED", Amber), Added = new("+ ADDED", Green), Refused = new("× REFUSED", Red),
-        NotApplied = new("× NOT APPLIED", Red);
+    internal static readonly Badge Changed = new("* CHANGED", StatusTone.Warning), Added = new("+ ADDED", StatusTone.Good),
+        Refused = new("× REFUSED", StatusTone.Bad), NotApplied = new("× NOT APPLIED", StatusTone.Bad);
 
     internal static string? ShownFamily(SceneObservation? entry, bool standsAlone = false) {
         if (entry == null) return null;
