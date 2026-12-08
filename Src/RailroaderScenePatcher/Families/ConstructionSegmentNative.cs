@@ -25,7 +25,11 @@ namespace RailroaderScenePatcher.Families {
             }
         }
 
-        internal static string Problem => RefusalDetail?.Detail;
+        // Throws when this game build can't write construction segments.
+        internal static void RequireWritable() {
+            var refusal = RefusalDetail;
+            if (refusal != null) throw new InvalidOperationException(refusal.Detail);
+        }
 
         internal static TrackConstructionScenery On(GameObject go) => go == null ? null : go.GetComponent<TrackConstructionScenery>();
 
@@ -51,7 +55,7 @@ namespace RailroaderScenePatcher.Families {
         }
 
         internal static void Write(TrackConstructionScenery c, IReadOnlyList<string> values) {
-            if (Problem != null) throw new InvalidOperationException(Problem);
+            RequireWritable();
             if (c == null) throw new InvalidOperationException("The construction controller no longer exists.");
             // Remember the native segments before the first write replaces them.
             NativeOf(c);

@@ -132,8 +132,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public void CheckPadLength(TrackLocation at, double length) {
             var graph = Graph();
             var segment = graph.GetSegment(at.Segment);
-            var end = at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
-            var location = new Location(segment, (float)at.Distance, end).Clamped();
+            var location = new Location(segment, (float)at.Distance, NativeEnd(at.End)).Clamped();
             // Native traversal treats landing on a dead end as crossing it.
             const float endTolerance = 0.001f;
             var half = Math.Max(0, (float)length / 2 - endTolerance);
@@ -178,8 +177,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var length = start.GetLength();
             var distance = location.Value.distance;
             var fromA = location.Value.end == TrackSegment.End.A ? distance : length - distance;
-            var graph = Graph();
-            return PadCurveText.Neighbourhood(graph, start, reach - fromA, reach - (length - fromA));
+            return PadCurveText.Neighbourhood(Graph(), start, reach - fromA, reach - (length - fromA));
         }
 
         public void Generate(object target) {

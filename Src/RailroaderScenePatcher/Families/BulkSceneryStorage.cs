@@ -81,8 +81,7 @@ namespace RailroaderScenePatcher.Families {
 
         static string LoadName(string componentId, string loadId) {
             try {
-                var known = CarLoadLibrary.GetLoad(loadId);
-                return known?.description;
+                return CarLoadLibrary.GetLoad(loadId)?.description;
             } catch (Exception e) {
                 var reason = PatcherLog.Reason(e, useBaseException: true);
                 PatcherLog.Debug($"The load {loadId} of storage {componentId} couldn't be read: {reason}");

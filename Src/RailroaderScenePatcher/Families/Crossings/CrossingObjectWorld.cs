@@ -40,11 +40,12 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return key == null ? (marker as TrackMarker)?.id : key.MarkerId;
         }
 
-        internal static string PadMarkerId(GameObject go) {
-            return PadMarkers(go)
+        internal static string PadMarkerId(GameObject go) => OriginalPadMarkerIds(go).FirstOrDefault();
+
+        static IEnumerable<string> OriginalPadMarkerIds(GameObject go) =>
+            PadMarkers(go)
                 .Select(OriginalMarkerId)
-                .FirstOrDefault(id => !String.IsNullOrEmpty(id));
-        }
+                .Where(id => !String.IsNullOrEmpty(id));
 
         internal static string[] CurrentPadMarkerIds(GameObject go) {
             return PadMarkers(go)
@@ -86,10 +87,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         public IReadOnlyList<string> PadMarkerIds(object crossing) {
             if (!(crossing is GameObject go) || go == null) return new string[0];
-            return PadMarkers(go)
-                .Select(OriginalMarkerId)
-                .Where(id => !String.IsNullOrEmpty(id))
-                .ToArray();
+            return OriginalPadMarkerIds(go).ToArray();
         }
 
         public double[] Position(object crossing) {
@@ -101,5 +99,24 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public double[] Rotation(object crossing) => SceneHierarchy.Coordinates(((GameObject)crossing).transform.rotation);
 
         public bool Active(object crossing) => ((GameObject)crossing).activeSelf;
+
+        // WholeMove moves crossbucks with the crossing object while keeping crossing pads anchored to track.
+        sealed class CrossingObjectGroupWorld : GroupWorldAdapter {
+            internal CrossingObjectGroupWorld(GroupWorld groups) : base(groups) { }
+
+            protected override GameObject RequireGroup(object group) =>
+                group as GameObject ?? throw new InvalidOperationException("The crossing object no longer exists");
+
+            public override GroupObservation Observe(object group) {
+                var root = RequireGroup(group);
+                return Groups.Observe(root, root, null);
+            }
+
+            public override void SetActive(object group, bool active) =>
+                throw new InvalidOperationException(CrossingObjectScene.NoActivity);
+
+            public override IReadOnlyList<object> Stays(object group) =>
+                GroupPlacement.StayingTrackObjects(RequireGroup(group), includeSpans: false);
+        }
     }
 }

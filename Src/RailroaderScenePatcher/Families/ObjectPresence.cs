@@ -58,10 +58,8 @@ namespace RailroaderScenePatcher.Families {
 
         internal static IReadOnlyList<double> Anchor(Transform part) => MapPoint(part.position, NativeInventory.MovesWithOrigin(part));
 
-        static IReadOnlyList<double> MapPoint(Vector3 point, bool moves) {
-            var map = NativeInventory.MapPosition(point, moves);
-            return new double[] { map.x, map.y, map.z };
-        }
+        static IReadOnlyList<double> MapPoint(Vector3 point, bool moves) =>
+            SceneHierarchy.Coordinates(NativeInventory.MapPosition(point, moves));
 
         // The corners of the collider's shape in scene coordinates; a shape without local bounds uses its world bounds
         // while it is enabled and active.

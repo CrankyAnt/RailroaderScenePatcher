@@ -95,6 +95,7 @@ namespace RailroaderScenePatcher.Families {
         protected static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
         internal static Graph Graph() => Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
         internal static string End(TrackSegment.End value) => value == TrackSegment.End.A ? "a" : "b";
+        internal static TrackSegment.End NativeEnd(string end) => end == "a" ? TrackSegment.End.A : TrackSegment.End.B;
         static TrackSegment Segment(string id) => Graph().GetSegment(id);
         public bool IsModObject(object target) => ModObjectWorld.Within(target as GameObject);
 
@@ -158,15 +159,16 @@ namespace RailroaderScenePatcher.Families {
             var check = MarkerCheckScope.Active ? MarkerCheckScope.CheckNumber : -1;
             var cached = referrersFrame == Time.frameCount && referrersCheck == check;
             if (!cached) {
-                referrers = MarkerReferrers.Scan(VisibleOwners());
+                referrers = MarkerReferrers.Scan(Visible<MonoBehaviour>());
                 referrersFrame = Time.frameCount;
                 referrersCheck = check;
             }
             return referrers;
         }
 
-        static IEnumerable<MonoBehaviour> VisibleOwners() =>
-            Resources.FindObjectsOfTypeAll<MonoBehaviour>().Where(c => c != null && MarkerCheckScope.Visible(c.gameObject));
+        // The loaded components of type T; during a marker check also those in a valid scene that isn't loaded yet.
+        static IEnumerable<T> Visible<T>() where T : Component =>
+            Resources.FindObjectsOfTypeAll<T>().Where(c => c != null && MarkerCheckScope.Visible(c.gameObject));
 
         protected Location? ResolvedLocation(object target) => MarkerOf(target).Location;
 
@@ -183,13 +185,7 @@ namespace RailroaderScenePatcher.Families {
 
         public IReadOnlyList<MarkerRegistration> Registrations(object target) => MarkerIdRegistry.RegistrationsOf(MarkerOf(target));
 
-        public MarkerIdHolders IdHolders(object target) {
-            var id = MarkerOf(target).id;
-            return MarkerIdRegistry.HoldersOf(id, VisibleMarkers());
-        }
-
-        static IEnumerable<TrackMarker> VisibleMarkers() =>
-            Resources.FindObjectsOfTypeAll<TrackMarker>().Where(c => c != null && MarkerCheckScope.Visible(c.gameObject));
+        public MarkerIdHolders IdHolders(object target) => MarkerIdRegistry.HoldersOf(MarkerOf(target).id, Visible<TrackMarker>());
 
         public bool Registers(object target) {
             var m = MarkerOf(target);

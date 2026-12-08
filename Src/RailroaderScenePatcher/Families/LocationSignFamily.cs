@@ -117,8 +117,7 @@ namespace RailroaderScenePatcher.Families {
                         missing++;
                         continue;
                     }
-                    var center = found.Bounds.center;
-                    centers.Add(new double[] { center.x, center.y, center.z });
+                    centers.Add(SceneHierarchy.Coordinates(found.Bounds.center));
                 }
             }
             return new BoardRegistration(sphere, centers, missing);
@@ -128,11 +127,8 @@ namespace RailroaderScenePatcher.Families {
         static double[] CullingSphereCenter(GameObject board) {
             var token = CullingAccess.Token(board.GetComponent<RendererCuller>());
             if (token == null || token.IsRemoved) return null;
-            var index = token.Index;
-            var all = CullingAccess.Spheres(token.Manager);
-            if (all == null || index < 0 || index >= all.Length) throw new InvalidOperationException("Culling sphere index out of range");
-            var center = SceneCoordinates.CheckedMap(all[index].position);
-            return new double[] { center.x, center.y, center.z };
+            var sphere = GroupCullers.Sphere(token) ?? throw new InvalidOperationException("Culling sphere index out of range");
+            return SceneHierarchy.Coordinates(SceneCoordinates.CheckedMap(sphere.position));
         }
 
         internal static string Label(object board) =>

@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher.Families {
         protected override string MissingTargetMessage => "The construction controller no longer exists.";
 
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
-            if (ConstructionSegmentNative.Problem != null) throw new InvalidOperationException(ConstructionSegmentNative.Problem);
+            ConstructionSegmentNative.RequireWritable();
             return new ConstructionSceneryScene(new BridgeConstructionFamily());
         }
 

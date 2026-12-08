@@ -69,13 +69,9 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal void ReconfigureNative(GameObject controllerObject) {
             var gone = controllerObject == null || controllerObject.GetComponent<GradeCrossingController>() == null;
             if (gone) throw new InvalidOperationException("This bell's crossing controller no longer exists");
-            var native = NativeBell(controllerObject);
-            var reference = DefaultReference(controllerObject);
-            var audio = reference?.Asset;
-            if (native == null || audio == null) return;
+            if (!TryLoadedBell(controllerObject, out var bell)) return;
             var selection = Selection(controllerObject);
-            var bell = new LoadedBell { Player = native, DefaultReference = reference, DefaultAudio = audio };
-            if (!ConfigureSelection(selection, bell)) ConfigureDefault(controllerObject, native, audio);
+            if (!ConfigureSelection(selection, bell)) ConfigureDefault(controllerObject, bell.Player, bell.DefaultAudio);
         }
 
         bool Offered(BellSource source, GameObject destination, AssetPackManager manager, IContentLibrary library) {
@@ -116,14 +112,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         // Configures the bell player for the new choice; when that fails, restores the previous choice and rethrows.
         void ApplyChoice(GameObject destination, NativeCrossingBellSelection selection, NativeCrossingBellSelection previous) {
-            var native = NativeBell(destination);
-            var defaultReference = DefaultReference(destination);
-            var defaultAudio = defaultReference?.Asset;
-            if (native == null || defaultAudio == null) return;
-            var bell = new LoadedBell { Player = native, DefaultReference = defaultReference, DefaultAudio = defaultAudio };
+            if (!TryLoadedBell(destination, out var bell)) return;
             try {
                 var configured = ConfigureSelection(selection, bell);
-                if (!configured && previous?.ConfiguredPlayer == native) ConfigureDefault(destination, native, defaultAudio);
+                if (!configured && previous?.ConfiguredPlayer == bell.Player) ConfigureDefault(destination, bell.Player, bell.DefaultAudio);
             } catch {
                 RestoreChoice(destination, previous, bell);
                 throw;
@@ -188,16 +180,11 @@ namespace RailroaderScenePatcher.Families.Crossings {
             try {
                 if (source != null && selection.Cancel == null) StartLoad(selection, source);
                 var destination = selection.gameObject;
-                var native = NativeBell(destination);
-                if (native == null) return;
                 // Wait for the controller's default audio reference before applying the choice, as native configures on arrival.
-                var defaultReference = DefaultReference(destination);
-                var unchanged = native == selection.ConfiguredPlayer
-                    && ReferenceEquals(defaultReference, selection.ConfiguredDefaultReference);
+                if (!TryLoadedBell(destination, out var bell)) return;
+                var unchanged = bell.Player == selection.ConfiguredPlayer
+                    && ReferenceEquals(bell.DefaultReference, selection.ConfiguredDefaultReference);
                 if (unchanged) return;
-                var defaultAudio = defaultReference?.Asset;
-                if (defaultAudio == null) return;
-                var bell = new LoadedBell { Player = native, DefaultReference = defaultReference, DefaultAudio = defaultAudio };
                 ApplySelection(destination, selection, bell);
             } catch (Exception e) {
                 SelectionFailed(selection, e);
@@ -218,6 +205,16 @@ namespace RailroaderScenePatcher.Families.Crossings {
             }
         }
 
+        // The bell player of the controller object with the controller's loaded default audio; false while either is missing.
+        static bool TryLoadedBell(GameObject controllerObject, out LoadedBell bell) {
+            var native = NativeBell(controllerObject);
+            var reference = DefaultReference(controllerObject);
+            var audio = reference?.Asset;
+            var loaded = native != null && audio != null;
+            bell = loaded ? new LoadedBell { Player = native, DefaultReference = reference, DefaultAudio = audio } : default;
+            return loaded;
+        }
+
         static bool Abandoned(NativeCrossingBellSelection selection) => selection == null || selection.Refresh == null;
 
         static AudioClip LoadedClip(Task<LoadedAssetReference<AudioClip>> task, LoadedAssetReference<AudioClip> result, BellFacts facts) {
@@ -230,7 +227,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return audio;
         }
 
-        static void Release(LoadedAssetReference<AudioClip> result) {
+        internal static void Release(IDisposable result) {
             try {
                 result?.Dispose();
             } catch (Exception e) {

@@ -70,27 +70,26 @@ namespace RailroaderScenePatcher.Families {
         // The live sphere radius from the CullingManager when registered; otherwise the serialized radius.
         internal static double SphereRadius(CullingManager.Token token, float serializedRadius) {
             if (token == null || token.IsRemoved) return serializedRadius;
-            var index = token.Index;
-            var all = CullingAccess.Spheres(token.Manager);
-            var inRange = all != null && index >= 0 && index < all.Length;
-            return inRange ? all[index].radius : serializedRadius;
+            return Sphere(token)?.radius ?? serializedRadius;
         }
 
         // The registered sphere centre in map coordinates; null when the culler holds no sphere.
         internal static double[] RegisteredCentre(CullingManager.Token token, Transform owner) {
             if (token == null || token.IsRemoved) return null;
+            var sphere = Sphere(token) ?? throw new InvalidOperationException("Culling sphere index out of range");
+            return Map(sphere.position, owner);
+        }
+
+        // The sphere the token's CullingManager holds for it; null when its index is out of range.
+        internal static BoundingSphere? Sphere(CullingManager.Token token) {
             var index = token.Index;
             var all = CullingAccess.Spheres(token.Manager);
-            if (all == null || index < 0 || index >= all.Length) {
-                throw new InvalidOperationException("Culling sphere index out of range");
-            }
-            return Map(all[index].position, owner);
+            return all != null && index >= 0 && index < all.Length ? all[index] : (BoundingSphere?)null;
         }
 
         // A scene point in map coordinates, for a point that moves with the owner the way culling spheres do.
         internal static double[] Map(Vector3 scene, Transform owner) {
-            var map = NativeInventory.MapPosition(scene, NativeInventory.MovesWithOrigin(owner));
-            return new double[] { map.x, map.y, map.z };
+            return SceneHierarchy.Coordinates(NativeInventory.MapPosition(scene, NativeInventory.MovesWithOrigin(owner)));
         }
     }
 }

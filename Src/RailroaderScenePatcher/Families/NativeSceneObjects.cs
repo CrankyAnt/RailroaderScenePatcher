@@ -64,8 +64,7 @@ namespace RailroaderScenePatcher.Families {
         static IReadOnlyDictionary<GameObject, GameObject> SeparateConstruction() {
             if (separateConstruction != null) return separateConstruction;
             var found = new Dictionary<GameObject, GameObject>();
-            foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>()) {
-                if (controller == null || !SceneHierarchy.Loaded(controller.gameObject)) continue;
+            foreach (var controller in BridgeFamily.LoadedControllers()) {
                 var bridge = BridgeStructure.ControlledBridge(SceneVerdicts.Facts(controller.gameObject)) as HierarchyNode;
                 if (bridge != null) found[controller.gameObject] = bridge.Transform.gameObject;
             }
@@ -108,11 +107,9 @@ namespace RailroaderScenePatcher.Families {
         internal static string MarkerKind(Component marker) =>
             marker is TrackMarker tm ? Convert.ToString(tm.type, CultureInfo.InvariantCulture) : null;
 
-        static HashSet<object> PhotoMarkers() => photoMarkers ?? ReadPhotoMarkers();
+        static HashSet<object> PhotoMarkers() => photoMarkers ?? RefreshPhotoMarkers();
 
-        internal static void RefreshPhotoMarkers() => ReadPhotoMarkers();
-
-        static HashSet<object> ReadPhotoMarkers() {
+        internal static HashSet<object> RefreshPhotoMarkers() {
             var found = new HashSet<object>();
             try {
                 foreach (var rig in Resources.FindObjectsOfTypeAll<BuilderPhotoController>()) {
@@ -146,7 +143,7 @@ namespace RailroaderScenePatcher.Families {
             if (candidate == Candidate.None) return null;
             var go = c.gameObject;
             var starter = candidate == Candidate.Marker && starters.Use(c) == StarterUse.Used;
-            if (SceneObjectRules.ScopeExclusion(SceneVerdicts.Facts(go), starter) != null) return null;
+            if (ScopeExclusion(go, starter) != null) return null;
             switch (candidate) {
                 case Candidate.Transform:
                     return TransformFamily(go);

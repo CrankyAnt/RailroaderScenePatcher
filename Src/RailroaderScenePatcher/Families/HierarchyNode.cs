@@ -129,12 +129,7 @@ namespace RailroaderScenePatcher.Families {
             }
         }
 
-        public string MarkerType {
-            get {
-                var marker = FirstComponent<TrackMarker>();
-                return marker is null ? null : NativeSceneObjects.MarkerKind(marker);
-            }
-        }
+        public string MarkerType => NativeSceneObjects.MarkerKind(FirstComponent<TrackMarker>());
 
         public string SynchronizedText => FirstComponent<TextSynchronizer>()?.text;
         public string ShownText => FirstComponent<TMPro.TMP_Text>()?.text;

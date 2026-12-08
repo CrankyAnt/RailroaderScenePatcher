@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.Families {
                 }
                 var path = parent != null && paths.TryGetValue(parent, out var parentPath)
                     ? $"{parentPath}/{part.name}"
-                    : Relative(frame, part);
+                    : BridgeFingerprint.Relative(frame, part);
                 paths[part] = path;
                 var inherited = parent != null && separate.TryGetValue(parent, out var parentSeparate) && parentSeparate;
                 var isSeparate = GroupMembership.OwnSeparateBranchNoRefresh(part.gameObject) ?? inherited;
@@ -139,7 +139,9 @@ namespace RailroaderScenePatcher.Families {
             var parent = part.parent == frame ? null : part.parent.gameObject;
             var animated = SceneVerdicts.Animated(part, frame) || (moves != null && moves(part));
             var id = $"{path}#{part.GetInstanceID()}";
-            return new GroupPart(id, Coordinates(local), Coordinates(turn), active, switched, go, parent, animated, separate);
+            var position = SceneHierarchy.Coordinates(local);
+            var rotation = SceneHierarchy.Coordinates(turn);
+            return new GroupPart(id, position, rotation, active, switched, go, parent, animated, separate);
         }
 
         List<GroupCuller> Cullers(GameObject[][] listedBy) {
@@ -183,7 +185,7 @@ namespace RailroaderScenePatcher.Families {
         }
 
         string CullerId(Component culler) {
-            var path = paths.TryGetValue(culler.transform, out var known) ? known : Relative(frame, culler.transform);
+            var path = paths.TryGetValue(culler.transform, out var known) ? known : BridgeFingerprint.Relative(frame, culler.transform);
             return $"{path}|{culler.GetType().FullName}";
         }
 
@@ -207,11 +209,5 @@ namespace RailroaderScenePatcher.Families {
             }
             return found;
         }
-
-        static string Relative(Transform root, Transform t) => t == root ? "." : $"{Relative(root, t.parent)}/{t.name}";
-
-        static double[] Coordinates(Vector3 v) => SceneHierarchy.Coordinates(v);
-
-        static double[] Coordinates(Quaternion q) => SceneHierarchy.Coordinates(q);
     }
 }

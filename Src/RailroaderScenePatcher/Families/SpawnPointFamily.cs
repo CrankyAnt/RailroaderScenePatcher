@@ -50,18 +50,12 @@ namespace RailroaderScenePatcher.Families {
         protected override ObjectState ObserveObject(GameObject go) => ReadRootState(go);
 
         public IReadOnlyList<int> MapPriorities(string scene) {
-            bool InMap(SpawnPoint c) => c != null && Loaded(c.gameObject) && c.gameObject.scene.name == scene && !InModObject(c.transform);
+            bool InMap(SpawnPoint c) =>
+                c != null && Loaded(c.gameObject) && c.gameObject.scene.name == scene && !ModObjectWorld.Within(c.gameObject);
             return Resources.FindObjectsOfTypeAll<SpawnPoint>()
                 .Where(InMap)
                 .Select(c => c.priority)
                 .ToArray();
-        }
-
-        static bool InModObject(Transform t) {
-            for (; t != null; t = t.parent) {
-                if (ModObjectWorld.IsModObject(t.gameObject)) return true;
-            }
-            return false;
         }
 
         static SpawnPoint Point(object spawnPoint) {

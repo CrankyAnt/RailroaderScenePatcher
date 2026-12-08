@@ -121,7 +121,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         }
 
         public IReadOnlyList<double> SegmentLengths(string id) {
-            var found = Graph().GetSegment(id);
+            var found = TrackMarkerWorld.Graph().GetSegment(id);
             return found == null ? Array.Empty<double>() : new double[] { found.GetLength() };
         }
 
@@ -225,19 +225,16 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 && NativeSceneObjects.ScopeExclusion(g) == null;
         }
 
-        static Graph Graph() => Track.Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
-
         static object Live(TrackSpan span) => span == null ? null : span;
 
         // The registered span with this ID; a destroyed span reads as null.
         static TrackSpan Lookup(string id) {
-            var found = Graph().SpanForId(id);
+            var found = TrackMarkerWorld.Graph().SpanForId(id);
             return found == null ? null : found;
         }
 
         static TrackLocation Location(SerializableLocation serialized) {
-            var end = serialized.end == TrackSegment.End.A ? "a" : "b";
-            return new TrackLocation(serialized.segmentId, end, serialized.distance);
+            return new TrackLocation(serialized.segmentId, TrackMarkerWorld.End(serialized.end), serialized.distance);
         }
 
         static SerializableLocation Serializable(TrackLocation value) {
@@ -245,8 +242,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var distance = (float)value.Distance;
             var representable = !Single.IsNaN(distance) && !Single.IsInfinity(distance);
             if (!representable) throw new InvalidOperationException("The distance exceeds the game's numeric precision");
-            var end = value.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
-            return new SerializableLocation(value.Segment, distance, end);
+            return new SerializableLocation(value.Segment, distance, TrackMarkerWorld.NativeEnd(value.End));
         }
 
         static GradeCrossingController ControllerOf(object target) {

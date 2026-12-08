@@ -96,8 +96,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
             });
         }
 
-        internal static string BellProblem(GameObject go) => BellRefusal(go)?.Detail;
-
         // Refuse Enabled edits when an ancestor GameObjectCuller would override it or bell reconfiguration is unavailable.
         internal static Refusal ActivityProblemRefusal(GameObject go) {
             if (go == null) return null;
@@ -107,8 +105,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
             }
             return go.GetComponent<IntegerLoopingPlayer>() != null ? bellEnable : null;
         }
-
-        internal static string ActivityProblem(GameObject go) => ActivityProblemRefusal(go)?.Detail;
 
         protected override GameObject RequireGroup(object group) => Device(group, "crossing controller");
 
@@ -140,7 +136,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return problem == null ? null : $"This {Noun} cannot be edited: {problem}";
         }
 
-        public override string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
+        public override string ActivityRefusal(object part) => ActivityProblemRefusal(part as GameObject)?.Detail;
 
         // Crossing masts and bells never hold lake surfaces.
         public override string PlacementRefusal(object target) => null;
@@ -150,8 +146,8 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var root = ControllerOf(part)
                 ?? throw new InvalidOperationException($"The crossing controller of this {Noun} no longer exists");
             var parent = part.transform.parent;
-            var parentPlacement = PlacementOf(parent);
-            var state = new ObjectState(PlacementOf(part.transform), WorldActivity.Serialized(part, root));
+            var parentPlacement = GroupWorld.MapPlacement(parent);
+            var state = new ObjectState(GroupWorld.MapPlacement(part.transform), WorldActivity.Serialized(part, root));
             var group = Observe(root);
             var separate = GroupMembership.IsSeparate(part);
             return new PartObservation(state, root, group, parent.gameObject, parentPlacement, separate);
@@ -200,11 +196,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return target as GameObject ?? throw new InvalidOperationException($"The {noun} no longer exists");
         }
 
-        static Placement PlacementOf(Transform transform) {
-            var position = SceneHierarchy.Coordinates(NativeInventory.MapPosition(transform));
-            return new Placement(position, SceneHierarchy.Coordinates(transform.rotation));
-        }
-
         bool IsPart(GameObject g) => SceneHierarchy.Loaded(g) && ControllerOf(g) != null && PartComponent(g) != null;
 
         Component PartComponent(GameObject g) {
@@ -213,7 +204,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         string Problem(GameObject go) {
             if (go == null) return "it no longer exists";
-            return bells ? BellProblem(go) : MastProblem(go);
+            return bells ? BellRefusal(go)?.Detail : MastProblem(go);
         }
     }
 }

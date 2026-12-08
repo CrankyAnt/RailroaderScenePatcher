@@ -38,7 +38,8 @@ namespace RailroaderScenePatcher.Families {
             return new ColliderState(id, shape, enabled, chainActive, active, position, rotation, follows);
         }
 
-        static string Relative(Transform root, Transform t) => t == root ? "." : $"{Relative(root, t.parent)}/{t.name}";
+        // The path of t below root, "." for root itself.
+        internal static string Relative(Transform root, Transform t) => t == root ? "." : $"{Relative(root, t.parent)}/{t.name}";
 
         internal static string Shape(Collider c) {
             var common = $"{c.GetType().FullName} trigger={c.isTrigger} layer={c.gameObject.layer} contactOffset={Exact(c.contactOffset)}";

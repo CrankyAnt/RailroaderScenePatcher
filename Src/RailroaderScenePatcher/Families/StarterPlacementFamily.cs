@@ -11,6 +11,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Session;
 using Track;
 using UnityEngine;
 
@@ -94,8 +95,7 @@ namespace RailroaderScenePatcher.Families {
         }
 
         public double CutLength(IReadOnlyList<string> cars) {
-            var built = StateManager.DescriptorsForIdentifiers(cars.ToArray());
-            return ConsistLength.OfDescriptors(built);
+            return ConsistLength.OfDescriptors(StateManager.DescriptorsForIdentifiers(cars.ToArray()));
         }
 
         // Runs one step of the track walk and turns each failure into the reason the placement shows.
@@ -117,7 +117,7 @@ namespace RailroaderScenePatcher.Families {
 
         static Location NativeLocation(TrackLocation at) {
             var segment = Segment(at.Segment) ?? throw new StarterTrackException(NoTrack);
-            var end = at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
+            var end = NativeEnd(at.End);
             return Walk(() => new Location(segment, (float)at.Distance, end));
         }
 
@@ -144,7 +144,7 @@ namespace RailroaderScenePatcher.Families {
             var sum = p.x + p.y + p.z;
             if (Single.IsNaN(sum) || Single.IsInfinity(sum))
                 throw new StarterTrackException($"The track has no finite position at {at.Display}.");
-            return new double[] { p.x, p.y, p.z };
+            return SceneHierarchy.Coordinates(p);
         }
     }
 }

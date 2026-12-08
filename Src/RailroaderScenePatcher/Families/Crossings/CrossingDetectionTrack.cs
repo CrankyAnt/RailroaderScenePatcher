@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal static int Revision { get; private set; }
 
         internal static IDetectionTrack Current() {
-            var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var shared = TrackMarkerWorld.Graph();
             if (!ReferenceEquals(shared, subscribed) || cache == null) Subscribe(shared);
             return cache;
         }
@@ -39,15 +39,17 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal static void Invalidate() => cache?.Clear();
 
         internal static IReadOnlyList<Vector3> PreviewRoute(SpanRange range) {
-            Current();
-            var track = new CrossingDetectionTrack(subscribed);
+            var track = Live();
             if (!track.HasRoute(range.From, range.To)) return Array.Empty<Vector3>();
             var points = new List<Vector3>();
             subscribed.FindPoints(track.Clamped(range.From), track.Clamped(range.To), SamplerStep, Caller, points);
             return points;
         }
 
-        internal static ICircuitTrack Routes() {
+        internal static ICircuitTrack Routes() => Live();
+
+        // A reader of the current track graph, subscribed to its changes.
+        static CrossingDetectionTrack Live() {
             Current();
             return new CrossingDetectionTrack(subscribed);
         }
@@ -95,8 +97,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         Location Clamped(TrackLocation at) {
             var segment = graph.GetSegment(at.Segment) ?? throw new InvalidOperationException($"Segment {at.Segment} is missing");
-            var end = at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
-            return new Location(segment, (float)at.Distance, end).Clamped();
+            return new Location(segment, (float)at.Distance, TrackMarkerWorld.NativeEnd(at.End)).Clamped();
         }
     }
 }

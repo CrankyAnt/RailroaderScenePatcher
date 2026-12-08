@@ -74,8 +74,7 @@ namespace RailroaderScenePatcher.Families {
             foreach (var holder in crossbuckHolders) ReadCrossingMembership(holder, CrossbucksBelow(holder));
             foreach (var controller in world.GetComponentsInChildren<GradeCrossingController>(true)) {
                 if (controller == null) continue;
-                var controllerNode = HierarchyNode.Get(controller.transform, driven, nodes);
-                if (SceneObjectRules.ScopeExclusion(controllerNode) != null) continue;
+                if (SceneObjectRules.ScopeExclusion(HierarchyNode.Get(controller.transform, driven, nodes)) != null) continue;
                 ReadCrossingMembership(controller.transform, EquipmentBelow(controller));
             }
         }
@@ -129,10 +128,8 @@ namespace RailroaderScenePatcher.Families {
         static Transform TransformOf(IHierarchyNode node) => ((HierarchyNode)node).Transform;
 
         static IReadOnlyList<double> MapPosition(IHierarchyNode node) {
-            var position = mapPositions.GetValue(TransformOf(node), transform => {
-                var at = NativeInventory.MapPosition(transform);
-                return new[] { (double)at.x, at.y, at.z };
-            });
+            var position = mapPositions.GetValue(
+                TransformOf(node), transform => SceneHierarchy.Coordinates(NativeInventory.MapPosition(transform)));
             return position.All(value => !Double.IsNaN(value) && !Double.IsInfinity(value)) ? position : null;
         }
     }

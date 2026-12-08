@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         }
 
         public void Rebuild(TrackLocation location) {
-            var graph = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var graph = TrackMarkerWorld.Graph();
             var segment = graph.GetSegment(location.Segment);
             if (segment == null) throw new InvalidOperationException("The pad's track segment is unavailable");
             var trackPoint = new Location(segment, (float)location.Distance, TrackSegment.End.A).Clamped();

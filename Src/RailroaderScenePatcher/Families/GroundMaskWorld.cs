@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher.Families {
             var modifiers = mask is MapMaskBase shaped ? Modifiers(shaped) : held.Length;
             var id = IdOf(root, mask);
             var flattens = Flattens(mask);
-            var at = new double[] { centre.x, centre.y, centre.z };
+            var at = SceneHierarchy.Coordinates(centre);
             var axis = Axis(mask);
             var expected = Expected(mask, centre);
             return new GroundMaskState(id, mask.gameObject.name, enabled, flattens, at, axis, modifiers, registrations, missing, expected);
@@ -176,10 +176,10 @@ namespace RailroaderScenePatcher.Families {
                 var along = first - second;
                 along.y = 0;
                 var axis = along.magnitude <= 0.001f ? null : new double[] { along.normalized.x, 0, along.normalized.z };
-                return new GroundMaskRegistration(new double[] { centre.x, centre.y, centre.z }, axis);
+                return new GroundMaskRegistration(SceneHierarchy.Coordinates(centre), axis);
             }
             var bounds = descriptor.Bounds;
-            return new GroundMaskRegistration(new double[] { bounds.center.x, bounds.center.y, bounds.center.z }, null);
+            return new GroundMaskRegistration(SceneHierarchy.Coordinates(bounds.center), null);
         }
     }
 }

@@ -31,11 +31,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 Cancel.Dispose();
                 Cancel = null;
             }
-            try {
-                AudioReference?.Dispose();
-            } catch (Exception e) {
-                PatcherLog.Debug(() => $"Crossing bell audio release failed: {e}");
-            }
+            CrossingBells.Release(AudioReference);
             AudioReference = null;
             Clip = null;
         }

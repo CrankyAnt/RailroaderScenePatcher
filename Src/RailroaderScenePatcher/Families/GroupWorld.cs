@@ -114,7 +114,7 @@ namespace RailroaderScenePatcher.Families {
         public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) {
             var go = MembershipObject(part);
             var root = GroupMembership.RootOf(go);
-            if (root == null || !ValidPosition(inMap)) return null;
+            if (root == null || !PlacementMath.IsFinitePosition(inMap)) return null;
             bool Strays(GameObject other) {
                 if (other == null || other == go) return false;
                 if (GroupMembership.IsSeparate(other) || trackPlaced?.Contains(other) == true) return false;
@@ -123,12 +123,6 @@ namespace RailroaderScenePatcher.Families {
                 return !GroupRange.WithinGroupRange(inMap.Position, position);
             }
             return GroupMembership.RangeParts(root).Any(Strays);
-        }
-
-        static bool ValidPosition(Placement placement) {
-            var position = placement?.Position;
-            if (position == null || position.Length != 3) return false;
-            return !position.Any(value => Double.IsNaN(value) || Double.IsInfinity(value));
         }
 
         public void SetPartMembership(object part, bool? separate) {

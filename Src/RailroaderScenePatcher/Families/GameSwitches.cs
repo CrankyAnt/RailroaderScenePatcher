@@ -31,8 +31,8 @@ namespace RailroaderScenePatcher.Families {
         internal static string MembersProblem {
             get {
                 if (SceneryAccess.HasProgressionLists) return null;
-                var report = PatcherLog.ReportToAuthor;
-                return $"The patcher can't read which objects the game's progression controllers switch on or off. {report}";
+                return "The patcher can't read which objects the game's progression controllers switch on or off. "
+                    + PatcherLog.ReportToAuthor;
             }
         }
 

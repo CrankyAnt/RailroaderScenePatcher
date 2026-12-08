@@ -81,8 +81,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         }
 
         static TrackLocation TrackLocationOf(Location location) {
-            var end = location.end == TrackSegment.End.A ? "a" : "b";
-            return new TrackLocation(location.segment.id, end, location.distance);
+            return new TrackLocation(location.segment.id, TrackMarkerWorld.End(location.end), location.distance);
         }
 
         static double Away(double x, double z, Vector3 crossing) {

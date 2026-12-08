@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Session;
 using Track.Crossings;
 using UnityEngine;
 
@@ -27,30 +28,26 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         internal Action<GameObject> ReconfigureBell => bells == null ? (Action<GameObject>)null : bells.ReconfigureNative;
 
-        public string BellDefinition(object target) {
-            return target is GameObject destination && CanChooseBell(destination) ? bells.Selected(destination) : null;
-        }
+        public string BellDefinition(object target) => CanChooseBell(target, out var destination) ? bells.Selected(destination) : null;
 
         public void CheckBellDefinition(object target, string identifier) {
-            if (!(target is GameObject destination) || !CanChooseBell(destination)) throw new InvalidOperationException(NoBellSounds);
+            if (!CanChooseBell(target, out var destination)) throw new InvalidOperationException(NoBellSounds);
             bells.CheckChoice(destination, identifier);
         }
 
         public void SetBellDefinition(object target, string identifier) {
-            if (target is GameObject destination && CanChooseBell(destination)) bells.Select(destination, identifier);
+            if (CanChooseBell(target, out var destination)) bells.Select(destination, identifier);
             else if (identifier != null) throw new InvalidOperationException(NoBellSounds);
         }
 
-        public IReadOnlyList<CrossingBellOption> BellOptions(object target) {
-            return target is GameObject destination && CanChooseBell(destination)
-                ? bells.Options(destination)
-                : Array.Empty<CrossingBellOption>();
-        }
+        public IReadOnlyList<CrossingBellOption> BellOptions(object target) =>
+            CanChooseBell(target, out var destination) ? bells.Options(destination) : Array.Empty<CrossingBellOption>();
 
-        bool CanChooseBell(GameObject destination) {
-            if (bells == null || destination == null) return false;
-            var loaded = destination.scene.IsValid() && destination.scene.isLoaded;
-            return loaded && destination.GetComponents<GradeCrossingController>().Length == 1;
+        // A bell can be chosen for a loaded object that holds exactly one crossing controller.
+        bool CanChooseBell(object target, out GameObject destination) {
+            destination = target as GameObject;
+            if (bells == null || !SceneHierarchy.Loaded(destination)) return false;
+            return destination.GetComponents<GradeCrossingController>().Length == 1;
         }
     }
 }

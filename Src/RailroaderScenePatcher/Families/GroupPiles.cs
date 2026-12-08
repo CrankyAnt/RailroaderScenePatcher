@@ -79,15 +79,12 @@ namespace RailroaderScenePatcher.Families {
         }
 
         static void CheckSphere(BulkScenery pile, CullingManager.Token token, Placement now) {
-            var index = token.Index;
-            var all = CullingAccess.Spheres(token.Manager);
             var kind = StorageDisplays.BulkKind(pile.GetType().FullName);
-            if (all == null || index < 0 || index >= all.Length) {
-                throw new InvalidOperationException($"The culling sphere of the {kind} {pile.name} isn't registered.");
-            }
-            var centre = GroupCullers.Map(all[index].position, pile.transform);
+            var sphere = GroupCullers.Sphere(token)
+                ?? throw new InvalidOperationException($"The culling sphere of the {kind} {pile.name} isn't registered.");
+            var centre = GroupCullers.Map(sphere.position, pile.transform);
             var strayed = Distance(centre, now.Position) > SphereDistance;
-            if (strayed || Math.Abs(all[index].radius - CullingAccess.BulkCullingRadius(pile)) > SameDistance) {
+            if (strayed || Math.Abs(sphere.radius - CullingAccess.BulkCullingRadius(pile)) > SameDistance) {
                 var message = $"The culling sphere of the {kind} {pile.name} didn't move with it to its new position.";
                 throw new InvalidOperationException(message);
             }

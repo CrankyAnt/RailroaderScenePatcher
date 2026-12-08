@@ -86,7 +86,7 @@ namespace RailroaderScenePatcher.Families {
             return null;
         }
 
-        static IEnumerable<TrackConstructionScenery> LoadedControllers() =>
+        internal static IEnumerable<TrackConstructionScenery> LoadedControllers() =>
             Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject));
 
         protected override BridgeObservation ObserveObject(GameObject bridge) {

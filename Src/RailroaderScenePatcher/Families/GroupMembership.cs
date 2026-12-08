@@ -36,24 +36,20 @@ namespace RailroaderScenePatcher.Families {
         }
 
         static bool? SeparateBranch(GameObject go) {
-            var verdict = SceneVerdicts.PartVerdictOf(go);
-            var recorded = Recorded(go);
-            if (recorded.HasValue) return recorded;
-            if (ListedPart(verdict)) return verdict.Separate;
-            return CrossingSeparate(go);
+            SceneVerdicts.Verdicts();
+            return OwnSeparateBranchNoRefresh(go);
         }
 
-        // Fast variant for callers that have already ensured Verdicts() on this frame.
+        // Whether go itself is separate, null when only its parent decides; for callers that already ensured Verdicts()
+        // on this frame.
         internal static bool? OwnSeparateBranchNoRefresh(GameObject go) {
             if (go == null) return null;
             var recorded = Recorded(go);
             if (recorded.HasValue) return recorded;
-            var listed = SceneVerdicts.Classified.Parts.TryGetValue(go, out var verdict) && ListedPart(verdict);
-            if (listed) return verdict.Separate;
+            var found = SceneVerdicts.Classified.Parts.TryGetValue(go, out var verdict);
+            if (found && verdict != null && verdict.Disposition != PartDisposition.NotListed) return verdict.Separate;
             return CrossingSeparate(go);
         }
-
-        static bool ListedPart(PartVerdict verdict) => verdict != null && verdict.Disposition != PartDisposition.NotListed;
 
         static bool? CrossingSeparate(GameObject go) =>
             SceneVerdicts.Classified.CrossingMembership.TryGetValue(go, out var member) ? !member : (bool?)null;
