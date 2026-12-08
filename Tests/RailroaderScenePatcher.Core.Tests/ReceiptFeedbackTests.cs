@@ -17,6 +17,22 @@ static class ReceiptFeedbackTests {
         Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "placed" && feedback.Messages[1].Text == "copied", "Gizmo result stands above Copy ID");
         feedback.Report(EditFeedback.GizmoPlace, "cancelled", StatusTone.Plain, FeedbackKind.Gizmo);
         Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "cancelled" && feedback.Messages[1].Text == "copied", "Cancelled drag replaces gizmo result and keeps Copy ID");
+        var queue = new RequestQueue(feedback);
+        queue.Enqueue(EditFeedback.GizmoPlace, "Gizmo", () => { }, RequestKind.Gizmo);
+        Check(queue.Cancel("cancelled before running") && feedback.Messages.Count == 2 && feedback.Messages[1].Text == "copied", "Cancelled queued Gizmo keeps Copy ID");
+        feedback.Refuse(EditFeedback.GizmoPlace, "Gizmo", "preflight blocked", RequestQueue.FeedbackKindFor(RequestKind.Gizmo));
+        Check(feedback.Messages.Count == 2 && feedback.Messages[1].Text == "copied", "Queued Gizmo preflight refusal keeps Copy ID");
+        Exception? wrappedStale = null;
+        try { EditRefusal.Check(() => throw new RefusalException(RefusalCode.StaleInventory, "The inventory is stale.")); } catch (Exception e) { wrappedStale = e; }
+        Check(wrappedStale != null && Refusal.CodeOf(wrappedStale) == RefusalCode.StaleInventory, "EditRefusal preserves StaleInventory code");
+        feedback.Report(EditFeedback.GizmoPlace, "Gizmo unavailable: " + wrappedStale!.Message, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(wrappedStale));
+        Check(feedback.Messages.Count == 2, "Stale gizmo report keeps Copy ID");
+        feedback.InventoryCurrent();
+        Check(feedback.Messages.Count == 1 && feedback.Messages[0].Text == "copied", "InventoryCurrent clears wrapped stale Gizmo refusal");
+        feedback.Refuse("Snap", "Snap target", new RefusalException(RefusalCode.StaleInventory, "The inventory is stale."), useBaseException: true);
+        Check(feedback.Messages.Count == 1 && feedback.Messages[0].RefusalCode == RefusalCode.StaleInventory, "Exception refusal carries StaleInventory code");
+        feedback.InventoryCurrent();
+        Check(feedback.Messages.Count == 0, "InventoryCurrent clears caught stale exception refusal");
         feedback.Inspecting(new object());
         Check(feedback.Messages.Count == 0, "New object clears both results");
 

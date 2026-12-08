@@ -645,7 +645,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     preview = addition == null ? session.PreviewCoverage(identity, circuit, value, pin(host.Selected)) : session.PreviewAddition(identity, addition, value, pin(host.Selected));
                     if (preview.Ranges != null) routes = CoverageRoutes.Preview(preview.Ranges);
                 } catch (Exception e) {
-                    host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", PatcherLog.Reason(e, useBaseException: true));
+                    host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", e, useBaseException: true);
                     host.Presentation?.RequestRefresh();
                     return;
                 }

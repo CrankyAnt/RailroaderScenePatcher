@@ -145,28 +145,26 @@ internal sealed class EditFeedback {
     internal void ClearPlace(string place) { messages.RemoveAll(m => m.Source == place && !m.Kept); }
     internal void Withdraw(string place, string message) { messages.RemoveAll(m => m.Source == place && m.Text == message); }
 
-    internal void Refuse(string place, string action, Refusal? refusal) {
+    internal void Refuse(string place, string action, Refusal? refusal, FeedbackKind kind = FeedbackKind.Normal) {
         var code = refusal?.Code ?? RefusalCode.None;
-        Report(place, action + " refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail)), StatusTone.Bad, refusalCode: code);
+        Report(place, action + " refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail)), StatusTone.Bad, kind, code);
     }
-    internal void Refuse(string place, string action, string reason) => Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad);
+    internal void Refuse(string place, string action, string reason, FeedbackKind kind = FeedbackKind.Normal) =>
+        Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad, kind);
+    internal void Refuse(string place, string action, Exception exception, bool useBaseException = false, FeedbackKind kind = FeedbackKind.Normal) =>
+        Report(place, action + " refused. " + EditReasons.Sentence(PatcherLog.Reason(exception, useBaseException)), StatusTone.Bad, kind, Refusal.CodeOf(exception));
 
     internal bool Run(string place, string action, string? blocked, SceneInventory? inventory, SceneObservation? selected, Func<InspectedTarget, Outcome?> change,
         Func<SceneObservation, InspectedTarget>? pin = null, string? completed = null, Func<Outcome?>? guard = null,
         StatusTone completedTone = StatusTone.Good) {
-        void RefuseCaught(Exception e) {
-            var code = Refusal.CodeOf(e);
-            if (code != RefusalCode.None) Refuse(place, action, new Refusal(code, PatcherLog.Reason(e)));
-            else Refuse(place, action, PatcherLog.Reason(e));
-        }
         if (blocked != null) { Refuse(place, action, blocked); return false; }
         if (inventory == null || selected == null) { Refuse(place, action, "Click Refresh, then inspect an object."); return false; }
         Outcome? guarded = null;
-        try { guarded = guard?.Invoke(); } catch (Exception e) { RefuseCaught(e); return false; }
+        try { guarded = guard?.Invoke(); } catch (Exception e) { Refuse(place, action, e); return false; }
         if (guarded != null && !guarded.Applied) { ReportFailure(place, action, selected, guarded); return false; }
         Outcome? outcome;
         try { outcome = change(pin != null ? pin(selected) : inventory.PinForEdit(selected)); }
-        catch (Exception e) { RefuseCaught(e); return false; }
+        catch (Exception e) { Refuse(place, action, e); return false; }
         if (outcome == null) { Refuse(place, action, "Scene Patcher couldn't determine the result of the edit"); return false; }
         if (!outcome.Applied) { ReportFailure(place, action, selected, outcome); return false; }
         Report(place, EditResult(action, outcome.Unchanged, outcome.Reverted, completed),
@@ -179,7 +177,7 @@ internal sealed class EditFeedback {
         var recovery = RecoveryGuidance.For(outcome);
         var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
         var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
-        Report(place, recovery.Line(action, reason), RecoveryWarning(recovery.Kind) ? StatusTone.Warning : StatusTone.Bad);
+        Report(place, recovery.Line(action, reason), RecoveryWarning(recovery.Kind) ? StatusTone.Warning : StatusTone.Bad, refusalCode: isRefusal ? outcome.RefusalCode : RefusalCode.None);
         messages[0].Recovery = recovery;
     }
 }

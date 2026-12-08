@@ -1122,7 +1122,7 @@ namespace RailroaderScenePatcher.Session {
                     choosingSnap = false;
                     Queue(SnapPlace, "Snap target", pin => {
                         try { preparedSnap = snap.Prepare(identity, pin(Selected), confirmed, choice); }
-                        catch (Exception e) { EndWorldEditAction(); feedback.Refuse(SnapPlace, "Snap target", PatcherLog.Reason(e, useBaseException: true)); }
+                        catch (Exception e) { EndWorldEditAction(); feedback.Refuse(SnapPlace, "Snap target", e, useBaseException: true); }
                     }, EndWorldEditAction, kind: RequestKind.Snap);
                 }
                 if (inspectOnly && candidate.Observation != null) InspectObservation(candidate.Observation);
@@ -1312,7 +1312,7 @@ namespace RailroaderScenePatcher.Session {
 
         internal void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, bool retryOnHistoryChange = false, RequestKind kind = RequestKind.Other) {
             CompleteSteppedRefresh();
-            void Refuse(string reason) { feedback.Refuse(place, action, reason); refused?.Invoke(); }
+            void Refuse(string reason) { feedback.Refuse(place, action, reason, RequestQueue.FeedbackKindFor(kind)); refused?.Invoke(); }
             if (Requests.RefuseBusyInput(place, action)) { refused?.Invoke(); return; }
             var blocked = selection?.Pending != null ? "a world selection is pending. Confirm or cancel it first."
                 : gizmo?.Active == true || PadBinding.Dragging ? "the gizmo is being dragged. Release it to apply, or press Escape to cancel."
@@ -1395,7 +1395,7 @@ namespace RailroaderScenePatcher.Session {
         internal void GizmoUnavailable(Exception e) {
             var reason = e is EditRefusal ? e.Message : PatcherLog.Reason(e, useBaseException: true);
             if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path);
-            feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad, FeedbackKind.Gizmo);
+            feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(e));
         }
 
         void LogGroupVerdicts() {

@@ -195,6 +195,12 @@ static class BoardTests {
         session.InspectedOutput(ambiguous, out _);
         Assert(world.Finds == finds + 2, "Failed resolution is remembered for that observation");
         world.Boards.Remove(twin);
+        finds = world.Finds;
+        Assert(session.InspectedOutput(inspected, out _).Settled && world.Finds == finds + 1, "Switching to another observation resolves it");
+        Assert(session.InspectedOutput(ambiguous, out _).Settled && world.Finds == finds + 2, "Reselecting the earlier observation re-resolves it instead of reusing the earlier miss");
+        finds = world.Finds;
+        Assert(session.InspectedOutput(refreshed, out _, group: true).Settled && session.InspectedOutput(ambiguous, out _).Settled && session.InspectedOutput(refreshed, out _, group: true).Settled && world.Finds == finds + 1,
+            "Group output slot does not evict selected output slot");
     }
     static readonly TargetIdentity Sylva = new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType, LocationSigns.Structure);
     static readonly TargetIdentity Whittier = new TargetIdentity(Scene, OtherPath, LocationSigns.CullerType, LocationSigns.Structure);

@@ -146,7 +146,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     host.Feedback.View(FeedbackView());
                     guidedFields = guided.Draft;
                     guidedSnap = null;
-                } catch (Exception e) { host.Feedback.Refuse(GuidedPlace, "Target", PatcherLog.Reason(e, useBaseException: true)); }
+                } catch (Exception e) { host.Feedback.Refuse(GuidedPlace, "Target", e, useBaseException: true); }
                 host.Presentation?.RequestRefresh();
             });
         }
@@ -315,7 +315,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string?, string?>)session.MarkerIdRefusal, GuidedValuesRecovery);
                     if (refusal != null) host.Feedback.Refuse(GuidedPlace, "Review", refusal);
                 } catch (Exception e) {
-                    host.Feedback.Refuse(GuidedPlace, "Review", PatcherLog.Reason(e, useBaseException: true));
+                    host.Feedback.Refuse(GuidedPlace, "Review", e, useBaseException: true);
                     guided.Review(null, GuidedRecovery);
                 }
                 host.Presentation?.RequestRefresh();

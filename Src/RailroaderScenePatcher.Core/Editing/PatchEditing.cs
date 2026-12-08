@@ -721,17 +721,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public DependentOutput OutputOf(object? resolved) => engine.Output(resolved!);
 
-    sealed class ResolvedObservation { internal object? Target; }
-    readonly ConditionalWeakTable<SceneObservation, ResolvedObservation> resolvedObservations = new ConditionalWeakTable<SceneObservation, ResolvedObservation>();
+    (SceneObservation? Observation, object? Target) inspectedOutput, inspectedGroupOutput;
 
-    internal DependentOutput InspectedOutput(SceneObservation inspected, out string? problem) {
+    internal DependentOutput InspectedOutput(SceneObservation inspected, out string? problem, bool group = false) {
         problem = null;
         try {
-            if (!resolvedObservations.TryGetValue(inspected, out var cached)) {
-                cached = new ResolvedObservation { Target = Resolve(inspected.Identity) };
-                resolvedObservations.Add(inspected, cached);
+            ref var slot = ref (group ? ref inspectedGroupOutput : ref inspectedOutput);
+            if (!ReferenceEquals(slot.Observation, inspected)) {
+                slot = (null, null);
+                var target = Resolve(inspected.Identity);
+                slot = (inspected, target);
             }
-            return OutputOf(cached.Target);
+            return OutputOf(slot.Target);
         } catch (Exception e) { problem = PatcherLog.Reason(e, useBaseException: true); return DependentOutput.None; }
     }
 

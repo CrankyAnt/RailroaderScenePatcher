@@ -9,6 +9,7 @@ internal enum RequestKind { Other, Gizmo, Snap }
 
 internal sealed class RequestQueue {
     internal static bool ClearsConnectionsPreviewOnQueue(RequestKind kind) => kind != RequestKind.Gizmo;
+    internal static FeedbackKind FeedbackKindFor(RequestKind kind) => kind == RequestKind.Gizmo ? FeedbackKind.Gizmo : FeedbackKind.Normal;
     readonly EditFeedback feedback;
     (RequestKind Kind, string Place, string Action, Action Run)? pending;
     bool running, refreshing;
@@ -59,7 +60,7 @@ internal sealed class RequestQueue {
     internal bool Cancel(string reason) {
         if (pending is not { } request) return false;
         pending = null;
-        feedback.Refuse(request.Place, request.Action, reason);
+        feedback.Refuse(request.Place, request.Action, reason, FeedbackKindFor(request.Kind));
         return true;
     }
 }

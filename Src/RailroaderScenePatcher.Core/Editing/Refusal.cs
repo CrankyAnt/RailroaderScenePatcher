@@ -77,7 +77,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             for (var cause = exception; cause != null; cause = cause.InnerException) {
                 if (cause is RefusalException refusal) return refusal.Code;
                 if (cause is InvalidPatchDefinitionException definition && definition.RefusalCode != RefusalCode.None) return definition.RefusalCode;
-                if (!(cause is System.Reflection.TargetInvocationException)) break;
+                if (!(cause is System.Reflection.TargetInvocationException) && !(cause is EditRefusal)) break;
             }
             return RefusalCode.None;
         }

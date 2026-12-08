@@ -932,7 +932,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var group = InventoryPresentationState.GroupOf(host.Inventory, host.Selected);
             if (group == null || host.Attachment == null) return own;
             var groupProblem = (string)null;
-            var held = host.Attachment.Session.InspectedOutput(group, out groupProblem);
+            var held = host.Attachment.Session.InspectedOutput(group, out groupProblem, group: true);
             if (groupProblem != null || (held.Error == null && held.Completed.Count == 0 && held.Outstanding.Count == 0)) return own;
             var text = TerrainOutput.Line(null, held.Error, held.Settled, PatcherBehaviour.JoinItems(held.Completed), PatcherBehaviour.JoinItems(held.Outstanding), held.Completed.Count != 0);
             return TerrainOutput.GroupLine(ReferenceReadout.Target(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true)),
@@ -1205,7 +1205,7 @@ namespace RailroaderScenePatcher.UI.Window {
                         var output = host.Attachment.Session.InspectedOutput(selected, out _);
                         // The part left in a dissolved group retries the group's terrain, which no other row can reach.
                         var dissolved = output.Outstanding.Count == 0 ? OutlinerGrouping.DissolvedGroupOf(host.Inventory?.Entries, selected) : null;
-                        if (dissolved != null && host.Attachment.Session.InspectedOutput(dissolved, out _).Outstanding.Count != 0) retried = dissolved.Identity;
+                        if (dissolved != null && host.Attachment.Session.InspectedOutput(dissolved, out _, group: true).Outstanding.Count != 0) retried = dissolved.Identity;
                         else if (output.Outstanding.Count == 0) idle = "No terrain output is pending.";
                     }
                     return new[] {
