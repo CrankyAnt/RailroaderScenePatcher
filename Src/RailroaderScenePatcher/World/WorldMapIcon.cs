@@ -46,7 +46,7 @@ namespace RailroaderScenePatcher.World {
             var placed = StationMapIconRules.WorldIcon(new ClipPoint(clip.x, clip.y, clip.z, clip.w),
                 ScreenRect.FromEdges(view.xMin, Screen.height - view.yMax, view.xMax, Screen.height - view.yMin), area.width / area.height);
             if (!placed.HasValue) return false;
-            var screen = Rect.MinMaxRect((float)placed.Value.X, (float)placed.Value.Y, (float)placed.Value.Right, (float)placed.Value.Bottom);
+            var screen = WorldSpace.ToUnityRect(placed.Value);
             var texture = sprite.texture;
             var uv = new Rect(area.x / texture.width, area.y / texture.height, area.width / texture.width, area.height / texture.height);
             OverlayCanvas.Place(rect, screen);

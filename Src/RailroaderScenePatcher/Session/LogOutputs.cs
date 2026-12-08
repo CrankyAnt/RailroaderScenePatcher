@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using Game.Diagnostics;
 using Railroader.Modding;
 using RailroaderScenePatcher.Core.Runtime;
 
@@ -29,8 +30,9 @@ namespace RailroaderScenePatcher.Session {
         readonly Func<string> loadId;
         internal NativeRowOutput(Func<string> loadId) { this.loadId = loadId; }
         // MessageLog falls back to file-only logging before MessageCollector initializes.
-        public bool Ready => Game.Diagnostics.MessageCollector.Shared != null;
-        public void Warning(string originator, string message, string key) => Game.Diagnostics.MessageLog.Warning(originator, message, Source, loadId() + key);
-        public void Notice(string originator, string message, string key) => Game.Diagnostics.MessageLog.Info(originator, message, Source, loadId() + key);
+        public bool Ready => MessageCollector.Shared != null;
+        public void Warning(string originator, string message, string key) =>
+            MessageLog.Warning(originator, message, Source, loadId() + key);
+        public void Notice(string originator, string message, string key) => MessageLog.Info(originator, message, Source, loadId() + key);
     }
 }

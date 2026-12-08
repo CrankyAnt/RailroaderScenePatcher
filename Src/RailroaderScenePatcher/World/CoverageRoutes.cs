@@ -34,7 +34,7 @@ namespace RailroaderScenePatcher.World {
             stage = mark == CommandBand.WorldMark.CandidateSelected ? "preview" : "applied";
             var color = CommandBand.WorldColor(mark);
             Color = new Color(color[0], color[1], color[2]);
-            PatcherLog.Debug("Detection route " + stage + " sampled points per span: " + String.Join(", ", paths.Select(path => path.Count)));
+            PatcherLog.Debug($"Detection route {stage} sampled points per span: {String.Join(", ", paths.Select(path => path.Count))}");
         }
 
         internal void LogDraw(int triangles) {
@@ -45,7 +45,9 @@ namespace RailroaderScenePatcher.World {
         }
 
         internal static CoverageRoutes Preview(IReadOnlyList<SpanRange> ranges) {
-            var paths = ranges.Select(range => range == null ? Array.Empty<Vector3>() : CrossingDetectionTrack.PreviewRoute(range)).ToArray();
+            var paths = ranges
+                .Select(range => range == null ? Array.Empty<Vector3>() : CrossingDetectionTrack.PreviewRoute(range))
+                .ToArray();
             if (paths.Any(path => path.Count < 2))
                 throw new InvalidOperationException("The patcher couldn't draw a route for every detection span. Check the span ends.");
             return new CoverageRoutes(paths, CommandBand.WorldMark.CandidateSelected, paths.Length == 3 ? new[] { paths[1] } : null);
@@ -82,11 +84,15 @@ namespace RailroaderScenePatcher.World {
             }
         }
 
-        internal static CoverageRoutes Read(CrossingCoverageScene coverageScene, object target, string circuit, CommandBand.WorldMark mark) {
+        internal static CoverageRoutes Read(
+            CrossingCoverageScene coverageScene, object target, string circuit, CommandBand.WorldMark mark) {
             try {
                 var paths = coverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
                     .Select(span => (IReadOnlyList<Vector3>)span.GetPoints().ToArray()).ToArray();
-                return paths.Any(path => path.Count >= 2) ? new CoverageRoutes(paths, mark, paths.Length == 3 && paths[1].Count >= 2 ? new[] { paths[1] } : null) : null;
+                if (!paths.Any(path => path.Count >= 2)) return null;
+                // Of three circuit spans, the middle one is the island.
+                var island = paths.Length == 3 && paths[1].Count >= 2 ? new[] { paths[1] } : null;
+                return new CoverageRoutes(paths, mark, island);
             } catch (Exception e) {
                 PatcherLog.Debug("Couldn't draw the current detection routes: " + PatcherLog.Reason(e, useBaseException: true));
                 return null;

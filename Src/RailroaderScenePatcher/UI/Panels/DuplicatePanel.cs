@@ -239,7 +239,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var crossing = DuplicateState.IsCrossingSource(source);
             foreach (var notice in DuplicateState.ContentsNotices(source)) Notice(builder, notice);
             if (!(source.Handle is GameObject root) || root == null || host.Scan.Inventory == null) return;
-            var excluded = crossing ? ModObjectWorld.NotHeld(root) : new List<GameObject>();
+            var excluded = crossing ? ModObjectPreparation.NotHeld(root) : new List<GameObject>();
             var parts = host.Scan.Inventory.Entries.Where(entry => entry.Handle is GameObject part
                 && part != null && part != root && part.transform.IsChildOf(root.transform)
                 && (!crossing || entry.Family != SceneFamilies.TrackSpan)

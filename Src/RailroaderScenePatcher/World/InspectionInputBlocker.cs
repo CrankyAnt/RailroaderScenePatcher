@@ -49,7 +49,9 @@ namespace RailroaderScenePatcher.World {
         bool choiceWheelShield;
         string gateProblem, claimProblem;
         internal string WorldInputProblem => gateProblem ?? claimProblem;
-        internal bool Available => isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy && nativeWindow != null && nativeWindow.gameObject.activeInHierarchy && EventSystem.current != null;
+        internal bool Available =>
+            isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy
+            && nativeWindow != null && nativeWindow.gameObject.activeInHierarchy && EventSystem.current != null;
 
         internal void Initialize(WorldPickShield inspectionInput) {
             inspectShield = inspectionInput;
@@ -57,7 +59,8 @@ namespace RailroaderScenePatcher.World {
             UiAccess.RequirePressClaimGate();
             var layer = Layers.UI;
             if (layer < 0 || layer > 31) throw new InvalidOperationException("Native UI layer unavailable");
-            canvasRoot = new GameObject("CrankyAnt Scene Patcher pointer regions", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+            canvasRoot = new GameObject(
+                "CrankyAnt Scene Patcher pointer regions", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
             canvasRoot.layer = layer;
             canvasRoot.transform.SetParent(transform, false);
             var canvas = canvasRoot.GetComponent<Canvas>();
@@ -135,7 +138,8 @@ namespace RailroaderScenePatcher.World {
             // Keep toggle/panel overlays disabled so native controls keep their own raycasts and pointer capture.
             Place(toggleRegion, toggle, false);
             Place(panelRegion, panel, false);
-            Place(dragRegion, new Rect(0, 0, Screen.width, Screen.height), !navigating && (worldCaptured || inspectShield.Captured || worldHoverShield));
+            Place(dragRegion, new Rect(0, 0, Screen.width, Screen.height),
+                !navigating && (worldCaptured || inspectShield.Captured || worldHoverShield));
         }
         void SetNativeWindow(bool shown, Rect bounds) {
             if (nativeWindow == null || !nativeWindow.gameObject.activeInHierarchy) return;

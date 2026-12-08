@@ -23,7 +23,8 @@ namespace RailroaderScenePatcher.Session {
         internal static void Remove() {
             MapEditorReloadHook.Remove();
             // Teardown resets hooks and local flags without clearing the handoff needed by a replacement instance.
-            confirming = relaunching = false;
+            confirming = false;
+            relaunching = false;
         }
         static bool BeforeRelaunch(string mapIdentifier) {
             if (MapEditorEditingHooks.Current == null) return true;
@@ -31,7 +32,10 @@ namespace RailroaderScenePatcher.Session {
             return false;
         }
         internal static void Request(MapEditorAttachment current, string mapIdentifier) {
-            if (Error != null) { current.Fault.Fail(EditingFailure.HookUnavailable, Error); return; }
+            if (Error != null) {
+                current.Fault.Fail(EditingFailure.HookUnavailable, Error);
+                return;
+            }
             if (!returns.CanReload(DateTime.UtcNow, message => current.Fault.Fail(EditingFailure.ReloadPending, message))) return;
             if (confirming || relaunching) return;
             try {
@@ -39,26 +43,45 @@ namespace RailroaderScenePatcher.Session {
                 var unsaved = current.Session.Saving.IsDirty(current.NativeDirty);
                 var canSave = unsaved && current.Session.VersionRecovery.CanSaveForReload;
                 var message = current.Session.ReloadAdvisor.Prompt(current.NativeDirty);
-                Action<int> choose = value => {
-                    confirming = false;
-                    if (value == 0 || !ReferenceEquals(MapEditorEditingHooks.Current, current)) return;
-                    var choice = value == 1 ? ReloadChoice.Save : value == 2 ? ReloadChoice.Discard : ReloadChoice.Cancel;
-                    var problem = current.Session.ReloadAdvisor.Reload(choice, () => current.NativeDirty, () => Save(current), () => {
-                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(MapEditorEditingHooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
-                        CaptureLocation(current, mapIdentifier);
-                        var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
-                        relaunching = returns.Active(DateTime.UtcNow);
-                        try { MapEditorReloadHook.RunAllowed(() => state.RelaunchEditorWithMap(mapIdentifier)); }
-                        catch (Exception e) { relaunching = false; returns.Cancel(); throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
-                    });
-                    if (problem != null) {
-                        current.Fault.Fail(EditingFailure.ReloadStopped, problem);
-                        ModalAlertController.Present("Reload stopped", problem + " The Map Editor is still open. To try again or discard unsaved work, open the reload prompt again.", new[] { (0, "OK") }, _ => { });
-                    }
-                };
                 confirming = true;
-                PresentChoices(message, choose, canSave, unsaved);
-            } catch (Exception e) { confirming = false; current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true)); }
+                PresentChoices(message, value => Choose(current, mapIdentifier, value), canSave, unsaved);
+            } catch (Exception e) {
+                confirming = false;
+                current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true));
+            }
+        }
+        static void Choose(MapEditorAttachment current, string mapIdentifier, int value) {
+            confirming = false;
+            if (value == 0 || !ReferenceEquals(MapEditorEditingHooks.Current, current)) return;
+            var choice = value switch {
+                1 => ReloadChoice.Save,
+                2 => ReloadChoice.Discard,
+                _ => ReloadChoice.Cancel,
+            };
+            var problem = current.Session.ReloadAdvisor.Reload(
+                choice, () => current.NativeDirty, () => Save(current), () => Relaunch(current, mapIdentifier));
+            if (problem == null) return;
+            current.Fault.Fail(EditingFailure.ReloadStopped, problem);
+            ModalAlertController.Present(
+                "Reload stopped",
+                $"{problem} The Map Editor is still open. To try again or discard unsaved work, open the reload prompt again.",
+                new[] { (0, "OK") },
+                _ => { });
+        }
+        static void Relaunch(MapEditorAttachment current, string mapIdentifier) {
+            if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(MapEditorEditingHooks.Current, current)) {
+                throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
+            }
+            CaptureLocation(current, mapIdentifier);
+            var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
+            relaunching = returns.Active(DateTime.UtcNow);
+            try {
+                MapEditorReloadHook.RunAllowed(() => state.RelaunchEditorWithMap(mapIdentifier));
+            } catch (Exception e) {
+                relaunching = false;
+                returns.Cancel();
+                throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true));
+            }
         }
         static void PresentChoices(string message, Action<int> choose, bool canSave, bool unsaved) {
             var dismissed = false;
@@ -66,15 +89,18 @@ namespace RailroaderScenePatcher.Session {
                 if (dismissed) return;
                 // Keep prompt open if choice callback throws, matching native generic modal behavior.
                 try { choose(value); }
-                catch (Exception e) { PatcherLog.Error("The Map Editor couldn't finish the requested reload. " + PatcherLog.ReportToAuthor, e); return; }
+                catch (Exception e) {
+                    PatcherLog.Error($"The Map Editor couldn't finish the requested reload. {PatcherLog.ReportToAuthor}", e);
+                    return;
+                }
                 dismissed = true;
                 dismiss();
             }
             // Generic ModalAlertController fixes width at 400u and clips our labels; use the builder overload.
             ModalAlertController.Present((builder, dismiss) => {
                 builder.ConfigureLayout(16f);
-                builder.AddLabel("Reload Map Editor", text => { text.fontSize = 22f; text.horizontalAlignment = HorizontalAlignmentOptions.Center; });
-                builder.AddLabel(message, text => { text.fontSize = 18f; text.horizontalAlignment = HorizontalAlignmentOptions.Center; });
+                builder.AddLabel("Reload Map Editor", text => Centered(text, 22f));
+                builder.AddLabel(message, text => Centered(text, 18f));
                 builder.AlertButtons(buttons => {
                     buttons.AddButtonMedium("Cancel", () => Select(0, dismiss));
                     if (canSave) buttons.AddButtonMedium("Save and Reload", () => Select(1, dismiss));
@@ -82,15 +108,23 @@ namespace RailroaderScenePatcher.Session {
                 });
             }, escapeDismisses: false, width: 600, onCancel: dismiss => Select(0, dismiss));
         }
+        static void Centered(TMP_Text text, float size) {
+            text.fontSize = size;
+            text.horizontalAlignment = HorizontalAlignmentOptions.Center;
+        }
         static void Save(MapEditorAttachment current) {
             // Match native Save order: terrain failure must abort map and patch writes.
             var controller = MapEditorController.Shared ?? throw new InvalidOperationException("Native Map Editor controller unavailable");
-            if (!ReferenceEquals(controller.MapEditor, current.MapEditor)) throw new InvalidOperationException("The active Map Editor changed before Save");
+            if (!ReferenceEquals(controller.MapEditor, current.MapEditor)) {
+                throw new InvalidOperationException("The active Map Editor changed before Save");
+            }
             var terrain = controller.TerrainPaintTool;
-            try { if (terrain != null) terrain.SaveEditedTiles(); }
-            catch (Exception e) {
-                throw new InvalidOperationException("The Map Editor couldn't save terrain data: " + PatcherLog.Reason(e, useBaseException: true)
-                    + ". Outstanding: terrain data, " + current.Outstanding() + ". The Map Editor stayed open with your unsaved edits.");
+            try {
+                if (terrain != null) terrain.SaveEditedTiles();
+            } catch (Exception e) {
+                throw new InvalidOperationException(
+                    $"The Map Editor couldn't save terrain data: {PatcherLog.Reason(e, useBaseException: true)}. Outstanding: "
+                    + $"terrain data, {current.Outstanding()}. The Map Editor stayed open with your unsaved edits.");
             }
             try { current.MapEditor.Save(); }
             catch (Exception e) { throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
@@ -100,11 +134,14 @@ namespace RailroaderScenePatcher.Session {
             returns.Cancel();
             if (mapIdentifier != ActiveMapId) return;
             try {
-                var selector = CameraSelector.shared;
-                var point = GroundPoint(selector);
+                var point = GroundPoint(CameraSelector.shared);
                 var id = returns.Capture(mapIdentifier, ControllerId(), Coordinates(point), DateTime.UtcNow);
-                PatcherLog.Debug("Recorded working location " + point + " on map " + mapIdentifier + " for reload return " + id + ".");
-            } catch (Exception e) { returns.Cancel(); PatcherLog.Debug("Working-location capture for reload on map " + mapIdentifier + " failed: " + PatcherLog.Reason(e, useBaseException: true)); }
+                PatcherLog.Debug($"Recorded working location {point} on map {mapIdentifier} for reload return {id}.");
+            } catch (Exception e) {
+                returns.Cancel();
+                PatcherLog.Debug(
+                    $"Working-location capture for reload on map {mapIdentifier} failed: {PatcherLog.Reason(e, useBaseException: true)}");
+            }
         }
         static int ControllerId() {
             var controller = MapEditorController.Shared;
@@ -129,12 +166,19 @@ namespace RailroaderScenePatcher.Session {
                 var state = StateManager.Shared;
                 if (state == null || !state.IsSessionReady) return;
                 // Cancel handoff on a non-editor map; avoid reading transient map definitions during old-session teardown.
-                if (!ModScenePatchFiles.IsMapEditor) { returns.Cancel(); relaunching = false; return; }
+                if (!ModScenePatchFiles.IsMapEditor) {
+                    returns.Cancel();
+                    relaunching = false;
+                    return;
+                }
                 var map = ActiveMapId;
                 if (String.IsNullOrEmpty(map)) return;
                 var controller = ControllerId();
                 var pending = returns.Pending(map, controller, now);
-                if (pending == null) { relaunching = returns.Active(now); return; }
+                if (pending == null) {
+                    relaunching = returns.Active(now);
+                    return;
+                }
                 if (current == null) return;
                 var selector = CameraSelector.shared;
                 if (selector == null) return;
@@ -144,16 +188,18 @@ namespace RailroaderScenePatcher.Session {
                     var point = new Vector3((float)pending.Point[0], (float)pending.Point[1], (float)pending.Point[2]);
                     if (!returns.MarkRequested(pending.RequestId, map, controller, now)) return;
                     selector.JumpToPoint(point, Quaternion.identity, CameraSelector.CameraIdentifier.Strategy);
-                    PatcherLog.Debug("Reload return " + pending.RequestId + " requested to working location " + point + " on map " + map + "; arrival pending.");
+                    PatcherLog.Debug(
+                        $"Reload return {pending.RequestId} requested to working location {point} on map {map}; arrival pending.");
                     return;
                 }
                 var measured = GroundPoint(selector);
                 if (returns.Complete(pending.RequestId, map, controller, Coordinates(measured), now)) {
                     relaunching = false;
-                    PatcherLog.Debug("Reload return " + pending.RequestId + " completed at working location " + measured + " on map " + map + ".");
+                    PatcherLog.Debug($"Reload return {pending.RequestId} completed at working location {measured} on map {map}.");
                 }
             } catch (Exception e) {
-                relaunching = false; returns.Cancel();
+                relaunching = false;
+                returns.Cancel();
                 if (current != null) current.Fault.Fail(EditingFailure.LocationNotRestored, PatcherLog.Reason(e, useBaseException: true));
             }
         }

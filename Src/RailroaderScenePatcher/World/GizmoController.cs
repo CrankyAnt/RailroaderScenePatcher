@@ -42,11 +42,16 @@ namespace RailroaderScenePatcher.World {
         }
         internal static TransformGizmo Visual => IsShown ? current.visual : null;
         internal static ObjectMarkingGroupPiece GroupPieceFor(SceneObservation row) =>
-            IsShown && row != null && ReferenceEquals(current.target, row.Handle) && TargetIdentity.SameObject(current.identity, row.Identity)
-                ? current.groupPiece : null;
+            IsShown && row != null && ReferenceEquals(current.target, row.Handle)
+            && TargetIdentity.SameObject(current.identity, row.Identity) ? current.groupPiece : null;
 
         internal const string DraggingState = "Dragging. Release to apply. Press Escape to cancel.";
-        internal string State => Active ? DraggingState : holding ? "Checking the object. Wait before dragging." : "Drag a gizmo handle in the world.";
+        internal string State {
+            get {
+                if (Active) return DraggingState;
+                return holding ? "Checking the object. Wait before dragging." : "Drag a gizmo handle in the world.";
+            }
+        }
         internal bool Holding => holding && Shown;
 
         internal void Hold() {
@@ -87,9 +92,19 @@ namespace RailroaderScenePatcher.World {
         }
         Placement DisplayPlacement(Placement root) => groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);
 
-        internal void Initialize(PatchEngine engine, SceneTargetHandler scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, string> finished) {
-            this.engine = engine; this.scene = scene; this.attachment = attachment; this.identity = identity; this.inspected = inspected; this.finished = finished;
-            this.inputBlocked = inputBlocked; this.beginEdit = beginEdit; this.trackPlaced = trackPlaced;
+        internal void Initialize(
+            PatchEngine engine, SceneTargetHandler scene, MapEditorAttachment attachment, TargetIdentity identity,
+            InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked,
+            Action beginEdit, Action<Outcome, string> finished) {
+            this.engine = engine;
+            this.scene = scene;
+            this.attachment = attachment;
+            this.identity = identity;
+            this.inspected = inspected;
+            this.finished = finished;
+            this.inputBlocked = inputBlocked;
+            this.beginEdit = beginEdit;
+            this.trackPlaced = trackPlaced;
             dragFault = new DragFault(attachment.Fault);
             try {
                 if (current != null) throw new EditRefusal("Close the other Scene Patcher gizmo first");
@@ -121,12 +136,18 @@ namespace RailroaderScenePatcher.World {
 
         protected override void Preview(TransformGizmoDelta delta) {
             if (!Active) return;
-            if (delta.Kind != GizmoTransformKind.Move && delta.Kind != GizmoTransformKind.Rotate) { Fail("The gizmo can only move or rotate objects"); return; }
+            if (delta.Kind != GizmoTransformKind.Move && delta.Kind != GizmoTransformKind.Rotate) {
+                Fail("The gizmo can only move or rotate objects");
+                return;
+            }
             try {
                 var start = gesture.Initial;
                 var placement = delta.Kind == GizmoTransformKind.Move
-                    ? GizmoDrag.Moved(start, new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z })
-                    : GizmoDrag.Turned(start, new double[] { delta.TotalRotation.x, delta.TotalRotation.y, delta.TotalRotation.z, delta.TotalRotation.w }, turnMiddle);
+                    ? GizmoDrag.Moved(start,
+                        new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z })
+                    : GizmoDrag.Turned(start,
+                        new double[] { delta.TotalRotation.x, delta.TotalRotation.y, delta.TotalRotation.z, delta.TotalRotation.w },
+                        turnMiddle);
                 var result = gesture.Preview(placement);
                 if (!result.Applied) Fail(result.Error); else live = DisplayPlacement(placement);
             } catch (Exception e) {
@@ -164,18 +185,23 @@ namespace RailroaderScenePatcher.World {
                     var message = EditingFault.Describe(EditingFailure.GizmoCleanup, detail);
                     dragFault?.Fail(EditingFailure.GizmoCleanup, detail, identity?.Path);
                     if (notify) finished?.Invoke(result, message);
-                } else if (notify) finished?.Invoke(result, result?.Error == null ? "Drag cancelled. Previous placement restored." : "Gizmo drag cancellation failed: " + result.Error);
+                } else if (notify) {
+                    finished?.Invoke(result, result?.Error == null
+                        ? "Drag cancelled. Previous placement restored."
+                        : "Gizmo drag cancellation failed: " + result.Error);
+                }
             } finally { if (gameObject != null) Destroy(gameObject); }
         }
 
         void Pose() => visual.SetPose(MapToWorld(shown), Rotation(shown));
 
-        static Quaternion Rotation(Placement placement) => new Quaternion((float)placement.Rotation[0], (float)placement.Rotation[1], (float)placement.Rotation[2], (float)placement.Rotation[3]);
+        static Quaternion Rotation(Placement placement) => WorldSpace.Rotation(placement.Rotation);
         static Vector3 MapToWorld(Placement placement) {
             SceneCoordinates.RequireShared();
-            var map = new Vector3((float)placement.Position[0], (float)placement.Position[1], (float)placement.Position[2]);
+            var map = WorldSpace.Vector(placement.Position);
             var world = NativeInventory.MarkPosition(map);
-            if ((NativeInventory.MapPosition(world, true) - map).sqrMagnitude > .0001f) throw new InvalidOperationException("The map position changed when converted to a scene position and back");
+            if ((NativeInventory.MapPosition(world, true) - map).sqrMagnitude > .0001f)
+                throw new InvalidOperationException("The map position changed when converted to a scene position and back");
             return world;
         }
     }

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
 using UnityEngine;
@@ -9,6 +10,8 @@ namespace RailroaderScenePatcher.World {
     internal static class WorldSpace {
         internal static WorldPoint Point(Vector3 v) => new WorldPoint(v.x, v.y, v.z);
         internal static Vector3 Vector(WorldPoint p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
+        internal static Vector3 Vector(IReadOnlyList<double> xyz) => new Vector3((float)xyz[0], (float)xyz[1], (float)xyz[2]);
+        internal static Quaternion Rotation(IReadOnlyList<double> q) => new Quaternion((float)q[0], (float)q[1], (float)q[2], (float)q[3]);
 
         internal static WorldBasis Basis(Transform transform) =>
             new WorldBasis(Point(transform.right), Point(transform.up), Point(transform.forward));

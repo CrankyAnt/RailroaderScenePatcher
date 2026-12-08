@@ -32,8 +32,10 @@ namespace RailroaderScenePatcher.World {
         public bool Alive(object target) => target is UnityEngine.Object native && native != null;
 
         static CullingGroup GroupOf(object culler) => culler is SimpleCuller simple && simple != null ? CullingAccess.Group(simple) : null;
-        public bool Started(object culler) =>
-            culler is SimpleCuller ? GroupOf(culler) != null : !(culler is RendererCuller renderer) || CullingAccess.Renderers(renderer) != null;
+        public bool Started(object culler) {
+            if (culler is SimpleCuller) return GroupOf(culler) != null;
+            return !(culler is RendererCuller renderer) || CullingAccess.Renderers(renderer) != null;
+        }
         public bool Visible(object simpleCuller) { var group = GroupOf(simpleCuller); return group == null || group.IsVisible(0); }
 
         sealed class HookToken { internal CullingGroup.StateChanged Before, Installed; internal bool Released; }
@@ -59,8 +61,15 @@ namespace RailroaderScenePatcher.World {
         }
 
         sealed class Registration : CullingManager.ICullingEventHandler {
-            internal CullingManager.Token Token; internal CullingManager Manager; internal Transform Owner; internal Vector3 Local;
-            internal CullerKind Kind; internal bool DistanceBandMode; internal int VisibleBand; internal Action<bool> Changed; internal bool Released;
+            internal CullingManager.Token Token;
+            internal CullingManager Manager;
+            internal Transform Owner;
+            internal Vector3 Local;
+            internal CullerKind Kind;
+            internal bool DistanceBandMode;
+            internal int VisibleBand;
+            internal Action<bool> Changed;
+            internal bool Released;
             internal bool Live => !Released && Token != null && !Token.IsRemoved && Manager != null;
             public void CullingSphereStateChanged(bool isVisible, int distanceBand) {
                 if (!Live || Owner == null) return;
@@ -72,16 +81,21 @@ namespace RailroaderScenePatcher.World {
                 try { Token.UpdatePosition(Owner.TransformPoint(Local)); } catch (ArgumentException) { }
             }
         }
-        static Vector3 Scene(IReadOnlyList<double> map, Transform owner) => NativeInventory.ScenePosition(new Vector3((float)map[0], (float)map[1], (float)map[2]), NativeInventory.MovesWithOrigin(owner));
-        public object Register(object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed) {
+        static Vector3 Scene(IReadOnlyList<double> map, Transform owner) =>
+            NativeInventory.ScenePosition(WorldSpace.Vector(map), NativeInventory.MovesWithOrigin(owner));
+        public object Register(
+            object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed) {
             if (unloading) return null;
             var part = ((GameObject)owner).transform;
             var registration = new Registration { Owner = part, Kind = kind, Changed = changed };
             try {
                 // SimpleCuller has no distance band; host its stand-in sphere in CullingManager.Scenery.
                 if (kind == CullerKind.Simple) registration.Manager = CullingManager.Scenery;
-                else if (kind == CullerKind.Renderer) { var renderer = (RendererCuller)culler; registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(renderer)); registration.VisibleBand = renderer.visibleDistanceBand; }
-                else {
+                else if (kind == CullerKind.Renderer) {
+                    var renderer = (RendererCuller)culler;
+                    registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(renderer));
+                    registration.VisibleBand = renderer.visibleDistanceBand;
+                } else {
                     var switcher = (GameObjectCuller)culler;
                     registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(switcher));
                     registration.VisibleBand = switcher.visibleDistanceBand;
@@ -123,10 +137,16 @@ namespace RailroaderScenePatcher.World {
             return new double[] { map.x, map.y, map.z, spheres[index].radius };
         }
         public void SetActive(object node, bool active) { var go = (GameObject)node; if (go.activeSelf != active) go.SetActive(active); }
-        public IReadOnlyList<object> Renderers(object rendererCuller) => (CullingAccess.Renderers((RendererCuller)rendererCuller) ?? Array.Empty<Renderer>()).Cast<object>().ToArray();
-        public void SetRenderers(object rendererCuller, IReadOnlyList<object> renderers) => CullingAccess.SetRenderers((RendererCuller)rendererCuller, renderers.Cast<Renderer>().ToArray());
-        public bool Shows(object culler) => culler is GameObjectCuller switcher ? CullingAccess.IsVisible(switcher) : CullingAccess.IsVisible((RendererCuller)culler);
-        public void SetEnabled(object renderer, bool enabled) { var shape = (Renderer)renderer; if (shape.enabled != enabled) shape.enabled = enabled; }
+        public IReadOnlyList<object> Renderers(object rendererCuller) =>
+            (CullingAccess.Renderers((RendererCuller)rendererCuller) ?? Array.Empty<Renderer>()).Cast<object>().ToArray();
+        public void SetRenderers(object rendererCuller, IReadOnlyList<object> renderers) =>
+            CullingAccess.SetRenderers((RendererCuller)rendererCuller, renderers.Cast<Renderer>().ToArray());
+        public bool Shows(object culler) =>
+            culler is GameObjectCuller switcher ? CullingAccess.IsVisible(switcher) : CullingAccess.IsVisible((RendererCuller)culler);
+        public void SetEnabled(object renderer, bool enabled) {
+            var shape = (Renderer)renderer;
+            if (shape.enabled != enabled) shape.enabled = enabled;
+        }
         public bool Under(object renderer, object node) => ((Renderer)renderer).transform.IsChildOf(((GameObject)node).transform);
         public int Unlist(object gameObjectCuller, object node) {
             var list = ((GameObjectCuller)gameObjectCuller).gameObjects; var index = list.IndexOf((GameObject)node);

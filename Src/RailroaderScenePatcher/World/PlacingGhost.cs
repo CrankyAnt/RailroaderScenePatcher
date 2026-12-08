@@ -28,7 +28,7 @@ namespace RailroaderScenePatcher.World {
             if (from == null || map == null || map.Length != 3) { Hide(); return; }
             if (root == null || !ReferenceEquals(source, from)) Build(from);
             if (root == null) return;
-            var scene = NativeInventory.ScenePosition(new Vector3((float)map[0], (float)map[1], (float)map[2]), NativeInventory.MovesWithOrigin(from.transform));
+            var scene = NativeInventory.ScenePosition(WorldSpace.Vector(map), NativeInventory.MovesWithOrigin(from.transform));
             root.transform.SetPositionAndRotation(scene, rotation);
             if (!root.activeSelf) root.SetActive(true);
         }
@@ -50,18 +50,27 @@ namespace RailroaderScenePatcher.World {
             root = new GameObject("CrankyAnt Scene Patcher placing ghost") { hideFlags = HideFlags.HideAndDontSave };
             root.SetActive(false);
             var frame = Matrix4x4.TRS(from.transform.position, from.transform.rotation, Vector3.one).inverse;
-            var left = ModObjectWorld.NotHeld(from, includePadMeshes: true).Where(go => go != null).Select(go => go.transform).ToArray();
-            bool Kept(Transform t) => !left.Any(gone => t.IsChildOf(gone));
+            var left = ModObjectPreparation.NotHeld(from, includePadMeshes: true)
+                .Where(go => go != null)
+                .Select(go => go.transform)
+                .ToArray();
             var culled = Culled(from);
-            var count = Add(from.transform, renderer => Kept(renderer.transform) && ShownWhenPlaced(renderer.transform, from.transform, culled), renderer => frame * renderer.transform.localToWorldMatrix);
+            bool Placed(Transform t) => !left.Any(gone => t.IsChildOf(gone)) && ShownWhenPlaced(t, from.transform, culled);
+            var count = Add(from.transform, renderer => Placed(renderer.transform),
+                renderer => frame * renderer.transform.localToWorldMatrix);
             foreach (var pad in from.GetComponentsInChildren<TrackCurveMeshBuilder>(true)) {
-                if (Kept(pad.transform) && ShownWhenPlaced(pad.transform, from.transform, culled) && AddUngeneratedPad(pad, frame)) count++;
+                if (Placed(pad.transform) && AddUngeneratedPad(pad, frame)) count++;
             }
             var loads = 0;
-            foreach (var prop in Props(from).Where(p => Kept(p.transform) && Active(p, from.transform, culled) && Unloaded(p)))
+            // Disabled/culled-out-by-patch props never load a model in the placed object, so skip them here too.
+            foreach (var prop in Props(from).Where(p => p.enabled && Placed(p.transform) && Unloaded(p)))
                 if (Load(prop, frame)) loads++;
-            if (count == 0 && loads == 0) PatcherLog.Debug("The placing ghost for " + from.name + " has no mesh to show. Only the pointer marker appears.");
-            else if (count != 0) PatcherLog.Debug(() => "The placing ghost for " + from.name + " shows " + count + (count == 1 ? " mesh" : " meshes") + ", at most " + ShownNumber.Text(Reach()) + " m across the ground from the pointer.");
+            if (count == 0 && loads == 0) {
+                PatcherLog.Debug($"The placing ghost for {from.name} has no mesh to show. Only the pointer marker appears.");
+            } else if (count != 0) {
+                PatcherLog.Debug(() => $"The placing ghost for {from.name} shows {count} {(count == 1 ? "mesh" : "meshes")}, "
+                    + $"at most {ShownNumber.Text(Reach())} m across the ground from the pointer.");
+            }
         }
         // Pads outside culling range lack generated meshes; synthesize the visual mesh from source curves without running Generate.
         bool AddUngeneratedPad(TrackCurveMeshBuilder pad, Matrix4x4 frame) {
@@ -79,14 +88,8 @@ namespace RailroaderScenePatcher.World {
                 if (mesh == null) return false;
                 generated.Add(mesh);
                 mesh.hideFlags = HideFlags.HideAndDontSave;
-                var part = new GameObject("Crossing pad ghost") { hideFlags = HideFlags.HideAndDontSave };
                 var relative = frame * Matrix4x4.TRS(container.position, Quaternion.identity, container.lossyScale);
-                part.transform.SetParent(root.transform, false);
-                part.transform.localPosition = relative.GetColumn(3);
-                part.transform.localRotation = relative.rotation;
-                part.transform.localScale = relative.lossyScale;
-                part.AddComponent<MeshFilter>().sharedMesh = mesh;
-                part.AddComponent<MeshRenderer>().sharedMaterial = filter.GetComponent<MeshRenderer>()?.sharedMaterial;
+                AddPart("Crossing pad ghost", relative, mesh).sharedMaterial = filter.GetComponent<MeshRenderer>()?.sharedMaterial;
                 return true;
             } catch (Exception e) {
                 PatcherLog.Debug("The placing ghost couldn't build the crossing pad mesh: " + PatcherLog.Reason(e, useBaseException: true));
@@ -112,16 +115,9 @@ namespace RailroaderScenePatcher.World {
                 var filter = renderer.GetComponent<MeshFilter>();
                 var mesh = filter == null ? null : filter.sharedMesh;
                 if (mesh == null) continue;
-                var relative = place(renderer);
-                var part = new GameObject(renderer.name) { hideFlags = HideFlags.HideAndDontSave };
+                var shown = AddPart(renderer.name, place(renderer), mesh);
                 // Match the source layer so the camera draws the ghost identically.
-                part.layer = renderer.gameObject.layer;
-                part.transform.SetParent(root.transform, false);
-                part.transform.localPosition = relative.GetColumn(3);
-                part.transform.localRotation = relative.rotation;
-                part.transform.localScale = relative.lossyScale;
-                part.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var shown = part.AddComponent<MeshRenderer>();
+                shown.gameObject.layer = renderer.gameObject.layer;
                 shown.sharedMaterials = renderer.sharedMaterials;
                 shown.shadowCastingMode = renderer.shadowCastingMode;
                 shown.receiveShadows = renderer.receiveShadows;
@@ -130,10 +126,18 @@ namespace RailroaderScenePatcher.World {
             return count;
         }
 
+        MeshRenderer AddPart(string name, Matrix4x4 relative, Mesh mesh) {
+            var part = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave };
+            part.transform.SetParent(root.transform, false);
+            part.transform.localPosition = relative.GetColumn(3);
+            part.transform.localRotation = relative.rotation;
+            part.transform.localScale = relative.lossyScale;
+            part.AddComponent<MeshFilter>().sharedMesh = mesh;
+            return part.AddComponent<MeshRenderer>();
+        }
+
         static IEnumerable<PropInstance> Props(GameObject from) =>
             from.GetComponentsInChildren<PropInstance>(true).Where(c => c != null);
-        // Disabled/culled-out-by-patch props never load a model in the placed object, so skip them here too.
-        static bool Active(PropInstance prop, Transform source, ICollection<Transform> culled) => prop.enabled && ShownWhenPlaced(prop.transform, source, culled);
         // Include objects hidden only by source cullers; the placed copy shows them near the camera.
         static bool ShownWhenPlaced(Transform t, Transform source, ICollection<Transform> culled) =>
             PlacingGhostRules.ShownWhenPlaced(t, source, at => at.parent, at => at.gameObject.activeSelf, culled);
@@ -153,7 +157,10 @@ namespace RailroaderScenePatcher.World {
         // Treat unreadable props as loaded so the ghost falls back to existing child meshes.
         static bool Unloaded(PropInstance prop) {
             try { return SceneryAccess.PropModel(prop) == null; }
-            catch (Exception e) { PatcherLog.Debug("The placing ghost can't read the model of " + prop.name + ": " + PatcherLog.Reason(e, useBaseException: true)); return false; }
+            catch (Exception e) {
+                PatcherLog.Debug($"The placing ghost can't read the model of {prop.name}: {PatcherLog.Reason(e, useBaseException: true)}");
+                return false;
+            }
         }
         // Railroader's PropInstance.DidLoadModel only instantiates enabled renderers under active parents.
         static bool Shows(MeshRenderer renderer, Transform model) => renderer.enabled && ActiveBelow(renderer.transform, model);
@@ -164,31 +171,39 @@ namespace RailroaderScenePatcher.World {
                 if (String.IsNullOrEmpty(identifier)) return false;
                 var manager = PropManager.Shared ?? throw new InvalidOperationException("The prop manager is unavailable");
                 var definition = SceneryAccess.PropDefinition(prop);
-                if (definition == null && (!manager.TryGetPropDefinition(identifier, prop, out definition) || definition == null)) return false;
-                if (SynchronizationContext.Current == null) throw new InvalidOperationException("The model must be loaded on the game's main thread");
+                if (definition == null && !manager.TryGetPropDefinition(identifier, prop, out definition)) return false;
+                if (definition == null) return false;
+                if (SynchronizationContext.Current == null)
+                    throw new InvalidOperationException("The model must be loaded on the game's main thread");
                 var task = manager.LoadProp(definition.ModelIdentifier, identifier);
                 var ghost = root;
                 // Capture source-relative transform now before async load completes.
                 var at = frame * prop.transform.localToWorldMatrix;
                 var name = prop.name;
-                task.ContinueWith(t => Loaded(t, ghost, at, name), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
+                task.ContinueWith(t => Loaded(t, ghost, at, name), CancellationToken.None, TaskContinuationOptions.None,
+                    TaskScheduler.FromCurrentSynchronizationContext());
                 return true;
             } catch (Exception e) {
-                PatcherLog.Debug("The placing ghost can't load the model of " + prop.name + ": " + PatcherLog.Reason(e, useBaseException: true));
+                PatcherLog.Debug($"The placing ghost can't load the model of {prop.name}: {PatcherLog.Reason(e, useBaseException: true)}");
                 return false;
             }
         }
         // Apply loaded model meshes on the main thread using PropInstance scale; dispose late loads immediately.
         void Loaded(Task<LoadedAssetReference<GameObject>> task, GameObject ghost, Matrix4x4 at, string name) {
             var result = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
-            if (result == null) { PatcherLog.Debug("The placing ghost can't load the model of " + name + ": " + (PatcherLog.Reason(task.Exception, useBaseException: true) ?? "no model was returned")); return; }
+            if (result == null) {
+                PatcherLog.Debug($"The placing ghost can't load the model of {name}: "
+                    + (PatcherLog.Reason(task.Exception, useBaseException: true) ?? "no model was returned"));
+                return;
+            }
             if (ghost == null || !ReferenceEquals(ghost, root)) { try { result.Dispose(); } catch { } return; }
             loaded.Add(result);
             try {
                 var model = result.Asset;
                 if (model == null) throw new InvalidOperationException("the loaded model is missing");
                 var instance = at * Matrix4x4.Scale(model.transform.localScale) * model.transform.worldToLocalMatrix;
-                var count = Add(model.transform, renderer => Shows(renderer, model.transform), renderer => instance * renderer.transform.localToWorldMatrix);
+                var count = Add(model.transform, renderer => Shows(renderer, model.transform),
+                    renderer => instance * renderer.transform.localToWorldMatrix);
                 if (count == 0) PatcherLog.Debug("The model for " + name + " has no mesh for the placing ghost.");
             } catch (Exception e) {
                 PatcherLog.Debug("The placing ghost can't show the model of " + name + ": " + PatcherLog.Reason(e, useBaseException: true));

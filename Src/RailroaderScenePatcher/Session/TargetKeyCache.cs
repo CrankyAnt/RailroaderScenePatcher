@@ -16,7 +16,8 @@ namespace RailroaderScenePatcher.Session {
             TargetKey read;
             try { read = Read(go); }
             catch (Exception e) when (!(e is OutOfMemoryException)) {
-                PatcherLog.Debug("Couldn't read the target key for " + go.scene.name + "/" + SceneHierarchy.PathOf(go.transform) + ": " + PatcherLog.Reason(e, useBaseException: true));
+                PatcherLog.Debug(
+                    $"Couldn't read the target key for {SceneHierarchy.Label(go)}: {PatcherLog.Reason(e, useBaseException: true)}");
                 return null;
             }
             if (read == null) return null;

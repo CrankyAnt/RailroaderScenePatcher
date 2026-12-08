@@ -20,7 +20,9 @@ namespace RailroaderScenePatcher.Session {
         static readonly UIState<bool> expanded = new UIState<bool>(true);
         internal const string Title = "Scene Patcher";
         internal const string DebugLabel = "Debug logging";
-        internal const string DebugTooltip = "Adds details about loads, edits, and saves to the Player log. Turn this on before reproducing a problem you want to report. Turn it off afterward.";
+        internal const string DebugTooltip = "Adds details about loads, edits, and saves to the Player log. "
+            + "Turn this on before reproducing a problem you want to report. Turn it off afterward.";
+        const string UnreadableSections = "the patcher can't read the list of mod settings sections";
         internal static DebugOption Install(string modDirectory) {
             var available = false;
             string settings = null;
@@ -28,16 +30,19 @@ namespace RailroaderScenePatcher.Session {
                 if (String.IsNullOrEmpty(modDirectory)) throw new InvalidOperationException("the patcher's mod folder is unknown");
                 settings = Path.Combine(modDirectory, ModSettings.FileName);
                 // Leave foreign registries under the shared slot untouched.
-                if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
+                if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) {
+                    throw new InvalidOperationException(UnreadableSections);
+                }
                 PreferencesTabsHook.Install(AfterBuildTabs, () => {
                     section = DrawSection;
-                    var list = Sections(true) ?? throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
+                    var list = Sections(true) ?? throw new InvalidOperationException(UnreadableSections);
                     lock (list) list.Add(section);
                 });
                 available = true;
             } catch (Exception e) {
                 section = null;
-                PatcherLog.Warning("The patcher couldn't add the Scene Patcher section to Preferences > Mods. " + PatcherLog.ReportToAuthor, e);
+                PatcherLog.Warning(
+                    $"The patcher couldn't add the Scene Patcher section to Preferences > Mods. {PatcherLog.ReportToAuthor}", e);
             }
             return option = new DebugOption(new SettingsFile(settings), available);
         }
@@ -47,7 +52,8 @@ namespace RailroaderScenePatcher.Session {
                 if (list != null && section != null) lock (list) list.Remove(section);
             } catch { }
             PreferencesTabsHook.Remove();
-            section = null; option = null;
+            section = null;
+            option = null;
         }
         static List<Action<UIPanelBuilder>> Sections(bool create) {
             var domain = AppDomain.CurrentDomain;
@@ -65,7 +71,9 @@ namespace RailroaderScenePatcher.Session {
                 if (list == null || section == null) return;
                 lock (list) if (list.Count == 0 || !ReferenceEquals(list[0], section)) return;
                 builder.AddTab("Mods", TabId, DrawTab);
-            } catch (Exception e) { PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences. " + PatcherLog.ReportToAuthor, e); }
+            } catch (Exception e) {
+                PatcherLog.Warning($"The patcher couldn't add the Mods tab to Preferences. {PatcherLog.ReportToAuthor}", e);
+            }
         }
         static void DrawTab(UIPanelBuilder builder) {
             builder.VScrollView(scroll => {
@@ -80,7 +88,7 @@ namespace RailroaderScenePatcher.Session {
                     catch (Exception e) {
                         var report = ReferenceEquals(draw, section) ? PatcherLog.ReportToAuthor : PatcherLog.ReportToModAuthor;
                         var owner = draw.Method.DeclaringType?.Assembly.GetName().Name;
-                        PatcherLog.Warning((owner ?? "A mod") + " couldn't display its settings in Preferences > Mods. " + report, e);
+                        PatcherLog.Warning($"{owner ?? "A mod"} couldn't display its settings in Preferences > Mods. {report}", e);
                     }
                 }
             });
@@ -93,10 +101,15 @@ namespace RailroaderScenePatcher.Session {
                     row.Spacer(12f);
                     row.AddToggle(() => current.On, on => {
                         try { current.Set(on); }
-                        catch (Exception e) { PatcherLog.Error("The patcher couldn't change Debug logging in settings.json. " + PatcherLog.ReportToAuthor, e); }
+                        catch (Exception e) {
+                            PatcherLog.Error($"The patcher couldn't change Debug logging in settings.json. {PatcherLog.ReportToAuthor}", e);
+                        }
                     });
                     row.Spacer(8f);
-                    row.AddLabel(DebugLabel, text => { text.fontStyle |= FontStyles.Bold; text.alignment = TextAlignmentOptions.Left; }).FlexibleWidth();
+                    row.AddLabel(DebugLabel, text => {
+                        text.fontStyle |= FontStyles.Bold;
+                        text.alignment = TextAlignmentOptions.Left;
+                    }).FlexibleWidth();
                 }).Tooltip(DebugLabel, DebugTooltip);
             }, ExpandableStyle.SectionHeader);
         }

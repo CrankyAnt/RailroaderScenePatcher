@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Scene;
@@ -34,7 +35,9 @@ namespace RailroaderScenePatcher.World {
         internal bool Shown => padGizmo?.Shown == true;
         internal bool Dragging => padGizmo?.Active == true;
         internal bool FieldEdited => bindingInputs.Any(input => input != null && input.isFocused);
-        internal void BindInput(int index, TMP_InputField field) { if (index >= 0 && index < bindingInputs.Length) bindingInputs[index] = field; }
+        internal void BindInput(int index, TMP_InputField field) {
+            if (index >= 0 && index < bindingInputs.Length) bindingInputs[index] = field;
+        }
         internal void SetSegmentLengthText(TMP_Text text) { segmentLengthText = text; }
         internal void SetPadEndNote(TMP_Text text) { padEndNote = text; }
 
@@ -47,10 +50,13 @@ namespace RailroaderScenePatcher.World {
             if (wanted && (host.AfterEdit.Pending || host.Replay.Pending)) return;
             TrackLocation start = null;
             if (wanted) {
-                try { start = PadDistance.Start(host.World.TrackPoses, host.Fields.Binding[0], EnteredEditValues.TrackLocation(host.Fields.Binding)); } catch { start = null; }
+                try {
+                    start = PadDistance.Start(
+                        host.World.TrackPoses, host.Fields.Binding[0], EnteredEditValues.TrackLocation(host.Fields.Binding));
+                } catch { start = null; }
             }
             if (start == null) { Cancel(); padGizmoKey = null; return; }
-            var key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(host.Selected) + "|" + host.Editor.ChangeStamp() + "|" + start.Segment;
+            var key = $"{RuntimeHelpers.GetHashCode(host.Selected)}|{host.Editor.ChangeStamp()}|{start.Segment}";
             if (key == padGizmoKey) {
                 if (padGizmo != null && !PadDistance.Same(padGizmo.Location, start)) try { padGizmo.Retarget(start); } catch { Cancel(); }
                 return;
@@ -61,7 +67,8 @@ namespace RailroaderScenePatcher.World {
                 var root = new GameObject("CrankyAnt Scene Patcher pad distance gizmo");
                 root.transform.SetParent(host.transform, false);
                 padGizmo = root.AddComponent<PadDistanceGizmo>();
-                padGizmo.Initialize(host.Editor.Attachment, host.World.TrackPoses, host.Selected.Identity, start, BeginDrag, Moved, Released, Cancelled);
+                padGizmo.Initialize(
+                    host.Editor.Attachment, host.World.TrackPoses, host.Selected.Identity, start, BeginDrag, Moved, Released, Cancelled);
             } catch (Exception e) { padGizmo = null; host.PlacementGizmo.Unavailable(e); }
         }
 
@@ -102,7 +109,11 @@ namespace RailroaderScenePatcher.World {
             host.Kind.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab && FieldEdited);
 
         void Cancelled(Exception problem) {
-            if (padDragFields != null) { Array.Copy(padDragFields, host.Fields.Binding, host.Fields.Binding.Length); padDragFields = null; ShowFields(); }
+            if (padDragFields != null) {
+                Array.Copy(padDragFields, host.Fields.Binding, host.Fields.Binding.Length);
+                padDragFields = null;
+                ShowFields();
+            }
             padGizmoKey = null; host.PlacementGizmo.MarkEnded();
             if (problem != null)
                 host.Feedback.Refuse(FeedbackPlace.Binding, "Track binding", problem.Message);
@@ -111,23 +122,23 @@ namespace RailroaderScenePatcher.World {
 
         internal TrackLocation StoredBinding(TrackLocation entered) {
             if (entered == null) return null;
-            double? length = null;
-            try { if (host.Kind.IsPad && host.World.TrackPoses != null) length = PadDistance.Length(host.World.TrackPoses, entered.Segment); } catch { length = null; }
-            return CommandBand.StoredBinding(entered, host.Kind.IsPad, length);
+            return CommandBand.StoredBinding(entered, host.Kind.IsPad, host.Kind.IsPad ? LengthOf(entered.Segment) : null);
         }
 
         internal void UseFields() { if (CommandBand.DefaultEnd(host.Fields.Binding)) ShowFields(); }
 
         void ShowFields() {
-            for (var i = 0; i < bindingInputs.Length; i++)
-                if (bindingInputs[i] != null && bindingInputs[i].text != host.Fields.Binding[i]) bindingInputs[i].SetTextWithoutNotify(host.Fields.Binding[i]);
+            for (var i = 0; i < bindingInputs.Length; i++) {
+                if (bindingInputs[i] != null && bindingInputs[i].text != host.Fields.Binding[i])
+                    bindingInputs[i].SetTextWithoutNotify(host.Fields.Binding[i]);
+            }
             ShowSegmentLength();
         }
 
-        internal string SegmentLengthNow() {
-            double? length = null;
-            try { if (host.World.TrackPoses != null) length = PadDistance.Length(host.World.TrackPoses, host.Fields.Binding[0]); } catch { length = null; }
-            return CommandBand.SegmentLength(host.Fields.Binding[0], length);
+        internal string SegmentLengthNow() => CommandBand.SegmentLength(host.Fields.Binding[0], LengthOf(host.Fields.Binding[0]));
+
+        double? LengthOf(string segment) {
+            try { return host.World.TrackPoses == null ? null : PadDistance.Length(host.World.TrackPoses, segment); } catch { return null; }
         }
 
         internal void ShowSegmentLength() {
@@ -137,11 +148,7 @@ namespace RailroaderScenePatcher.World {
             if (segmentLengthText.text != text) segmentLengthText.text = text;
         }
 
-        internal string PadEndNoteNow() {
-            double? length = null;
-            try { if (host.World.TrackPoses != null) length = PadDistance.Length(host.World.TrackPoses, host.Fields.Binding[0]); } catch { length = null; }
-            return CommandBand.PadEndNote(host.Fields.Binding, length);
-        }
+        internal string PadEndNoteNow() => CommandBand.PadEndNote(host.Fields.Binding, LengthOf(host.Fields.Binding[0]));
 
         void ShowPadEndNote() {
             if (padEndNote == null) return;
@@ -158,8 +165,8 @@ namespace RailroaderScenePatcher.World {
             if (ends != null && ends.Segment == segment && Time.frameCount < ends.Read + 20) return ends;
             try {
                 if (PadDistance.Length(host.World.TrackPoses, segment) == null) return ends = null;
-                ends = new BindingEnds(segment, host.World.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "a", 0))).Position,
-                    host.World.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, "b", 0))).Position, Time.frameCount);
+                double[] End(string end) => host.World.TrackPoses.TrackPose(FollowAnchor.At(new TrackLocation(segment, end, 0))).Position;
+                ends = new BindingEnds(segment, End("a"), End("b"), Time.frameCount);
             } catch { ends = null; }
             return ends;
         }

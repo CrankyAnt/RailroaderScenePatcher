@@ -48,7 +48,9 @@ namespace RailroaderScenePatcher.World {
             if (native.IsDragging) throw new EditRefusal("Release the Map Editor gizmo before opening a Scene Patcher gizmo.");
         }
 
-        protected void AttachVisual(string hookId, TransformGizmoMode mode, Vector3 position, Quaternion rotation, Func<GizmoConstraint, bool> constraintFilter = null) {
+        protected void AttachVisual(
+            string hookId, TransformGizmoMode mode, Vector3 position, Quaternion rotation,
+            Func<GizmoConstraint, bool> constraintFilter = null) {
             hooks = NativeGizmoInput.InstallDragCancellation(hookId, () => Active, attachment.MapEditor, attachment.Manager, Cancel);
             WorldInputHooks.Acquire(); worldHooks = true;
             RegisterCurrent();
@@ -94,7 +96,12 @@ namespace RailroaderScenePatcher.World {
 
         void Update() {
             if (!Shown) return;
-            if (controller == null || !controller.isActiveAndEnabled || !ReferenceEquals(controller.MapEditor, attachment.MapEditor) || Camera.main == null || Mouse.current == null) { Close(); return; }
+            var editorGone = controller == null || !controller.isActiveAndEnabled
+                || !ReferenceEquals(controller.MapEditor, attachment.MapEditor);
+            if (editorGone || Camera.main == null || Mouse.current == null) {
+                Close();
+                return;
+            }
             if (Active && Keyboard.current?.escapeKey.wasPressedThisFrame == true) Cancel();
         }
 

@@ -29,21 +29,29 @@ namespace RailroaderScenePatcher.World {
         internal static TransformGizmo Visual => IsShown ? current.visual : null;
         internal static bool IsDragging => current?.Active == true;
         internal static bool Blocking { get; set; }
-        internal bool HandleUnderPointer => Shown && visual.IsInteracting && WorldInputHooks.PlacementVisible && !NativeGizmoInput.BoxOwnsPointer(controller);
+        internal bool HandleUnderPointer =>
+            Shown && visual.IsInteracting && WorldInputHooks.PlacementVisible && !NativeGizmoInput.BoxOwnsPointer(controller);
         internal override bool Active => Shown && dragging;
         internal string Segment => start?.Segment;
         internal TrackLocation Location => live ?? start;
 
         internal void Initialize(MapEditorAttachment attachment, NativeTrackPoses track, TargetIdentity identity, TrackLocation start,
-            Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation> released, Action<Exception> cancelled) {
-            this.attachment = attachment; this.track = track; this.identity = identity; this.start = start;
-            this.beginGesture = beginGesture; this.moved = moved; this.released = released; this.cancelled = cancelled;
+            Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation> released,
+            Action<Exception> cancelled) {
+            this.attachment = attachment;
+            this.track = track;
+            this.identity = identity;
+            this.start = start;
+            this.beginGesture = beginGesture;
+            this.moved = moved;
+            this.released = released;
+            this.cancelled = cancelled;
             try {
                 if (current != null || GizmoController.IsShown) throw new EditRefusal("Close the other Scene Patcher gizmo first");
                 RequireController();
                 RequireIdleNativeGizmo();
                 var pose = Pose(start);
-                AttachVisual(HookId, TransformGizmoMode.Move, pose.Key, pose.Value,
+                AttachVisual(HookId, TransformGizmoMode.Move, pose.Position, pose.Rotation,
                     constraint => constraint == GizmoConstraint.AxisZ || constraint == GizmoConstraint.PlaneXZ);
             } catch { Stop(); throw; }
         }
@@ -55,14 +63,15 @@ namespace RailroaderScenePatcher.World {
             if (!Shown || dragging) return;
             var pose = Pose(location);
             start = location; live = null;
-            visual.SetPose(pose.Key, pose.Value);
+            visual.SetPose(pose.Position, pose.Rotation);
         }
 
         protected override void Begin() {
             WorldInputHooks.PlacementAction();
             dragging = true; live = null;
             try {
-                var length = PadDistance.Length(track, start.Segment) ?? throw new InvalidOperationException("The pad's track segment is unavailable");
+                var length = PadDistance.Length(track, start.Segment)
+                    ?? throw new InvalidOperationException("The pad's track segment is unavailable");
                 dragStart = PadDistance.FromEndA(start, length);
                 anchor = Map(dragStart);
                 gesture = beginGesture(dragStart);
@@ -76,7 +85,7 @@ namespace RailroaderScenePatcher.World {
                 var location = delta.TotalTranslation.sqrMagnitude == 0
                     ? dragStart : PadDistance.At(track, start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
                 var pose = Pose(location);
-                visual.SetPose(pose.Key, pose.Value);
+                visual.SetPose(pose.Position, pose.Rotation);
                 if (!PadDistance.Same(live ?? dragStart, location)) {
                     live = location;
                     gesture.Move(location);
@@ -124,12 +133,12 @@ namespace RailroaderScenePatcher.World {
             if (gameObject != null) Destroy(gameObject);
         }
 
-        System.Collections.Generic.KeyValuePair<Vector3, Quaternion> Pose(TrackLocation location) {
-            var length = PadDistance.Length(track, location.Segment) ?? throw new InvalidOperationException("Segment " + location.Segment + " is missing");
+        (Vector3 Position, Quaternion Rotation) Pose(TrackLocation location) {
+            var length = PadDistance.Length(track, location.Segment)
+                ?? throw new InvalidOperationException("Segment " + location.Segment + " is missing");
             var fromA = location.End == "a" ? location.Distance : length - location.Distance;
             var pose = track.TrackPose(FollowAnchor.At(new TrackLocation(location.Segment, "a", Math.Max(0, Math.Min(length, fromA)))));
-            var map = new Vector3((float)pose.Position[0], (float)pose.Position[1], (float)pose.Position[2]);
-            return new System.Collections.Generic.KeyValuePair<Vector3, Quaternion>(NativeInventory.MarkPosition(map), new Quaternion((float)pose.Rotation[0], (float)pose.Rotation[1], (float)pose.Rotation[2], (float)pose.Rotation[3]));
+            return (NativeInventory.MarkPosition(WorldSpace.Vector(pose.Position)), WorldSpace.Rotation(pose.Rotation));
         }
 
         Vector3 Map(TrackLocation location) {

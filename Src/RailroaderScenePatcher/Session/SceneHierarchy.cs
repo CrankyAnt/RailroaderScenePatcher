@@ -39,14 +39,17 @@ namespace RailroaderScenePatcher.Session {
             return (float)value;
         }
 
-        internal static void WritePlacement(Transform transform, double[] position, double[] rotation, bool floatingOriginOnly, bool requireSharedWhenMoving = false) {
+        internal static void WritePlacement(
+            Transform transform, double[] position, double[] rotation, bool floatingOriginOnly, bool requireSharedWhenMoving = false) {
             var map = new Vector3(Checked(position[0]), Checked(position[1]), Checked(position[2]));
             var q = new Quaternion(Checked(rotation[0]), Checked(rotation[1]), Checked(rotation[2]), Checked(rotation[3]));
             if (Math.Abs(Quaternion.Dot(q, q) - 1f) > 0.001f)
                 throw new InvalidOperationException("Rotation must be a unit quaternion.");
             var moves = floatingOriginOnly || NativeInventory.MovesWithOrigin(transform);
             if (!floatingOriginOnly && moves && requireSharedWhenMoving) SceneCoordinates.RequireShared();
-            var scene = floatingOriginOnly ? SceneCoordinates.CheckedScene(map) : SceneCoordinates.Finite(NativeInventory.ScenePosition(map, moves));
+            var scene = floatingOriginOnly
+                ? SceneCoordinates.CheckedScene(map)
+                : SceneCoordinates.Finite(NativeInventory.ScenePosition(map, moves));
             var roundTrip = floatingOriginOnly ? SceneCoordinates.CheckedMap(scene) : NativeInventory.MapPosition(scene, moves);
             if ((roundTrip - map).sqrMagnitude > 0.0001f)
                 throw new InvalidOperationException("Converting the position to scene coordinates and back changed the map coordinates.");

@@ -145,7 +145,8 @@ namespace RailroaderScenePatcher.World.Overlay {
             var lowest = Int32.MaxValue;
             var below = 0;
             foreach (var other in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
-                if (other == null || other == canvas || !other.isActiveAndEnabled || (!other.isRootCanvas && !other.overrideSorting)) continue;
+                if (other == null || other == canvas || !other.isActiveAndEnabled) continue;
+                if (!other.isRootCanvas && !other.overrideSorting) continue;
                 if (other.rootCanvas.renderMode != mode || (camera != null && other.rootCanvas.worldCamera != camera)) continue;
                 below++;
                 if (other.sortingOrder < lowest) lowest = other.sortingOrder;

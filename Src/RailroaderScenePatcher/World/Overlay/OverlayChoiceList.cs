@@ -74,8 +74,10 @@ namespace RailroaderScenePatcher.World.Overlay {
         // The part of row index that takes clicks; empty for a row scrolled out of view.
         internal Rect RowRect(int index) => index >= 0 && index < visible.Length ? visible[index] : default;
 
-        internal void Scroll(float wheel) =>
-            scroll = CommandBand.WheelOffset(scroll, wheel, RowHeight * CommandBand.WheelRows, maxScroll + rowsView.height, rowsView.height);
+        internal void Scroll(float wheel) {
+            var content = maxScroll + rowsView.height;
+            scroll = CommandBand.WheelOffset(scroll, wheel, RowHeight * CommandBand.WheelRows, content, rowsView.height);
+        }
 
         // A press on the list outside its rows. On the scrollbar it starts a drag that lasts while the button is held;
         // beside the handle, the handle first jumps to the pointer.
@@ -89,7 +91,8 @@ namespace RailroaderScenePatcher.World.Overlay {
 
         Rect HandleRect() {
             var content = maxScroll + rowsView.height;
-            var height = content <= 0 ? bar.height : Mathf.Clamp(bar.height * rowsView.height / content, Mathf.Min(MinimumHandle, bar.height), bar.height);
+            var height = bar.height;
+            if (content > 0) height = Mathf.Clamp(bar.height * rowsView.height / content, Mathf.Min(MinimumHandle, bar.height), bar.height);
             var travel = bar.height - height;
             return new Rect(bar.x, bar.y + (maxScroll <= 0 ? 0 : travel * scroll / maxScroll), bar.width, height);
         }
@@ -118,8 +121,10 @@ namespace RailroaderScenePatcher.World.Overlay {
                 if (widths[i] > widest) widest = widths[i];
             }
             // The border lies around the rows, so the rows are laid out in zones shrunk by it.
-            var inner = zones.Where(zone => zone.width > 2 * Border && zone.height > 2 * Border)
-                .Select(zone => ScreenRect.FromEdges(zone.xMin + Border, zone.yMin + Border, zone.xMax - Border, zone.yMax - Border)).ToArray();
+            var inner = zones
+                .Where(zone => zone.width > 2 * Border && zone.height > 2 * Border)
+                .Select(zone => ScreenRect.FromEdges(zone.xMin + Border, zone.yMin + Border, zone.xMax - Border, zone.yMax - Border))
+                .ToArray();
             var width = Mathf.Min(maximumWidth, Mathf.Ceil(widest + 2 * TextInset + .5f));
             var area = inner.Length == 0 ? default : ChoiceListLayout.ChooseArea(anchor.x, anchor.y, width, heights, inner);
             if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = default; return false; }
@@ -170,7 +175,10 @@ namespace RailroaderScenePatcher.World.Overlay {
             var x = Mathf.Clamp(row.x, 0f, Mathf.Max(0f, Screen.width - width));
             var below = Bounds.yMax + TipGap;
             var above = Bounds.yMin - height - TipGap;
-            var y = below + height <= Screen.height ? below : above >= 0f ? above : Mathf.Clamp(row.yMax, 0f, Mathf.Max(0f, Screen.height - height));
+            float y;
+            if (below + height <= Screen.height) y = below;
+            else if (above >= 0f) y = above;
+            else y = Mathf.Clamp(row.yMax, 0f, Mathf.Max(0f, Screen.height - height));
             OverlayCanvas.Place(tip, new Rect(x, y, width, height));
             if (tipShown == text) return;
             tipShown = text;
@@ -221,92 +229,6 @@ namespace RailroaderScenePatcher.World.Overlay {
                 shown = text;
                 caption.text = text;
             }
-        }
-    }
-
-    // The look of the native dropdown, read from the game's own dropdown prefab. A part that prefab does not give keeps the look of the world labels.
-    internal sealed class OverlayChoiceStyle {
-        internal readonly struct Look {
-            internal readonly Sprite Sprite;
-            internal readonly Image.Type Type;
-            internal readonly float PixelsPerUnitMultiplier;
-            internal readonly Color Color;
-            internal Look(Color color) { Sprite = null; Type = Image.Type.Simple; PixelsPerUnitMultiplier = 1; Color = color; }
-            internal Look(Image source, Color color) {
-                Sprite = source.sprite; Type = source.type; PixelsPerUnitMultiplier = source.pixelsPerUnitMultiplier; Color = color;
-            }
-            internal void Apply(Image target) {
-                target.sprite = Sprite;
-                target.type = Sprite == null ? Image.Type.Simple : Type;
-                target.pixelsPerUnitMultiplier = PixelsPerUnitMultiplier;
-                target.color = Color;
-                target.raycastTarget = false;
-            }
-        }
-
-        static readonly Color Backing = new Color(.106f, .098f, .086f, 1f);
-        internal Color Ink = new Color(.8156863f, .7950737f, .746353f, 1f);
-        internal Look Panel = new Look(Backing), Tip = new Look(Backing), Row = new Look(Color.clear);
-        internal Look Track = new Look(new Color(0, 0, 0, .35f)), Handle = new Look(new Color(.8156863f, .7950737f, .746353f, .5f));
-        internal Color RowHover;
-        internal float BarWidth = 12;
-
-        internal static OverlayChoiceStyle Read() {
-            var style = new OverlayChoiceStyle();
-            var hover = CommandBand.WorldColor(CommandBand.WorldMark.CandidateHover);
-            style.RowHover = new Color(hover[0], hover[1], hover[2], CommandBand.RowFill);
-            var native = new List<string>();
-            try { style.ReadNative(native); }
-            catch (Exception e) { PatcherLog.Debug("Couldn't read the game's dropdown style: " + PatcherLog.Reason(e, useBaseException: true)); }
-            if (PatcherLog.DebugEnabled)
-                PatcherLog.Debug("World choice list uses these parts of the game's dropdown style: " + (native.Count == 0 ? "none" : String.Join(", ", native)) + ".");
-            return style;
-        }
-
-        void ReadNative(List<string> native) {
-            var assets = UIBuilderAssets.Shared;
-            var menu = assets == null ? null : assets.dropdownOptionsControl;
-            if (menu == null) return;
-            var scroll = menu.GetComponentInChildren<ScrollRect>(true);
-            if (scroll != null) {
-                // The popup background is the nearest painted image around the rows, below the dropdown's own button.
-                for (var node = scroll.transform; node != null && node != menu.transform; node = node.parent) {
-                    var image = node.GetComponent<Image>();
-                    if (image == null || !image.enabled || image.color.a < .5f) continue;
-                    Panel = new Look(image, image.color);
-                    native.Add("panel");
-                    break;
-                }
-                var bar = scroll.verticalScrollbar;
-                if (bar != null) {
-                    var tint = bar.transition == Selectable.Transition.ColorTint ? bar.colors.normalColor * bar.colors.colorMultiplier : Color.white;
-                    var trackImage = bar.GetComponent<Image>();
-                    var handleImage = bar.handleRect == null ? null : bar.handleRect.GetComponent<Image>();
-                    if (handleImage != null && (handleImage.color * tint).a >= .2f) {
-                        Handle = new Look(handleImage, handleImage.color * tint);
-                        Track = trackImage != null && trackImage.enabled ? new Look(trackImage, trackImage.color) : new Look(Color.clear);
-                        native.Add("scrollbar");
-                    }
-                    var width = ((RectTransform)bar.transform).rect.width;
-                    if (width >= 6 && width <= 32) BarWidth = width;
-                }
-            }
-            var item = menu.GetComponentInChildren<global::UI.DropdownMenuItem>(true);
-            if (item == null) return;
-            var button = item.GetComponentInChildren<Button>(true);
-            if (button != null && button.transition == Selectable.Transition.ColorTint && button.targetGraphic is Image backdrop) {
-                var colors = button.colors;
-                var normal = backdrop.color * colors.normalColor * colors.colorMultiplier;
-                var lit = backdrop.color * colors.highlightedColor * colors.colorMultiplier;
-                if (lit.a >= .05f && lit != normal) {
-                    Row = new Look(backdrop, normal);
-                    RowHover = lit;
-                    native.Add("row highlight");
-                }
-            }
-            // The title is the larger of a row's two texts.
-            var title = item.GetComponentsInChildren<TMP_Text>(true).OrderByDescending(text => text.fontSize).FirstOrDefault();
-            if (title != null && title.color.a >= .5f) { Ink = title.color; native.Add("text colour"); }
         }
     }
 }

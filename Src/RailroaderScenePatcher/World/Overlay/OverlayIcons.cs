@@ -64,9 +64,16 @@ namespace RailroaderScenePatcher.World.Overlay {
             if (texture != null) return;
             var pixels = HelperIcons.Sheet(Scale, out var width, out var height, out cells);
             // Kept out of scene unloads; the sheet lives as long as the game.
-            texture = new Texture2D(width, height, TextureFormat.RGBA32, true) { name = "Scene Patcher helper icons", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
+            texture = new Texture2D(width, height, TextureFormat.RGBA32, true) {
+                name = "Scene Patcher helper icons",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
             var colors = new Color32[width * height];
-            for (var i = 0; i < colors.Length; i++) colors[i] = new Color32(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2], pixels[4 * i + 3]);
+            for (var i = 0; i < colors.Length; i++) {
+                colors[i] = new Color32(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2], pixels[4 * i + 3]);
+            }
             texture.SetPixels32(colors);
             texture.Apply(true, true);
             var pad = (height - HelperIcons.Height * Scale) / 2;
