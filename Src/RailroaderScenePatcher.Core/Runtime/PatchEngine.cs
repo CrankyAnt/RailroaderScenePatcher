@@ -233,8 +233,7 @@ public sealed class PatchEngine {
     sealed class TargetRecord {
         internal TargetIdentity? Identity;
         internal ObjectState? Underlying;
-        internal bool Unsafe, AwaitingOutput, AwaitingRelease, AwaitingRemoval;
-        internal int UnsafeOrder, AwaitingOrder;
+        internal bool AwaitingRelease, AwaitingRemoval;
         internal IReadOnlyList<string> Remaining = Array.Empty<string>();
     }
 
@@ -285,11 +284,12 @@ public sealed class PatchEngine {
     readonly Dictionary<string, Outcome> failed = new();
     readonly Dictionary<(string File, string Id), (string Revision, object Target)> earlyMarkers = new();
     readonly Dictionary<object, TargetRecord> targetRecords = new(ByIdentity.Instance);
+    readonly HashSet<object> unsafeTargets = new(ByIdentity.Instance);
+    readonly HashSet<object> awaitingOutput = new(ByIdentity.Instance);
     readonly List<object> resolutionOrder = new();
     readonly Dictionary<string, Dictionary<string, object>> builtObjects = new(StringComparer.Ordinal);
     readonly ConditionalWeakTable<object, Modification> mastCopies = new();
     readonly Dictionary<string, string> standingRoots = new(StringComparer.Ordinal);
-    int guardSeq;
 
     public PatchEngine(SceneTargetHandler scene) { this.scene = scene ?? throw new ArgumentNullException(nameof(scene)); }
 
@@ -644,7 +644,7 @@ public sealed class PatchEngine {
             FaultInjection.EndAttempt();
 #endif
             var failure = e;
-            if (builtNow != null && !(TryRecord(builtNow, out var builtRecord) && builtRecord.Unsafe)) {
+            if (builtNow != null && !unsafeTargets.Contains(builtNow)) {
                 var removalFailure = CleanupFailedModObject(run.FileKey, id, builtNow, mutationFailure ?? e);
                 if (removalFailure != null) { failure = removalFailure; outcome.Cause = FailureCause.Unknown; }
                 BuiltFor(run.FileKey).TryGetValue(id, out var remaining);
@@ -792,7 +792,10 @@ public sealed class PatchEngine {
         if (failures.Count > 0) throw new AttemptFailure(FailureKind.IncompleteCleanup, "Some owned state of the removed mod object remains. " + WindowGuidance.ReloadMapEditor, failures);
     }
 
-    void Forget(object target) { scene.Release(target); targetRecords.Remove(target); resolutionOrder.Remove(target); }
+    void Forget(object target) {
+        scene.Release(target);
+        targetRecords.Remove(target); resolutionOrder.Remove(target); unsafeTargets.Remove(target); awaitingOutput.Remove(target);
+    }
 
     internal ObjectState Underlying(object target) {
         var record = Record(target);
@@ -855,48 +858,47 @@ public sealed class PatchEngine {
     internal Outcome? Failure(string scenePatchFileKey, string id) => failed.TryGetValue(FailedKey(scenePatchFileKey, id), out var outcome) ? outcome : null;
 
     internal bool IsUnsafe(object target) {
-        if (!TryRecord(target, out var record)) return false;
-        if (record.Unsafe) return true;
-        if (!record.AwaitingOutput) return false;
+        if (unsafeTargets.Contains(target)) return true;
+        if (!awaitingOutput.Contains(target)) return false;
         var output = Output(target);
-        if (output.Error != null) { record.AwaitingOutput = false; if (!record.Unsafe) record.UnsafeOrder = ++guardSeq; record.Unsafe = true; return true; }
+        if (output.Error != null) { awaitingOutput.Remove(target); unsafeTargets.Add(target); return true; }
         if (!output.Settled) return true;
-        record.AwaitingOutput = false;
+        awaitingOutput.Remove(target);
         return false;
     }
 
     internal void SetUnsafe(object target, bool value, IReadOnlyList<string>? remaining = null) {
-        if (value) { var record = Record(target); if (!record.Unsafe) record.UnsafeOrder = ++guardSeq; record.Unsafe = true; record.Remaining = remaining ?? Array.Empty<string>(); }
-        else if (TryRecord(target, out var record)) { record.Unsafe = false; record.AwaitingOutput = false; record.Remaining = Array.Empty<string>(); }
+        if (value) { unsafeTargets.Add(target); Record(target).Remaining = remaining ?? Array.Empty<string>(); }
+        else { unsafeTargets.Remove(target); awaitingOutput.Remove(target); if (TryRecord(target, out var record)) record.Remaining = Array.Empty<string>(); }
     }
 
     internal IReadOnlyList<string>? UnverifiedCleanup(TargetIdentity? identity) =>
-        identity == null ? null : targetRecords.Values.Where(r => r.Unsafe && !r.AwaitingOutput && ResolvedUnder(r, identity)).OrderBy(r => r.UnsafeOrder).FirstOrDefault()?.Remaining;
+        identity == null ? null : unsafeTargets.Where(t => !awaitingOutput.Contains(t) && ResolvedUnder(t, identity)).Select(Remaining).FirstOrDefault();
 
     internal bool CleanupNeedsReload(object target) => TryRecord(target, out var record) && record.AwaitingRemoval;
     internal bool CleanupNeedsReload(TargetIdentity? identity) => identity != null && targetRecords.Values.Any(r => r.AwaitingRemoval && ResolvedUnder(r, identity));
 
     internal Exception? GuardFor(TargetIdentity? identity, string blocked) {
         if (identity == null) return null;
-        foreach (var pair in targetRecords.Where(p => p.Value.Unsafe && ResolvedUnder(p.Value, identity)).OrderBy(p => p.Value.UnsafeOrder)
-            .Concat(targetRecords.Where(p => p.Value.AwaitingOutput && ResolvedUnder(p.Value, identity)).OrderBy(p => p.Value.AwaitingOrder)).ToArray())
-            if (IsUnsafe(pair.Key)) return Guarded(pair.Key, blocked);
+        foreach (var target in unsafeTargets.Concat(awaitingOutput).ToArray())
+            if (ResolvedUnder(target, identity) && IsUnsafe(target)) return Guarded(target, blocked);
         return null;
     }
+
+    bool ResolvedUnder(object target, TargetIdentity identity) => TryRecord(target, out var record) && ResolvedUnder(record, identity);
 
     static bool ResolvedUnder(TargetRecord record, TargetIdentity identity) =>
         record.Identity != null && TargetIdentity.SameObject(record.Identity, identity)
         && (record.Identity.Structure == null || identity.Structure == null || record.Identity.Structure == identity.Structure);
 
-    internal Exception Guarded(object target, string blocked) {
-        if (!TryRecord(target, out var record)) return new AttemptFailure(FailureKind.Blocked, blocked);
-        return record.AwaitingOutput
-            ? new AttemptFailure(FailureKind.AwaitingOutput, "The game is still regenerating terrain after an earlier edit.", wasGuarded: true)
-            : new AttemptFailure(FailureKind.Blocked, blocked, record.Unsafe ? record.Remaining : Array.Empty<string>());
-    }
+    internal Exception Guarded(object target, string blocked) => awaitingOutput.Contains(target)
+        ? new AttemptFailure(FailureKind.AwaitingOutput, "The game is still regenerating terrain after an earlier edit.", wasGuarded: true)
+        : new AttemptFailure(FailureKind.Blocked, blocked, Remaining(target));
+
+    IReadOnlyList<string> Remaining(object target) => unsafeTargets.Contains(target) && TryRecord(target, out var record) ? record.Remaining : Array.Empty<string>();
 
     internal DependentOutput Output(object? target) => target == null ? DependentOutput.None : scene.Output(target) ?? DependentOutput.None;
-    internal bool AwaitOutput(object target) { if (Output(target).Settled) return false; var record = Record(target); if (!record.AwaitingOutput) record.AwaitingOrder = ++guardSeq; record.AwaitingOutput = true; return true; }
+    internal bool AwaitOutput(object target) { if (Output(target).Settled) return false; awaitingOutput.Add(target); return true; }
 
     static IEnumerable<string> DetectionAdditionIds(JObject item) =>
         (((item["relationships"] as JObject)?["crossingCoverage"] as JObject)?["additions"] as JObject)?

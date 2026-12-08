@@ -25,6 +25,8 @@ static class PatchEnginePinTests {
     static readonly string[] SecondUnsafeRemaining = { "first-tracked-second-unsafe" };
     static readonly string[] EnvelopeKeys = { "old", "future" };
     static readonly string[] SharedKeys = { "first", "second" };
+    static readonly string[] RemainingA = { "remaining-from-a" };
+    static readonly string[] RemainingC = { "remaining-from-c" };
 
     sealed class PinScene : Scene {
         public bool ThrowOnRestore;
@@ -33,6 +35,7 @@ static class PatchEnginePinTests {
         public int PlanNullCalls;
         public int PlanValueCalls;
         public DependentOutput CurrentOutput = DependentOutput.None;
+        public readonly Dictionary<object, DependentOutput> OutputOf = new();
         public Exception? NextCheckRelationshipFailure;
 
         public override IEnumerable<string> MapIds {
@@ -49,7 +52,7 @@ static class PatchEnginePinTests {
             else PlanValueCalls++;
         }
 
-        public override DependentOutput Output(object target) => CurrentOutput;
+        public override DependentOutput Output(object target) => OutputOf.TryGetValue(target, out var output) ? output : CurrentOutput;
 
         public override bool Restore(object target, object snapshot) {
             if (ThrowOnRestore) throw new InvalidOperationException("restore exploded");
@@ -147,6 +150,8 @@ static class PatchEnginePinTests {
         RepeatedEarlyMarkerCheckConfirmsWithoutReapplying();
         LegacyPrefixedDetectionAdditionCollidesWithReplacementMarkerId();
         ValidationOrderAndMetadataMatchBaseline();
+        ClearedUnsafeGuardSlotIsReusedByNextUnsafeTarget();
+        ClearedAwaitingGuardSlotIsReusedByNextAwaitingTarget();
     }
 
     static void ApplyDependsOnCycleRefusesWithoutLooping() {
@@ -713,5 +718,44 @@ static class PatchEnginePinTests {
         try { PatchEngine.Parse(misownedMast, "pack", "m"); } catch (InvalidOperationException e) { misownedError = e; }
         Assert(ownedError != null && misownedError != null && misownedError.Message == ownedError.Message && misownedError.Message != ModObjects.TargetShape,
             "Misowned mast without destinationController fails on missing destinationController before owner mark check");
+    }
+
+    static (PinScene Scene, PatchEngine Engine, TargetIdentity Id, Box A, Box B, Box C) ThreeTrackedTargets() {
+        var scene = new PinScene { Origin = 0 };
+        var engine = new PatchEngine(scene);
+        var id = new TargetIdentity("s", "p", "c");
+        var boxes = new[] { NewBox(1), NewBox(2), NewBox(3) };
+        foreach (var box in boxes) {
+            scene.Objects["p"] = new List<object> { box };
+            engine.ResolveFresh(id);
+        }
+        return (scene, engine, id, boxes[0], boxes[1], boxes[2]);
+    }
+
+    static void ClearedUnsafeGuardSlotIsReusedByNextUnsafeTarget() {
+        var (_, engine, id, a, b, c) = ThreeTrackedTargets();
+        engine.SetUnsafe(a, true, RemainingA);
+        engine.SetUnsafe(b, true, RemainingB);
+        engine.SetUnsafe(a, false);
+        engine.SetUnsafe(c, true, RemainingC);
+
+        Assert(ReferenceEquals(engine.UnverifiedCleanup(id), RemainingC),
+            "UnverifiedCleanup reports the target that took the cleared unsafe target's place");
+        var guard = engine.GuardFor(id, "blocked") as AttemptFailure;
+        Assert(guard != null && guard.Kind == FailureKind.Blocked && ReferenceEquals(guard.Remaining, RemainingC),
+            "GuardFor reports the target that took the cleared unsafe target's place");
+    }
+
+    static void ClearedAwaitingGuardSlotIsReusedByNextAwaitingTarget() {
+        var (scene, engine, id, a, b, c) = ThreeTrackedTargets();
+        scene.CurrentOutput = new DependentOutput(EmptyStrings, PendingTile, null);
+        Assert(engine.AwaitOutput(a) && engine.AwaitOutput(b), "A and B wait for terrain output");
+        engine.SetUnsafe(a, false);
+        Assert(engine.AwaitOutput(c), "C waits for terrain output");
+        scene.OutputOf[c] = new DependentOutput(EmptyStrings, EmptyStrings, "terrain rebuild failed");
+
+        var guard = engine.GuardFor(id, "blocked") as AttemptFailure;
+        Assert(guard != null && guard.Kind == FailureKind.Blocked && !guard.WasGuarded && engine.IsUnsafe(c),
+            "GuardFor checks the target that took the cleared awaiting target's place first and reports its failed output");
     }
 }
