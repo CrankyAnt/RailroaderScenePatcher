@@ -61,7 +61,7 @@ static class RailBridgeTests {
         var two = ObjectUse.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
         Assert(two.Contains("seg-a") && two.Contains("seg-gone"), "Construction names its segments");
         Assert(ObjectUse.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
-        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == ObjectUse.Decorative, "Plate girder bridge without controller is decorative");
+        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.Bridge, null, IndustryStorage.None) == ObjectUse.Decorative, "Plate girder bridge without controller is decorative");
     }
 
     static void MissingSegmentIsAProblemWithItsRepair() {

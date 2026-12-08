@@ -108,6 +108,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         public bool DuplicateMarkerId { get; set; }
         public string MarkerId { get; set; }
         internal InteractiveBindings? Interactive { get; set; }
+        internal IndustryStorage? IndustryStorage { get; set; }
+        internal GroundMaskHolders? GroundMask { get; set; }
         public IEnumerable<HierarchyReference> HierarchyDependencies { get; set; }
         public IEnumerable<HierarchyReference> RuntimeReferences { get; set; }
         public IEnumerable<ObservedReference> CoverageReferences { get; set; }
@@ -138,6 +140,8 @@ namespace RailroaderScenePatcher.Core.Scene {
         public IReadOnlyList<double> Rotation { get; }
         public IReadOnlyList<string> Bindings { get; }
         internal InteractiveBindings Interactive { get; }
+        internal IndustryStorage IndustryStorage { get; }
+        internal GroundMaskHolders? GroundMask { get; }
         // Serialized location independent of formatted binding text or segment length.
         public TrackLocation MarkerLocation { get; }
         public double? PadLength { get; }
@@ -265,6 +269,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             Rotation = Array.AsReadOnly(rotation.ToArray());
             Bindings = Array.AsReadOnly(bindings.ToArray());
             Interactive = d.Interactive ?? InteractiveBindings.None;
+            IndustryStorage = d.IndustryStorage ?? IndustryStorage.None;
+            GroundMask = d.GroundMask;
             Dependencies = Array.AsReadOnly(dependencies.ToArray());
             ProblemDetails = Array.AsReadOnly(findings);
             Problems = Array.AsReadOnly(findings.Select(problem => problem.Text).ToArray());

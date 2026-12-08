@@ -98,21 +98,24 @@ namespace RailroaderScenePatcher.Families {
                     hasLakeSurface = true;
                 }
             }
+            StorageLink link = null;
+            var logPond = false;
+            var logPondsBelow = 0;
             if (!isTop && hasPile) context.Read(() => {
                 var storage = PileStorage(go);
-                if (storage != null) { details.Bindings.Add(storage.Item1); details.StorageName = storage.Item2; details.Dependencies.Add("Moving the pile rebuilds its logs and collider at the new position."); }
+                if (storage != null) { link = storage.Item1; details.StorageName = storage.Item2; details.Dependencies.Add("Moving the pile rebuilds its logs and collider at the new position."); }
             });
             if (!hasPile && pondCount != 0) context.Read(() => {
                 var self = firstPond.gameObject == go;
                 var storage = PileStorage(firstPond.gameObject);
                 details.StorageName = storage?.Item2;
-                details.Bindings.AddRange(ObjectUse.LogPondBindings(self, self ? 0 : pondCount, storage?.Item1));
+                if (self) { logPond = true; link = storage?.Item1; } else logPondsBelow = pondCount;
                 if (self) details.Dependencies.Add("Moving the log pond updates where it lays out its logs.");
             });
             if (hasLakeSurface)
                 details.Dependencies.Add(ObjectUse.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
-            if (!hasPile && pileCount != 0)
-                details.Bindings.Add(ObjectUse.PilesBinding(pileCount));
+            details.IndustryStorage = new IndustryStorage(link, logPond, logPondsBelow, hasPile ? 0 : pileCount);
+            details.Bindings.AddRange(details.IndustryStorage.Lines);
             context.Read(() => {
                 var ids = GroupWorld.ConstructionSegmentsOf(go);
                 if (ids == null) return;
@@ -150,17 +153,17 @@ namespace RailroaderScenePatcher.Families {
         }
 
         // Cached once per discovery so each Pile/LogPond does not re-scan all BulkIndustryStorageSynchronizers.
-        static Dictionary<BulkScenery, Tuple<string, string>> storageByScenery;
+        static Dictionary<BulkScenery, Tuple<StorageLink, string>> storageByScenery;
         internal static void InvalidateStorage() { storageByScenery = null; }
 
-        static Tuple<string, string> PileStorage(GameObject pile) {
+        static Tuple<StorageLink, string> PileStorage(GameObject pile) {
             var scenery = pile == null ? null : (BulkScenery)pile.GetComponent<Pile>() ?? pile.GetComponent<LogPond>();
             if (scenery == null) return null;
             if (storageByScenery == null) {
-                var map = new Dictionary<BulkScenery, Tuple<string, string>>();
+                var map = new Dictionary<BulkScenery, Tuple<StorageLink, string>>();
                 foreach (var storage in Resources.FindObjectsOfTypeAll<BulkIndustryStorageSynchronizer>().Where(c => c != null && SceneHierarchy.Loaded(c)).OrderBy(c => c.GetInstanceID())) {
                     if (!SceneryAccess.TryStorageSync(storage, out var filled, out var componentId, out var loadId) || filled == null) continue;
-                    Tuple<string, string> info = null;
+                    Tuple<StorageLink, string> info = null;
                     foreach (var item in filled) {
                         if (!(item is BulkScenery bulk) || bulk == null || map.ContainsKey(bulk)) continue;
                         if (info == null) {
@@ -172,7 +175,7 @@ namespace RailroaderScenePatcher.Families {
                             } catch (Exception e) { PatcherLog.Debug("The industry of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
                             try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; }
                             catch (Exception e) { PatcherLog.Debug("The load " + loadId + " of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
-                            info = Tuple.Create(ObjectUse.StorageBinding(componentId, loadId), ObjectUse.StorageName(industry, load, componentId, loadId));
+                            info = Tuple.Create(new StorageLink(componentId, loadId), ObjectUse.StorageName(industry, load, componentId, loadId));
                         }
                         map[bulk] = info;
                     }

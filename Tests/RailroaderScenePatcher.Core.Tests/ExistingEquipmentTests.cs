@@ -417,7 +417,7 @@ static class ExistingEquipmentTests {
         var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, ObjectOperations.NotEditable(bellProblem.Detail), refusal: bellProblem);
         var conforming = Entry(Mast2Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, ObjectOperations.MastOperations, structure: ExistingEquipmentScene.MastStructure);
         foreach (var (row, expectedCode) in new[] { (mast, RefusalCode.Structure), (bell, RefusalCode.ControllerDisabled) }) {
-            Assert(!ObjectOperations.EditableStructure(row.Identity.Structure) && ObjectOperations.RefusedEquipment(row.Family, row.Operations), "Entry is refused equipment");
+            Assert(!ObjectOperations.EditableStructure(row.Identity.Structure) && ObjectOperations.RefusedEquipment(row.Family, row.Refusal), "Entry is refused equipment");
             var edits = SupportedEdits.Of(row);
             Assert(edits.All(e => e.Key == DuplicateState.Label ? e.Code != RefusalCode.None : e.Code == expectedCode), "Expected refusal code " + expectedCode);
             var shown = ObjectOperations.EditReason(row);
@@ -425,6 +425,6 @@ static class ExistingEquipmentTests {
                 Assert(SupportedEdits.ModeBlock(edits, mode, false) == shown, "Mode " + mode + " disabled");
             Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == shown && ObjectOperations.InspectorEditBlock(false, row) == shown, "Move, rotation, and Enabled disabled");
         }
-        Assert(!ObjectOperations.RefusedEquipment(conforming.Family, conforming.Operations) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), SupportedEdits.NumericMode, true) == null && ObjectOperations.InspectorEditBlock(true, conforming) == null, "Conforming mast stays editable");
+        Assert(!ObjectOperations.RefusedEquipment(conforming.Family, conforming.Refusal) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), SupportedEdits.NumericMode, true) == null && ObjectOperations.InspectorEditBlock(true, conforming) == null, "Conforming mast stays editable");
     }
 }

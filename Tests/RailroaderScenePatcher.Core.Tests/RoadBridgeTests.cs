@@ -69,19 +69,21 @@ static class RoadBridgeTests {
             "Every placement mode is open for a road bridge");
     }
     static void UseInGameReadsTheRoadBridgeSubgroup() {
-        SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string kind = null) =>
+        SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string kind = null, GroundMaskHolders mask = null) =>
             new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
                 new string[0], dependencies, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails {
-                    GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.Bridge : null, Kind = kind, Bridge = kind == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None
+                    GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.Bridge : null, Kind = kind, Bridge = kind == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None,
+                    GroundMask = mask
                 });
-        var line = ObjectUse.GroundMaskDependency(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
-        var bridge = Entry(GovBridge, new[] { "Culling", line }, kind: SceneObjectCategories.RoadBridges);
+        var mask = new GroundMaskHolders(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
+        var line = mask.Dependency;
+        var bridge = Entry(GovBridge, new[] { "Culling", line }, kind: SceneObjectCategories.RoadBridges, mask: mask);
         Assert(ObjectUse.UseInGame(Entry(GovBridge + "/Deck", new[] { "Culling" }, GovBridge), bridge) == ObjectUse.PartDecorative, "A part of a road bridge keeps the part's text");
         var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            new string[0], new[] { "Culling", line }, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Kind = SceneObjectCategories.RoadBridges });
+            new string[0], new[] { "Culling", line }, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Kind = SceneObjectCategories.RoadBridges, GroundMask = mask });
         Assert(!ObjectUse.UseInGame(filedOnly, null).Contains("Map Editor"), "Filed-only road bridge has no road bridge text");
         var unmasked = Entry(Whittier, new[] { "Culling" }, kind: SceneObjectCategories.RoadBridges);
-        Assert(!ObjectUse.HoldsGroundMask(unmasked.Dependencies), "A road bridge whose mask is disabled has no terrain output");
+        Assert(unmasked.GroundMask == null, "A road bridge whose mask is disabled has no terrain output");
         var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, kind: SceneObjectCategories.RailBridges);
         Assert(ObjectUse.UseInGame(rail, null) == ObjectUse.Decorative, "A rail bridge without a controller keeps its text");
     }
@@ -107,10 +109,7 @@ static class RoadBridgeTests {
     // part; Use in the game says the bridge is decorative, that its road is native map data, and what the mask does.
     // A bridge whose mask flattens the terrain height names that, and moving it stays offered.
     static void ObjectTabNamesTheMaskAndTheNativeRoad() {
-        var line = ObjectUse.GroundMaskDependency(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
-        var flat = ObjectUse.GroundMaskDependency(true, new[] { "Old Home Town Road Bridge" }, true, group: true);
-        Assert(ObjectUse.HoldsGroundMask(new[] { line }) && ObjectUse.HoldsGroundMask(new[] { flat }), "Both lines carry terrain output");
-        Assert(ObjectUse.GroundMaskUse(ObjectUse.PartDecorative, true, new[] { "Culling" }, roadBridge: true) == ObjectUse.PartDecorative, "A part of a road bridge keeps the part's text");
+        Assert(ObjectUse.GroundMaskUse(ObjectUse.PartDecorative, true, false, roadBridge: true) == ObjectUse.PartDecorative, "A part of a road bridge keeps the part's text");
     }
 
     // Each road bridge root is listed once as a group of the family under Bridge / Road bridges, with its parts; the

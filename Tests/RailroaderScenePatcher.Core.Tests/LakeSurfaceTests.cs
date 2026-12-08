@@ -73,18 +73,18 @@ static class LakeSurfaceTests {
     // decorative part of the storage display, and a Fontana lake is decorative. Piles keep their #98 texts.
     static void ObjectTabNamesTheLogPondStorage() {
         var storage = ObjectUse.StorageName("Whittier Saw Mill", "Logs", "whittier-sawmill.logs", "logs");
-        var ids = ObjectUse.StorageBinding("whittier-sawmill.logs", "logs");
-        var own = ObjectUse.LogPondBindings(true, 0, ids);
-        Assert(own.SequenceEqual(new[] { "Log pond=this object", ids }), "The log pond itself carries its own binding and its storage ids: " + String.Join(" | ", own));
-        Assert(ObjectUse.LogPondBindings(true, 0, null).SequenceEqual(new[] { "Log pond=this object" }),
+        var ids = new StorageLink("whittier-sawmill.logs", "logs");
+        var own = new IndustryStorage(ids, true, 0, 0).Lines;
+        Assert(own.SequenceEqual(new[] { "Log pond=this object", ids.Line }), "The log pond itself carries its own binding and its storage ids: " + String.Join(" | ", own));
+        Assert(new IndustryStorage(null, true, 0, 0).Lines.SequenceEqual(new[] { "Log pond=this object" }),
             "A log pond no synchronizer names carries no storage binding, as a pile does");
-        var holder = ObjectUse.LogPondBindings(false, 1, ids);
+        var holder = new IndustryStorage(null, false, 1, 0).Lines;
         Assert(holder.SequenceEqual(new[] { "Log ponds below=1" }), "A group or part above a log pond carries only the count below it: " + String.Join(" | ", holder));
-        Assert(ObjectUse.LogPondBindings(false, 0, null).Count == 0, "An object without a log pond carries no log pond binding");
-        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.Water, null, new string[0]) == ObjectUse.Decorative, "A Fontana lake is decorative");
-        // Piles keep the texts of #98, chosen from the same bindings.
-        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new[] { ObjectUse.PilesBinding(2) }) == ObjectUse.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)
-            && ObjectUse.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", new[] { ObjectUse.StorageBinding("a.b", "pulpwood") }) == ObjectUse.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", false),
+        Assert(IndustryStorage.None.Lines.Count == 0, "An object without a log pond carries no log pond binding");
+        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.Water, null, IndustryStorage.None) == ObjectUse.Decorative, "A Fontana lake is decorative");
+        // Piles keep the texts of #98, chosen from the same storage facts.
+        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new IndustryStorage(null, false, 0, 2)) == ObjectUse.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)
+            && ObjectUse.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", new IndustryStorage(new StorageLink("a.b", "pulpwood"), false, 0, 0)) == ObjectUse.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", false),
             "Piles keep their texts");
     }
 

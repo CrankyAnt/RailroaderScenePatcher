@@ -188,7 +188,7 @@ namespace RailroaderScenePatcher.Session {
         internal bool IsStarter => Selected != null && Selected.Identity.Structure == StarterPlacementScene.Structure;
         internal bool IsPad => Selected != null && Selected.Identity.Structure == CrossingPadScene.Structure;
         internal bool Editable => Selected != null && ObjectOperations.EditableStructure(Selected.Identity.Structure) && Selected.Handle is GameObject;
-        internal bool IsRefusedEquipment => Selected != null && ObjectOperations.RefusedEquipment(Selected.Family, Selected.Operations);
+        internal bool IsRefusedEquipment => Selected != null && ObjectOperations.RefusedEquipment(Selected.Family, Selected.Refusal);
         internal bool IsEquipment => Selected != null && (Selected.Identity.Structure == ExistingEquipmentScene.MastStructure || Selected.Identity.Structure == ExistingEquipmentScene.BellStructure);
         internal bool HoldsConstructionSegments => Selected != null && (Selected.Identity.Structure == ConstructionSceneryScene.Structure
             || (Selected.Identity.Structure == SceneObjects.Structure && Selected.Handle is GameObject root && ConstructionSegmentNative.On(root) != null));

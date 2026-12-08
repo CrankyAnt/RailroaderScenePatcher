@@ -449,8 +449,7 @@ static class GroundMaskTests {
     }
 
     static void ObjectTabNamesTheMaskHolder() {
-        Assert(ObjectUse.HoldsGroundMask(new[] { "Culling", ObjectUse.GroundMaskDependency(false, new[] { "Mask" }, false) }) && !ObjectUse.HoldsGroundMask(new[] { "Culling" }) && !ObjectUse.HoldsGroundMask(null), "Mask dependency detected");
-        Assert(ObjectUse.GroundMaskUse(ObjectUse.PartDecorative, true, new[] { "Culling" }) == ObjectUse.PartDecorative, "No mask keeps text");
+        Assert(ObjectUse.GroundMaskUse(ObjectUse.PartDecorative, true, false) == ObjectUse.PartDecorative, "No mask keeps text");
     }
 
     internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, SceneTargetHandler Scene)> setup, string move, string holderName = "Mask", double[] offset = null) {

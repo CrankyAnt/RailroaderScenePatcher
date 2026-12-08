@@ -13,11 +13,12 @@ static class SupportedEditsTests {
     static SceneObservation Entry(string family, string structure, string operations, string path = "World/X",
         string component = "UnityEngine.Transform", IEnumerable<string> bindings = null, IEnumerable<string> dependencies = null,
         string groupPath = null, string holderPath = null, BridgeKind bridge = BridgeKind.None, bool active = true,
-        string only = null, object handle = null, IEnumerable<ObservedReference> references = null, Refusal refusal = null) =>
+        string only = null, object handle = null, IEnumerable<ObservedReference> references = null, Refusal refusal = null, GroundMaskHolders groundMask = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, component, structure), family, active,
             new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings ?? Array.Empty<string>(), dependencies ?? Array.Empty<string>(),
             Array.Empty<string>(), only ?? operations, new SceneObservationDetails {
-                InspectionOnly = only, GroupPath = groupPath, HolderPath = holderPath, Bridge = bridge, ConnectionReferences = references, Refusal = refusal
+                InspectionOnly = only, GroupPath = groupPath, HolderPath = holderPath, Bridge = bridge, ConnectionReferences = references, Refusal = refusal,
+                GroundMask = groundMask
             });
 
     static string Signature(SceneObservation entry, SupportedEdits.Live live = null) {
@@ -292,9 +293,10 @@ static class SupportedEditsTests {
             "World/Map Labels/Station Icons/Judson Station", "World/POIs/Judson", "World/Large Scenery/Judson/Judson Bridge", "World/Signs/Whistle Post - Judson", "World/Roads Hewitt/Hewitt Road Bridge 30m" }) {
             var o = fiction.First(f => f.Path == path);
             var (entry, live, expected, cls) = Listed(map, o, verdicts);
+            var mask = new GroundMaskHolders(true, new[] { o.Name }, true, o.TopSceneObject || o.ChildObject, o.TopSceneObject);
             var masked = Entry(entry.Family, entry.Identity.Structure, entry.Operations, entry.Identity.Path, bindings: entry.Bindings, groupPath: entry.GroupPath, holderPath: entry.HolderPath, bridge: entry.Bridge,
-                dependencies: new[] { ObjectUse.GroundMaskDependency(true, new[] { o.Name }, true, o.TopSceneObject || o.ChildObject, o.TopSceneObject) });
-            Check(ObjectUse.HoldsGroundMask(masked.Dependencies) && Signature(masked, live) == expected, path + " (" + cls + ")");
+                dependencies: new[] { mask.Dependency }, groundMask: mask);
+            Check(masked.GroundMask != null && Signature(masked, live) == expected, path + " (" + cls + ")");
         }
         var crossbuck = fiction.First(f => f.Path.EndsWith("Sign-Crossing0 (1)", StringComparison.Ordinal));
         Check(verdicts.TryGetValue(crossbuck.Path, out var verdict) && verdict.Crossbuck && Listed(map, crossbuck, verdicts).Expected.StartsWith("+Move,", StringComparison.Ordinal), "Fictional crossbuck");

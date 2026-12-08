@@ -435,9 +435,12 @@ namespace RailroaderScenePatcher.Session {
             if (hasOwnRendererCuller) dependencies.Add("The game uses the object's scene position for culling. That position depends on the world origin.");
             if (hasOwnCircleMask) dependencies.Add("The game registers this ground mask and uses it to update terrain and vegetation.");
             // Families that move ground masks report their mask holders.
+            GroundMaskHolders groundMask = null;
             if (hasGroundMask && modFamily != null && modFamily.MovesGroundMasks) Read(() => {
                 var holders = GroundMaskWorld.Holders(go, out var flattens);
-                if (holders.Count != 0) dependencies.Add(ObjectUse.GroundMaskDependency(holders.Count == 1 && holders[0] == go, holders.Select(holder => holder.name), flattens, modFamily.UsesGroupEnabled, modFamily.IsTopSceneObject));
+                if (holders.Count == 0) return;
+                groundMask = new GroundMaskHolders(holders.Count == 1 && holders[0] == go, holders.Select(holder => holder.name), flattens, modFamily.UsesGroupEnabled, modFamily.IsTopSceneObject);
+                dependencies.Add(groundMask.Dependency);
             });
             // Capture initial target key before window edits move the object.
             Read(() => TargetKeyCache.Of(go));
@@ -594,6 +597,8 @@ namespace RailroaderScenePatcher.Session {
                     HolderPath = details?.HolderPath,
                     Storage = details?.StorageName,
                     Interactive = details?.Interactive,
+                    IndustryStorage = details?.IndustryStorage,
+                    GroundMask = groundMask,
                     Information = information,
                     GamePosition = gamePosition,
                     MarkerLocation = markerLocation,

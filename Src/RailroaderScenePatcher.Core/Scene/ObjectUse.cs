@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Runtime;
 
@@ -19,11 +18,6 @@ internal static class ObjectUse {
     internal const string ConstructionDependency =
         "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
     const string MarkerGroupUse = "Moving the group keeps its track marker bindings. Disabling it unregisters its markers.";
-    const string GroundMaskPrefix = "Ground mask: ";
-
-    const string StoragePrefix = "Industry storage=";
-    const string PilesPrefix = "Storage piles=";
-    const string LogPondSelf = "Log pond=this object", LogPondsBelowPrefix = "Log ponds below=";
 
     internal static string UseInGame(SceneObservation selected, SceneObservation? group, bool stale = false, bool standsAlone = false,
         string? listedCategory = null) {
@@ -32,17 +26,14 @@ internal static class ObjectUse {
         var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
         var use = segments.Length != 0 ? ConstructionUse(segments, stale)
             : selected.Interactive.Use
-                ?? UseInGame(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category, selected.Storage, selected.Bindings, standsAlone);
+                ?? UseInGame(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category, selected.Storage, selected.IndustryStorage, standsAlone);
         if (selected.HoldsTrackMarkers) use = use == Decorative ? MarkerGroupUse : use + " " + MarkerGroupUse;
-        return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
+        return GroundMaskUse(use, isPart, selected.GroundMask != null, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
     }
 
-    internal static string UseInGame(bool part, string? category, string? storage, IEnumerable<string>? bindings, bool standsAlone = false) {
-        var lines = (bindings ?? Enumerable.Empty<string>()).Where(line => line != null).ToArray();
-        var shown = storage ?? "industry storage";
-        if (lines.Contains(LogPondSelf) || lines.Any(line => line.StartsWith(LogPondsBelowPrefix, StringComparison.Ordinal)))
-            return "Log pond displays " + shown + ". Moving or disabling does not change industry storage.";
-        return UseInGame(part, category, lines.Any(line => line.StartsWith(StoragePrefix, StringComparison.Ordinal)) ? storage : null, HoldsPiles(lines), standsAlone);
+    internal static string UseInGame(bool part, string? category, string? storage, IndustryStorage facts, bool standsAlone = false) {
+        if (facts.ShowsLogPond) return "Log pond displays " + (storage ?? "industry storage") + ". Moving or disabling does not change industry storage.";
+        return UseInGame(part, category, facts.Link != null ? storage : null, facts.Piles > 0, standsAlone);
     }
 
     internal static string UseInGame(bool part, string? category, string? storage, bool holdsPiles, bool standsAlone = false) {
@@ -57,22 +48,12 @@ internal static class ObjectUse {
         "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of "
         + Prose.Join(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
 
-    internal static string GroundMaskUse(string use, bool part, IEnumerable<string>? dependencies, bool roadBridge = false) {
-        var hasMask = HoldsGroundMask(dependencies);
+    internal static string GroundMaskUse(string use, bool part, bool hasMask, bool roadBridge = false) {
         if (roadBridge && !part && use == Decorative)
             return hasMask ? RoadBridgeDecorative + " " + GroundMaskHolderUse : RoadBridgeDecorative;
         if (!hasMask) return use;
         return use == Decorative || use == PartDecorative || use == ObjectDecorative ? GroundMaskHolderUse : use + " " + GroundMaskHolderUse;
     }
-
-    internal static string GroundMaskDependency(bool self, IEnumerable<string>? holders, bool flattens, bool parts = true, bool group = false) {
-        var names = (holders ?? Enumerable.Empty<string>()).ToArray();
-        var who = self ? (group ? "group root" : "this " + (parts ? "part" : "object")) : String.Join(", ", names);
-        return GroundMaskPrefix + who + (flattens ? " (flattens ground)" : "") + "; moving rebuilds terrain and vegetation at both positions.";
-    }
-
-    internal static bool HoldsGroundMask(IEnumerable<string>? dependencies) =>
-        dependencies?.Any(line => line != null && line.StartsWith(GroundMaskPrefix, StringComparison.Ordinal)) == true;
 
     internal static string LakeSurfaceDependency(bool batched) => batched
         ? "This lake surface is fixed in the scene. Edit its lake masks in the Map Editor."
@@ -83,15 +64,4 @@ internal static class ObjectUse {
             ? Lower(load) + " storage of " + industry : "storage of load " + loadId + " at industry component " + industryComponentId;
 
     static string Lower(string word) => word.Length > 1 && Char.IsUpper(word[1]) ? word : Char.ToLowerInvariant(word[0]) + word.Substring(1);
-
-    internal static string StorageBinding(string? industryComponentId, string? loadId) => StoragePrefix + industryComponentId + ", load " + loadId;
-    internal static string PilesBinding(int count) => PilesPrefix + count.ToString(CultureInfo.InvariantCulture);
-    static bool HoldsPiles(IEnumerable<string> bindings) => bindings.Any(line => line != null && line.StartsWith(PilesPrefix, StringComparison.Ordinal));
-
-    internal static IReadOnlyList<string> LogPondBindings(bool self, int below, string? storage) {
-        var lines = new List<string>();
-        if (self) { lines.Add(LogPondSelf); if (storage != null) lines.Add(storage); }
-        else if (below > 0) lines.Add(LogPondsBelowPrefix + below.ToString(CultureInfo.InvariantCulture));
-        return lines;
-    }
 }

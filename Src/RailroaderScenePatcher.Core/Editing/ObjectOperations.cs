@@ -49,9 +49,6 @@ internal static class ObjectOperations {
     internal static string NotEditable(string reason) => NotEditablePrefix + reason;
     internal static string NotYetSupported(string kind) => NotYetSupportedPrefix + kind + " cannot be edited";
 
-    static string? NotEditableReason(string? operations) =>
-        operations != null && operations.StartsWith(NotEditablePrefix, StringComparison.Ordinal) ? operations.Substring(NotEditablePrefix.Length) : null;
-
     internal static string? NotEditableAsGroup(string? inspectionOnly) =>
         inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal)
             ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
@@ -70,9 +67,9 @@ internal static class ObjectOperations {
     internal static Refusal? SpanInspectionOnlyRefusal(bool controllerHolds) =>
         InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
 
-    internal static bool RefusedEquipment(FamilyId family, string? operations) =>
-        (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && NotEditableReason(operations) != null;
-    internal static bool RefusedEquipment(string family, string? operations) => RefusedEquipment(SceneFamilies.Parse(family), operations);
+    internal static bool RefusedEquipment(FamilyId family, Refusal? refusal) =>
+        (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && refusal != null;
+    internal static bool RefusedEquipment(string family, Refusal? refusal) => RefusedEquipment(SceneFamilies.Parse(family), refusal);
 
     internal static Refusal? SharedPathRefusal(int holders) => holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
     internal static string KeyPosition(double[] at) => "x " + ShownNumber.Text(at[0]) + ", z " + ShownNumber.Text(at[1]);

@@ -942,7 +942,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 text, held.Error != null, OutlinerGrouping.DissolvedGroupOf(host.Inventory?.Entries, host.Selected) != null);
         }
 
-        internal bool HasTerrain => host.Selected != null && (host.Selected.Identity.Structure == LocationSigns.Structure || ObjectUse.HoldsGroundMask(host.Selected.Dependencies));
+        internal bool HasTerrain => host.Selected != null && (host.Selected.Identity.Structure == LocationSigns.Structure || host.Selected.GroundMask != null);
 
         internal void ShowLiveGizmoDrag() {
             var dragging = host.Gizmo?.Active == true;
