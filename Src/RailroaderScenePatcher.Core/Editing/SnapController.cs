@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher.Core.Editing;
 
 public interface IPlacementEditor {
     string? Blocked { get; }
-    string? ScenePatchFileText { get; }
+    void PreflightPlacement(object target);
     Outcome EditPlacement(TargetIdentity target, Placement placement, InspectedTarget inspected, Action? validateBeforeMutation = null);
 }
 

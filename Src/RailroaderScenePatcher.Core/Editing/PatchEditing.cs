@@ -751,6 +751,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
+    void IPlacementEditor.PreflightPlacement(object target) {
+        if (scenePatchFile == null) throw new InvalidOperationException(Blocked ?? "Editing is unavailable");
+        var own = Own(target);
+        if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
+        foreach (var item in own) PatchEngine.Parse(item);
+    }
+
     Outcome IPlacementEditor.EditPlacement(TargetIdentity target, Placement placement, InspectedTarget inspected, Action? validateBeforeMutation) =>
         Edit(target, placement, null, inspected, validateBeforeMutation);
 

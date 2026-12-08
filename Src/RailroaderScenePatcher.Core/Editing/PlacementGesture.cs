@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Families;
-using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -44,12 +42,7 @@ public sealed class PlacementGesture {
         maps = scene.MapIds.ToArray();
         if (engine.IsUnsafe(target)) throw new InvalidOperationException("Target cleanup is unverified. " + WindowGuidance.RecheckBeforeEditing);
         engine.GuardMutation(identity, target, maps, inspected);
-        var own = ScenePatchFile.Load(editor.ScenePatchFileText!).Items.Where(item => {
-            try { return item["target"] is JObject targetObj && ReferenceEquals(engine.ResolveUnique(PatchEngine.ParseTarget(targetObj)), target); }
-            catch (InvalidOperationException) { return false; }
-        }).ToArray();
-        if (own.Length > 1) throw new InvalidOperationException(PatchEditingSession.SeveralModifications);
-        foreach (var item in own) PatchEngine.Parse(item);
+        editor.PreflightPlacement(target);
         before = scene.Read(target);
         beforeInMap = scene.InMap(target, before.Placement!);
         engine.CheckRelationships(target, new ObjectState(before.Placement, null));
