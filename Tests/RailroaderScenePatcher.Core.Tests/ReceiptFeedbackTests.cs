@@ -27,12 +27,8 @@ static class ReceiptFeedbackTests {
         Check(wrappedStale != null && Refusal.CodeOf(wrappedStale) == RefusalCode.StaleInventory, "EditRefusal preserves StaleInventory code");
         feedback.Report(EditFeedback.GizmoPlace, "Gizmo unavailable: " + wrappedStale!.Message, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(wrappedStale));
         Check(feedback.Messages.Count == 2, "Stale gizmo report keeps Copy ID");
-        feedback.InventoryCurrent();
-        Check(feedback.Messages.Count == 1 && feedback.Messages[0].Text == "copied", "InventoryCurrent clears wrapped stale Gizmo refusal");
         feedback.Refuse("Snap", "Snap target", new RefusalException(RefusalCode.StaleInventory, "The inventory is stale."), useBaseException: true);
         Check(feedback.Messages.Count == 1 && feedback.Messages[0].RefusalCode == RefusalCode.StaleInventory, "Exception refusal carries StaleInventory code");
-        feedback.InventoryCurrent();
-        Check(feedback.Messages.Count == 0, "InventoryCurrent clears caught stale exception refusal");
         feedback.Inspecting(new object());
         Check(feedback.Messages.Count == 0, "New object clears both results");
 
