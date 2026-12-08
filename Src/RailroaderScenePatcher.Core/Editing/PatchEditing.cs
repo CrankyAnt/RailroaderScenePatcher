@@ -1420,7 +1420,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var ineffective = existing == null ? null : engine.IneffectiveReason(scenePatchFile!.Modifications, ScenePatchFile.Key(existing), scenePatchFileKey);
             JObject? value;
             try { value = next(existing); }
-            catch (InvalidOperationException e) when (existing != null && e.Message.StartsWith("Unsupported", StringComparison.Ordinal)) {
+            catch (InvalidPatchDefinitionException e) when (existing != null && e.IsUnsupportedContent) {
                 throw new InvalidOperationException("This version of Scene Patcher doesn't recognize some content in the modification. It keeps the modification intact and blocks editing and removal");
             }
             if (value != null && existing?[ModObjects.SourceMember] != null) {

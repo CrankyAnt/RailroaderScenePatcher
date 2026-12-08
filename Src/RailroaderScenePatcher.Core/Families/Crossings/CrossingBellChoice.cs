@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         internal const string MissingGuidance = "Install the mod that provides it, or report this to the mod author.";
 
         public static InvalidPatchDefinitionException Missing(string identifier) =>
-            new InvalidPatchDefinitionException("Bell definition " + identifier + " is missing. " + MissingGuidance);
+            new InvalidPatchDefinitionException("Bell definition " + identifier + " is missing. " + MissingGuidance, includesReportingGuidance: true);
 
         internal static string Label(string choice) => choice == None ? "None" : choice == Default ? "Default" : choice;
     }

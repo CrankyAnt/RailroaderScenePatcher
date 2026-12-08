@@ -89,9 +89,9 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         if (!loaded.CanWrite) return loaded.Diagnostics[0].Message;
         if (loaded.EditError != null) return loaded.EditError;
         var map = loaded.Root["sourceMap"]?["mapId"];
-        var message = SceneTargetMapCheck.Problem(engine.Scene, (string)map!);
+        var (status, message) = SceneTargetMapCheck.Check(engine.Scene, (string)map!);
         if (message == null) return null;
-        var expected = message == SceneTargetMapCheck.Mismatch ? "The ID of the edited map or one of its map layers, excluding any map patch. Valid IDs: " + String.Join(", ", SceneTargetMapCheck.Valid(engine.Scene)) : null;
+        var expected = status == SceneTargetMapStatus.Mismatch ? "The ID of the edited map or one of its map layers, excluding any map patch. Valid IDs: " + String.Join(", ", SceneTargetMapCheck.Valid(engine.Scene)) : null;
         ScenePatchFileDiagnostics = loaded.Diagnostics.Concat(new[] { ScenePatchFileDiagnostic.Create(text, "sourceMap.mapId", message, expected!, map!) }).ToArray();
         return message;
     }
