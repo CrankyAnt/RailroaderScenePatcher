@@ -19,7 +19,10 @@ namespace RailroaderScenePatcher.UI.Panels {
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
 
-        internal FilePanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
+        internal FilePanel(PatcherBehaviour host, ScenePatcherUi ui) {
+            this.host = host;
+            this.ui = ui;
+        }
 
         internal FilePanelState.Kind Kind => FilePanelState.Of(host.Editor.Attachment?.Session);
         internal bool Locked => Kind != FilePanelState.Kind.None;
@@ -31,9 +34,15 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.Heading(builder, ScenePatcherUi.Literal(FilePanelState.Heading(kind)), null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
                 switch (kind) {
-                    case FilePanelState.Kind.VersionChoice: DrawVersionChoice(content, session); break;
-                    case FilePanelState.Kind.Repair: DrawRepair(content, session); break;
-                    case FilePanelState.Kind.Import: DrawImport(content, session); break;
+                    case FilePanelState.Kind.VersionChoice:
+                        DrawVersionChoice(content, session);
+                        break;
+                    case FilePanelState.Kind.Repair:
+                        DrawRepair(content, session);
+                        break;
+                    case FilePanelState.Kind.Import:
+                        DrawImport(content, session);
+                        break;
                 }
             });
             ui.ActionRow(builder, Acts(kind, session), null);
@@ -49,19 +58,21 @@ namespace RailroaderScenePatcher.UI.Panels {
         void DrawRepair(UIPanelBuilder builder, PatchEditingSession session) {
             ui.PlainLabel(builder, CommandBand.Sentence(session.VersionRecovery.VersionMessage));
             foreach (var problem in session.VersionRecovery.ScenePatchFileDiagnostics.Where(problem => problem.StartLine > 0))
-                ui.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines",
-                    problem.StartLine == problem.EndLine ? problem.StartLine.ToString() : problem.StartLine + " to " + problem.EndLine);
-            ui.FieldMarkup(builder, FilePanelState.KeepEditor, ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(FilePanelState.RepairKeepEffect(session))));
+                ScenePatchFileRecoveryPanel.DrawLines(ui, builder, problem);
+            var keepEffect = ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(FilePanelState.RepairKeepEffect(session)));
+            ui.FieldMarkup(builder, FilePanelState.KeepEditor, keepEffect);
         }
 
         void DrawImport(UIPanelBuilder builder, PatchEditingSession session) {
             var import = session.Imports.Import;
             ui.PlainLabel(builder, FilePanelState.ImportIntro);
-            ui.Section(builder, "Changes (" + import.Changes.Count + ")");
+            ui.Section(builder, $"Changes ({import.Changes.Count})");
             if (import.Changes.Count == 0) ui.PlainLabel(builder, "No changes without a conflict.");
-            foreach (var change in import.Changes)
-                builder.AddLabel("<b>" + FilePanelState.KindLabel(change.Kind) + "</b> " + ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(change.Description)));
-            ui.Section(builder, "Conflicts (" + import.Conflicts.Count + ")");
+            foreach (var change in import.Changes) {
+                var description = ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(change.Description));
+                builder.AddLabel($"<b>{FilePanelState.KindLabel(change.Kind)}</b> {description}");
+            }
+            ui.Section(builder, $"Conflicts ({import.Conflicts.Count})");
             if (import.Conflicts.Count == 0) ui.PlainLabel(builder, "No conflicts.");
             foreach (var conflict in import.Conflicts) {
                 var number = conflict.Number;
@@ -69,28 +80,48 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ui.PlainLabel(builder, conflict.EditorSide);
                 ui.PlainLabel(builder, conflict.FileSide);
                 ui.TwoSegmentSwitch(builder,
-                    FilePanelState.ChoiceLabel(false), conflict.UseFile == false, () => ChooseImportVersion(number, false), "Keep your edits for this conflict.",
-                    FilePanelState.ChoiceLabel(true), conflict.UseFile == true, () => ChooseImportVersion(number, true), "Use the file version and discard your edits for this conflict.");
+                    FilePanelState.ChoiceLabel(false), conflict.UseFile == false, () => ChooseImportVersion(number, false),
+                    "Keep your edits for this conflict.",
+                    FilePanelState.ChoiceLabel(true), conflict.UseFile == true, () => ChooseImportVersion(number, true),
+                    "Use the file version and discard your edits for this conflict.");
             }
         }
 
         UiAct[] Acts(FilePanelState.Kind kind, PatchEditingSession session) {
             var version = session.VersionRecovery.ObservedVersion;
-            Action Current(Action run) => () => { if (!FilePanelState.Late(kind, version, host.Editor.Attachment?.Session)) run(); };
+            Action Current(Action run) => () => {
+                if (!FilePanelState.Late(kind, version, host.Editor.Attachment?.Session)) run();
+            };
+            const string keepTip = "Continue editing with your current version.";
+            var keep = Current(() => host.Recovery.ChooseFileVersion(false));
             switch (kind) {
                 case FilePanelState.Kind.VersionChoice: return new[] {
-                    ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(() => host.Recovery.ChooseFileVersion(true))),
-                    ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", null, Current(() => host.Recovery.ChooseFileVersion(false))),
-                    ScenePatcherUi.Slot(FilePanelState.Import, "Review which changes to bring into the editor.", null, Current(OpenImport)) };
-                case FilePanelState.Kind.Repair: return new[] {
-                    ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !session.VersionRecovery.VersionFileMissing && session.VersionRecovery.BackupPreview == null ? "The backup path is unavailable." : null, Current(() => host.Recovery.ChooseFileVersion(false))),
-                    ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null, () => ui.Presentation.Details.Toggle()),
-                    ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => { GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(session); host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard."); }) };
+                    ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null,
+                        Current(() => host.Recovery.ChooseFileVersion(true))),
+                    ScenePatcherUi.Slot(FilePanelState.KeepEditor, keepTip, null, keep),
+                    ScenePatcherUi.Slot(FilePanelState.Import, "Review which changes to bring into the editor.", null,
+                        Current(OpenImport)) };
+                case FilePanelState.Kind.Repair:
+                    var recovery = session.VersionRecovery;
+                    var noBackup = !recovery.VersionFileMissing && recovery.BackupPreview == null
+                        ? "The backup path is unavailable." : null;
+                    return new[] {
+                        ScenePatcherUi.Slot(FilePanelState.KeepEditor, keepTip, noBackup, keep),
+                        ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null,
+                            () => ui.Presentation.Details.Toggle()),
+                        ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => CopyDiagnosis(session)) };
                 case FilePanelState.Kind.Import: return new[] {
-                    ScenePatcherUi.Slot(FilePanelState.Import, "Import the listed changes and apply your choices for each conflict.", session.Imports.Import?.ApplyRefusal, Current(ApplyImport)),
-                    ScenePatcherUi.Slot(FilePanelState.Cancel, "Discard your conflict choices and return to the version options.", null, Current(CancelImport)) };
+                    ScenePatcherUi.Slot(FilePanelState.Import, "Import the listed changes and apply your choices for each conflict.",
+                        session.Imports.Import?.ApplyRefusal, Current(ApplyImport)),
+                    ScenePatcherUi.Slot(FilePanelState.Cancel, "Discard your conflict choices and return to the version options.", null,
+                        Current(CancelImport)) };
                 default: return Array.Empty<UiAct>();
             }
+        }
+
+        void CopyDiagnosis(PatchEditingSession session) {
+            GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(session);
+            host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard.");
         }
 
         void OpenImport() {
@@ -118,7 +149,8 @@ namespace RailroaderScenePatcher.UI.Panels {
                 host.Editor.Attachment.Fault.Clear();
                 host.Refresh.Inspect();
                 host.Fields.ReadPlacement();
-                host.Feedback.Report(ImportPlace, FilePanelState.Completed(session.Imports.LastImport, session.Saving.Outstanding(false).Contains(PatchEditingSession.PatchData)));
+                var unsaved = session.Saving.Outstanding(false).Contains(PatchEditingSession.PatchData);
+                host.Feedback.Report(ImportPlace, FilePanelState.Completed(session.Imports.LastImport, unsaved));
                 host.Fields.RestoreDrafts(drafts);
             }
             host.FileVersion.Changed();
@@ -132,7 +164,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal string ImportSnapshot() {
             var import = host.Editor.Attachment?.Session.Imports.Import;
-            return import == null ? "" : import.GetHashCode() + ":" + String.Join(",", import.Conflicts.Select(c => c.UseFile));
+            return import == null ? "" : $"{import.GetHashCode()}:{String.Join(",", import.Conflicts.Select(c => c.UseFile))}";
         }
 
         static string SafeTitle(global::UI.Tooltips.UITooltipProvider provider) {
@@ -141,6 +173,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal void LockControls(RectTransform rect, params RectTransform[] except) => LockControls(rect, false, except);
+
         internal void LockControls(RectTransform rect, bool keepRows, params RectTransform[] except) {
             var reason = host.Window.LockReason;
             if (reason == null || rect == null) return;
@@ -150,21 +183,22 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (selectable is Scrollbar || exempt.Any(e => selectable.transform.IsChildOf(e))) continue;
                 if (keepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
                 selectable.interactable = false;
-                foreach (var text in selectable.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
-                var provider = selectable.Ensure<global::UI.Tooltips.UITooltipProvider>();
-                var title = SafeTitle(provider);
-                provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
+                Dim(selectable, selectable.Ensure<global::UI.Tooltips.UITooltipProvider>(), tip);
             }
             if (keepRows) return;
             foreach (var row in rect.GetComponentsInChildren<OutlineRowClickHandler>(true)) {
                 if (exempt.Any(e => row.transform.IsChildOf(e))) continue;
                 row.enabled = false;
-                foreach (var text in row.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
-                var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-                if (provider == null) continue;
-                var title = SafeTitle(provider);
-                provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
+                Dim(row, row.GetComponent<global::UI.Tooltips.UITooltipProvider>(), tip);
             }
+        }
+
+        // Greys out a locked control's text and makes its tooltip give the lock reason under the control's own title.
+        static void Dim(Component control, global::UI.Tooltips.UITooltipProvider provider, string tip) {
+            foreach (var text in control.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
+            if (provider == null) return;
+            var title = SafeTitle(provider);
+            provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
         }
     }
 }

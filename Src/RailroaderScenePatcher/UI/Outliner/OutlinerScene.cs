@@ -25,13 +25,15 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     key.Append(scene.handle).Append(scene.isLoaded ? '+' : '-').Append(',');
                 }
                 var ops = Ops(null);
-                return key.Append(ops == null ? "no ops" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ops).ToString()).ToString();
+                var opsKey = ops == null ? "no ops" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ops).ToString();
+                return key.Append(opsKey).ToString();
             }
         }
         static OpsController Ops(List<string> notes) {
             try { return OpsController.Shared; }
             catch (Exception e) when (e is InvalidOperationException || e is MissingMemberException) {
-                notes?.Add("Couldn't read the game's operations data: " + PatcherLog.Reason(e, useBaseException: true)); return null;
+                notes?.Add($"Couldn't read the game's operations data: {PatcherLog.Reason(e, useBaseException: true)}");
+                return null;
             }
         }
 
@@ -65,26 +67,37 @@ namespace RailroaderScenePatcher.UI.Outliner {
         // mesh's bounds, unless it is statically batched, whose mesh spans the whole batch; then by its transform.
         static double[] Bounds(GameObject go) {
             if (go == null) return null;
-            var bounds = new Bounds(); var any = false;
+            var bounds = new Bounds();
+            var any = false;
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
                 if (renderer == null || !SceneObjectRules.GivesPresence(renderer.GetType().FullName, true, false, false)) continue;
-                Bounds own;
-                if (renderer.enabled && renderer.gameObject.activeInHierarchy && renderer.bounds.size != Vector3.zero) own = renderer.bounds;
+                var own = WorldBounds(renderer);
+                if (any) bounds.Encapsulate(own);
                 else {
-                    var filter = renderer.GetComponent<MeshFilter>();
-                    var mesh = filter == null ? null : filter.sharedMesh;
-                    if (renderer.isPartOfStaticBatch || mesh == null || mesh.name.StartsWith("Combined Mesh", StringComparison.Ordinal)) own = new Bounds(renderer.transform.position, Vector3.zero);
-                    else {
-                        var local = mesh.bounds; var extents = local.extents;
-                        own = new Bounds(renderer.transform.TransformPoint(local.center), Vector3.zero);
-                        for (var i = 0; i < 8; i++)
-                            own.Encapsulate(renderer.transform.TransformPoint(local.center + new Vector3((i & 1) == 0 ? -extents.x : extents.x, (i & 2) == 0 ? -extents.y : extents.y, (i & 4) == 0 ? -extents.z : extents.z)));
-                    }
+                    bounds = own;
+                    any = true;
                 }
-                if (any) bounds.Encapsulate(own); else { bounds = own; any = true; }
             }
-            var map = NativeInventory.MapPosition(any ? bounds.center : go.transform.position, NativeInventory.MovesWithOrigin(go.transform));
+            var centre = any ? bounds.center : go.transform.position;
+            var map = NativeInventory.MapPosition(centre, NativeInventory.MovesWithOrigin(go.transform));
             return !Finite(map.x, map.z) ? null : new double[] { map.x, map.z };
+        }
+
+        static Bounds WorldBounds(Renderer renderer) {
+            if (renderer.enabled && renderer.gameObject.activeInHierarchy && renderer.bounds.size != Vector3.zero) return renderer.bounds;
+            var filter = renderer.GetComponent<MeshFilter>();
+            var mesh = filter == null ? null : filter.sharedMesh;
+            var batched = renderer.isPartOfStaticBatch || mesh == null || mesh.name.StartsWith("Combined Mesh", StringComparison.Ordinal);
+            if (batched) return new Bounds(renderer.transform.position, Vector3.zero);
+            var local = mesh.bounds;
+            var extents = local.extents;
+            var own = new Bounds(renderer.transform.TransformPoint(local.center), Vector3.zero);
+            for (var i = 0; i < 8; i++) {
+                var corner = new Vector3(
+                    (i & 1) == 0 ? -extents.x : extents.x, (i & 2) == 0 ? -extents.y : extents.y, (i & 4) == 0 ? -extents.z : extents.z);
+                own.Encapsulate(renderer.transform.TransformPoint(local.center + corner));
+            }
+            return own;
         }
 
         public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) {
@@ -94,18 +107,26 @@ namespace RailroaderScenePatcher.UI.Outliner {
             if (ops == null) notes.Add("the game hasn't loaded its operations data");
             else {
                 ReadOps("areas", () => ops.Areas, area => area?.name, area => area.Position, PlaceSourceKind.MapDataArea, sources, notes);
-                ReadOps("passenger stops", () => ops.AllPassengerStops, stop => stop?.name, stop => stop.CenterPoint, PlaceSourceKind.MapDataPassengerStop, sources, notes);
+                ReadOps("passenger stops", () => ops.AllPassengerStops, stop => stop?.name, stop => stop.CenterPoint,
+                    PlaceSourceKind.MapDataPassengerStop, sources, notes);
             }
             try { ReadUnlisted(entries, sources); }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add("couldn't read the loaded scenes: " + PatcherLog.Reason(e, useBaseException: true)); }
+            catch (Exception e) when (!(e is OutOfMemoryException)) {
+                notes.Add($"couldn't read the loaded scenes: {PatcherLog.Reason(e, useBaseException: true)}");
+            }
             return sources;
         }
         // One list of the operations data (areas or passenger stops): each item's name and position. One unreadable item
         // never drops the rest. Area.Position and TrackSpan.GetCenterPoint are map positions.
-        static void ReadOps<T>(string listMember, Func<IEnumerable<T>> readList, Func<T, string> readName, Func<T, Vector3> readPosition, PlaceSourceKind kind, List<PlaceSource> sources, List<string> notes) {
+        static void ReadOps<T>(
+            string listMember, Func<IEnumerable<T>> readList, Func<T, string> readName, Func<T, Vector3> readPosition, PlaceSourceKind kind,
+            List<PlaceSource> sources, List<string> notes) {
             IEnumerable<T> items;
             try { items = readList(); }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " could not be read: " + PatcherLog.Reason(e, useBaseException: true)); return; }
+            catch (Exception e) when (!(e is OutOfMemoryException)) {
+                notes.Add($"{listMember} could not be read: {PatcherLog.Reason(e, useBaseException: true)}");
+                return;
+            }
             if (items == null) return;
             foreach (var item in items) {
                 string name = null;
@@ -114,7 +135,9 @@ namespace RailroaderScenePatcher.UI.Outliner {
                     var p = readPosition(item);
                     double[] at = Finite(p.x, p.z) ? new double[] { p.x, p.z } : null;
                     if (!String.IsNullOrWhiteSpace(name)) sources.Add(new PlaceSource(kind, name.Trim(), at));
-                } catch (Exception e) when (!(e is OutOfMemoryException)) { notes.Add(listMember + " " + (name ?? "?") + " could not be read: " + PatcherLog.Reason(e, useBaseException: true)); }
+                } catch (Exception e) when (!(e is OutOfMemoryException)) {
+                    notes.Add($"{listMember} {name ?? "?"} could not be read: {PatcherLog.Reason(e, useBaseException: true)}");
+                }
             }
         }
         // Map labels and unlisted Loc: objects name a place where the map put them.
@@ -126,7 +149,8 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 foreach (var root in scene.GetRootGameObjects().Where(root => root != null))
                     foreach (var t in root.GetComponentsInChildren<Transform>(true)) {
                         if (t == null || (t.gameObject.hideFlags & HideFlags.DontSave) != 0) continue;
-                        var label = t.parent != null && t.parent.name == SceneObjectRules.MapLabels && t.name != SceneObjectRules.StationIcons;
+                        var label = t.parent != null && t.parent.name == SceneObjectRules.MapLabels
+                            && t.name != SceneObjectRules.StationIcons;
                         if (!label && !t.name.StartsWith(SceneClassification.LocPrefix, StringComparison.Ordinal)) continue;
                         var scope = NativeSceneObjects.ScopeExclusion(t.gameObject);
                         if (scope != null && scope != SceneObjectRules.MapLabel) continue;

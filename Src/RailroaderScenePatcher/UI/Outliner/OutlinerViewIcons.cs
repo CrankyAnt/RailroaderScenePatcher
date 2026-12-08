@@ -12,7 +12,9 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Outliner {
     internal static class OutlinerViewIcons {
-        const string ByCategoryIcon = "CrankyAnt Scene Patcher by category", ByPlaceIcon = "CrankyAnt Scene Patcher by place", CollapseIcon = "CrankyAnt Scene Patcher collapse all";
+        const string ByCategoryIcon = "CrankyAnt Scene Patcher by category";
+        const string ByPlaceIcon = "CrankyAnt Scene Patcher by place";
+        const string CollapseIcon = "CrankyAnt Scene Patcher collapse all";
         const float ViewIconButtonWidth = 28f, ViewIconGlyphSize = 16f;
         static IDisposable byCategoryRegistration, byPlaceRegistration, collapseRegistration;
         static Sprite byCategorySprite, byPlaceSprite, collapseSprite;
@@ -37,19 +39,21 @@ namespace RailroaderScenePatcher.UI.Outliner {
                         var active = OutlinerGrouping.ByPlace == place;
                         var action = active ? (Action)(() => { }) : ui.Presentation.Action(() => Switch(place));
                         var segment = segments.AddSegment("", active, action);
-                        segment.Tooltip(title, body + (active ? " This is the current view." : ""));
+                        segment.Tooltip(title, active ? $"{body} This is the current view." : body);
                         AttachViewIcon(segment.RectTransform, sprite, iconName);
                     }
                 });
             } catch (Exception e) {
-                PatcherLog.Warning("The patcher couldn't show the outliner view icons. " + PatcherLog.ReportToAuthor, e);
+                PatcherLog.Warning($"The patcher couldn't show the outliner view icons. {PatcherLog.ReportToAuthor}", e);
                 ui.Button(row, OutlinerGrouping.ByPlace ? "By category" : "By place", () => Switch(!OutlinerGrouping.ByPlace));
             }
         }
 
         // A button of its own beside the view switch, not a segment of it.
         internal static void DrawCollapseAll(UIPanelBuilder row, ScenePatcherUi ui, Action collapse) {
-            const string title = "Collapse all", body = "Collapse every group in the outliner. If you click this during a search, the groups collapse when you clear the search.";
+            const string title = "Collapse all";
+            const string body = "Collapse every group in the outliner. "
+                + "If you click this during a search, the groups collapse when you clear the search.";
             try {
                 Register();
                 var button = ui.Button(row, "", collapse);
@@ -58,7 +62,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 if (fitter != null) fitter.enabled = false;
                 AttachViewIcon(button.RectTransform, collapseSprite, CollapseIcon);
             } catch (Exception e) {
-                PatcherLog.Warning("The patcher couldn't show the outliner's Collapse all icon. " + PatcherLog.ReportToAuthor, e);
+                PatcherLog.Warning($"The patcher couldn't show the outliner's Collapse all icon. {PatcherLog.ReportToAuthor}", e);
                 var button = ui.Button(row, title, collapse);
                 ui.FitButton(button, title);
                 button.Tooltip(title, body);
@@ -80,7 +84,8 @@ namespace RailroaderScenePatcher.UI.Outliner {
             var layout = segment.Ensure<LayoutElement>();
             layout.minWidth = layout.preferredWidth = ViewIconButtonWidth;
             layout.minHeight = layout.preferredHeight = ScenePatcherUi.RowHeight;
-            layout.flexibleWidth = 0; layout.flexibleHeight = 0;
+            layout.flexibleWidth = 0;
+            layout.flexibleHeight = 0;
 
             var sprite = global::UI.SpriteLibrary.TryGet(iconName, out var registered) && registered != null ? registered : fallback;
             var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image)) { layer = segment.gameObject.layer };
@@ -88,27 +93,41 @@ namespace RailroaderScenePatcher.UI.Outliner {
             iconRect.SetParent(segment, false);
             iconRect.sizeDelta = new Vector2(ViewIconGlyphSize, ViewIconGlyphSize);
             var image = iconObject.GetComponent<Image>();
-            image.sprite = sprite; image.color = Color.white; image.preserveAspect = true; image.raycastTarget = false;
+            image.sprite = sprite;
+            image.color = Color.white;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
             var iconLayout = iconObject.AddComponent<LayoutElement>();
             iconLayout.minWidth = iconLayout.preferredWidth = ViewIconGlyphSize;
             iconLayout.minHeight = iconLayout.preferredHeight = ViewIconGlyphSize;
-            iconLayout.flexibleWidth = 0; iconLayout.flexibleHeight = 0;
+            iconLayout.flexibleWidth = 0;
+            iconLayout.flexibleHeight = 0;
         }
 
         static void Register() {
-            if (!spriteLibraryLogged) {
-                spriteLibraryLogged = true;
-                try {
-                    var names = global::UI.SpriteLibrary.Shared == null ? "the game has no shared icon library" : String.Join(", ", global::UI.SpriteLibrary.Shared.entries.Select(entry => entry.name));
-                    PatcherLog.Debug("Icon names available to the outliner: " + names);
-                } catch (Exception e) { PatcherLog.Debug("The patcher couldn't read the game's icon names for the outliner: " + PatcherLog.Reason(e, useBaseException: true)); }
+            if (!spriteLibraryLogged) LogIconNames();
+            if (byCategorySprite == null)
+                byCategorySprite = GlyphRenderer.DrawSquare(ByCategoryIcon, 32, 2, p => ListPixel(p.x, p.y), out byCategoryTexture);
+            if (byPlaceSprite == null)
+                byPlaceSprite = GlyphRenderer.DrawSquare(ByPlaceIcon, 32, 2, p => PinPixel(p.x, p.y), out byPlaceTexture);
+            byCategoryRegistration ??= global::UI.SpriteLibrary.Register(ByCategoryIcon, byCategorySprite);
+            byPlaceRegistration ??= global::UI.SpriteLibrary.Register(ByPlaceIcon, byPlaceSprite);
+            if (collapseSprite == null)
+                collapseSprite = GlyphRenderer.DrawSquare(CollapseIcon, 32, 2, p => CollapsePixel(p.x, p.y), out collapseTexture);
+            collapseRegistration ??= global::UI.SpriteLibrary.Register(CollapseIcon, collapseSprite);
+        }
+
+        static void LogIconNames() {
+            spriteLibraryLogged = true;
+            try {
+                var library = global::UI.SpriteLibrary.Shared;
+                var names = library == null ? "the game has no shared icon library"
+                    : String.Join(", ", library.entries.Select(entry => entry.name));
+                PatcherLog.Debug($"Icon names available to the outliner: {names}");
+            } catch (Exception e) {
+                var reason = PatcherLog.Reason(e, useBaseException: true);
+                PatcherLog.Debug($"The patcher couldn't read the game's icon names for the outliner: {reason}");
             }
-            if (byCategorySprite == null) byCategorySprite = GlyphRenderer.DrawSquare(ByCategoryIcon, 32, 2, p => ListPixel(p.x, p.y), out byCategoryTexture);
-            if (byPlaceSprite == null) byPlaceSprite = GlyphRenderer.DrawSquare(ByPlaceIcon, 32, 2, p => PinPixel(p.x, p.y), out byPlaceTexture);
-            if (byCategoryRegistration == null) byCategoryRegistration = global::UI.SpriteLibrary.Register(ByCategoryIcon, byCategorySprite);
-            if (byPlaceRegistration == null) byPlaceRegistration = global::UI.SpriteLibrary.Register(ByPlaceIcon, byPlaceSprite);
-            if (collapseSprite == null) collapseSprite = GlyphRenderer.DrawSquare(CollapseIcon, 32, 2, p => CollapsePixel(p.x, p.y), out collapseTexture);
-            if (collapseRegistration == null) collapseRegistration = global::UI.SpriteLibrary.Register(CollapseIcon, collapseSprite);
         }
 
         static bool ListPixel(float x, float y) {

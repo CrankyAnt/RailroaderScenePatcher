@@ -24,7 +24,10 @@ namespace RailroaderScenePatcher.UI.Outliner {
         int restoreFrame;
 
         internal void Set(UIOutlineViewController view, UIState<string> state, string selectedKey, Action afterReveal) {
-            outline = view; selection = state; key = selectedKey; this.afterReveal = afterReveal;
+            outline = view;
+            selection = state;
+            key = selectedKey;
+            this.afterReveal = afterReveal;
         }
 
         void OnEnable() => restoreFrame = Time.frameCount + 1;
@@ -37,50 +40,10 @@ namespace RailroaderScenePatcher.UI.Outliner {
         }
     }
 
-    internal sealed class OutlineTooltipDelay : MonoBehaviour {
-        const float Wait = 0.45f, Gap = 0.25f;
-        static global::UI.Tooltips.UITooltipProvider current;
-        static string currentTitle;
-        static float since, lastAsked;
-        readonly HashSet<global::UI.Tooltips.UITooltipProvider> wrapped = new HashSet<global::UI.Tooltips.UITooltipProvider>();
-        float nextScan;
-
-        void LateUpdate() {
-            if (Time.unscaledTime < nextScan) return;
-            nextScan = Time.unscaledTime + 0.2f;
-            foreach (var provider in GetComponentsInChildren<global::UI.Tooltips.UITooltipProvider>(true)) {
-                if (provider == null || !wrapped.Add(provider)) continue;
-                var row = provider;
-                row.DynamicTooltipInfo = () => Ask(row);
-            }
-        }
-
-        static bool ShowsAtOnce() {
-            try { return UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared); }
-            catch (Exception) { return false; }
-        }
-
-        static TooltipInfo Ask(global::UI.Tooltips.UITooltipProvider row) {
-            var title = row.Title;
-            if (String.IsNullOrEmpty(title)) return TooltipInfo.Empty;
-            var now = Time.realtimeSinceStartup;
-            if (!ReferenceEquals(current, row) || currentTitle != title || now - lastAsked > Gap) { current = row; currentTitle = title; since = now; }
-            lastAsked = now;
-            return !ShowsAtOnce() || now - since >= Wait ? Shown(title) : TooltipInfo.Empty;
-        }
-
-        // The game's tooltip box fits and wraps only its text, so a long line in the title runs past the box edge.
-        // The first line, the name, stays the title, and the other lines become the text.
-        static TooltipInfo Shown(string tooltip) {
-            var lineEnd = tooltip.IndexOf('\n');
-            if (lineEnd < 0) return new TooltipInfo(tooltip, String.Empty);
-            return new TooltipInfo(tooltip.Substring(0, lineEnd), tooltip.Substring(lineEnd + 1));
-        }
-    }
-
     // Owns the outliner tree, search/filter state, column width persistence, and crossing-node selection.
     internal sealed class OutlinerPanel {
-        internal const float DefaultWidth = CommandBand.OutlinerWidth, MinimumWidth = CommandBand.OutlinerWidth, RowDecoration = 80, OutlineIndent = 16f;
+        internal const float DefaultWidth = CommandBand.OutlinerWidth, MinimumWidth = CommandBand.OutlinerWidth;
+        const float RowDecoration = 80, OutlineIndent = 16f;
         const string OutlinerWidthKey = "window." + ScenePatchWindow.WindowIdentifier + ".outliner-width";
 
         readonly PatcherBehaviour host;
@@ -91,40 +54,65 @@ namespace RailroaderScenePatcher.UI.Outliner {
         string filter = "";
         string drawnSearch = "";
         float width = DefaultWidth;
-        string crossingNodeKey;
         OutlinerGrouping.GroupNode crossingNode;
         SceneObservation clickedSelection;
         string clickedCrossingNodeKey;
         UIPanel rows;
 
-        internal OutlinerPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
+        internal OutlinerPanel(PatcherBehaviour host, ScenePatcherUi ui) {
+            this.host = host;
+            this.ui = ui;
+        }
 
         internal OutlinerFilter Filter => outlinerFilter;
         internal string SearchText => filter;
         internal string DrawnSearch => drawnSearch;
-        internal float Width { get => width; set { width = value; StoreWidth(value); } }
-        internal string CrossingNodeKey { get => crossingNodeKey; set => crossingNodeKey = value; }
-        internal OutlinerGrouping.GroupNode CrossingNode { get => crossingNode; set => crossingNode = value; }
+        internal float Width {
+            get => width;
+            set {
+                width = value;
+                StoreWidth(value);
+            }
+        }
+        internal string CrossingNodeKey { get; set; }
+        internal OutlinerGrouping.GroupNode CrossingNode => crossingNode;
 
         internal bool SelectionMatchesOutlinerClick(SceneObservation selected, string currentCrossingKey) =>
             (selected != null && ReferenceEquals(selected, clickedSelection) && currentCrossingKey == null)
             || (selected == null && currentCrossingKey != null && currentCrossingKey == clickedCrossingNodeKey);
 
-        internal void ClearCrossingNode() { crossingNodeKey = null; crossingNode = null; }
-        internal void ForgetSelection() { expansion.ForgetSelection(); state.ScrollOffset = 0f; }
+        internal void ClearCrossingNode() {
+            CrossingNodeKey = null;
+            crossingNode = null;
+        }
+
+        internal void ForgetSelection() {
+            expansion.ForgetSelection();
+            state.ScrollOffset = 0f;
+        }
+
         internal void ScrollToNextSelection() => expansion.ScrollToNextSelection();
         internal bool ScrollRequested => expansion.ScrollRequested;
         // Builds the rows again at the end of this frame, without the rest of the window.
         internal void RebuildRows() => rows?.SetNeedsRebuild();
         // Every group closes, as in the outliner after a reload. The inspected object stays inspected; its row opens
         // again only when it is chosen again.
-        void CollapseAll() { state = new UIOutlineViewState(); }
-        internal void LoadStoredWidth() { width = ReadWidth(); }
-        internal void ResetWidth() { width = DefaultWidth; ForgetWidth(); }
+        void CollapseAll() => state = new UIOutlineViewState();
+        internal void LoadStoredWidth() => width = ReadWidth();
+
+        internal void ResetWidth() {
+            width = DefaultWidth;
+            ForgetWidth();
+        }
 
         static float ReadWidth() {
-            try { var stored = Game.GlobalPreferences.GetFloat(OutlinerWidthKey, DefaultWidth); return Single.IsNaN(stored) || stored <= 0 ? DefaultWidth : stored; }
-            catch { return DefaultWidth; }
+            float stored;
+            try {
+                stored = Game.GlobalPreferences.GetFloat(OutlinerWidthKey, DefaultWidth);
+            } catch {
+                return DefaultWidth;
+            }
+            return Single.IsNaN(stored) || stored <= 0 ? DefaultWidth : stored;
         }
         static void StoreWidth(float value) { try { Game.GlobalPreferences.SetFloat(OutlinerWidthKey, value); } catch { } }
         static void ForgetWidth() { try { Game.GlobalPreferences.DeleteKey(OutlinerWidthKey); } catch { } }
@@ -137,15 +125,17 @@ namespace RailroaderScenePatcher.UI.Outliner {
         internal void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) => host.CrossingConnections.LeaveCircuitEditor(() => {
             if (host.Selected != null) host.Inspection.Clear();
             if (host.Selected != null) return;
-            crossingNodeKey = key; crossingNode = node;
-            clickedSelection = null; clickedCrossingNodeKey = key;
+            CrossingNodeKey = key;
+            crossingNode = node;
+            clickedSelection = null;
+            clickedCrossingNodeKey = key;
         });
 
         internal void FocusCrossingNode() {
             var point = crossingNode?.Point;
             if (point == null) return;
             try { CameraFocus.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2])); }
-            catch (Exception e) { host.Feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true)); }
+            catch (Exception e) { host.Feedback.Report("Focus", $"Focus refused: {PatcherLog.Reason(e, useBaseException: true)}"); }
         }
 
         internal void Draw(UIPanelBuilder builder) {
@@ -153,11 +143,19 @@ namespace RailroaderScenePatcher.UI.Outliner {
             host.Inspector.DrawLeftBandSection(builder);
             UIPanel results = null;
             builder.HStack(row => {
-                var search = row.AddFilterField(filter, value => { filter = value; results?.SetNeedsRebuild(); }, null, true);
+                var search = row.AddFilterField(filter, value => {
+                    filter = value;
+                    results?.SetNeedsRebuild();
+                }, null, true);
                 var searchInput = search.GetComponentInChildren<TMP_InputField>(true);
-                (searchInput != null ? searchInput.gameObject : search.gameObject).Ensure<global::UI.Tooltips.UITooltipProvider>().TooltipInfo = new TooltipInfo(CommandBand.SearchTitle, CommandBand.SearchTip);
+                var tipped = searchInput != null ? searchInput.gameObject : search.gameObject;
+                var tooltip = tipped.Ensure<global::UI.Tooltips.UITooltipProvider>();
+                tooltip.TooltipInfo = new TooltipInfo(CommandBand.SearchTitle, CommandBand.SearchTip);
                 var searchWidth = search.Ensure<LayoutElement>();
-                searchWidth.minWidth = 0; searchWidth.preferredWidth = 0; searchWidth.flexibleWidth = 1; searchWidth.layoutPriority = 2;
+                searchWidth.minWidth = 0;
+                searchWidth.preferredWidth = 0;
+                searchWidth.flexibleWidth = 1;
+                searchWidth.layoutPriority = 2;
                 ui.HelpButton(row, "outliner", "Outliner");
                 IConfigurableElement fit = null;
                 fit = ui.Button(row, "Fit", () => Fit(fit.RectTransform.GetComponentInChildren<TMP_Text>(true)));
@@ -167,25 +165,30 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 var filters = new[] {
                     (OutlinerFilter.All, CommandBand.AllFilter, "Show all objects."),
                     (OutlinerFilter.Changed, CommandBand.ChangedFilter, "Show the objects this mod changes."),
-                    (OutlinerFilter.Disabled, CommandBand.DisabledFilter, "Show the disabled objects. An object that is only inactive because its parent is disabled isn't shown."),
+                    (OutlinerFilter.Disabled, CommandBand.DisabledFilter,
+                        "Show the disabled objects. An object that is only inactive because its parent is disabled isn't shown."),
                     (OutlinerFilter.Problems, CommandBand.ProblemsFilter, "Show objects with detected problems.")
                 };
-                foreach (var (kind, caption, tip) in filters) {
-                    var target = kind;
-                    segments.AddSegment(caption, outlinerFilter == target, ui.Presentation.Action(() => outlinerFilter = target)).Tooltip(caption, tip);
-                }
+                foreach (var (kind, caption, tip) in filters)
+                    segments.AddSegment(caption, outlinerFilter == kind, ui.Presentation.Action(() => outlinerFilter = kind))
+                        .Tooltip(caption, tip);
             });
             TMP_Text measure = null;
             ui.HRow(builder, countRow => {
-                var countLine = ui.Line(countRow, "<style=Footnote></style>", "Objects", "Inactive loaded objects are included.", ScenePatcherUi.RowHeight);
+                var countLine = ui.Line(countRow, "<style=Footnote></style>", "Objects", "Inactive loaded objects are included.",
+                    ScenePatcherUi.RowHeight);
                 measure = countLine.GetComponent<TMP_Text>();
                 if (measure != null) measure.verticalAlignment = VerticalAlignmentOptions.Middle;
                 var grow = countLine.Ensure<LayoutElement>();
-                grow.flexibleWidth = 1; grow.minWidth = 0;
-                OutlinerViewIcons.DrawCollapseAll(countRow, ui, () => { CollapseAll(); results?.SetNeedsRebuild(); });
+                grow.flexibleWidth = 1;
+                grow.minWidth = 0;
+                OutlinerViewIcons.DrawCollapseAll(countRow, ui, () => {
+                    CollapseAll();
+                    results?.SetNeedsRebuild();
+                });
                 OutlinerViewIcons.DrawSwitch(countRow, ui);
             });
-            results = DrawRows(builder, measure, summary => "<style=Footnote>" + ScenePatcherUi.Literal(summary) + "</style>");
+            results = DrawRows(builder, measure, summary => $"<style=Footnote>{ScenePatcherUi.Literal(summary)}</style>");
             rows = results;
             builder.AddHRule();
             builder.Spacer(4f);
@@ -199,113 +202,94 @@ namespace RailroaderScenePatcher.UI.Outliner {
             shown = Array.Empty<SceneObservation>();
             var narrowed = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
             try {
-                shown = OutlinerGrouping.Rows(host.Scan.Inventory, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(host.Inspector.ModChanges.IsChanged, host.Inspector.ModChanges.EditedModId), TrackPoint);
+                var modChanges = host.Inspector.ModChanges;
+                var changed = InventoryPresentationState.ChangedOrMade(modChanges.IsChanged, modChanges.EditedModId);
+                shown = OutlinerGrouping.Rows(host.Scan.Inventory, filter, outlinerFilter, changed, TrackPoint);
                 return OutlinerGrouping.Build(shown, host.Scan.Inventory?.Entries, filter, narrowed, TrackPoint);
-            } catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Error("The patcher couldn't build the scene object outliner. " + PatcherLog.ReportToAuthor, e); return null; }
+            } catch (Exception e) when (!(e is OutOfMemoryException)) {
+                PatcherLog.Error($"The patcher couldn't build the scene object outliner. {PatcherLog.ReportToAuthor}", e);
+                return null;
+            }
         }
 
-        internal string Summary(OutlinerGrouping.Result tree) =>
-            host.Scan.Inventory == null ? "Inspection is unavailable" : tree == null ? "The patcher couldn't build the outliner. Check the Player log for the cause." : OutlinerGrouping.Summary(tree, host.Scan.Inventory.Entries);
+        internal string Summary(OutlinerGrouping.Result tree) {
+            if (host.Scan.Inventory == null) return "Inspection is unavailable";
+            if (tree == null) return "The patcher couldn't build the outliner. Check the Player log for the cause.";
+            return OutlinerGrouping.Summary(tree, host.Scan.Inventory.Entries);
+        }
 
-        internal UIPanel DrawRows(UIPanelBuilder builder, TMP_Text countLine, Func<string, string> countMarkup) {
-            return builder.AddRebuildableSection(items => {
+        internal UIPanel DrawRows(UIPanelBuilder builder, TMP_Text countLine, Func<string, string> countMarkup) =>
+            builder.AddRebuildableSection(items => {
                 drawnSearch = filter ?? "";
                 items.ConfigureLayout(4f);
-                var rows = new List<UIOutlineItem>();
-                var byKey = new Dictionary<string, SceneObservation>();
-                var crossingKeys = new Dictionary<string, string>();
-                string selectedKey = null;
-                var selectedPath = Array.Empty<string>();
-                var indices = new Dictionary<SceneObservation, int>();
-                if (host.Scan.Inventory != null) for (var i = 0; i < host.Scan.Inventory.Entries.Count; i++) indices[host.Scan.Inventory.Entries[i]] = i;
                 var tree = BuildTree(out var shown);
-                var summary = Summary(tree);
-                if (countLine != null) countLine.text = countMarkup(summary);
-                if (tree != null && OutlinerGrouping.LogPending && host.Scan.Inventory != null && host.Scan.Inventory.Entries.Count > 0) {
+                if (countLine != null) countLine.text = countMarkup(Summary(tree));
+                var inventory = host.Scan.Inventory;
+                if (tree != null && OutlinerGrouping.LogPending && inventory != null && inventory.Entries.Count > 0) {
                     OutlinerGrouping.LogPending = false;
                     OutlinerGrouping.Log(tree, shown.Count, filter, outlinerFilter.ToString());
                 }
-                var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
-                UIOutlineItem Row(string key, SceneObservation item, string label, bool dimmed) {
-                    byKey[key] = item;
-                    var changed = host.Inspector.ModChanges.IsChanged(item); var added = host.Inspector.ModChanges.IsAdded(item); var failure = CommandBand.ShownFailure(changed, changed ? host.Inspector.ModChanges.FailureOf(item) : null);
-                    var markers = CommandBand.RowMarkers(item.Problems.Count != 0, changed, added, failure);
-                    var mark = InventoryPresentationState.RowMark(item);
-                    var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";
-                    var prefix = markers.Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>").Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>").Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>").Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>") + (markers.Length == 0 ? "" : " ");
-                    var text = item.Active ? ScenePatcherUi.Literal(label) : "<i>" + ScenePatcherUi.Literal(label) + "</i>";
-                    if (dimmed) text = "<alpha=#99>" + text + "<alpha=#FF>";
-                    var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
-                    return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerTooltips.Row(tree, item, changed, failure) };
-                }
-                void Nest(UIOutlineItem holder, OutlineNode node, string[] above, IReadOnlyDictionary<OutlineNode, string> distinct) {
-                    UIOutlineItem made; string key;
-                    if (node.Row == null) {
-                        key = view + node.Key;
-                        made = new UIOutlineItem(key, "<alpha=#99>(" + node.Count.ToString(CultureInfo.InvariantCulture) + ")<alpha=#FF> " + ScenePatcherUi.Literal(node.Label)) { Tooltip = OutlinerTooltips.Folder(node) };
-                        if (tree.GroupNodes.ContainsKey(node.Key)) {
-                            crossingKeys[key] = node.Key;
-                            if (host.Selected == null && crossingNodeKey == node.Key) {
-                                selectedKey = key; selectedPath = above; crossingNode = tree.GroupNodes[node.Key];
-                            }
-                        }
-                    } else {
-                        var item = node.Row;
-                        var index = indices[item].ToString(CultureInfo.InvariantCulture);
-                        key = item.Handle is UnityEngine.Object handle
-                            ? "row/" + handle.GetInstanceID().ToString(CultureInfo.InvariantCulture) + "/" + item.Identity.Component + "/" + item.Family
-                            : "index/" + index;
-                        if (byKey.ContainsKey(key)) key += "/" + index;
-                        if (ReferenceEquals(host.Selected, item)) { selectedKey = key; selectedPath = above; }
-                        made = Row(key, item, distinct.TryGetValue(node, out var shownLabel) ? shownLabel : node.Label, node.Context);
-                    }
-                    if (holder == null) rows.Add(made); else holder.AddChild(made);
-                    if (node.Children.Count == 0) return;
-                    var below = new string[above.Length + 1];
-                    if (above.Length != 0) Array.Copy(above, below, above.Length);
-                    below[above.Length] = key;
-                    var named = InventoryPresentationState.DistinctLabels(node.Children);
-                    foreach (var child in node.Children) Nest(made, child, below, named);
-                }
-                var emptyReason = InventoryPresentationState.EmptyListReason(host.Scan.Inventory);
+                var emptyReason = InventoryPresentationState.EmptyListReason(inventory);
                 if (emptyReason != null) {
-                    var reasonLine = items.AddLabel(ScenePatcherUi.Literal(emptyReason)).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
-                    var reasonLayout = reasonLine.Ensure<LayoutElement>();
-                    reasonLayout.minHeight = CommandBand.OutlinerLeastHeight; reasonLayout.flexibleHeight = 10000;
-                    foreach (var text in reasonLine.GetComponentsInChildren<TMP_Text>(true)) text.verticalAlignment = VerticalAlignmentOptions.Top;
-                    ui.Presentation.OutlinerView = null;
+                    DrawEmptyReason(items, emptyReason);
                     return;
                 }
-                if (tree != null) { var named = InventoryPresentationState.DistinctLabels(tree.Tops); foreach (var top in tree.Tops) Nest(null, top, new string[0], named); }
-                var next = expansion.Update(filter, selectedKey, selectedPath, outlinerFilter, OutlinerGrouping.ByPlace);
-                if (next.ResetScroll) state.ScrollOffset = 0f;
-                foreach (var ancestor in next.OpenPath) state.SetExpanded(ancestor, true);
-                var outlineSelection = new UIState<string>(next.ScrollToSelection ? selectedKey : null);
-                var outline = items.AddOutlineView(rows, state, outlineSelection, key => {
-                    if (host.FilePanel.Locked) return;
-                    if (!byKey.TryGetValue(key, out var observation)) {
-                        if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node))
-                            ui.Presentation.Action(() => { if (!host.Duplicate.AskBeforeOutlinerSelection(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
-                        return;
-                    }
-                    ui.Presentation.Action(() => { if (!host.Duplicate.AskBeforeOutlinerSelection(observation, observation.DisplayName, () => SelectRow(observation, true))) SelectRow(observation, false); })();
-                });
-                outline.ForceExpand = next.ForceExpand;
-                var scrollRect = outline.GetComponent<ScrollRect>();
-                if (selectedKey != null) {
-                    Action afterReveal = null;
-                    if (next.ScrollToSelection) afterReveal = () => {
-                        if (ui.Presentation.OutlinerView != scrollRect) return;
-                        state.ScrollOffset = scrollRect.content.anchoredPosition.y;
-                        expansion.FinishScroll();
-                    };
-                    outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, afterReveal);
-                }
-                outline.Ensure<OutlineTooltipDelay>();
-                var listLayout = outline.GetComponent<LayoutElement>();
-                listLayout.minHeight = CommandBand.OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
-                ui.Presentation.OutlinerView = scrollRect;
+                var outline = new OutlineItems(host, tree, CrossingNodeKey);
+                if (outline.SelectedCrossing != null) crossingNode = outline.SelectedCrossing;
+                DrawOutline(items, outline);
             });
+
+        void DrawEmptyReason(UIPanelBuilder items, string reason) {
+            var reasonLine = items.AddLabel(ScenePatcherUi.Literal(reason)).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
+            var reasonLayout = reasonLine.Ensure<LayoutElement>();
+            reasonLayout.minHeight = CommandBand.OutlinerLeastHeight;
+            reasonLayout.flexibleHeight = 10000;
+            foreach (var text in reasonLine.GetComponentsInChildren<TMP_Text>(true)) text.verticalAlignment = VerticalAlignmentOptions.Top;
+            ui.Presentation.OutlinerView = null;
+        }
+
+        void DrawOutline(UIPanelBuilder items, OutlineItems outline) {
+            var selectedKey = outline.SelectedKey;
+            var next = expansion.Update(filter, selectedKey, outline.SelectedPath, outlinerFilter, OutlinerGrouping.ByPlace);
+            if (next.ResetScroll) state.ScrollOffset = 0f;
+            foreach (var ancestor in next.OpenPath) state.SetExpanded(ancestor, true);
+            var outlineSelection = new UIState<string>(next.ScrollToSelection ? selectedKey : null);
+            var view = items.AddOutlineView(outline.Tops, state, outlineSelection, key => Click(key, outline));
+            view.ForceExpand = next.ForceExpand;
+            var scrollRect = view.GetComponent<ScrollRect>();
+            if (selectedKey != null) {
+                Action afterReveal = null;
+                if (next.ScrollToSelection) afterReveal = () => {
+                    if (ui.Presentation.OutlinerView != scrollRect) return;
+                    state.ScrollOffset = scrollRect.content.anchoredPosition.y;
+                    expansion.FinishScroll();
+                };
+                view.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(view, outlineSelection, selectedKey, afterReveal);
+            }
+            view.Ensure<OutlineTooltipDelay>();
+            var listLayout = view.GetComponent<LayoutElement>();
+            listLayout.minHeight = CommandBand.OutlinerLeastHeight;
+            listLayout.flexibleHeight = 10000;
+            ui.Presentation.OutlinerView = scrollRect;
+        }
+
+        // A click on a row inspects its object, a click on a crossing group selects the crossing; Duplicate asks first.
+        void Click(string key, OutlineItems outline) {
+            if (host.FilePanel.Locked) return;
+            if (outline.Rows.TryGetValue(key, out var observation)) {
+                ui.Presentation.Action(() => {
+                    var name = observation.DisplayName;
+                    var asked = host.Duplicate.AskBeforeOutlinerSelection(observation, name, () => SelectRow(observation, true));
+                    if (!asked) SelectRow(observation, false);
+                })();
+                return;
+            }
+            if (!outline.CrossingGroups.TryGetValue(key, out var group)) return;
+            var (nodeKey, node) = group;
+            ui.Presentation.Action(() => {
+                var asked = host.Duplicate.AskBeforeOutlinerSelection(node, node.Label, () => SelectCrossingNode(nodeKey, node));
+                if (!asked) SelectCrossingNode(nodeKey, node);
+            })();
         }
 
         void SelectRow(SceneObservation observation, bool afterDuplicate) {
@@ -313,21 +297,33 @@ namespace RailroaderScenePatcher.UI.Outliner {
             if (!host.InventoryPresentation.CanSelect(host.Scan.Inventory, observation)) return;
             host.CrossingConnections.LeaveCircuitEditor(() => {
                 ClearCrossingNode();
-                if (CommandBand.ClearsInspection(host.Selected, observation)) { if (!afterDuplicate) host.Inspection.Clear(); return; }
-                host.PlacementGizmo.Cancel(); host.Snapping.Clear();
+                if (CommandBand.ClearsInspection(host.Selected, observation)) {
+                    if (!afterDuplicate) host.Inspection.Clear();
+                    return;
+                }
+                host.PlacementGizmo.Cancel();
+                host.Snapping.Clear();
                 host.Selected = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, observation);
-                clickedSelection = host.Selected; clickedCrossingNodeKey = null;
+                clickedSelection = host.Selected;
+                clickedCrossingNodeKey = null;
                 host.Fields.ReadPlacement();
             });
         }
 
         void Fit(TMP_Text measure) {
             if (measure == null || host.Scan.Inventory == null) return;
-            var widths = OutlinerGrouping.FitLabels().Select(label => measure.GetPreferredValues(label.Key).x + Math.Max(0, label.Value - 1) * OutlineIndent).ToArray();
+            var widths = OutlinerGrouping.FitLabels()
+                .Select(label => measure.GetPreferredValues(label.Key).x + Math.Max(0, label.Value - 1) * OutlineIndent)
+                .ToArray();
             var divider = OutlinerDivider.Width + 26;
-            Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-            var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-            if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.");
+            float FitWidth(float room) => InventoryPresentationState.FitWidth(
+                widths, RowDecoration, room, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
+            Width = FitWidth(ui.Presentation.ContentWidth);
+            var wanted = FitWidth(100000);
+            if (wanted > width + 0.5f) {
+                host.Feedback.Report("Fit", $"Most names need {Mathf.RoundToInt(wanted)} px. "
+                    + $"The column stops at {Mathf.RoundToInt(width)} px. Widen the window to show more.");
+            }
         }
     }
 }
