@@ -59,7 +59,8 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal string Id { get; }
 
-        internal void Patch(MethodBase original, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod transpiler = null, HarmonyMethod finalizer = null) {
+        internal void Patch(MethodBase original, HarmonyMethod prefix = null, HarmonyMethod postfix = null,
+            HarmonyMethod transpiler = null, HarmonyMethod finalizer = null) {
             if (patcher == null) throw new ObjectDisposedException(nameof(HarmonyScope));
             patcher.Patch(original, prefix: prefix, postfix: postfix, transpiler: transpiler, finalizer: finalizer);
         }

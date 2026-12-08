@@ -26,8 +26,8 @@ namespace RailroaderScenePatcher.Session {
             confirming = relaunching = false;
         }
         static bool BeforeRelaunch(string mapIdentifier) {
-            if (Hooks.Current == null) return true;
-            Request(Hooks.Current, mapIdentifier);
+            if (MapEditorEditingHooks.Current == null) return true;
+            Request(MapEditorEditingHooks.Current, mapIdentifier);
             return false;
         }
         internal static void Request(MapEditorAttachment current, string mapIdentifier) {
@@ -41,10 +41,10 @@ namespace RailroaderScenePatcher.Session {
                 var message = current.Session.ReloadAdvisor.Prompt(current.NativeDirty);
                 Action<int> choose = value => {
                     confirming = false;
-                    if (value == 0 || !ReferenceEquals(Hooks.Current, current)) return;
+                    if (value == 0 || !ReferenceEquals(MapEditorEditingHooks.Current, current)) return;
                     var choice = value == 1 ? ReloadChoice.Save : value == 2 ? ReloadChoice.Discard : ReloadChoice.Cancel;
                     var problem = current.Session.ReloadAdvisor.Reload(choice, () => current.NativeDirty, () => Save(current), () => {
-                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(Hooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
+                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(MapEditorEditingHooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
                         CaptureLocation(current, mapIdentifier);
                         var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
                         relaunching = returns.Active(DateTime.UtcNow);

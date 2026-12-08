@@ -29,22 +29,26 @@ namespace RailroaderScenePatcher.Railroader {
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static IMaskDescriptor StoredMask(MapManager terrain, string key) {
             if (terrain == null || key == null) return null;
-            var maskStore = terrain._maskModifiers?._modifiers ?? throw new MissingMemberException("Terrain modifier storage unavailable");
+            const string Unavailable = "Terrain modifier storage unavailable";
+            var maskStore = terrain._maskModifiers?._modifiers ?? throw new MissingMemberException(Unavailable);
             if (maskStore.TryGetValue(key, out var maskMod)) return maskMod.Mask;
-            var heightStore = terrain._heightmapModifiers?._modifiers ?? throw new MissingMemberException("Terrain modifier storage unavailable");
+            var heightStore = terrain._heightmapModifiers?._modifiers ?? throw new MissingMemberException(Unavailable);
             return heightStore.TryGetValue(key, out var heightMod) ? heightMod.Mask : null;
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)] internal static HashSet<string> ModifierKeys(MaskComponentBase mask) => mask?._modifierKeys;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static HashSet<string> ModifierKeys(MaskComponentBase mask) => mask?._modifierKeys;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static List<MaskTarget> MaskTargets(MapMaskBase mask) => mask?.maskTargets;
-        [MethodImpl(MethodImplOptions.NoInlining)] internal static IMaskDescriptor MakeMaskDescriptor(MapMaskBase mask) => mask.MakeMaskDescriptor();
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static IMaskDescriptor MakeMaskDescriptor(MapMaskBase mask) => mask.MakeMaskDescriptor();
 
         internal static bool TryRectangleEndpoints(IMaskDescriptor descriptor, out Vector3 a, out Vector3 b) {
             if (hasRectangleEndpoints && descriptor is RectangleMaskDescriptor rectangle) {
                 ReadRectangleEndpoints(rectangle, out a, out b);
                 return true;
             }
-            a = default; b = default;
+            a = default;
+            b = default;
             return false;
         }
 
@@ -68,17 +72,20 @@ namespace RailroaderScenePatcher.Railroader {
             _ = terrain.PendingInvalidationCount;
             _ = terrain.IsTerrainWorkIdle();
             tileHandler = OnTileBuilt;
-            tiles = new InstanceSubscription(t => ((MapManager)t).OnTileBuilt += tileHandler, t => ((MapManager)t).OnTileBuilt -= tileHandler);
+            tiles = new InstanceSubscription(
+                t => ((MapManager)t).OnTileBuilt += tileHandler, t => ((MapManager)t).OnTileBuilt -= tileHandler);
             tiles.Bind(terrain);
         }
 
         internal IMaskDescriptor StoredMask(string key) => TerrainMaskAccess.StoredMask(terrain, key);
-        Vector2Int Tile(double[] position) => terrain.TilePositionFromPoint(new Vector3((float)position[0], (float)position[1], (float)position[2]));
+        Vector2Int Tile(double[] position) =>
+            terrain.TilePositionFromPoint(new Vector3((float)position[0], (float)position[1], (float)position[2]));
         public bool TileLoaded(double[] position) => terrain.IsTileHeld(Tile(position));
         public void InvalidateTile(double[] position) => terrain.Invalidate(Tile(position));
         public bool TerrainIdle => terrain.IsTerrainWorkIdle() && terrain.PendingInvalidationCount == 0;
         public double Now => Time.realtimeSinceStartup;
-        void OnTileBuilt(Bounds bounds) => TileBuilt?.Invoke(new double[] { bounds.min.x, bounds.min.y, bounds.min.z }, new double[] { bounds.max.x, bounds.max.y, bounds.max.z });
+        void OnTileBuilt(Bounds bounds) => TileBuilt?.Invoke(Point(bounds.min), Point(bounds.max));
+        static double[] Point(Vector3 p) => new double[] { p.x, p.y, p.z };
 
         // A load attempt over a retained world can find a replaced map manager.
         internal void Rebind() {

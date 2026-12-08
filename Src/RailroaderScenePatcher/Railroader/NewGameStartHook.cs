@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using Game.State;
+using Game;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Session;
@@ -17,16 +19,23 @@ namespace RailroaderScenePatcher.Railroader {
             owner = value;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    var method = TrackMarkerAccess.ApplyNewGameSetupMethod();
+                    var method = HarmonyHost.FindMethod(typeof(StateManager), nameof(StateManager.ApplyNewGameSetup), typeof(NewGameSetup));
+                    if (method == null || method.ReturnType != typeof(void))
+                        throw new MissingMethodException("StateManager.ApplyNewGameSetup");
                     patcher.Patch(method, prefix: new HarmonyMethod(typeof(NewGameStartHook), nameof(Before)));
                 });
             } catch (Exception e) {
                 harmony = null;
-                Error = "The patcher couldn't prepare to apply spawn point changes before a new game starts: " + PatcherLog.Reason(e, useBaseException: true);
+                var reason = PatcherLog.Reason(e, useBaseException: true);
+                Error = $"The patcher couldn't prepare to apply spawn point changes before a new game starts: {reason}";
             }
         }
 
-        internal static void Remove() { harmony?.Dispose(); harmony = null; owner = null; }
+        internal static void Remove() {
+            harmony?.Dispose();
+            harmony = null;
+            owner = null;
+        }
 
         static void Before() {
             try { owner?.BeforeNewGameStart(); } catch { /* The game's own start stays. */ }

@@ -15,7 +15,8 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal static bool CanStartDrag(Behaviour controller) {
             try {
-                if (!(controller is MapEditorController editor) || WorldToolOwnsPointer(editor) || BoxOwnsPointer(editor)) return false;
+                if (!(controller is MapEditorController editor)) return false;
+                if (WorldToolOwnsPointer(editor) || BoxOwnsPointer(editor)) return false;
                 if (DtoFieldEditSession.AnySessionActive) return false;
                 foreach (var native in editor.GetComponents<TransformGizmo>())
                     if (native != null && native.IsDragging) return false;
@@ -32,7 +33,8 @@ namespace RailroaderScenePatcher.Railroader {
             catch (MissingMemberException) { return true; }
         }
 
-        internal static IDisposable InstallDragCancellation(string hookId, Func<bool> isActive, object mapEditor, object undoManager, Action cancel) {
+        internal static IDisposable InstallDragCancellation(
+            string hookId, Func<bool> isActive, object mapEditor, object undoManager, Action cancel) {
             var entry = (isActive, mapEditor, undoManager, cancel);
             cancellations.Add(entry);
             try {

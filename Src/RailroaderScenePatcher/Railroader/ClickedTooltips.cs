@@ -25,16 +25,19 @@ namespace RailroaderScenePatcher.Railroader {
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
                     var getter = HarmonyHost.FindPropertyGetter(typeof(UITooltipProvider), nameof(UITooltipProvider.TooltipInfo));
-                    if (getter == null || getter.ReturnType != typeof(TooltipInfo)) throw new MissingMethodException("UITooltipProvider.TooltipInfo");
+                    if (getter == null || getter.ReturnType != typeof(TooltipInfo))
+                        throw new MissingMethodException("UITooltipProvider.TooltipInfo");
                     patcher.Patch(getter, postfix: new HarmonyMethod(typeof(ClickedTooltips), nameof(AfterTooltipInfo)));
                 });
             } catch (Exception e) {
-                Error = "The patcher can't hide a control's tooltip after you click it (" + PatcherLog.Reason(e, useBaseException: true) + ")";
+                Error = $"The patcher can't hide a control's tooltip after you click it ({PatcherLog.Reason(e, useBaseException: true)})";
             }
         }
         internal static void Remove() {
             try { harmony?.Dispose(); } catch { }
-            harmony = null; Error = null; owner = null;
+            harmony = null;
+            Error = null;
+            owner = null;
         }
         internal static void Own(Func<GameObject, bool> owns) { owner = owns; }
         internal static void Release(Func<GameObject, bool> owns) { if (owner == owns) owner = null; }
@@ -61,18 +64,27 @@ namespace RailroaderScenePatcher.Railroader {
                 if (hit.gameObject == null || hit.gameObject.layer != ui) continue;
                 if (!owns(hit.gameObject)) return false;
                 var target = hit.gameObject.transform;
-                while (target != null && target.GetComponent<UITooltipProvider>() == null && target.GetComponent<Selectable>() == null) target = target.parent;
+                while (target != null && target.GetComponent<UITooltipProvider>() == null && target.GetComponent<Selectable>() == null)
+                    target = target.parent;
                 if (!(target is RectTransform control)) return false;
-                var corners = new Vector3[4];
-                control.GetWorldCorners(corners);
-                var canvas = control.GetComponentInParent<Canvas>();
-                var camera = canvas == null || canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.rootCanvas.worldCamera;
-                Vector2 min = RectTransformUtility.WorldToScreenPoint(camera, corners[0]), max = min;
-                for (var i = 1; i < 4; i++) { var p = RectTransformUtility.WorldToScreenPoint(camera, corners[i]); min = Vector2.Min(min, p); max = Vector2.Max(max, p); }
-                rect = new Rect(min, max - min);
+                rect = ScreenRect(control);
                 return true;
             }
             return false;
+        }
+        static Rect ScreenRect(RectTransform control) {
+            var corners = new Vector3[4];
+            control.GetWorldCorners(corners);
+            var canvas = control.GetComponentInParent<Canvas>();
+            var overlay = canvas == null || canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay;
+            var camera = overlay ? null : canvas.rootCanvas.worldCamera;
+            Vector2 min = RectTransformUtility.WorldToScreenPoint(camera, corners[0]), max = min;
+            for (var i = 1; i < 4; i++) {
+                var p = RectTransformUtility.WorldToScreenPoint(camera, corners[i]);
+                min = Vector2.Min(min, p);
+                max = Vector2.Max(max, p);
+            }
+            return new Rect(min, max - min);
         }
         static void AfterTooltipInfo(UITooltipProvider __instance, ref TooltipInfo __result) {
             try {

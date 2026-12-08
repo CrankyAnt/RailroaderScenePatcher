@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.Session {
             PreferencesModsTab.Install(context.ModDirectory);
             IdPrefix.Install(SettingsFile.In(context.ModDirectory));
             CrossingMastBells.Install();
-            Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
+            MapEditorEditingHooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
             if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
             if (DeferredRestores.Error != null) PatcherLog.Warning(DeferredRestores.Error + ". The game finishes restoring objects before scene patch files are applied. " + PatcherLog.ReportToAuthor);
@@ -131,7 +131,7 @@ namespace RailroaderScenePatcher.Session {
             NativeRepairHooks.Reset();
             world?.Release();
             ReleaseReporter();
-            MapEditorReload.Remove(); NativeSaveClick.Remove(); Hooks.Remove(); NativeRepairHooks.Remove(); DeferredRestores.Remove(); NewGameStartHook.Remove(); ClickedTooltips.Remove();
+            MapEditorReload.Remove(); NativeSaveClick.Remove(); MapEditorEditingHooks.Remove(); NativeRepairHooks.Remove(); DeferredRestores.Remove(); NewGameStartHook.Remove(); ClickedTooltips.Remove();
             PreferencesModsTab.Remove(); IdPrefix.Remove();
             PatcherLog.DebugEnabled = false; PatcherLog.Output = null; PatcherLog.HideRoot(null, null);
         }

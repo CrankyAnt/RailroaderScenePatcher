@@ -12,13 +12,15 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Railroader {
     internal static class ModScenePatchFiles {
+        const string UnknownOwner = "The patcher couldn't identify which mod owns the selected map definition";
         internal const string PatcherId = LoadedMod.PatcherId;
         internal static Action<string> Written;
         internal static string ReadUtf8(string path) => ModStorage.Decode(File.ReadAllBytes(path));
         // Only write to the active edited mod; layer/terrain-only mods are not edit targets.
         internal static ModStorage ActiveStorage() {
             var root = ActiveRoot();
-            if (root == null || !Directory.Exists(root)) throw new InvalidOperationException("The patcher couldn't find a writable folder for the edited mod");
+            if (root == null || !Directory.Exists(root))
+                throw new InvalidOperationException("The patcher couldn't find a writable folder for the edited mod");
             return new ModStorage(root, null, text => Written?.Invoke(text));
         }
         internal static string[] MapIds() {
@@ -58,7 +60,8 @@ namespace RailroaderScenePatcher.Railroader {
         }
         internal static bool IsMapEditor => ActiveMapDefinition.IsEditTarget;
         internal static string ActiveRoot() {
-            var manager = AssetPackManager.Shared ?? throw new InvalidOperationException("Native receiver unavailable for GetPackBasePathForDefinition");
+            var manager = AssetPackManager.Shared
+                ?? throw new InvalidOperationException("Native receiver unavailable for GetPackBasePathForDefinition");
             var root = manager.GetPackBasePathForDefinition(ActiveMapDefinition.Identifier);
             return root == null ? null : Path.GetFullPath(root);
         }
@@ -70,7 +73,7 @@ namespace RailroaderScenePatcher.Railroader {
                     var store = entry.Store;
                     if (String.Equals(Path.GetFullPath(store.BasePath), root, StringComparison.OrdinalIgnoreCase)) return store.Identifier;
                 }
-            throw new InvalidOperationException("The patcher couldn't identify which mod owns the selected map definition");
+            throw new InvalidOperationException(UnknownOwner);
         }
         // Returns mods with scene-patches.json in AssetPackManager.OrderedPacks order (editor restricts to the edited mod).
         internal static IReadOnlyList<LoadedMod> Discover() => Discover(onlyEditedMod: true);
@@ -81,7 +84,7 @@ namespace RailroaderScenePatcher.Railroader {
             string editedModRoot = null;
             if (IsMapEditor) {
                 editedModRoot = manager.GetPackBasePathForDefinition(ActiveMapDefinition.Identifier);
-                if (editedModRoot == null) throw new InvalidOperationException("The patcher couldn't identify which mod owns the selected map definition");
+                if (editedModRoot == null) throw new InvalidOperationException(UnknownOwner);
                 editedModRoot = Path.GetFullPath(editedModRoot);
             }
             var found = new List<LoadedMod>();
@@ -99,16 +102,21 @@ namespace RailroaderScenePatcher.Railroader {
                     if (!File.Exists(path)) continue;
                     if (String.IsNullOrWhiteSpace(identifier)) throw new InvalidOperationException("Mod identifier unavailable");
                     string info = null, json = null, error = null;
-                    try { info = ReadUtf8(Path.Combine(root, "Info.json")); json = ReadUtf8(path); }
+                    try {
+                        info = ReadUtf8(Path.Combine(root, "Info.json"));
+                        json = ReadUtf8(path);
+                    }
                     catch (Exception e) { error = "Couldn't read the scene patch file or its mod's Info.json: " + e.GetType().Name; }
-                    var mod = error == null ? LoadedMod.Read(identifier, info, json, editTarget) : new LoadedMod(new PatchSource(identifier, identifier, null), null, null, editTarget, error);
-                    found.Add(mod);
+                    found.Add(error == null ? LoadedMod.Read(identifier, info, json, editTarget) : Unread(identifier, editTarget, error));
                 } catch (Exception e) {
                     // Keep discovering remaining mods if one entry fails to inspect.
-                    found.Add(new LoadedMod(new PatchSource(identifier ?? "loaded mod " + position, identifier ?? "loaded mod " + position, null), null, null, editedModRoot != null, "Cannot inspect loaded mod: " + PatcherLog.Reason(e, useBaseException: true)));
+                    var reason = $"Cannot inspect loaded mod: {PatcherLog.Reason(e, useBaseException: true)}";
+                    found.Add(Unread(identifier ?? $"loaded mod {position}", editedModRoot != null, reason));
                 }
             }
             return found;
         }
+        static LoadedMod Unread(string name, bool editTarget, string error) =>
+            new LoadedMod(new PatchSource(name, name, null), null, null, editTarget, error);
     }
 }

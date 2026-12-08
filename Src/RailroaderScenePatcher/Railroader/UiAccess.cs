@@ -37,8 +37,10 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal static void RequireMapLabels() => MemberCheck.Require(hasMapLabels, typeof(MapBuilder), "_mapLabels or TrackGroupIdFor");
         internal static void RequireMapIcons() => MemberCheck.Require(hasMapIcons, typeof(MapBuilder), "_mapIcons");
-        [MethodImpl(MethodImplOptions.NoInlining)] internal static Dictionary<MapLabel, string> MapLabels(MapBuilder builder) => builder?._mapLabels;
-        [MethodImpl(MethodImplOptions.NoInlining)] internal static string TrackGroupIdFor(MapLabel label) => MapBuilder.TrackGroupIdFor(label);
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static Dictionary<MapLabel, string> MapLabels(MapBuilder builder) => builder?._mapLabels;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static string TrackGroupIdFor(MapLabel label) => MapBuilder.TrackGroupIdFor(label);
         [MethodImpl(MethodImplOptions.NoInlining)] internal static HashSet<MapIcon> MapIcons(MapBuilder builder) => builder?._mapIcons;
 
         internal static void RequirePressClaimGate() {
@@ -61,7 +63,8 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal static bool HasWindowPrefabWiring(Window template) =>
             template != null && hasWindowWiring && template.contentRectTransform != null && ReadWindowWiringPresent(template);
-        [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadWindowWiringPresent(Window template) => template.draggablePanel != null && template.resizer != null;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static bool ReadWindowWiringPresent(Window template) => template.draggablePanel != null && template.resizer != null;
 
         internal static bool TryNotifyWindowPositioned(Window window, out string problem) {
             var moved = windowDidPositionField?.GetValue(window) as Action<Vector2>;
@@ -74,18 +77,17 @@ namespace RailroaderScenePatcher.Railroader {
             return true;
         }
 
-        internal static CanvasGroup TooltipCalloutGroup(UITooltipController controller) => controller != null && hasTooltipCallout ? ReadTooltipCalloutGroup(controller) : null;
-        internal static bool IsTooltipVisible(UITooltipController controller) => controller != null && hasTooltipVisible && ReadTooltipVisible(controller);
-        internal static bool HasLastShownTooltip(UITooltipController controller) => controller != null && hasTooltipLastShown && !ReadLastShownTooltip(controller).IsEmpty;
-        [MethodImpl(MethodImplOptions.NoInlining)] static CanvasGroup ReadTooltipCalloutGroup(UITooltipController controller) => controller._calloutCanvasGroup;
+        internal static CanvasGroup TooltipCalloutGroup(UITooltipController controller) =>
+            controller != null && hasTooltipCallout ? ReadTooltipCalloutGroup(controller) : null;
+        internal static bool IsTooltipVisible(UITooltipController controller) =>
+            controller != null && hasTooltipVisible && ReadTooltipVisible(controller);
+        internal static bool HasLastShownTooltip(UITooltipController controller) =>
+            controller != null && hasTooltipLastShown && !ReadLastShownTooltip(controller).IsEmpty;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static CanvasGroup ReadTooltipCalloutGroup(UITooltipController controller) => controller._calloutCanvasGroup;
         [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadTooltipVisible(UITooltipController controller) => controller._isVisible;
-        [MethodImpl(MethodImplOptions.NoInlining)] static TooltipInfo ReadLastShownTooltip(UITooltipController controller) => controller._lastShownTooltip;
-
-        internal static MethodInfo PreferencesBuildTabsMethod() {
-            var target = HarmonyHost.FindMethod(typeof(PreferencesBuilder), "BuildTabs", typeof(UITabbedPanelBuilder));
-            if (target == null || target.ReturnType != typeof(void)) throw new MissingMethodException("PreferencesBuilder.BuildTabs");
-            return target;
-        }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static TooltipInfo ReadLastShownTooltip(UITooltipController controller) => controller._lastShownTooltip;
 
         // --- ImageConversion (UnityEngine.ImageConversionModule targets netstandard 2.1, above net472) ---
         static readonly MethodInfo loadImageMethod = Type.GetType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule")
@@ -104,12 +106,22 @@ namespace RailroaderScenePatcher.Railroader {
             onAfterBuildTabs = afterBuildTabs;
             try {
                 harmony = HarmonyHost.Install(Id, patcher => {
-                    patcher.Patch(UiAccess.PreferencesBuildTabsMethod(), postfix: new HarmonyMethod(typeof(PreferencesTabsHook), nameof(AfterBuildTabs)));
+                    var target = HarmonyHost.FindMethod(typeof(PreferencesBuilder), "BuildTabs", typeof(UITabbedPanelBuilder));
+                    if (target == null || target.ReturnType != typeof(void))
+                        throw new MissingMethodException("PreferencesBuilder.BuildTabs");
+                    patcher.Patch(target, postfix: new HarmonyMethod(typeof(PreferencesTabsHook), nameof(AfterBuildTabs)));
                     afterPatch();
                 });
-            } catch { onAfterBuildTabs = null; throw; }
+            } catch {
+                onAfterBuildTabs = null;
+                throw;
+            }
         }
-        internal static void Remove() { try { harmony?.Dispose(); } catch { } harmony = null; onAfterBuildTabs = null; }
+        internal static void Remove() {
+            try { harmony?.Dispose(); } catch { }
+            harmony = null;
+            onAfterBuildTabs = null;
+        }
         static void AfterBuildTabs(UITabbedPanelBuilder builder) => onAfterBuildTabs?.Invoke(builder);
     }
 }

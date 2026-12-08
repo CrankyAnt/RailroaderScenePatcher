@@ -39,15 +39,17 @@ namespace RailroaderScenePatcher.Railroader {
             }
         }
         public TrackPose TrackPose(FollowAnchor anchor) {
-            var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var shared = SharedGraph();
             if (anchor.Node != null) {
-                var node = shared.GetNode(anchor.Node) ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing track node");
+                var node = shared.GetNode(anchor.Node) ?? throw Invalid(anchor, "refers to a missing track node");
                 return Pose(node.Position, node.Rotation, anchor);
             }
             var at = anchor.Location;
-            var segment = shared.GetSegment(at.Segment) ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing segment");
+            var segment = shared.GetSegment(at.Segment) ?? throw Invalid(anchor, "refers to a missing segment");
             var length = segment.GetLength();
-            if (at.Distance > length + 0.001) throw new InvalidOperationException("Track " + anchor + " gives a distance of " + ShownNumber.Text(at.Distance) + " m, beyond the segment's length of " + ShownNumber.Text(length) + " m");
+            if (at.Distance > length + 0.001)
+                throw Invalid(anchor,
+                    $"gives a distance of {ShownNumber.Text(at.Distance)} m, beyond the segment's length of {ShownNumber.Text(length)} m");
             var native = new Location(segment, (float)at.Distance, at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B);
             var result = shared.GetPositionRotation(native);
             return Pose(result.Position, result.Rotation, anchor);
@@ -56,30 +58,30 @@ namespace RailroaderScenePatcher.Railroader {
         internal const float LookupRadius = BindingProposal.LookupRadius;
         // Uses Graph.TryGetLocationFromGamePoint across enabled-group segments.
         public TrackLocation TrackAt(double[] position) {
-            var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
-            if (!shared.TryGetLocationFromGamePoint(new Vector3((float)position[0], (float)position[1], (float)position[2]), LookupRadius, out var found)) return null;
+            var shared = SharedGraph();
+            if (!shared.TryGetLocationFromGamePoint(Point(position), LookupRadius, out var found)) return null;
             var segment = found.segment?.id;
             if (String.IsNullOrEmpty(segment)) return null;
             var end = found.end == TrackSegment.End.A ? "a" : "b";
             return new TrackLocation(segment, end, Math.Round(found.distance, 3));
         }
         public IReadOnlyList<double> SegmentLengths(string segmentId) {
-            var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var shared = SharedGraph();
             var segment = String.IsNullOrWhiteSpace(segmentId) ? null : shared.GetSegment(segmentId);
             return segment == null ? new double[0] : new double[] { segment.GetLength() };
         }
         // Uses Graph.TryGetLocationFromPoint with an unbounded radius.
         const float AnyPoint = 100000f;
         public double DistanceFromA(string segmentId, double[] position) {
-            var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var shared = SharedGraph();
             var segment = shared.GetSegment(segmentId) ?? throw MissingSegment(segmentId);
-            if (!shared.TryGetLocationFromPoint(segment, new Vector3((float)position[0], (float)position[1], (float)position[2]), AnyPoint, out var found))
+            if (!shared.TryGetLocationFromPoint(segment, Point(position), AnyPoint, out var found))
                 throw new InvalidOperationException("The game found no point on segment " + segmentId + " near the gizmo");
             double distance = found.distance;
             return found.end == TrackSegment.End.A ? distance : segment.GetLength() - distance;
         }
         internal TrackLocation Nearest(string segmentId, Vector3 world) {
-            var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+            var shared = SharedGraph();
             var segment = shared.GetSegment(segmentId) ?? throw MissingSegment(segmentId);
             var length = segment.GetLength();
             var target = SceneCoordinates.ToMap(world);
@@ -88,15 +90,24 @@ namespace RailroaderScenePatcher.Railroader {
             for (var i = 0; i <= steps; i++) {
                 var d = length * i / steps;
                 var p = TrackPose(FollowAnchor.At(new TrackLocation(segmentId, "a", d))).Position;
-                var squared = (p[0] - target.x) * (p[0] - target.x) + (p[1] - target.y) * (p[1] - target.y) + (p[2] - target.z) * (p[2] - target.z);
-                if (squared < distance) { distance = squared; best = d; }
+                double dx = p[0] - target.x, dy = p[1] - target.y, dz = p[2] - target.z;
+                var squared = dx * dx + dy * dy + dz * dz;
+                if (squared < distance) {
+                    distance = squared;
+                    best = d;
+                }
             }
             return new TrackLocation(segmentId, "a", Math.Round(best, 3));
         }
-        static InvalidOperationException MissingSegment(string segmentId) => new InvalidOperationException("Segment " + segmentId + " is missing");
+        static InvalidOperationException MissingSegment(string segmentId) =>
+            new InvalidOperationException($"Segment {segmentId} is missing");
+        static InvalidOperationException Invalid(FollowAnchor anchor, string problem) =>
+            new InvalidOperationException($"Track {anchor} {problem}");
+        static Graph SharedGraph() => Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+        static Vector3 Point(double[] position) => new Vector3((float)position[0], (float)position[1], (float)position[2]);
         static TrackPose Pose(Vector3 p, Quaternion q, FollowAnchor anchor) {
             if (Single.IsNaN(p.x + p.y + p.z + q.x + q.y + q.z + q.w) || Single.IsInfinity(p.x + p.y + p.z))
-                throw new InvalidOperationException("Track " + anchor + " has no valid position and rotation in the game");
+                throw Invalid(anchor, "has no valid position and rotation in the game");
             return new TrackPose(new double[] { p.x, p.y, p.z }, new double[] { q.x, q.y, q.z, q.w });
         }
     }

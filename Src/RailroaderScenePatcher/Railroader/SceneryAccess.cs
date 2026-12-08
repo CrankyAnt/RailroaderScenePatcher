@@ -27,7 +27,8 @@ namespace RailroaderScenePatcher.Railroader {
             && MemberCheck.Method<TrackConstructionScenery>("UpdateVisibility");
         static readonly bool hasTrestleInternals = MemberCheck.Field<AutoTrestle.AutoTrestle>("_beamMatrices", typeof(List<Matrix4x4>))
             && MemberCheck.Field<AutoTrestle.AutoTrestle>("_hasGenerated", typeof(bool));
-        static readonly bool hasProgressionLists = MemberCheck.Field<ProgressionEntityObjectController>("activeOnProgressionEnabled", typeof(List<GameObject>))
+        static readonly bool hasProgressionLists =
+            MemberCheck.Field<ProgressionEntityObjectController>("activeOnProgressionEnabled", typeof(List<GameObject>))
             && MemberCheck.Field<ProgressionEntityObjectController>("inactiveOnProgressionEnabled", typeof(List<GameObject>));
         static readonly bool hasNightLightMultiplier = MemberCheck.Field<NightLightController>("_lightIntensityMultiplier", typeof(float));
         static readonly bool hasStorageSyncFields = MemberCheck.Field<BulkIndustryStorageSynchronizer>("bulkScenery", typeof(BulkScenery[]))
@@ -37,13 +38,21 @@ namespace RailroaderScenePatcher.Railroader {
         static readonly bool hasPropModel = MemberCheck.Field<PropInstance>("_model", typeof(GameObject));
 
         static readonly Tuple<Type, FieldInfo>[] drivenFields = AnimatedTransforms.DrivenFields
-            .Select(d => { var type = ResolveComponentType(d.Component); return Tuple.Create(type, type?.GetField(d.Field, Flags)); })
-            .Where(d => d.Item1 != null && d.Item2 != null && typeof(Component).IsAssignableFrom(d.Item2.FieldType)).ToArray();
-        static readonly Type[] animatorTypes = AnimatedTransforms.Animators.Select(ResolveComponentType).Where(type => type != null).ToArray();
+            .Select(d => {
+                var type = ResolveComponentType(d.Component);
+                return Tuple.Create(type, type?.GetField(d.Field, Flags));
+            })
+            .Where(d => d.Item1 != null && d.Item2 != null && typeof(Component).IsAssignableFrom(d.Item2.FieldType))
+            .ToArray();
+        static readonly Type[] animatorTypes = AnimatedTransforms.Animators
+            .Select(ResolveComponentType)
+            .Where(type => type != null)
+            .ToArray();
 
         internal static bool HasConstructionWrite => hasConstructionWrite;
         internal static bool HasProgressionLists => hasProgressionLists;
-        internal static void RequireTrestleMembers() => MemberCheck.Require(hasTrestleInternals, typeof(AutoTrestle.AutoTrestle), "_beamMatrices/_hasGenerated");
+        internal static void RequireTrestleMembers() =>
+            MemberCheck.Require(hasTrestleInternals, typeof(AutoTrestle.AutoTrestle), "_beamMatrices/_hasGenerated");
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void ResetAndRefreshConstruction(TrackConstructionScenery controller, bool refreshVisibility) {
@@ -51,31 +60,43 @@ namespace RailroaderScenePatcher.Railroader {
             if (refreshVisibility) controller.UpdateVisibility();
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)] internal static bool HasGenerated(AutoTrestle.AutoTrestle trestle) => trestle._hasGenerated;
-        [MethodImpl(MethodImplOptions.NoInlining)] internal static List<Matrix4x4> BeamMatrices(AutoTrestle.AutoTrestle trestle) => trestle._beamMatrices;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static bool HasGenerated(AutoTrestle.AutoTrestle trestle) => trestle._hasGenerated;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static List<Matrix4x4> BeamMatrices(AutoTrestle.AutoTrestle trestle) => trestle._beamMatrices;
 
-        internal static List<GameObject> ActiveOnProgressionEnabled(ProgressionEntityObjectController controller) => controller != null && hasProgressionLists ? ReadActiveList(controller) : null;
-        internal static List<GameObject> InactiveOnProgressionEnabled(ProgressionEntityObjectController controller) => controller != null && hasProgressionLists ? ReadInactiveList(controller) : null;
-        [MethodImpl(MethodImplOptions.NoInlining)] static List<GameObject> ReadActiveList(ProgressionEntityObjectController controller) => controller.activeOnProgressionEnabled;
-        [MethodImpl(MethodImplOptions.NoInlining)] static List<GameObject> ReadInactiveList(ProgressionEntityObjectController controller) => controller.inactiveOnProgressionEnabled;
+        internal static List<GameObject> ActiveOnProgressionEnabled(ProgressionEntityObjectController controller) =>
+            controller != null && hasProgressionLists ? ReadActiveList(controller) : null;
+        internal static List<GameObject> InactiveOnProgressionEnabled(ProgressionEntityObjectController controller) =>
+            controller != null && hasProgressionLists ? ReadInactiveList(controller) : null;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<GameObject> ReadActiveList(ProgressionEntityObjectController controller) => controller.activeOnProgressionEnabled;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static List<GameObject> ReadInactiveList(ProgressionEntityObjectController controller) => controller.inactiveOnProgressionEnabled;
 
         // Fallback scan when known progression/feature list fields are missing on an incompatible build.
         internal static bool NamedInAnyListField(IEnumerable<Component> components, GameObject target) {
             foreach (var component in components)
                 foreach (var field in component.GetType().GetFields(Flags)) {
                     if (field.FieldType == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(field.FieldType)) continue;
-                    try { if (field.GetValue(component) is IEnumerable items && items.Cast<object>().Any(item => ReferenceEquals(item, target))) return true; }
-                    catch { }
+                    try {
+                        if (field.GetValue(component) is IEnumerable items
+                            && items.Cast<object>().Any(item => ReferenceEquals(item, target))) return true;
+                    } catch { }
                 }
             return false;
         }
 
         internal static bool TryLightIntensityMultiplier(NightLightController controller, out float multiplier) {
-            if (controller != null && hasNightLightMultiplier) { multiplier = ReadLightMultiplier(controller); return true; }
+            if (controller != null && hasNightLightMultiplier) {
+                multiplier = ReadLightMultiplier(controller);
+                return true;
+            }
             multiplier = 0f;
             return false;
         }
-        [MethodImpl(MethodImplOptions.NoInlining)] static float ReadLightMultiplier(NightLightController controller) => controller._lightIntensityMultiplier;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static float ReadLightMultiplier(NightLightController controller) => controller._lightIntensityMultiplier;
 
         internal static Type ResolveComponentType(string fullName) {
             if (String.IsNullOrEmpty(fullName)) return null;
@@ -96,12 +117,18 @@ namespace RailroaderScenePatcher.Railroader {
             }
         }
 
-        internal static bool TryStorageSync(BulkIndustryStorageSynchronizer sync, out BulkScenery[] scenery, out string industryComponentId, out string loadId) {
-            if (sync != null && hasStorageSyncFields) { ReadStorageSync(sync, out scenery, out industryComponentId, out loadId); return true; }
-            scenery = null; industryComponentId = null; loadId = null;
-            return false;
+        internal static bool TryStorageSync(
+            BulkIndustryStorageSynchronizer sync, out BulkScenery[] scenery, out string industryComponentId, out string loadId) {
+            scenery = null;
+            industryComponentId = null;
+            loadId = null;
+            if (sync == null || !hasStorageSyncFields) return false;
+            ReadStorageSync(sync, out scenery, out industryComponentId, out loadId);
+            return true;
         }
-        [MethodImpl(MethodImplOptions.NoInlining)] static void ReadStorageSync(BulkIndustryStorageSynchronizer sync, out BulkScenery[] scenery, out string industryComponentId, out string loadId) {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void ReadStorageSync(
+            BulkIndustryStorageSynchronizer sync, out BulkScenery[] scenery, out string industryComponentId, out string loadId) {
             scenery = sync.bulkScenery;
             industryComponentId = sync.industryComponentId;
             loadId = sync.loadId;
@@ -123,7 +150,8 @@ namespace RailroaderScenePatcher.Railroader {
             return loaded;
         }
 
-        internal static TrackMarker PhotoRigMarker(BuilderPhotoController rig) => rig != null && hasPhotoMarker ? ReadPhotoRigMarker(rig) : null;
+        internal static TrackMarker PhotoRigMarker(BuilderPhotoController rig) =>
+            rig != null && hasPhotoMarker ? ReadPhotoRigMarker(rig) : null;
         [MethodImpl(MethodImplOptions.NoInlining)] static TrackMarker ReadPhotoRigMarker(BuilderPhotoController rig) => rig.marker;
 
         internal static void AddDrivenTransforms(Transform world, HashSet<Transform> found) {

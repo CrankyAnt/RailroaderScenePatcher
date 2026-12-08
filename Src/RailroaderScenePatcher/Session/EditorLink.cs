@@ -94,8 +94,8 @@ namespace RailroaderScenePatcher.Session {
             host.Window.AllowBuild();
             if (found == null) return;
             host.Window.Present();
-            if (Hooks.Error != null) {
-                EditingStatus = Hooks.Error;
+            if (MapEditorEditingHooks.Error != null) {
+                EditingStatus = MapEditorEditingHooks.Error;
                 return;
             }
             try {
@@ -107,7 +107,7 @@ namespace RailroaderScenePatcher.Session {
 
         void Open(Game.MapEditor.MapEditor mapEditor) {
             Attachment = new MapEditorAttachment(host.World.Engine, mapEditor);
-            Hooks.Current = Attachment;
+            MapEditorEditingHooks.Current = Attachment;
             var session = Attachment.Session;
             Attachment.VersionChanged = host.FileVersion.Changed;
             Attachment.SaveRefused = SaveRefused;
@@ -147,7 +147,7 @@ namespace RailroaderScenePatcher.Session {
             host.Edits.ShowBusy();
             ModScenePatchFiles.Written = null;
             if (Attachment == null) return;
-            if (ReferenceEquals(Hooks.Current, Attachment)) Hooks.Current = null;
+            if (ReferenceEquals(MapEditorEditingHooks.Current, Attachment)) MapEditorEditingHooks.Current = null;
             Attachment.Dispose();
             Attachment = null;
         }

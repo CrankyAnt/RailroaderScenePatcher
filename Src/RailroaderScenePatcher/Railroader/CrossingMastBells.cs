@@ -76,7 +76,8 @@ namespace RailroaderScenePatcher.Railroader {
             HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(CrossingMastBells), name);
             try {
                 hooks = HarmonyHost.Install(HookId, patcher => {
-                    if (!CrossingAccess.HasBellPlayer) throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
+                    if (!CrossingAccess.HasBellPlayer)
+                        throw new MissingFieldException(typeof(GradeCrossingController).FullName, "_bellPlayer");
                     var player = typeof(IntegerLoopingPlayer);
                     patcher.Patch(HarmonyHost.Method(player, "PlayNow", typeof(AudioClip)), transpiler: Hook(nameof(RouteSchedule)));
                     patcher.Patch(HarmonyHost.Method(player, "PlayNext", typeof(AudioClip)), transpiler: Hook(nameof(RouteSchedule)));
@@ -96,7 +97,8 @@ namespace RailroaderScenePatcher.Railroader {
             var call = calls[0];
             code.Insert(code.IndexOf(call), new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(call));
             call.opcode = OpCodes.Call;
-            call.operand = HarmonyHost.Method(typeof(CrossingMastBells), nameof(Schedule), typeof(IAudioSource), typeof(double), typeof(IntegerLoopingPlayer));
+            call.operand = HarmonyHost.Method(
+                typeof(CrossingMastBells), nameof(Schedule), typeof(IAudioSource), typeof(double), typeof(IntegerLoopingPlayer));
             return code;
         }
 
@@ -109,7 +111,8 @@ namespace RailroaderScenePatcher.Railroader {
             foreach (var location in group) {
                 if (!location.IsFar) continue;
                 try {
-                    if (ReferenceEquals(CrossingAccess.BellPlayer(location.Controller), player)) location.Play(source, player, playback.Value);
+                    if (ReferenceEquals(CrossingAccess.BellPlayer(location.Controller), player))
+                        location.Play(source, player, playback.Value);
                 }
                 catch (Exception e) { location.Failed(e); }
             }
@@ -132,14 +135,20 @@ namespace RailroaderScenePatcher.Railroader {
             internal readonly List<Mirror> Audio = new List<Mirror>();
             bool failureLogged;
 
-            internal Location(GameObject mast, GradeCrossingController controller) { Mast = mast; Controller = controller; }
+            internal Location(GameObject mast, GradeCrossingController controller) {
+                Mast = mast;
+                Controller = controller;
+            }
             // The game's controller culls mast models by distance. A source parented to the model would go silent too.
             internal bool IsFar => Mast != null && Controller != null && Controller.isActiveAndEnabled
                 && CrossingMastBell.HasLocation((Mast.transform.position - Controller.transform.position).sqrMagnitude);
 
             internal void Refresh() {
                 if (Audio.Count == 0) return;
-                if (!IsFar) { Release(); return; }
+                if (!IsFar) {
+                    Release();
+                    return;
+                }
                 try { foreach (var mirror in Audio) mirror.FollowMast(); }
                 catch (Exception e) { Failed(e); }
             }

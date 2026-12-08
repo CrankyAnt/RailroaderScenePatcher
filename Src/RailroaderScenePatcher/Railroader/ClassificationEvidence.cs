@@ -5,6 +5,8 @@ using System.Linq;
 using System;
 using Helpers;
 using Model.Database;
+using Model.Definition.Data;
+using Model.Definition;
 using Model.Ops;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
@@ -26,8 +28,18 @@ namespace RailroaderScenePatcher.Railroader {
         readonly List<TrackEvidence> track = new List<TrackEvidence>();
         IEnumerator<object> reading;
         // The spans and track; reading them first finishes the steps Reading has left.
-        public IReadOnlyList<SpanEvidence> Spans { get { Finish(); return spans; } }
-        public IReadOnlyList<TrackEvidence> Track { get { Finish(); return track; } }
+        public IReadOnlyList<SpanEvidence> Spans {
+            get {
+                Finish();
+                return spans;
+            }
+        }
+        public IReadOnlyList<TrackEvidence> Track {
+            get {
+                Finish();
+                return track;
+            }
+        }
         // Spans and segments the game couldn't give points for; each is skipped on its own.
         internal int Unread { get; private set; }
         internal bool Current => ReferenceEquals(manager, Map.Runtime.MapManager.Instance) && ReferenceEquals(graph, Graph.Shared);
@@ -69,13 +81,15 @@ namespace RailroaderScenePatcher.Railroader {
             var toMap = UnpatchedPoses.Matrix(at);
             var filter = at.GetComponent<MeshFilter>();
             var renderer = at.GetComponent<Renderer>();
-            if (filter != null && filter.sharedMesh != null && !(renderer != null && renderer.isPartOfStaticBatch) && !filter.sharedMesh.name.StartsWith("Combined Mesh", StringComparison.Ordinal))
-                box = Box(toMap, filter.sharedMesh.bounds);
+            var batched = renderer != null && renderer.isPartOfStaticBatch;
+            var mesh = filter != null ? filter.sharedMesh : null;
+            if (mesh != null && !batched && !mesh.name.StartsWith("Combined Mesh", StringComparison.Ordinal)) box = Box(toMap, mesh.bounds);
             // Collider shapes, not Collider.bounds, which is empty while the object is inactive and follows patch moves.
             foreach (var collider in at.GetComponents<Collider>()) {
                 if (collider is BoxCollider cube) box = Union(box, Box(toMap, new Bounds(cube.center, cube.size)));
-                else if (collider is MeshCollider mesh && mesh.sharedMesh != null) box = Union(box, Box(toMap, mesh.sharedMesh.bounds));
-                else if (collider is SphereCollider sphere) box = Union(box, Box(toMap, new Bounds(sphere.center, Vector3.one * 2 * sphere.radius)));
+                else if (collider is MeshCollider shape && shape.sharedMesh != null) box = Union(box, Box(toMap, shape.sharedMesh.bounds));
+                else if (collider is SphereCollider sphere)
+                    box = Union(box, Box(toMap, new Bounds(sphere.center, Vector3.one * 2 * sphere.radius)));
                 else if (collider is CapsuleCollider capsule) {
                     var size = Vector3.one * 2 * capsule.radius;
                     size[capsule.direction] = Math.Max(capsule.height, 2 * capsule.radius);
@@ -89,8 +103,9 @@ namespace RailroaderScenePatcher.Railroader {
             var prop = transformOf(node)?.GetComponent<PropInstance>();
             if (prop == null || String.IsNullOrEmpty(prop.identifier)) return null;
             var library = AssetPackManager.Shared;
-            return library != null && library.TryGetDefinitionInfo(prop.identifier, out Model.Definition.TypedContainerItem<Model.Definition.Data.PropDefinition> info)
-                ? (IReadOnlyList<string>)info.Metadata?.Tags ?? Array.Empty<string>() : Array.Empty<string>();
+            if (library == null || !library.TryGetDefinitionInfo(prop.identifier, out TypedContainerItem<PropDefinition> info))
+                return Array.Empty<string>();
+            return (IReadOnlyList<string>)info.Metadata?.Tags ?? Array.Empty<string>();
         }
 
         IReadOnlyList<SpanEvidence> ReadSpans() {
@@ -106,7 +121,8 @@ namespace RailroaderScenePatcher.Railroader {
         }
         // The span's own extent, as the game computes it from its lower to its upper end (TrackSpan.GetPoints, map coordinates).
         void Add(List<SpanEvidence> found, string kind, TrackSpan span) {
-            if (span != null) Read(() => found.Add(new SpanEvidence(kind, span.GetPoints().Select(p => new double[] { p.x, p.y, p.z }).ToArray())));
+            if (span == null) return;
+            Read(() => found.Add(new SpanEvidence(kind, span.GetPoints().Select(p => new double[] { p.x, p.y, p.z }).ToArray())));
         }
         // One malformed span or segment (a map mod's, for example) skips only itself.
         void Read(Action read) {
@@ -130,8 +146,10 @@ namespace RailroaderScenePatcher.Railroader {
         static SceneBox Box(Matrix4x4 toWorld, Bounds local) {
             SceneBox box = null;
             for (var i = 0; i < 8; i++) {
-                var corner = toWorld.MultiplyPoint3x4(local.center + Vector3.Scale(local.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
-                box = Union(box, new SceneBox(new double[] { corner.x, corner.y, corner.z }, new double[] { corner.x, corner.y, corner.z }));
+                var sign = new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1);
+                var corner = toWorld.MultiplyPoint3x4(local.center + Vector3.Scale(local.extents, sign));
+                var min = new double[] { corner.x, corner.y, corner.z };
+                box = Union(box, new SceneBox(min, new double[] { corner.x, corner.y, corner.z }));
             }
             return box;
         }
