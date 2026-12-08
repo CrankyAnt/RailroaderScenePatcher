@@ -59,22 +59,24 @@ namespace RailroaderScenePatcher.Core.Families {
         internal bool Restore(object group, object snapshot) {
             var captured = (GroupObservation)snapshot;
             try {
+                if (captured.Root.Placement is not { } placement) return false;
                 var current = world.Observe(group);
                 if (!ReferenceEquals(current.Parent, captured.Parent)) return false;
                 var staying = Staying(group);
-                if (GroupChecks.SamePlacement(current.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, current, Framed(staying), groupMove: true) == null) return true;
+                if (GroupChecks.SamePlacement(current.Root.Placement, placement) && GroupChecks.Layout(captured, current, Framed(staying), groupMove: true) == null) return true;
                 return masks.Restore(group, () => {
-                    Place(group, captured.Root.Placement, staying);
+                    Place(group, placement, staying);
                     var placed = world.Observe(group);
+                    if (placed.Root.Placement is not { } placedRoot) return false;
                     foreach (var handle in staying) {
                         var was = captured.Parts.FirstOrDefault(part => ReferenceEquals(part.Handle, handle)); var now = placed.Parts.FirstOrDefault(part => ReferenceEquals(part.Handle, handle));
                         if (was == null || now == null) return false;
-                        var (position, rotation) = GroupChecks.InMap(captured.Root.Placement, was); var (nowPosition, nowRotation) = GroupChecks.InMap(placed.Root.Placement, now);
+                        var (position, rotation) = GroupChecks.InMap(placement, was); var (nowPosition, nowRotation) = GroupChecks.InMap(placedRoot, now);
                         if (!GroupChecks.Near(position, nowPosition, GroupChecks.PositionTolerance) || !GroupChecks.SameRotation(rotation, nowRotation)) world.SetPartPlacement(handle, new Placement(position, rotation));
                     }
                     var plan = Refresh(group);
                     var restored = world.Observe(group);
-                    return GroupChecks.SamePlacement(restored.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, restored, Framed(staying), groupMove: true) == null
+                    return GroupChecks.SamePlacement(restored.Root.Placement, placement) && GroupChecks.Layout(captured, restored, Framed(staying), groupMove: true) == null
                         && GroupChecks.Culling(restored, restored.Root.Active != false, plan) == null;
                 });
             } catch { return false; }

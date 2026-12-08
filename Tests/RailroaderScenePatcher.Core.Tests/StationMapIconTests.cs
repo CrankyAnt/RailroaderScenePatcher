@@ -139,7 +139,8 @@ static class StationMapIconTests {
     static string Show(ScreenRect? rect) => rect.HasValue ? rect.Value.X + "," + rect.Value.Y + "-" + rect.Value.Right + "," + rect.Value.Bottom : "none";
     static SceneObservation Observed(Icons f, FakeIcon icon, string path) {
         var state = f.World.Observe(icon).Root;
-        return new SceneObservation(icon, Id(path), StationMapIconRules.Family, state.Active != false, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], StationMapIconRules.Operations);
+        var placement = state.Placement ?? throw new InvalidOperationException("The fake has no placement");
+        return new SceneObservation(icon, Id(path), StationMapIconRules.Family, state.Active != false, placement.Position, placement.Rotation, new string[0], new string[0], new string[0], StationMapIconRules.Operations);
     }
 
     static void TheMapIconShowsAtItsPlaceWhileSelected() {
@@ -188,7 +189,7 @@ static class StationMapIconTests {
             scene.Add(Scene = new StationMapIconScene(World));
             Engine = new PatchEngine(scene);
         }
-        public double[] At(FakeIcon icon) => World.Observe(icon).Root.Placement.Position.ToArray();
+        public double[] At(FakeIcon icon) => (World.Observe(icon).Root.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
         public string Where() => "bryson=" + N(At(BrysonIcon)) + " active=" + BrysonIcon.Active + " registered=" + World.Registered.Contains(BrysonIcon) + "; cochran=" + N(At(CochranIcon)) + " active=" + CochranIcon.Active;
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));

@@ -134,18 +134,18 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public ObjectState(Placement? placement, bool? active, MarkerBinding? marker) : this(placement, active, marker, null) { }
         public ObjectState(Placement? placement, bool? active, MarkerBinding? marker, CrossingCoverage? coverage, StarterSetting? starter = null, string? crossingBell = null) { CrossingBell = crossingBell; Placement = placement; Active = active; Marker = marker; Coverage = coverage; Starter = starter; }
         ObjectState Clone() => (ObjectState)MemberwiseClone();
-        public Placement Placement { get; private set; }
+        public Placement? Placement { get; private set; }
         internal ObjectState At(Placement placement) { var copy = Clone(); copy.Placement = placement; return copy; }
         public bool? Active { get; }
-        public MarkerBinding Marker { get; private set; }
+        public MarkerBinding? Marker { get; private set; }
         internal ObjectState WithMarker(MarkerBinding marker) { var copy = Clone(); copy.Marker = marker; return copy; }
         // Mod coverage lists only explicit overrides; observed coverage lists every circuit of the crossing.
-        public CrossingCoverage Coverage { get; }
-        public string CrossingBell { get; }
-        public StarterSetting Starter { get; }
+        public CrossingCoverage? Coverage { get; }
+        public string? CrossingBell { get; }
+        public StarterSetting? Starter { get; }
         public ConstructionSegments Segments { get; private set; }
         public ObjectState WithSegments(ConstructionSegments segments) { var copy = Clone(); copy.Segments = segments; return copy; }
-        public string MarkerId { get; private set; }
+        public string? MarkerId { get; private set; }
         public ObjectState WithMarkerId(string? markerId) { var copy = Clone(); copy.MarkerId = markerId; return copy; }
         public double? PadLength { get; private set; }
         public ObjectState WithPadLength(double? length) { var copy = Clone(); copy.PadLength = length; return copy; }

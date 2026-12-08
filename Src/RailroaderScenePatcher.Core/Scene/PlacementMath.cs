@@ -14,11 +14,11 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         public static bool IsFinite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
 
-        public static bool IsFinitePosition(Placement placement) =>
+        public static bool IsFinitePosition(Placement? placement) =>
             placement?.Position != null && placement.Position.Length == 3 && placement.Position.All(IsFinite);
 
-        public static bool IsFinite(Placement placement) =>
-            IsFinitePosition(placement) && placement.Rotation != null && placement.Rotation.Length == 4 && placement.Rotation.All(IsFinite);
+        public static bool IsFinite(Placement? placement) =>
+            placement != null && IsFinitePosition(placement) && placement.Rotation != null && placement.Rotation.Length == 4 && placement.Rotation.All(IsFinite);
 
         public static void Check(Placement placement) {
             if (placement?.Position == null || placement.Rotation == null || placement.Position.Length != 3 || placement.Rotation.Length != 4)
@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return 2 * Math.Acos(Math.Min(1, Math.Abs(dot) / Math.Sqrt(la * lb))) * 180 / Math.PI <= toleranceDegrees;
         }
 
-        public static bool SamePlacement(Placement a, Placement b, double positionTolerance = PositionTolerance, double angleToleranceDegrees = AngleToleranceDegrees) =>
+        public static bool SamePlacement(Placement? a, Placement? b, double positionTolerance = PositionTolerance, double angleToleranceDegrees = AngleToleranceDegrees) =>
             a?.Position != null && b?.Position != null && a.Rotation != null && b.Rotation != null
             && a.Position.Length == 3 && b.Position.Length == 3 && a.Rotation.Length == 4 && b.Rotation.Length == 4
             && Near(a.Position, b.Position, positionTolerance) && SameRotation(a.Rotation, b.Rotation, angleToleranceDegrees);

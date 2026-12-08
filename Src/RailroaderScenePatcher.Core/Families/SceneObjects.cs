@@ -341,8 +341,8 @@ namespace RailroaderScenePatcher.Core.Families {
             current.SelectiveActivity || current.RootCulling == null || current.RootCulling == active ? null : "root culler " + (active ? "did not resume" : "still switches disabled group");
         internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance) => PlacementMath.Near(a, b, tolerance);
         internal static bool SameRotation(IReadOnlyList<double> a, IReadOnlyList<double> b) => PlacementMath.SameRotation(a, b, AngleToleranceDegrees);
-        internal static bool SamePlacement(Placement a, Placement b) => PlacementMath.SamePlacement(a, b, PositionTolerance, AngleToleranceDegrees);
-        internal static bool Finite(Placement placement) => PlacementMath.IsFinitePosition(placement);
+        internal static bool SamePlacement(Placement? a, Placement? b) => PlacementMath.SamePlacement(a, b, PositionTolerance, AngleToleranceDegrees);
+        internal static bool Finite(Placement? placement) => PlacementMath.IsFinitePosition(placement);
     }
     public readonly struct CrossbuckPadIdentity {
         public object Crossbuck { get; }

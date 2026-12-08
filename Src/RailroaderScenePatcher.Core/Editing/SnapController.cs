@@ -59,7 +59,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (unresolved != null) throw new InvalidOperationException(unresolved);
             inspected.Validate(scene, target, resolved[0]);
             // Snap computes in map coordinates; SceneTargetHandler converts from recorded coordinates.
-            var prior = scene.InMap(resolved[0], scene.Read(resolved[0]).Placement);
+            var recorded = scene.Read(resolved[0]).Placement ?? throw new InvalidOperationException("The object's map coordinates are unavailable");
+            var prior = scene.InMap(resolved[0], recorded);
             PatchEngine.CheckPlacement(prior.Position, prior.Rotation);
             var position = TrackSnapGeometry.Position(geometry, prior.Position);
             PatchEngine.CheckPlacement(position, prior.Rotation);

@@ -69,7 +69,7 @@ static class ExistingEquipmentTests {
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => new[] { Of(handle) };
         public override bool Present(object handle) => true;
-        public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement;
+        public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement ?? throw new InvalidOperationException("The fake has no placement");
     }
 
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;

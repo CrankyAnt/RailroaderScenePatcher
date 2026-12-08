@@ -81,6 +81,8 @@ namespace RailroaderScenePatcher.Core.Families {
         public Refusal RefusalDetail(object target) => RefusalDetail(World.Observe(target).Facts);
         public string Refusal(object target) => RefusalDetail(target)?.Detail;
 
+        const string MapCoordinatesUnavailable = "The board's map coordinates are unavailable";
+
         protected override void PreflightObserved(object target, BoardObservation current) {
             var refusal = RefusalDetail(current.Facts);
             if (refusal != null) throw new RefusalException(refusal);
@@ -91,7 +93,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
         protected override void Write(object target, BoardObservation before, Placement placement, bool active) {
             var wasActive = before.Root.Active == true;
-            var currentPosition = before.Root.Placement.Position;
+            var currentPosition = before.Root.Placement?.Position ?? throw new InvalidOperationException(MapCoordinatesUnavailable);
             // Enable first so mask/culler register at old position, then move, then disable last so lifecycle cleans up.
             if (active && !wasActive) {
                 output.Track(target, currentPosition);
@@ -137,7 +139,8 @@ namespace RailroaderScenePatcher.Core.Families {
                     return "A disabled board still has culling or mask registrations";
                 return null;
             }
-            var now = after.Root.Placement.Position;
+            var now = after.Root.Placement?.Position;
+            if (now == null) return MapCoordinatesUnavailable;
             if (registration.CullingCenter == null || Distance(registration.CullingCenter, now) > RegistrationTolerance)
                 return "The culling sphere did not follow the board";
             if (registration.MaskCenters.Count == 0 || registration.MaskCenters.Any(c => Flat(c, now) > RegistrationTolerance))

@@ -151,8 +151,8 @@ static class LakeSurfaceTests {
             scene.Add(new SceneObjects(World, holds: holds)); scene.Add(new ChildObjects(World, holds));
             Engine = new PatchEngine(scene);
         }
-        public double[] At(FakePart part) => World.ObservePart(part).Part.Placement.Position.ToArray();
-        public double[] At(FakeGroup group) => World.Observe(group).Root.Placement.Position.ToArray();
+        public double[] At(FakePart part) => (World.ObservePart(part).Part.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
+        public double[] At(FakeGroup group) => (World.Observe(group).Root.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
         public double[] Culls() => FontanaCuller.Registered == null ? null : new[] { FontanaCuller.Registered[0] + World.Origin, FontanaCuller.Registered[1], FontanaCuller.Registered[2] };
         public string Where() => "pond=" + N(At(Pond)) + "; water=" + N(At(WaterMesh)) + "; logs=" + N(At(LogsPart)) + "; fontana=" + N(At(Fontana)) + "; culls=" + (Culls() == null ? "none" : N(Culls()));
     }

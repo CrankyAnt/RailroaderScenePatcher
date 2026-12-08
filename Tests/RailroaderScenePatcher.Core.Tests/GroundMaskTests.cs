@@ -43,7 +43,7 @@ class FakeMaskWorld : IGroundMaskWorld {
         for (var part = mask.On; part != null; part = part.Parent) if (!part.Active) return false;
         return true;
     }
-    Placement At(FakeMask mask) => mask.On == null ? groups.Observe(mask.Group).Root.Placement : groups.ObservePart(mask.On).Part.Placement;
+    Placement At(FakeMask mask) => (mask.On == null ? groups.Observe(mask.Group).Root.Placement : groups.ObservePart(mask.On).Part.Placement) ?? throw new InvalidOperationException("The fake has no placement");
     static double[] Axis(FakeMask mask, Placement at) {
         var forward = Turn.Rotate(Turn.Multiply(Turn.Yaw(mask.Degrees), at.Rotation), new[] { 0.0, 0, 1 });
         var length = Math.Sqrt(forward[0] * forward[0] + forward[2] * forward[2]);
@@ -113,7 +113,7 @@ sealed class HeldMaskTerrain : IGroundMaskWorld {
     internal bool FailRebuild, Built;
     public event Action<double[], double[]> TileBuilt;
     ObjectState Now => Read();
-    double[] Place => Now.Placement.Position.Select((v, i) => v + Offset[i]).ToArray();
+    double[] Place => (Now.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.Select((v, i) => v + Offset[i]).ToArray();
     bool Active => Now.Active != false;
     void Sync() { if (!Active) Registered = null; else if (Registered == null) Registered = Place; }
     static double[] Axis(Placement at) { var f = Turn.Rotate(at.Rotation, new[] { 0.0, 0, 1 }); var l = Math.Sqrt(f[0] * f[0] + f[2] * f[2]); return new[] { f[0] / l, 0, f[2] / l }; }
@@ -163,7 +163,7 @@ static class GroundMaskTests {
             Terrain.BuildTiles();
             Engine = new PatchEngine(Scene(this));
         }
-        public double[] At(object handle) => (handle is FakeGroup group ? World.Observe(group).Root.Placement : World.ObservePart(handle).Part.Placement).Position.ToArray();
+        public double[] At(object handle) => ((handle is FakeGroup group ? World.Observe(group).Root.Placement : World.ObservePart(handle).Part.Placement) ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
         public bool RegisteredOnceAt(double[] centre, double yaw) =>
             Terrain.Store.Count == 1 && Mask.Keys.Count == 1 && Close(Terrain.Store[Mask.Keys[0]].Centre, centre) && Close(Terrain.Store[Mask.Keys[0]].Axis, new[] { Math.Sin(yaw * Math.PI / 180), 0, Math.Cos(yaw * Math.PI / 180) });
         public string Where() => "group " + N(At(Group)) + "; " + String.Join("; ", Terrain.Store.Values.Select(r => "registration " + N(r.Centre) + " axis " + N(r.Axis)));
@@ -462,16 +462,16 @@ static class GroundMaskTests {
         }
         var f = Fresh(); var serialized = f.Terrain.Registered.ToArray();
         var outcome = new PatchEngine(f.Scene).Apply(move).Outcomes.Values.Single();
-        var now = f.Scene.Read(f.Holder).Placement.Position.Select((v, i) => v + (offset?[i] ?? 0)).ToArray();
+        var now = (f.Scene.Read(f.Holder).Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.Select((v, i) => v + (offset?[i] ?? 0)).ToArray();
         Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, serialized), family + " carries mask");
         var output = f.Scene.Output(f.Holder);
         Assert(output.Outstanding.Count == 2 && output.Error == null, family + " reports terrain output");
         f.Terrain.BuildTiles(new[] { serialized, now }); f.Masks.Poll();
         Assert(f.Scene.Output(f.Holder).Settled, family + " output settles");
-        var g = Fresh(); var place = g.Scene.Read(g.Holder).Placement.Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
+        var g = Fresh(); var place = (g.Scene.Read(g.Holder).Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
         g.Terrain.FailRebuild = true;
         var failed = new PatchEngine(g.Scene).Apply(move).Outcomes.Values.Single();
-        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Close(g.Scene.Read(g.Holder).Placement.Position, place) && Close(g.Terrain.Registered, registered), family + " restores failed rebuild");
+        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Close(g.Scene.Read(g.Holder).Placement?.Position, place) && Close(g.Terrain.Registered, registered), family + " restores failed rebuild");
     }
 
     static (FakeMarkerWorld world, FakeMarker marker) MarkerSetup(string path, string id) {
