@@ -34,7 +34,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public abstract void Apply(object target, ObjectState state);
         public abstract bool Restore(object target, object snapshot);
 
-        internal virtual IModObjectScene ModObjectBuilder => this as IModObjectScene;
+        internal virtual IModObjectScene? ModObjectBuilder => this as IModObjectScene;
 
         public virtual IEnumerable<string> MapPatchIds => Enumerable.Empty<string>();
         public virtual bool HasLiveness => false;

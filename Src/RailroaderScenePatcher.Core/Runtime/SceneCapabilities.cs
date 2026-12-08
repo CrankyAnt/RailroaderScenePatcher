@@ -25,7 +25,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     }
 
     public IModObjectScene? ModObjectWorld { get; set; }
-    internal override IModObjectScene ModObjectBuilder => ModObjectWorld!;
+    internal override IModObjectScene? ModObjectBuilder => ModObjectWorld;
     public ISpawnPointPriorities? SpawnPriorities { get; set; }
     public ITrackPoseScene? Tracks { get; set; }
     public Func<IEnumerable<string>>? MapPatches { get; set; }
