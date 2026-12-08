@@ -49,14 +49,13 @@ internal static class ObjectOperations {
     internal static string NotEditable(string? reason) => NotEditablePrefix + reason;
     internal static string NotYetSupported(string kind) => NotYetSupportedPrefix + kind + " cannot be edited";
 
-    internal static string? NotEditableAsGroup(string? inspectionOnly) =>
-        inspectionOnly != null && inspectionOnly.StartsWith(NotEditableAsGroupPrefix, StringComparison.Ordinal)
-            ? inspectionOnly.Substring(NotEditableAsGroupPrefix.Length) : null;
+    internal static string? GroupMoveRefusal(SceneObjectVerdict? verdict) =>
+        verdict != null && verdict.Disposition != GroupDisposition.Group && verdict.ReasonIsSentence ? verdict.Reason ?? "" : null;
 
     internal static Refusal? GroupInspectionOnlyRefusal(SceneObjectVerdict? verdict, string family) {
         if (verdict?.Disposition == GroupDisposition.Group) return null;
-        if (verdict != null && verdict.ReasonIsSentence)
-            return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, NotEditableAsGroupPrefix + verdict.Reason);
+        if (verdict != null && GroupMoveRefusal(verdict) is { } reason)
+            return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, NotEditableAsGroupPrefix + reason);
         return new Refusal(RefusalCode.Family, NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant()));
     }
 

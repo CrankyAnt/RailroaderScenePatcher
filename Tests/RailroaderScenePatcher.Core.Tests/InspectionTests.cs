@@ -800,7 +800,7 @@ static class InspectionTests {
             ObservedReference[] conn = null, ObservedReference[] depRefs = null, HierarchyReference[] hier = null,
             ObservedReference[] cov = null, InspectionProblem[] probDetails = null,
             string[] runtime = null, bool? enabled = null, string storage = "Logs", InteractiveBindings interactive = null,
-            IndustryStorage industry = null, GroundMaskHolders mask = null, bool noMask = false) =>
+            IndustryStorage industry = null, GroundMaskHolders mask = null, bool noMask = false, string groupMove = null) =>
             new SceneObservation(handle, new TargetIdentity(scene, path, comp, structure), family, active,
                 new[] { 1.0, 2.0, 3.0 }, rot ?? new[] { 0.0, 0.0, 0.0, 1.0 },
                 bindings ?? new[] { "b1" }, deps ?? new[] { "d1" }, problems ?? Array.Empty<string>(), ops,
@@ -817,7 +817,7 @@ static class InspectionTests {
                     RuntimeState = runtime ?? new[] { "r1" }, Enabled = enabled ?? true, Storage = storage,
                     Interactive = interactive ?? Interactive(),
                     IndustryStorage = industry ?? Industry(),
-                    GroundMask = noMask ? null : mask ?? Mask()
+                    GroundMask = noMask ? null : mask ?? Mask(), GroupMoveRefusal = groupMove
                 });
         static IndustryStorage Industry(string industryId = "industry-1", string load = "logs", bool linked = true, bool logPond = true, int pondsBelow = 1, int piles = 2) =>
             new IndustryStorage(linked ? new StorageLink(industryId, load) : null, logPond, pondsBelow, piles);
@@ -884,6 +884,7 @@ static class InspectionTests {
             ("ground mask on a whole object", Make(mask: Mask(parts: false)), false),
             ("ground mask on the group root", Make(mask: Mask(group: true)), false),
             ("no ground mask", Make(noMask: true), false),
+            ("group move refusal", Make(groupMove: "Station click spots hold the group."), false),
         };
         foreach (var (name, candidate, expect) in variants) {
             var fpAgree = baseline.Fingerprint == candidate.Fingerprint;

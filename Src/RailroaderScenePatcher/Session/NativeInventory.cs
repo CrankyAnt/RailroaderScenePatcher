@@ -589,6 +589,7 @@ namespace RailroaderScenePatcher.Session {
                     Enabled = enabled,
                     Notes = notes,
                     InspectionOnly = only,
+                    GroupMoveRefusal = details?.GroupMoveRefusal,
                     DisplayName = displayName,
                     GroupPath = groupPath,
                     Category = details?.Category,

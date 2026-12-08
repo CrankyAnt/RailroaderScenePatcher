@@ -13,12 +13,13 @@ static class SupportedEditsTests {
     static SceneObservation Entry(string family, string structure, string operations, string path = "World/X",
         string component = "UnityEngine.Transform", IEnumerable<string> bindings = null, IEnumerable<string> dependencies = null,
         string groupPath = null, string holderPath = null, BridgeKind bridge = BridgeKind.None, bool active = true,
-        string only = null, object handle = null, IEnumerable<ObservedReference> references = null, Refusal refusal = null, GroundMaskHolders groundMask = null) =>
+        string only = null, object handle = null, IEnumerable<ObservedReference> references = null, Refusal refusal = null, GroundMaskHolders groundMask = null,
+        string groupMove = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, component, structure), family, active,
             new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings ?? Array.Empty<string>(), dependencies ?? Array.Empty<string>(),
             Array.Empty<string>(), only ?? operations, new SceneObservationDetails {
                 InspectionOnly = only, GroupPath = groupPath, HolderPath = holderPath, Bridge = bridge, ConnectionReferences = references, Refusal = refusal,
-                GroundMask = groundMask
+                GroundMask = groundMask, GroupMoveRefusal = groupMove
             });
 
     static string Signature(SceneObservation entry, SupportedEdits.Live live = null) {
@@ -95,7 +96,7 @@ static class SupportedEditsTests {
                 && plain.Verdicts.Single(v => v.Path == path).Disposition == GroupDisposition.Group, path + " inspection-only");
             var o = map.Objects.First(m => m.Listed && m.Path == path);
             var refusal = ObjectOperations.GroupInspectionOnlyRefusal(verdict, o.Family);
-            var entry = Entry(o.Family, null, refusal?.Detail, path, only: refusal?.Detail, refusal: refusal);
+            var entry = Entry(o.Family, null, refusal?.Detail, path, only: refusal?.Detail, refusal: refusal, groupMove: ObjectOperations.GroupMoveRefusal(verdict));
             Check(SupportedEdits.Of(entry, new SupportedEdits.Live { Present = true, Enabled = true }).All(e => e.Code == code)
                 && SupportedEdits.WholeMoveRefusal(entry) != null && SupportedEdits.PlacementModes(entry).Count == 0, path + " blocks with " + code);
         }
@@ -106,6 +107,10 @@ static class SupportedEditsTests {
         var noFamilyRefusal = ObjectOperations.InspectionOnlyRefusal("Unrecognised family", false);
         var noFamily = Entry("Unrecognised family", null, noFamilyRefusal?.Detail, only: noFamilyRefusal?.Detail, refusal: noFamilyRefusal);
         Check(noFamilyRefusal?.Code == RefusalCode.Family && SupportedEdits.WholeMoveRefusal(noFamily) == null && SupportedEdits.PlacementModes(noFamily).Count == 4, "Inspection-only family modes");
+        var worded = Entry(group.Family, null, "x", station, only: ObjectOperations.NotEditableAsGroupPrefix + "Reason.");
+        var typed = Entry(group.Family, null, "x", station, only: "Any wording.", groupMove: "Any reason.");
+        Check(SupportedEdits.WholeMoveRefusal(worded) == null && SupportedEdits.PlacementModes(worded).Count == 4
+            && SupportedEdits.WholeMoveRefusal(typed) == "Any reason." && SupportedEdits.PlacementModes(typed).Count == 0, "Placement modes follow the typed group refusal, not its wording");
     }
 
     static void LiveRefusalsPropagateTypedCodes() {

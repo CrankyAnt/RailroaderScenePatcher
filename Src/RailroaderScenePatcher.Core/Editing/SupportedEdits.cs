@@ -109,7 +109,7 @@ internal static class SupportedEdits {
     internal static string? ModeBlock(IEnumerable<Edit>? edits, int mode, bool keepsNumeric) => mode == NumericMode && keepsNumeric ? null : ModeReason(edits, mode);
     static readonly int[] AllModes = { NumericMode, GizmoMode, SnapMode, FollowMode };
     internal static string? WholeMoveRefusal(SceneObservation? entry, string? moveReason = null) =>
-        ObjectOperations.NotEditableAsGroup(entry?.InspectionOnly);
+        entry?.GroupMoveRefusal;
     internal static IReadOnlyList<int> PlacementModes(SceneObservation? entry, string? moveReason = null) =>
         WholeMoveRefusal(entry, moveReason) != null ? Array.Empty<int>() : AllModes;
     internal static IReadOnlyList<string> Lines(IReadOnlyList<Edit> edits) {
