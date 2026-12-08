@@ -27,7 +27,7 @@ static class FileImportTests {
             var engine = new PatchEngine(Scene);
             if (patch != null) engine.Apply(patch);
             Session = new PatchEditingSession(engine, History, Store); History.Session = Session;
-            Session.HistoryNotice = Notices.Add;
+            Session.HistoryNotice = (notice, _) => Notices.Add(notice);
         }
         public double X(string path) => Boxes[path].X + Scene.Origin;
         public void Outside(string patch) { Store.Patch = patch; Session.CheckFileVersion(); }

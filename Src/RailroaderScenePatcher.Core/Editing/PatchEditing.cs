@@ -262,7 +262,7 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         internal void ResetSavedRoot() { saved = null; comparedVersion = -1; }
         internal void NotifyModObjectsChanged() => Notify("mod object change", () => ModObjectsChanged?.Invoke());
-        internal void NotifyHistory(string message) => Notify("history notice", () => HistoryNotice?.Invoke(message));
+        internal void NotifyHistory(string message, StatusTone tone) => Notify("history notice", () => HistoryNotice?.Invoke(message, tone));
         void NotifyReplayed(TargetIdentity target) => Notify("replay", () => Replayed?.Invoke(target));
         // A listener's failure never stops the edit that notifies it, but leaves a trace in the debug log.
         static void Notify(string what, Action notify) {
@@ -1340,12 +1340,12 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         // Must not throw inside native Undo/Redo or it corrupts the native grouping.
         public Action<TargetIdentity> Replayed;
-        public Action<string> HistoryNotice;
+        internal Action<string, StatusTone> HistoryNotice;
         // Steps superseded by Use file version or Import file choice become no-ops in native history.
         internal void Replay(string name, string slot, TargetIdentity target, JObject value, int generation, int keyGeneration) {
             if (generation != versionRecovery.VersionGeneration || keyGeneration != imports.KeyGeneration(slot)) {
                 RegisterPatchAction(() => Replay(name, slot, target, value, generation, keyGeneration), name);
-                NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
+                NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
                 return;
             }
             var current = scenePatchFile.Modifications[slot] as JObject;
@@ -1362,7 +1362,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 scenePatchFile.Replace(slot, value);
                 Refuse(slot, value, contentRefusal);
                 NotifyReplayed(target);
-                NotifyHistory("Modification " + slot + " is back in the scene patch file but is not applied: " + ScenePatchFile.Sentence(contentRefusal.Reason) + ".");
+                NotifyHistory("Modification " + slot + " is back in the scene patch file but is not applied: " + ScenePatchFile.Sentence(contentRefusal.Reason) + ".", StatusTone.Bad);
             } catch (Exception e) {
                 value = current;
                 uncertain = true;

@@ -34,7 +34,7 @@ static class NativeDirtyTests {
     }
     static void DiscardedHistoryDuringNativeTransition() {
         var (history, store, session, dirty) = Setup(withBox: true, patch: Doc());
-        history.HistoryStarted = dirty.BeginHistoryExecution; session.HistoryNotice = _ => dirty.Observe(history.ChangeCount, false); history.HistoryFinished = dirty.EndHistoryExecution;
+        history.HistoryStarted = dirty.BeginHistoryExecution; session.HistoryNotice = (_, _) => dirty.Observe(history.ChangeCount, false); history.HistoryFinished = dirty.EndHistoryExecution;
         Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
         dirty.Observe(history.ChangeCount, false);
         store.Patch = store.Patch.Replace("\"modifications\"", "\"retained\":true,\"modifications\"");

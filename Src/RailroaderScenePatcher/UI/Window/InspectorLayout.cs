@@ -230,7 +230,7 @@ namespace RailroaderScenePatcher.UI.Window {
             try {
                 GUIUtility.systemCopyBuffer = host.CopyIdText(host.Selected);
                 host.Feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed) + ".", StatusTone.Plain);
-            } catch (Exception e) { host.Feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Plain); }
+            } catch (Exception e) { host.Feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
         }
 
         internal string EditedModId { get { try { return host.Attachment?.Session.ModId; } catch { return null; } } }

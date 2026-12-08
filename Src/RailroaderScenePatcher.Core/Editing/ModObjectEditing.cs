@@ -202,7 +202,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                     session.Document.Replace(entry.Key, entry.Value);
                     var reason = PatcherLog.Reason(e);
                     session.Refuse(entry.Key, entry.Value, reason);
-                    session.NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + reason + ".");
+                    session.NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + reason + ".", StatusTone.Bad);
                 }
             }
         }
@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static void ReplayModObject(PatchEditingSession session, string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries, int generation, int keyGeneration) {
             if (generation != session.VersionRecovery.VersionGeneration || keyGeneration != session.Imports.KeyGeneration(key)) {
                 session.RegisterPatchAction(() => ReplayModObject(session, name, key, identity, entries, generation, keyGeneration), name);
-                session.NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
+                session.NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
                 return;
             }
             List<KeyValuePair<string, JObject>> inverse;

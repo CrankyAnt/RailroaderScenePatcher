@@ -75,9 +75,13 @@ internal sealed class EditFeedback {
     internal string LogLine(string message, string objectPath, string fileLabel) =>
         LogEntry(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
     void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
-    string? pendingHistoryNotice;
-    internal void QueueHistoryNotice(string message) { pendingHistoryNotice = message; }
-    internal void FlushHistoryNotice() { if (pendingHistoryNotice == null) return; var message = pendingHistoryNotice; pendingHistoryNotice = null; Report(HistoryPlace, message, StatusTone.Plain); }
+    (string Text, StatusTone Tone)? pendingHistoryNotice;
+    internal void QueueHistoryNotice(string message, StatusTone tone) { pendingHistoryNotice = (message, tone); }
+    internal void FlushHistoryNotice() {
+        if (pendingHistoryNotice is not { } notice) return;
+        pendingHistoryNotice = null;
+        Report(HistoryPlace, notice.Text, notice.Tone);
+    }
     object? inspected;
     internal void Inspecting(object handle, bool preserve = false) {
         if (handle == null || ReferenceEquals(handle, inspected)) return;
