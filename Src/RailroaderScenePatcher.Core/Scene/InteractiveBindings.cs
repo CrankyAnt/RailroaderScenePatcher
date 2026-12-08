@@ -85,9 +85,14 @@ internal sealed class InteractiveBindings {
 
     internal JArray Fingerprint => new(new JArray(Owned.Select(binding => binding.Fingerprint)), SavedStatesBelow, TogglesBelow);
 
-    internal bool SameFingerprint(InteractiveBindings other) =>
-        SavedStatesBelow == other.SavedStatesBelow && TogglesBelow == other.TogglesBelow && Owned.Count == other.Owned.Count
-        && Owned.Zip(other.Owned, (mine, theirs) => mine.SameFingerprint(theirs)).All(same => same);
+    internal bool SameFingerprint(InteractiveBindings other) => ChangedField(other) == null;
+
+    internal string? ChangedField(InteractiveBindings other) {
+        if (Owned.Count != other.Owned.Count) return "interactive bindings";
+        for (var i = 0; i < Owned.Count; i++)
+            if (!Owned[i].SameFingerprint(other.Owned[i])) return Owned[i].Label.ToLowerInvariant() + " binding";
+        return SavedStatesBelow != other.SavedStatesBelow ? "saved states below" : TogglesBelow != other.TogglesBelow ? "toggles below" : null;
+    }
 
     internal string? Use {
         get {

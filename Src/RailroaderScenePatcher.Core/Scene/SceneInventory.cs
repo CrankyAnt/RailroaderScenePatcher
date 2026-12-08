@@ -284,7 +284,7 @@ public sealed class SceneObservation {
         if (SeparatePart != other.SeparatePart || GroupPath != other.GroupPath) return "group membership";
         if (PadLength != other.PadLength) return "pad length";
         if (Operations != other.Operations) return "supported edits";
-        if (InspectionOnly != other.InspectionOnly || GroupMoveRefusal != other.GroupMoveRefusal) return "inspection only";
+        if (InspectionOnly != other.InspectionOnly) return "inspection only";
         if (MarkerLocation?.ToString() != other.MarkerLocation?.ToString())
             return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus);
         if (MarkerId != other.MarkerId && (markerId != null || other.markerId != null))
@@ -292,19 +292,18 @@ public sealed class SceneObservation {
         if (MarkerSegmentLength != other.MarkerSegmentLength)
             return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus) + ". Segment length "
                 + (MarkerSegmentLength.HasValue ? ReferenceReadout.Metres(MarkerSegmentLength.Value) : "Unknown");
-        if (!IndustryStorage.Same(other.IndustryStorage)) return ChangedLine("industry storage", IndustryStorage.Facts, other.IndustryStorage.Facts);
-        if (!GroundMaskHolders.Same(GroundMask, other.GroundMask))
-            return ChangedLine("ground mask", GroundMaskHolders.FactsOf(GroundMask), GroundMaskHolders.FactsOf(other.GroundMask));
-        if (!SameStrings(Bindings, other.Bindings) || !Interactive.SameFingerprint(other.Interactive))
-            return ChangedLine("bindings", ShownBindings, other.ShownBindings);
-        foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
+        foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("bindings", new[] { ShownBindings, other.ShownBindings }),
+            new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
             new KeyValuePair<string, IReadOnlyList<string>[]>("problems", new[] { Problems, other.Problems }),
             new KeyValuePair<string, IReadOnlyList<string>[]>("notes", new[] { Notes, other.Notes }),
             new KeyValuePair<string, IReadOnlyList<string>[]>("information", new[] { Information, other.Information }) }) {
             if (!part.Value[0].SequenceEqual(part.Value[1])) return ChangedLine(part.Key, part.Value[0], part.Value[1]);
         }
-        return JToken.DeepEquals(ReferenceFingerprint, other.ReferenceFingerprint) ? "identity" : "references";
+        return UnseenChange(other) ?? (JToken.DeepEquals(ReferenceFingerprint, other.ReferenceFingerprint) ? "identity" : "references");
     }
+    string? UnseenChange(SceneObservation other) =>
+        (GroupMoveRefusal != other.GroupMoveRefusal ? "group placement refusal" : null) ?? IndustryStorage.ChangedField(other.IndustryStorage)
+        ?? GroundMaskHolders.ChangedField(GroundMask, other.GroundMask) ?? Interactive.ChangedField(other.Interactive);
     static string ChangedLine(string part, IReadOnlyList<string> before, IReadOnlyList<string> after) {
         var line = before.Except(after).Concat(after.Except(before)).FirstOrDefault() ?? "order";
         return part + ": " + (line.Length > 160 ? line.Substring(0, 160) + "..." : line);

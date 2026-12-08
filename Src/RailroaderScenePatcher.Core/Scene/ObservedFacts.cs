@@ -31,11 +31,10 @@ internal sealed class IndustryStorage {
     internal int LogPondsBelow { get; }
     internal int Piles { get; }
     internal bool ShowsLogPond => LogPond || LogPondsBelow > 0;
-    internal bool Same(IndustryStorage other) =>
-        StorageLink.Same(Link, other.Link) && LogPond == other.LogPond && LogPondsBelow == other.LogPondsBelow && Piles == other.Piles;
-    internal IReadOnlyList<string> Facts => new[] {
-        "industry " + (Link == null ? "none" : Link.IndustryComponentId + ", load " + Link.LoadId), "log pond " + LogPond,
-        "log ponds below " + Count(LogPondsBelow), "piles " + Count(Piles) };
+    internal bool Same(IndustryStorage other) => ChangedField(other) == null;
+    internal string? ChangedField(IndustryStorage other) =>
+        !StorageLink.Same(Link, other.Link) ? "industry storage" : LogPond != other.LogPond ? "log pond"
+        : LogPondsBelow != other.LogPondsBelow ? "log ponds below" : Piles != other.Piles ? "storage piles" : null;
 
     internal IReadOnlyList<string> Lines {
         get {
@@ -65,11 +64,12 @@ internal sealed class GroundMaskHolders {
     internal bool Flattens { get; }
     internal bool Parts { get; }
     internal bool Group { get; }
-    internal static bool Same(GroundMaskHolders? a, GroundMaskHolders? b) =>
-        a == null ? b == null : b != null && a.Self == b.Self && a.Flattens == b.Flattens && a.Parts == b.Parts && a.Group == b.Group
-            && a.Names.SequenceEqual(b.Names, StringComparer.Ordinal);
-    internal static IReadOnlyList<string> FactsOf(GroundMaskHolders? mask) => mask == null ? new[] { "none" } : new[] {
-        "holders " + String.Join(" | ", mask.Names), "self " + mask.Self, "flattens " + mask.Flattens, "parts " + mask.Parts, "group " + mask.Group };
+    internal static bool Same(GroundMaskHolders? a, GroundMaskHolders? b) => ChangedField(a, b) == null;
+    internal static string? ChangedField(GroundMaskHolders? a, GroundMaskHolders? b) =>
+        a == null || b == null ? (a == null && b == null ? null : "ground mask")
+        : !a.Names.SequenceEqual(b.Names, StringComparer.Ordinal) ? "ground mask holders"
+        : a.Self != b.Self ? "ground mask on this object" : a.Flattens != b.Flattens ? "ground mask flattening"
+        : a.Parts != b.Parts ? "ground mask on a part" : a.Group != b.Group ? "ground mask on the group root" : null;
 
     internal string Dependency {
         get {
