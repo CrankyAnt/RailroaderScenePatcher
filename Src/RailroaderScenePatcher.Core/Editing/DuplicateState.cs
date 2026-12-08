@@ -17,6 +17,7 @@ namespace RailroaderScenePatcher.Core.Editing {
     internal enum DuplicateStep { None, Blank, Placing }
     // Unplaced mod object exists only in UI state until the placing click.
     internal sealed class DuplicateState {
+        internal const string SelectInstruction = "Select an object in the outliner or click Select in world.";
         internal const string Label = "Duplicate", Tip = "Create a mod object from this object and place it in the world.";
         internal const string PlaceLabel = "Place", PlaceTip = "Show a preview of the object at the pointer. Left-click the ground to place the object there.";
         internal const string ReleaseLabel = "Release", ReleaseTip = "Hide the preview and return to Place without placing the object.";
@@ -93,7 +94,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         static readonly string[] CrossingHolds = Copied.Concat(SceneFamilies.Crossing).Concat(new[] { SceneFamilies.TrackMarker }).ToArray();
         internal static string EmptyHeading(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? "No selection" : crossingNodeLabel;
         internal static string EmptyHeadingTooltip(string crossingNodeLabel, string crossingPath) => String.IsNullOrEmpty(crossingNodeLabel) || String.IsNullOrEmpty(crossingPath) ? null : crossingPath;
-        internal static string EmptyInstruction(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? CommandBand.SelectInstruction : null;
+        internal static string EmptyInstruction(string crossingNodeLabel) => String.IsNullOrEmpty(crossingNodeLabel) ? DuplicateState.SelectInstruction : null;
         internal const string Gone = "This object no longer exists. " + WindowGuidance.ClickRefresh;
         internal static string Inactive(string rule, string sessionBlocked, string editBlock, bool sourceExists, bool checkPending) =>
             rule ?? (sessionBlocked != null ? sessionBlocked + " Open Session details for recovery options." : null) ?? editBlock
@@ -108,12 +109,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             var crossingObject = selected.FamilyId == FamilyId.CrossingObject;
             if (selected.FamilyId == FamilyId.CrossingController || crossingObject) {
                 // Uneditable crossings cannot receive detection either.
-                if (!crossingObject && !CommandBand.EditableStructure(selected.Identity.Structure))
+                if (!crossingObject && !ObjectOperations.EditableStructure(selected.Identity.Structure))
                     return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
                 return Holding((familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family => family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)));
             }
             // An uneditable object has no structure a mod object could name as its source, and an uneditable marker can't take a new marker ID.
-            if (!CommandBand.EditableStructure(selected.Identity.Structure))
+            if (!ObjectOperations.EditableStructure(selected.Identity.Structure))
                 return selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
             if (!Copied.Contains(selected.Family, StringComparer.Ordinal) && !Marked.Contains(selected.Family, StringComparer.Ordinal)) return Refusal.Custom(OwnRisk(selected.Family));
             return Holding((familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family => family != null && family != selected.Family && !Copied.Contains(family, StringComparer.Ordinal)));
@@ -214,7 +215,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 Step = DuplicateStep.Blank; Ghost = null;
                 Message = outcome?.Error ?? "Couldn't place the object.";
                 if (outcome?.Failure == FailureKind.IncompleteCleanup) {
-                    Message = CommandBand.Sentence(Message) + " What remains: "
+                    Message = EditReasons.Sentence(Message) + " What remains: "
                         + String.Join("; ", outcome.Remaining.Select(line => line.TrimEnd('.'))) + ". " + WindowGuidance.ReloadMapEditor;
                 }
                 return null;

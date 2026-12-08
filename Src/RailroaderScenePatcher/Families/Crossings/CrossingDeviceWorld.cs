@@ -245,7 +245,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                     details.RuntimeReferences.AddRange(above.Select(line => new HierarchyReference(line.Target, "Above this object, " + line.Before.ToLowerInvariant(), line.After, line.Field)));
             details.Refusal = refusal;
             details.Structure = refusal == null ? Structure : null;
-            details.Operations = refusal == null ? (bells ? CommandBand.BellOperations : CommandBand.MastOperations) : CommandBand.NotEditable(refusal.Detail);
+            details.Operations = refusal == null ? (bells ? ObjectOperations.BellOperations : ObjectOperations.MastOperations) : ObjectOperations.NotEditable(refusal.Detail);
             if (context.Controller != null)
                 context.Read(() => details.DisplayName = go.name + " at " + ExistingEquipmentPattern.CrossingPlace(context.Controller.gameObject.name, Ancestors(context.Controller.transform)));
         }

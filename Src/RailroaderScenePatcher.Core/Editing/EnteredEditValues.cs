@@ -1,48 +1,114 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
-using System.Linq;
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using RailroaderScenePatcher.Core.Runtime;
 
-namespace RailroaderScenePatcher.Core.Editing {
-    internal static class EnteredEditValues {
-        // Keep an unsubmitted draft together, including the unchanged fields that give it meaning.
-        internal static bool IsDraft(string[] fields, string[] observed, string[] submitted) =>
-            fields != null && observed != null && !ReferenceEquals(fields, submitted) && !fields.SequenceEqual(observed);
-        // A group's middle moves when one of its props loads or unloads its model. The placement fields may take the new middle only
-        // while nothing entered depends on the old one; otherwise an unchanged field would move the group on Apply.
-        internal static bool MayFollowGroupMiddle(string[] fields, string[] observed, bool editing, bool gizmo, bool guided, bool pending) =>
-            fields != null && observed != null && !editing && !gizmo && !guided && !pending && !IsDraft(fields, observed, null);
-        // A new observation of the same object (Refresh, or another edit) keeps a piece whose props loaded or unloaded their models
-        // since it was read, so its middle changes only through MayFollowGroupMiddle and never under a typed value.
-        internal static bool CarriesGroupPiece(bool sameObject, bool keptCurrent) => sameObject && !keptCurrent;
-        internal static Placement Placement(string[] entered, double[] own, IReadOnlyList<double> ownRotation, Func<double, double, double, double[]> rotationFromEuler) {
-            if (entered == null || entered.Length != 6 || own == null || own.Length != 6 || ownRotation == null || ownRotation.Count != 4 || rotationFromEuler == null) return null;
-            var values = new double[6];
-            for (var i = 0; i < 6; i++)
-                if (!Finite(own[i]) || !CommandBand.Entered(entered[i], own[i], out values[i]) || !Finite(values[i])) return null;
-            if (ownRotation.Any(v => !Finite(v))) return null;
-            var turned = values[3] != own[3] || values[4] != own[4] || values[5] != own[5];
-            var rotation = turned ? rotationFromEuler(values[3], values[4], values[5]) : ownRotation.ToArray();
-            if (rotation == null || rotation.Length != 4 || rotation.Any(v => !Finite(v))) return null;
-            return new Placement(new[] { values[0], values[1], values[2] }, rotation);
-        }
-        internal static TrackLocation TrackLocation(IReadOnlyList<string> fields) {
-            if (fields == null || fields.Count != 3 || String.IsNullOrWhiteSpace(fields[0]) || fields[1] == null) return null;
-            var end = fields[1].Trim().ToLowerInvariant();
-            if ((end != "a" && end != "b") || !Double.TryParse(fields[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var distance) || !Finite(distance)) return null;
-            return new TrackLocation(fields[0].Trim(), end, distance);
-        }
-        internal static bool FillTrackLocation(string[] fields, TrackLocation location) {
-            if (fields == null || fields.Length != 3 || location == null || !Finite(location.Distance)) return false;
-            var parsed = TrackLocation(new[] { location.Segment, location.End, ShownNumber.Text(location.Distance) });
-            if (parsed == null) return false;
-            fields[0] = parsed.Segment;
-            fields[1] = parsed.End;
-            fields[2] = ShownNumber.Text(parsed.Distance);
-            return true;
-        }
-        static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
+namespace RailroaderScenePatcher.Core.Editing;
+
+internal static class EnteredEditValues {
+    internal const string SegmentLengthKey = "segment length";
+    internal static readonly string[] PlacementGroups = { "Position", "Rotation" }, PlacementUnits = { "m", "deg" }, Axes = { "X", "Y", "Z" };
+    internal const string GroupCenterCaption = "Group center", PivotPosition = "Pivot position";
+    internal const string GroupCenterTip = "Map coordinates of the center of the parts that move with the group. The Changes tab gives the group's "
+        + "pivot position, where its top object stands, as the scene patch file records it.";
+    internal static readonly int[] BindingIds = { 0 };
+    internal const string SamePlacement = "The fields already show the object's current placement.",
+        SameBinding = "The fields already show the marker's current binding.", AlreadyDetached = "The marker is already detached.",
+        SameLocation = "The fields already show the marker's current track location.",
+        SameActivity = "The object already has the selected enabled or disabled state.";
+
+    internal static bool IsDraft(string[]? fields, string[]? observed, string[]? submitted) =>
+        fields != null && observed != null && !ReferenceEquals(fields, submitted) && !fields.SequenceEqual(observed);
+
+    internal static bool MayFollowGroupMiddle(string[]? fields, string[]? observed, bool editing, bool gizmo, bool guided, bool pending) =>
+        fields != null && observed != null && !editing && !gizmo && !guided && !pending && !IsDraft(fields, observed, null);
+
+    internal static bool CarriesGroupPiece(bool sameObject, bool keptCurrent) => sameObject && !keptCurrent;
+
+    internal static Placement? Placement(string[]? entered, double[]? own, IReadOnlyList<double>? ownRotation,
+        Func<double, double, double, double[]>? rotationFromEuler) {
+        if (entered == null || entered.Length != 6 || own == null || own.Length != 6 || ownRotation == null || ownRotation.Count != 4 || rotationFromEuler == null)
+            return null;
+        var values = new double[6];
+        for (var i = 0; i < 6; i++)
+            if (!Finite(own[i]) || !Entered(entered[i], own[i], out values[i]) || !Finite(values[i])) return null;
+        if (ownRotation.Any(v => !Finite(v))) return null;
+        var turned = values[3] != own[3] || values[4] != own[4] || values[5] != own[5];
+        var rotation = turned ? rotationFromEuler(values[3], values[4], values[5]) : ownRotation.ToArray();
+        if (rotation == null || rotation.Length != 4 || rotation.Any(v => !Finite(v))) return null;
+        return new Placement(new[] { values[0], values[1], values[2] }, rotation);
     }
+
+    internal static TrackLocation? TrackLocation(IReadOnlyList<string>? fields) {
+        if (fields == null || fields.Count != 3 || String.IsNullOrWhiteSpace(fields[0]) || fields[1] == null) return null;
+        var end = fields[1].Trim().ToLowerInvariant();
+        if ((end != "a" && end != "b") || !TryParseNumber(fields[2], out var distance) || !Finite(distance)) return null;
+        return new TrackLocation(fields[0].Trim(), end, distance);
+    }
+
+    internal static bool FillTrackLocation(string[]? fields, TrackLocation? location) {
+        if (fields == null || fields.Length != 3 || location == null || !Finite(location.Distance)) return false;
+        var parsed = TrackLocation(new[] { location.Segment, location.End, ShownNumber.Text(location.Distance) });
+        if (parsed == null) return false;
+        fields[0] = parsed.Segment;
+        fields[1] = parsed.End;
+        fields[2] = ShownNumber.Text(parsed.Distance);
+        return true;
+    }
+
+    internal static bool TryParseNumber(string? text, out double value) =>
+        Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+    internal static bool Entered(string? text, double own, out double value, double? shown = null) {
+        var entered = (text ?? "").Trim();
+        if (entered == ShownNumber.Text(shown ?? own)) { value = own; return true; }
+        return TryParseNumber(entered, out value);
+    }
+
+    internal static string? Shown(string key, string? value) =>
+        key == "end" ? (value ?? "").ToLowerInvariant() :
+        (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number) ? ShownNumber.Text(number) : value;
+
+    internal static bool SameFields(IReadOnlyList<string>? entered, IReadOnlyList<string>? current, params int[]? exact) {
+        if (entered == null || current == null || entered.Count != current.Count) return false;
+        for (var i = 0; i < entered.Count; i++) {
+            string a = (entered[i] ?? "").Trim(), b = (current[i] ?? "").Trim();
+            if (exact != null && Array.IndexOf(exact, i) >= 0) { if (!String.Equals(a, b, StringComparison.Ordinal)) return false; continue; }
+            if (TryParseNumber(a, out var x) && TryParseNumber(b, out var y)) { if (x != y) return false; }
+            else if (!String.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    internal static string? FieldReason(string? block, IReadOnlyList<string>? entered, IReadOnlyList<string>? current, string? same, params int[]? exact) =>
+        block ?? (SameFields(entered, current, exact) ? same : null);
+
+    internal static (string? Apply, string? Read) NumericActionReasons(string? block, string? fieldReason) => (block ?? fieldReason, block);
+
+    internal static string StarterAction(string? segment, string? end, double distance) => TrackAction("Track location to ", segment, end, distance);
+    internal static string BindingAction(string? segment, string? end, double distance) => TrackAction("Track binding to ", segment, end, distance);
+    static string TrackAction(string prefix, string? segment, string? end, double distance) =>
+        prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + ShownNumber.Text(distance);
+
+    internal static string PositionCaption(bool groupCenter) => groupCenter ? GroupCenterCaption : PlacementGroups[0];
+
+    internal static string NamedPivot(string line) =>
+        line.StartsWith(PlacementGroups[0] + ": ", StringComparison.Ordinal) ? PivotPosition + line.Substring(PlacementGroups[0].Length) : line;
+
+    internal static string GroupCaption(string caption, string? unit, bool editable) => editable && unit != null ? caption + " (" + unit + ")" : caption;
+
+    internal static bool HasBoxLabels(IReadOnlyList<string> labels) => labels.Count > 1;
+
+    internal static float FieldWeight(string label) =>
+        label == "Segment" ? 2f : label == "End" ? 0.5f : label == "Distance" ? 1.5f : 1f;
+
+    internal static string RunningLine(IReadOnlyList<string> labels, IReadOnlyList<string> values, string? unit) =>
+        String.Join("  ", labels.Select((label, i) => (HasBoxLabels(labels) ? label + " " : "")
+            + (i < values.Count && !String.IsNullOrWhiteSpace(values[i]) ? values[i].Trim() : "-")))
+        + (unit == null ? "" : " (" + unit + ")");
+
+    static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
 }

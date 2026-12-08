@@ -140,14 +140,14 @@ static class StarterWreckTests {
         world.Placements.RemoveAt(2);
         var noReader = session.SetStarterWreck(Hopper, true);
         Check(!noReader.Applied && noReader.Failure == FailureKind.Refused && session.ScenePatchFileText == before && world.WreckWrites == 0 && !mapEditor.CanUndo
-            && session.StarterWreck(Hopper) == null && CommandBand.WreckRefusal(null, world.Setups().Readers(hopper))?.Code == RefusalCode.NoReader, "No-reader marker refused");
+            && session.StarterWreck(Hopper) == null && StarterPlacements.WreckRefusal(null, world.Setups().Readers(hopper))?.Code == RefusalCode.NoReader, "No-reader marker refused");
 
         (world, hopper, session, mapEditor, _) = Session();
         world.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, hopper, new[] { "rr/gb-gondola3" }, false));
         var multi = session.SetStarterWreck(Hopper, true); var lines = world.Setups().Readers(hopper);
         world.FailSetups = true; var unreadable = session.SetStarterWreck(Hopper, true);
-        Check(!multi.Applied && multi.Failure == FailureKind.Refused && world.WreckWrites == 0 && !mapEditor.CanUndo && CommandBand.WreckRefusal(null, lines)?.Code == RefusalCode.SeveralReaders
-            && !unreadable.Applied && unreadable.Failure == FailureKind.Refused && CommandBand.WreckRefusal("placements unavailable", lines)?.Code == RefusalCode.Setups, "Multi-reader and unreadable refusals match codes");
+        Check(!multi.Applied && multi.Failure == FailureKind.Refused && world.WreckWrites == 0 && !mapEditor.CanUndo && StarterPlacements.WreckRefusal(null, lines)?.Code == RefusalCode.SeveralReaders
+            && !unreadable.Applied && unreadable.Failure == FailureKind.Refused && StarterPlacements.WreckRefusal("placements unavailable", lines)?.Code == RefusalCode.Setups, "Multi-reader and unreadable refusals match codes");
     }
     static void RemovalReturnsTheUnderlyingWreck() {
         var (world, hopper, session, mapEditor, _) = Session();
@@ -176,7 +176,7 @@ static class StarterWreckTests {
         }
         public bool NativeDirty => tracker.Observe(History.ChangeCount, false);
         public IReadOnlyList<string> Outstanding => Session.Outstanding(NativeDirty);
-        public bool Clean => !NativeDirty && Outstanding.Count == 0 && CommandBand.Save(Session.IsDirty(NativeDirty)).Good;
+        public bool Clean => !NativeDirty && Outstanding.Count == 0 && !Session.IsDirty(NativeDirty);
         public string Save() { var message = History.Save(); if (message == null) tracker.Saved(History.ChangeCount); return message; }
     }
     static void ARevertedWreckLeavesTheSessionClean() {

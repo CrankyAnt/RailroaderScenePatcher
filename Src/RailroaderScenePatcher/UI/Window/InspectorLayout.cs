@@ -20,6 +20,7 @@ using TMPro;
 using UI.Builder;
 using UnityEngine.UI;
 using UnityEngine;
+using RailroaderScenePatcher.World.Overlay;
 
 namespace RailroaderScenePatcher.UI.Window {
     // Full-window layout, command bands, four inspector tabs, footer messages/actions, and session details.
@@ -167,15 +168,15 @@ namespace RailroaderScenePatcher.UI.Window {
                 refreshButton = refresh.RectTransform;
                 if (host.FilePanel.Locked) ScenePatcherUi.AllowDuringRepair(refresh.RectTransform);
                 refresh.Tooltip("Refresh", "Read the scene and the scene patch files of the enabled mods again, without applying changes.");
-                var lamps = new[] { CommandBand.Inventory(stale, !host.FilePanel.Locked), CommandBand.Save(unsaved, host.Attachment != null && host.Attachment.Session.SaveRefusal == null) };
+                var lamps = new[] { StatusLamps.Inventory(stale, !host.FilePanel.Locked), StatusLamps.Save(unsaved, host.Attachment != null && host.Attachment.Session.SaveRefusal == null) };
                 var reasons = new[] { host.FilePanel.Locked ? host.FilePanel.LockReason : InventoryPresentationState.Notice(host.Inventory, host.DefinitionsStale), saveText };
-                var reserved = new[] { CommandBand.InventoryWord, CommandBand.SaveWord };
-                var fit = CommandBand.WordsFit(bandWidth);
+                var reserved = new[] { StatusLamps.InventoryWord, StatusLamps.SaveWord };
+                var fit = StatusLamps.WordsFit(bandWidth);
                 for (var i = 0; i < 2; i++) {
                     var index = i;
-                    var tooltip = CommandBand.LampTooltip(lamps[i], reasons[i]);
+                    var tooltip = StatusLamps.LampTooltip(lamps[i], reasons[i]);
                     var lamp = row.HStack(parts => {
-                        parts.ConfigureLayout(CommandBand.Gap);
+                        parts.ConfigureLayout(StatusLamps.Gap);
                         if (!fit) return;
                         parts.AddLabel(ScenePatcherUi.Tint(lamps[index].Color, lamps[index].Word)).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.NoWrap)
                             .Width(reserved[index]).Height(ScenePatcherUi.RowHeight).Tooltip(tooltip.Title, tooltip.Body);
@@ -184,7 +185,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     lamp.ChildrenKeepHeight().Height(ScenePatcherUi.RowHeight);
                     if (fit) {
                         var own = lamp.Ensure<LayoutElement>();
-                        own.minWidth = own.preferredWidth = index == 0 ? CommandBand.InventoryLamp : CommandBand.SaveLamp;
+                        own.minWidth = own.preferredWidth = index == 0 ? StatusLamps.InventoryLamp : StatusLamps.SaveLamp;
                         own.flexibleWidth = 0;
                     }
                 }
@@ -196,21 +197,21 @@ namespace RailroaderScenePatcher.UI.Window {
             row.ConfigureLayout(4f);
             var selected = host.Selected;
             var pending = host.Selection?.Pending != null;
-            var select = CommandBand.SelectInWorld(host.Selection != null, pending);
+            var select = InspectorActions.SelectInWorld(host.Selection != null, pending);
             ui.Button(row, "Select in world", () => host.BeginSelection(SelectionKind.SceneObject, null)).Inactive(select != null)
-                .Tooltip("Select in world", CommandBand.Tooltip("Click a marker in the world to inspect its object.", select));
+                .Tooltip("Select in world", EditReasons.Tooltip("Click a marker in the world to inspect its object.", select));
             var groupNode = selected == null ? host.Outliner.CrossingNode : null;
-            var focus = groupNode != null ? (groupNode.Point == null ? "This crossing has no position." : null) : CommandBand.Focus(selected != null, host.FocusUnavailable());
+            var focus = groupNode != null ? (groupNode.Point == null ? "This crossing has no position." : null) : InspectorActions.Focus(selected != null, host.FocusUnavailable());
             var starter = selected != null && selected.Family == StarterPlacements.Family;
             ui.Button(row, "Focus", () => { if (selected != null) host.Focus(selected); else host.Outliner.FocusCrossingNode(); }).Inactive(focus != null)
-                .Tooltip("Focus", CommandBand.Tooltip(groupNode != null ? "Move the camera to the selected crossing." : starter ? "Move the camera to the marker's track point, where the start setup places its cars." : "Move the camera to the inspected object.", focus));
+                .Tooltip("Focus", EditReasons.Tooltip(groupNode != null ? "Move the camera to the selected crossing." : starter ? "Move the camera to the marker's track point, where the start setup places its cars." : "Move the camera to the inspected object.", focus));
             var keepDraft = host.Guided.Enabled && (host.Guided.Step == GuidedTaskStep.Values || host.Guided.Step == GuidedTaskStep.Review);
-            var clear = keepDraft && !pending ? "No world choice is pending." : CommandBand.Clear(selected != null, pending);
+            var clear = keepDraft && !pending ? "No world choice is pending." : InspectorActions.Clear(selected != null, pending);
             ui.Button(row, "Clear", host.ClearInspection).Inactive(clear != null)
-                .Tooltip("Clear", CommandBand.Tooltip(keepDraft ? "Cancel the world choice and keep the object and draft." : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.", clear));
-            var copy = CommandBand.CopyId(selected != null, host.Attachment?.Session.CopyIdRefusal);
+                .Tooltip("Clear", EditReasons.Tooltip(keepDraft ? "Cancel the world choice and keep the object and draft." : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.", clear));
+            var copy = InspectorActions.CopyId(selected != null, host.Attachment?.Session.CopyIdRefusal);
             ui.Button(row, "Copy ID", CopyIdentity).Inactive(copy != null)
-                .Tooltip("Copy ID", CommandBand.Tooltip("Copy the object's ID, placement, and the map ID needed by the scene patch file.", copy));
+                .Tooltip("Copy ID", EditReasons.Tooltip("Copy the object's ID, placement, and the map ID needed by the scene patch file.", copy));
             row.Spacer();
             windowHelpButton = ui.Presentation.TitleHelp ? null : ui.HelpButton(row, NativePresentation.WindowHelpRegion, "Window");
         }).Height(ScenePatcherUi.RowHeight);
@@ -219,7 +220,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (host.Attachment == null) { text = String.IsNullOrEmpty(host.EditingStatus) ? "Editing is unavailable." : host.EditingStatus; return false; }
             try {
                 var outstanding = host.Attachment.Session.Outstanding(host.Attachment.NativeDirty);
-                text = CommandBand.SaveNotice(outstanding, host.Attachment.Session.VersionState, host.Attachment.Session.VersionFileMissing);
+                text = StatusLamps.SaveNotice(outstanding, host.Attachment.Session.VersionState, host.Attachment.Session.VersionFileMissing);
                 return outstanding.Count != 0;
             } catch (Exception e) { text = "Couldn't check for outstanding work: " + PatcherLog.Reason(e, useBaseException: true); return true; }
         }
@@ -235,7 +236,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string EditedModId { get { try { return host.Attachment?.Session.ModId; } catch { return null; } } }
         internal bool IsAdded(SceneObservation entry) => InventoryPresentationState.IsAdded(entry, EditedModId);
         internal string ChangesBadge(bool changed, FailureKind? failure) =>
-            String.Join(" ", CommandBand.Badges(changed, IsAdded(host.Selected), failure).Select(badge => badge.Markup).DefaultIfEmpty("Unchanged"));
+            String.Join(" ", ObjectLabels.Badges(changed, IsAdded(host.Selected), failure).Select(badge => badge.Markup).DefaultIfEmpty("Unchanged"));
         // Includes the modification of a group the range dissolved, shown on the part left in range.
         internal bool IsChanged(SceneObservation entry) { try { return host.Attachment != null && InventoryPresentationState.IsChanged(host.Attachment.Session, host.Inventory?.Entries, entry); } catch { return false; } }
         internal FailureKind? FailureOf(SceneObservation entry) {
@@ -243,7 +244,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (host.Attachment == null || entry == null) return null;
                 var session = host.Attachment.Session;
                 var entries = host.Inventory?.Entries;
-                return CommandBand.ShownFailure(InventoryPresentationState.IsChanged(session, entries, entry), InventoryPresentationState.NotApplied(session, entries, entry)?.Kind);
+                return ObjectLabels.ShownFailure(InventoryPresentationState.IsChanged(session, entries, entry), InventoryPresentationState.NotApplied(session, entries, entry)?.Kind);
             } catch { return null; }
         }
 
@@ -346,16 +347,16 @@ namespace RailroaderScenePatcher.UI.Window {
             var selected = host.Selected;
             if (selected == null) return null;
             var standsAlone = OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected);
-            var family = CommandBand.ShownFamily(selected, standsAlone);
-            var badges = CommandBand.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
+            var family = ObjectLabels.ShownFamily(selected, standsAlone);
+            var badges = ObjectLabels.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
             var problemCount = selected.Problems.Count;
             var count = ProblemCount(problemCount);
             var inactive = selected.Active ? null : "Inactive";
             var inspectionOnly = selected.InspectionOnly == null ? null : "Inspection only";
-            var restParts = CommandBand.StateParts(null, inactive, null, inspectionOnly, null);
+            var restParts = ObjectLabels.StateParts(null, inactive, null, inspectionOnly, null);
             string FixedWith(string problems) {
                 var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
-                return String.Join(HeadingState.Gap, CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
+                return String.Join(HeadingState.Gap, ObjectLabels.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
             }
             return new HeadingState {
                 Kind = $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
@@ -366,20 +367,20 @@ namespace RailroaderScenePatcher.UI.Window {
             };
         }
 
-        string PlainState(SceneObservation selected, string family, IEnumerable<CommandBand.Badge> badges, string count) {
+        string PlainState(SceneObservation selected, string family, IEnumerable<ObjectLabels.Badge> badges, string count) {
             var text = new List<string> { family };
             if (!selected.Active) text.Add("Inactive");
             text.AddRange(badges.Select(BadgeWords));
-            if (selected.InspectionOnly != null) text.Add(CommandBand.InspectionOnlyLine(selected.InspectionOnly));
+            if (selected.InspectionOnly != null) text.Add(ObjectLabels.InspectionOnlyLine(selected.InspectionOnly));
             if (count != null) text.Add(count);
             var current = ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true);
             return $"{String.Join("; ", text)}\n{ReferenceReadout.Target(selected.Identity, current)}";
         }
 
-        static string BadgeWords(CommandBand.Badge badge) {
-            if (ReferenceEquals(badge, CommandBand.Changed)) return "Changed by this mod";
-            if (ReferenceEquals(badge, CommandBand.Refused)) return "Modification refused";
-            if (ReferenceEquals(badge, CommandBand.NotApplied)) return "Modification not applied";
+        static string BadgeWords(ObjectLabels.Badge badge) {
+            if (ReferenceEquals(badge, ObjectLabels.Changed)) return "Changed by this mod";
+            if (ReferenceEquals(badge, ObjectLabels.Refused)) return "Modification refused";
+            if (ReferenceEquals(badge, ObjectLabels.NotApplied)) return "Modification not applied";
             return "Added by this mod";
         }
 
@@ -410,7 +411,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (host.Selected == null) content.AddExpandingVerticalSpacer();
                 else body(content);
             }, reserveScrollbar: id == ScenePatcherUi.ConnectionsTab);
-            var crossing = id == ScenePatcherUi.ConnectionsTab && CommandBand.EditsCoverage(host.Selected?.Identity);
+            var crossing = id == ScenePatcherUi.ConnectionsTab && ObjectOperations.EditsCoverage(host.Selected?.Identity);
             var actions = ui.ActionRow(builder, TabActs(id), ChoiceBlock, fitFullLabels: crossing && host.CrossingConnections.ActiveCircuit != null);
             if (crossing) {
                 NativePresentation.BlockBackground(view.GetComponent<ScrollRect>().viewport);
@@ -419,7 +420,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         // An empty map is a plain fact, not a failure, so its line keeps the neutral status style.
-        string SelectionProblemMarkup => host.SelectionProblem == CommandBand.NothingToSelect
+        string SelectionProblemMarkup => host.SelectionProblem == InspectorActions.NothingToSelect
             ? ScenePatcherUi.Literal(host.SelectionProblem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem);
         string HoldWarning => host.Selected?.Handle is GameObject held ? GroupWorld.HoldWarning(held, FollowsGroup) : null;
         bool FollowsGroup => SupportedEdits.FollowsGroup(host.Selected);
@@ -463,7 +464,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     host.Edit(TeleportNamePlace, SetTeleportNameAction, (session, inspection) => session.SetTeleportName(identity, entered, inspection));
                 });
                 ui.FitButton(set, TeleportNameField.SetLabel);
-                set.Inactive(block != null).Tooltip(TeleportNameField.SetLabel, CommandBand.Tooltip(TeleportNameField.SetTip, block));
+                set.Inactive(block != null).Tooltip(TeleportNameField.SetLabel, EditReasons.Tooltip(TeleportNameField.SetTip, block));
             });
             if (TeleportNameField.Note(selected) is string note) ui.PlainLabel(builder, note);
         }
@@ -494,21 +495,21 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             if (selected.InspectionOnly != null) { ui.Section(builder, "Inspection only"); ui.PlainLabel(builder, selected.InspectionOnly); }
             ui.Section(builder, "Detected problems");
-            if (host.Inventory == null || host.Inventory.IsStale || host.DefinitionsStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, CommandBand.StaleProblems));
+            if (host.Inventory == null || host.Inventory.IsStale || host.DefinitionsStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
             if (selected.Problems.Count == 0) {
-                var offersRepair = CommandBand.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId);
-                if (offersRepair) ui.PlainLabel(builder, CommandBand.NoDetectedProblems(true)); else ui.Line(builder, CommandBand.NoDetectedProblems(false), null, null);
+                var offersRepair = ReplacementMarkerIdState.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId);
+                if (offersRepair) ui.PlainLabel(builder, ReplacementMarkerIdState.NoDetectedProblems(true)); else ui.Line(builder, ReplacementMarkerIdState.NoDetectedProblems(false), null, null);
             }
             var repaired = selected.Problems.Count != 0 ? host.MarkerIds.RepairedMarkerId() : null;
             foreach (var problem in selected.ProblemDetails)
-                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, CommandBand.ProblemText(problem, repaired, selected.MarkerLocation?.Segment)));
+                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, ReplacementMarkerIdState.ProblemText(problem, repaired, selected.MarkerLocation?.Segment)));
             if (selected.Problems.Count != 0) host.Guided.DrawProblemTasks(builder);
             host.MarkerIds.DrawDuplicateIdTasks(builder);
             if (selected.Information.Count != 0) { ui.Section(builder, "Information"); foreach (var line in selected.Information) ui.PlainLabel(builder, ScenePatcherUi.Breakable(line)); }
             if (selected.Notes.Count != 0) { ui.Section(builder, "Inspection notes"); foreach (var note in selected.Notes) ui.PlainLabel(builder, ScenePatcherUi.Breakable(note)); }
             if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family)) {
                 ui.Section(builder, "Use in the game");
-                ui.PlainLabel(builder, CommandBand.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(host.Inventory, selected) : null, host.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected),
+                ui.PlainLabel(builder, ObjectUse.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(host.Inventory, selected) : null, host.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, selected),
                     host.Inventory == null ? null : OutlinerGrouping.ListedClass(host.Inventory.Entries, selected).Category));
             }
             if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
@@ -524,7 +525,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.Section(builder, "State");
             if (HoldWarning is string warning) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning));
             ui.Field(builder, "Enabled", EnabledText()).Tooltip("Enabled", "Whether this object is active in the scene.");
-            if (FollowsGroup) ui.Field(builder, "Track group", CommandBand.TrackGroup(host.Editable));
+            if (FollowsGroup) ui.Field(builder, "Track group", ObjectOperations.TrackGroup(host.Editable));
             ui.FieldLabel(builder, "Supported edits");
             foreach (var line in SupportedEdits.Lines(InspectedEdits())) ui.PlainLabel(builder, line);
             if (host.IsRefusedEquipment)
@@ -542,9 +543,9 @@ namespace RailroaderScenePatcher.UI.Window {
                 ui.Field(builder, "Pad marker ID", ReferenceReadout.Id(ReferenceKind.Marker, selected.Identity.PadMarkerId, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true), captionNamesKind: true))
                     .Tooltip("Pad marker ID", "The marker ID of this crossing's pad. Other crossbucks share this path, so the scene patch file names this crossbuck by its path and this ID.");
             if (selected.Identity.MarkerId != null)
-                ui.Field(builder, CommandBand.KeyMarkerIdField, ReferenceReadout.Id(ReferenceKind.Marker, selected.Identity.MarkerId, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true), captionNamesKind: true)).Tooltip(CommandBand.KeyMarkerIdField, CommandBand.KeyMarkerIdTooltip);
+                ui.Field(builder, ObjectOperations.KeyMarkerIdField, ReferenceReadout.Id(ReferenceKind.Marker, selected.Identity.MarkerId, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true), captionNamesKind: true)).Tooltip(ObjectOperations.KeyMarkerIdField, ObjectOperations.KeyMarkerIdTooltip);
             if (selected.Identity.MapPosition != null)
-                ui.Field(builder, CommandBand.KeyPositionField, CommandBand.KeyPosition(selected.Identity.MapPosition)).Tooltip(CommandBand.KeyPositionField, CommandBand.KeyPositionTooltip);
+                ui.Field(builder, ObjectOperations.KeyPositionField, ObjectOperations.KeyPosition(selected.Identity.MapPosition)).Tooltip(ObjectOperations.KeyPositionField, ObjectOperations.KeyPositionTooltip);
             ui.DisclosureSection(builder, "Dependencies", dependenciesLong, () => dependenciesLong = !dependenciesLong);
             if (selected.Dependencies.Count == 0 && selected.DependencyReferences.Count == 0 && selected.HierarchyDependencies.Count == 0) ui.Line(builder, "None observed", null, null);
             if (selected.MarkerIdNote != null) ui.PlainLabel(builder, ScenePatcherUi.Breakable(selected.MarkerIdNote));
@@ -565,12 +566,12 @@ namespace RailroaderScenePatcher.UI.Window {
         internal bool SelectedHasGroup => OutlinerGrouping.GroupPathOf(host.Inventory?.Entries, host.Selected) != null || SelectedSeparateFromGroup || CrossingOfSelected() != null;
         internal UiAct SelectGroupAct() {
             if (CrossingOfSelected() != null)
-                return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip, null, () => {
+                return ScenePatcherUi.Slot("Select group", ObjectLabels.SelectGroupTip, null, () => {
                     var crossing = CrossingOfSelected();
                     if (crossing?.Row != null) InspectHolder(crossing.Row);
                     else if (crossing != null) host.Outliner.SelectCrossingNode(crossing.NodeKey, crossing.Node);
                 });
-            return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip,
+            return ScenePatcherUi.Slot("Select group", ObjectLabels.SelectGroupTip,
                 InventoryPresentationState.SelectableGroupOf(host.Inventory, host.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
                 () => InspectHolder(InventoryPresentationState.SelectableGroupOf(host.Inventory, host.Selected)));
         }
@@ -587,7 +588,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal string EnabledText() {
             var own = OwnActivity(host.Selected);
             var switchedOff = host.Selected.Handle is GameObject shown && GroupWorld.OffThroughProgression(shown);
-            return own ? (switchedOff ? CommandBand.SwitchedOffByGame : host.Selected.Active ? "Yes" : "Yes (a parent is inactive)") : "No";
+            return own ? (switchedOff ? GameSwitchActivity.SwitchedOffByGame : host.Selected.Active ? "Yes" : "Yes (a parent is inactive)") : "No";
         }
         internal static bool IsReader(string line) => line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal);
 
@@ -619,18 +620,18 @@ namespace RailroaderScenePatcher.UI.Window {
                 live.DisableProblem = GroupWorld.DisableProblemRefusal(target);
             }
             if (target != null) {
-                if (CommandBand.EditsCoverage(selected.Identity))
+                if (ObjectOperations.EditsCoverage(selected.Identity))
                     live.WholeMoveReason = host.CrossingCoverageScene?.MovesSetup == true ? null : new Refusal(RefusalCode.GameBuild);
                 else if (selected.Identity.Structure == CrossingObjectScene.Structure)
                     live.WholeMoveReason = host.CrossingObjectScene?.MovesCrossing == true ? null : new Refusal(RefusalCode.GameBuild);
             }
-            if (CommandBand.EditsCoverage(selected.Identity) && host.Attachment != null) {
+            if (ObjectOperations.EditsCoverage(selected.Identity) && host.Attachment != null) {
                 ReadCrossingBell(selected.Identity, out var bellProblem);
                 live.BellSoundReason = bellProblem;
             }
             if (host.MarkerIds.SupportsReplacementId) {
                 var reading = host.MarkerIds.ReadSharers();
-                live.MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal(selected.Family, true, reading.Underlying, reading.Sharers.Count, host.MarkerIds.HasMarkerIdValue(selected.Identity));
+                live.MarkerIdReason = ReplacementMarkerIdState.MarkerIdUnavailableRefusal(selected.Family, true, reading.Underlying, reading.Sharers.Count, host.MarkerIds.HasMarkerIdValue(selected.Identity));
             }
             return SupportedEdits.Of(selected, live);
         }
@@ -645,21 +646,21 @@ namespace RailroaderScenePatcher.UI.Window {
             var selected = host.Selected;
             var edits = InspectedEdits();
             var moveBlock = SupportedEdits.ReasonOf(edits, SupportedEdits.Move);
-            if (moveBlock != null) placementMode = CommandBand.NumericMode;
+            if (moveBlock != null) placementMode = SupportedEdits.NumericMode;
             if (selected.Family == StarterPlacements.Family) {
                 var point = host.InspectedTrackPoint();
                 ui.Field(builder, "Track point", point == null ? "None: " + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) : String.Join(", ", point.Select(ShownNumber.Text)))
                     .Tooltip("Track point", "Where the start setup places the front of this marker's car cut, in map coordinates. Focus goes here.");
             }
             var groupCenter = host.InspectedGroupPiece(selected) != null;
-            string Caption(int group) => group == 0 ? CommandBand.PositionCaption(groupCenter) : CommandBand.PlacementGroups[group];
-            string ValueTip(int group) => group != 0 ? "Rotation in degrees" : groupCenter ? CommandBand.GroupCenterTip : "Map coordinates";
+            string Caption(int group) => group == 0 ? EnteredEditValues.PositionCaption(groupCenter) : EnteredEditValues.PlacementGroups[group];
+            string ValueTip(int group) => group != 0 ? "Rotation in degrees" : groupCenter ? EnteredEditValues.GroupCenterTip : "Map coordinates";
             var refusal = SupportedEdits.WholeMoveRefusal(selected, moveBlock);
             if (refusal != null) {
                 ui.PlainLabel(builder, refusal);
                 for (var group = 0; group < 2; group++) {
                     builder.Spacer(6f);
-                    ui.ValueRow(builder, Caption(group), CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, moveBlock, null, column => true);
+                    ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, host.PlacementFields, group * 3, moveBlock, null, column => true);
                 }
                 return;
             }
@@ -670,14 +671,14 @@ namespace RailroaderScenePatcher.UI.Window {
                     var mode = i;
                     var modeBlock = SupportedEdits.ModeBlock(edits, i, !host.IsRefusedEquipment);
                     segments.AddSegment(PlacementModes[i], placementMode == i, ui.Presentation.Action(() => { if (modeBlock == null) host.ChangePlacementMode(mode); }))
-                        .Inactive(modeBlock != null).Tooltip(PlacementModes[i], CommandBand.ModeTip(i, tips[i], modeBlock, moveBlock ?? host.EditBlock()));
+                        .Inactive(modeBlock != null).Tooltip(PlacementModes[i], SupportedEdits.ModeTip(i, tips[i], modeBlock, moveBlock ?? host.EditBlock()));
                 }
             }, true);
             var block = moveBlock ?? host.EditBlock();
             if (placementMode == 0) {
                 for (var group = 0; group < 2; group++) {
                     if (group != 0) builder.Spacer(6f);
-                    ui.ValueRow(builder, Caption(group), CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, block, ValueTip(group), column => true);
+                    ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, host.PlacementFields, group * 3, block, ValueTip(group), column => true);
                 }
             } else if (placementMode == 1) {
                 builder.AddSegmentedControlCompact(tools => {
@@ -687,13 +688,13 @@ namespace RailroaderScenePatcher.UI.Window {
                         tools.AddSegment(name, gizmoTool == tool, ui.Presentation.Action(() => {
                             if (host.Selection?.Pending != null || toolBlock != null) return;
                             gizmoTool = chosen; host.Gizmo?.SetMode(chosen); WorldInputHooks.PlacementAction();
-                        })).Inactive(toolBlock != null).Tooltip(name, CommandBand.Tooltip(tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
+                        })).Inactive(toolBlock != null).Tooltip(name, EditReasons.Tooltip(tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
                     }
                 }, true);
                 var live = new TMP_Text[2];
                 for (var group = 0; group < 2; group++) {
                     if (group != 0) builder.Spacer(6f);
-                    live[group] = ui.ValueRow(builder, Caption(group), CommandBand.PlacementUnits[group], CommandBand.Axes, host.PlacementFields, group * 3, "The current placement updates as you drag the gizmo.", null, column => true);
+                    live[group] = ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, host.PlacementFields, group * 3, "The current placement updates as you drag the gizmo.", null, column => true);
                 }
                 gizmoPlacement = live;
                 ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(block ?? ChoiceBlock ?? (host.Gizmo?.Shown == true ? host.Gizmo.State : "The gizmo appears on the object in the world.")) + "</style>");
@@ -766,7 +767,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (index >= options.Count || index == currentIndex) return;
                 ui.Presentation.Action(() => host.Edit(BellSound, SupportedEdits.BellSound,
                     (session, inspection) => session.SetCrossingBell(identity, options[index].Identifier, inspection)))();
-            }).Tooltip(BellSound, CommandBand.Tooltip(BellSoundTip, block));
+            }).Tooltip(BellSound, EditReasons.Tooltip(BellSoundTip, block));
             var dropdown = picker.GetComponent<TMP_Dropdown>();
             dropdown.interactable = block == null;
             dropdown.captionText.richText = dropdown.itemText.richText = false;
@@ -777,7 +778,7 @@ namespace RailroaderScenePatcher.UI.Window {
             sharedName && option.Identifier != CrossingBellChoice.None && option.Identifier != CrossingBellChoice.Default
                 ? option.Name + " (" + option.Identifier + ")" : option.Name;
 
-        internal string BindingUnavailable() => EditUnavailable(SupportedEdits.Binding) ?? CommandBand.NoTrackBinding;
+        internal string BindingUnavailable() => EditUnavailable(SupportedEdits.Binding) ?? ObjectOperations.NoTrackBinding;
         internal bool HoldsBinding => SupportedEdits.HoldsBinding(host.Selected?.Family);
         internal string CoveragePickBlock => ChoiceBlock ?? host.EditBlock() ?? (host.Selection == null ? "World selection is unavailable." : null);
 
@@ -785,7 +786,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var selected = host.Selected;
             if (host.IsStarter) { DrawStarterLocation(builder); return; }
             if (host.HoldsConstructionSegments) { DrawConstructionSegments(builder); return; }
-            if (CommandBand.EditsCoverage(selected.Identity)) { host.CrossingConnections.Draw(builder); return; }
+            if (ObjectOperations.EditsCoverage(selected.Identity)) { host.CrossingConnections.Draw(builder); return; }
             var pad = selected.Identity.Structure == CrossingPadScene.Structure;
             var marker = pad || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
             var block = marker ? host.EditBlock() : BindingUnavailable();
@@ -799,7 +800,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 ui.ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, host.BindingFields, 0, block,
                     locationTip, column => column == 2, pad ? SegmentLengthLabel : (Action<UIPanelBuilder>)null);
                 if (pad) host.PadBinding.SetPadEndNote(ui.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(host.PadBinding.PadEndNoteNow()) + "</style>", null, null).GetComponentInChildren<TMP_Text>(true));
-                if (pad && host.PadBinding.Shown) ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(CommandBand.PadGizmoState(false)) + "</style>");
+                if (pad && host.PadBinding.Shown) ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(PadBindingWindow.PadGizmoState(false)) + "</style>");
                 ui.DrawBindingProposal(builder, host.BindingFields, block);
                 ui.CurrentMarkerBinding(builder, pad ? "Track binding" : null);
             }
@@ -824,7 +825,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void SetPadLength(TargetIdentity identity) {
-            if (!CommandBand.Entered(host.PadLengthFields[0], host.Selected.PadLength ?? Double.NaN, out var length)) {
+            if (!EnteredEditValues.Entered(host.PadLengthFields[0], host.Selected.PadLength ?? Double.NaN, out var length)) {
                 host.Feedback.Refuse(PadLengthPlace, "Set pad length", CrossingPadScene.InvalidLength);
                 return;
             }
@@ -860,7 +861,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.Section(builder, "Replacement targets");
             ReplacementRow(builder);
             ui.Section(builder, "Construction segments");
-            ui.PlainLabel(builder, CommandBand.ConstructionSegmentsEffect);
+            ui.PlainLabel(builder, ConstructionSegmentEditing.ConstructionSegmentsEffect);
             ui.ValueRow(builder, "Segments", null, new[] { "IDs" }, host.SegmentFields, 0, block,
                 "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.", column => false);
             ui.ObservedBindings(builder, host.Selected.ConnectionReferences, host.Selected.Bindings.Where(line => !IsReader(line)), showNoneIfEmpty: true);
@@ -868,7 +869,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void ApplySegments() {
             var identity = host.Selected.Identity;
-            var ids = CommandBand.SegmentIds(host.SegmentFields[0]);
+            var ids = ConstructionSegmentEditing.SegmentIds(host.SegmentFields[0]);
             if (ids.Count == 0) { host.Feedback.Refuse(PatcherBehaviour.SegmentsPlace, "Construction segments", "the segment ID list is empty. Enter at least one segment ID."); return; }
             host.Edit(PatcherBehaviour.SegmentsPlace, "Construction segments", (current, inspection) => current.SetConstructionSegments(identity, ids, inspection), true, submitted: host.SegmentFields);
         }
@@ -895,11 +896,11 @@ namespace RailroaderScenePatcher.UI.Window {
             var wreckBlock = EditUnavailable(SupportedEdits.Wreck) ?? block;
             var identity = selected.Identity;
             var wreckRow = builder.HStack(row => {
-                row.AddToggle(() => host.InspectedWreck() == true, value => host.Edit(PatcherBehaviour.WreckPlace, CommandBand.WreckAction(value), (current, inspection) => current.SetStarterWreck(identity, value, inspection)), wreckBlock == null);
+                row.AddToggle(() => host.InspectedWreck() == true, value => host.Edit(PatcherBehaviour.WreckPlace, StarterPlacements.WreckAction(value), (current, inspection) => current.SetStarterWreck(identity, value, inspection)), wreckBlock == null);
                 row.AddLabel("Start derailed");
             }).Height(ScenePatcherUi.RowHeight);
-            if (wreckBlock != null) foreach (var text in wreckRow.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
-            wreckRow.Tooltip("Start derailed", CommandBand.Tooltip("Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.", wreckBlock));
+            if (wreckBlock != null) foreach (var text in wreckRow.GetComponentsInChildren<TMP_Text>(true)) text.alpha = InactiveStyle.Alpha;
+            wreckRow.Tooltip("Start derailed", EditReasons.Tooltip("Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.", wreckBlock));
             ui.Section(builder, "Used by");
             if (readers.Length == 0) ui.Line(builder, "No active setup", null, null);
             foreach (var line in readers) ui.PlainLabel(builder, line.Substring("Read by ".Length));
@@ -927,19 +928,19 @@ namespace RailroaderScenePatcher.UI.Window {
             var problem = (string)null;
             var output = host.Attachment == null || !host.Editable ? DependentOutput.None : host.InspectedOutput.Of(host.Attachment.Session, host.Selected, out problem);
             failed = problem != null;
-            var own = CommandBand.Terrain(problem, output.Error, output.Settled, PatcherBehaviour.JoinItems(output.Completed), PatcherBehaviour.JoinItems(output.Outstanding), output.Completed.Count != 0);
+            var own = TerrainOutput.Line(problem, output.Error, output.Settled, PatcherBehaviour.JoinItems(output.Completed), PatcherBehaviour.JoinItems(output.Outstanding), output.Completed.Count != 0);
             if (problem != null || output.Error != null || output.Completed.Count != 0 || output.Outstanding.Count != 0 || host.Selected.GroupPath == null) return own;
             var group = InventoryPresentationState.GroupOf(host.Inventory, host.Selected);
             if (group == null || host.Attachment == null) return own;
             var groupProblem = (string)null;
             var held = inspectedGroupOutput.Of(host.Attachment.Session, group, out groupProblem);
             if (groupProblem != null || (held.Error == null && held.Completed.Count == 0 && held.Outstanding.Count == 0)) return own;
-            var text = CommandBand.Terrain(null, held.Error, held.Settled, PatcherBehaviour.JoinItems(held.Completed), PatcherBehaviour.JoinItems(held.Outstanding), held.Completed.Count != 0);
-            return CommandBand.GroupTerrain(ReferenceReadout.Target(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true)),
+            var text = TerrainOutput.Line(null, held.Error, held.Settled, PatcherBehaviour.JoinItems(held.Completed), PatcherBehaviour.JoinItems(held.Outstanding), held.Completed.Count != 0);
+            return TerrainOutput.GroupLine(ReferenceReadout.Target(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true)),
                 text, held.Error != null, OutlinerGrouping.DissolvedGroupOf(host.Inventory?.Entries, host.Selected) != null);
         }
 
-        internal bool HasTerrain => host.Selected != null && (host.Selected.Identity.Structure == LocationSigns.Structure || CommandBand.HoldsGroundMask(host.Selected.Dependencies));
+        internal bool HasTerrain => host.Selected != null && (host.Selected.Identity.Structure == LocationSigns.Structure || ObjectUse.HoldsGroundMask(host.Selected.Dependencies));
 
         internal void ShowLiveGizmoDrag() {
             var dragging = host.Gizmo?.Active == true;
@@ -949,7 +950,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal void ShowLivePlacement() {
-            if (gizmoPlacement == null || host.Selected == null || placementMode != CommandBand.GizmoMode) return;
+            if (gizmoPlacement == null || host.Selected == null || placementMode != SupportedEdits.GizmoMode) return;
             string[] values = null;
             try {
                 if (host.Gizmo != null && host.Gizmo.TryPlacement(out var map, out var rotation)) {
@@ -959,14 +960,14 @@ namespace RailroaderScenePatcher.UI.Window {
             } catch { }
             if (values == null) return;
             for (var i = 0; i < gizmoPlacement.Length && i < 2; i++) {
-                var text = CommandBand.RunningLine(CommandBand.Axes, values.Skip(i * 3).Take(3).ToArray(), CommandBand.PlacementUnits[i]);
+                var text = EnteredEditValues.RunningLine(EnteredEditValues.Axes, values.Skip(i * 3).Take(3).ToArray(), EnteredEditValues.PlacementUnits[i]);
                 if (gizmoPlacement[i] != null && gizmoPlacement[i].text != text) gizmoPlacement[i].text = text;
             }
         }
 
         void SegmentLengthLabel(UIPanelBuilder row) {
             var label = row.AddLabel("<style=FieldLabel>" + ScenePatcherUi.Literal(host.PadBinding.SegmentLengthNow() ?? "") + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
-            label.Tooltip("Segment length", CommandBand.SegmentLengthTip);
+            label.Tooltip("Segment length", PadBindingWindow.SegmentLengthTip);
             host.PadBinding.SetSegmentLengthText(label.GetComponentInChildren<TMP_Text>(true));
             ui.AddTyped(host.PadBinding.ShowSegmentLength);
         }
@@ -1005,7 +1006,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var candidateLine = "";
                 if (candidate != null) {
                     var noun = pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate";
-                    var choice = CommandBand.ChoiceLine(noun, pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity);
+                    var choice = OverlayChoiceList.ChoiceLine(noun, pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity);
                     var action = host.ChoosingSnap
                         ? (host.Guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Click Confirm to choose this target. Click Apply to move the object.")
                         : pending.InspectOnly ? " Click Confirm to inspect this object." : " Click Confirm to select this target.";
@@ -1014,7 +1015,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var details = "";
                 if (candidate != null && candidateDetails) {
                     if (candidate.Observation != null)
-                        details += "\n" + ScenePatcherUi.Literal(CommandBand.ShownFamily(candidate.Observation, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, candidate.Observation)) + (candidate.Observation.Active ? "" : " (inactive)"));
+                        details += "\n" + ScenePatcherUi.Literal(ObjectLabels.ShownFamily(candidate.Observation, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, candidate.Observation)) + (candidate.Observation.Active ? "" : " (inactive)"));
                     if (!String.IsNullOrEmpty(candidate.Details))
                         details += "\n" + ScenePatcherUi.Literal(candidate.Details);
                 }
@@ -1024,14 +1025,14 @@ namespace RailroaderScenePatcher.UI.Window {
             else if (host.SelectionProblem != null) { source = host.SelectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = SelectionProblemMarkup; }
             else if (primary == EditFeedback.PrimaryMessage.Reported) { state = null; }
             else if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice) { source = "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Green, "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)); }
-            else if (!host.Guided.Enabled && host.Selected != null && host.FooterEditBlock() is string block) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, CommandBand.EditingLine(block)); }
+            else if (!host.Guided.Enabled && host.Selected != null && host.FooterEditBlock() is string block) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block)); }
             else if (host.Feedback.Recovery?.Kind != FailureKind.IncompleteCleanup && host.Feedback.Recovery?.Kind != FailureKind.Blocked && CleanupState() is string cleanup) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, cleanup); }
             else if (!host.Guided.Enabled && HoldWarning is string warning) { source = PatcherBehaviour.ActivityPlace; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning); }
 
             var messages = host.Feedback.Messages;
             var messageArea = ui.Presentation.Scroll(builder, messageHeight, lines => {
                 gizmoDragMessage = ui.MessageSlot(lines, PatcherBehaviour.GizmoPlace, ScenePatcherUi.Literal(GizmoController.DraggingState), false).gameObject;
-                padDragMessage = ui.MessageSlot(lines, PatcherBehaviour.BindingPlace, ScenePatcherUi.Literal(CommandBand.PadGizmoDragging), false).gameObject;
+                padDragMessage = ui.MessageSlot(lines, PatcherBehaviour.BindingPlace, ScenePatcherUi.Literal(PadBindingWindow.PadGizmoDragging), false).gameObject;
                 ShowLiveGizmoDrag();
                 var firstReport = 0;
                 if (!String.IsNullOrEmpty(state)) ui.MessageSlot(lines, source, state, false);
@@ -1044,9 +1045,9 @@ namespace RailroaderScenePatcher.UI.Window {
 
                 void ReportSlot(int i) {
                     var message = messages[i]; var older = i > 0;
-                    var tone = message.Recovery != null ? (CommandBand.RecoveryWarning(message.Recovery.Kind) ? ScenePatcherUi.Amber : ScenePatcherUi.Red) :
+                    var tone = message.Recovery != null ? (EditFeedback.RecoveryWarning(message.Recovery.Kind) ? ScenePatcherUi.Amber : ScenePatcherUi.Red) :
                         message.Source == PatcherBehaviour.CoveragePlace && CrossingConnectionsPanel.SuccessfulReport(message.Text) ? ScenePatcherUi.Green : ScenePatcherUi.ToneOf(message.Text);
-                    var text = CommandBand.WithoutSource(message.Source, message.Text);
+                    var text = EditFeedback.WithoutSource(message.Source, message.Text);
                     ui.MessageSlot(lines, message.Source, ScenePatcherUi.PathBreaks(tone == null ? ScenePatcherUi.Literal(text) : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)), older);
                 }
             }, false);
@@ -1072,7 +1073,7 @@ namespace RailroaderScenePatcher.UI.Window {
                         try { if (candidate != null) PatcherBehaviour.JumpTo(candidate.Position); }
                         catch (Exception e) { host.SelectionProblem = "Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
                     }),
-                    ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", CommandBand.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
+                    ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", InspectorActions.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
                 };
             }
             if (host.Gizmo?.Active == true) return new[] { ScenePatcherUi.Slot("Cancel", "Cancel the drag and restore the placement.", null, () => host.Gizmo?.Cancel(), "Cancel gizmo drag") };
@@ -1093,8 +1094,8 @@ namespace RailroaderScenePatcher.UI.Window {
                 : inspected != null && inspected.Identity.Structure == CrossingCoverageScene.Structure
                     ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted."
                     : "Remove this mod's modification. The object returns to its underlying state.";
-            if (targets.Count > 1) return ScenePatcherUi.Slot(CommandBand.RemoveModification, removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
-            return ScenePatcherUi.Slot(CommandBand.RemoveModification, removeTip, unchanged,
+            if (targets.Count > 1) return ScenePatcherUi.Slot(InspectorActions.RemoveModification, removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
+            return ScenePatcherUi.Slot(InspectorActions.RemoveModification, removeTip, unchanged,
                 () => host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(identity, PatcherBehaviour.ModificationPlace, () => ReferenceEquals(inspected, host.Selected),
                     (choice, validateReview) => host.Edit(PatcherBehaviour.ModificationPlace, "Removal", (current, inspection) => {
                         validateReview?.Invoke();
@@ -1155,8 +1156,8 @@ namespace RailroaderScenePatcher.UI.Window {
                         var placementBlock = block;
                         return new[] {
                             ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the entered position and rotation. Placement does not change a track binding.", null, ApplyPlacement),
-                                () => CommandBand.NumericActionReasons(placementBlock, placementBlock == null ? CommandBand.FieldReason(null, host.PlacementFields, host.CurrentPlacement(), CommandBand.SamePlacement) : null).Apply),
-                            ScenePatcherUi.Slot("Read", "Fill the fields with the object's current placement.", CommandBand.NumericActionReasons(placementBlock, null).Read, host.ReadNumericPlacement), ScenePatcherUi.Empty, ScenePatcherUi.Empty };
+                                () => EnteredEditValues.NumericActionReasons(placementBlock, placementBlock == null ? EnteredEditValues.FieldReason(null, host.PlacementFields, host.CurrentPlacement(), EnteredEditValues.SamePlacement) : null).Apply),
+                            ScenePatcherUi.Slot("Read", "Fill the fields with the object's current placement.", EnteredEditValues.NumericActionReasons(placementBlock, null).Read, host.ReadNumericPlacement), ScenePatcherUi.Empty, ScenePatcherUi.Empty };
                     }
                     if (placementMode == 1) return Array.Empty<UiAct>();
                     if (placementMode == 2) {
@@ -1169,7 +1170,7 @@ namespace RailroaderScenePatcher.UI.Window {
                                 var request = host.PreparedSnap;
                                 host.Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => host.Snap.Apply(request), true);
                             }),
-                            ScenePatcherUi.Slot(CommandBand.DiscardPrepared, "Discard the prepared snap. The object stays where it is.", unprepared, host.DiscardSnap, "Discard prepared snap") };
+                            ScenePatcherUi.Slot(InspectorActions.DiscardPrepared, "Discard the prepared snap. The object stays where it is.", unprepared, host.DiscardSnap, "Discard prepared snap") };
                     } else {
                         var unavailable = block ?? (host.TrackPoses == null ? "Follow is unavailable in this game build." : null);
                         var picked = FollowTarget();
@@ -1192,7 +1193,7 @@ namespace RailroaderScenePatcher.UI.Window {
                                 () => host.Edit(PatcherBehaviour.FollowPlace, "Stop following", (current, inspection) => current.StopFollowing(identity, inspection)), "Stop following") };
                     }
                 case ScenePatcherUi.ConnectionsTab: {
-                    if (CommandBand.EditsCoverage(identity)) return host.CrossingConnections.EditorActs(ChoiceBlock ?? block);
+                    if (ObjectOperations.EditsCoverage(identity)) return host.CrossingConnections.EditorActs(ChoiceBlock ?? block);
                     if (!host.IsStarter && !host.HoldsConstructionSegments && !HoldsBinding) return Array.Empty<UiAct>();
                     var row = TrackLocationActs(block);
                     return new[] { row.Set, row.Detach, row.Clear, row.Pick };
@@ -1219,7 +1220,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     var activity = selected == null ? null : EditUnavailable(SupportedEdits.Activity);
                     return new[] {
                         ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; host.Edit(PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", (current, inspection) => current.Edit(identity, null, enable, inspection)); }, other: enabled ? "Enable" : "Disable"),
-                        ScenePatcherUi.Slot(CommandBand.ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerClearActivity ?? CommandBand.ClearActivityReason(HasActivityValue(identity)),
+                        ScenePatcherUi.Slot(InspectorActions.ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerClearActivity ?? InspectorActions.ClearActivityReason(HasActivityValue(identity)),
                             () => host.Edit(PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", (current, inspection) => current.ClearActivity(identity, inspection))),
                         host.Duplicate.DuplicateAct() };
                 }
@@ -1234,9 +1235,9 @@ namespace RailroaderScenePatcher.UI.Window {
                 var picked = confirmedTrack != null && confirmedTrack.Kind == SelectionKind.TrackSegment;
                 return new TrackLocationRow(
                     ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Set where the front of the car cut starts. The patcher checks the whole cut first. The marker object stays in place.", null, ApplyStarterLocation, "Set track location"),
-                        () => CommandBand.FieldReason(block, host.BindingFields, host.CurrentBinding(), CommandBand.SameLocation, CommandBand.BindingIds)),
+                        () => EnteredEditValues.FieldReason(block, host.BindingFields, host.CurrentBinding(), EnteredEditValues.SameLocation, EnteredEditValues.BindingIds)),
                     ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", block ?? StarterPlacements.NoDetach, () => { }, "Detach track location"),
-                    ScenePatcherUi.Slot(CommandBand.ClearLocation, "Clear this mod's track location to restore the marker's location without it.", block ?? CommandBand.ClearLocationReason(HasStarterTrack(identity)),
+                    ScenePatcherUi.Slot(InspectorActions.ClearLocation, "Clear this mod's track location to restore the marker's location without it.", block ?? InspectorActions.ClearLocationReason(HasStarterTrack(identity)),
                         () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the track location's mod value", (current, inspection) => current.ClearStarterTrack(identity, inspection))),
                     host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current track location in the fields.", null, host.CancelPickedBinding) :
                     ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", block ?? (picked ? null : "Choose a segment with Segment and confirm it first."), () => { host.BindingFields[0] = confirmedTrack.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
@@ -1247,12 +1248,12 @@ namespace RailroaderScenePatcher.UI.Window {
                 var pickedSegment = chosen != null && chosen.Kind == SelectionKind.TrackSegment;
                 return new TrackLocationRow(
                     ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Use the entered segments' construction state to show or hide bridge parts. The bridge stays in place.", null, ApplySegments, "Set construction segments"),
-                        () => CommandBand.SegmentsReason(block, host.SegmentFields[0], current)),
-                    ScenePatcherUi.Slot("Detach", "Detach the construction from its segments.", block ?? CommandBand.SegmentDetachReason, () => { }, "Detach construction segments"),
-                    ScenePatcherUi.Slot(CommandBand.ClearSegments, "Clear this mod's construction segments to restore the segments the bridge uses without this setting.", block ?? CommandBand.ClearSegmentsReason(HasSegmentValue(identity)),
+                        () => ConstructionSegmentEditing.SegmentsReason(block, host.SegmentFields[0], current)),
+                    ScenePatcherUi.Slot("Detach", "Detach the construction from its segments.", block ?? ConstructionSegmentEditing.SegmentDetachReason, () => { }, "Detach construction segments"),
+                    ScenePatcherUi.Slot(ConstructionSegmentEditing.ClearSegments, "Clear this mod's construction segments to restore the segments the bridge uses without this setting.", block ?? ConstructionSegmentEditing.ClearSegmentsReason(HasSegmentValue(identity)),
                         () => host.Edit(PatcherBehaviour.SegmentsPlace, "Clearing the construction segments value", (edit, inspection) => edit.SetConstructionSegments(identity, null, inspection))),
                     ScenePatcherUi.Slot("Picked", "Add the confirmed segment to the segments field and remove segments that no longer exist.", block ?? (pickedSegment ? null : "Click Segment to choose a segment, then confirm it."),
-                        () => { host.SegmentFields[0] = CommandBand.AddSegment(host.SegmentFields[0], chosen.Identifier, host.Selected?.MissingConstructionSegments); ui.FieldsChanged(); }, "Picked segment"));
+                        () => { host.SegmentFields[0] = ConstructionSegmentEditing.AddSegment(host.SegmentFields[0], chosen.Identifier, host.Selected?.MissingConstructionSegments); ui.FieldsChanged(); }, "Picked segment"));
             }
             var pad = structure == CrossingPadScene.Structure;
             var unavailable = pad || structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure ? block : host.Selected == null ? block : BindingUnavailable();
@@ -1260,17 +1261,17 @@ namespace RailroaderScenePatcher.UI.Window {
             var segment = confirmed != null && confirmed.Kind == SelectionKind.TrackSegment;
             return new TrackLocationRow(
                 ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", pad ? "Register the pad's marker at the entered track location and regenerate the pad there." : "Register the marker at the entered track location. The object does not move.", null, ApplyBinding, "Set binding"),
-                    () => CommandBand.FieldReason(unavailable, host.BindingFields, host.CurrentBinding(), CommandBand.SameBinding, CommandBand.BindingIds)),
-                ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", unavailable ?? (pad ? "A crossing pad can't be detached. To hide it, disable it on the Object tab." : host.CurrentBinding()[0].Length == 0 ? CommandBand.AlreadyDetached : null),
+                    () => EnteredEditValues.FieldReason(unavailable, host.BindingFields, host.CurrentBinding(), EnteredEditValues.SameBinding, EnteredEditValues.BindingIds)),
+                ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", unavailable ?? (pad ? "A crossing pad can't be detached. To hide it, disable it on the Object tab." : host.CurrentBinding()[0].Length == 0 ? EnteredEditValues.AlreadyDetached : null),
                     () => host.Edit(PatcherBehaviour.BindingPlace, "Track detachment", (current, inspection) => current.Bind(identity, MarkerBinding.Detached, inspection)), "Detach binding"),
-                ScenePatcherUi.Slot(CommandBand.ClearBinding, "Clear this mod's binding to restore the marker's binding without this setting.", unavailable ?? CommandBand.ClearBindingReason(HasBindingValue(identity)),
+                ScenePatcherUi.Slot(InspectorActions.ClearBinding, "Clear this mod's binding to restore the marker's binding without this setting.", unavailable ?? InspectorActions.ClearBindingReason(HasBindingValue(identity)),
                     () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", (current, inspection) => current.Bind(identity, null, inspection))),
                 host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current binding in the fields.", null, host.CancelPickedBinding) :
                 ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { host.BindingFields[0] = confirmed.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
         }
 
         bool IsController => host.Selected?.Identity.Structure == ConstructionSceneryScene.Structure;
-        string ControllerClearActivity => IsController ? CommandBand.ControllerNoClearActivity : CommandBand.EditsCoverage(host.Selected?.Identity) ? CommandBand.CrossingNoClearActivity : null;
+        string ControllerClearActivity => IsController ? InspectorActions.ControllerNoClearActivity : ObjectOperations.EditsCoverage(host.Selected?.Identity) ? InspectorActions.CrossingNoClearActivity : null;
 
         internal static bool OwnActivity(SceneObservation observation) {
             var target = observation?.Handle as GameObject;
@@ -1292,7 +1293,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var identity = host.Selected.Identity;
             var location = EnteredEditValues.TrackLocation(host.BindingFields);
             if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track location", "one or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
-            host.Edit(PatcherBehaviour.BindingPlace, CommandBand.StarterAction(location.Segment, location.End, location.Distance), (current, inspection) => current.PlaceStarter(identity, location, inspection), true, submitted: host.BindingFields);
+            host.Edit(PatcherBehaviour.BindingPlace, EnteredEditValues.StarterAction(location.Segment, location.End, location.Distance), (current, inspection) => current.PlaceStarter(identity, location, inspection), true, submitted: host.BindingFields);
         }
 
         void ApplyPlacement() {
@@ -1308,7 +1309,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (location == null) { host.Feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", "one or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation); return; }
             location = host.PadBinding.StoredBinding(location);
             var value = MarkerBinding.At(location);
-            host.Edit(PatcherBehaviour.BindingPlace, CommandBand.BindingAction(location.Segment, location.End, location.Distance), (current, inspection) => current.Bind(identity, value, inspection), true, submitted: host.BindingFields);
+            host.Edit(PatcherBehaviour.BindingPlace, EnteredEditValues.BindingAction(location.Segment, location.End, location.Distance), (current, inspection) => current.Bind(identity, value, inspection), true, submitted: host.BindingFields);
         }
 
         void DrawChoice(UIPanelBuilder builder) {
@@ -1322,17 +1323,17 @@ namespace RailroaderScenePatcher.UI.Window {
             var candidate = host.Selection.Find(pending.Candidate);
             if (candidate == null && pending.Offers.Count == 0) ui.Line(builder, "Select a marking or track in the world.", null, null);
             if (candidate != null) {
-                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, CommandBand.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + CommandBand.ChoiceLabel(candidate.Choice.Label, pending.Offers.Select(o => o.Label), 60, candidate.Observation)));
+                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, OverlayChoiceList.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + OverlayChoiceList.ChoiceLabel(candidate.Choice.Label, pending.Offers.Select(o => o.Label), 60, candidate.Observation)));
                 ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Selection(candidate.Choice.Identity, ReferenceStatus.Observed)));
                 ui.PlainLabel(builder, candidate.Details);
                 ui.Button(builder, "Inspect candidate", () => { if (candidate.Observation == null) return; host.CancelGizmo(); host.InspectObservation(candidate.Observation); })
-                    .Inactive(candidate.Observation == null).Tooltip("Inspect candidate", CommandBand.Tooltip("Inspect the candidate without confirming it.", candidate.Observation == null ? "Only a scene object can be inspected." : null));
+                    .Inactive(candidate.Observation == null).Tooltip("Inspect candidate", EditReasons.Tooltip("Inspect the candidate without confirming it.", candidate.Observation == null ? "Only a scene object can be inspected." : null));
             }
             var labels = pending.Offers.Select(offer => offer.Label).ToArray();
             foreach (var offer in pending.Offers) {
                 if (ReferenceEquals(offer, pending.Candidate)) continue;
                 var choice = offer;
-                var button = ui.Button(builder, CommandBand.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count) + ": " + CommandBand.ChoiceLabel(choice.Label, labels, observation: host.Selection.Find(choice)?.Observation), () => pending.Choose(choice));
+                var button = ui.Button(builder, OverlayChoiceList.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count) + ": " + OverlayChoiceList.ChoiceLabel(choice.Label, labels, observation: host.Selection.Find(choice)?.Observation), () => pending.Choose(choice));
                 button.Tooltip("Choose this candidate", ReferenceReadout.Selection(choice.Identity, ReferenceStatus.Observed));
                 button.RectTransform.gameObject.AddComponent<HoverReport>().Changed = over => {
                     if (over) pending.Highlight = choice; else if (ReferenceEquals(pending.Highlight, choice)) pending.Highlight = null;
@@ -1386,7 +1387,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void DrawReloadButton(UIPanelBuilder builder) {
             ui.Button(builder, "Reload Map Editor...", () => MapEditorReload.Request(host.Attachment, MapEditorReload.ActiveMapId))
-                .Disable(MapEditorReload.Error != null).Tooltip("Reload Map Editor", CommandBand.Tooltip(ReloadTip, MapEditorReload.Error == null ? null : CommandBand.Sentence(MapEditorReload.Error)));
+                .Disable(MapEditorReload.Error != null).Tooltip("Reload Map Editor", EditReasons.Tooltip(ReloadTip, MapEditorReload.Error == null ? null : EditReasons.Sentence(MapEditorReload.Error)));
             if (MapEditorReload.Error != null) ui.PlainLabel(builder, MapEditorReload.Error);
         }
     }

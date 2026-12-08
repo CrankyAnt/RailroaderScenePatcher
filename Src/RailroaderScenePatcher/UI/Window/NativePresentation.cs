@@ -47,6 +47,11 @@ namespace RailroaderScenePatcher.UI.Window {
     }
 
     internal sealed class NativePresentation : IDisposable {
+        internal static float RestoredContent(float saved, float minimumWindow, float frame) => Math.Max(saved, minimumWindow - frame);
+        internal static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
+            "Scene Patcher window " + reason + ": " + (open ? "open" : "closed") + ", object " + (active ? "active" : "inactive")
+            + ", at " + ShownNumber.Text(bounds[0]) + ", " + ShownNumber.Text(bounds[1]) + " size " + ShownNumber.Text(bounds[2]) + " x " + ShownNumber.Text(bounds[3])
+            + " on a screen of " + ShownNumber.Text(bounds[4]) + " x " + ShownNumber.Text(bounds[5]) + ".";
         internal const int DefaultWidth = 734, DefaultHeight = 660, MinimumWidth = 704, MinimumHeight = 470;
         const float NativeIconFill = 118f / 128f, IconBottom = 1.4f / 32f;
         internal const float DividerWidth = 6, DisclosureHitSize = 24, TitleGlyphSize = 13, TitleGlyphFont = 18;
@@ -104,7 +109,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal bool IsOpen => !disposed && window != null && window.NativeWindow.IsShown;
         internal bool DetailsOpen => !disposed && details != null && details.NativeWindow.IsShown;
         internal Rect PanelBounds => IsOpen ? WindowGeometry.Bounds((RectTransform)window.transform) : Rect.zero;
-        internal bool FieldFocused => IsOpen && CommandBand.FieldHasFocus(Time.frameCount, fieldFocusFrame);
+        internal bool FieldFocused => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldFocusFrame);
 
         internal ScenePatchWindow MainWindow => window;
         internal float Scale => scale;
@@ -137,7 +142,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             if (titleClose != null) {
                 var tooltip = titleClose.Ensure<global::UI.Tooltips.UITooltipProvider>();
-                tooltip.DynamicTooltipInfo = () => new TooltipInfo("Close", CommandBand.Tooltip(null, lockReason));
+                tooltip.DynamicTooltipInfo = () => new TooltipInfo("Close", EditReasons.Tooltip(null, lockReason));
                 tooltip.enabled = RepairMode;
             }
         }
@@ -239,7 +244,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     }
                 }
                 titleHelp.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
-                    new TooltipInfo("Window help", CommandBand.Tooltip(HelpRegion == WindowHelpRegion ? "Close Scene Patcher help." : "Open Scene Patcher help.", null));
+                    new TooltipInfo("Window help", EditReasons.Tooltip(HelpRegion == WindowHelpRegion ? "Close Scene Patcher help." : "Open Scene Patcher help.", null));
                 titleHelp.SetAsLastSibling();
             } catch (Exception e) {
                 if (titleHelp != null) UnityEngine.Object.Destroy(titleHelp.gameObject);
@@ -249,7 +254,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             var parent = close.transform.parent;
             titleReset = TryAddTitleIcon(manager, parent, "Reset layout", "CrankyAnt Scene Patcher reset layout", ResetGlyph(), () => ResetRequested?.Invoke(),
-                () => new TooltipInfo("Reset layout", CommandBand.Tooltip("Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.", lockReason)), out _);
+                () => new TooltipInfo("Reset layout", EditReasons.Tooltip("Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.", lockReason)), out _);
             titleDetails = TryAddTitleIcon(manager, parent, "Session details", "CrankyAnt Scene Patcher session details", DetailsGlyph(), ToggleDetails,
                 () => new TooltipInfo("Session details", DetailsOpen ? "Close the session details." : "Open Session details to see the edited mod's scene patch file, supplied definitions, diagnostics, and world choice candidates."), out detailsGlyph);
             compact.AddIcon(manager, parent);
@@ -480,7 +485,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (!(width > 0) || !(height > 0)) return;
                 var native = window.NativeWindow;
                 var frame = WindowGeometry.WindowFrame(native);
-                native.SetContentSize(new Vector2(CommandBand.RestoredContent(width, MinimumWidth, frame.x), CommandBand.RestoredContent(height, MinimumHeight, frame.y)));
+                native.SetContentSize(new Vector2(RestoredContent(width, MinimumWidth, frame.x), RestoredContent(height, MinimumHeight, frame.y)));
             } catch { }
         }
 
@@ -564,7 +569,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     row.Spacer();
                     busyText = row.AddLabel("").GetComponent<TMP_Text>();
                     busyCancel = row.AddButtonCompact("Cancel", () => CancelEdit?.Invoke()).Inactive(!editCanCancel)
-                        .Tooltip(() => new TooltipInfo("Cancel", CommandBand.Tooltip("Cancel the pending action.",
+                        .Tooltip(() => new TooltipInfo("Cancel", EditReasons.Tooltip("Cancel the pending action.",
                             editCanCancel ? null : "The action has started. Wait for it to finish.")));
                     row.Spacer();
                 }).Height(32);
@@ -613,7 +618,7 @@ namespace RailroaderScenePatcher.UI.Window {
             drag.Column = column; drag.Minimum = minimum; drag.Maximum = maximum; drag.Changed = changed;
             divider = drag; dividerWidth = desired;
             rule.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
-                new TooltipInfo("Outliner width", CommandBand.Tooltip("Drag to resize the outliner.", lockReason));
+                new TooltipInfo("Outliner width", EditReasons.Tooltip("Drag to resize the outliner.", lockReason));
         }
 
         internal void ResetLayout() => compact.Defer(() => {
@@ -654,7 +659,7 @@ namespace RailroaderScenePatcher.UI.Window {
             view.Ensure<Game.Settings.ScrollRectSettingsApplicator>();
             var scrollRect = view.GetComponent<ScrollRect>();
             if (scrollRect != null) {
-                scrollRect.scrollSensitivity = CommandBand.WheelStep(
+                scrollRect.scrollSensitivity = WindowInput.WheelStep(
                     Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor,
                     Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor);
                 view.Ensure<WheelFallback>();
@@ -678,8 +683,8 @@ namespace RailroaderScenePatcher.UI.Window {
                 var callout = group.transform;
                 if (IsOpen && group.alpha > 0f && callout.GetSiblingIndex() != callout.parent.childCount - 1)
                     callout.SetAsLastSibling();
-                if (!CommandBand.HidesTooltip(paused, IsOpen, tooltipHidden) && !tooltipHidden) return;
-                if (CommandBand.HidesTooltip(paused, IsOpen, tooltipHidden)) { if (group.alpha != 0f) group.alpha = 0f; tooltipHidden = true; return; }
+                if (!WindowInput.HidesTooltip(paused, IsOpen, tooltipHidden) && !tooltipHidden) return;
+                if (WindowInput.HidesTooltip(paused, IsOpen, tooltipHidden)) { if (group.alpha != 0f) group.alpha = 0f; tooltipHidden = true; return; }
                 tooltipHidden = false;
                 if (UiAccess.IsTooltipVisible(controller)) group.alpha = 1f;
             } catch { tooltipHidden = false; }
@@ -716,7 +721,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (root == null) continue;
                 foreach (var rect in root.GetComponentsInChildren<ScrollRect>(true)) {
                     if (rect == null) continue;
-                    var wanted = rect == OutlinerView ? OutlinerRowHeight * CommandBand.WheelRows : step;
+                    var wanted = rect == OutlinerView ? OutlinerRowHeight * WindowInput.WheelRows : step;
                     if (rect.scrollSensitivity != wanted) rect.scrollSensitivity = wanted;
                 }
             }
@@ -726,7 +731,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         string WindowState(string reason) {
             var bounds = window == null ? Rect.zero : WindowGeometry.Bounds((RectTransform)window.transform);
-            return CommandBand.WindowLog(reason, IsOpen, window != null && window.gameObject.activeInHierarchy,
+            return WindowLog(reason, IsOpen, window != null && window.gameObject.activeInHierarchy,
                 new[] { bounds.x, bounds.y, bounds.width, bounds.height, Screen.width, Screen.height });
         }
 

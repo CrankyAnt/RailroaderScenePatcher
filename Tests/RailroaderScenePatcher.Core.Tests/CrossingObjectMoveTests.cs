@@ -146,11 +146,11 @@ static class CrossingObjectMoveTests {
         public SceneObservation Of(Node n) {
             var at = Tree.World(n);
             if (n.IsCrossing) return new SceneObservation(n, CrossingObjectScene.Identity(Scene, n.Path, Shared(n)), CrossingObjectScene.Family, n.Active, at.Position, at.Rotation,
-                new string[0], new string[0], new string[0], CommandBand.CrossingObjectOperations, new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing });
+                new string[0], new string[0], new string[0], ObjectOperations.CrossingObjectOperations, new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing });
             if (n.Crossbuck) return new SceneObservation(n, new TargetIdentity(Scene, n.Path, SceneObjects.ComponentType, SceneObjects.Structure, Shared(n.Parent)), SceneFamilies.SceneObject, n.Active, at.Position, at.Rotation,
-                new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations, new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
+                new string[0], new string[0], new string[0], ObjectOperations.CrossbuckOperations, new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
             return new SceneObservation(n, new TargetIdentity(Scene, n.Path, "Track.TrackMarker", CrossingPadScene.Structure), SceneFamilies.CrossingPad, n.Active, at.Position, at.Rotation,
-                new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), "Marker segment=" + n.Binding }, new string[0], new string[0], CommandBand.PadOperations);
+                new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), "Marker segment=" + n.Binding }, new string[0], new string[0], ObjectOperations.PadOperations);
         }
         public override IEnumerable<SceneObservation> Discover() => tree.All.Where(n => n.IsCrossing || n.Crossbuck || n.Pad).Select(Of).ToList();
         public override SceneObservation Observe(object handle, TargetIdentity identity) => handle is Node n && tree.All.Contains(n) ? Of(n) : null;
@@ -386,10 +386,10 @@ static class CrossingObjectMoveTests {
         var entry = new Inspection(new Fixture().Tree).Discover().First(e => e.Family == CrossingObjectScene.Family);
         var edits = SupportedEdits.Of(entry);
         Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
-            && new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, true) == null)
-            && SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) == null
+            && new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, true) == null)
+            && SupportedEdits.ModeBlock(edits, SupportedEdits.FollowMode, true) == null
             && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingObjectActivity), "Placement tab modes and activity refusal match crossing");
         var unsupported = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
-        Assert(SupportedEdits.ReasonOf(unsupported, SupportedEdits.Move) == EditReasons.Short(RefusalCode.GameBuild) && SupportedEdits.ModeBlock(unsupported, CommandBand.GizmoMode, true) != null, "Unsupported whole move blocks modes with GameBuild reason");
+        Assert(SupportedEdits.ReasonOf(unsupported, SupportedEdits.Move) == EditReasons.Short(RefusalCode.GameBuild) && SupportedEdits.ModeBlock(unsupported, SupportedEdits.GizmoMode, true) != null, "Unsupported whole move blocks modes with GameBuild reason");
     }
 }

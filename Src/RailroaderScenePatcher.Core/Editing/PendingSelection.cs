@@ -7,6 +7,8 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing {
+    internal enum TrackPickPurpose { Other, Snap, Follow, MarkerBinding, ConstructionBinding }
+
     public enum SelectionKind { SceneObject, TrackSegment, TrackNode }
 
     public sealed class SelectionIdentity : IEquatable<SelectionIdentity> {
@@ -210,6 +212,15 @@ namespace RailroaderScenePatcher.Core.Editing {
 
     // Non-inspect choices exclude shared identities and current bindings to prevent guaranteed refusals.
     public static class SelectionOffers {
+        internal static IReadOnlyList<SelectionIdentity> TrackPickExclusions(
+            TrackPickPurpose purpose, Func<IReadOnlyList<string>> constructionSegments, string? markerSegment) {
+            if (purpose == TrackPickPurpose.ConstructionBinding)
+                return constructionSegments().Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray();
+            if (purpose == TrackPickPurpose.MarkerBinding && markerSegment != null && markerSegment.Length != 0)
+                return new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, markerSegment) };
+            return Array.Empty<SelectionIdentity>();
+        }
+        internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
         public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly, SelectionIdentity excluded = null) =>
             For(candidates, inspectOnly, excluded == null ? null : new[] { excluded });
         public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly, IEnumerable<SelectionIdentity> excluded) {

@@ -197,16 +197,16 @@ static class FailureRecoveryTests {
             && feedback.Recovery?.Kind == FailureKind.Blocked && w.Scene.MutationCalls == calls && w.P.X == 80 && w.Session.GuardOutcome(Q) == null, "Blocked guard runs before stale check");
     }
     static void FailureColourFollowsTheFailureKind() {
-        Assert(CommandBand.RecoveryWarning(FailureKind.AwaitingOutput), "AwaitingOutput uses warning colour");
+        Assert(EditFeedback.RecoveryWarning(FailureKind.AwaitingOutput), "AwaitingOutput uses warning colour");
         foreach (var kind in new[] { FailureKind.Refused, FailureKind.DependencyFailed, FailureKind.Restored, FailureKind.IncompleteCleanup, FailureKind.Blocked, FailureKind.AlreadyFailed })
-            Assert(!CommandBand.RecoveryWarning(kind), kind + " uses failure colour");
+            Assert(!EditFeedback.RecoveryWarning(kind), kind + " uses failure colour");
         var scene = new OutputScene { Origin = 0 }; var p = NewBox(4); scene.Objects["p"] = new List<object> { p };
         scene.Observations = () => new[] { new SceneObservation(p, P, "Board", p.Active, p.Position.ToArray(), p.Rotation.ToArray(), new string[0], new string[0], new string[0], "Fixed placement") };
         var session = new PatchEditingSession(new PatchEngine(scene), new NativeMapEditor(), new Store());
         var inventory = new SceneInventory(scene); inventory.Refresh(); var feedback = new EditFeedback();
         scene.FailNextApplies = 1; scene.Pending = true;
         feedback.Run("Placement", "Placement", null, inventory, inventory.Entries.Single(), i => session.Edit(P, At(70), null, i));
-        Assert(feedback.Messages[0].Recovery?.Kind == FailureKind.AwaitingOutput && CommandBand.RecoveryWarning(feedback.Messages[0].Recovery.Kind), "Message carries AwaitingOutput warning kind");
+        Assert(feedback.Messages[0].Recovery?.Kind == FailureKind.AwaitingOutput && EditFeedback.RecoveryWarning(feedback.Messages[0].Recovery.Kind), "Message carries AwaitingOutput warning kind");
     }
     static void PlayerMessagesDoNotSendPlayersToTheJson() {
         var (scene, p, _, _) = World(); scene.FailingTarget = p; scene.FailRestore = true;

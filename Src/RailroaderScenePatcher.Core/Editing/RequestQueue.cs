@@ -6,6 +6,7 @@ using System;
 namespace RailroaderScenePatcher.Core.Editing {
     // Single pending request waiting on scene sync; cancelled with a refusal on close or navigation.
     internal sealed class RequestQueue {
+        internal static bool ClearsConnectionsPreviewOnQueue(string place) => place != EditFeedback.GizmoPlace;
         readonly EditFeedback feedback;
         Action run;
         string action;

@@ -58,35 +58,35 @@ static class RailBridgeTests {
 
     static void ObjectTabNamesTheConstructionSegments() {
         ObservedReference Segment(string id, ReferenceStatus status) => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, status, isBinding: true);
-        var two = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
+        var two = ObjectUse.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
         Assert(two.Contains("seg-a") && two.Contains("seg-gone"), "Construction names its segments");
-        Assert(CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
-        Assert(CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == CommandBand.Decorative, "Plate girder bridge without controller is decorative");
+        Assert(ObjectUse.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
+        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == ObjectUse.Decorative, "Plate girder bridge without controller is decorative");
     }
 
     static void MissingSegmentIsAProblemWithItsRepair() {
         var known = new HashSet<string> { "seg-a", "seg-new-1", "seg-new-2" };
-        var missing = CommandBand.ConstructionSegmentFindings(new[] { "seg-a", "cjwp8g" }, known, "no graph");
+        var missing = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "seg-a", "cjwp8g" }, known, "no graph");
         Assert(missing.Problems.Count == 1 && missing.Problems[0].Text.Contains("cjwp8g") && missing.Note == null, "Missing segment reports a problem naming it");
-        var empty = CommandBand.ConstructionSegmentFindings(new[] { " " }, known, "no graph");
+        var empty = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { " " }, known, "no graph");
         Assert(empty.Problems.Count == 1, "Empty segment ID is a problem");
-        Assert(CommandBand.ConstructionSegmentFindings(new[] { "seg-new-1", "seg-new-2" }, known, "no graph").Problems.Count == 0, "Existing segments have no problem");
-        var unknown = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g" }, null, "no graph");
+        Assert(ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "seg-new-1", "seg-new-2" }, known, "no graph").Problems.Count == 0, "Existing segments have no problem");
+        var unknown = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "cjwp8g" }, null, "no graph");
         Assert(unknown.Problems.Count == 0 && unknown.Note != null && unknown.Note.Contains("no graph"), "Unavailable graph leaves an inspection note");
-        var unknownEmpty = CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g", "" }, null, "no graph");
+        var unknownEmpty = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "cjwp8g", "" }, null, "no graph");
         Assert(unknownEmpty.Problems.Single().Text == empty.Problems.Single().Text && unknownEmpty.Note == unknown.Note, "Empty ID remains a problem without graph");
-        var absent = CommandBand.ConstructionSegmentFindings(null, null, "no graph");
+        var absent = ConstructionSegmentEditing.ConstructionSegmentFindings(null, null, "no graph");
         Assert(absent.Problems.Count == 0 && absent.Note == null, "No construction: no problem or note");
-        Assert(CommandBand.ConstructionSegmentFindings(new[] { "cjwp8g", "cjwp8g", "", " " }, known, "no graph").Problems.Count == 2, "Each problem is listed once");
+        Assert(ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "cjwp8g", "cjwp8g", "", " " }, known, "no graph").Problems.Count == 2, "Each problem is listed once");
         var ids = new[] { "cjwp8g" };
         foreach (var structure in new[] { SceneObjects.Structure, ConstructionSceneryScene.Structure }) {
-            var result = CommandBand.RepairableConstructionFindings(structure, ids, known, "no graph");
-            Assert(result.Problems.Single().Text == missing.Problems.Single().Text && CommandBand.OffersConstructionRepair(result.Problems) && !CommandBand.OffersBindingRepair(result.Problems),
+            var result = ConstructionSegmentEditing.RepairableConstructionFindings(structure, ids, known, "no graph");
+            Assert(result.Problems.Single().Text == missing.Problems.Single().Text && ConstructionSegmentEditing.OffersConstructionRepair(result.Problems) && !GuidedTaskState.OffersBindingRepair(result.Problems),
                 "Editable construction offers only construction repair");
         }
         foreach (var structure in new[] { ChildObjects.Structure, null })
-            Assert(CommandBand.RepairableConstructionFindings(structure, ids, known, "no graph").Problems.Count == 0, "Non-editable construction reports no problem");
-        Assert(CommandBand.OffersConstructionRepair(empty.Problems) && !CommandBand.OffersBindingRepair(empty.Problems), "Empty segment offers only construction repair");
+            Assert(ConstructionSegmentEditing.RepairableConstructionFindings(structure, ids, known, "no graph").Problems.Count == 0, "Non-editable construction reports no problem");
+        Assert(ConstructionSegmentEditing.OffersConstructionRepair(empty.Problems) && !GuidedTaskState.OffersBindingRepair(empty.Problems), "Empty segment offers only construction repair");
     }
 
     static void BridgeEditsInScenePatchEditing() {
@@ -307,8 +307,8 @@ static class RailBridgeTests {
         Assert(session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Restored), StringComparison.Ordinal)
             && session.Changes(GroupId(Girder)).Single().StartsWith(FailureLabels.Of(FailureKind.DependencyFailed), StringComparison.Ordinal),
             "Changes tab names each failure kind");
-        Assert(ReferenceEquals(CommandBand.Badges(true, false, CommandBand.ShownFailure(true, bryson.Kind)).Single(), CommandBand.NotApplied)
-            && CommandBand.RowMarkers(false, true, false, CommandBand.ShownFailure(true, plate.Kind)) == "\u00d7", "Both show the not applied badge and marker");
+        Assert(ReferenceEquals(ObjectLabels.Badges(true, false, ObjectLabels.ShownFailure(true, bryson.Kind)).Single(), ObjectLabels.NotApplied)
+            && ObjectLabels.RowMarkers(false, true, false, ObjectLabels.ShownFailure(true, plate.Kind)) == "\u00d7", "Both show the not applied badge and marker");
     }
 
     static void ReadAgainShowsItsFailures() {

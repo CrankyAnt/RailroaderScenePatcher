@@ -304,7 +304,7 @@ static class GroundMaskTests {
         var session = new PatchEditingSession(f.Engine, mapEditor, new Store { Patch = text }, scenePatchFileKey: "author/pack"); mapEditor.Session = session;
         var refusal = session.Refusal(StationId);
         Assert(refusal != null && refusal.Contains("can't be placed in this test") && session.IsChanged(StationId) && session.Changes(StationId).Count == 1, "Session exposes refusal");
-        Assert(CommandBand.ShownFailure(true, FailureKind.Refused) == FailureKind.Refused && CommandBand.ShownFailure(false, FailureKind.Refused) == null && CommandBand.ShownFailure(true, null) == null, "ShownFailure requires changed state");
+        Assert(ObjectLabels.ShownFailure(true, FailureKind.Refused) == FailureKind.Refused && ObjectLabels.ShownFailure(false, FailureKind.Refused) == null && ObjectLabels.ShownFailure(true, null) == null, "ShownFailure requires changed state");
         Assert(new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = text }, scenePatchFileKey: "other/pack").Refusal(StationId) == null, "Other key sees no refusal");
         Assert(session.Remove(StationId).Applied && session.Refusal(StationId) == null && !session.IsChanged(StationId), "Remove clears refusal");
         mapEditor.Undo();
@@ -449,8 +449,8 @@ static class GroundMaskTests {
     }
 
     static void ObjectTabNamesTheMaskHolder() {
-        Assert(CommandBand.HoldsGroundMask(new[] { "Culling", CommandBand.GroundMaskDependency(false, new[] { "Mask" }, false) }) && !CommandBand.HoldsGroundMask(new[] { "Culling" }) && !CommandBand.HoldsGroundMask(null), "Mask dependency detected");
-        Assert(CommandBand.GroundMaskUse(CommandBand.PartDecorative, true, new[] { "Culling" }) == CommandBand.PartDecorative, "No mask keeps text");
+        Assert(ObjectUse.HoldsGroundMask(new[] { "Culling", ObjectUse.GroundMaskDependency(false, new[] { "Mask" }, false) }) && !ObjectUse.HoldsGroundMask(new[] { "Culling" }) && !ObjectUse.HoldsGroundMask(null), "Mask dependency detected");
+        Assert(ObjectUse.GroundMaskUse(ObjectUse.PartDecorative, true, new[] { "Culling" }) == ObjectUse.PartDecorative, "No mask keeps text");
     }
 
     internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, SceneTargetHandler Scene)> setup, string move, string holderName = "Mask", double[] offset = null) {

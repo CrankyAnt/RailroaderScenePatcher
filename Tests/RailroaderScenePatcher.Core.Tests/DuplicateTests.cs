@@ -53,7 +53,7 @@ static class DuplicateTests {
         Assert(DuplicateState.EmptyHeadingTooltip("Crossing Unprotected", path) == path, "The heading tooltip gives the crossing object's full path");
         Assert(DuplicateState.EmptyHeadingTooltip(null, path) == null && DuplicateState.EmptyHeadingTooltip("", null) == null, "No selection has no tooltip");
         Assert(DuplicateState.EmptyInstruction("Crossing Unprotected") == null, "A selected crossing node has no select instruction");
-        Assert(DuplicateState.EmptyInstruction(null) == CommandBand.SelectInstruction && DuplicateState.EmptyInstruction("") == CommandBand.SelectInstruction, "Without a selection the select instruction shows");
+        Assert(DuplicateState.EmptyInstruction(null) == DuplicateState.SelectInstruction && DuplicateState.EmptyInstruction("") == DuplicateState.SelectInstruction, "Without a selection the select instruction shows");
     }
     internal static void Run() {
         DuplicateIsInactiveWhereItDoesNotApply();
@@ -171,7 +171,7 @@ static class DuplicateTests {
         }
 
         var shared = rows.FirstOrDefault(r => r.Family == SceneFamilies.TrackMarker && r.Identity.Structure == null && r.GroupPath == null);
-        Assert(shared == null || DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared), "Uneditable marker is not duplicated");
+        Assert(shared == null || DuplicateState.Reason(shared, null) == ObjectOperations.EditReason(shared), "Uneditable marker is not duplicated");
         var only = rows.FirstOrDefault(r => r.InspectionOnly != null);
         Assert(only == null || DuplicateState.Reason(only, null) == (only.Refusal == null ? DuplicateState.InspectionOnly : EditReasons.Shown(only.Refusal)), "Inspection-only object is not duplicated");
     }

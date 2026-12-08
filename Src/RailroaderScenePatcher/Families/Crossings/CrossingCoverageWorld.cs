@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             context.Read(() => coverageRefusal = ProblemRefusal(go));
             details.Refusal = coverageRefusal;
             details.Structure = coverageRefusal == null ? Structure : null;
-            details.Operations = coverageRefusal == null ? CommandBand.CrossingControllerOperations : CommandBand.NotEditable(coverageRefusal.Detail);
+            details.Operations = coverageRefusal == null ? ObjectOperations.CrossingControllerOperations : ObjectOperations.NotEditable(coverageRefusal.Detail);
         }
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
         static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
@@ -208,10 +208,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
             context.Read(() => spanHolder = CrossingDeviceWorld.HolderOf(target));
             details.HolderPath = spanHolder == null ? null : SceneHierarchy.PathOf(spanHolder.transform);
             details.PatcherOwnedSpan = CrossingCoverageWorld.Owns(target);
-            details.InspectionOnly = CommandBand.SpanInspectionOnlyRefusal(spanHolder != null);
+            details.InspectionOnly = ObjectOperations.SpanInspectionOnlyRefusal(spanHolder != null);
             if (spanHolder != null) {
-                details.Refusal = new Refusal(RefusalCode.Crossing, CommandBand.DetectionSpanOperations);
-                details.Operations = CommandBand.DetectionSpanOperations;
+                details.Refusal = new Refusal(RefusalCode.Crossing, ObjectOperations.DetectionSpanOperations);
+                details.Operations = ObjectOperations.DetectionSpanOperations;
             }
         }
     }

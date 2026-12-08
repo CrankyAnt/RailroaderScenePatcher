@@ -61,7 +61,7 @@ namespace RailroaderScenePatcher.World {
             var position = entry.Position.Count == 3
                 ? new[] { new Vector3((float)entry.Position[0], (float)entry.Position[1], (float)entry.Position[2]) }
                 : Array.Empty<Vector3>();
-            var label = CommandBand.CandidateLabel(entry);
+            var label = ObjectLabels.CandidateLabel(entry);
             var details = entry.ConnectionReferences.Select(reference => reference.Caption + ": " + reference.Display()).ToList();
             if (entry.MarkerId != null)
                 details.Insert(0, ReferenceReadout.Id(ReferenceKind.Marker, entry.MarkerId, entry.MarkerIdStatus));
@@ -406,7 +406,7 @@ namespace RailroaderScenePatcher.World {
                 : null;
             overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, SceneCoordinates.Offset(), covered, canvas, point,
                 inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends), routes,
-                quietBound: CommandBand.EditsCoverage(inspected?.Identity));
+                quietBound: ObjectOperations.EditsCoverage(inspected?.Identity));
         }
         string enteredId; SpatialCandidate enteredMark; int enteredAt = -100;
         SpatialCandidate EnteredSegment(BindingEnds ends) {
@@ -422,7 +422,7 @@ namespace RailroaderScenePatcher.World {
         SpatialCandidate[] EndMarks(BindingEnds ends) {
             if (ends == null) return null;
             var identity = SelectionIdentity.Graph(SelectionKind.TrackSegment, ends.Segment);
-            SpatialCandidate Mark(string end, double[] at) => new SpatialCandidate(new SelectionCandidate(ends, identity, CommandBand.EndMark(end, ends.Segment), "segment end " + end),
+            SpatialCandidate Mark(string end, double[] at) => new SpatialCandidate(new SelectionCandidate(ends, identity, PadBindingWindow.EndMark(end, ends.Segment), "segment end " + end),
                 new[] { new Vector3((float)at[0], (float)at[1], (float)at[2]) }, null);
             return new[] { Mark("a", ends.A), Mark("b", ends.B) };
         }

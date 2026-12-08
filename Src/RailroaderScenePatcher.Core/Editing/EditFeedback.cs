@@ -9,7 +9,17 @@ using RailroaderScenePatcher.Core.Scene;
 namespace RailroaderScenePatcher.Core.Editing {
     // Tracks last action feedback; clears on object change, Undo/Redo, or view switch (keeping General/Kept).
     internal sealed class EditFeedback {
-        internal const string CopyIdPlace = "Copy ID", HistoryPlace = "Undo/Redo";
+        internal const string CopyIdPlace = "Copy ID", HistoryPlace = "Undo/Redo", GizmoPlace = "Gizmo";
+        internal const string UnchangedResult = "The object already has this value.";
+        internal static string EditResult(string action, bool unchanged, bool reverted, string? completed) =>
+            unchanged ? UnchangedResult
+            : reverted ? action + " completed. This matches the value the object has without this mod, so Scene Patcher cleared the mod value."
+            : completed ?? action + " completed.";
+        internal static bool RecoveryWarning(FailureKind kind) => kind == FailureKind.AwaitingOutput;
+        internal static string LogEntry(string? place, string? objectPath, string message) =>
+            (String.IsNullOrEmpty(place) ? "" : "[" + place + "] ") + (String.IsNullOrEmpty(objectPath) ? "" : objectPath + ": ") + message;
+        internal static string WithoutSource(string? source, string text) =>
+            source != null && text.StartsWith(source + " ", StringComparison.OrdinalIgnoreCase) ? text.Substring(source.Length + 1) : text;
         internal enum PrimaryMessage { None, BackupDiagnosis, Working, WorldChoice, ConfirmedChoice, Reported }
         internal static PrimaryMessage Primary(PatchEditingSession session, bool working, bool worldChoice) =>
             Primary(HasBackupNotice(session), working, worldChoice);
@@ -55,7 +65,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal Func<string, string> Describe;
         internal readonly System.Collections.Generic.HashSet<string> FilePlaces = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
         internal string LogLine(string message, string objectPath, string fileLabel) =>
-            CommandBand.LogLine(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
+            LogEntry(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
         void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
         string pendingHistoryNotice;
         internal void QueueHistoryNotice(string message) { pendingHistoryNotice = message; }
@@ -83,7 +93,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void InventoryCurrent() { messages.RemoveAll(m => m.Text.IndexOf(SceneInventory.StaleRefusal, StringComparison.Ordinal) >= 0); }
         // Gizmo keeps the earlier Copy ID result for the same inspection.
         internal void Report(string place, string message) {
-            if (place == CommandBand.GizmoPlace) messages.RemoveAll(m => m.Source != CopyIdPlace || m.FollowUp);
+            if (place == GizmoPlace) messages.RemoveAll(m => m.Source != CopyIdPlace || m.FollowUp);
             else messages.Clear();
             messages.Insert(0, New(place, message, false));
             Log();
@@ -117,10 +127,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void Withdraw(string place, string message) { messages.RemoveAll(m => m.Source == place && m.Text == message); }
         internal void Refuse(string place, string action, Refusal refusal) {
             var code = refusal?.Code ?? RefusalCode.None;
-            Report(place, action + " refused. " + CommandBand.Sentence(EditReasons.Message(code, refusal?.Detail)));
+            Report(place, action + " refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail)));
         }
         internal void Refuse(string place, string action, string reason) =>
-            Report(place, action + " refused. " + CommandBand.Sentence(reason));
+            Report(place, action + " refused. " + EditReasons.Sentence(reason));
         // Pinning compares the scene first unless a pre-pinned token is passed.
         internal bool Run(string place, string action, string blocked, SceneInventory inventory, SceneObservation selected, Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null, Func<Outcome> guard = null) {
             void RefuseCaught(Exception e) {
@@ -140,7 +150,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (outcome == null) { Refuse(place, action, "Scene Patcher couldn't determine the result of the edit"); return false; }
             if (!outcome.Applied) { ReportFailure(place, action, selected, outcome); return false; }
             // completed overrides "completed" when an edit applies with a different effect (e.g. crossing pad).
-            Report(place, CommandBand.EditResult(action, outcome.Unchanged, outcome.Reverted, completed));
+            Report(place, EditResult(action, outcome.Unchanged, outcome.Reverted, completed));
             if (outcome.Notice != null) Follow(place, outcome.Notice);
             return true;
         }

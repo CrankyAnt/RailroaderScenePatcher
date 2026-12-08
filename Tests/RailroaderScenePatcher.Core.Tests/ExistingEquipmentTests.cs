@@ -378,13 +378,13 @@ static class ExistingEquipmentTests {
             new SceneObservationDetails { InspectionOnly = inspectionOnly, DisplayName = displayName, HolderPath = holder, Refusal = refusal });
 
     static void SpanEditabilityFollowsItsHolder() =>
-        Assert(CommandBand.SpanInspectionOnlyRefusal(true) == null && CommandBand.SpanInspectionOnlyRefusal(false)?.Code == RefusalCode.Family, "Holder decides span editability");
+        Assert(ObjectOperations.SpanInspectionOnlyRefusal(true) == null && ObjectOperations.SpanInspectionOnlyRefusal(false)?.Code == RefusalCode.Family, "Holder decides span editability");
 
     static void InspectorNamesWhatAppliesAndWhy() {
-        var mastEdits = SupportedEdits.Of(EditEntries.Of(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations));
-        foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
+        var mastEdits = SupportedEdits.Of(EditEntries.Of(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, ObjectOperations.MastOperations));
+        foreach (var mode in new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode })
             Assert(SupportedEdits.ModeBlock(mastEdits, mode, true) == null, "Mode " + mode + " open for mast");
-        Assert(SupportedEdits.ModeBlock(mastEdits, CommandBand.FollowMode, true) == null, "Follow open for mast");
+        Assert(SupportedEdits.ModeBlock(mastEdits, SupportedEdits.FollowMode, true) == null, "Follow open for mast");
         NonconformingEquipmentHasItsOperationsDisabled();
         TrackBindingWithoutBindingShowsItsReason();
     }
@@ -396,16 +396,16 @@ static class ExistingEquipmentTests {
         var span = Row(Crossing + "/Track 1 East", "Track span", Crossing, "x", "Span ID: Pcyi", "Lower segment: S8rj", "Upper segment: Sx88");
         var looseSpan = Row("World/Loose Span", "Track span");
         var controller = Row(Crossing, "Grade crossing controller");
-        var mast = Row(Mast1Path, ExistingEquipmentScene.MastFamily, operations: CommandBand.MastOperations);
-        var bell = Row(BellPath, ExistingEquipmentScene.BellFamily, operations: CommandBand.BellOperations);
+        var mast = Row(Mast1Path, ExistingEquipmentScene.MastFamily, operations: ObjectOperations.MastOperations);
+        var bell = Row(BellPath, ExistingEquipmentScene.BellFamily, operations: ObjectOperations.BellOperations);
         var board = Row("World/Board", "Board");
         foreach (var row in new[] { span, looseSpan, controller, mast, bell, board })
             Assert(!SupportedEdits.HoldsBinding(row.Family) && row.MarkerLocation == null, row.Family + " has no Track binding");
         foreach (var row in new[] {
-            Row("World/Marker", "Generic track marker", operations: CommandBand.NotEditable("type Siding")),
-            Row("World/Pad", "Crossing pad marker", operations: CommandBand.NotEditable("refused")),
-            Row("World/Milepost", "Milepost", operations: CommandBand.NotEditable("refused"))
-        }) Assert(SupportedEdits.HoldsBinding(row.Family) && SupportedEdits.ReasonOf(SupportedEdits.Of(row), SupportedEdits.Binding) == CommandBand.EditReason(row), "Refused " + row.Family + " preserves binding reason");
+            Row("World/Marker", "Generic track marker", operations: ObjectOperations.NotEditable("type Siding")),
+            Row("World/Pad", "Crossing pad marker", operations: ObjectOperations.NotEditable("refused")),
+            Row("World/Milepost", "Milepost", operations: ObjectOperations.NotEditable("refused"))
+        }) Assert(SupportedEdits.HoldsBinding(row.Family) && SupportedEdits.ReasonOf(SupportedEdits.Of(row), SupportedEdits.Binding) == ObjectOperations.EditReason(row), "Refused " + row.Family + " preserves binding reason");
         Assert(!SupportedEdits.HoldsBinding(Row("World/Carrier", "Station", bindings: new[] { "Marker segment: Abc", "Other: x" }).Family)
             && !SupportedEdits.HoldsBinding(Row("World/Named", "Station", bindings: new[] { "Registered track location: Segment Abc / end a / 1 m" }).Family), "Station lacks editable binding fields");
     }
@@ -413,18 +413,18 @@ static class ExistingEquipmentTests {
     static void NonconformingEquipmentHasItsOperationsDisabled() {
         var problem = ExistingEquipmentPattern.MastRefusal(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power" } } }, new[] { "lights", "gates" });
         var bellProblem = ExistingEquipmentPattern.BellRefusal(new ExistingBellFacts { ControllerActive = false });
-        var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.NotEditable(problem.Detail), displayName: "Signal 1 at Bryson Everett", refusal: problem);
-        var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, CommandBand.NotEditable(bellProblem.Detail), refusal: bellProblem);
-        var conforming = Entry(Mast2Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, CommandBand.MastOperations, structure: ExistingEquipmentScene.MastStructure);
+        var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, ObjectOperations.NotEditable(problem.Detail), displayName: "Signal 1 at Bryson Everett", refusal: problem);
+        var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, ObjectOperations.NotEditable(bellProblem.Detail), refusal: bellProblem);
+        var conforming = Entry(Mast2Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, ObjectOperations.MastOperations, structure: ExistingEquipmentScene.MastStructure);
         foreach (var (row, expectedCode) in new[] { (mast, RefusalCode.Structure), (bell, RefusalCode.ControllerDisabled) }) {
-            Assert(!CommandBand.EditableStructure(row.Identity.Structure) && CommandBand.RefusedEquipment(row.Family, row.Operations), "Entry is refused equipment");
+            Assert(!ObjectOperations.EditableStructure(row.Identity.Structure) && ObjectOperations.RefusedEquipment(row.Family, row.Operations), "Entry is refused equipment");
             var edits = SupportedEdits.Of(row);
             Assert(edits.All(e => e.Key == DuplicateState.Label ? e.Code != RefusalCode.None : e.Code == expectedCode), "Expected refusal code " + expectedCode);
-            var shown = CommandBand.EditReason(row);
-            foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode })
+            var shown = ObjectOperations.EditReason(row);
+            foreach (var mode in new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode })
                 Assert(SupportedEdits.ModeBlock(edits, mode, false) == shown, "Mode " + mode + " disabled");
-            Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == shown && CommandBand.InspectorEditBlock(false, row) == shown, "Move, rotation, and Enabled disabled");
+            Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == shown && ObjectOperations.InspectorEditBlock(false, row) == shown, "Move, rotation, and Enabled disabled");
         }
-        Assert(!CommandBand.RefusedEquipment(conforming.Family, conforming.Operations) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), CommandBand.NumericMode, true) == null && CommandBand.InspectorEditBlock(true, conforming) == null, "Conforming mast stays editable");
+        Assert(!ObjectOperations.RefusedEquipment(conforming.Family, conforming.Operations) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), SupportedEdits.NumericMode, true) == null && ObjectOperations.InspectorEditBlock(true, conforming) == null, "Conforming mast stays editable");
     }
 }

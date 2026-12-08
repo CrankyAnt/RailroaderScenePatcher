@@ -289,14 +289,14 @@ static class MilepostTests {
         Assert(session.Remove(post48).Applied && !u48.Active && w2.Posts[u48].Mileage == 48 && w2.Posts[u48].Text == "48", "Remove restores inactive state keeping mileage and text");
     }
     static void EnableIsInactiveForAGroupFollower() {
-        Assert(CommandBand.ActivityRefusal(enable: true, followsGroup: true)?.Code == RefusalCode.GroupEnable
-            && CommandBand.ActivityRefusal(enable: false, followsGroup: true) == null
-            && CommandBand.ActivityRefusal(enable: true, followsGroup: false) == null, "ActivityRefusal for group follower");
+        Assert(ObjectOperations.ActivityRefusal(enable: true, followsGroup: true)?.Code == RefusalCode.GroupEnable
+            && ObjectOperations.ActivityRefusal(enable: false, followsGroup: true) == null
+            && ObjectOperations.ActivityRefusal(enable: true, followsGroup: false) == null, "ActivityRefusal for group follower");
     }
     // Helpers.MilePost.UpdateMileage is empty and TextSynchronizer copies a stored string, so following track changes neither value.
     static void AFollowingMilepostKeepsItsMileValueAndText() {
-        var edits = SupportedEdits.Of(EditEntries.Of("Milepost", MilepostScene.Structure, CommandBand.MilepostOperations));
-        Assert(SupportedEdits.ModeBlock(edits, CommandBand.FollowMode, true) == null, "Follow open for milepost");
+        var edits = SupportedEdits.Of(EditEntries.Of("Milepost", MilepostScene.Structure, ObjectOperations.MilepostOperations));
+        Assert(SupportedEdits.ModeBlock(edits, SupportedEdits.FollowMode, true) == null, "Follow open for milepost");
         var (world, _, t47, scene) = Setup();
         var tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }));
         var capabilities = new SceneCapabilities(() => world.MapIds) { Tracks = tracks }; capabilities.Add(scene);
@@ -307,7 +307,7 @@ static class MilepostTests {
         tracks.DefaultPose = new TrackPose(new[] { 1250.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         Assert(engine.Apply(follow).Outcomes["follow-post"].Applied && t47.Position[0] == 253 && Kept(world, t47) == "T|False|47|47|post-mesh" && world.Posts[t47].Rendered == "47",
             "moved track carries the post and keeps mile value and text");
-        foreach (var mode in new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode })
+        foreach (var mode in new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode })
             Assert(SupportedEdits.ModeBlock(edits, mode, true) == null, mode + " open for milepost");
     }
     static void DuplicateMarkerIdRefusesRebindButNotPlacement() {

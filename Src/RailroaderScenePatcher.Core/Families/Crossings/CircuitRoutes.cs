@@ -431,7 +431,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             island = Island;
             if (Island == null) return PlaceIsland;
             if (IslandFields[0] == shown[0] && IslandFields[1] == shown[1]) return null;
-            if (!CommandBand.Entered(IslandFields[0], Island.Center, out var center, Math.Round(Island.Center, 2)) || !CommandBand.Entered(IslandFields[1], Island.Length, out var length, Math.Round(Island.Length, 2))
+            if (!EnteredEditValues.Entered(IslandFields[0], Island.Center, out var center, Math.Round(Island.Center, 2)) || !EnteredEditValues.Entered(IslandFields[1], Island.Length, out var length, Math.Round(Island.Length, 2))
                 || Double.IsNaN(center + length) || Double.IsInfinity(center + length)) {
                 island = null;
                 return IslandNotNumbers;

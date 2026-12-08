@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System;
@@ -29,7 +30,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var width = frame.rect.width;
             if (width <= 0 || width == lastWidth) return;
             lastWidth = width;
-            text.text = CommandBand.ProblemButtonLabel(label, width, value => text.GetPreferredValues(value).x);
+            text.text = ScenePatcherUi.ProblemButtonLabel(label, width, value => text.GetPreferredValues(value).x);
         }
     }
 
@@ -55,6 +56,29 @@ namespace RailroaderScenePatcher.UI.Window {
         // A footer message area grows with its content up to this multiple of its minimum height, then scrolls.
         internal const float MessageAreaMaximumScale = 2f;
         internal const string Red = "#FF8080", Amber = "#E8A33D", Green = "#7FB86B", Blue = "#4DCCFF";
+        internal const float ButtonPadding = 6, ActionRowBudget = 340, ActionRowSpacing = 4;
+        internal static string ProblemButtonLabel(string label, float buttonWidth, Func<string, float> measure) {
+            var width = buttonWidth - 2 * ButtonPadding;
+            if (measure(label) <= width) return label;
+            var starts = StringInfo.ParseCombiningCharacters(label);
+            for (var i = starts.Length - 1; i >= 0; i--) {
+                var candidate = label.Substring(0, starts[i]).TrimEnd() + "…";
+                if (measure(candidate) <= width) return candidate;
+            }
+            return String.Empty;
+        }
+        internal static float ButtonWidth(params float[]? labelWidths) {
+            float widest = 0;
+            foreach (var width in labelWidths ?? Array.Empty<float>()) if (width > widest) widest = width;
+            return (float)Math.Ceiling(widest + 2 * ButtonPadding);
+        }
+        internal static bool RowFits(IEnumerable<float> buttonWidths) {
+            float total = 0; var count = 0;
+            foreach (var width in buttonWidths) { total += width; count++; }
+            return total + Math.Max(0, count - 1) * ActionRowSpacing <= ActionRowBudget;
+        }
+        internal static string ShortLabel(string label) => label == InspectorActions.RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
+        internal static string DisclosureTip(bool longForm) => longForm ? "Show short relative paths." : "Show full scene paths.";
 
         static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
         static Sprite lampSprite;
@@ -203,7 +227,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 heading.Ensure<LayoutElement>().flexibleWidth = 0;
                 foreach (var text in heading.GetComponentsInChildren<TMP_Text>(true)) text.textWrappingMode = TextWrappingModes.NoWrap;
                 var headingText = heading.GetComponentInChildren<TMP_Text>(true);
-                Presentation.DisclosureTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, toggle, heading, new TooltipInfo(title, CommandBand.DisclosureTip(longForm)));
+                Presentation.DisclosureTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, toggle, heading, new TooltipInfo(title, DisclosureTip(longForm)));
                 row.Spacer();
             }).Height(NativePresentation.DisclosureHitSize);
         }
@@ -215,7 +239,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (colon > 0) Field(builder, line.Substring(0, colon), Breakable(line.Substring(colon + 2))); else PlainLabel(builder, Breakable(line));
                 return;
             }
-            foreach (var pair in values.Value.Values) Field(builder, (values.Value.Group + " " + pair.Key).Trim(), Breakable(CommandBand.Shown(pair.Key, pair.Value)));
+            foreach (var pair in values.Value.Values) Field(builder, (values.Value.Group + " " + pair.Key).Trim(), Breakable(EnteredEditValues.Shown(pair.Key, pair.Value)));
         }
 
         internal void ReferenceField(UIPanelBuilder builder, ObservedReference reference) =>
@@ -254,18 +278,18 @@ namespace RailroaderScenePatcher.UI.Window {
         // valueActions sit at the end of the value row, after the fields or the read-only values, sized to their labels.
         internal TMP_Text ValueRow(UIPanelBuilder builder, string caption, string unit, string[] labels, string[] values, int first, string block, string tip, Func<int, bool> numeric,
             Action<UIPanelBuilder> accessory = null, float fieldWidth = 0, UiAct[] valueActions = null) {
-            if (accessory == null) FieldLabel(builder, CommandBand.GroupCaption(caption, unit, block == null));
+            if (accessory == null) FieldLabel(builder, EnteredEditValues.GroupCaption(caption, unit, block == null));
             else builder.HStack(row => {
-                row.AddLabel("<style=FieldLabel>" + Literal(CommandBand.GroupCaption(caption, unit, block == null)) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
+                row.AddLabel("<style=FieldLabel>" + Literal(EnteredEditValues.GroupCaption(caption, unit, block == null)) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
                 row.Spacer();
                 accessory(row);
             }).Height(RowHeight);
             if (block != null) {
-                var running = Literal(CommandBand.RunningLine(labels, values.Skip(first).Take(labels.Length).ToArray(), unit));
-                if (valueActions == null) return Line(builder, running, caption, CommandBand.BlockedValueTip(block), 30).GetComponentInChildren<TMP_Text>(true);
+                var running = Literal(EnteredEditValues.RunningLine(labels, values.Skip(first).Take(labels.Length).ToArray(), unit));
+                if (valueActions == null) return Line(builder, running, caption, EditReasons.BlockedValueTip(block), 30).GetComponentInChildren<TMP_Text>(true);
                 RectTransform shown = null;
                 HRow(builder, row => {
-                    shown = Line(row, running, caption, CommandBand.BlockedValueTip(block), 30);
+                    shown = Line(row, running, caption, EditReasons.BlockedValueTip(block), 30);
                     shown.EqualFlexibleWidth(0);
                     foreach (var act in valueActions) FitButton(ActButton(row, act), act.Label, act.Other);
                 }, 30);
@@ -275,7 +299,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 row.ConfigureLayout(4f);
                 for (var column = 0; column < labels.Length; column++) {
                     var index = first + column; var label = labels[column];
-                    if (CommandBand.HasBoxLabels(labels)) row.AddLabel("<style=FieldLabel>" + Literal(label) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Middle).MinWidth(0f);
+                    if (EnteredEditValues.HasBoxLabels(labels)) row.AddLabel("<style=FieldLabel>" + Literal(label) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Middle).MinWidth(0f);
                     var input = row.AddInputField(values[index], value => values[index] = value);
                     var field = input.GetComponent<TMP_InputField>();
                     field.onValueChanged.AddListener(value => {
@@ -286,9 +310,9 @@ namespace RailroaderScenePatcher.UI.Window {
                     if (ReferenceEquals(values, host.PlacementFields)) field.onSelect.AddListener(_ => host.BeginNumericWorldEdit(field));
                     if (ReferenceEquals(values, host.BindingFields)) host.PadBinding.BindInput(index, field);
                     if (numeric(column)) AlignNumeric(input);
-                    input.Tooltip(CommandBand.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
+                    input.Tooltip(EnteredEditValues.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
                     var layout = input.Ensure<LayoutElement>();
-                    layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? CommandBand.FieldWeight(label) : 0; layout.layoutPriority = 2;
+                    layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? EnteredEditValues.FieldWeight(label) : 0; layout.layoutPriority = 2;
                 }
                 if (fieldWidth > 0) row.Spacer();
                 if (valueActions != null) foreach (var act in valueActions) FitButton(ActButton(row, act), act.Label, act.Other);
@@ -310,7 +334,7 @@ namespace RailroaderScenePatcher.UI.Window {
             HRow(builder, row => {
                 TMP_InputField field = null;
                 RectTransform input;
-                if (block != null) input = Line(row, Literal(value), caption, CommandBand.BlockedValueTip(block), height);
+                if (block != null) input = Line(row, Literal(value), caption, EditReasons.BlockedValueTip(block), height);
                 else {
                     input = row.AddInputField(value, Update).Height(height).Tooltip(caption, tip);
                     field = input.GetComponent<TMP_InputField>();
@@ -318,10 +342,10 @@ namespace RailroaderScenePatcher.UI.Window {
                     field.onValueChanged.AddListener(Update);
                 }
                 if (expand) input.EqualFlexibleWidth(width); else input.Width(width);
-                Button(row, CommandBand.GenerateId, () => {
+                Button(row, ReplacementMarkerIdState.GenerateId, () => {
                     var proposal = propose();
                     if (proposal != null) field.text = proposal;
-                }).Inactive(block != null).Tooltip(generatorTitle, CommandBand.Tooltip(generatorTip, block));
+                }).Inactive(block != null).Tooltip(generatorTitle, EditReasons.Tooltip(generatorTip, block));
             }, height, spacer: !expand);
         }
 
@@ -332,12 +356,12 @@ namespace RailroaderScenePatcher.UI.Window {
             FitButton(button, act.Label, act.Other);
             var title = act.Title ?? act.Label;
             if (act.Live == null) {
-                button.Inactive(reason != null).Tooltip(title, CommandBand.Tooltip(act.Tip, reason));
+                button.Inactive(reason != null).Tooltip(title, EditReasons.Tooltip(act.Tip, reason));
             } else {
                 var live = act.Live; var tip = act.Tip;
                 button.Inactive(reason != null);
                 button.RectTransform.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo =
-                    () => new TooltipInfo(title, CommandBand.Tooltip(tip, blocked ?? live()));
+                    () => new TooltipInfo(title, EditReasons.Tooltip(tip, blocked ?? live()));
                 typed.Add(() => { if (button.RectTransform != null) button.Inactive((blocked ?? live()) != null); });
             }
             return button;
@@ -348,7 +372,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (text == null) return 0;
             var widths = labels.Where(label => !String.IsNullOrEmpty(label)).Select(label => text.GetPreferredValues(label).x).ToArray();
             if (widths.Length == 0 || widths.Any(width => !(width > 0))) return 0;
-            var fit = CommandBand.ButtonWidth(widths);
+            var fit = ButtonWidth(widths);
             var fitter = button.RectTransform.GetComponent<ContentSizeFitter>();
             if (fitter != null) fitter.enabled = false;
             var layout = button.RectTransform.Ensure<LayoutElement>();
@@ -389,7 +413,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         RectTransform WrappedActionRows(UIPanelBuilder builder, UiAct[] shown, string blocked) =>
             builder.VStack(column => {
-                column.ConfigureLayout(CommandBand.ActionRowSpacing);
+                column.ConfigureLayout(ActionRowSpacing);
                 for (var first = 0; first < shown.Length; first += FullLabelRowLimit) {
                     var line = shown.Skip(first).Take(FullLabelRowLimit).ToArray();
                     ActionLine(column, line, blocked);
@@ -398,7 +422,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         RectTransform ActionLine(UIPanelBuilder builder, UiAct[] shown, string blocked) {
             var line = builder.HStack(row => {
-                row.ConfigureLayout(CommandBand.ActionRowSpacing);
+                row.ConfigureLayout(ActionRowSpacing);
                 var buttons = new List<IConfigurableElement>();
                 var widths = new List<float>();
                 foreach (var act in shown) {
@@ -406,9 +430,9 @@ namespace RailroaderScenePatcher.UI.Window {
                     buttons.Add(button);
                     widths.Add(FitButton(button, act.Label, act.Other));
                 }
-                if (widths.Count != 0 && widths.All(width => width > 0) && !CommandBand.RowFits(widths))
+                if (widths.Count != 0 && widths.All(width => width > 0) && !RowFits(widths))
                     for (var i = 0; i < shown.Length; i++) {
-                        var shorter = CommandBand.ShortLabel(shown[i].Label);
+                        var shorter = ShortLabel(shown[i].Label);
                         if (shorter == shown[i].Label) continue;
                         foreach (var text in buttons[i].RectTransform.GetComponentsInChildren<TMP_Text>(true)) text.text = shorter;
                         FitButton(buttons[i], shorter);
@@ -437,7 +461,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal static RectTransform AddLampDot(RectTransform lamp, string color) {
             if (lampSprite == null) {
                 const int size = 32;
-                var height = Mathf.RoundToInt(size * (CommandBand.Dot + LampRaise) / CommandBand.Dot);
+                var height = Mathf.RoundToInt(size * (StatusLamps.Dot + LampRaise) / StatusLamps.Dot);
                 var texture = new Texture2D(size, height, TextureFormat.RGBA32, false) { name = "CrankyAnt Scene Patcher lamp", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
                 var pixels = new Color32[size * height];
                 for (var y = 0; y < height; y++)
@@ -457,7 +481,7 @@ namespace RailroaderScenePatcher.UI.Window {
             image.sprite = lampSprite; image.preserveAspect = true; image.raycastTarget = true;
             image.color = ColorUtility.TryParseHtmlString(color, out var parsed) ? parsed : Color.white;
             var layout = dot.AddComponent<LayoutElement>();
-            layout.minWidth = layout.preferredWidth = CommandBand.Dot; layout.minHeight = layout.preferredHeight = CommandBand.Dot + LampRaise; layout.flexibleWidth = 0; layout.flexibleHeight = 0;
+            layout.minWidth = layout.preferredWidth = StatusLamps.Dot; layout.minHeight = layout.preferredHeight = StatusLamps.Dot + LampRaise; layout.flexibleWidth = 0; layout.flexibleHeight = 0;
             return (RectTransform)dot.transform;
         }
 

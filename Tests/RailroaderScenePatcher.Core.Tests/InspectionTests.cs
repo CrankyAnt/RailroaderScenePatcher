@@ -648,7 +648,7 @@ static class InspectionTests {
         var board = inv.Entries.Single(e => e.Identity.Path == "World/Board");
         var refused = inv.Entries.Single(e => e.Identity.Path == "World/Refused");
         Check(Paths(OutlinerFilter.Disabled).SequenceEqual(new[] { "World/Span" }) && Paths(OutlinerFilter.All).Length == 5 && Paths(OutlinerFilter.Problems).SequenceEqual(new[] { "World/Sign" })
-            && post.InspectionOnly == reason && post.Problems.Count == 0 && post.Notes.SequenceEqual(new[] { "Marker broken binding: missing segment S9" }) && CommandBand.RowMarkers(false, false, false) == ""
+            && post.InspectionOnly == reason && post.Problems.Count == 0 && post.Notes.SequenceEqual(new[] { "Marker broken binding: missing segment S9" }) && ObjectLabels.RowMarkers(false, false, false) == ""
             && board.Problems.Count == 0 && board.Notes.Count == 1 && refused.InspectionOnly == null && refused.Problems.Count == 0, "Inspection-only notes and filters");
 
         foreach (var (line, isNote) in new (string, bool)[] {

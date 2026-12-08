@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher.Families {
             var refusal = ObserveRefusal(target.gameObject, context);
             details.Refusal = refusal;
             details.Structure = refusal == null || KeepStructureWhenRefused ? Structure : null;
-            details.Operations = refusal == null ? OperationsText : CommandBand.NotEditable(refusal.Detail);
+            details.Operations = refusal == null ? OperationsText : ObjectOperations.NotEditable(refusal.Detail);
         }
 
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();

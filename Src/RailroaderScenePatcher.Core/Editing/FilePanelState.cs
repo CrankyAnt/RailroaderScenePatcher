@@ -68,5 +68,18 @@ namespace RailroaderScenePatcher.Core.Editing {
                 + (result.NotApplied.Count == 0 ? "" : " Kept in the scene patch file but not applied: " + String.Join("; ", result.NotApplied) + ".")
                 + (unsaved ? " Click Save in the Map Editor to write the scene patch file." : " Your scene patch edits match the file on disk.");
         }
+        internal static string? ShownPath(string? path, string? gameFolder) {
+            if (path == null || path.Length == 0) return path;
+            var parts = path.Split('\\', '/');
+            var game = String.IsNullOrEmpty(gameFolder) ? Array.Empty<string>() : (gameFolder ?? "").TrimEnd('\\', '/').Split('\\', '/');
+            if (game.Length != 0 && parts.Length > game.Length && game.Select((part, i) => String.Equals(part, parts[i], StringComparison.OrdinalIgnoreCase)).All(same => same))
+                return String.Join("/", parts.Skip(game.Length));
+            var data = Array.FindLastIndex(parts, part => String.Equals(part, "Data", StringComparison.OrdinalIgnoreCase));
+            return String.Join("/", parts.Skip(data > 0 ? data - 1 : parts.Length - 1));
+        }
+        internal static (string Title, string Message)? SaveRefusalAlert(bool windowOpen, string? reason, bool versionChoice = false) =>
+            windowOpen ? null : ("Save refused", versionChoice
+                ? "Nothing was saved. The scene patch file changed outside the Map Editor. Open Scene Patcher to choose which version to keep."
+                : "Nothing was saved. " + EditReasons.Sentence(reason));
     }
 }

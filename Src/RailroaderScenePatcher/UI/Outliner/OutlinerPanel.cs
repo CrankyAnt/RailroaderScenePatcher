@@ -80,7 +80,10 @@ namespace RailroaderScenePatcher.UI.Outliner {
 
     // Owns the outliner tree, search/filter state, column width persistence, and crossing-node selection.
     internal sealed class OutlinerPanel {
-        internal const float DefaultWidth = CommandBand.OutlinerWidth, MinimumWidth = CommandBand.OutlinerWidth, RowDecoration = 80, OutlineIndent = 16f;
+        internal const float OutlinerWidth = 296, OutlinerLeastHeight = 120;
+        internal const string SearchTitle = "Search objects",
+            SearchTip = "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type.";
+        internal const float DefaultWidth = OutlinerWidth, MinimumWidth = OutlinerWidth, RowDecoration = 80, OutlineIndent = 16f;
         const string OutlinerWidthKey = "window." + ScenePatchWindow.WindowIdentifier + ".outliner-width";
 
         readonly PatcherBehaviour host;
@@ -155,7 +158,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             builder.HStack(row => {
                 var search = row.AddFilterField(filter, value => { filter = value; results?.SetNeedsRebuild(); }, null, true);
                 var searchInput = search.GetComponentInChildren<TMP_InputField>(true);
-                (searchInput != null ? searchInput.gameObject : search.gameObject).Ensure<global::UI.Tooltips.UITooltipProvider>().TooltipInfo = new TooltipInfo(CommandBand.SearchTitle, CommandBand.SearchTip);
+                (searchInput != null ? searchInput.gameObject : search.gameObject).Ensure<global::UI.Tooltips.UITooltipProvider>().TooltipInfo = new TooltipInfo(SearchTitle, SearchTip);
                 var searchWidth = search.Ensure<LayoutElement>();
                 searchWidth.minWidth = 0; searchWidth.preferredWidth = 0; searchWidth.flexibleWidth = 1; searchWidth.layoutPriority = 2;
                 ui.HelpButton(row, "outliner", "Outliner");
@@ -165,10 +168,10 @@ namespace RailroaderScenePatcher.UI.Outliner {
             }).Height(30);
             builder.AddSegmentedControlCompact(segments => {
                 var filters = new[] {
-                    (OutlinerFilter.All, CommandBand.AllFilter, "Show all objects."),
-                    (OutlinerFilter.Changed, CommandBand.ChangedFilter, "Show the objects this mod changes."),
-                    (OutlinerFilter.Disabled, CommandBand.DisabledFilter, "Show the disabled objects. An object that is only inactive because its parent is disabled isn't shown."),
-                    (OutlinerFilter.Problems, CommandBand.ProblemsFilter, "Show objects with detected problems.")
+                    (OutlinerFilter.All, InventoryPresentationState.AllFilter, "Show all objects."),
+                    (OutlinerFilter.Changed, InventoryPresentationState.ChangedFilter, "Show the objects this mod changes."),
+                    (OutlinerFilter.Disabled, InventoryPresentationState.DisabledFilter, "Show the disabled objects. An object that is only inactive because its parent is disabled isn't shown."),
+                    (OutlinerFilter.Problems, InventoryPresentationState.ProblemsFilter, "Show objects with detected problems.")
                 };
                 foreach (var (kind, caption, tip) in filters) {
                     var target = kind;
@@ -228,8 +231,8 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
                 UIOutlineItem Row(string key, SceneObservation item, string label, bool dimmed) {
                     byKey[key] = item;
-                    var changed = host.Inspector.IsChanged(item); var added = host.Inspector.IsAdded(item); var failure = CommandBand.ShownFailure(changed, changed ? host.Inspector.FailureOf(item) : null);
-                    var markers = CommandBand.RowMarkers(item.Problems.Count != 0, changed, added, failure);
+                    var changed = host.Inspector.IsChanged(item); var added = host.Inspector.IsAdded(item); var failure = ObjectLabels.ShownFailure(changed, changed ? host.Inspector.FailureOf(item) : null);
+                    var markers = ObjectLabels.RowMarkers(item.Problems.Count != 0, changed, added, failure);
                     var mark = InventoryPresentationState.RowMark(item);
                     var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";
                     var prefix = markers.Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>").Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>").Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>").Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>") + (markers.Length == 0 ? "" : " ");
@@ -271,7 +274,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 if (emptyReason != null) {
                     var reasonLine = items.AddLabel(ScenePatcherUi.Literal(emptyReason)).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
                     var reasonLayout = reasonLine.Ensure<LayoutElement>();
-                    reasonLayout.minHeight = CommandBand.OutlinerLeastHeight; reasonLayout.flexibleHeight = 10000;
+                    reasonLayout.minHeight = OutlinerLeastHeight; reasonLayout.flexibleHeight = 10000;
                     foreach (var text in reasonLine.GetComponentsInChildren<TMP_Text>(true)) text.verticalAlignment = VerticalAlignmentOptions.Top;
                     ui.Presentation.OutlinerView = null;
                     return;
@@ -303,7 +306,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 }
                 outline.Ensure<OutlineTooltipDelay>();
                 var listLayout = outline.GetComponent<LayoutElement>();
-                listLayout.minHeight = CommandBand.OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
+                listLayout.minHeight = OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
                 ui.Presentation.OutlinerView = scrollRect;
             });
         }
@@ -313,7 +316,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             if (!host.InventoryPresentation.CanSelect(host.Inventory, observation)) return;
             host.CrossingConnections.LeaveCircuitEditor(() => {
                 ClearCrossingNode();
-                if (CommandBand.ClearsInspection(host.Selected, observation)) { if (!afterDuplicate) host.ClearInspection(); return; }
+                if (WindowInput.ClearsInspection(host.Selected, observation)) { if (!afterDuplicate) host.ClearInspection(); return; }
                 host.CancelGizmo(); host.ClearSnap();
                 host.Selected = host.InventoryPresentation.CurrentSelection(host.Inventory, observation);
                 clickedSelection = host.Selected; clickedCrossingNodeKey = null;

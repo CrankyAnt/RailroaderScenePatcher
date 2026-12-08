@@ -666,7 +666,7 @@ static class ModObjectCrossingTests {
         var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
         Assert(DuplicateState.Reason(controller, below) == null && DuplicateState.Reason(controller, below.Concat(new[] { SceneFamilies.Milepost })) == DuplicateState.HoldsRisk(SceneFamilies.Milepost), "Crossing controller duplicate eligibility holds");
         Assert(pad.Identity.Structure == CrossingPadScene.Structure && DuplicateState.Reason(pad, new[] { SceneFamilies.CrossingPad }) == null, "Editable pad offers Duplicate");
-        Assert(DuplicateState.Reason(shared, null) == CommandBand.EditReason(shared) && DuplicateState.Reason(rows.First(r => r.Family == SceneFamilies.CrossingMast), null) == null, "Uneditable pad refused; mast allowed");
+        Assert(DuplicateState.Reason(shared, null) == ObjectOperations.EditReason(shared) && DuplicateState.Reason(rows.First(r => r.Family == SceneFamilies.CrossingMast), null) == null, "Uneditable pad refused; mast allowed");
     }
 
     static void ACopyHoldsAGameStateIdOfItsOwn() {

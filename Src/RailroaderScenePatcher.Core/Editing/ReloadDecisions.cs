@@ -9,6 +9,9 @@ namespace RailroaderScenePatcher.Core.Editing {
     public enum ReloadChoice { Cancel, Save, Discard }
 
     internal static class ReloadAdvisor {
+        internal static (string Caption, string Reason) EntryStatus(bool open, string? reloadRequirement) =>
+            reloadRequirement != null ? ("Scene Patcher: reload", reloadRequirement)
+                : ("Scene Patcher", open ? "Close the Scene Patcher window." : "Open the Scene Patcher window.");
         internal static string ReloadPrompt(PatchEditingSession session, bool nativeDirty) {
             var warning = ReloadWarning(session, nativeDirty, out var changes) ?? "All changes are saved.";
             string choices;

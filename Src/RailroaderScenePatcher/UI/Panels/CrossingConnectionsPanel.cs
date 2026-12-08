@@ -19,6 +19,7 @@ using UI.Builder;
 using UI.Common;
 using UnityEngine.UI;
 using UnityEngine;
+using RailroaderScenePatcher.World.Overlay;
 
 namespace RailroaderScenePatcher.UI.Panels {
     // What a world click in the circuit editor is for: one end of the circuit route, or the place of the island span.
@@ -76,7 +77,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void ResetPreview() { choosing = null; preparedCoverage = null; appliedRoutes = null; }
 
         internal void ShowAppliedRoutes(object target, string circuit) =>
-            appliedRoutes = CoverageRoutes.Read(host.CrossingCoverageScene, target, circuit, CommandBand.WorldMark.Relation);
+            appliedRoutes = CoverageRoutes.Read(host.CrossingCoverageScene, target, circuit, WorldMarks.WorldMark.Relation);
 
         internal CoverageRoutes ShownRoutes() {
             if (host.Inspector.ActiveTab != ScenePatcherUi.ConnectionsTab || host.FilePanel.Locked || host.Guided.Enabled || host.Inventory?.IsStale == true) return null;
@@ -602,7 +603,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (value == null) RefuseDraft(problem);
                 else Prepare(session, identity, circuit, value, id);
             });
-            string ApplyBlock() => block ?? CommandBand.CoverageApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null
+            string ApplyBlock() => block ?? InspectorActions.CoverageApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null
                 && preparedCoverage.Matches(draft.Stamp), preparedCoverage?.Preview.Unchanged == true);
             var apply = ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the previewed coverage.", null, () => {
                 var prepared = preparedCoverage;
@@ -611,7 +612,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (prepared.Value == null) ConfirmDiscard(Run, apply: true);
                 else Run();
             }), ApplyBlock);
-            var close = ScenePatcherUi.Slot(CommandBand.CloseCircuitEditor, "Return to the crossing summary.", host.Inspector.ChoiceBlock, () => ConfirmDiscard(() => {
+            var close = ScenePatcherUi.Slot(InspectorActions.CloseCircuitEditor, "Return to the crossing summary.", host.Inspector.ChoiceBlock, () => ConfirmDiscard(() => {
                 host.Feedback.ClearPlace(PatcherBehaviour.CoveragePlace);
                 ReturnToSummary();
             }));
@@ -626,7 +627,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     block ?? reason ?? (last ? "This is the last covered circuit. Detaching it would leave the crossing without detection."
                         : DetachPrepared ? "The detach preview is ready." : null),
                     () => Prepare(session, identity, circuit, CircuitCoverage.Detached, null)),
-                ScenePatcherUi.Slot(CommandBand.ClearCircuit, "Preview removing this mod's setting for this circuit. Click Apply to restore the coverage without that setting.", block ?? reason,
+                ScenePatcherUi.Slot(InspectorActions.ClearCircuit, "Preview removing this mod's setting for this circuit. Click Apply to restore the coverage without that setting.", block ?? reason,
                     () => Prepare(session, identity, circuit, null, null)),
                 close };
         }
@@ -653,7 +654,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (value?.Kind == CircuitKind.Detached && preview.Error == null && !preview.Unchanged) {
                     ClearPick();
                     ReadForm(current?[circuit]);
-                    routes = CoverageRoutes.Read(host.CrossingCoverageScene, host.Selected.Handle, circuit, CommandBand.WorldMark.CandidateSelected);
+                    routes = CoverageRoutes.Read(host.CrossingCoverageScene, host.Selected.Handle, circuit, WorldMarks.WorldMark.CandidateSelected);
                 }
                 // Clear circuit: the route, the island span fields and the drawing show the circuit as Clear leaves it.
                 if (value == null && addition == null && preview.Error == null) {
@@ -665,7 +666,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Warnings = warnings, Stamp = host.ChangeStamp() };
                 preparedCoverage.CaptureDraft(draft.Stamp);
                 if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error);
-                else host.Feedback.Report(PatcherBehaviour.CoveragePlace, CommandBand.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
+                else host.Feedback.Report(PatcherBehaviour.CoveragePlace, InspectorActions.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
                     retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count));
                 host.Presentation?.RequestRefresh();
             });

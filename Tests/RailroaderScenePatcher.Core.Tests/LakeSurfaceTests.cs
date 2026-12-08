@@ -72,19 +72,19 @@ static class LakeSurfaceTests {
     // that storage; the group, and a part above the log pond, say the same for themselves. The water mesh is a
     // decorative part of the storage display, and a Fontana lake is decorative. Piles keep their #98 texts.
     static void ObjectTabNamesTheLogPondStorage() {
-        var storage = CommandBand.StorageName("Whittier Saw Mill", "Logs", "whittier-sawmill.logs", "logs");
-        var ids = CommandBand.StorageBinding("whittier-sawmill.logs", "logs");
-        var own = CommandBand.LogPondBindings(true, 0, ids);
+        var storage = ObjectUse.StorageName("Whittier Saw Mill", "Logs", "whittier-sawmill.logs", "logs");
+        var ids = ObjectUse.StorageBinding("whittier-sawmill.logs", "logs");
+        var own = ObjectUse.LogPondBindings(true, 0, ids);
         Assert(own.SequenceEqual(new[] { "Log pond=this object", ids }), "The log pond itself carries its own binding and its storage ids: " + String.Join(" | ", own));
-        Assert(CommandBand.LogPondBindings(true, 0, null).SequenceEqual(new[] { "Log pond=this object" }),
+        Assert(ObjectUse.LogPondBindings(true, 0, null).SequenceEqual(new[] { "Log pond=this object" }),
             "A log pond no synchronizer names carries no storage binding, as a pile does");
-        var holder = CommandBand.LogPondBindings(false, 1, ids);
+        var holder = ObjectUse.LogPondBindings(false, 1, ids);
         Assert(holder.SequenceEqual(new[] { "Log ponds below=1" }), "A group or part above a log pond carries only the count below it: " + String.Join(" | ", holder));
-        Assert(CommandBand.LogPondBindings(false, 0, null).Count == 0, "An object without a log pond carries no log pond binding");
-        Assert(CommandBand.UseInGame(false, SceneObjectCategories.Water, null, new string[0]) == CommandBand.Decorative, "A Fontana lake is decorative");
+        Assert(ObjectUse.LogPondBindings(false, 0, null).Count == 0, "An object without a log pond carries no log pond binding");
+        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.Water, null, new string[0]) == ObjectUse.Decorative, "A Fontana lake is decorative");
         // Piles keep the texts of #98, chosen from the same bindings.
-        Assert(CommandBand.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new[] { CommandBand.PilesBinding(2) }) == CommandBand.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)
-            && CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", new[] { CommandBand.StorageBinding("a.b", "pulpwood") }) == CommandBand.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", false),
+        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new[] { ObjectUse.PilesBinding(2) }) == ObjectUse.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)
+            && ObjectUse.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", new[] { ObjectUse.StorageBinding("a.b", "pulpwood") }) == ObjectUse.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", false),
             "Piles keep their texts");
     }
 

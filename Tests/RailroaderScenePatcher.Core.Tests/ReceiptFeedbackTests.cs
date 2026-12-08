@@ -13,9 +13,9 @@ static class ReceiptFeedbackTests {
         feedback.Inspecting(new object());
         feedback.View("placement/Follow"); feedback.Report("Copy ID", "copied"); feedback.View("placement/Gizmo");
         Check(feedback.Result == "copied", "Opening Gizmo keeps general Copy ID");
-        feedback.Report(CommandBand.GizmoPlace, "placed");
+        feedback.Report(EditFeedback.GizmoPlace, "placed");
         Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "placed" && feedback.Messages[1].Text == "copied", "Gizmo result stands above Copy ID");
-        feedback.Report(CommandBand.GizmoPlace, "cancelled");
+        feedback.Report(EditFeedback.GizmoPlace, "cancelled");
         Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "cancelled" && feedback.Messages[1].Text == "copied", "Cancelled drag replaces gizmo result and keeps Copy ID");
         feedback.Inspecting(new object());
         Check(feedback.Messages.Count == 0, "New object clears both results");

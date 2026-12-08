@@ -254,7 +254,7 @@ static class CrossbuckTests {
     }
 
     static void ObjectTabAndOutliner() {
-        Check(CommandBand.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == CommandBand.CrossbuckUse, "Grade crossing routes to crossbuck use");
+        Check(ObjectUse.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == ObjectUse.CrossbuckUse, "Grade crossing routes to crossbuck use");
         const string Andrews = "World/Roads Andrews/Crossing Unprotected - Robbinsville", Topton = "World/Roads Topton/Crossing Unprotected - Robbinsville";
         var paths = new[] { OldRiver + "/Sign-Crossing0 (1)", OldRiver + "/Sign-Crossing0 (1)", Own + "/Sign-Crossing0 (1)", Nantahala + "/Sign-Crossing0 (1)",
             Andrews + "/Sign-Crossing0 (1)", Andrews + "/Sign-Crossing0 (2)", Topton + "/Sign-Crossing0 (1)", Topton + "/Sign-Crossing0 (2)" };
@@ -269,7 +269,7 @@ static class CrossbuckTests {
         }) Check(SceneObjectRules.CrossbuckName(path, pad, shared) == expected, "Crossbuck name mismatch: " + expected);
         Check(SceneObjectRules.CrossbuckName(Andrews + "/Sign-Crossing0 (1)") == "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville", "Unshared crossbuck name");
         SceneObservation Row(string path, string pad = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure, pad), SceneObjectRules.Family, true,
-            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], CommandBand.CrossbuckOperations,
+            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], ObjectOperations.CrossbuckOperations,
             new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path, pad, shared), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
         var listed = new FakeInspectionScene();
         listed.Objects.AddRange(new[] { Row(OldRiver + "/Sign-Crossing0 (1)", "Mbkd"), Row(OldRiver + "/Sign-Crossing0 (1)", "M0sh"), Row(Andrews + "/Sign-Crossing0 (1)"), Row(Andrews + "/Sign-Crossing0 (2)"), Row(Topton + "/Sign-Crossing0 (1)"), Row(Topton + "/Sign-Crossing0 (2)") });
@@ -292,7 +292,7 @@ static class CrossbuckTests {
         var copy = original + " " + ModObjects.Mark("author:pack", "mod-object-crossing"); var listed = new FakeInspectionScene();
         var position = new double[] { 1, 2, 3 }; var rotation = new double[] { 0, 0, 0, 1 };
         SceneObservation BuckAt(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure),
-            SceneObjectRules.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), CommandBand.CrossbuckOperations,
+            SceneObjectRules.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), ObjectOperations.CrossbuckOperations,
             new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
         void AddCrossing(string crossing) {
             listed.Objects.Add(new SceneObservation(new object(), CrossingObjectScene.Identity(Scene, crossing), CrossingObjectScene.Family, true, position, rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Move",

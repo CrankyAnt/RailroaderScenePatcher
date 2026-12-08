@@ -437,7 +437,7 @@ namespace RailroaderScenePatcher.Session {
             // Families that move ground masks report their mask holders.
             if (hasGroundMask && modFamily != null && modFamily.MovesGroundMasks) Read(() => {
                 var holders = GroundMaskWorld.Holders(go, out var flattens);
-                if (holders.Count != 0) dependencies.Add(CommandBand.GroundMaskDependency(holders.Count == 1 && holders[0] == go, holders.Select(holder => holder.name), flattens, modFamily.UsesGroupEnabled, modFamily.IsTopSceneObject));
+                if (holders.Count != 0) dependencies.Add(ObjectUse.GroundMaskDependency(holders.Count == 1 && holders[0] == go, holders.Select(holder => holder.name), flattens, modFamily.UsesGroupEnabled, modFamily.IsTopSceneObject));
             });
             // Capture initial target key before window edits move the object.
             Read(() => TargetKeyCache.Of(go));
@@ -505,7 +505,7 @@ namespace RailroaderScenePatcher.Session {
                 observationRefusal = onlyRefusal ?? details.Refusal;
                 operations = onlyRefusal != null ? onlyRefusal.Detail : details.Operations;
             } else {
-                onlyRefusal = CommandBand.InspectionOnlyRefusal(family, false);
+                onlyRefusal = ObjectOperations.InspectionOnlyRefusal(family, false);
                 structure = null;
                 observationRefusal = onlyRefusal;
                 operations = onlyRefusal?.Detail;
@@ -521,8 +521,8 @@ namespace RailroaderScenePatcher.Session {
                 if (padMarkerId != null) {
                     if (only == null && structure != null) {
                         var crossbucks = NativeSceneObjects.Crossbucks(go.scene.name, goPath).Count(pair => pair.Value == padMarkerId);
-                        var refused = CommandBand.SharedPathRefusal(crossbucks);
-                        if (refused != null) { structure = null; operations = CommandBand.NotEditable(refused.Detail); observationRefusal = refused; sharedPath = refused.Detail; }
+                        var refused = ObjectOperations.SharedPathRefusal(crossbucks);
+                        if (refused != null) { structure = null; operations = ObjectOperations.NotEditable(refused.Detail); observationRefusal = refused; sharedPath = refused.Detail; }
                     }
                     var own = TargetKeyCache.Of(go);
                     if (own?.MapPosition != null) gamePosition = own.MapPosition;
@@ -536,12 +536,12 @@ namespace RailroaderScenePatcher.Session {
                 if (only != null || structure == null) return;
                 keyed = TargetKeys.For(go.scene.name, goPath, TypeName(c), key?.MarkerId, key?.MapPosition, holders.Length, structure);
                 var named = key == null ? holders.Length : holders.Count(held => TargetKeys.Matches(keyed, TargetKeyCache.Of(held)));
-                var shared = CommandBand.SharedPathRefusal(named);
-                if (shared != null) { structure = null; operations = CommandBand.NotEditable(shared.Detail); observationRefusal = shared; sharedPath = shared.Detail; keyed = null; }
+                var shared = ObjectOperations.SharedPathRefusal(named);
+                if (shared != null) { structure = null; operations = ObjectOperations.NotEditable(shared.Detail); observationRefusal = shared; sharedPath = shared.Detail; keyed = null; }
             });
             // Notes always appear; disabled objects keep only problems the game reads regardless of activity.
             if (markerHolders != null) {
-                var repairable = CommandBand.SupportsMarkerId(structure);
+                var repairable = ObjectOperations.SupportsMarkerId(structure);
                 if (markerHolders.Duplicate) {
                     markerIdNote = markerHolders.DependencySummary(repairable);
                     dependencyReferences.AddRange(markerHolders.Ordered(go).Select(holder => ObservedReference.ForTarget(
@@ -552,7 +552,7 @@ namespace RailroaderScenePatcher.Session {
             // Missing construction segments are problems only where repairable (editable rail bridges/Ela); disabled GameBehaviours do not fail.
             if (constructionIds != null)
                 connectionReferences.AddRange(constructionIds.Select(id => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, segmentIds), isBinding: true)));
-            var construction = CommandBand.RepairableConstructionFindings(structure, constructionIds, segmentIds, graphError);
+            var construction = ConstructionSegmentEditing.RepairableConstructionFindings(structure, constructionIds, segmentIds, graphError);
             problems.AddRange(construction.Problems);
             if (construction.Note != null) notes.Add(construction.Note);
             // Crossing detection findings are problems only on coverage-editable controllers; others show them as info.
@@ -641,7 +641,7 @@ namespace RailroaderScenePatcher.Session {
             var resolves = String.IsNullOrWhiteSpace(segment) ? false : segmentIds == null ? (bool?)null : segmentIds.Contains(segment);
             var length = pad && resolves == true ? SegmentLength(segment) : null;
             bindings.Add("Marker segment=" + segment + "; end=" + Text(location.end) + "; distance=" + Text(location.distance)
-                + (length == null ? "" : "; " + CommandBand.SegmentLengthKey + "=" + Text(length.Value)));
+                + (length == null ? "" : "; " + EnteredEditValues.SegmentLengthKey + "=" + Text(length.Value)));
             var problem = BindingRules.MarkerProblem(need, enabled, segment, resolves);
             if (problem != null) problems.Add(problem);
             var unavailable = BindingRules.Unknown(need, enabled, "Marker", segment, resolves, graphError);

@@ -194,9 +194,9 @@ static class ReplacementMarkerIdTests {
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && Problems(w.Speed).Count == 0 && w.Session.RepairedMarkerId(yard) == "Mg6m" && w.Session.RepairedMarkerId(Marker(SpeedPath)) == null, "Repair clears peer problem");
         Assert(w.Session.Edit(yard, null, true).Applied && Problems(w.Yard).Count == 1 && w.Session.Bind(yard, MarkerBinding.At(new TrackLocation("pi3pzp", "a", 3))).Applied && Problems(w.Yard).Count == 0, "Missing segment surfaces after enable and clears on rebind");
 
-        Assert(CommandBand.ShowsDuplicateRepairs(TrackMarkerScene.Structure, true, false) && CommandBand.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, true)
-            && CommandBand.ShowsDuplicateRepairs(CrossingPadScene.Structure, true, true) && !CommandBand.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, false) && !CommandBand.ShowsDuplicateRepairs(null, true, false), "ShowsDuplicateRepairs gates");
-        Assert(CommandBand.OffersDuplicateRepair(TrackMarkerScene.Structure, true) && !CommandBand.OffersDuplicateRepair(null, true) && !CommandBand.OffersDuplicateRepair(TrackMarkerScene.Structure, false) && GuidedTaskState.Tasks.Contains(GuidedTaskKind.MarkerId), "Duplicate repair gates");
+        Assert(ReplacementMarkerIdState.ShowsDuplicateRepairs(TrackMarkerScene.Structure, true, false) && ReplacementMarkerIdState.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, true)
+            && ReplacementMarkerIdState.ShowsDuplicateRepairs(CrossingPadScene.Structure, true, true) && !ReplacementMarkerIdState.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, false) && !ReplacementMarkerIdState.ShowsDuplicateRepairs(null, true, false), "ShowsDuplicateRepairs gates");
+        Assert(ReplacementMarkerIdState.OffersDuplicateRepair(TrackMarkerScene.Structure, true) && !ReplacementMarkerIdState.OffersDuplicateRepair(null, true) && !ReplacementMarkerIdState.OffersDuplicateRepair(TrackMarkerScene.Structure, false) && GuidedTaskState.Tasks.Contains(GuidedTaskKind.MarkerId), "Duplicate repair gates");
 
         var unrelated = Marker(UnrelatedPath);
         Assert(!w.Session.HasTrackBinding(unrelated) && w.Session.Bind(unrelated, MarkerBinding.At(new TrackLocation("Sa", "a", 10))).Applied && w.Session.HasTrackBinding(unrelated), "HasTrackBinding tracks bind");

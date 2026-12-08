@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.Families {
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) =>
             ObserveMarkerRefusal(target.gameObject, context, details,
                 "Milepost editing is unavailable",
-                CommandBand.MilepostOperations,
+                ObjectOperations.MilepostOperations,
                 (g, refs, setups) => MilepostRefusal(g, refs, setups));
 
         protected override bool Belongs(GameObject g) => g.GetComponent<MilePost>() != null;

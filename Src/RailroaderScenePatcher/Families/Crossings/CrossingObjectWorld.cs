@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
             var go = target.gameObject;
             details.Structure = Structure;
-            details.Operations = CommandBand.CrossingObjectOperations;
+            details.Operations = ObjectOperations.CrossingObjectOperations;
             details.Category = SceneObjectCategories.GradeCrossing;
             details.SkipStandardSharedPathCheck = true;
             // Disambiguate shared-path crossing objects (e.g. Old River Rd) by their pad marker ID.

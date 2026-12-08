@@ -97,7 +97,7 @@ static class SelectionTests {
         }
         CheckExit("Confirm", s => Check(s.Confirm(), "Confirm accepts offer"));
         CheckExit("Cancel", s => s.Cancel());
-        CheckExit("Escape", s => Check(CommandBand.HandleEscapeChoice(CommandBand.Escape(false, s.Pending.ListOpen, s.Pending != null, false, false, false), s.Pending.CloseList, () => s.Cancel()), "Escape consumes choice"));
+        CheckExit("Escape", s => Check(WindowInput.HandleEscapeChoice(WindowInput.Escape(false, s.Pending.ListOpen, s.Pending != null, false, false, false), s.Pending.CloseList, () => s.Cancel()), "Escape consumes choice"));
         CheckExit("Window close", s => s.Cancel(windowClosed: true));
     }
 
@@ -144,7 +144,7 @@ static class SelectionTests {
         foreach (var (purpose, construction, marker, canConfirm) in rows) {
             var scene = new Candidates(); var segment = construction.Length != 0 ? construction : marker;
             scene.Items.Add(Graph(SelectionKind.TrackSegment, segment));
-            var excluded = CommandBand.TrackPickExclusions(purpose, () => construction.Length == 0 ? Array.Empty<string>() : new[] { construction }, marker);
+            var excluded = SelectionOffers.TrackPickExclusions(purpose, () => construction.Length == 0 ? Array.Empty<string>() : new[] { construction }, marker);
             var c = new PendingSelection(scene, SelectionKind.TrackSegment, purpose.ToString());
             c.Offer(SelectionOffers.For(scene.Items, false, excluded), currentBindings: scene.Items.Where(item => excluded.Contains(item.Identity)));
             Check(c.Confirm() == canConfirm, $"{purpose} on {segment}: {c.Problem}");

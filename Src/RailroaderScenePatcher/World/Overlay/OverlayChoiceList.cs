@@ -16,6 +16,46 @@ namespace RailroaderScenePatcher.World.Overlay {
     // with a scrollbar when the rows exceed the space and a full-text tooltip for a shortened row.
     // It only paints. Presses and the wheel reach it through the world input arbitration, as top-left screen pixels.
     internal sealed class OverlayChoiceList {
+        internal const float RowFill = .45f;
+        internal static string ChoiceTag(string word, int number, int offers) => offers > 1 && number > 0 ? word + " " + number : word;
+        internal static string ChoiceLine(string word, int number, int offers, SelectionIdentity identity) =>
+            EditReasons.Sentence(ChoiceTag(word, number, offers) + ": " + ReferenceReadout.Selection(identity, ReferenceStatus.Observed));
+        internal static string ChoiceLog(string? forObject, string problem, IReadOnlyList<string>? offers) =>
+            EditFeedback.LogEntry("World choice", forObject, problem + (offers == null || offers.Count < 2 ? ""
+                : " Candidates: " + String.Join("; ", offers.Select((label, i) => (i + 1) + " " + ChoiceLabel(label, offers, 80)))));
+        internal static string ChoiceConfirmedLog(string? forObject, string label) =>
+            EditFeedback.LogEntry("World choice", forObject, "Confirmed choice: " + label + ".");
+        internal static string ChoiceLabel(string? label, IEnumerable<string>? offered, int? length = 40, SceneObservation? observation = null) {
+            if (label == null) return "";
+            var text = label;
+            if (Split(label, out var family, out var segments, out var inactive)) {
+                var observedPath = observation?.Identity.Path;
+                var visibleName = observation?.DisplayName;
+                if (observedPath != null && visibleName != observedPath.Substring(observedPath.LastIndexOf('/') + 1))
+                    text = visibleName + (inactive ? " [inactive]" : "") + " (" + family + ")";
+                else {
+                    var depth = 1;
+                    var others = new List<string[]>();
+                    foreach (var other in offered ?? Array.Empty<string>())
+                        if (other != null && other != label && Split(other, out _, out var path, out _)) others.Add(path);
+                    while (depth < segments.Length && others.Exists(path => Tail(path, depth) == Tail(segments, depth))) depth++;
+                    text = Tail(segments, depth) + (inactive ? " [inactive]" : "") + " (" + family + ")";
+                }
+            }
+            return length is int limit && text.Length > limit ? text.Substring(0, Math.Max(1, limit - 3)) + "..." : text;
+        }
+        static bool Split(string label, out string family, out string[] segments, out bool inactive) {
+            family = ""; segments = Array.Empty<string>(); inactive = false;
+            var colon = label.IndexOf(": ", StringComparison.Ordinal);
+            if (colon <= 0) return false;
+            family = label.Substring(0, colon);
+            var path = label.Substring(colon + 2);
+            const string suffix = " [inactive]";
+            if (path.EndsWith(suffix, StringComparison.Ordinal)) { inactive = true; path = path.Substring(0, path.Length - suffix.Length); }
+            segments = path.Split('/');
+            return segments.Length != 0 && segments[segments.Length - 1].Length != 0;
+        }
+        static string Tail(string[] segments, int count) => String.Join("/", segments, Math.Max(0, segments.Length - count), Math.Min(count, segments.Length));
         const float FontSize = 16, RowHeight = global::UI.DropdownMenu.RowHeight, TextInset = 14, Border = 3, StripeWidth = 3;
         const float MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2;
         readonly OverlayCanvas canvas;
@@ -75,7 +115,7 @@ namespace RailroaderScenePatcher.World.Overlay {
         internal Rect RowRect(int index) => index >= 0 && index < visible.Length ? visible[index] : default;
 
         internal void Scroll(float wheel) =>
-            scroll = CommandBand.WheelOffset(scroll, wheel, RowHeight * CommandBand.WheelRows, maxScroll + rowsView.height, rowsView.height);
+            scroll = WindowInput.WheelOffset(scroll, wheel, RowHeight * WindowInput.WheelRows, maxScroll + rowsView.height, rowsView.height);
 
         // A press on the list outside its rows. On the scrollbar it starts a drag that lasts while the button is held;
         // beside the handle, the handle first jumps to the pointer.
@@ -253,8 +293,8 @@ namespace RailroaderScenePatcher.World.Overlay {
 
         internal static OverlayChoiceStyle Read() {
             var style = new OverlayChoiceStyle();
-            var hover = CommandBand.WorldColor(CommandBand.WorldMark.CandidateHover);
-            style.RowHover = new Color(hover[0], hover[1], hover[2], CommandBand.RowFill);
+            var hover = WorldMarks.WorldColor(WorldMarks.WorldMark.CandidateHover);
+            style.RowHover = new Color(hover[0], hover[1], hover[2], OverlayChoiceList.RowFill);
             var native = new List<string>();
             try { style.ReadNative(native); }
             catch (Exception e) { PatcherLog.Debug("Couldn't read the game's dropdown style: " + PatcherLog.Reason(e, useBaseException: true)); }

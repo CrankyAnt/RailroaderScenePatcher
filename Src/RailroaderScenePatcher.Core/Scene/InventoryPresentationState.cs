@@ -72,6 +72,10 @@ namespace RailroaderScenePatcher.Core.Scene {
     }
 
     internal sealed class InventoryPresentationState {
+        internal const string AllFilter = "All", ChangedFilter = "Changed", DisabledFilter = "Disabled", ProblemsFilter = "Problems";
+        internal const string StaleProblems = "Problems may be out of date. " + WindowGuidance.ClickRefresh;
+        internal static string InventoryRead(bool inspectedGone) =>
+            "Refresh checked the inventory and the loaded scene patch files. The scene stayed as it was." + (inspectedGone ? " The inspected object is no longer present." : "");
         bool? stale;
         IReadOnlyList<SceneObservation> entries;
         SceneObservation selection;
@@ -189,9 +193,9 @@ namespace RailroaderScenePatcher.Core.Scene {
         // A group's change on its part always names the pivot.
         internal static IReadOnlyList<string> ChangeLines(PatchEditingSession session, IReadOnlyList<SceneObservation> entries, SceneObservation entry, bool groupCenter = false) {
             if (session == null || entry == null) return Array.Empty<string>();
-            var lines = session.Changes(entry.Identity).Select(line => groupCenter ? CommandBand.NamedPivot(line) : line).ToList();
+            var lines = session.Changes(entry.Identity).Select(line => groupCenter ? EnteredEditValues.NamedPivot(line) : line).ToList();
             var group = OutlinerGrouping.DissolvedGroupOf(entries, entry) ?? ListedGroupOf(entries, entry);
-            if (group != null) lines.AddRange(session.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + CommandBand.NamedPivot(line)));
+            if (group != null) lines.AddRange(session.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + EnteredEditValues.NamedPivot(line)));
             return lines;
         }
         // The listed group a part moves with. A separate part keeps its own map position, so its group's change doesn't move it.

@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Families {
             context.Read(() => {
                 var type = NativeSceneObjects.MarkerKind(marker);
                 if (type != "Generic")
-                    onlyRefusal = new Refusal(RefusalCode.Family, CommandBand.NotYetSupported(type == null ? "track markers of an unknown type" : "track markers of type " + type));
+                    onlyRefusal = new Refusal(RefusalCode.Family, ObjectOperations.NotYetSupported(type == null ? "track markers of an unknown type" : "track markers of type " + type));
             });
             if (onlyRefusal != null) {
                 details.InspectionOnly = onlyRefusal;
@@ -78,7 +78,7 @@ namespace RailroaderScenePatcher.Families {
             }
             ObserveMarkerRefusal(go, context, details,
                 "Generic track marker editing is unavailable",
-                CommandBand.MarkerOperations,
+                ObjectOperations.MarkerOperations,
                 (g, refs, setups) => ProblemRefusal(g, refs, setups));
         }
 
@@ -90,7 +90,7 @@ namespace RailroaderScenePatcher.Families {
                 : check(go, context.MarkerReferrers, context.Setups));
             details.Refusal = refusal;
             details.Structure = refusal == null ? Structure : null;
-            details.Operations = refusal == null ? operationsText : CommandBand.NotEditable(refusal.Detail);
+            details.Operations = refusal == null ? operationsText : ObjectOperations.NotEditable(refusal.Detail);
         }
 
         // Unity can invoke Awake/OnEnable before scene.isLoaded becomes true.

@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             var go = target.gameObject;
             details.Dependencies.Add(HierarchyDependencies.GeneratedPad);
             details.OriginalPadMarkerId = TargetKeyCache.Known(go)?.MarkerId;
-            ObserveMarkerRefusal(go, context, details, "Crossing pad editing is unavailable", CommandBand.PadOperations, (g, refs, setups) => PadRefusal(g, refs, setups));
+            ObserveMarkerRefusal(go, context, details, "Crossing pad editing is unavailable", ObjectOperations.PadOperations, (g, refs, setups) => PadRefusal(g, refs, setups));
         }
         public override void ObserveAfterSharedPath(GameObject target, string structure, Action<Action> read, FamilyObservationDetails details) {
             if (structure != Structure) return;

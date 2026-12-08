@@ -173,7 +173,7 @@ static class CrossingPadTests {
         var completed = BeginWithPreview(); completed.Move(Loc(190));
         var released = completed.Complete(); var fields = new[] { "Sj7c", "a", "188" };
         Outcome outcome = null;
-        CommandBand.ReleasePad(fields, null, start, released, () => outcome = session.Bind(Pad, AtLoc(Double.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture), fields[0], fields[1])));
+        PadBindingWindow.ReleasePad(fields, null, start, released, () => outcome = session.Bind(Pad, AtLoc(Double.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture), fields[0], fields[1])));
         Assert(outcome?.Applied == true && Entry(world, pad) == "Sj7c|a|190" && Mesh(world, pad) == "Sj7c|a|190@1020~curved" && editor.UndoGroups.Count == 1, "Release binds latest point");
         editor.Undo(); Assert(Entry(world, pad) == "Sj7c|a|185.9477" && session.ScenePatchFileText == before, "Undo restores binding and file");
     }

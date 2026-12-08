@@ -251,35 +251,35 @@ static class ConstructionSegmentTests {
         var tracks = new[] { Track("S4"), Track("S5"), Track("S7") };
         var offered = SelectionOffers.For(tracks, false, new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, "S4"), SelectionIdentity.Graph(SelectionKind.TrackSegment, "S5") });
         Assert(offered.Select(c => c.Identity.Identifier).SequenceEqual(new[] { "S7" }), "Current construction segments are no candidates");
-        Assert(CommandBand.SegmentIds(" S-a, S-b  S-c,,S-a ").SequenceEqual(new[] { "S-a", "S-b", "S-c", "S-a" }), "Field reads comma/space-separated ids");
-        Assert(CommandBand.SegmentText(new[] { "S-b", "S-a" }) == "S-a, S-b", "Field shows set in ordinal order");
-        Assert(CommandBand.AddSegment("S-a", "S-b") == "S-a, S-b" && CommandBand.AddSegment("S-a, S-b", "S-a") == "S-a, S-b" && CommandBand.AddSegment("", "S-a") == "S-a", "Picked adds segment once");
+        Assert(ConstructionSegmentEditing.SegmentIds(" S-a, S-b  S-c,,S-a ").SequenceEqual(new[] { "S-a", "S-b", "S-c", "S-a" }), "Field reads comma/space-separated ids");
+        Assert(ConstructionSegmentEditing.SegmentText(new[] { "S-b", "S-a" }) == "S-a, S-b", "Field shows set in ordinal order");
+        Assert(ConstructionSegmentEditing.AddSegment("S-a", "S-b") == "S-a, S-b" && ConstructionSegmentEditing.AddSegment("S-a, S-b", "S-a") == "S-a, S-b" && ConstructionSegmentEditing.AddSegment("", "S-a") == "S-a", "Picked adds segment once");
         SceneObservation ObserveSegments(string[] ids, ISet<string> known) => new SceneObservation(new object(), GroupId(Bryson),
             "Scene object", true, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Construction segments",
             new SceneObservationDetails { ConnectionReferences = ids.Select(id => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, known), isBinding: true)) });
         var bridge = ObserveSegments(new[] { "cjwp8g", "S-a" }, new HashSet<string>(StringComparer.Ordinal) { "S-a" });
         Assert(bridge.MissingConstructionSegments.SequenceEqual(new[] { "cjwp8g" }), "Observation identifies missing segment");
-        var picked = CommandBand.AddSegment("cjwp8g, S-a", "Sg6u0gppt", bridge.MissingConstructionSegments);
-        Assert(picked == "S-a, Sg6u0gppt" && CommandBand.AddSegment(picked, "Sg6u04j9v", bridge.MissingConstructionSegments) == "S-a, Sg6u0gppt, Sg6u04j9v"
-            && CommandBand.AddSegment("S-a, typed", "S-b", bridge.MissingConstructionSegments) == "S-a, typed, S-b", "Picked replaces missing segment and keeps others");
+        var picked = ConstructionSegmentEditing.AddSegment("cjwp8g, S-a", "Sg6u0gppt", bridge.MissingConstructionSegments);
+        Assert(picked == "S-a, Sg6u0gppt" && ConstructionSegmentEditing.AddSegment(picked, "Sg6u04j9v", bridge.MissingConstructionSegments) == "S-a, Sg6u0gppt, Sg6u04j9v"
+            && ConstructionSegmentEditing.AddSegment("S-a, typed", "S-b", bridge.MissingConstructionSegments) == "S-a, typed, S-b", "Picked replaces missing segment and keeps others");
         var known = new HashSet<string>(new[] { "Six2y7zi0", "Six2ykbyk" }, StringComparer.Ordinal);
         var elaObservation = ObserveSegments(new[] { "31lvmw" }, known);
-        var elaPicked = CommandBand.AddSegment(CommandBand.AddSegment("31lvmw", "Six2y7zi0", elaObservation.MissingConstructionSegments), "Six2ykbyk", elaObservation.MissingConstructionSegments);
-        Assert(elaPicked == "Six2y7zi0, Six2ykbyk" && CommandBand.SegmentsReason(null, elaPicked, elaObservation.BoundSegmentIds.ToArray()) == null,
+        var elaPicked = ConstructionSegmentEditing.AddSegment(ConstructionSegmentEditing.AddSegment("31lvmw", "Six2y7zi0", elaObservation.MissingConstructionSegments), "Six2ykbyk", elaObservation.MissingConstructionSegments);
+        Assert(elaPicked == "Six2y7zi0, Six2ykbyk" && ConstructionSegmentEditing.SegmentsReason(null, elaPicked, elaObservation.BoundSegmentIds.ToArray()) == null,
             "Picked drops Ela controller's missing segment and Set is offered");
-        Assert(CommandBand.SegmentsReason(null, "", new[] { "S-a" }) != null && CommandBand.SegmentsReason(null, "S-b, S-a", new[] { "S-a", "S-b" }) != null
-            && CommandBand.SegmentsReason(null, "S-a, S-c", new[] { "S-a", "S-b" }) == null && CommandBand.SegmentsReason("Inspect an object first.", "S-c", new[] { "S-a" }) == "Inspect an object first."
-            && CommandBand.ClearSegmentsReason(false) != null && CommandBand.ClearSegmentsReason(true) == null, "SegmentsReason and ClearSegmentsReason enforce field rules");
+        Assert(ConstructionSegmentEditing.SegmentsReason(null, "", new[] { "S-a" }) != null && ConstructionSegmentEditing.SegmentsReason(null, "S-b, S-a", new[] { "S-a", "S-b" }) != null
+            && ConstructionSegmentEditing.SegmentsReason(null, "S-a, S-c", new[] { "S-a", "S-b" }) == null && ConstructionSegmentEditing.SegmentsReason("Inspect an object first.", "S-c", new[] { "S-a" }) == "Inspect an object first."
+            && ConstructionSegmentEditing.ClearSegmentsReason(false) != null && ConstructionSegmentEditing.ClearSegmentsReason(true) == null, "SegmentsReason and ClearSegmentsReason enforce field rules");
         foreach (var structure in new[] { ConstructionSceneryScene.Structure, LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure,
             CrossingCoverageScene.Structure, CrossingPadScene.Structure, SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure,
             ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure })
-            Assert(CommandBand.EditableStructure(structure), "Editable: " + structure);
-        Assert(!CommandBand.EditableStructure(null) && CommandBand.EditableStructure(StarterPlacementScene.Structure), "Null is not editable; a starter placement marker is");
+            Assert(ObjectOperations.EditableStructure(structure), "Editable: " + structure);
+        Assert(!ObjectOperations.EditableStructure(null) && ObjectOperations.EditableStructure(StarterPlacementScene.Structure), "Null is not editable; a starter placement marker is");
         var ela = new TargetIdentity(SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);
         foreach (var task in Enum.GetValues(typeof(GuidedTaskKind)).Cast<GuidedTaskKind>())
             Assert((GuidedTaskState.TargetBlock(task, ela) == null) == (task == GuidedTaskKind.Placement || task == GuidedTaskKind.Snap),
                 "Guided task " + task + " availability for Ela controller");
-        Assert(GuidedTaskState.Tasks.Count == 8 && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, GroupId(Bryson)) == null && CommandBand.InspectionOnlyRefusal(SceneFamilies.BridgeConstruction, false) == null,
+        Assert(GuidedTaskState.Tasks.Count == 8 && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, GroupId(Bryson)) == null && ObjectOperations.InspectionOnlyRefusal(SceneFamilies.BridgeConstruction, false) == null,
             "Task count, rail bridge move, and inspection refusal hold");
     }
 }

@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) =>
             RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
         internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) {
-            Review(place, CommandBand.RemoveModification, "Removing this modification leaves the scene patch file empty.",
+            Review(place, InspectorActions.RemoveModification, "Removing this modification leaves the scene patch file empty.",
                 session => session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
         }
 
@@ -109,14 +109,14 @@ namespace RailroaderScenePatcher.UI.Panels {
                     "Removing all modifications leaves the scene patch file empty.",
                     current => current.ModificationCount > 0 ? current.CleanupUnknownContent : null, () => ui.Presentation.DetailsOpen,
                     RemoveAllWithCleanup))
-                    .Disable(blocked != null).Tooltip(RemoveAllModifications, CommandBand.Tooltip(tip, blocked));
+                    .Disable(blocked != null).Tooltip(RemoveAllModifications, EditReasons.Tooltip(tip, blocked));
             } else if (session.CanOfferEmptyFileCleanup) {
                 const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
                 ui.Button(builder, RemoveEmptyFile, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile,
                     "The scene patch file has no modifications.",
                     current => current.CanOfferEmptyFileCleanup ? current.CleanupUnknownContent : null, () => ui.Presentation.DetailsOpen,
                     (choice, _) => ChooseEmptyFileCleanup(choice)))
-                    .Disable(blocked != null).Tooltip(RemoveEmptyFile, CommandBand.Tooltip(tip, blocked));
+                    .Disable(blocked != null).Tooltip(RemoveEmptyFile, EditReasons.Tooltip(tip, blocked));
             }
         }
 

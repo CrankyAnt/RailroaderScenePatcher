@@ -90,7 +90,7 @@ static class StarterPlacementTests {
 
     static void EditsOutsideTheWorkflowSayWhy() {
         var edits = SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations));
-        Check(new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, false) == null),
+        Check(new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, false) == null),
             "Every placement mode is open for starter placement markers");
     }
 
@@ -114,8 +114,8 @@ static class StarterPlacementTests {
             && FocusTarget.Point(StarterPlacements.Family, objectPos, new double[0][], out refusal) == null && refusal == StarterPlacements.NoTrackPoint
             && FocusTarget.Point(StarterPlacements.Family, objectPos, null, out refusal) == null && refusal == StarterPlacements.NoTrackPoint
             && FocusTarget.Point("Generic track marker", objectPos, new[] { trackPoint }, out refusal).SequenceEqual(objectPos) && refusal == null
-            && CommandBand.Focus(true, StarterPlacements.NoTrackPoint) == StarterPlacements.NoTrackPoint
-            && CommandBand.Focus(true, null) == null && CommandBand.Focus(false, null) != null,
+            && InspectorActions.Focus(true, StarterPlacements.NoTrackPoint) == StarterPlacements.NoTrackPoint
+            && InspectorActions.Focus(true, null) == null && InspectorActions.Focus(false, null) != null,
             "Focus targets track point for starter markers, object position otherwise, and disables without target");
     }
 

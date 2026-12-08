@@ -200,6 +200,17 @@ namespace RailroaderScenePatcher.Core.Families {
         public static string UnreadableReason(string error) => "The patcher couldn't identify starter placement markers because it couldn't read the new-game setups: " + error;
         public const string ReaderPrefix = "Read by setup ";
         public const string NoTrackPoint = "the marker's track location does not resolve to a track point";
+        internal const string WreckValuesHelp = "To remove this mod's value, choose the setting the starting cars have without this mod.";
+        internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
+        internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";
+        internal static Refusal? WreckRefusal(string? setupsError, IReadOnlyList<string>? readers) {
+            if (setupsError != null) return new Refusal(RefusalCode.Setups, setupsError);
+            var count = readers?.Count ?? 0;
+            return count == 1 ? null : count == 0 ? new Refusal(RefusalCode.NoReader) : new Refusal(RefusalCode.SeveralReaders);
+        }
+        internal static string? WreckReason(string? setupsError, IReadOnlyList<string>? readers) => WreckRefusal(setupsError, readers)?.ShortText;
+        internal static string? WreckTaskReason(bool starter, string? setupsError, IReadOnlyList<string>? readers) =>
+            starter ? WreckReason(setupsError, readers) : "This object is not a starter placement marker.";
         public const string Operations = "On the Connections tab, set the marker's track location. The start setup places the front of the cut there if all the cars fit. Use Start derailed to start the cut as a wreck. The object's placement and activity don't change where the cars start.";
         public const string OtherRelationships = "A starter placement marker's track location is set through starterPlacement, not through relationships";
         public const string NothingSet = "Invalid starter placement: starterPlacement contains neither track nor wreck. Set track, wreck or both in starterPlacement.";

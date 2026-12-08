@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Families {
         public override bool MovesGroundMasks => false;
         protected override bool SyncPhysics => false;
         protected override string DependencyText => BridgeFamily.BridgeDependency;
-        protected override string OperationsText => CommandBand.ConstructionSceneryOperations;
+        protected override string OperationsText => ObjectOperations.ConstructionSceneryOperations;
         protected override string ExpectedComponent => ConstructionSceneryScene.ComponentType;
         protected override string MissingTargetMessage => "The construction controller no longer exists.";
 

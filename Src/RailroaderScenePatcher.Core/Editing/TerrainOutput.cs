@@ -27,6 +27,13 @@ namespace RailroaderScenePatcher.Core.Editing {
     }
     public sealed class TerrainOutput : IDisposable {
         public const double Timeout = 30;
+        internal static string Line(string? problem, string? error, bool settled, string completed, string outstanding, bool anyCompleted) =>
+            problem != null ? "Terrain state unknown: " + problem
+            : error != null ? "Terrain update stopped: " + error + " (updated: " + completed + "; pending: " + outstanding + "). Edit kept."
+            : !settled ? "Terrain pending: " + outstanding + " (updated: " + completed + ")."
+            : anyCompleted ? "Terrain updated: " + completed + "." : "Terrain unchanged.";
+        internal static string GroupLine(string group, string groupResult, bool retry, bool retryHere = false) =>
+            "Result of editing the group " + group + ": " + groupResult + (!retry ? "" : retryHere ? " " + WindowGuidance.RetryOnChanges : " Retry is on the group's Changes tab.");
         readonly ITerrainWorld world;
         readonly Dictionary<object, Work> work = new Dictionary<object, Work>();
         readonly Action<double[], double[]> built;

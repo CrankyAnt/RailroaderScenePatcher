@@ -27,10 +27,10 @@ static class GuidedTaskTests {
         var tasks = GuidedTaskState.Tasks.ToList();
         const string reader = StarterPlacements.ReaderPrefix + "ewh-steam, car placement 3 of 3: cars rr/gb-gondola3; wreck: no";
         Check(tasks.IndexOf(GuidedTaskKind.Wreck) == tasks.IndexOf(GuidedTaskKind.StarterPlacement) + 1
-            && CommandBand.WreckTaskReason(true, null, new[] { reader }) == null
-            && CommandBand.WreckTaskReason(true, null, Array.Empty<string>()) == CommandBand.WreckReason(null, Array.Empty<string>())
-            && CommandBand.WreckTaskReason(true, "placements unavailable", new[] { reader }) == CommandBand.WreckReason("placements unavailable", new[] { reader })
-            && CommandBand.WreckTaskReason(false, null, new[] { reader }) != null
+            && StarterPlacements.WreckTaskReason(true, null, new[] { reader }) == null
+            && StarterPlacements.WreckTaskReason(true, null, Array.Empty<string>()) == StarterPlacements.WreckReason(null, Array.Empty<string>())
+            && StarterPlacements.WreckTaskReason(true, "placements unavailable", new[] { reader }) == StarterPlacements.WreckReason("placements unavailable", new[] { reader })
+            && StarterPlacements.WreckTaskReason(false, null, new[] { reader }) != null
             && GuidedTaskState.TargetBlock(GuidedTaskKind.Wreck, new TargetIdentity("scene", "Ela Bridge Scenery", "Game.Mow.TrackConstructionScenery", ConstructionSceneryScene.Structure)) != null,
             "Wreck task gating and ordering");
 
@@ -38,8 +38,8 @@ static class GuidedTaskTests {
         state.Start(GuidedTaskKind.Wreck, Target("starter"), new[] { "No" });
         state.SetValues(new[] { "Yes" }); state.Review(); state.Back();
         Check(state.Kind == GuidedTaskKind.Wreck && state.Step == GuidedTaskStep.Values && state.Draft[0] == "Yes"
-            && CommandBand.FieldReason(null, new[] { "No" }, new[] { "No" }, CommandBand.SameWreck) != null
-            && CommandBand.FieldReason(null, new[] { "Yes" }, new[] { "No" }, CommandBand.SameWreck) == null, "Wreck draft and unchanged check");
+            && EnteredEditValues.FieldReason(null, new[] { "No" }, new[] { "No" }, StarterPlacements.SameWreck) != null
+            && EnteredEditValues.FieldReason(null, new[] { "Yes" }, new[] { "No" }, StarterPlacements.SameWreck) == null, "Wreck draft and unchanged check");
     }
 
     static void AppliedStepFollowsNativeHistory() {

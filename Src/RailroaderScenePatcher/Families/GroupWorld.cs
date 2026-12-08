@@ -650,7 +650,7 @@ namespace RailroaderScenePatcher.Families {
                     restores.Add(shape, () => { if (shape != null) shape.enabled = true; });
                     shape.enabled = false;
                 } else if (component is Behaviour behaviour && behaviour.enabled &&
-                    (behaviour is Light || behaviour is BulkScenery || SceneObjectRules.HoldsGroundMask(new[] { behaviour.GetType().FullName }) || behaviour.GetType().FullName == CommandBand.PickableToggle)) {
+                    (behaviour is Light || behaviour is BulkScenery || SceneObjectRules.HoldsGroundMask(new[] { behaviour.GetType().FullName }) || behaviour.GetType().FullName == ObjectUse.PickableToggle)) {
                     restores.Add(behaviour, () => { if (behaviour != null) behaviour.enabled = true; });
                     behaviour.enabled = false;
                 }

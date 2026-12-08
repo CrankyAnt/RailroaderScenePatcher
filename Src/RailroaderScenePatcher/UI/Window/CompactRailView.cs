@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher.UI.Window {
         void ConnectionsContext(UIPanelBuilder builder) {
             if (host.IsStarter) StarterLines(builder);
             else if (host.HoldsConstructionSegments) SegmentsContext(builder);
-            else if (CommandBand.EditsCoverage(host.Selected.Identity)) CoverageContext(builder);
+            else if (ObjectOperations.EditsCoverage(host.Selected.Identity)) CoverageContext(builder);
             else BindingContext(builder);
         }
 
@@ -222,7 +222,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 return;
             }
             PositionOnlyLine(builder);
-            var rotation = CommandBand.RunningLine(CommandBand.Axes, values.Skip(3).Take(3).ToArray(), CommandBand.PlacementUnits[1]);
+            var rotation = EnteredEditValues.RunningLine(EnteredEditValues.Axes, values.Skip(3).Take(3).ToArray(), EnteredEditValues.PlacementUnits[1]);
             ui.Line(builder, "<style=FieldLabel>ROTATION</style> " + ScenePatcherUi.Literal(rotation), "Rotation", "Rotation in degrees: " + rotation + ".", ScenePatcherUi.LineHeight);
             EnabledLine(builder);
         }
@@ -230,18 +230,18 @@ namespace RailroaderScenePatcher.UI.Window {
         void PositionOnlyLine(UIPanelBuilder builder) {
             var values = host.CurrentPlacement();
             if (values == null || values.Length < 3) return;
-            var position = CommandBand.RunningLine(CommandBand.Axes, values.Take(3).ToArray(), CommandBand.PlacementUnits[0]);
+            var position = EnteredEditValues.RunningLine(EnteredEditValues.Axes, values.Take(3).ToArray(), EnteredEditValues.PlacementUnits[0]);
             var center = host.InspectedGroupPiece(host.Selected) != null;
-            var caption = CommandBand.PositionCaption(center);
+            var caption = EnteredEditValues.PositionCaption(center);
             ui.Line(builder, "<style=FieldLabel>" + caption.ToUpperInvariant() + "</style> " + ScenePatcherUi.Literal(position), caption,
-                center ? CommandBand.GroupCenterTip + " Now: " + position + "." : "Position in map coordinates: " + position + ".", ScenePatcherUi.LineHeight);
+                center ? EnteredEditValues.GroupCenterTip + " Now: " + position + "." : "Position in map coordinates: " + position + ".", ScenePatcherUi.LineHeight);
         }
 
         void StarterLines(UIPanelBuilder builder) {
             var point = host.InspectedTrackPoint();
             var pointText = point == null
                 ? "None (" + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
-                : CommandBand.RunningLine(CommandBand.Axes, point.Select(ShownNumber.Text).ToArray(), CommandBand.PlacementUnits[0]);
+                : EnteredEditValues.RunningLine(EnteredEditValues.Axes, point.Select(ShownNumber.Text).ToArray(), EnteredEditValues.PlacementUnits[0]);
             ui.Line(builder, "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText), "Track point",
                 "Map coordinates where the start setup places the front of the car cut: " + pointText + ". Moving the marker object won't change this point.", ScenePatcherUi.LineHeight);
             var picked = host.HasPickedBinding;
@@ -275,7 +275,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         UiAct[] ConnectionsActs() {
-            var coverage = CommandBand.EditsCoverage(host.Selected.Identity);
+            var coverage = ObjectOperations.EditsCoverage(host.Selected.Identity);
             if (coverage && host.CrossingConnections.ActiveCircuit != null)
                 return host.CrossingConnections.PickActs();
             if (coverage && host.Attachment != null) return inspector.ReplacementActs();

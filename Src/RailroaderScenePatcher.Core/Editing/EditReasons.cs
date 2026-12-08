@@ -63,11 +63,11 @@ namespace RailroaderScenePatcher.Core.Editing {
                 case RefusalCode.MarkerActivity: return SupportedEdits.MarkerActivity;
                 case RefusalCode.CrossingObjectEnable: return SupportedEdits.CrossingObjectEnable;
                 case RefusalCode.MarkerEnable: return SupportedEdits.MarkerEnable;
-                case RefusalCode.PadFollowsTrack: return CommandBand.PadFollowsTrack;
-                case RefusalCode.ControllerNoActivity: return CommandBand.ControllerNoActivity;
-                case RefusalCode.GroupEnable: return CommandBand.GroupEnableReason;
-                case RefusalCode.SharedPath: return CommandBand.SharedPathBlock;
-                case RefusalCode.NoTrackBinding: return CommandBand.NoTrackBinding;
+                case RefusalCode.PadFollowsTrack: return ObjectOperations.PadFollowsTrack;
+                case RefusalCode.ControllerNoActivity: return ObjectOperations.ControllerNoActivity;
+                case RefusalCode.GroupEnable: return ObjectOperations.GroupEnableReason;
+                case RefusalCode.SharedPath: return ObjectOperations.SharedPathBlock;
+                case RefusalCode.NoTrackBinding: return ObjectOperations.NoTrackBinding;
                 default: return null;
             }
         }
@@ -83,5 +83,26 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Other failures, such as an invalid entered value or incomplete cleanup, keep their own correction text.
         internal static string Message(RefusalCode code, string fallback) =>
             code == RefusalCode.None ? fallback : Text(code) ?? fallback;
+
+        static readonly string[] ReasonLabels = { ObjectOperations.NotEditablePrefix, ObjectOperations.NotYetSupportedPrefix,
+            ObjectOperations.NotEditableAsGroupPrefix, "Track binding unavailable: ", "Pad binding unavailable: " };
+        internal static string Sentence(string? reason) {
+            var text = (reason ?? "").Trim();
+            for (var stripped = true; stripped;) {
+                stripped = false;
+                foreach (var label in ReasonLabels)
+                    if (text.StartsWith(label, StringComparison.Ordinal)) { text = text.Substring(label.Length).TrimStart(); stripped = true; }
+            }
+            if (text.Length == 0) return text;
+            return FullStop(Char.ToUpperInvariant(text[0]) + text.Substring(1));
+        }
+        static string FullStop(string text) =>
+            text.EndsWith(".", StringComparison.Ordinal) || text.EndsWith("?", StringComparison.Ordinal) || text.EndsWith("!", StringComparison.Ordinal) ? text : text + ".";
+        internal static string EditingLine(string? block) {
+            var text = (block ?? "").Trim();
+            return text.Length == 0 ? text : FullStop(text);
+        }
+        internal static string? Tooltip(string? description, string? reason) => String.IsNullOrEmpty(reason) ? description : Sentence(reason);
+        internal static string? BlockedValueTip(string? block) => Tooltip(null, block);
     }
 }

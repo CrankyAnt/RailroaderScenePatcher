@@ -15,7 +15,7 @@ namespace RailroaderScenePatcher.Railroader {
     internal static class ClickedTooltips {
         const string Id = "crankyant.scene-patcher.tooltips";
         static HarmonyScope harmony;
-        static readonly CommandBand.ClickedTooltip rule = new CommandBand.ClickedTooltip();
+        static readonly WindowInput.ClickedTooltip rule = new WindowInput.ClickedTooltip();
         static readonly List<RaycastResult> hits = new List<RaycastResult>();
         static int frame = -1;
         static Func<GameObject, bool> owner;

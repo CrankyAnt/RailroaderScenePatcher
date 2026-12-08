@@ -278,11 +278,11 @@ static class CrossingSetupTests {
     }
 
     static void ThePlacementTabOffersTheModesOfAWholeMove() {
-        var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, new string[0], new string[0], new string[0], CommandBand.CrossingControllerOperations);
+        var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, new string[0], new string[0], new string[0], ObjectOperations.CrossingControllerOperations);
         var edits = SupportedEdits.Of(entry);
         Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
             && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity)
-            && new[] { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode }.All(m => SupportedEdits.ModeBlock(edits, m, true) == null)
+            && new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode }.All(m => SupportedEdits.ModeBlock(edits, m, true) == null)
             && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ControllerId()) == null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ControllerId()) == null
             && GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ControllerId()) == SupportedEdits.CrossingNoActivity, "Placement tab modes and guided task blocks match controller");
         var f = new Fixture();

@@ -79,10 +79,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         internal static string FilterName(OutlinerFilter value) =>
-            value == OutlinerFilter.Changed ? CommandBand.ChangedFilter
-            : value == OutlinerFilter.Disabled ? CommandBand.DisabledFilter
-            : value == OutlinerFilter.Problems ? CommandBand.ProblemsFilter
-            : CommandBand.AllFilter;
+            value == OutlinerFilter.Changed ? InventoryPresentationState.ChangedFilter
+            : value == OutlinerFilter.Disabled ? InventoryPresentationState.DisabledFilter
+            : value == OutlinerFilter.Problems ? InventoryPresentationState.ProblemsFilter
+            : InventoryPresentationState.AllFilter;
     }
 
     // Rewrites pre-compact bounds over native auto-saved bounds so compact bounds do not persist.

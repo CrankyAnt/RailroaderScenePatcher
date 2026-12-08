@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.Railroader {
 
         internal static bool EditOpen {
             get => editOpen;
-            set => CommandBand.SetBoxEditLock(ref editOpen, value, CancelBoxDrag);
+            set => WindowInput.SetBoxEditLock(ref editOpen, value, CancelBoxDrag);
         }
         internal static bool OverlayShielded { get; set; }
         internal static bool GizmoEditOpen { get; set; }
@@ -97,7 +97,7 @@ namespace RailroaderScenePatcher.Railroader {
         }
 
         internal static bool PlacementVisible => IsVisible(PlacementVisual);
-        static bool GizmoBlocksWorld() => CommandBand.GizmoBlocksWorld(GizmoController.IsShown && PlacementVisible,
+        static bool GizmoBlocksWorld() => WindowInput.GizmoBlocksWorld(GizmoController.IsShown && PlacementVisible,
             PadDistanceGizmo.Blocking, GizmoController.NativeToolOwnsPointer());
 
         // The editor can route reserved tools and the visible native handles. PickAt gates ordinary selections.
@@ -143,7 +143,7 @@ namespace RailroaderScenePatcher.Railroader {
 
         static bool FindPickable(PickableActivation? __1, ref IPickable __2, ref float __3, ref bool __result) {
             // The picker can activate a world object directly before it falls back to the track context menu.
-            if (!CommandBand.BlocksPickable(GizmoBlocksWorld(), __1.HasValue, EditOpen, OverlayShielded)) return true;
+            if (!WindowInput.BlocksPickable(GizmoBlocksWorld(), __1.HasValue, EditOpen, OverlayShielded)) return true;
             __2 = null;
             __3 = float.MaxValue;
             __result = false;
@@ -157,7 +157,7 @@ namespace RailroaderScenePatcher.Railroader {
             __result = true;
         }
 
-        static bool UpdateBoxSelect() => !CommandBand.BlocksBoxSelect(EditOpen, GizmoController.IsDragging, PadDistanceGizmo.Blocking);
+        static bool UpdateBoxSelect() => !WindowInput.BlocksBoxSelect(EditOpen, GizmoController.IsDragging, PadDistanceGizmo.Blocking);
 
         static void CancelBoxDrag() {
             var controller = MapEditorController.Shared;

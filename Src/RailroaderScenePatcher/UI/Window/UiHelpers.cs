@@ -15,9 +15,10 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window {
     internal static class InactiveStyle {
+        internal const float Alpha = .4f;
         internal static IConfigurableElement Inactive(this IConfigurableElement element, bool inactive) {
             element.Disable(inactive);
-            try { foreach (var text in element.RectTransform.GetComponentsInChildren<TMP_Text>(true)) text.alpha = inactive ? CommandBand.InactiveAlpha : 1f; } catch { }
+            try { foreach (var text in element.RectTransform.GetComponentsInChildren<TMP_Text>(true)) text.alpha = inactive ? InactiveStyle.Alpha : 1f; } catch { }
             return element;
         }
     }
@@ -160,7 +161,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var wheel = Input.mouseScrollDelta.y;
             if (wheel != 0 && Mathf.Abs(position - last) < 0.01f && UnderPointer(out var hit)) {
                 var viewport = view.viewport != null ? view.viewport : (RectTransform)view.transform;
-                var target = CommandBand.WheelOffset(position, wheel, view.scrollSensitivity, LayoutUtility.GetPreferredHeight(content), viewport.rect.height);
+                var target = WindowInput.WheelOffset(position, wheel, view.scrollSensitivity, LayoutUtility.GetPreferredHeight(content), viewport.rect.height);
                 if (Mathf.Abs(target - position) > 0.01f) {
                     content.anchoredPosition = new Vector2(content.anchoredPosition.x, target);
                     view.velocity = Vector2.zero;

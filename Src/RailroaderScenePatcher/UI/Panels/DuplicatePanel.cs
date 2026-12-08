@@ -118,7 +118,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var made = false;
             try { made = host.Attachment != null && host.Attachment.Session.IsModObject(identity); } catch { }
             var remove = !made ? DuplicateState.NotThisMods : host.EmptyFileCleanup.CleanupCommandBlock();
-            ui.ActionRow(builder, new[] { DuplicateAct(), ScenePatcherUi.Slot(CommandBand.RemoveModification, DuplicateState.RemoveTip, remove,
+            ui.ActionRow(builder, new[] { DuplicateAct(), ScenePatcherUi.Slot(InspectorActions.RemoveModification, DuplicateState.RemoveTip, remove,
                 () => host.EmptyFileCleanup.RemoveWithCleanup(identity, DuplicatePlace, () => key == host.Outliner.CrossingNodeKey, (choice, _) => RemoveCrossing(identity, choice))) }, null);
         }
 
@@ -208,25 +208,25 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void Draw(UIPanelBuilder builder) {
             var source = duplicate.Source;
             ui.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
-            ui.Line(builder, ScenePatcherUi.Literal(CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
+            ui.Line(builder, ScenePatcherUi.Literal(ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
             ui.Heading(builder, "Object", null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
                 if (duplicate.Instruction != null) ui.PlainLabel(content, duplicate.Instruction);
                 if (duplicate.Message != null) ui.PlainLabel(content, duplicate.Message);
                 for (var i = 0; i < duplicate.MastChoices.Count; i++) {
                     var controller = duplicate.MastChoices[i];
-                    var label = CommandBand.ChoiceLabel(ModObjects.NameOf(controller.Path),
+                    var label = OverlayChoiceList.ChoiceLabel(ModObjects.NameOf(controller.Path),
                         duplicate.MastChoices.Select(choice => ModObjects.NameOf(choice.Path)));
                     var reference = ReferenceReadout.Target(controller, ReferenceStatus.Observed);
                     if (ReferenceEquals(controller, duplicate.SelectedMastController))
                         ui.Field(content, "Crossing controller", ScenePatcherUi.Breakable(reference));
                     else
-                        ui.Button(content, CommandBand.ChoiceTag("Choose", i + 1, duplicate.MastChoices.Count) + ": " + ScenePatcherUi.Literal(label),
+                        ui.Button(content, OverlayChoiceList.ChoiceTag("Choose", i + 1, duplicate.MastChoices.Count) + ": " + ScenePatcherUi.Literal(label),
                             () => { duplicate.SelectMastController(controller); host.Presentation?.RequestRefresh(); })
                             .Tooltip("Crossing controller", reference);
                 }
                 DrawContents(content, source);
-                ui.Field(content, "Family", CommandBand.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source)));
+                ui.Field(content, "Family", ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source)));
                 ui.Field(content, "Position", DuplicateState.NotPlaced);
             });
             ui.ActionRow(builder, new[] {

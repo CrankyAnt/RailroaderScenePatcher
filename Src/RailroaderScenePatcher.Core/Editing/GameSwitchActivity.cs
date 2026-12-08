@@ -130,6 +130,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public void Unload() => diverted.Clear();
 
+        internal const string SwitchedOffByGame = "Yes, but currently switched off by the game";
         public const string ConstructionHoldWarning = "This object stays disabled even when track construction would switch it on. Click Enable or Clear activity to let construction progress control it again.";
         public const string ProgressionHoldWarning = "This object stays disabled even when progression would switch it on. Click Enable or Clear activity to let progression control it again.";
         public const string MapFeatureHoldWarning = "This object stays disabled even when unlocking a map feature would switch it on. Click Enable or Clear activity to let the map feature control it again.";

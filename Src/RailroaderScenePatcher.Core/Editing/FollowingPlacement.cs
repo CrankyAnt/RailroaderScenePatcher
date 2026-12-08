@@ -27,6 +27,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         public double[] Rotation { get; }
     }
     public sealed class FollowingPlacement {
+        internal static SelectionIdentity? Followed(FollowingPlacement? following) =>
+            following == null ? null
+            : following.Anchor.Node != null ? SelectionIdentity.Graph(SelectionKind.TrackNode, following.Anchor.Node)
+            : SelectionIdentity.Graph(SelectionKind.TrackSegment, following.Anchor.Location.Segment);
         public FollowingPlacement(FollowAnchor anchor, double[] offset, double[] rotation) {
             Anchor = anchor ?? throw new ArgumentNullException(nameof(anchor)); Offset = offset; Rotation = rotation;
         }

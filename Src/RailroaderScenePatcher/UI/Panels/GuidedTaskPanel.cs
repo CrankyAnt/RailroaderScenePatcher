@@ -116,7 +116,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.Snap: return host.Inspector.EditUnavailable(SupportedEdits.Move) ?? (host.Snap == null ? "Snapping is unavailable." : null);
                 case GuidedTaskKind.Activity: return host.Inspector.EditUnavailable(SupportedEdits.Activity);
                 case GuidedTaskKind.StarterPlacement: return host.IsStarter ? null : "This object is not a starter placement marker.";
-                case GuidedTaskKind.Wreck: return CommandBand.WreckTaskReason(host.IsStarter, NativeSceneObjects.StartersError, selected.Bindings.Where(InspectorLayout.IsReader).ToArray());
+                case GuidedTaskKind.Wreck: return StarterPlacements.WreckTaskReason(host.IsStarter, NativeSceneObjects.StartersError, selected.Bindings.Where(InspectorLayout.IsReader).ToArray());
                 case GuidedTaskKind.MarkerId: return host.MarkerIds.MarkerIdBlock();
                 case GuidedTaskKind.DetachBinding:
                     if (host.IsPad) return "A crossing pad can't be detached. Disable it on the Object tab to hide it.";
@@ -153,14 +153,14 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal void DrawProblemTasks(UIPanelBuilder builder) {
             var selected = host.Selected;
-            if (CommandBand.OffersConstructionRepair(selected.ProblemDetails))
-                ui.ProblemButton(builder, CommandBand.RepairConstructionSegments, () => host.Inspector.ActiveTab = ScenePatcherUi.ConnectionsTab)
-                    .Tooltip(CommandBand.RepairConstructionSegments, CommandBand.RepairConstructionSegmentsTip);
-            if (!CommandBand.OffersBindingRepair(selected.ProblemDetails)) return;
+            if (ConstructionSegmentEditing.OffersConstructionRepair(selected.ProblemDetails))
+                ui.ProblemButton(builder, ConstructionSegmentEditing.RepairConstructionSegments, () => host.Inspector.ActiveTab = ScenePatcherUi.ConnectionsTab)
+                    .Tooltip(ConstructionSegmentEditing.RepairConstructionSegments, ConstructionSegmentEditing.RepairConstructionSegmentsTip);
+            if (!GuidedTaskState.OffersBindingRepair(selected.ProblemDetails)) return;
             var kind = host.IsStarter ? GuidedTaskKind.StarterPlacement : GuidedTaskKind.Binding;
             var reason = Block(kind);
             ui.ProblemButton(builder, "Repair with guided task", () => Start(kind)).Inactive(reason != null)
-                .Tooltip("Repair with guided task", CommandBand.Tooltip("Start a guided task to repair this track binding problem.", reason));
+                .Tooltip("Repair with guided task", EditReasons.Tooltip("Start a guided task to repair this track binding problem.", reason));
         }
 
         internal void Draw(UIPanelBuilder builder) {
@@ -179,7 +179,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     foreach (var kind in GuidedTaskState.Tasks) {
                         var task = kind; var reason = Block(task);
                         ui.Button(body, Name(task), () => Start(task)).Inactive(reason != null)
-                            .Tooltip(Name(task), CommandBand.Tooltip("Start this task for the inspected object.", reason));
+                            .Tooltip(Name(task), EditReasons.Tooltip("Start this task for the inspected object.", reason));
                     }
                 } else if (guided.Step == GuidedTaskStep.Values) DrawValues(body);
                 else if (guided.Step == GuidedTaskStep.Review) DrawReview(body);
@@ -197,7 +197,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement:
                     for (var group = 0; group < 2; group++)
-                        ui.ValueRow(builder, CommandBand.PlacementGroups[group], CommandBand.PlacementUnits[group], CommandBand.Axes, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
+                        ui.ValueRow(builder, EnteredEditValues.PlacementGroups[group], EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
                     break;
                 case GuidedTaskKind.Snap:
                     ui.Field(builder, "Snap target", host.PreparedSnap == null ? "Select a track or endpoint in the world and click Confirm."
@@ -212,14 +212,14 @@ namespace RailroaderScenePatcher.UI.Panels {
                     ui.FieldLabel(builder, "Start derailed");
                     ui.TwoSegmentSwitch(builder, "Yes", guidedFields[0] == "Yes", () => guidedFields[0] = "Yes", null,
                         "No", guidedFields[0] == "No", () => guidedFields[0] = "No", null, compact: true);
-                    ui.PlainLabel(builder, CommandBand.WreckValuesHelp);
+                    ui.PlainLabel(builder, StarterPlacements.WreckValuesHelp);
                     break;
                 case GuidedTaskKind.DetachBinding:
                     ui.PlainLabel(builder, "Remove the logical track binding without changing the object's placement or activity.");
                     break;
                 case GuidedTaskKind.MarkerId:
                     host.MarkerIds.DrawRow(builder, guidedFields, choiceBlock, guided.Target?.Identity);
-                    if (choiceBlock == null) ui.PlainLabel(builder, CommandBand.ReplacementIdInstruction);
+                    if (choiceBlock == null) ui.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
                     break;
                 default:
                     ui.ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, guidedFields, 0, choiceBlock, "Enter the segment ID, end a or b, and distance in meters.", column => column == 2);
@@ -245,15 +245,15 @@ namespace RailroaderScenePatcher.UI.Panels {
                 return request == null ? "Choose a track or endpoint and click Confirm." : null;
             }
             if (guided.Kind == GuidedTaskKind.Placement) return host.Inspector.EnteredPlacement(guidedFields, guidedPlacement, guided.Target) == null ? "One or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement
-                : CommandBand.FieldReason(null, guidedFields, guidedBefore, CommandBand.SamePlacement);
+                : EnteredEditValues.FieldReason(null, guidedFields, guidedBefore, EnteredEditValues.SamePlacement);
             if (guided.Kind == GuidedTaskKind.Binding || guided.Kind == GuidedTaskKind.StarterPlacement) {
                 return EnteredEditValues.TrackLocation(guidedFields) == null ? "One or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation
-                    : CommandBand.FieldReason(null, guidedFields, guidedBefore, guided.Kind == GuidedTaskKind.StarterPlacement ? CommandBand.SameLocation : CommandBand.SameBinding, CommandBand.BindingIds);
+                    : EnteredEditValues.FieldReason(null, guidedFields, guidedBefore, guided.Kind == GuidedTaskKind.StarterPlacement ? EnteredEditValues.SameLocation : EnteredEditValues.SameBinding, EnteredEditValues.BindingIds);
             }
-            if (guided.Kind == GuidedTaskKind.DetachBinding) return String.IsNullOrWhiteSpace(guidedBefore[0]) ? CommandBand.AlreadyDetached : null;
-            if (guided.Kind == GuidedTaskKind.Activity) return CommandBand.FieldReason(null, guidedFields, guidedBefore, CommandBand.SameActivity);
-            if (guided.Kind == GuidedTaskKind.Wreck) return CommandBand.FieldReason(null, guidedFields, guidedBefore, CommandBand.SameWreck);
-            if (guided.Kind == GuidedTaskKind.MarkerId) return CommandBand.MarkerIdSetReason(null, guidedFields[0], guidedBefore[0]);
+            if (guided.Kind == GuidedTaskKind.DetachBinding) return String.IsNullOrWhiteSpace(guidedBefore[0]) ? EnteredEditValues.AlreadyDetached : null;
+            if (guided.Kind == GuidedTaskKind.Activity) return EnteredEditValues.FieldReason(null, guidedFields, guidedBefore, EnteredEditValues.SameActivity);
+            if (guided.Kind == GuidedTaskKind.Wreck) return EnteredEditValues.FieldReason(null, guidedFields, guidedBefore, StarterPlacements.SameWreck);
+            if (guided.Kind == GuidedTaskKind.MarkerId) return ReplacementMarkerIdState.MarkerIdSetReason(null, guidedFields[0], guidedBefore[0]);
             return null;
         }
 
@@ -392,9 +392,9 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.Activity: place = PatcherBehaviour.ActivityPlace; action = guidedFields[0] == "Yes" ? "Enable" : "Disable"; consumes = false; break;
                 case GuidedTaskKind.DetachBinding: place = PatcherBehaviour.BindingPlace; action = "Track detachment"; consumes = false; break;
                 case GuidedTaskKind.MarkerId: place = ReplacementMarkerIdPanel.MarkerIdPlace; action = "Set marker ID " + markerId; consumes = false; break;
-                case GuidedTaskKind.Wreck: place = PatcherBehaviour.WreckPlace; action = CommandBand.WreckAction(guidedFields[0] == "Yes"); consumes = false; break;
-                case GuidedTaskKind.Binding: place = PatcherBehaviour.BindingPlace; location = host.PadBinding.StoredBinding(location); action = location == null ? "Track binding" : CommandBand.BindingAction(location.Segment, location.End, location.Distance); consumes = true; break;
-                case GuidedTaskKind.StarterPlacement: place = PatcherBehaviour.BindingPlace; action = location == null ? "Track location" : CommandBand.StarterAction(location.Segment, location.End, location.Distance); consumes = true; break;
+                case GuidedTaskKind.Wreck: place = PatcherBehaviour.WreckPlace; action = StarterPlacements.WreckAction(guidedFields[0] == "Yes"); consumes = false; break;
+                case GuidedTaskKind.Binding: place = PatcherBehaviour.BindingPlace; location = host.PadBinding.StoredBinding(location); action = location == null ? "Track binding" : EnteredEditValues.BindingAction(location.Segment, location.End, location.Distance); consumes = true; break;
+                case GuidedTaskKind.StarterPlacement: place = PatcherBehaviour.BindingPlace; action = location == null ? "Track location" : EnteredEditValues.StarterAction(location.Segment, location.End, location.Distance); consumes = true; break;
                 default: place = PatcherBehaviour.PlacementPlace; action = "Placement"; consumes = false; break;
             }
             var block = ValuesBlock();

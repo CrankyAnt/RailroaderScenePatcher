@@ -40,14 +40,14 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void DrawVersionChoice(UIPanelBuilder builder, PatchEditingSession session) {
-            ui.PlainLabel(builder, CommandBand.Sentence(session.VersionMessage));
+            ui.PlainLabel(builder, EditReasons.Sentence(session.VersionMessage));
             ui.Field(builder, FilePanelState.UseFile, FilePanelState.UseFileEffect);
             ui.Field(builder, FilePanelState.KeepEditor, FilePanelState.KeepEditorEffect);
             ui.Field(builder, FilePanelState.Import, FilePanelState.ImportEffect);
         }
 
         void DrawRepair(UIPanelBuilder builder, PatchEditingSession session) {
-            ui.PlainLabel(builder, CommandBand.Sentence(session.VersionMessage));
+            ui.PlainLabel(builder, EditReasons.Sentence(session.VersionMessage));
             foreach (var problem in session.ScenePatchFileDiagnostics.Where(problem => problem.StartLine > 0))
                 ui.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines",
                     problem.StartLine == problem.EndLine ? problem.StartLine.ToString() : problem.StartLine + " to " + problem.EndLine);
@@ -113,7 +113,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var drafts = host.ReadEditDrafts();
             var result = host.TrackEditTerrain(session.ApplyImport);
             host.Feedback.ObserveFileVersion(session, ScenePatchFileRecoveryPanel.RecoveryPlace);
-            if (!result.Applied) host.Feedback.Report(ImportPlace, "Import failed. " + CommandBand.Sentence(result.Error));
+            if (!result.Applied) host.Feedback.Report(ImportPlace, "Import failed. " + EditReasons.Sentence(result.Error));
             else {
                 host.Attachment.Fault.Clear();
                 host.Inspect();
@@ -145,12 +145,12 @@ namespace RailroaderScenePatcher.UI.Panels {
             var reason = host.WindowLockReason;
             if (reason == null || rect == null) return;
             var exempt = except.Where(e => e != null).ToArray();
-            var tip = CommandBand.Tooltip(null, reason);
+            var tip = EditReasons.Tooltip(null, reason);
             foreach (var selectable in rect.GetComponentsInChildren<Selectable>(true)) {
                 if (selectable is Scrollbar || exempt.Any(e => selectable.transform.IsChildOf(e))) continue;
                 if (keepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
                 selectable.interactable = false;
-                foreach (var text in selectable.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
+                foreach (var text in selectable.GetComponentsInChildren<TMP_Text>(true)) text.alpha = InactiveStyle.Alpha;
                 var provider = selectable.Ensure<global::UI.Tooltips.UITooltipProvider>();
                 var title = SafeTitle(provider);
                 provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
@@ -159,7 +159,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             foreach (var row in rect.GetComponentsInChildren<OutlineRowClickHandler>(true)) {
                 if (exempt.Any(e => row.transform.IsChildOf(e))) continue;
                 row.enabled = false;
-                foreach (var text in row.GetComponentsInChildren<TMP_Text>(true)) text.alpha = CommandBand.InactiveAlpha;
+                foreach (var text in row.GetComponentsInChildren<TMP_Text>(true)) text.alpha = InactiveStyle.Alpha;
                 var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
                 if (provider == null) continue;
                 var title = SafeTitle(provider);

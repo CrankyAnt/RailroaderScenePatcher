@@ -54,17 +54,17 @@ namespace RailroaderScenePatcher.Families {
                 context.Read(() => partRefusal = GroupWorld.PartProblemRefusal(go, context.GroupRefusal));
                 details.Refusal = partRefusal;
                 details.Structure = partRefusal == null ? Structure : null;
-                details.Operations = partRefusal == null ? CommandBand.PartOperations : CommandBand.NotEditable(partRefusal.Detail);
+                details.Operations = partRefusal == null ? ObjectOperations.PartOperations : ObjectOperations.NotEditable(partRefusal.Detail);
                 return;
             }
             Refusal groupRefusal = null; SceneObjectVerdict verdict = null;
             context.Read(() => { verdict = NativeSceneObjects.VerdictOf(go); groupRefusal = context.GroupRefusal != null ? context.GroupRefusal(go) : GroupWorld.ProblemRefusal(go); });
-            details.InspectionOnly = CommandBand.GroupInspectionOnlyRefusal(verdict, context.Family);
+            details.InspectionOnly = ObjectOperations.GroupInspectionOnlyRefusal(verdict, context.Family);
             details.Refusal = groupRefusal;
             details.Structure = details.InspectionOnly == null && groupRefusal == null ? Structure : null;
             details.Operations = details.InspectionOnly != null ? details.InspectionOnly.Detail
-                : groupRefusal == null ? (verdict?.Crossbuck == true ? CommandBand.CrossbuckOperations : CommandBand.GroupOperations)
-                : CommandBand.NotEditable(groupRefusal.Detail);
+                : groupRefusal == null ? (verdict?.Crossbuck == true ? ObjectOperations.CrossbuckOperations : ObjectOperations.GroupOperations)
+                : ObjectOperations.NotEditable(groupRefusal.Detail);
             details.Category = verdict?.Category;
             details.Kind = verdict?.Kind;
             details.Bridge = verdict != null ? verdict.Bridge : BridgeKind.None;
@@ -106,17 +106,17 @@ namespace RailroaderScenePatcher.Families {
                 var self = firstPond.gameObject == go;
                 var storage = PileStorage(firstPond.gameObject);
                 details.StorageName = storage?.Item2;
-                details.Bindings.AddRange(CommandBand.LogPondBindings(self, self ? 0 : pondCount, storage?.Item1));
+                details.Bindings.AddRange(ObjectUse.LogPondBindings(self, self ? 0 : pondCount, storage?.Item1));
                 if (self) details.Dependencies.Add("Moving the log pond updates where it lays out its logs.");
             });
             if (hasLakeSurface)
-                details.Dependencies.Add(CommandBand.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
+                details.Dependencies.Add(ObjectUse.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
             if (!hasPile && pileCount != 0)
-                details.Bindings.Add(CommandBand.PilesBinding(pileCount));
+                details.Bindings.Add(ObjectUse.PilesBinding(pileCount));
             context.Read(() => {
                 var ids = GroupWorld.ConstructionSegmentsOf(go);
                 if (ids == null) return;
-                details.Dependencies.Add(CommandBand.ConstructionDependency);
+                details.Dependencies.Add(ObjectUse.ConstructionDependency);
                 details.ConstructionIds = ids;
             });
             context.Read(() => InteractiveBindings(go, isTop ? go : NativeSceneObjects.TopObjectOf(go), details.Bindings, details.Dependencies));
@@ -135,18 +135,18 @@ namespace RailroaderScenePatcher.Families {
             foreach (var at in owned) {
                 var components = at.GetComponents<Component>().Where(c => c != null).ToArray();
                 var types = components.Select(c => c.GetType().FullName).ToArray();
-                foreach (var toggle in components.OfType<KeyValuePickableToggle>()) { bindings.Add(CommandBand.ToggleBinding(CommandBand.ToggleKind(types), toggle.key)); toggles++; }
-                if (types.Contains(CommandBand.KeyValueObject)) { bindings.Add(CommandBand.KeyObjectBinding(components.OfType<GlobalKeyValueObject>().FirstOrDefault()?.globalObjectId)); holders++; }
+                foreach (var toggle in components.OfType<KeyValuePickableToggle>()) { bindings.Add(ObjectUse.ToggleBinding(ObjectUse.ToggleKind(types), toggle.key)); toggles++; }
+                if (types.Contains(ObjectUse.KeyValueObject)) { bindings.Add(ObjectUse.KeyObjectBinding(components.OfType<GlobalKeyValueObject>().FirstOrDefault()?.globalObjectId)); holders++; }
                 foreach (var text in components.OfType<TextMeshPro>()) {
-                    if (!String.IsNullOrWhiteSpace(text.text)) bindings.Add(CommandBand.NameTextBinding(String.Join(" ", text.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim()));
+                    if (!String.IsNullOrWhiteSpace(text.text)) bindings.Add(ObjectUse.NameTextBinding(String.Join(" ", text.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim()));
                 }
             }
             if (toggles != 0) dependencies.Add("The game uses this toggle's collider to detect clicks. It reads the toggle's setting from the key-value object above it.");
             var saved = go.GetComponentsInChildren<Component>(true).Where(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0).Select(c => c.GetType().FullName).ToArray();
-            var holdersBelow = saved.Count(type => type == CommandBand.KeyValueObject) - holders;
-            if (holdersBelow > 0) bindings.Add(CommandBand.KeyObjectsBelowBinding(holdersBelow));
-            var below = saved.Count(type => type == CommandBand.PickableToggle) - toggles;
-            if (below > 0) bindings.Add(CommandBand.TogglesBelowBinding(below));
+            var holdersBelow = saved.Count(type => type == ObjectUse.KeyValueObject) - holders;
+            if (holdersBelow > 0) bindings.Add(ObjectUse.KeyObjectsBelowBinding(holdersBelow));
+            var below = saved.Count(type => type == ObjectUse.PickableToggle) - toggles;
+            if (below > 0) bindings.Add(ObjectUse.TogglesBelowBinding(below));
         }
 
         // Cached once per discovery so each Pile/LogPond does not re-scan all BulkIndustryStorageSynchronizers.
@@ -172,7 +172,7 @@ namespace RailroaderScenePatcher.Families {
                             } catch (Exception e) { PatcherLog.Debug("The industry of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
                             try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; }
                             catch (Exception e) { PatcherLog.Debug("The load " + loadId + " of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
-                            info = Tuple.Create(CommandBand.StorageBinding(componentId, loadId), CommandBand.StorageName(industry, load, componentId, loadId));
+                            info = Tuple.Create(ObjectUse.StorageBinding(componentId, loadId), ObjectUse.StorageName(industry, load, componentId, loadId));
                         }
                         map[bulk] = info;
                     }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Families;
@@ -12,6 +13,8 @@ namespace RailroaderScenePatcher.Core.Editing {
     internal enum GuidedTaskKind { Placement, Snap, Activity, Binding, DetachBinding, StarterPlacement, Wreck, MarkerId }
     internal enum GuidedTaskStep { Target, Values, Review, Applied }
     internal sealed class GuidedTaskState {
+        internal static bool OffersBindingRepair(IEnumerable<InspectionProblem> problems) => problems.Any(problem =>
+            problem.Kind == InspectionProblemKind.MarkerBinding || problem.Kind == InspectionProblemKind.SpanBinding);
         internal static readonly IReadOnlyList<GuidedTaskKind> Tasks = Array.AsReadOnly((GuidedTaskKind[])Enum.GetValues(typeof(GuidedTaskKind)));
         internal static string BindingTaskBlock(SceneObservation target, Func<string> unavailable) =>
             SupportedEdits.EditsBinding(target.Identity.Structure) ? null : unavailable();
@@ -19,7 +22,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             identity != null && (identity.Structure == CrossingCoverageScene.Structure || (identity.Structure == null && identity.Component == CrossingCoverageScene.ComponentType))
                 && kind == GuidedTaskKind.Activity
                 ? SupportedEdits.CrossingNoActivity
-            : identity?.Structure == ConstructionSceneryScene.Structure && kind == GuidedTaskKind.Activity ? CommandBand.ControllerNoActivity
+            : identity?.Structure == ConstructionSceneryScene.Structure && kind == GuidedTaskKind.Activity ? ObjectOperations.ControllerNoActivity
             : identity?.Structure == ConstructionSceneryScene.Structure ? ControllerTaskBlock(kind) : null;
         static string ControllerTaskBlock(GuidedTaskKind kind) {
             switch (kind) {

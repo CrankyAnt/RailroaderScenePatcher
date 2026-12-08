@@ -441,7 +441,7 @@ back in its group        | Signs / Other signs    | Signs / Yard limit signs | S
                 Check(verdict?.Disposition == GroupDisposition.Group && verdict.Bridge == kind, name + " bridge kind");
                 var category = kind == BridgeKind.None ? SceneObjectCategories.Unclassified : "Bridge";
                 Check(verdict.Category == category && verdict.Kind == expectedKind, name + " category/kind");
-                var edits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, CommandBand.GroupOperations, verdict.Bridge));
+                var edits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, ObjectOperations.GroupOperations, verdict.Bridge));
                 Check(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null, name + " SupportedEdits");
             }
         }
