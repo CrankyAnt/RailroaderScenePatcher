@@ -488,7 +488,7 @@ public sealed class PatchEngine {
                 || (root ? state.Marker?.Location == null && state.Starter?.Track?.Location == null && !renameOnly : !renameOnly))
                 throw new InvalidOperationException("Apply this modification after the world loads.");
             if (run.MarkerConflicts != null && MarkerIdClaims.Declarations(entry).Any(run.MarkerConflicts.ContainsKey)) throw new InvalidOperationException("A declared marker ID conflicts with another scene patch file.");
-            if (state.MarkerId != null && run.SharedClaims.Contains(ClaimKey.Marker(state.MarkerId))) throw new InvalidOperationException("Another modification in this file declares the marker ID.");
+            if (state.MarkerId != null && entries.Any(item => item.Key != id && MarkerIdClaims.Declarations(item.Value).Contains(state.MarkerId))) throw new InvalidOperationException("Another modification in this file declares the marker ID.");
             var matches = Matches(identity);
             if (MatchOf(matches) != TargetMatch.Unique || (root && nativeTarget != null && !ReferenceEquals(nativeTarget, matches[0]))) throw new InvalidOperationException("The target isn't yet uniquely identified and available.");
             var resolved = matches[0];

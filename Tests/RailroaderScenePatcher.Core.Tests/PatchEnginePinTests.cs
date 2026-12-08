@@ -152,6 +152,7 @@ static class PatchEnginePinTests {
         ValidationOrderAndMetadataMatchBaseline();
         ClearedUnsafeGuardSlotIsReusedByNextUnsafeTarget();
         ClearedAwaitingGuardSlotIsReusedByNextAwaitingTarget();
+        EarlyRenameAppliesBeforeLaterRenameCollidesWithDetectionAddition();
     }
 
     static void ApplyDependsOnCycleRefusesWithoutLooping() {
@@ -757,5 +758,27 @@ static class PatchEnginePinTests {
         var guard = engine.GuardFor(id, "blocked") as AttemptFailure;
         Assert(guard != null && guard.Kind == FailureKind.Blocked && !guard.WasGuarded && engine.IsUnsafe(c),
             "GuardFor checks the target that took the cleared awaiting target's place first and reports its failed output");
+    }
+
+    static void EarlyRenameAppliesBeforeLaterRenameCollidesWithDetectionAddition() {
+        var world = new PinMarkerWorld();
+        world.AddMarker("World/Markers/M1", "M1");
+        var m2 = world.AddMarker("World/Markers/M2", "M2");
+        var m3 = world.AddMarker("World/Markers/M3", "M3");
+        var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
+        var m1Id = new TargetIdentity("s", "World/Markers/M1", TargetKeys.MarkerComponent, TrackMarkerScene.Structure);
+        static string Marker(string path) => "\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"}";
+        const string span = "{\"from\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":0},\"to\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}}";
+        var doc = Doc(
+            "\"r\":{" + Marker("World/Markers/M1") + ",\"relationships\":{\"trackMarker\":{\"segment\":\"S2\",\"end\":\"a\",\"distance\":15}},\"dependsOn\":[\"a\",\"b\"]}",
+            "\"a\":{" + Marker("World/Markers/M2") + ",\"markerId\":\"N2\",\"dependsOn\":[]}",
+            "\"b\":{" + Marker("World/Markers/M3") + ",\"markerId\":\"X1\",\"dependsOn\":[]}",
+            "\"d\":{\"target\":{\"scene\":\"s\",\"path\":\"Other/p\",\"component\":\"c\"},"
+                + "\"relationships\":{\"crossingCoverage\":{\"additions\":{\"marker ID X1\":{\"approachA\":" + span + ",\"island\":" + span + ",\"approachB\":" + span + "}}}},\"dependsOn\":[]}");
+
+        var early = engine.BeforeNativeCheck(doc, "pack", m1Id);
+        Assert(early.Outcomes.Count == 1 && early.Outcomes.TryGetValue("a", out var renamed) && renamed.Applied && m2.Id == "N2" && m3.Id == "M3"
+            && early.EarlyRouteUnavailable != null,
+            "Early route applies the first rename and defers the rename whose marker ID collides with a detection addition");
     }
 }
