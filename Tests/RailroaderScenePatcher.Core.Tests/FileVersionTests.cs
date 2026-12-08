@@ -33,6 +33,7 @@ static class FileVersionTests {
         RemovalKeepsPendingChoice(); RepairBackupPreservesBytes(); ChangedBackupIsNotRemoved();
         ChangedBackupSurvivesWriteFailure(); LateClickDoesNothing(); VersionChoiceAndBackupLifecycle();
         UseFileAppliesValidEntryBesideMissing(); CorrectedFailedEntryRetries();
+        FailedReadWithThrowingReserveCancelsCleanupAndImport();
     }
     static void VersionChoiceAndBackupLifecycle() {
         var store = new Store { Patch = Doc() }; var (_, _, _, session) = Session(store);
@@ -187,5 +188,53 @@ static class FileVersionTests {
         session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
         store.Patch = ModDoc("q"); session.CheckFileVersion();
         Assert(session.UseFileVersion().Applied && !session.LastVersionApplication!.Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
+    }
+    sealed class ThrowingReserveStore : IStorage, IVersionBackupStorage {
+        public string? Patch, Backup;
+        public string Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"]}}";
+        public bool FailRead, FailReserve;
+        public string? ReadScenePatchFile() => FailRead ? throw new IOException("read failed") : Patch;
+        public void WriteScenePatchFile(string text) { Patch = text; }
+        public void DeleteScenePatchFile() { Patch = null; }
+        public string? ReadModInfo() => Info;
+        public void WriteModInfo(string text) { Info = text; }
+        public string ReserveVersionBackup() => FailReserve ? throw new IOException("reserve failed") : "Data/scene-patches.json.backup-test";
+        public string RelativeVersionBackup(string path) => path;
+        public string VersionFingerprint() => Patch!;
+        public string BackupScenePatchFile() => BackupScenePatchFile(ReserveVersionBackup());
+        public string BackupScenePatchFile(string path) { Backup = Patch; return path; }
+        public void RemoveVersionBackupIfUnchanged(string path) { Backup = null; }
+        public bool MatchesPatchBackup(string path) => Backup != null && Backup == Patch;
+        public bool VersionBackupExists(string path) => Backup != null;
+    }
+    static void FailedReadWithThrowingReserveCancelsCleanupAndImport() {
+        var store = new ThrowingReserveStore { Patch = Doc() };
+        var (_, _, _, session) = Session(store);
+        Assert(session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && session.HasPendingEmptyFileCleanup, "Cleanup consent staged");
+        store.FailRead = true; store.FailReserve = true;
+        var threw = false;
+        try { session.CheckFileVersion(); } catch (IOException e) { threw = e.Message == "reserve failed"; }
+        Assert(threw && !session.HasPendingEmptyFileCleanup && session.VersionState == FileVersionState.Repair && session.ScenePatchFileDiagnostics.Count == 1 && session.BackupPreview == null,
+            "Failed read with throwing reserve cancels deletion consent before propagating");
+        store.FailRead = false; store.FailReserve = false; store.Patch = "{broken";
+        session.CheckFileVersion();
+        Assert(session.BackupPreview != null && session.KeepEditorVersion().Applied, "Recovery reserves backup and accepts editor version once storage works");
+        session.BeginSave();
+        Assert(store.Patch != null && !session.HasPendingEmptyFileCleanup, "Save writes editor version without reviving cancelled deletion");
+
+        var importStore = new ThrowingReserveStore { Patch = Doc() };
+        var (_, _, _, importSession) = Session(importStore, withBox: true);
+        importStore.Patch = ModDoc("p");
+        importSession.CheckFileVersion();
+        Assert(importSession.OpenImport().Applied && importSession.Import != null, "Import opened");
+        importStore.FailRead = true; importStore.FailReserve = true;
+        threw = false;
+        try { importSession.CheckFileVersion(); } catch (IOException e) { threw = e.Message == "reserve failed"; }
+        Assert(threw && importSession.Import == null && importSession.VersionState == FileVersionState.Repair,
+            "Failed read with throwing reserve cancels Import before propagating");
+        importStore.FailRead = false; importStore.FailReserve = false;
+        importSession.CheckFileVersion();
+        Assert(importSession.VersionState == FileVersionState.Changed && importSession.OpenImport().Applied && importSession.Import != null,
+            "Import recovers once storage becomes readable again");
     }
 }

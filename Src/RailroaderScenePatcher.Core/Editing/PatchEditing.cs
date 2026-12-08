@@ -292,9 +292,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public void CheckFileVersion() {
         var (outcome, readFile, readText) = versionRecovery.CheckFileVersion(scenePatchFile != null, ChangedOutside);
         if (readFile) cleanup.CancelIfFileChanged(ModificationCount, readText, ChangedOutside);
-        if (outcome == FileVersionCheckOutcome.Failed) { cleanup.CancelPending(ModificationCount); imports.CancelImport(); }
-        else if (outcome == FileVersionCheckOutcome.Clean || outcome == FileVersionCheckOutcome.Repair) imports.CancelImport();
-        else if (outcome == FileVersionCheckOutcome.Changed) imports.ExpireIfStale(ObservedVersion);
+        if (outcome == FileVersionCheckOutcome.Failed) {
+            cleanup.CancelPending(ModificationCount);
+            imports.CancelImport();
+            versionRecovery.ReserveVersionBackupIfNeeded();
+        } else if (outcome == FileVersionCheckOutcome.Clean || outcome == FileVersionCheckOutcome.Repair) {
+            imports.CancelImport();
+        } else if (outcome == FileVersionCheckOutcome.Changed) {
+            imports.ExpireIfStale(ObservedVersion);
+        }
     }
 
     public Outcome KeepEditorVersion() {
@@ -1945,11 +1951,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (refusal != null) throw new InvalidOperationException(refusal);
         if (scenePatchFile == null) return;
         if (HasPendingEmptyFileCleanup) {
-            cleanup.SaveCleanup(ModificationCount, info, diskText != null, ChangedOutside, CheckFileVersion, written.Add, () => AdoptSavedText(null), next => info = next);
+            SaveEmptyFileCleanup();
             return;
         }
         cleanup.CancelIfModificationsPresent(ModificationCount);
-        if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.HasRemovedDependency) cleanup.RestoreDependency(written.Add, next => info = next);
+        if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.HasRemovedDependency) {
+            var restored = cleanup.RestoreDependency();
+            if (restored.Written) written.Add(Metadata);
+            info = restored.NextInfoText;
+        }
         if (scenePatchFile.Modifications.Count != 0) {
             try {
                 var fresh = storage.ReadModInfo();
@@ -1967,6 +1977,20 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             AdoptSavedText(text); versionRecovery.ClearAfterSave(); written.Add(PatchData);
             cleanup.ResetAfterSave();
         } catch (Exception e) { throw new InvalidOperationException("The scene patch file was not written: " + e.Message, e); }
+    }
+
+    void SaveEmptyFileCleanup() {
+        var deletion = cleanup.DeleteEmptyFile(ModificationCount, info, diskText != null, ChangedOutside);
+        if (deletion.CancelledByExternalChange) {
+            try {
+                CheckFileVersion();
+                throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
+            } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
+        }
+        if (deletion.FileDeleted) written.Add(PatchData);
+        if (deletion.ClearSavedText) AdoptSavedText(null);
+        var metadata = cleanup.RemoveCleanupDependency(ModificationCount, info);
+        if (metadata.Written) { info = metadata.NextInfoText; written.Add(Metadata); }
     }
 
     public void CompleteNativeSave() {

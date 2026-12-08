@@ -141,9 +141,12 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 : ScenePatchFileDiagnostic.Create(null!, "", PatcherLog.Reason(e), "A readable scene patch file");
             ScenePatchFileDiagnostics = new[] { diagnosis };
             VersionMessage = "File needs repair: " + ScenePatchFile.Sentence(diagnosis.Message) + ".";
-            if (backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
             return (FileVersionCheckOutcome.Failed, false, null);
         }
+    }
+
+    internal void ReserveVersionBackupIfNeeded() {
+        if (backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
     }
 
     internal Outcome KeepEditorVersion(Action checkFileVersion) {

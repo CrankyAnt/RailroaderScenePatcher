@@ -101,9 +101,18 @@ static class CanonicalSaveTests {
         Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm cleanup");
         w.Store.FailInfo = true;
         Assert(w.MapEditor.Save() != null && w.Store.Patch == null && w.Store.Info.Contains("crankyant/scene-patcher")
+            && !w.PatchOutstanding && w.Session.HasPendingEmptyFileCleanup
             && w.Session.LastSave.Completed.Contains(PatchEditingSession.PatchData) && w.Session.LastSave.Outstanding.Contains(PatchEditingSession.Metadata), "Failed metadata write reports completed deletion");
         w.Store.FailInfo = false;
-        Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.Store.Info.Contains("crankyant/scene-patcher"), "Retry completes remaining metadata removal");
+        Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.Store.Info.Contains("crankyant/scene-patcher") && !w.Session.HasPendingEmptyFileCleanup, "Retry completes remaining metadata removal");
+
+        var undone = new World(Doc(""));
+        Assert(undone.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm cleanup for undo recovery");
+        undone.Store.FailInfo = true;
+        Assert(undone.MapEditor.Save() != null && undone.Store.Patch == null && undone.Session.LastSave.Completed.Contains(PatchEditingSession.PatchData), "Partial cleanup deletes patch before metadata failure");
+        undone.Store.FailInfo = false;
+        undone.MapEditor.Undo();
+        Assert(undone.MapEditor.Save() == null && undone.Store.Patch != null && undone.Store.PatchWrites == 2 && undone.Store.InfoWrites == 0 && undone.Store.Info.Contains("crankyant/scene-patcher"), "Undo after partial failure restores deleted file without rewriting untouched metadata");
     }
     static void ReadWithoutEditIsSaved() {
         var text = "{ \"modifications\" : {\n\t\"z\":{\"dependsOn\":[],  \"placement\":{\"rotation\":[0,0,0,1],\"position\":[160,2,3],\"mode\":\"fixed\"},\"target\":{\"component\":\"c\",\"path\":\"q\",\"scene\":\"s\"}},\n"

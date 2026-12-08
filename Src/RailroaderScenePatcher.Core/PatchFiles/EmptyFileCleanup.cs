@@ -126,29 +126,42 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
         if (HasPending(modificationCount) && emptyFileRemoval != null) emptyFileRemoval.Cancelled = true;
     }
 
-    internal void SaveCleanup(int modificationCount, string? infoText, bool hasDiskFile, Func<string?, bool> changedOutside, Action checkFileVersion, Action<string> addWritten, Action clearSavedText, Action<string?> setInfoText) {
-        if (!HasPending(modificationCount)) return;
-        if (!deletedForCleanup) {
-            try {
-                var fresh = ReadCleanupInfo();
-                if (String.Equals(infoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, patcherId, out _);
-                CancelIfFileChanged(modificationCount, storage.ReadScenePatchFile(), changedOutside);
-                if (!HasPending(modificationCount)) {
-                    checkFileVersion();
-                    throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
-                }
-                if (hasDiskFile) { storage.DeleteScenePatchFile(); addWritten(PatchEditingSession.PatchData); }
-                deletedForCleanup = hasDiskFile;
-                clearSavedText();
-            } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
-        }
+    internal readonly struct CleanupDeleteResult(bool cancelledByExternalChange, bool fileDeleted, bool clearSavedText) {
+        internal bool CancelledByExternalChange => cancelledByExternalChange;
+        internal bool FileDeleted => fileDeleted;
+        internal bool ClearSavedText => clearSavedText;
+    }
+
+    internal readonly struct CleanupMetadataResult(bool written, string? nextInfoText) {
+        internal bool Written => written;
+        internal string? NextInfoText => nextInfoText;
+    }
+
+    internal CleanupDeleteResult DeleteEmptyFile(int modificationCount, string? infoText, bool hasDiskFile, Func<string?, bool> changedOutside) {
+        if (!HasPending(modificationCount) || deletedForCleanup) return default;
         try {
             var fresh = ReadCleanupInfo();
+            if (String.Equals(infoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, patcherId, out _);
+            CancelIfFileChanged(modificationCount, storage.ReadScenePatchFile(), changedOutside);
+            if (!HasPending(modificationCount)) return new CleanupDeleteResult(cancelledByExternalChange: true, fileDeleted: false, clearSavedText: false);
+            if (hasDiskFile) storage.DeleteScenePatchFile();
+            deletedForCleanup = hasDiskFile;
+            return new CleanupDeleteResult(cancelledByExternalChange: false, fileDeleted: hasDiskFile, clearSavedText: true);
+        } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
+    }
+
+    internal CleanupMetadataResult RemoveCleanupDependency(int modificationCount, string? infoText) {
+        if (!HasPending(modificationCount)) return default;
+        try {
+            var fresh = ReadCleanupInfo();
+            var wrote = false;
+            string? nextInfo = null;
             if (String.Equals(infoText, fresh, StringComparison.Ordinal)) {
                 var next = DependencyMetadata.Remove(fresh, patcherId, out var removed);
-                if (next != null) { storage.WriteModInfo(next); setInfoText(next); removedDependency = removed; addWritten(PatchEditingSession.Metadata); }
+                if (next != null) { storage.WriteModInfo(next); nextInfo = next; removedDependency = removed; wrote = true; }
             }
             if (emptyFileRemoval != null) emptyFileRemoval.Completed = true;
+            return new CleanupMetadataResult(wrote, nextInfo);
         } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
     }
 
@@ -157,13 +170,13 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
         catch (Exception e) when (e is System.IO.IOException || e is System.Text.DecoderFallbackException || e is UnauthorizedAccessException) { return null; }
     }
 
-    internal void RestoreDependency(Action<string> addWritten, Action<string?> setInfoText) {
+    internal CleanupMetadataResult RestoreDependency() {
         try {
             var fresh = storage.ReadModInfo();
             var next = DependencyMetadata.Restore(fresh, patcherId, removedDependency!);
-            if (next != null) { storage.WriteModInfo(next); addWritten(PatchEditingSession.Metadata); }
-            setInfoText(next ?? fresh);
+            if (next != null) storage.WriteModInfo(next);
             removedDependency = null;
+            return new CleanupMetadataResult(next != null, next ?? fresh);
         } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't restore the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
     }
 }
