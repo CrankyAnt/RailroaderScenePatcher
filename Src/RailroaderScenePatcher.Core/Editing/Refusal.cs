@@ -51,6 +51,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         MarkerActivity,
         CrossingObjectEnable,
         MarkerEnable,
+        StaleInventory,
     }
 
     public sealed class Refusal {

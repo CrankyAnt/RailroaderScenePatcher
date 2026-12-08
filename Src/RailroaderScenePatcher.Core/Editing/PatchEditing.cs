@@ -198,7 +198,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return json.Write();
         }
     }
-    public sealed class PatchEditingSession {
+    public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout {
         public const string NativeData = "native map data", PatchData = "scene patch file", Metadata = "dependency metadata";
         public const string ImportSaveRefusal = "An import is open in Scene Patcher. Click Import or Cancel first.";
 
@@ -316,11 +316,28 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Outcome PlaceModObject(TargetIdentity inspectedObject, Placement placement, InspectedTarget inspected = null, string group = null, Func<int, int> next = null, TargetIdentity mastController = null) =>
             ModObjectOperations.PlaceModObject(this, inspectedObject, placement, inspected, group, next, mastController);
 
-        public string ReloadPrompt(bool nativeDirty) => ReloadAdvisor.ReloadPrompt(this, nativeDirty);
-        public bool ReloadDiscardsWork(bool nativeDirty) => ReloadAdvisor.ReloadDiscardsWork(this, nativeDirty);
-        public string ExitPrompt(bool nativeDirty) => ReloadAdvisor.ExitPrompt(this, nativeDirty);
+        internal FileVersionSnapshot FileVersionSnapshot => new FileVersionSnapshot(this, VersionState, VersionMessage, LastBackup, ScenePatchFileDiagnostics.Count != 0);
+        internal FilePanelSnapshot FilePanelSnapshot => new FilePanelSnapshot(Import != null, VersionState, ObservedVersion, VersionFileMissing, BackupPreview);
+        ReloadState ReloadStateFor(bool nativeDirty) => new ReloadState(Outstanding(nativeDirty), CanSaveForReload, SaveRefusal, IncompleteOperation, VersionState);
+        public string ReloadPrompt(bool nativeDirty) => ReloadAdvisor.ReloadPrompt(ReloadStateFor(nativeDirty));
+        public bool ReloadDiscardsWork(bool nativeDirty) => Outstanding(nativeDirty).Count != 0;
+        public string ExitPrompt(bool nativeDirty) => ReloadAdvisor.ExitPrompt(ReloadStateFor(nativeDirty));
         public string ReloadRequirement => unrecovered;
-        public string Reload(ReloadChoice choice, Func<bool> nativeDirty, Action save, Action reload) => ReloadAdvisor.Reload(this, choice, nativeDirty, save, reload);
+        public string Reload(ReloadChoice choice, Func<bool> nativeDirty, Action save, Action reload) {
+            if (choice == ReloadChoice.Cancel) return null;
+            try {
+                if (choice == ReloadChoice.Save) {
+                    CheckFileVersion();
+                    if (!CanSaveForReload) return "Reload cancelled. " + SaveRefusal;
+                    save();
+                    var warning = ExitWarning(nativeDirty());
+                    if (warning != null) return "Reload cancelled. " + warning + (LastSave?.Error == null ? "" : " Last Save failed: " + LastSave.Error
+                        + ". Completed writes: " + (LastSave.Completed.Count == 0 ? "none" : String.Join(", ", LastSave.Completed.Select(DisplayItem))) + ".");
+                } else if (choice != ReloadChoice.Discard) return "Reload cancelled. The decision was not recognized.";
+                reload();
+                return null;
+            } catch (Exception e) { return "Reload cancelled. " + PatcherLog.Reason(e); }
+        }
 
         // Replaced only by a confirmed recovery of a protected scene patch file.
         ScenePatchFile scenePatchFile;
@@ -497,6 +514,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public Outcome Edit(TargetIdentity target, Placement placement, bool? active, InspectedTarget inspected) {
             return Edit(target, placement, active, inspected, null);
         }
+        Outcome IPlacementEditor.EditPlacement(TargetIdentity target, Placement placement, InspectedTarget inspected, Action? validateBeforeMutation) =>
+            Edit(target, placement, null, inspected, validateBeforeMutation);
         // Re-validate after file/state callbacks inside the same restoration boundary.
         public Outcome Edit(TargetIdentity target, Placement placement, bool? active, InspectedTarget inspected, Action validateBeforeMutation) {
             return Change("Edit scene object", target, inspected, existing => {

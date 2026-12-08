@@ -246,11 +246,11 @@ static class FileImportTests {
     }
     static void FilePanelFollowsTheSession() {
         var w = new World(Doc(Item("a", "p", 110)), "p"); var s = w.Session;
-        Assert(FilePanelState.Of(s) == FilePanelState.Kind.None && FilePanelState.Reason(FilePanelState.Kind.None) == null, "No panel when clean");
+        Assert(FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.None && FilePanelState.Reason(FilePanelState.Kind.None) == null, "No panel when clean");
         w.Outside(Doc(Item("a", "p", 119)));
-        Assert(FilePanelState.Of(s) == FilePanelState.Kind.VersionChoice && FilePanelState.Reason(FilePanelState.Kind.VersionChoice) != null && EditFeedback.Primary(s, false, false) == EditFeedback.PrimaryMessage.None, "Version choice opens panel");
-        Assert(s.OpenImport().Applied && FilePanelState.Of(s) == FilePanelState.Kind.Import, "Import opens panel");
+        Assert(FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.VersionChoice && FilePanelState.Reason(FilePanelState.Kind.VersionChoice) != null && EditFeedback.Primary(s.FileVersionSnapshot, false, false) == EditFeedback.PrimaryMessage.None, "Version choice opens panel");
+        Assert(s.OpenImport().Applied && FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.Import, "Import opens panel");
         s.CancelImport(); w.Outside("{broken");
-        Assert(FilePanelState.Of(s) == FilePanelState.Kind.Repair && FilePanelState.Reason(FilePanelState.Kind.Repair) != null, "Repair opens panel");
+        Assert(FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.Repair && FilePanelState.Reason(FilePanelState.Kind.Repair) != null, "Repair opens panel");
     }
 }

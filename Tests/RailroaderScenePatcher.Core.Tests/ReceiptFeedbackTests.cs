@@ -11,11 +11,11 @@ static class ReceiptFeedbackTests {
         var feedback = new EditFeedback();
         feedback.GeneralPlaces.Add("Copy ID");
         feedback.Inspecting(new object());
-        feedback.View("placement/Follow"); feedback.Report("Copy ID", "copied", StatusTone.Plain); feedback.View("placement/Gizmo");
+        feedback.View("placement/Follow"); feedback.Report("Copy ID", "copied", StatusTone.Plain, FeedbackKind.CopyId); feedback.View("placement/Gizmo");
         Check(feedback.Result == "copied", "Opening Gizmo keeps general Copy ID");
-        feedback.Report(EditFeedback.GizmoPlace, "placed", StatusTone.Plain);
+        feedback.Report(EditFeedback.GizmoPlace, "placed", StatusTone.Plain, FeedbackKind.Gizmo);
         Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "placed" && feedback.Messages[1].Text == "copied", "Gizmo result stands above Copy ID");
-        feedback.Report(EditFeedback.GizmoPlace, "cancelled", StatusTone.Plain);
+        feedback.Report(EditFeedback.GizmoPlace, "cancelled", StatusTone.Plain, FeedbackKind.Gizmo);
         Check(feedback.Messages.Count == 2 && feedback.Messages[0].Text == "cancelled" && feedback.Messages[1].Text == "copied", "Cancelled drag replaces gizmo result and keeps Copy ID");
         feedback.Inspecting(new object());
         Check(feedback.Messages.Count == 0, "New object clears both results");
@@ -27,14 +27,14 @@ static class ReceiptFeedbackTests {
         feedback = new EditFeedback();
         feedback.Report("Scene patch file", "applied", StatusTone.Plain);
         store.Patch = DocWith("", "\"other\":true,");
-        feedback.CheckFileVersion(session, "Scene patch file");
+        session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
         Check(session.VersionState == FileVersionState.Changed && feedback.Messages.Count == 0, "Version change clears old result");
         feedback.Report("Scene patch file", "old", StatusTone.Plain);
         store.Patch = "{broken"; session.CheckFileVersion();
-        feedback.ObserveFileVersion(session, "Scene patch file");
+        feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
         Check(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0, "Repair state clears old result");
         feedback.Report("Scene patch file", "refused", StatusTone.Plain); feedback.Follow("Undo/Redo", "warning", StatusTone.Plain);
-        store.Patch = Doc(); feedback.CheckFileVersion(session, "Scene patch file");
+        store.Patch = Doc(); session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
         Check(session.VersionState == FileVersionState.None && feedback.Messages.Count == 1 && feedback.Result == "warning", "Restored file clears file result only");
     }
 
@@ -71,19 +71,19 @@ static class ReceiptPriorityTests {
         var store = new BackupStore { Patch = Doc() };
         var session = new PatchEditingSession(new PatchEngine(new Scene()), new NativeMapEditor(), store);
         var feedback = new EditFeedback();
-        feedback.ChoiceConfirmed(session);
+        feedback.ChoiceConfirmed(session.FileVersionSnapshot);
         store.Patch = "{\n broken"; session.CheckFileVersion();
-        Check(session.KeepEditorVersion().Applied && EditFeedback.Primary(session, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis
-            && feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Newer backup overrides confirmation");
-        feedback.Report("Placement", "prev", StatusTone.Plain); feedback.ChoiceConfirmed(session);
-        Check(feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.ConfirmedChoice
-            && feedback.Primary(session, true, false, true) == EditFeedback.PrimaryMessage.Working, "Confirmed choice / working priority");
+        Check(session.KeepEditorVersion().Applied && EditFeedback.Primary(session.FileVersionSnapshot, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis
+            && feedback.Primary(session.FileVersionSnapshot, false, false, true) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Newer backup overrides confirmation");
+        feedback.Report("Placement", "prev", StatusTone.Plain); feedback.ChoiceConfirmed(session.FileVersionSnapshot);
+        Check(feedback.Primary(session.FileVersionSnapshot, false, false, true) == EditFeedback.PrimaryMessage.ConfirmedChoice
+            && feedback.Primary(session.FileVersionSnapshot, true, false, true) == EditFeedback.PrimaryMessage.Working, "Confirmed choice / working priority");
         feedback.Report("Placement", "next", StatusTone.Plain);
-        Check(feedback.Primary(session, false, false, true) == EditFeedback.PrimaryMessage.Reported
-            && feedback.Primary(session, false, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Reported / released backup priority");
+        Check(feedback.Primary(session.FileVersionSnapshot, false, false, true) == EditFeedback.PrimaryMessage.Reported
+            && feedback.Primary(session.FileVersionSnapshot, false, false, false) == EditFeedback.PrimaryMessage.BackupDiagnosis, "Reported / released backup priority");
         var diagnosis = session.ScenePatchFileDiagnostics[0];
         session.BeginSave();
-        Check(EditFeedback.Primary(session, false, false) == EditFeedback.PrimaryMessage.None
+        Check(EditFeedback.Primary(session.FileVersionSnapshot, false, false) == EditFeedback.PrimaryMessage.None
             && session.LastBackup != null && session.ScenePatchFileDiagnostics.Count > 0 && session.ScenePatchFileDiagnostics[0] == diagnosis,
             "Save releases footer slot and retains backup diagnosis");
     }

@@ -139,7 +139,7 @@ static class PatchEditingTests {
         var inventory = new SceneInventory(w.Scene); inventory.Refresh();
         var definitions = new SuppliedDefinitions(); var disk = new LoadedMod(new PatchSource(mod, mod, "1.0"), json, null, true);
         definitions.Read(new[] { disk });
-        string Details() => definitions.SessionDetails(inventory, w.Session);
+        string Details() => definitions.SessionDetails(inventory, w.Session.Blocked == null ? w.Session.ModId : null, w.Session.ScenePatchFileText);
         Assert(Details() == "author/pack/move-p: matches 1 object", "Session details lists supplied definition");
         Assert(w.Session.Remove(P).Applied && w.Store.Patch == json && Details() == "", "Removal updates session details before Save");
         definitions.Compare(new[] { disk }); Assert(!definitions.Stale, "Disk file stays Current");

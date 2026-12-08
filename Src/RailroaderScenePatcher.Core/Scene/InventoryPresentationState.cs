@@ -11,6 +11,12 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
+public interface IModificationReadout {
+    bool IsChanged(TargetIdentity target);
+    NotAppliedModification? NotApplied(TargetIdentity target);
+    IReadOnlyList<string> Changes(TargetIdentity target);
+}
+
 internal enum OutlinerFilter { All, Problems, Changed, Disabled }
 
 internal sealed class OutlinerExpansion {
@@ -174,17 +180,17 @@ internal sealed class InventoryPresentationState {
         var group = OutlinerGrouping.DissolvedGroupOf(entries, entry);
         return group == null ? new[] { entry.Identity } : new[] { entry.Identity, group.Identity };
     }
-    internal static bool IsChanged(PatchEditingSession? session, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry) =>
-        session != null && entry != null && (session.IsChanged(entry.Identity)
-            || OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group && session.IsChanged(group.Identity));
-    internal static NotAppliedModification? NotApplied(PatchEditingSession? session, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry) =>
-        session == null || entry == null ? null : session.NotApplied(entry.Identity)
-            ?? (OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group ? session.NotApplied(group.Identity) : null);
-    internal static IReadOnlyList<string> ChangeLines(PatchEditingSession? session, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry, bool groupCenter = false) {
-        if (session == null || entry == null) return Array.Empty<string>();
-        var lines = session.Changes(entry.Identity).Select(line => groupCenter ? EnteredEditValues.NamedPivot(line) : line).ToList();
+    internal static bool IsChanged(IModificationReadout? changes, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry) =>
+        changes != null && entry != null && (changes.IsChanged(entry.Identity)
+            || OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group && changes.IsChanged(group.Identity));
+    internal static NotAppliedModification? NotApplied(IModificationReadout? changes, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry) =>
+        changes == null || entry == null ? null : changes.NotApplied(entry.Identity)
+            ?? (OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group ? changes.NotApplied(group.Identity) : null);
+    internal static IReadOnlyList<string> ChangeLines(IModificationReadout? changes, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry, bool groupCenter = false) {
+        if (changes == null || entry == null) return Array.Empty<string>();
+        var lines = changes.Changes(entry.Identity).Select(line => groupCenter ? EnteredEditValues.NamedPivot(line) : line).ToList();
         var group = OutlinerGrouping.DissolvedGroupOf(entries, entry) ?? ListedGroupOf(entries, entry);
-        if (group != null) lines.AddRange(session.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + EnteredEditValues.NamedPivot(line)));
+        if (group != null) lines.AddRange(changes.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + EnteredEditValues.NamedPivot(line)));
         return lines;
     }
     static SceneObservation? ListedGroupOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? part) {

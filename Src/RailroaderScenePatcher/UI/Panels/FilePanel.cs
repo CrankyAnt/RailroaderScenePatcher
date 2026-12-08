@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal FilePanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
-        internal FilePanelState.Kind Kind => FilePanelState.Of(host.Attachment?.Session);
+        internal FilePanelState.Kind Kind => FilePanelState.Of(host.Attachment?.Session.FilePanelSnapshot);
         internal bool Locked => Kind != FilePanelState.Kind.None;
         internal string? LockReason => FilePanelState.Reason(Kind);
 
@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             foreach (var problem in session.ScenePatchFileDiagnostics.Where(problem => problem.StartLine > 0))
                 ScenePatcherUi.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines",
                     problem.StartLine == problem.EndLine ? problem.StartLine.ToString() : problem.StartLine + " to " + problem.EndLine);
-            ScenePatcherUi.FieldMarkup(builder, FilePanelState.KeepEditor, ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(FilePanelState.RepairKeepEffect(session))));
+            ScenePatcherUi.FieldMarkup(builder, FilePanelState.KeepEditor, ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(FilePanelState.RepairKeepEffect(session.FilePanelSnapshot))));
         }
 
         void DrawImport(UIPanelBuilder builder, PatchEditingSession session) {
@@ -76,7 +76,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         UiAct[] Acts(FilePanelState.Kind kind, PatchEditingSession session) {
             var version = session.ObservedVersion;
-            Action Current(Action run) => () => { if (!FilePanelState.Late(kind, version, host.Attachment?.Session)) run(); };
+            Action Current(Action run) => () => { if (!FilePanelState.Late(kind, version, host.Attachment?.Session.FilePanelSnapshot)) run(); };
             switch (kind) {
                 case FilePanelState.Kind.VersionChoice: return new[] {
                     ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(() => host.Recovery.ChooseFileVersion(true))),
@@ -96,7 +96,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         void OpenImport() {
             var session = host.Attachment.Session;
             var result = session.OpenImport();
-            host.Feedback.ObserveFileVersion(session, ScenePatchFileRecoveryPanel.RecoveryPlace);
+            host.Feedback.ObserveFileVersion(session.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
             if (!result.Applied) host.Feedback.Refuse(ImportPlace, "Import", result.Error);
             else host.Feedback.ClearPlace(ImportPlace);
             host.VersionChanged();
@@ -112,7 +112,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var session = host.Attachment.Session;
             var drafts = host.ReadEditDrafts();
             var result = host.TrackEditTerrain(session.ApplyImport);
-            host.Feedback.ObserveFileVersion(session, ScenePatchFileRecoveryPanel.RecoveryPlace);
+            host.Feedback.ObserveFileVersion(session.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
             if (!result.Applied) host.Feedback.Report(ImportPlace, "Import failed. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
             else {
                 host.Attachment.Fault.Clear();

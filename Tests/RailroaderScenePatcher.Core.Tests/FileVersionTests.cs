@@ -90,15 +90,15 @@ static class FileVersionTests {
     static void PollDetectsInvalidUtf8AndDeletedBackup() {
         var (files, storage, session) = MemorySession(Doc()); var feedback = new EditFeedback();
         files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes(DocWith("", "\"extra\":true,"));
-        feedback.CheckFileVersion(session, "Scene patch file"); Assert(session.KeepEditorVersion().Applied, "Fixture choice failed");
+        session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file"); Assert(session.KeepEditorVersion().Applied, "Fixture choice failed");
         session.BeginSave(); feedback.Report("Scene patch file", "Placeholder", StatusTone.Plain);
-        files.Data[storage.PatchPath] = new byte[] { 0xff }; feedback.CheckFileVersion(session, "Scene patch file");
+        files.Data[storage.PatchPath] = new byte[] { 0xff }; session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
         var encoding = session.ScenePatchFileDiagnostics.Single();
         Assert(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0 && encoding.StartLine == 0 && encoding.Fragment.Length == 0
             && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !session.VersionMessage.Contains(encoding.TechnicalDetail), "Invalid UTF-8 isolates technical detail");
         Assert(session.KeepEditorVersion().Applied && session.LastBackup != null, "Fixture backup failed");
-        feedback.ObserveFileVersion(session, "Scene patch file"); feedback.Report("Scene patch file", "Backup retained.", StatusTone.Plain);
-        files.Delete(session.LastBackup); feedback.CheckFileVersion(session, "Scene patch file");
+        feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file"); feedback.Report("Scene patch file", "Backup retained.", StatusTone.Plain);
+        files.Delete(session.LastBackup); session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
         Assert(session.LastBackup == null && feedback.Messages.Count == 0, "Polling clears deleted backup feedback");
     }
     static void ChangedBackupSurvivesWriteFailure() {
@@ -161,12 +161,12 @@ static class FileVersionTests {
     static void LateClickDoesNothing() {
         var store = new Store { Patch = Doc() }; var (_, _, _, session) = Session(store);
         store.Patch = DocWith("", "\"extra\":1,"); session.CheckFileVersion();
-        var drawn = FilePanelState.Of(session); var version = session.ObservedVersion;
-        Assert(drawn == FilePanelState.Kind.VersionChoice && !FilePanelState.Late(drawn, version, session)
-            && session.UseFileVersion().Applied && FilePanelState.Late(drawn, version, session), "Second click after close is late");
+        var drawn = FilePanelState.Of(session.FilePanelSnapshot); var version = session.ObservedVersion;
+        Assert(drawn == FilePanelState.Kind.VersionChoice && !FilePanelState.Late(drawn, version, session.FilePanelSnapshot)
+            && session.UseFileVersion().Applied && FilePanelState.Late(drawn, version, session.FilePanelSnapshot), "Second click after close is late");
         store.Patch = DocWith("", "\"extra\":2,"); session.CheckFileVersion();
-        Assert(FilePanelState.Of(session) == FilePanelState.Kind.VersionChoice && FilePanelState.Late(drawn, version, session)
-            && !FilePanelState.Late(FilePanelState.Of(session), session.ObservedVersion, session)
+        Assert(FilePanelState.Of(session.FilePanelSnapshot) == FilePanelState.Kind.VersionChoice && FilePanelState.Late(drawn, version, session.FilePanelSnapshot)
+            && !FilePanelState.Late(FilePanelState.Of(session.FilePanelSnapshot), session.ObservedVersion, session.FilePanelSnapshot)
             && FilePanelState.Late(FilePanelState.Kind.VersionChoice, session.ObservedVersion, null), "Older version or null session clicks are late");
     }
     static void CorrectedFailedEntryRetries() {

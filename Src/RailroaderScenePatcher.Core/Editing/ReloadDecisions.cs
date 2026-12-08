@@ -1,22 +1,37 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Linq;
-using System;
+using System.Collections.Generic;
 using RailroaderScenePatcher.Core.PatchFiles;
-using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
 public enum ReloadChoice { Cancel, Save, Discard }
 
+internal readonly struct ReloadState {
+    internal ReloadState(IReadOnlyList<string> outstanding, bool canSaveForReload, string? saveRefusal, string? incompleteOperation, FileVersionState versionState) {
+        Outstanding = outstanding;
+        CanSaveForReload = canSaveForReload;
+        SaveRefusal = saveRefusal;
+        IncompleteOperation = incompleteOperation;
+        VersionState = versionState;
+    }
+
+    internal IReadOnlyList<string> Outstanding { get; }
+    internal bool CanSaveForReload { get; }
+    internal string? SaveRefusal { get; }
+    internal string? IncompleteOperation { get; }
+    internal FileVersionState VersionState { get; }
+}
+
 internal static class ReloadAdvisor {
     internal static (string Caption, string Reason) EntryStatus(bool open, string? reloadRequirement) =>
         reloadRequirement != null ? ("Scene Patcher: reload", reloadRequirement)
             : ("Scene Patcher", open ? "Close the Scene Patcher window." : "Open the Scene Patcher window.");
-    internal static string ReloadPrompt(PatchEditingSession session, bool nativeDirty) {
-        var warning = ReloadWarning(session, nativeDirty, out var changes) ?? "All changes are saved.";
+
+    internal static string ReloadPrompt(ReloadState state) {
+        var warning = ReloadWarning(state, out var changes) ?? "All changes are saved.";
         string choices;
-        if (!session.CanSaveForReload) choices = warning + " Resolve the scene patch file version choice before saving.";
+        if (!state.CanSaveForReload) choices = warning + " Resolve the scene patch file version choice before saving.";
         else if (changes == null) choices = warning;
         else choices = "Save and Reload saves changes to the " + changes + " before reloading. " + warning;
         return "Reload the Map Editor? Reloading clears the Map Editor's Undo and Redo history. "
@@ -24,43 +39,23 @@ internal static class ReloadAdvisor {
             + " Click Cancel to keep editing. If you reload, Scene Patcher will try to return you to your working location.";
     }
 
-    internal static bool ReloadDiscardsWork(PatchEditingSession session, bool nativeDirty) => session.Outstanding(nativeDirty).Count != 0;
-
-    static string? ReloadWarning(PatchEditingSession session, bool nativeDirty, out string? changes) {
-        var outstanding = session.Outstanding(nativeDirty);
-        changes = outstanding.Count == 0 ? null : PatchEditingSession.OutstandingWriteList(outstanding);
-        if (changes == null) return session.SaveRefusal;
+    static string? ReloadWarning(ReloadState state, out string? changes) {
+        changes = state.Outstanding.Count == 0 ? null : PatchEditingSession.OutstandingWriteList(state.Outstanding);
+        if (changes == null) return state.SaveRefusal;
         var warning = "Discard and Reload discards unsaved changes to the " + changes + ".";
-        if (session.IncompleteOperation != null) warning += " " + session.IncompleteOperation;
-        if (session.SaveRefusal != null) warning += " " + session.SaveRefusal;
+        if (state.IncompleteOperation != null) warning += " " + state.IncompleteOperation;
+        if (state.SaveRefusal != null) warning += " " + state.SaveRefusal;
         return warning;
     }
 
-    internal static string? ExitPrompt(PatchEditingSession session, bool nativeDirty) {
-        var outstanding = session.Outstanding(nativeDirty);
-        var unsaved = outstanding.Count != 0;
-        if (!unsaved && session.CanSaveForReload) return null;
-        var incomplete = unsaved && session.IncompleteOperation != null ? " " + ScenePatchFile.Sentence(session.IncompleteOperation) + "." : "";
-        var pending = session.VersionState == FileVersionState.Changed ? " You still need to choose a file version."
-            : session.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair." : "";
-        var consequence = unsaved ? " Exit discards unsaved changes to the " + PatchEditingSession.OutstandingWriteList(outstanding) + "."
+    internal static string? ExitPrompt(ReloadState state) {
+        var unsaved = state.Outstanding.Count != 0;
+        if (!unsaved && state.CanSaveForReload) return null;
+        var incomplete = unsaved && state.IncompleteOperation != null ? " " + ScenePatchFile.Sentence(state.IncompleteOperation) + "." : "";
+        var pending = state.VersionState == FileVersionState.Changed ? " You still need to choose a file version."
+            : state.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair." : "";
+        var consequence = unsaved ? " Exit discards unsaved changes to the " + PatchEditingSession.OutstandingWriteList(state.Outstanding) + "."
             : " Exit discards unsaved work.";
         return "Exit the Map Editor?" + incomplete + pending + consequence;
-    }
-
-    internal static string? Reload(PatchEditingSession session, ReloadChoice choice, Func<bool> nativeDirty, Action save, Action reload) {
-        if (choice == ReloadChoice.Cancel) return null;
-        try {
-            if (choice == ReloadChoice.Save) {
-                session.CheckFileVersion();
-                if (!session.CanSaveForReload) return "Reload cancelled. " + session.SaveRefusal;
-                save();
-                var warning = session.ExitWarning(nativeDirty());
-                if (warning != null) return "Reload cancelled. " + warning + (session.LastSave?.Error == null ? "" : " Last Save failed: " + session.LastSave.Error
-                    + ". Completed writes: " + (session.LastSave.Completed.Count == 0 ? "none" : String.Join(", ", session.LastSave.Completed.Select(PatchEditingSession.DisplayItem))) + ".");
-            } else if (choice != ReloadChoice.Discard) return "Reload cancelled. The decision was not recognized.";
-            reload();
-            return null;
-        } catch (Exception e) { return "Reload cancelled. " + PatcherLog.Reason(e); }
     }
 }

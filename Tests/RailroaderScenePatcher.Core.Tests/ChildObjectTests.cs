@@ -541,7 +541,7 @@ remove    | yes";
         var found = inventory.Search("Whittier Saw Mill / Jetty").Select(e => e.Handle).ToArray();
         Assert(found.Length == 2 && found.Contains(f.Jetty) && found.Contains(f.Post) && inventory.Search("whittier saw mill / jetty / post").Single().Handle == f.Post, "Case-insensitive search");
         var feedback = new EditFeedback();
-        feedback.Refuse("Placement", "Placement", SceneInventory.StaleRefusal + " (World/Jetty changed)"); feedback.InventoryCurrent();
+        feedback.Refuse("Placement", "Placement", new Refusal(RefusalCode.StaleInventory, SceneInventory.StaleRefusal + " (World/Jetty changed)")); feedback.InventoryCurrent();
         Assert(feedback.Messages.Count == 0, "Refresh clears stale refusal");
         feedback.Refuse("Placement", "Placement", "the object is no longer present"); feedback.InventoryCurrent();
         Assert(feedback.Messages.Count == 1, "Other refusal remains");

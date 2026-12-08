@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void ChooseFileVersion(bool useFile) {
             var session = host.Attachment.Session;
             var result = useFile ? session.UseFileVersion() : session.KeepEditorVersion();
-            host.Feedback.ObserveFileVersion(session, RecoveryPlace);
+            host.Feedback.ObserveFileVersion(session.FileVersionSnapshot, RecoveryPlace);
             if (!result.Applied) { host.Attachment.Fault.Refuse(result.Error); host.Feedback.Refuse(RecoveryPlace, useFile ? "Use file version" : "Keep editor version", result.Error); }
             else {
                 host.Attachment.Fault.Clear();

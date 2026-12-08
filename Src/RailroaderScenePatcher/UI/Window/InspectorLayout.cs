@@ -228,8 +228,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (host.Selected == null) return;
             try {
                 GUIUtility.systemCopyBuffer = host.CopyIdText(host.Selected);
-                host.Feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed) + ".", StatusTone.Plain);
-            } catch (Exception e) { host.Feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
+                host.Feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed) + ".", StatusTone.Plain, FeedbackKind.CopyId);
+            } catch (Exception e) { host.Feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad, FeedbackKind.CopyId); }
         }
 
         internal string EditedModId { get { try { return host.Attachment?.Session.ModId; } catch { return null; } } }
@@ -982,9 +982,10 @@ namespace RailroaderScenePatcher.UI.Window {
             string source = null, state = "";
             if (pending == null) candidateDetails = false;
             var session = host.Attachment?.Session;
+            var version = session?.FileVersionSnapshot;
             var confirmation = host.Selection?.Confirmed;
             var confirmedForInspected = host.Selected != null && confirmation?.Source != null && confirmation.Source.Equals(SelectionIdentity.SceneObject(host.Selected.Identity));
-            var primary = host.Feedback.Primary(session, host.Requests.Place != null, pending != null, confirmedForInspected);
+            var primary = host.Feedback.Primary(version, host.Requests.Place != null, pending != null, confirmedForInspected);
             if (primary == EditFeedback.PrimaryMessage.Working) { source = host.Requests.Place; state = "In progress..."; }
             else if (primary == EditFeedback.PrimaryMessage.WorldChoice) {
                 var candidate = host.Selection.Find(pending.Candidate);
@@ -1020,7 +1021,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 }
                 state = intro + paused + problem + blocker + selectionError + candidateLine + details;
             } else if (host.Guided.Enabled && !String.IsNullOrEmpty(host.Guided.Recovery)) { source = "Guided task"; state = ScenePatcherUi.Literal(host.Guided.Recovery); }
-            else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(session)); }
+            else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)); }
             else if (host.SelectionProblem != null) { source = host.SelectionProblem?.Text == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = SelectionProblemMarkup; }
             else if (primary == EditFeedback.PrimaryMessage.Reported) { state = null; }
             else if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice) { source = "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Green, "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)); }
@@ -1039,8 +1040,8 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (host.PreparedSnap != null && host.Guided.Enabled && host.Guided.Step == GuidedTaskStep.Values)
                     ScenePatcherUi.MessageSlot(lines, GuidedTaskPanel.GuidedPlace, "Click Next to review the snap.", false);
                 for (var i = firstReport; i < messages.Count; i++) ReportSlot(i);
-                if ((primary == EditFeedback.PrimaryMessage.ConfirmedChoice || primary == EditFeedback.PrimaryMessage.Reported) && EditFeedback.HasBackupNotice(session))
-                    ScenePatcherUi.MessageSlot(lines, ScenePatchFileRecoveryPanel.RecoveryPlace, ScenePatcherUi.Literal(EditFeedback.BackupNotice(session)), true);
+                if ((primary == EditFeedback.PrimaryMessage.ConfirmedChoice || primary == EditFeedback.PrimaryMessage.Reported) && EditFeedback.HasBackupNotice(version))
+                    ScenePatcherUi.MessageSlot(lines, ScenePatchFileRecoveryPanel.RecoveryPlace, ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)), true);
 
                 void ReportSlot(int i) {
                     var message = messages[i]; var older = i > 0;
@@ -1166,7 +1167,7 @@ namespace RailroaderScenePatcher.UI.Window {
                             ScenePatcherUi.Slot("Node", "Choose the endpoint to snap to.", unavailable, () => host.BeginSnap(SelectionKind.TrackNode)),
                             ScenePatcherUi.Slot("Apply", "Move the object once to the snap position. Rotation and binding stay.", unprepared, () => {
                                 var request = host.PreparedSnap;
-                                host.Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => host.Snap.Apply(request), true);
+                                host.Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => host.Snap.Apply(request), true, kind: RequestKind.Snap);
                             }),
                             ScenePatcherUi.Slot(InspectorActions.DiscardPrepared, "Discard the prepared snap. The object stays where it is.", unprepared, host.DiscardSnap, "Discard prepared snap") };
                     } else {

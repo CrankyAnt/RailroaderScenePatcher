@@ -30,7 +30,7 @@ static class CommandBandTests {
         Check(InspectorActions.ClearActivityReason(true) == null && InspectorActions.ClearActivityReason(false) != null, "ClearActivity");
         Check(CircuitDraft.ApplyBlock(false, false) != null && CircuitDraft.ApplyBlock(false, true) != null
             && CircuitDraft.ApplyBlock(true, false) == null && CircuitDraft.ApplyBlock(true, true) != null, "CoverageApply");
-        Check(!RequestQueue.ClearsConnectionsPreviewOnQueue(EditFeedback.GizmoPlace) && RequestQueue.ClearsConnectionsPreviewOnQueue("Placement"), "ClearsConnectionsPreviewOnQueue");
+        Check(!RequestQueue.ClearsConnectionsPreviewOnQueue(RequestKind.Gizmo) && RequestQueue.ClearsConnectionsPreviewOnQueue(RequestKind.Other) && RequestQueue.ClearsConnectionsPreviewOnQueue(RequestKind.Snap), "ClearsConnectionsPreviewOnQueue");
 
         object inspected = new object(), other = new object();
         Check(WindowInput.ClearsInspection(inspected, inspected) && !WindowInput.ClearsInspection(inspected, other)
@@ -221,9 +221,14 @@ static class CommandBandTests {
             && feedback.Messages.Count(m => m.Text.Contains(busyAction)) == 1 && feedback.Messages.Count(m => m.Text.Contains(editReason)) == 1, "Both refusals surfaced");
 
         feedback = new EditFeedback(); queue = new RequestQueue(feedback); var ran = 0;
-        Check(!queue.Pending && queue.Place == null && !queue.Cancel("closed") && feedback.Messages.Count == 0, "Empty queue cancel");
+        Check(!queue.Pending && queue.Place == null && queue.Kind == null && !queue.Cancel("closed") && feedback.Messages.Count == 0, "Empty queue cancel");
         queue.Enqueue("Activity", "Disable", () => ran++);
-        Check(queue.Pending && queue.Place == "Activity" && queue.Cancel("closed") && !queue.Pending && queue.Place == null && ran == 0 && feedback.Messages.Count == 1 && feedback.Place == "Activity", "Cancel pending");
+        Check(queue.Pending && queue.Place == "Activity" && queue.Kind == RequestKind.Other && queue.Cancel("closed") && !queue.Pending && queue.Place == null && queue.Kind == null && ran == 0 && feedback.Messages.Count == 1 && feedback.Place == "Activity", "Cancel pending");
+        queue.Enqueue("Display label", "Gizmo", () => ran++, RequestKind.Gizmo);
+        Check(queue.Kind == RequestKind.Gizmo && queue.Place == "Display label" && queue.Cancel("cancelled"), "Typed Gizmo kind independent of place text");
+        queue.Enqueue("Display label", "Snap target", () => ran++, RequestKind.Snap);
+        Check(queue.Kind == RequestKind.Snap && queue.Place == "Display label" && queue.Cancel("cancelled"), "Typed Snap kind independent of place text");
+        feedback.Clear();
         queue.Run(); Check(ran == 0, "Cancelled never runs");
 
         queue.Enqueue("Crossing coverage", "Coverage preview", () => ran++);

@@ -384,11 +384,11 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void Apply() {
-            string place, action; bool consumes;
+            string place, action; bool consumes; var requestKind = RequestKind.Other;
             var location = EnteredEditValues.TrackLocation(guidedFields);
             var markerId = guided.Kind == GuidedTaskKind.MarkerId ? guidedFields[0] : null;
             switch (guided.Kind) {
-                case GuidedTaskKind.Snap: place = PatcherBehaviour.SnapPlace; action = "Physical snap"; consumes = true; break;
+                case GuidedTaskKind.Snap: place = PatcherBehaviour.SnapPlace; action = "Physical snap"; consumes = true; requestKind = RequestKind.Snap; break;
                 case GuidedTaskKind.Activity: place = PatcherBehaviour.ActivityPlace; action = guidedFields[0] == "Yes" ? "Enable" : "Disable"; consumes = false; break;
                 case GuidedTaskKind.DetachBinding: place = PatcherBehaviour.BindingPlace; action = "Track detachment"; consumes = false; break;
                 case GuidedTaskKind.MarkerId: place = ReplacementMarkerIdPanel.MarkerIdPlace; action = "Set marker ID " + markerId; consumes = false; break;
@@ -415,7 +415,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 guided.Complete(applied, null, applied ? null : cleanup ? "Return to Inspector and click Recheck before trying again." : checkedTarget ? GuidedValuesRecovery : GuidedRecovery, step);
                 host.Feedback.View(FeedbackView(), preserve: true);
                 host.Presentation?.RequestRefresh();
-            });
+            }, kind: requestKind);
         }
     }
 }

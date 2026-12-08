@@ -394,13 +394,13 @@ public sealed class SceneInventory {
     public bool RefreshInProgress => refresh != null;
     public int CompletedPasses { get; private set; }
     public InspectedTarget PinAfterPass(SceneObservation entry, int passesBefore, bool validateEvery = false) {
-        if (IsStale) throw new InvalidOperationException(StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
+        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
         if (CompletedPasses <= passesBefore) throw new InvalidOperationException("The patcher hasn't finished checking the scene for this edit");
         if (!Entries.Contains(entry)) throw new InvalidOperationException("The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry) { ComparedNow = !validateEvery };
     }
     public InspectedTarget PinCompared(SceneObservation entry) {
-        if (IsStale) throw new InvalidOperationException(StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
+        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
         if (!Entries.Contains(entry)) throw new InvalidOperationException("The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
@@ -521,7 +521,7 @@ public sealed class SceneInventory {
     }
     public InspectedTarget Pin(SceneObservation entry) {
         CheckFreshness();
-        if (IsStale) throw new InvalidOperationException(StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
+        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
         if (!Entries.Contains(entry)) throw new InvalidOperationException("The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
