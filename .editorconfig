@@ -13,6 +13,7 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 max_line_length = 140
+csharp_style_namespace_declarations = file_scoped:warning
 
 [*.{cmd,bat}]
 end_of_line = crlf

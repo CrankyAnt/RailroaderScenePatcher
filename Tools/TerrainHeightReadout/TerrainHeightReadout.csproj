@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 CrankyAnt -->
 <!-- SPDX-License-Identifier: MIT -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net472</TargetFramework><GenerateAssemblyInfo>false</GenerateAssemblyInfo><AssemblyName>TerrainHeightReadout</AssemblyName></PropertyGroup>
+  <PropertyGroup><TargetFramework>net472</TargetFramework><AssemblyName>TerrainHeightReadout</AssemblyName></PropertyGroup>
   <ItemGroup>
     <Reference Include="Railroader.Modding"><HintPath>$(GameManaged)/Railroader.Modding.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>

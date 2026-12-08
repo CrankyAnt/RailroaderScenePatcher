@@ -1,0 +1,731 @@
+# SPDX-FileCopyrightText: 2026 CrankyAnt
+# SPDX-License-Identifier: MIT
+# Shrink-only legacy analyzer baseline generated from Tests/CodeChecks/lint-baseline.json.
+# Do not add files or diagnostics here; remove entries as legacy files are cleaned up.
+
+[RailroaderScenePatcher.Core.Tests/BaseMapFixture.cs]
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/BindingTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/BoardTests.cs]
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/BridgeTests.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CanonicalSaveTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ChildObjectTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8620.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CircuitRouteTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+dotnet_diagnostic.CS8629.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CommandBandTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ComplexTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8620.severity = none
+dotnet_diagnostic.CS8625.severity = none
+dotnet_diagnostic.CS8629.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CompositionTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ConstructionSegmentTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1847.severity = none
+dotnet_diagnostic.CA1854.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2263.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CoverageKit.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CoverageTests.cs]
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CrossbuckTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1829.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CrossingInspectionTests.cs]
+dotnet_diagnostic.CA1806.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CrossingJoinTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CrossingObjectMoveTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CrossingPadTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1860.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/CrossingSetupTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/DeferredRestoreTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/DetectionAdditionTests.cs]
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/DetectionCheckTests.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/DiagnosticTests.cs]
+dotnet_diagnostic.CA1805.severity = none
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/DuplicateMarkerIdTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/DuplicateTests.cs]
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8620.severity = none
+dotnet_diagnostic.CS8622.severity = none
+dotnet_diagnostic.CS8625.severity = none
+dotnet_diagnostic.CS8634.severity = none
+
+[RailroaderScenePatcher.Core.Tests/EnteredEditValuesTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ExistingEquipmentTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FailureRecoveryTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FakeCrossingWorld.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8618.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FakeInspectionScene.cs]
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8618.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FakeMarkerWorld.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FakeTargetWorld.cs]
+dotnet_diagnostic.CS8618.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FamilyLifecycleContractTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FaultInjectionTests.cs]
+dotnet_diagnostic.CS8604.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FileImportTests.cs]
+dotnet_diagnostic.CA1310.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FileVersionTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/FollowingPlacementTests.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/GameSwitchTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+dotnet_diagnostic.CS8765.severity = none
+
+[RailroaderScenePatcher.Core.Tests/GizmoRefusalTests.cs]
+dotnet_diagnostic.CA2201.severity = none
+
+[RailroaderScenePatcher.Core.Tests/GizmoTests.cs]
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/GroundMaskTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/GroupActivityTests.cs]
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/GuidedTaskTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2263.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/IdPrefixTests.cs]
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/InspectionTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/InwardSpanTests.cs]
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/LakeSurfaceTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1806.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/LogModeTests.cs]
+dotnet_diagnostic.CA1847.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2263.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/MarkerGroupTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8620.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/MilepostTests.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ModObjectCrossingTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ModObjectMarkerTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ModObjectSourceTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8620.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ModObjectTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/MultipleModTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/NativeDirtyTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/PadBindingWindowTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/PadDistanceTests.cs]
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8604.severity = none
+
+[RailroaderScenePatcher.Core.Tests/PartCullingTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1860.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8620.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/PatchEditingTests.cs]
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+dotnet_diagnostic.CS8629.severity = none
+
+[RailroaderScenePatcher.Core.Tests/Program.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/RailBridgeTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ReceiptFeedbackTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/RecoveryCoverageTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/RecoveryTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ReloadDecisionTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8604.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ReplacementMarkerIdTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8621.severity = none
+dotnet_diagnostic.CS8625.severity = none
+dotnet_diagnostic.CS8714.severity = none
+
+[RailroaderScenePatcher.Core.Tests/RetainedCoverageTests.cs]
+dotnet_diagnostic.CS8602.severity = none
+
+[RailroaderScenePatcher.Core.Tests/RetainedWorldTests.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8602.severity = none
+
+[RailroaderScenePatcher.Core.Tests/RoadBridgeTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SceneClassificationTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SceneObjectCategoryTests.cs]
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SceneObjectTests.cs]
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1865.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SelectionTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/ShapeTests.cs]
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SharedPathTargetTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SnapTests.cs]
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SpawnPointCopyTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SpawnPointTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1860.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/StarterPlacementTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/StarterTrackLocationTests.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/StarterWreckTests.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8602.severity = none
+dotnet_diagnostic.CS8603.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/StationMapIconTests.cs]
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SubscriptionTests.cs]
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/SupportedEditsTests.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CS8600.severity = none
+dotnet_diagnostic.CS8601.severity = none
+dotnet_diagnostic.CS8604.severity = none
+dotnet_diagnostic.CS8619.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/TestFakes.cs]
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8625.severity = none
+
+[RailroaderScenePatcher.Core.Tests/TestSupport.cs]
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CS8625.severity = none

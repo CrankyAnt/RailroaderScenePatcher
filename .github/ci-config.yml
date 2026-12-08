@@ -17,13 +17,23 @@ parts:
       - Tests/RailroaderScenePatcher.Core.Tests/
       - Src/RailroaderScenePatcher/
       - Directory.Build.props
+      - .editorconfig
+      - Src/.editorconfig
+      - Tests/.editorconfig
   powershell-test:
     scripts:
       - script: Tests/CodeChecks/Test-CodeHygiene.ps1
         paths:
           - Src/**/*.cs
+          - Src/**/*.csproj
           - Tests/**/*.cs
-          - Tests/CodeChecks/Test-CodeHygiene.ps1
+          - Tests/**/*.csproj
+          - Tests/CodeChecks/**
+          - Directory.Build.props
+          - .editorconfig
+          - Src/.editorconfig
+          - Tests/.editorconfig
+          - Tools/.editorconfig
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher
