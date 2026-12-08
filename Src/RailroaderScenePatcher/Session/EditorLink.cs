@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher.Session {
         internal void DescribeFeedbackForLog() {
             host.Feedback.Describe = message => {
                 var outstanding = OutstandingForLog();
-                return host.Feedback.LogLine(message, host.Selected?.Identity.Path, FileLabel()) + outstanding;
+                return host.Feedback.LogLine(message, host.Inspected.Row?.Identity.Path, FileLabel()) + outstanding;
             };
         }
 
@@ -113,10 +113,10 @@ namespace RailroaderScenePatcher.Session {
             Attachment.SaveRefused = SaveRefused;
             session.Replayed = host.Replay.Replayed;
             session.HistoryNotice = host.Feedback.QueueHistoryNotice;
-            session.ModObjectsChanged = host.AfterEdit.ModObjectsChanged;
+            session.ModObjectsChanged = host.EditRefresh.ModObjectsChanged;
             // ModStorage logs a failure here and announces the write again before its next read.
             ModScenePatchFiles.Written = text => host.Definitions.Written(ModScenePatchFiles.EditedModId(), text);
-            host.Refresh.FillAgain();
+            host.InventoryRefresh.FillAgain();
             host.Snapping.Attach(session);
             EditingStatus = session.Blocked ?? $"Editing ready for {CommandBand.ShownPath(Attachment.PatchPath, GameFolder)}";
             Attachment.RefreshChrome();
@@ -132,7 +132,7 @@ namespace RailroaderScenePatcher.Session {
 
         // Ends everything that needs the editing session, then the session itself.
         internal void Detach() {
-            host.Refresh.CancelStepped();
+            host.InventoryRefresh.CancelStepped();
             ReloadRequirement = null;
             host.Duplicate.Detach();
             host.Window.Presentation?.SetFileLock(null);
@@ -143,7 +143,7 @@ namespace RailroaderScenePatcher.Session {
             host.Edits.CancelRequest("you left the Map Editor before the request ran");
             host.Requests.ObserveTerrain(false);
             host.Requests.Refreshed();
-            host.AfterEdit.ForgetDrafts();
+            host.EditRefresh.ForgetDrafts();
             host.Edits.ShowBusy();
             ModScenePatchFiles.Written = null;
             if (Attachment == null) return;

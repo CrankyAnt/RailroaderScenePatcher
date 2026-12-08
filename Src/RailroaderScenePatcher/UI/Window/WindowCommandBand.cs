@@ -78,12 +78,12 @@ namespace RailroaderScenePatcher.UI.Window {
             host.FileVersion.Check();
             if (host.FilePanel.Locked) return;
             OutlinerGrouping.InvalidatePlaces();
-            host.Refresh.Begin();
+            host.InventoryRefresh.Begin();
         }
 
         LampSlot InventoryLamp() {
             var locked = host.FilePanel.Locked;
-            var stale = host.Scan.Inventory == null || host.Scan.Inventory.IsStale || host.Definitions.Stale;
+            var stale = host.Definitions.ScanOutdated;
             var notice = InventoryPresentationState.Notice(host.Scan.Inventory, host.Definitions.Stale);
             return new LampSlot {
                 Lamp = CommandBand.Inventory(stale, !locked),
@@ -154,7 +154,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // With nothing inspected, Focus goes to the crossing selected in the outliner.
         void DrawFocus(UIPanelBuilder row) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var crossing = selected == null ? host.Outliner.CrossingNode : null;
             string refusal;
             string description;
@@ -172,8 +172,26 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void Focus(SceneObservation selected) {
-            if (selected != null) host.Camera.Focus(selected);
+            if (selected != null) FocusOn(selected);
             else host.Outliner.FocusCrossingNode();
+        }
+
+        void FocusOn(SceneObservation entry) {
+            try {
+                if (!(entry.Handle is GameObject target) || target == null) {
+                    throw new InvalidOperationException($"The inspected object no longer exists. {WindowGuidance.ClickRefreshAndInspect}");
+                }
+                var isStarter = entry.Family == StarterPlacements.Family;
+                // Focus on the middle of what the frame shows; a pivot can lie hundreds of metres from it.
+                var middle = isStarter ? null : host.Input.Selection?.FrameMiddle(entry);
+                var map = middle ?? NativeInventory.MapPosition(target.transform);
+                var position = new double[] { map.x, map.y, map.z };
+                var point = FocusTarget.Point(entry.Family, position, host.Starter.TrackPoints(entry), out var refusal);
+                if (point == null) throw new InvalidOperationException(refusal);
+                CameraFocus.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
+            } catch (Exception e) {
+                host.Feedback.Report("Focus", $"Focus refused: {PatcherLog.Reason(e, useBaseException: true)}");
+            }
         }
 
         // A guided task that already holds a draft keeps its object: Clear then only cancels a world choice.
@@ -182,24 +200,24 @@ namespace RailroaderScenePatcher.UI.Window {
             var step = host.Guided.Step;
             var keepDraft = host.Guided.Enabled && (step == GuidedTaskStep.Values || step == GuidedTaskStep.Review);
             var nothingToCancel = keepDraft && !pending;
-            var refusal = nothingToCancel ? "No world choice is pending." : CommandBand.Clear(host.Selected != null, pending);
+            var refusal = nothingToCancel ? "No world choice is pending." : CommandBand.Clear(host.Inspected.Row != null, pending);
             ui.Button(row, "Clear", host.Inspection.Clear)
                 .Inactive(refusal != null)
                 .Tooltip("Clear", CommandBand.Tooltip(keepDraft ? KeepDraftClearTip : ClearTip, refusal));
         }
 
         void DrawCopyId(UIPanelBuilder row) {
-            var refusal = CommandBand.CopyId(host.Selected != null, host.Editor.Attachment?.Session.CopyIdRefusal);
+            var refusal = CommandBand.CopyId(host.Inspected.Row != null, host.Editor.Attachment?.Session.CopyIdRefusal);
             ui.Button(row, "Copy ID", CopyId)
                 .Inactive(refusal != null)
                 .Tooltip("Copy ID", CommandBand.Tooltip(CopyIdTip, refusal));
         }
 
         void CopyId() {
-            if (host.Selected == null) return;
+            if (host.Inspected.Row == null) return;
             try {
-                GUIUtility.systemCopyBuffer = host.Editor.CopyIdText(host.Selected);
-                var target = ReferenceReadout.Target(host.Selected.Identity, ReferenceStatus.Observed);
+                GUIUtility.systemCopyBuffer = host.Editor.CopyIdText(host.Inspected.Row);
+                var target = ReferenceReadout.Target(host.Inspected.Row.Identity, ReferenceStatus.Observed);
                 host.Feedback.Report(EditFeedback.CopyIdPlace, $"Copied the ID for {target}.");
             } catch (Exception e) {
                 var reason = PatcherLog.Reason(e, useBaseException: true);

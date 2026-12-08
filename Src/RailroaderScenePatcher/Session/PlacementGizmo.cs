@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.Session {
                 armKey = null;
                 return;
             }
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var inventory = host.Scan.Inventory;
             var key = $"{RuntimeHelpers.GetHashCode(selected)}|{host.Editor.ChangeStamp()}|{inventory?.IsStale}";
             if (Controller == null) {
@@ -73,7 +73,7 @@ namespace RailroaderScenePatcher.Session {
                     Close();
                 }
             }
-            var sceneBusy = host.Requests.Busy || host.AfterEdit.Pending || host.Replay.Pending
+            var sceneBusy = host.Requests.Busy || host.EditRefresh.Pending || host.Replay.Pending
                 || inventory?.RefreshInProgress == true;
             if (sceneBusy) return;
             armKey = key;
@@ -82,12 +82,12 @@ namespace RailroaderScenePatcher.Session {
         }
 
         bool Wanted() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var inspector = host.Inspector;
             if (host.Guided.Enabled || selected == null) return false;
             var gizmoMode = inspector.ActiveTab == ScenePatcherUi.PlacementTab && inspector.PlacementTab.Mode == CommandBand.GizmoMode;
-            if (!gizmoMode || host.Kind.IsPad || host.Input.Selection?.Pending != null) return false;
-            return host.Kind.Editable && host.Editor.Attachment != null && (GameObject)selected.Handle != null;
+            if (!gizmoMode || host.Inspected.IsPad || host.Input.Selection?.Pending != null) return false;
+            return host.Inspected.Editable && host.Editor.Attachment != null && (GameObject)selected.Handle != null;
         }
 
         // Queues the scene check that a new gizmo, or the rebind of a standing one, needs.
@@ -100,7 +100,7 @@ namespace RailroaderScenePatcher.Session {
                     return;
                 }
                 try {
-                    standing.Rebind(EditRefusal.Check(() => pin(host.Selected)));
+                    standing.Rebind(EditRefusal.Check(() => pin(host.Inspected.Row)));
                     standing.SetMode(mode);
                 } catch (Exception e) {
                     Close();
@@ -112,12 +112,12 @@ namespace RailroaderScenePatcher.Session {
         void Start(GizmoMode mode, Func<SceneObservation, InspectedTarget> pin) {
             try {
                 var attachment = host.Editor.Attachment;
-                if (!host.Kind.Editable || host.Input.Selection?.Pending != null || attachment == null) {
+                if (!host.Inspected.Editable || host.Input.Selection?.Pending != null || attachment == null) {
                     throw new EditRefusal(
                         "To use the gizmo, inspect an object you can edit in the Map Editor. "
                         + "Confirm or cancel any pending world selection.");
                 }
-                var inspection = EditRefusal.Check(() => pin(host.Selected));
+                var inspection = EditRefusal.Check(() => pin(host.Inspected.Row));
                 var root = new GameObject("CrankyAnt Scene Patcher transform gizmo");
                 root.transform.SetParent(host.transform, false);
                 Controller = root.AddComponent<GizmoController>();
@@ -125,7 +125,7 @@ namespace RailroaderScenePatcher.Session {
                 EditDrafts drafts = null;
                 var world = host.World;
                 Controller.Initialize(
-                    world.Engine, world.Capabilities, attachment, host.Selected.Identity, inspection, mode, world.TrackPlaced,
+                    world.Engine, world.Capabilities, attachment, host.Inspected.Row.Identity, inspection, mode, world.TrackPlaced,
                     () => host.Requests.Busy,
                     () => {
                         terrainBefore = host.Terrain.Revision();
@@ -146,7 +146,7 @@ namespace RailroaderScenePatcher.Session {
             if (moved) host.CrossingConnections.ResetPreview();
             host.Feedback.Report(FeedbackPlace.Gizmo, message ?? ResultOf(outcome));
             host.Scan.OwnChange();
-            host.AfterEdit.Schedule(drafts, moved ? FeedbackPlace.Gizmo : null);
+            host.EditRefresh.Schedule(drafts, moved ? FeedbackPlace.Gizmo : null);
             host.Terrain.WaitSince(terrainBefore);
             host.Editor.Attachment?.RefreshChrome();
         }
@@ -154,7 +154,7 @@ namespace RailroaderScenePatcher.Session {
         string ResultOf(Outcome outcome) {
             if (outcome?.Applied != true) return $"Gizmo placement refused: {outcome?.Error}";
             if (outcome.Unchanged) return "Placement unchanged.";
-            return host.Kind.IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Placement completed.";
+            return host.Inspected.IsPad ? CommandBand.PadPlacement("Gizmo placement") : "Placement completed.";
         }
 
         // An edit refusal is the player's to solve; anything else is a fault of the editing session.
@@ -162,7 +162,7 @@ namespace RailroaderScenePatcher.Session {
             var refused = e is EditRefusal;
             var reason = refused ? e.Message : PatcherLog.Reason(e, useBaseException: true);
             if (!refused) {
-                host.Editor.Attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, host.Selected?.Identity.Path);
+                host.Editor.Attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, host.Inspected.Row?.Identity.Path);
             }
             host.Feedback.Report(FeedbackPlace.Gizmo, $"Gizmo unavailable: {reason}");
         }

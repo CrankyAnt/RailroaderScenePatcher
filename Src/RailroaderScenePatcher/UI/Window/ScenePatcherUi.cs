@@ -699,17 +699,17 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The track location the inspected object's marker is registered at, as the inventory read it.
         internal string StoredBindingReadout() {
-            var at = host.Selected?.MarkerLocation;
+            var at = host.Inspected.Row?.MarkerLocation;
             if (at == null) return "Unknown";
             if (String.IsNullOrWhiteSpace(at.Segment)) return "Detached";
-            return ReferenceReadout.Location(at, ReferenceReadout.Current(host.Selected.MarkerLocationStatus, InventoryStale));
+            return ReferenceReadout.Location(at, ReferenceReadout.Current(host.Inspected.Row.MarkerLocationStatus, InventoryStale));
         }
 
-        internal ReferenceStatus MarkerIdReadoutStatus() => ReferenceReadout.Current(host.Selected.MarkerIdStatus, InventoryStale);
+        internal ReferenceStatus MarkerIdReadoutStatus() => ReferenceReadout.Current(host.Inspected.Row.MarkerIdStatus, InventoryStale);
 
         // A null caption shows the value alone, for a section whose header already names the binding.
         internal void CurrentMarkerBinding(UIPanelBuilder builder, string caption) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var binding = Breakable(StoredBindingReadout());
             if (caption == null) builder.AddLabel(Literal(binding));
             else Field(builder, caption, binding);
@@ -725,7 +725,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // For a marker whose stored track location no longer exists: the track locations near the marker, each with
         // a button that fills the fields.
         internal void DrawBindingProposal(UIPanelBuilder builder, string[] fields, string block) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var marker = selected?.MarkerLocation;
             if (String.IsNullOrWhiteSpace(marker?.Segment) || !(selected.Handle is GameObject source) || source == null) return;
             var graph = Graph.Shared;

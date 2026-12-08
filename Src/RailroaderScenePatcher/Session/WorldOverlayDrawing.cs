@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.Session {
             if (selection == null) return;
             try {
                 var crossingNodeFrame = host.Duplicate.CrossingNodeFrame();
-                var selected = host.Selected;
+                var selected = host.Inspected.Row;
                 if (selection.Pending == null && selected == null && crossingNodeFrame == null) return;
                 DrawInspectedIcon();
                 selection.Draw(
@@ -75,7 +75,7 @@ namespace RailroaderScenePatcher.Session {
 
         // The inspected station map icon; native windows above the overlay canvas cover it where they overlap.
         void DrawInspectedIcon() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             if (!StationMapIconRules.ShowsMapIcon(selected) || !(selected.Handle is GameObject icon) || icon == null) return;
             var layer = canvas.Layer(OverlayLayerId.MapIcon);
             layer.Show();

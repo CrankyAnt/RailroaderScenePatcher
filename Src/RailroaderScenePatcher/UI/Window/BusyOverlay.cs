@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.UI.Window {
     internal sealed class BusyOverlay {
         const string CancelBlockedReason = "The action has started. Wait for it to finish.";
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         RectTransform cover;
         TMP_Text status;
         IConfigurableElement cancel;
@@ -23,8 +23,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal Action CancelRequested;
 
-        internal BusyOverlay(NativePresentation host) {
-            this.host = host;
+        internal BusyOverlay(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         internal bool Active { get; private set; }
@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.UI.Window {
             SetCanCancel(cancellable);
             if (Active != busy) {
                 Active = busy;
-                host.TitleBar.ApplyAvailability();
+                presentation.TitleBar.ApplyAvailability();
                 BlockWindow(busy);
             }
             if (cover == null) return;
@@ -81,10 +81,10 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void BlockWindow(bool blocked) {
-            var window = host.MainWindow;
+            var window = presentation.MainWindow;
             window.NativeWindow.contentRectTransform.Ensure<CanvasGroup>().interactable = !blocked;
             if (blocked) {
-                host.ClearFocus();
+                presentation.ClearFocus();
                 FreezeResizer(window);
                 return;
             }

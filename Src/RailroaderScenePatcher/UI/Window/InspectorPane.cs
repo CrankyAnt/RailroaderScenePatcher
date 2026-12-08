@@ -41,7 +41,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 host.Duplicate.Draw(builder);
                 return;
             }
-            if (host.FilePanel.Locked && host.Selected == null) {
+            if (host.FilePanel.Locked && host.Inspected.Row == null) {
                 host.FilePanel.Draw(builder);
                 return;
             }
@@ -65,12 +65,12 @@ namespace RailroaderScenePatcher.UI.Window {
             var connections = tab.Id == ScenePatcherUi.ConnectionsTab;
             var view = ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
                 DrawIntro(content, inspector.HelpRegionOf(tab.Id));
-                if (host.Selected == null) content.AddExpandingVerticalSpacer();
+                if (host.Inspected.Row == null) content.AddExpandingVerticalSpacer();
                 else tab.Draw(content);
             }, reserveScrollbar: connections);
-            var crossing = connections && CommandBand.EditsCoverage(host.Selected?.Identity);
+            var crossing = connections && CommandBand.EditsCoverage(host.Inspected.Row?.Identity);
             var editsCircuit = crossing && host.CrossingConnections.ActiveCircuit != null;
-            var actions = ui.ActionRow(builder, tab.Acts(), inspector.ChoiceBlock, fitFullLabels: editsCircuit);
+            var actions = ui.ActionRow(builder, tab.Acts(), host.Blocks.ChoiceBlock, fitFullLabels: editsCircuit);
             if (!crossing) return;
             ScrollViews.BlockBackground(view.GetComponent<ScrollRect>().viewport);
             ScrollViews.BlockBackground(actions);

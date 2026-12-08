@@ -19,29 +19,39 @@ namespace RailroaderScenePatcher.UI.Window {
         // A resolve walks the loaded objects at the path, so the shared-path check runs about twice a second.
         const int SharedCheckFrames = 30;
 
-        readonly PatcherBehaviour host;
-        readonly InspectorLayout inspector;
+        readonly InspectedObject inspected;
+        readonly EditorLink editor;
+        readonly ReplacementMarkerIdPanel markerIds;
+        readonly WorldRuntime world;
+        readonly CrossingBellRow bell;
         object sharedCheckedFor;
         int sharedCheckedFrame = -100;
         Refusal sharedRefusal;
 
-        internal InspectedEdits(PatcherBehaviour host, InspectorLayout inspector) {
-            this.host = host;
-            this.inspector = inspector;
+        internal InspectedEdits(
+            InspectedObject inspected, EditorLink editor, ReplacementMarkerIdPanel markerIds, WorldRuntime world, CrossingBellRow bell) {
+            this.inspected = inspected;
+            this.editor = editor;
+            this.markerIds = markerIds;
+            this.world = world;
+            this.bell = bell;
         }
 
         // Why the edit can't be made now; null when it can.
         internal string Unavailable(string edit) => SupportedEdits.ReasonOf(Read(), edit);
 
+        // Why the binding can't be edited now; never null for an object the patcher can't bind.
+        internal string BindingUnavailable() => Unavailable(SupportedEdits.Binding) ?? CommandBand.NoTrackBinding;
+
         internal IReadOnlyList<SupportedEdits.Edit> Read() {
-            var selected = host.Selected;
+            var selected = inspected.Row;
             if (selected == null) return Array.Empty<SupportedEdits.Edit>();
             var target = selected.Handle as GameObject;
-            var editable = host.Kind.Editable;
+            var editable = inspected.Editable;
             var live = new SupportedEdits.Live {
                 Present = selected.Handle is GameObject,
                 Enabled = ObjectActivity.Own(selected),
-                HoldsConstructionSegments = host.Kind.HoldsConstructionSegments,
+                HoldsConstructionSegments = inspected.HoldsConstructionSegments,
                 StartersError = NativeSceneObjects.StartersError,
             };
             live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
@@ -51,11 +61,11 @@ namespace RailroaderScenePatcher.UI.Window {
                 live.DisableProblem = GroupRefusals.ForDisabling(target);
             }
             if (target != null) live.WholeMoveReason = WholeMoveReason(selected.Identity);
-            if (CommandBand.EditsCoverage(selected.Identity) && host.Editor.Attachment != null) {
-                inspector.Bell.Read(selected.Identity, out var bellProblem);
+            if (CommandBand.EditsCoverage(selected.Identity) && editor.Attachment != null) {
+                bell.Read(selected.Identity, out var bellProblem);
                 live.BellSoundReason = bellProblem;
             }
-            if (host.MarkerIds.SupportsReplacementId) live.MarkerIdReason = MarkerIdReason(selected);
+            if (markerIds.SupportsReplacementId) live.MarkerIdReason = MarkerIdReason(selected);
             return SupportedEdits.Of(selected, live);
         }
 
@@ -66,7 +76,7 @@ namespace RailroaderScenePatcher.UI.Window {
             sharedCheckedFor = selected;
             sharedCheckedFrame = Time.frameCount;
             try {
-                var count = host.World.Capabilities?.Matching(selected.Identity).Count ?? 1;
+                var count = world.Capabilities?.Matching(selected.Identity).Count ?? 1;
                 sharedRefusal = count > 1 ? SharedPathRefusal(selected.Identity, count) : null;
             } catch {
                 sharedRefusal = null;
@@ -82,21 +92,21 @@ namespace RailroaderScenePatcher.UI.Window {
         Refusal ActivitySwitched(SceneObservation selected, GameObject target) {
             var inGroup = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup();
             if (inGroup) return GroupRefusals.ForActivity(target);
-            return host.Kind.IsEquipment ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
+            return inspected.IsEquipment ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
         }
 
         // A crossing moves as a whole only where the game build supports it.
         Refusal WholeMoveReason(TargetIdentity identity) {
             bool supported;
-            if (CommandBand.EditsCoverage(identity)) supported = host.World.CrossingCoverageScene?.MovesSetup == true;
-            else if (identity.Structure == CrossingObjectScene.Structure) supported = host.World.CrossingObjectScene?.MovesCrossing == true;
+            if (CommandBand.EditsCoverage(identity)) supported = world.CrossingCoverageScene?.MovesSetup == true;
+            else if (identity.Structure == CrossingObjectScene.Structure) supported = world.CrossingObjectScene?.MovesCrossing == true;
             else return null;
             return supported ? null : new Refusal(RefusalCode.GameBuild);
         }
 
         Refusal MarkerIdReason(SceneObservation selected) {
-            var reading = host.MarkerIds.ReadSharers();
-            var hasValue = host.MarkerIds.HasMarkerIdValue(selected.Identity);
+            var reading = markerIds.ReadSharers();
+            var hasValue = markerIds.HasMarkerIdValue(selected.Identity);
             return CommandBand.MarkerIdUnavailableRefusal(true, reading.Underlying, reading.Sharers.Count, hasValue);
         }
     }

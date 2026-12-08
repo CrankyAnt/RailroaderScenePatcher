@@ -170,8 +170,8 @@ namespace RailroaderScenePatcher.UI.Panels {
                     host.CrossingConnections.CloseForm();
                     host.Outliner.ClearCrossingNode();
                     host.Scan.OwnChange();
-                    host.AfterEdit.RequireWholeScene();
-                    host.AfterEdit.Schedule(drafts);
+                    host.EditRefresh.RequireWholeScene();
+                    host.EditRefresh.Schedule(drafts);
                     host.Feedback.Report(place, "All modifications removed.");
                     host.Editor.Attachment.RefreshChrome();
                 } catch (Exception e) { host.Feedback.Refuse(place, RemoveAllModifications, PatcherLog.Reason(e)); }

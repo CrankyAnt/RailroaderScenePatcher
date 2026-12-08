@@ -28,7 +28,7 @@ namespace RailroaderScenePatcher.Session {
 
         internal void Schedule(EditDrafts unapplied, string placedAt = null) {
             dueFrame = Time.frameCount + SettleFrames;
-            edited = host.Selected;
+            edited = host.Inspected.Row;
             drafts = unapplied;
             placementPlace = placedAt;
             host.Requests.WaitForRefresh();
@@ -78,8 +78,8 @@ namespace RailroaderScenePatcher.Session {
             var readAlone = !wholeScene && host.Scan.Inventory != null && target != null;
             wholeScene = false;
             var updated = readAlone ? host.Scan.ReobserveWithMarkerIdHolders(target) : null;
-            if (updated == null) host.Refresh.Inspect(preserveFeedback: target != null);
-            ReportPartMembership(place, target, updated ?? host.Selected);
+            if (updated == null) host.InventoryRefresh.Inspect(preserveFeedback: target != null);
+            ReportPartMembership(place, target, updated ?? host.Inspected.Row);
             host.Duplicate.InspectPlaced();
             host.Fields.ReadPlacement();
             host.Fields.RestoreDrafts(unapplied);

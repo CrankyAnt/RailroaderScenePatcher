@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // Records the selection that the rebuilt sections now show.
         internal void ShowSelection(PatcherBehaviour host) {
-            Selected = host.Selected;
+            Selected = host.Inspected.Row;
             CrossingKey = host.Outliner.CrossingNodeKey;
         }
     }

@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // "Part of: <group>" or "Separate part" for the inspected object, and its group's path;
         // both null when the object stands alone.
         internal (string PartOf, string GroupPath) PartLine() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             if (selected == null) return (null, null);
             var groupPath = ObjectGroups.GroupPathOf(Entries, selected);
             var partOf = InListedGroup ? InventoryPresentationState.PartOf(selected, groupPath) : null;
@@ -34,7 +34,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal UiAct SelectAct() {
             if (Crossing() != null) return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip, null, SelectCrossing);
-            var group = ObjectGroups.SelectableGroupOf(host.Scan.Inventory, host.Selected);
+            var group = ObjectGroups.SelectableGroupOf(host.Scan.Inventory, host.Inspected.Row);
             var missing = group == null ? $"this part's group isn't in the inventory. {WindowGuidance.ClickRefresh}" : null;
             return ScenePatcherUi.Slot("Select group", CommandBand.SelectGroupTip, missing, SelectListedGroup);
         }
@@ -42,13 +42,13 @@ namespace RailroaderScenePatcher.UI.Window {
         IReadOnlyList<SceneObservation> Entries => host.Scan.Inventory?.Entries;
 
         // A separate part goes back only to a listed group that still stands.
-        bool SeparateFromGroup => host.Selected?.SeparatePart == true && ObjectGroups.ShowsSeparateGroup(Entries, host.Selected);
+        bool SeparateFromGroup => host.Inspected.Row?.SeparatePart == true && ObjectGroups.ShowsSeparateGroup(Entries, host.Inspected.Row);
 
-        bool InListedGroup => ObjectGroups.GroupPathOf(Entries, host.Selected) != null || SeparateFromGroup;
+        bool InListedGroup => ObjectGroups.GroupPathOf(Entries, host.Inspected.Row) != null || SeparateFromGroup;
 
-        CrossingHolder Crossing() => InListedGroup ? null : WholeOutline.CrossingOf(Entries, host.Selected);
+        CrossingHolder Crossing() => InListedGroup ? null : WholeOutline.CrossingOf(Entries, host.Inspected.Row);
 
-        void SelectListedGroup() => Inspect(ObjectGroups.SelectableGroupOf(host.Scan.Inventory, host.Selected));
+        void SelectListedGroup() => Inspect(ObjectGroups.SelectableGroupOf(host.Scan.Inventory, host.Inspected.Row));
 
         // A crossing without a row of its own is selected as a node of the outliner.
         void SelectCrossing() {
@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.UI.Window {
             host.CrossingConnections.LeaveCircuitEditor(() => {
                 host.PlacementGizmo.Cancel();
                 host.Snapping.Clear();
-                host.Selected = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, group);
+                host.Inspected.Row = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, group);
                 host.Fields.ReadPlacement();
             });
         }

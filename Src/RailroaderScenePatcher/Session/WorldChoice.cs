@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.Session {
         internal void Begin(
             SelectionKind kind, SceneObservation origin, CoveragePick? coveragePick = null,
             TrackPickPurpose trackPurpose = TrackPickPurpose.Other) {
-            host.Refresh.CompleteStepped();
+            host.InventoryRefresh.CompleteStepped();
             if (Selection?.Pending != null) return;
             host.PlacementGizmo.Cancel();
             host.Snapping.Clear();
@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.Session {
             SelectionKind kind, SceneObservation origin, CoveragePick? coveragePick, TrackPickPurpose trackPurpose) {
             // A circuit route may run over any track, the segments the circuit covers now included.
             if (coveragePick.HasValue) return null;
-            var own = kind == SelectionKind.TrackSegment && ReferenceEquals(origin, host.Selected) && origin != null;
+            var own = kind == SelectionKind.TrackSegment && ReferenceEquals(origin, host.Inspected.Row) && origin != null;
             if (!own) return null;
             return CommandBand.TrackPickExclusions(trackPurpose, host.Fields.CurrentSegments, origin.MarkerLocation?.Segment);
         }
@@ -117,7 +117,7 @@ namespace RailroaderScenePatcher.Session {
             var snapping = host.Snapping.Choosing;
             try {
                 var inspectOnly = Selection.Pending?.InspectOnly == true;
-                var forObject = Selection.Pending?.Source == null ? null : host.Selected?.Identity.Path;
+                var forObject = Selection.Pending?.Source == null ? null : host.Inspected.Row?.Identity.Path;
                 var candidate = Selection.Confirm();
                 if (candidate == null) {
                     host.Window.RequestRefresh();
@@ -154,7 +154,7 @@ namespace RailroaderScenePatcher.Session {
 
         string ProblemLine(PendingSelection pending, string problem) {
             var offers = pending?.Offers.Select(offer => offer.Label).ToArray();
-            var forObject = pending?.Source == null ? null : host.Selected?.Identity.Path;
+            var forObject = pending?.Source == null ? null : host.Inspected.Row?.Identity.Path;
             return CommandBand.ChoiceLog(forObject, problem, offers);
         }
     }

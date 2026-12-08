@@ -94,7 +94,7 @@ namespace RailroaderScenePatcher.Session {
 
         // The player closed the window: everything that waits for a choice or an action in it ends.
         void Closed() {
-            host.Refresh.CancelStepped();
+            host.InventoryRefresh.CancelStepped();
             host.Guided.Cancel();
             host.PlacementGizmo.Cancel();
             host.Choice.Cancel(windowClosed: true);

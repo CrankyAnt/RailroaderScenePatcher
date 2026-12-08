@@ -14,12 +14,16 @@ namespace RailroaderScenePatcher.UI.Window {
     internal sealed class ObjectActivity {
         const string ClearTip = "Clear this mod's activity setting to restore the object's activity without it.";
 
-        readonly PatcherBehaviour host;
-        readonly InspectorLayout inspector;
+        readonly InspectedObject inspected;
+        readonly EditQueue edits;
+        readonly InspectedEdits inspectedEdits;
+        readonly ModChangeState modChanges;
 
-        internal ObjectActivity(PatcherBehaviour host, InspectorLayout inspector) {
-            this.host = host;
-            this.inspector = inspector;
+        internal ObjectActivity(InspectedObject inspected, EditQueue edits, InspectedEdits inspectedEdits, ModChangeState modChanges) {
+            this.inspected = inspected;
+            this.edits = edits;
+            this.inspectedEdits = inspectedEdits;
+            this.modChanges = modChanges;
         }
 
         // The object's own switch, apart from its parents: a member of a track group takes it from the game's progression.
@@ -31,12 +35,12 @@ namespace RailroaderScenePatcher.UI.Window {
             return reportsOwnState ? observation.Enabled : WorldActivity.ProgressionEnabled(target) ?? target.activeSelf;
         }
 
-        internal bool FollowsGroup => SupportedEdits.FollowsGroup(host.Selected);
+        internal bool FollowsGroup => SupportedEdits.FollowsGroup(inspected.Row);
 
-        internal string HoldWarning => host.Selected?.Handle is GameObject held ? WorldActivity.HoldWarning(held, FollowsGroup) : null;
+        internal string HoldWarning => inspected.Row?.Handle is GameObject held ? WorldActivity.HoldWarning(held, FollowsGroup) : null;
 
         internal string EnabledText() {
-            var selected = host.Selected;
+            var selected = inspected.Row;
             var enabled = Own(selected);
             var switchedOff = selected.Handle is GameObject shown && WorldActivity.OffThroughProgression(shown);
             if (!enabled) return "No";
@@ -45,10 +49,10 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal UiAct ToggleAct(string block) {
-            var selected = host.Selected;
+            var selected = inspected.Row;
             var identity = selected?.Identity;
             var enabled = Own(selected);
-            var unavailable = selected == null ? null : inspector.Edits.Unavailable(SupportedEdits.Activity);
+            var unavailable = selected == null ? null : inspectedEdits.Unavailable(SupportedEdits.Activity);
             var label = enabled ? "Disable" : "Enable";
             var other = enabled ? "Enable" : "Disable";
             var tip = enabled ? "Disable this object." : "Enable this object.";
@@ -56,20 +60,20 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal UiAct ClearAct(string block) {
-            var identity = host.Selected?.Identity;
+            var identity = inspected.Row?.Identity;
             var reason = block ?? NoClearReason(identity) ?? CommandBand.ClearActivityReason(HasValue(identity));
             return ScenePatcherUi.Slot(CommandBand.ClearActivity, ClearTip, reason, () => Clear(identity));
         }
 
         void SetEnabled(TargetIdentity identity, bool enable) {
-            host.Edits.Edit(
+            edits.Edit(
                 FeedbackPlace.Activity,
                 enable ? "Enable" : "Disable",
                 (session, inspection) => session.Placements.Edit(identity, null, enable, inspection, null));
         }
 
         void Clear(TargetIdentity identity) {
-            host.Edits.Edit(
+            edits.Edit(
                 FeedbackPlace.Activity,
                 "Clearing the activity's mod value",
                 (session, inspection) => session.Settings.ClearActivity(identity, inspection));
@@ -81,6 +85,6 @@ namespace RailroaderScenePatcher.UI.Window {
             return CommandBand.EditsCoverage(identity) ? CommandBand.CrossingNoClearActivity : null;
         }
 
-        bool HasValue(TargetIdentity identity) => inspector.ModChanges.Holds(identity, session => session.HasActivityValue(identity));
+        bool HasValue(TargetIdentity identity) => modChanges.Holds(identity, session => session.HasActivityValue(identity));
     }
 }

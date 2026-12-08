@@ -22,18 +22,25 @@ namespace RailroaderScenePatcher.Session {
     // The terrain the game regenerates after a change to a location sign or a ground mask. Polls that work every
     // frame, reports work that didn't complete, and keeps the window busy while an edit's terrain is regenerated.
     internal sealed class TerrainOutputs {
-        readonly PatcherBehaviour host;
+        readonly WorldRuntime world;
+        readonly RequestQueue requests;
+        readonly EditQueue edits;
+        readonly EditFeedback feedback;
+        readonly PatcherReports reports;
         // The terrain as it was before the edit whose terrain the window waits for.
         TerrainRevision awaited;
 
-        internal TerrainOutputs(PatcherBehaviour host) {
-            this.host = host;
+        internal TerrainOutputs(WorldRuntime world, RequestQueue requests, EditQueue edits, EditFeedback feedback, PatcherReports reports) {
+            this.world = world;
+            this.requests = requests;
+            this.edits = edits;
+            this.feedback = feedback;
+            this.reports = reports;
         }
 
         internal static string JoinItems(IReadOnlyList<string> items) => items.Count == 0 ? "none" : String.Join("; ", items);
 
         internal TerrainRevision Revision() {
-            var world = host.World;
             return new TerrainRevision(world.LocationSigns?.TerrainRevision ?? 0, world.GroundMasks?.TerrainRevision ?? 0);
         }
 
@@ -58,14 +65,13 @@ namespace RailroaderScenePatcher.Session {
 
         internal void WaitSince(TerrainRevision before) {
             if (WorkingSince(before)) {
-                if (!host.Requests.WaitingForTerrain) awaited = before;
-                host.Requests.WaitForTerrain();
+                if (!requests.WaitingForTerrain) awaited = before;
+                requests.WaitForTerrain();
             }
-            host.Edits.ShowBusy();
+            edits.ShowBusy();
         }
 
         bool WorkingSince(TerrainRevision revision) {
-            var world = host.World;
             var signs = world.LocationSigns?.TerrainWorkingSince(revision.Signs) == true;
             return signs || world.GroundMasks?.TerrainWorkingSince(revision.Masks) == true;
         }
@@ -74,19 +80,19 @@ namespace RailroaderScenePatcher.Session {
             var signsRead = PollLocationSigns();
             var masksRead = PollGroundMasks();
             var readFailed = !signsRead || !masksRead;
-            if (host.Requests.WaitingForTerrain) {
-                host.Requests.ObserveTerrain(!readFailed && WorkingSince(awaited));
+            if (requests.WaitingForTerrain) {
+                requests.ObserveTerrain(!readFailed && WorkingSince(awaited));
                 if (readFailed) {
                     var notice = $"Couldn't verify the terrain update. {WindowGuidance.ReloadMapBeforeRetrying}";
-                    host.Feedback.AddNotice(FeedbackPlace.Terrain, notice);
+                    feedback.AddNotice(FeedbackPlace.Terrain, notice);
                 }
             }
-            host.Edits.ShowBusy();
+            edits.ShowBusy();
         }
 
         // Each poll returns false when the terrain work couldn't be read.
         bool PollLocationSigns() {
-            var signs = host.World.LocationSigns;
+            var signs = world.LocationSigns;
             if (signs == null) return true;
             try {
                 signs.Poll();
@@ -101,7 +107,7 @@ namespace RailroaderScenePatcher.Session {
         }
 
         bool PollGroundMasks() {
-            var masks = host.World.GroundMasks;
+            var masks = world.GroundMasks;
             if (masks == null) return true;
             try {
                 masks.Poll();
@@ -121,14 +127,14 @@ namespace RailroaderScenePatcher.Session {
             var problem = $"Terrain output for {label} didn't complete: {output.Error}.";
             var progress = $"Completed: {JoinItems(output.Completed)}. Outstanding: {JoinItems(output.Outstanding)}.";
             var report = $"{problem} {progress} {WindowGuidance.PlacementKeptUntilReload} {PatcherLog.ReportToAuthor}";
-            host.Reports.Report($"terrain/{label}/{output.Error}", report);
+            reports.Report($"terrain/{label}/{output.Error}", report);
         }
 
         void ReportUnreadable(string key, string affectedBy, Exception e) {
             var problem = $"The patcher couldn't check the terrain affected by {affectedBy}.";
             var reason = CommandBand.Sentence(PatcherLog.Reason(e, useBaseException: true));
             var report = $"{problem} {WindowGuidance.ReloadMapBeforeRetrying} {reason} {PatcherLog.ReportToAuthor}";
-            host.Reports.Report(key, report);
+            reports.Report(key, report);
         }
     }
 }

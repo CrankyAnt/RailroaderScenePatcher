@@ -41,18 +41,18 @@ namespace RailroaderScenePatcher.Session {
             Queue(place, action, pin => {
                 var stopsFollowing = place == FeedbackPlace.Follow && action == "Stop following";
                 var fixedPlacement = place == FeedbackPlace.Placement || place == FeedbackPlace.Snap || stopsFollowing;
-                var placesPad = host.Kind.IsPad && (fixedPlacement || place == FeedbackPlace.Follow);
+                var placesPad = host.Inspected.IsPad && (fixedPlacement || place == FeedbackPlace.Follow);
                 var padResult = placesPad ? CommandBand.PadPlacement(action) : null;
-                var target = host.Selected?.Identity;
+                var target = host.Inspected.Row?.Identity;
                 var guard = guarded && target != null ? () => Session().GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = host.Fields.ReadDrafts(submitted);
                 var applied = host.Feedback.Run(
-                    place, action, null, host.Scan.Inventory, host.Selected, inspection => change(Session(), inspection), pin,
+                    place, action, null, host.Scan.Inventory, host.Inspected.Row, inspection => change(Session(), inspection), pin,
                     padResult ?? result, guard);
                 if (applied) {
                     if (consumes) host.Input.Selection?.Consume();
                     host.Scan.OwnChange();
-                    host.AfterEdit.Schedule(drafts, fixedPlacement ? place : null);
+                    host.EditRefresh.Schedule(drafts, fixedPlacement ? place : null);
                 }
                 completed?.Invoke(applied);
             }, () => completed?.Invoke(false));
@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.Session {
         internal void Queue(
             string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null,
             bool retryOnHistoryChange = false) {
-            host.Refresh.CompleteStepped();
+            host.InventoryRefresh.CompleteStepped();
 
             void Refuse(string reason) {
                 host.Feedback.Refuse(place, action, reason);
@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.Session {
             }
             host.Snapping.Reset();
             if (CommandBand.ClearsConnectionsPreviewOnQueue(place)) host.CrossingConnections.ResetPreview();
-            var inspectedNow = host.Selected;
+            var inspectedNow = host.Inspected.Row;
             var compared = host.Scan.Compared();
             if (!compared) host.Scan.Inventory?.CancelFreshnessCheck();
             var check = new SceneCheck {
@@ -92,7 +92,7 @@ namespace RailroaderScenePatcher.Session {
             queued = check;
             Requests.Enqueue(place, action, () => {
                 var inventory = host.Scan.Inventory;
-                if (!ReferenceEquals(inspectedNow, host.Selected)) {
+                if (!ReferenceEquals(inspectedNow, host.Inspected.Row)) {
                     Refuse("you inspected another object before the action could run");
                     return;
                 }

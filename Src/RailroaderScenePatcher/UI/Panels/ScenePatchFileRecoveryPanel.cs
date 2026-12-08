@@ -67,7 +67,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 host.Editor.Attachment.Fault.Clear();
                 if (useFile) {
                     ReplaceDiagnostics(recovery.LastVersionApplication);
-                    host.Refresh.Inspect();
+                    host.InventoryRefresh.Inspect();
                 }
                 host.Fields.ReadPlacement();
                 if (useFile) host.Feedback.Report(RecoveryPlace, FilePanelState.FileVersionApplied(recovery.LastVersionApplication));
@@ -90,7 +90,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 freshStartMessage = null;
             }
             ReplaceDiagnostics(null);
-            host.Refresh.Inspect();
+            host.InventoryRefresh.Inspect();
             host.Window.Presentation?.RequestRefresh();
         }
 
@@ -212,7 +212,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             } else {
                 host.Feedback.Report(RecoveryPlace, $"Read again completed. {RereadResult(recovery.LastReread)}");
                 ReplaceDiagnostics(recovery.LastReread);
-                host.Refresh.Inspect();
+                host.InventoryRefresh.Inspect();
             }
             try { host.Editor.Attachment.RefreshChrome(); } catch { }
         }

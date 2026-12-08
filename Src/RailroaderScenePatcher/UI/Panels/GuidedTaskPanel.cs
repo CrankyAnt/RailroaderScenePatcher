@@ -121,28 +121,29 @@ namespace RailroaderScenePatcher.UI.Panels {
         };
 
         internal string Block(GuidedTaskKind kind) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             if (selected == null) return "Inspect an object first.";
-            var editBlock = host.Kind.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock();
+            var editBlock = host.Inspected.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock();
             var block = editBlock ?? GuidedTaskState.TargetBlock(kind, selected.Identity);
             if (block != null) return block;
             switch (kind) {
-                case GuidedTaskKind.Placement: return host.Inspector.Edits.Unavailable(SupportedEdits.Move);
+                case GuidedTaskKind.Placement: return host.Inspector.InspectedEdits.Unavailable(SupportedEdits.Move);
                 case GuidedTaskKind.Snap:
                     var snapping = host.Snapping.Controller == null ? "Snapping is unavailable." : null;
-                    return host.Inspector.Edits.Unavailable(SupportedEdits.Move) ?? snapping;
-                case GuidedTaskKind.Activity: return host.Inspector.Edits.Unavailable(SupportedEdits.Activity);
-                case GuidedTaskKind.StarterPlacement: return host.Kind.IsStarter ? null : "This object is not a starter placement marker.";
+                    return host.Inspector.InspectedEdits.Unavailable(SupportedEdits.Move) ?? snapping;
+                case GuidedTaskKind.Activity: return host.Inspector.InspectedEdits.Unavailable(SupportedEdits.Activity);
+                case GuidedTaskKind.StarterPlacement:
+                    return host.Inspected.IsStarter ? null : "This object is not a starter placement marker.";
                 case GuidedTaskKind.Wreck:
                     var readers = selected.Bindings.Where(StarterReaders.IsReader).ToArray();
-                    return CommandBand.WreckTaskReason(host.Kind.IsStarter, NativeSceneObjects.StartersError, readers);
+                    return CommandBand.WreckTaskReason(host.Inspected.IsStarter, NativeSceneObjects.StartersError, readers);
                 case GuidedTaskKind.MarkerId: return host.MarkerIds.MarkerIdBlock();
                 case GuidedTaskKind.DetachBinding:
-                    if (host.Kind.IsPad) return "A crossing pad can't be detached. Disable it on the Object tab to hide it.";
-                    if (host.Kind.IsStarter) return StarterPlacements.NoDetach;
+                    if (host.Inspected.IsPad) return "A crossing pad can't be detached. Disable it on the Object tab to hide it.";
+                    if (host.Inspected.IsStarter) return StarterPlacements.NoDetach;
                     var marker = selected.Identity.Structure == TrackMarkerScene.Structure;
-                    return marker ? null : host.Inspector.ConnectionsTab.Binding.Unavailable();
-                default: return GuidedTaskState.BindingTaskBlock(selected, host.Inspector.ConnectionsTab.Binding.Unavailable);
+                    return marker ? null : host.Inspector.InspectedEdits.BindingUnavailable();
+                default: return GuidedTaskState.BindingTaskBlock(selected, host.Inspector.InspectedEdits.BindingUnavailable);
             }
         }
 
@@ -156,19 +157,19 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (fromInspector) EndInspectorWork();
             host.Edits.Queue(GuidedPlace, "Target", pin => {
                 try {
-                    guidedInspection = pin(host.Selected);
-                    guidedInspection.Validate(host.World.Capabilities, host.Selected.Identity, host.Selected.Handle);
+                    guidedInspection = pin(host.Inspected.Row);
+                    guidedInspection.Validate(host.World.Capabilities, host.Inspected.Row.Identity, host.Inspected.Row.Handle);
                     guidedPlacement = host.Fields.PlacementValues();
                     if (guidedPlacement == null) throw new InvalidOperationException("This object has no placement.");
                     guidedBefore = kind switch {
                         GuidedTaskKind.Placement or GuidedTaskKind.Snap => host.Fields.CurrentPlacement(),
-                        GuidedTaskKind.Activity => new[] { ObjectActivity.Own(host.Selected) ? "Yes" : "No" },
+                        GuidedTaskKind.Activity => new[] { ObjectActivity.Own(host.Inspected.Row) ? "Yes" : "No" },
                         GuidedTaskKind.MarkerId => new[] { host.MarkerIds.CurrentMarkerId() },
                         GuidedTaskKind.Wreck => new[] { host.Starter.CurrentWreck() },
                         _ => host.Fields.CurrentBinding(),
                     };
                     if (fromInspector) KeepInspectorReturn();
-                    guided.Start(kind, host.Selected, guidedBefore);
+                    guided.Start(kind, host.Inspected.Row, guidedBefore);
                     host.Feedback.View(FeedbackView());
                     guidedFields = guided.Draft;
                     guidedSnap = null;
@@ -178,14 +179,14 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal void DrawProblemTasks(UIPanelBuilder builder) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             if (CommandBand.OffersConstructionRepair(selected.ProblemDetails)) {
                 ui.ProblemButton(builder, CommandBand.RepairConstructionSegments,
                         () => host.Inspector.ActiveTab = ScenePatcherUi.ConnectionsTab)
                     .Tooltip(CommandBand.RepairConstructionSegments, CommandBand.RepairConstructionSegmentsTip);
             }
             if (!CommandBand.OffersBindingRepair(selected.ProblemDetails)) return;
-            var kind = host.Kind.IsStarter ? GuidedTaskKind.StarterPlacement : GuidedTaskKind.Binding;
+            var kind = host.Inspected.IsStarter ? GuidedTaskKind.StarterPlacement : GuidedTaskKind.Binding;
             var reason = Block(kind);
             ui.ProblemButton(builder, "Repair with guided task", () => Start(kind)).Inactive(reason != null)
                 .Tooltip("Repair with guided task",
@@ -241,7 +242,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void DrawValues(UIPanelBuilder builder) {
-            var choiceBlock = host.Inspector.ChoiceBlock;
+            var choiceBlock = host.Blocks.ChoiceBlock;
             DrawTarget(builder);
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement:
@@ -296,7 +297,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     var request = guided.Step == GuidedTaskStep.Review ? guidedSnap : host.Snapping.Prepared;
                     return request == null ? "Choose a track or endpoint and click Confirm." : null;
                 case GuidedTaskKind.Placement:
-                    if (host.Inspector.PlacementTab.Numeric.Entered(guidedFields, guidedPlacement, guided.Target) == null)
+                    if (host.Fields.EnteredPlacement(guidedFields, guidedPlacement, guided.Target) == null)
                         return InvalidPlacement + WindowGuidance.EnterPlacement;
                     return CommandBand.FieldReason(null, guidedFields, guidedBefore, CommandBand.SamePlacement);
                 case GuidedTaskKind.Binding:
@@ -324,7 +325,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 GuidedTaskKind.Wreck => "Other car placements and the marker's position, activity, and track location.",
                 GuidedTaskKind.MarkerId => "Placement, activity, and track binding. "
                     + "Every other scene marker that uses the old ID keeps its registration.",
-                _ => host.Kind.IsPad ? "Activity. The patcher rebuilds the pad at the new track location."
+                _ => host.Inspected.IsPad ? "Activity. The patcher rebuilds the pad at the new track location."
                     : "Physical placement and activity.",
             };
         }
@@ -393,7 +394,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             host.Feedback.View(FeedbackView());
             host.Edits.Queue(GuidedPlace, "Review", pin => {
                 try {
-                    pin(host.Selected).Validate(host.World.Capabilities, guided.Target.Identity, guided.Target.Handle);
+                    pin(host.Inspected.Row).Validate(host.World.Capabilities, guided.Target.Identity, guided.Target.Handle);
                     guidedInspection.Validate(host.World.Capabilities, guided.Target.Identity, guided.Target.Handle);
                     guided.Review();
                     var session = host.Editor.Attachment?.Session;
@@ -419,7 +420,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         void BackToInspector() {
             var target = guided.BackToInspector();
             Cancel();
-            host.Selected = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, target);
+            host.Inspected.Row = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, target);
             host.Fields.ReadPlacement();
         }
 
@@ -467,7 +468,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ScenePatcherUi.Slot("Segment", "Choose a track segment in the world.", wait, () => {
                     beforeSegment?.Invoke();
                     var purpose = guided.Kind == GuidedTaskKind.Binding ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other;
-                    host.Choice.Begin(SelectionKind.TrackSegment, host.Selected, trackPurpose: purpose);
+                    host.Choice.Begin(SelectionKind.TrackSegment, host.Inspected.Row, trackPurpose: purpose);
                 }),
                 ScenePatcherUi.Slot("Picked", "Fill the fields from the confirmed track location.", picked, () => {
                     if (PickedTarget() != null) EnteredEditValues.FillTrackLocation(guidedFields, host.Picked.Location);
@@ -489,7 +490,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     if (guided.Kind == GuidedTaskKind.StarterPlacement) return session.Starters.Place(identity, location, guidedInspection);
                     return session.Settings.Bind(identity, MarkerBinding.At(location), guidedInspection);
                 default:
-                    var placement = host.Inspector.PlacementTab.Numeric.Entered(guidedFields, guidedPlacement, guided.Target);
+                    var placement = host.Fields.EnteredPlacement(guidedFields, guidedPlacement, guided.Target);
                     if (placement == null) throw new InvalidOperationException(InvalidPlacement + WindowGuidance.EnterPlacement);
                     return session.Placements.Edit(identity, placement, null, guidedInspection);
             }

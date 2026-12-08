@@ -11,12 +11,14 @@ namespace RailroaderScenePatcher.UI.Window {
     internal sealed class ChangesTab : IInspectorTab {
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly ModChangeState modChanges;
+        readonly TerrainReadout terrainReadout;
 
-        internal ChangesTab(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal ChangesTab(PatcherBehaviour host, ScenePatcherUi ui, ModChangeState modChanges, TerrainReadout terrainReadout) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
+            this.modChanges = modChanges;
+            this.terrainReadout = terrainReadout;
         }
 
         public string Id => ScenePatcherUi.ChangesTab;
@@ -24,11 +26,11 @@ namespace RailroaderScenePatcher.UI.Window {
 
         public void Draw(UIPanelBuilder builder) {
             ui.Section(builder, "This mod");
-            ui.FieldMarkup(builder, "Object", inspector.ModChanges.InspectedBadgeMarkup()).Tooltip("Object state", ModChangeState.StateTip);
+            ui.FieldMarkup(builder, "Object", modChanges.InspectedBadgeMarkup()).Tooltip("Object state", ModChangeState.StateTip);
             foreach (var line in ChangeLines()) {
                 ui.PlainLabel(builder, ScenePatcherUi.Breakable(line));
             }
-            var terrain = inspector.Terrain;
+            var terrain = terrainReadout;
             if (!terrain.Applies) return;
             ui.Section(builder, "Terrain");
             var (text, failed) = terrain.Line();
@@ -37,8 +39,8 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public UiAct[] Acts() {
-            var terrain = inspector.Terrain;
-            return terrain.Applies ? new[] { terrain.RetryAct(inspector.EditBlock) } : Array.Empty<UiAct>();
+            var terrain = terrainReadout;
+            return terrain.Applies ? new[] { terrain.RetryAct(host.Blocks.TabBlock) } : Array.Empty<UiAct>();
         }
 
         // The changed settings. An unchanged part still lists the modification of the group it moves with.
@@ -46,7 +48,7 @@ namespace RailroaderScenePatcher.UI.Window {
         IReadOnlyList<string> ChangeLines() {
             if (host.Editor.Attachment == null) return Array.Empty<string>();
             try {
-                var selected = host.Selected;
+                var selected = host.Inspected.Row;
                 var inGroup = host.GroupPiece.Inspected(selected) != null;
                 var lines = GroupChanges.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, selected, inGroup);
                 return lines ?? Array.Empty<string>();

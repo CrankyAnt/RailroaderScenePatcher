@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public UiAct[] Acts(string block) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var identity = selected?.Identity;
             var unavailable = Unavailable(block);
             var picked = PickedAnchor();
@@ -75,7 +75,7 @@ namespace RailroaderScenePatcher.UI.Window {
         FollowingPlacement Following(string unavailable) {
             if (unavailable != null) return null;
             try {
-                return host.Editor.Attachment.Session.Placements.FollowingOf(host.Selected.Identity);
+                return host.Editor.Attachment.Session.Placements.FollowingOf(host.Inspected.Row.Identity);
             } catch {
                 return null;
             }
@@ -84,8 +84,8 @@ namespace RailroaderScenePatcher.UI.Window {
         // The confirmed track or endpoint that was picked for the inspected object, or for no object in particular.
         ConfirmedSelection PickedAnchor() {
             var confirmed = host.Input.Selection?.Confirmed;
-            if (confirmed == null || host.Selected == null || confirmed.Identity.Kind == SelectionKind.SceneObject) return null;
-            var inspected = SelectionIdentity.SceneObject(host.Selected.Identity);
+            if (confirmed == null || host.Inspected.Row == null || confirmed.Identity.Kind == SelectionKind.SceneObject) return null;
+            var inspected = SelectionIdentity.SceneObject(host.Inspected.Row.Identity);
             return confirmed.Source == null || confirmed.Source.Equals(inspected) ? confirmed : null;
         }
 

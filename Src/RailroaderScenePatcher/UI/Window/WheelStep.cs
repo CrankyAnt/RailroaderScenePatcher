@@ -16,12 +16,12 @@ namespace RailroaderScenePatcher.UI.Window {
 
         static float nativeStep;
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         // The frame on which a rebuilt window gets its step once more, or -1.
         int repeatFrame = -1;
 
-        internal WheelStep(NativePresentation host) {
-            this.host = host;
+        internal WheelStep(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         // Applies the step after a rebuild, and once more a few frames later.
@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void Tick() {
             var repeatDue = repeatFrame >= 0 && Time.frameCount >= repeatFrame;
-            var checkDue = host.IsOpen && Time.frameCount % FramesBetweenChecks == 0;
+            var checkDue = presentation.IsOpen && Time.frameCount % FramesBetweenChecks == 0;
             if (!repeatDue && !checkDue) return;
             repeatFrame = -1;
             Apply();
@@ -40,16 +40,16 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void Apply() {
             var step = NativeStep();
-            ApplyTo(host.MainWindow, step);
-            ApplyTo(host.Details.Window, step);
-            ApplyTo(host.Help.Window, step);
+            ApplyTo(presentation.MainWindow, step);
+            ApplyTo(presentation.Details.Window, step);
+            ApplyTo(presentation.Help.Window, step);
         }
 
         void ApplyTo(PatcherWindowBase window, float step) {
             if (window == null) return;
             foreach (var view in window.GetComponentsInChildren<ScrollRect>(true)) {
                 if (view == null) continue;
-                var wanted = view == host.OutlinerView ? OutlinerRowHeight * CommandBand.WheelRows : step;
+                var wanted = view == presentation.OutlinerView ? OutlinerRowHeight * CommandBand.WheelRows : step;
                 if (view.scrollSensitivity != wanted) view.scrollSensitivity = wanted;
             }
         }

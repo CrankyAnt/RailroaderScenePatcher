@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UnityEngine;
 
@@ -9,7 +10,9 @@ namespace RailroaderScenePatcher.Session {
     // placement value. While it is open, clicks in the world don't reach the game. It ends by itself when the
     // player leaves the tab, the placement mode or the object it started on.
     internal sealed class WorldEditAction {
-        readonly PatcherBehaviour host;
+        readonly InspectorLayout inspector;
+        readonly InspectedObject inspected;
+        readonly EditFields fields;
         string tab;
         int placementMode;
         object target;
@@ -17,8 +20,10 @@ namespace RailroaderScenePatcher.Session {
         TMP_InputField numericField;
         int numericFocusFrame;
 
-        internal WorldEditAction(PatcherBehaviour host) {
-            this.host = host;
+        internal WorldEditAction(InspectorLayout inspector, InspectedObject inspected, EditFields fields) {
+            this.inspector = inspector;
+            this.inspected = inspected;
+            this.fields = fields;
         }
 
         internal bool Open { get; private set; }
@@ -27,9 +32,9 @@ namespace RailroaderScenePatcher.Session {
 
         internal void Begin() {
             Open = true;
-            tab = host.Inspector.ActiveTab;
-            placementMode = host.Inspector.PlacementTab.Mode;
-            target = host.Selected?.Handle;
+            tab = inspector.ActiveTab;
+            placementMode = inspector.PlacementTab.Mode;
+            target = inspected.Row?.Handle;
         }
 
         internal void BeginNumeric(TMP_InputField field) {
@@ -52,9 +57,8 @@ namespace RailroaderScenePatcher.Session {
         }
 
         bool SameContext(bool windowOpen) {
-            var inspector = host.Inspector;
             var sameView = tab == inspector.ActiveTab && placementMode == inspector.PlacementTab.Mode;
-            return windowOpen && sameView && ReferenceEquals(target, host.Selected?.Handle);
+            return windowOpen && sameView && ReferenceEquals(target, inspected.Row?.Handle);
         }
 
         // A placement field that lost focus without a changed value no longer keeps the world to itself.
@@ -62,8 +66,8 @@ namespace RailroaderScenePatcher.Session {
             if (!EditingNumber) return;
             // The frame of the click counts as focused, whatever the field reports.
             var focused = numericField != null && (numericField.isFocused || numericFocusFrame == Time.frameCount);
-            var shown = focused ? null : host.Fields.CurrentPlacement();
-            if (!CommandBand.NumericEditBlocksWorld(focused, host.Fields.Placement, shown)) End();
+            var shown = focused ? null : fields.CurrentPlacement();
+            if (!CommandBand.NumericEditBlocksWorld(focused, fields.Placement, shown)) End();
             if (!focused) numericField = null;
         }
     }

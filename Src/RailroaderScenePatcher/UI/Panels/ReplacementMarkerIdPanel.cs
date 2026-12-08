@@ -36,25 +36,25 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal string[] Fields => markerIdFields;
         internal System.Random Random => markerIdRandom;
-        internal bool SupportsReplacementId => CommandBand.TakesMarkerId(host.Selected?.Identity);
+        internal bool SupportsReplacementId => CommandBand.TakesMarkerId(host.Inspected.Row?.Identity);
 
         internal string CurrentMarkerId() {
-            if (host.Selected == null) return "";
+            if (host.Inspected.Row == null) return "";
             string read = null;
-            try { read = host.Editor.Attachment?.Session.MarkerIds.Current(host.Selected.Identity); } catch { }
-            return read ?? InventoryPresentationState.MarkerIdOf(host.Selected) ?? "";
+            try { read = host.Editor.Attachment?.Session.MarkerIds.Current(host.Inspected.Row.Identity); } catch { }
+            return read ?? InventoryPresentationState.MarkerIdOf(host.Inspected.Row) ?? "";
         }
 
         internal SharerReading ReadSharers() {
-            var handle = host.Selected?.Handle;
+            var handle = host.Inspected.Row?.Handle;
             if (sharerReading != null && ReferenceEquals(sharerReading.Handle, handle) && sharerReading.Frame == Time.frameCount)
                 return sharerReading;
             var reading = new SharerReading { Handle = handle, Frame = Time.frameCount, Sharers = Array.Empty<string>() };
             if (SupportsReplacementId && host.Editor.Attachment != null) {
                 try {
-                    reading.Underlying = host.Editor.Attachment.Session.MarkerIds.Underlying(host.Selected.Identity);
+                    reading.Underlying = host.Editor.Attachment.Session.MarkerIds.Underlying(host.Inspected.Row.Identity);
                     if (reading.Underlying != null)
-                        reading.Sharers = host.Editor.Attachment.Session.MarkerIds.Users(host.Selected.Identity, reading.Underlying);
+                        reading.Sharers = host.Editor.Attachment.Session.MarkerIds.Users(host.Inspected.Row.Identity, reading.Underlying);
                 } catch { }
             }
             return sharerReading = reading;
@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal string RepairedMarkerId() {
             if (!SupportsReplacementId || host.Editor.Attachment == null) return null;
             try {
-                return host.Editor.Attachment.Session.MarkerIds.Repaired(host.Selected.Identity);
+                return host.Editor.Attachment.Session.MarkerIds.Repaired(host.Inspected.Row.Identity);
             } catch {
                 return null;
             }
@@ -75,19 +75,19 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal string MarkerIdBlock() =>
-            host.Inspector.Edits.Unavailable(SupportedEdits.MarkerId)
-            ?? (host.Kind.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock())
+            host.Inspector.InspectedEdits.Unavailable(SupportedEdits.MarkerId)
+            ?? (host.Inspected.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock())
             ?? (SupportsReplacementId ? null : EditReasons.Replacement);
 
         internal void Draw(UIPanelBuilder builder) {
-            var identity = host.Selected.Identity;
+            var identity = host.Inspected.Row.Identity;
             var reading = ReadSharers();
             var block = MarkerIdBlock();
             var current = CurrentMarkerId();
             ui.Section(builder, "Replacement marker ID");
             DrawRow(builder, markerIdFields, block, identity);
             if (block == null) ui.PlainLabel(builder, CommandBand.ReplacementIdInstruction);
-            var clearBlock = host.Kind.IsStarter ? host.Blocks.StarterEditBlock()
+            var clearBlock = host.Inspected.IsStarter ? host.Blocks.StarterEditBlock()
                 : host.Blocks.EditBlock()
                     ?? (host.Editor.Attachment?.Session.ModObjectEdits.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null);
             var clear = CommandBand.ClearMarkerIdReason(clearBlock, HasMarkerIdValue(identity));
@@ -127,7 +127,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         SceneObservation SharerEntry(string name, string id) {
             var matches = host.Scan.Inventory?.Entries
-                .Where(e => CommandBand.TakesMarkerId(e.Identity) && !ReferenceEquals(e.Handle, host.Selected?.Handle)
+                .Where(e => CommandBand.TakesMarkerId(e.Identity) && !ReferenceEquals(e.Handle, host.Inspected.Row?.Handle)
                     && e.MarkerId == id && $"{e.Identity.Scene}/{e.Identity.Path}" == name)
                 .Take(2)
                 .ToArray();
@@ -139,7 +139,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             host.PlacementGizmo.Cancel();
             host.Snapping.Clear();
             host.CrossingConnections.ClearCircuitSelection();
-            host.Selected = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, entry);
+            host.Inspected.Row = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, entry);
             host.Fields.ReadPlacement();
             host.Inspector.ActiveTab = ScenePatcherUi.ConnectionsTab;
         }
@@ -157,7 +157,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void Apply() {
-            var identity = host.Selected.Identity;
+            var identity = host.Inspected.Row.Identity;
             var id = markerIdFields[0];
             var reason = CommandBand.MarkerIdSetReason(null, id, CurrentMarkerId());
             if (reason != null) {
@@ -169,9 +169,9 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal void DrawDuplicateIdTasks(UIPanelBuilder builder) {
-            var structure = host.Selected?.Identity.Structure;
-            var offers = CommandBand.OffersDuplicateRepair(structure, host.Selected?.DuplicateMarkerId == true);
-            if (!CommandBand.ShowsDuplicateRepairs(structure, offers, HasMarkerIdValue(host.Selected?.Identity))) return;
+            var structure = host.Inspected.Row?.Identity.Structure;
+            var offers = CommandBand.OffersDuplicateRepair(structure, host.Inspected.Row?.DuplicateMarkerId == true);
+            if (!CommandBand.ShowsDuplicateRepairs(structure, offers, HasMarkerIdValue(host.Inspected.Row?.Identity))) return;
             var reason = CommandBand.DuplicateRepairReason(offers, host.Guided.Block(GuidedTaskKind.MarkerId), CurrentMarkerId());
             var section = MarkerIdBlock();
             ui.HRow(builder, row => {

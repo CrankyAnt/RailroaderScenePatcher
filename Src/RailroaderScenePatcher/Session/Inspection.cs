@@ -23,15 +23,15 @@ namespace RailroaderScenePatcher.Session {
                 host.Window.RequestRefresh();
                 if (entry != null) {
                     host.Snapping.Clear();
-                    host.Selected = entry;
+                    host.Inspected.Row = entry;
                 } else {
-                    host.Selected = observation;
-                    host.Refresh.Inspect();
+                    host.Inspected.Row = observation;
+                    host.InventoryRefresh.Inspect();
                 }
                 host.Fields.ReadPlacement();
             }
 
-            if (ReferenceEquals(host.Selected?.Handle, observation.Handle)) {
+            if (ReferenceEquals(host.Inspected.Row?.Handle, observation.Handle)) {
                 Show();
             } else {
                 host.CrossingConnections.LeaveCircuitEditor(Show);
@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Session {
             host.PlacementGizmo.Cancel();
             host.Snapping.Clear();
             host.CrossingConnections.CloseForm();
-            host.Selected = null;
+            host.Inspected.Row = null;
         }
     }
 }

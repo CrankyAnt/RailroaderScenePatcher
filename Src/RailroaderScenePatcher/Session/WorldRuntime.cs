@@ -18,13 +18,15 @@ namespace RailroaderScenePatcher.Session {
     // families and the family scenes the window reads. It is prepared in two steps, because the game checks its track
     // markers before the world has finished loading.
     internal sealed class WorldRuntime {
-        readonly PatcherBehaviour host;
+        readonly PatcherReports reports;
+        readonly InventoryScan scan;
         readonly List<SceneTargetHandler> maskHandlers = new List<SceneTargetHandler>();
         NativeTerrainWorld terrainWorld;
         GroundMaskWorld groundMaskWorld;
 
-        internal WorldRuntime(PatcherBehaviour host) {
-            this.host = host;
+        internal WorldRuntime(PatcherReports reports, InventoryScan scan) {
+            this.reports = reports;
+            this.scan = scan;
         }
 
         internal bool InMapEditor { get; private set; }
@@ -55,32 +57,24 @@ namespace RailroaderScenePatcher.Session {
                 Resolved = target => TargetKeyCache.Of(target),
                 ModObjectWorld = new ModObjectWorld(),
             };
-            var early = new FamilyRegistrationContext {
-                Capabilities = Capabilities,
-                GroundMasks = GroundMasks,
-                KnownReferrers = host.Scan.KnownReferrers,
-                TrackPlaced = TrackPlaced,
-            };
+            var early = new FamilyRegistrationContext(Capabilities, scan.KnownReferrers, TrackPlaced) { GroundMasks = GroundMasks };
             maskHandlers.AddRange(ModFamilyRegistry.RegisterEarlyCapabilities(early));
             MarkerWorld = early.MarkerWorld;
             MarkerScene = early.MarkerScene;
             Engine = new PatchEngine(Capabilities);
             if (InMapEditor) Engine.AdditionalMarkerClaimSources = ModScenePatchFiles.DiscoverMarkerClaimSources;
-            Diagnostics = new NativePatchDiagnostics(host.Reports.Report);
+            Diagnostics = new NativePatchDiagnostics(reports.Report);
             Runtime = NewRuntime();
         }
 
         // The capabilities that need the loaded world.
         internal void RegisterWorldCapabilities() {
             Capabilities.Live = IsLive;
-            var registration = new FamilyRegistrationContext {
-                Capabilities = Capabilities,
-                KnownReferrers = host.Scan.KnownReferrers,
-                TrackPlaced = TrackPlaced,
+            var registration = new FamilyRegistrationContext(Capabilities, scan.KnownReferrers, TrackPlaced) {
                 MarkerScene = MarkerScene,
                 MaskHandlers = maskHandlers,
-                Report = (key, message) => host.Reports.Report(key, message),
-                SetStatus = message => host.Reports.Status = message,
+                Report = (key, message) => reports.Report(key, message),
+                SetStatus = message => reports.Status = message,
             };
             maskHandlers.AddRange(ModFamilyRegistry.RegisterWorldCapabilities(registration));
             terrainWorld = registration.TerrainWorld;
@@ -112,7 +106,7 @@ namespace RailroaderScenePatcher.Session {
             } catch (Exception e) {
                 var reason = PatcherLog.Reason(e, useBaseException: true);
                 var problem = $"The patcher couldn't reconnect location signs to the loaded terrain: {reason}.";
-                host.Reports.Report("terrain-rebind", $"{problem} {WindowGuidance.ReloadMap} {PatcherLog.ReportToAuthor}");
+                reports.Report("terrain-rebind", $"{problem} {WindowGuidance.ReloadMap} {PatcherLog.ReportToAuthor}");
             }
         }
 

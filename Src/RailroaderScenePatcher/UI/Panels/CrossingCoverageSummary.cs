@@ -38,7 +38,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             this.openEditor = openEditor;
         }
 
-        CrossingState State => host.Selected == null ? null : states.GetValue(host.Selected.Handle, _ => new CrossingState());
+        CrossingState State => host.Inspected.Row == null ? null : states.GetValue(host.Inspected.Row.Handle, _ => new CrossingState());
         internal string SelectedCircuit => State?.Circuit;
         internal void Select(string circuit) => State.Circuit = circuit;
 
@@ -52,7 +52,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             reason = null;
             if (host.Editor.Attachment == null) return null;
             try {
-                return host.Editor.Attachment.Session.Coverages.Current(host.Selected.Identity);
+                return host.Editor.Attachment.Session.Coverages.Current(host.Inspected.Row.Identity);
             } catch (Exception e) {
                 reason = PatcherLog.Reason(e, useBaseException: true);
                 return null;
@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         ReferenceStatus Status(ReferenceKind kind, string id) =>
-            host.Selected.CoverageStatus(kind, id, host.Scan.Inventory?.IsStale == true);
+            host.Inspected.Row.CoverageStatus(kind, id, host.Scan.Inventory?.IsStale == true);
 
         internal string RangeText(SpanRange range) =>
             ReferenceReadout.Range(range.From, Status(ReferenceKind.Segment, range.From.Segment),
@@ -69,7 +69,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         (SceneObservation Entry, string Name, string Path, string Id)[] Spans(string key, bool map = true) {
             if (host.World.CrossingCoverageScene == null) return Array.Empty<(SceneObservation, string, string, string)>();
             try {
-                return host.World.CrossingCoverageScene.CircuitSpanReferences(host.Selected.Handle, key, map)
+                return host.World.CrossingCoverageScene.CircuitSpanReferences(host.Inspected.Row.Handle, key, map)
                     .Select(span => SpanOf(span.Handle as Component, span.Id))
                     .ToArray();
             } catch (Exception) { return Array.Empty<(SceneObservation, string, string, string)>(); }
@@ -158,8 +158,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.Section(builder, "Change this crossing");
             DrawLaunchers(builder, current, reason);
             host.Inspector.Bell.Draw(builder);
-            var bindings = host.Selected.Bindings.Where(line => !StarterReaders.IsReader(line) && !IsCircuitBinding(line));
-            var references = host.Selected.ConnectionReferences.Where(r => !r.Caption.StartsWith("Circuit ", StringComparison.Ordinal));
+            var bindings = host.Inspected.Row.Bindings.Where(line => !StarterReaders.IsReader(line) && !IsCircuitBinding(line));
+            var references = host.Inspected.Row.ConnectionReferences
+                .Where(r => !r.Caption.StartsWith("Circuit ", StringComparison.Ordinal));
             ui.ObservedBindings(builder, references, bindings);
         }
 
@@ -177,7 +178,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 var button = ui.Button(row, name, () => {
                     state.Circuit = key;
                     AppliedRoutes = null;
-                    if (!detached) ShowAppliedRoutes(host.Selected.Handle, key);
+                    if (!detached) ShowAppliedRoutes(host.Inspected.Row.Handle, key);
                     ui.Presentation.RequestRefresh();
                 }).Tooltip(name, tip);
                 button.RectTransform.FlexibleWidth();
@@ -233,9 +234,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             var equipment = host.Scan.Inventory?.Entries
                 .Where(entry => entry.Family == SceneFamilies.CrossingMast || entry.Family == SceneFamilies.CrossingBell)
                 .Where(entry => entry.Handle is GameObject part
-                    && ReferenceEquals(CrossingDeviceWorld.ControllerOf(part), host.Selected.Handle))
+                    && ReferenceEquals(CrossingDeviceWorld.ControllerOf(part), host.Inspected.Row.Handle))
                 .ToArray() ?? Array.Empty<SceneObservation>();
-            var title = ModObjects.IsPath(host.Selected.Identity.Path) ? "Crossing equipment" : "Map equipment";
+            var title = ModObjects.IsPath(host.Inspected.Row.Identity.Path) ? "Crossing equipment" : "Map equipment";
             ui.DisclosureSection(builder, $"{title} ({equipment.Length})", state.EquipmentOpen,
                 () => state.EquipmentOpen = !state.EquipmentOpen);
             if (!state.EquipmentOpen) return;
@@ -259,7 +260,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         void DrawLaunchers(UIPanelBuilder builder, CrossingCoverage current, string reason) {
             var key = current == null ? null : State.Circuit;
             var addition = DetectionAddition.Id(key);
-            var block = host.Inspector.ChoiceBlock ?? host.Blocks.EditBlock() ?? reason;
+            var block = host.Blocks.ChoiceBlock ?? host.Blocks.EditBlock() ?? reason;
             string editBlock = block;
             if (block == null && key == null)
                 editBlock = current?.Circuits.Count > 1 ? "Select a circuit above, then click Edit circuit."

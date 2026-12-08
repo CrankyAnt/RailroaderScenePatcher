@@ -21,7 +21,9 @@ namespace RailroaderScenePatcher.Session {
         const int CutPointStep = 6;
         const int NeverRead = -100;
 
-        readonly PatcherBehaviour host;
+        readonly EditorLink editor;
+        readonly InspectedObject inspected;
+        readonly WorldRuntime world;
         int cutFrame = NeverRead;
         object cutOf;
         IReadOnlyList<double[]> cut;
@@ -33,20 +35,22 @@ namespace RailroaderScenePatcher.Session {
         double[] trackPoint;
         string trackPointMissing;
 
-        internal StarterReadouts(PatcherBehaviour host) {
-            this.host = host;
+        internal StarterReadouts(EditorLink editor, InspectedObject inspected, WorldRuntime world) {
+            this.editor = editor;
+            this.inspected = inspected;
+            this.world = world;
         }
 
         // The points of the cut of cars the marker places; null for another object or an unreadable cut.
         internal IReadOnlyList<double[]> Cut() {
-            var attachment = host.Editor.Attachment;
-            if (!host.Kind.IsStarter || attachment == null) return null;
-            var handle = host.Selected.Handle;
+            var attachment = editor.Attachment;
+            if (!inspected.IsStarter || attachment == null) return null;
+            var handle = inspected.Row.Handle;
             if (Time.frameCount < cutFrame + CutFrames && ReferenceEquals(cutOf, handle)) return cut;
             cutFrame = Time.frameCount;
             cutOf = handle;
             try {
-                var body = attachment.Session.Starters.Cut(host.Selected.Identity, null);
+                var body = attachment.Session.Starters.Cut(inspected.Row.Identity, null);
                 cut = body.Where((point, index) => index % CutPointStep == 0 || index == body.Count - 1).ToArray();
             } catch {
                 cut = null;
@@ -56,14 +60,14 @@ namespace RailroaderScenePatcher.Session {
 
         // Whether the cut starts derailed; null for another object or an unreadable setting.
         internal bool? Wreck() {
-            var attachment = host.Editor.Attachment;
-            if (!host.Kind.IsStarter || attachment == null) return null;
-            var handle = host.Selected.Handle;
+            var attachment = editor.Attachment;
+            if (!inspected.IsStarter || attachment == null) return null;
+            var handle = inspected.Row.Handle;
             if (Time.frameCount < wreckFrame + WreckFrames && ReferenceEquals(wreckOf, handle)) return wreck;
             wreckFrame = Time.frameCount;
             wreckOf = handle;
             try {
-                wreck = attachment.Session.Starters.Wreck(host.Selected.Identity);
+                wreck = attachment.Session.Starters.Wreck(inspected.Row.Identity);
             } catch {
                 wreck = null;
             }
@@ -72,8 +76,8 @@ namespace RailroaderScenePatcher.Session {
 
         // The wreck setting as the window's field shows it; throws with the reason when it can't be read.
         internal string CurrentWreck() {
-            var selected = host.Selected;
-            var effective = host.Editor.Attachment?.Session.Starters.Wreck(selected.Identity);
+            var selected = inspected.Row;
+            var effective = editor.Attachment?.Session.Starters.Wreck(selected.Identity);
             if (effective == null) {
                 var readers = selected.Bindings.Where(StarterReaders.IsReader).ToArray();
                 var reason = CommandBand.WreckReason(NativeSceneObjects.StartersError, readers);
@@ -84,15 +88,15 @@ namespace RailroaderScenePatcher.Session {
 
         // The marker's point on its track, read once per frame; null for another object or a marker without one.
         internal double[] TrackPoint() {
-            var selected = host.Selected;
+            var selected = inspected.Row;
             if (selected == null || selected.Family != StarterPlacements.Family) return null;
             if (trackPointFrame == Time.frameCount && ReferenceEquals(trackPointOf, selected.Handle)) return trackPoint;
             trackPointFrame = Time.frameCount;
             trackPointOf = selected.Handle;
             trackPoint = null;
-            if (host.World.TrackPoses == null) {
+            if (world.TrackPoses == null) {
                 trackPointMissing = "The track graph is unavailable in this game build.";
-            } else if (!InspectedKind.Alive(selected)) {
+            } else if (!InspectedObject.Alive(selected)) {
                 trackPointMissing = $"The inspected object no longer exists. {WindowGuidance.ClickRefreshAndInspect}";
             } else {
                 trackPoint = ReadTrackPoint(selected);
@@ -111,14 +115,14 @@ namespace RailroaderScenePatcher.Session {
 
         // Why the camera can't focus on the inspected marker; null when it can, or for another object.
         internal string FocusUnavailable() {
-            var selected = host.Selected;
+            var selected = inspected.Row;
             if (selected == null || selected.Family != StarterPlacements.Family) return null;
             return TrackPoint() == null ? trackPointMissing : null;
         }
 
         // The track points of a starter placement marker: empty without a point, null for another object.
         internal double[][] TrackPoints(SceneObservation entry) {
-            var poses = host.World.TrackPoses;
+            var poses = world.TrackPoses;
             if (poses == null || !(entry?.Handle is GameObject target) || target == null) return null;
             if (entry.Family != StarterPlacements.Family) return null;
             var point = poses.MarkerPoint(target);

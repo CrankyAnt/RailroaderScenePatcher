@@ -53,14 +53,14 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 };
                 if (tree.GroupNodes.TryGetValue(node.Key, out var group)) {
                     CrossingGroups[key] = (node.Key, group);
-                    if (host.Selected == null && crossingNodeKey == node.Key) {
+                    if (host.Inspected.Row == null && crossingNodeKey == node.Key) {
                         Select(key, above);
                         SelectedCrossing = group;
                     }
                 }
             } else {
                 key = RowKey(node.Row);
-                if (ReferenceEquals(host.Selected, node.Row)) Select(key, above);
+                if (ReferenceEquals(host.Inspected.Row, node.Row)) Select(key, above);
                 var label = distinct.TryGetValue(node, out var shownLabel) ? shownLabel : node.Label;
                 made = Row(key, node.Row, label, node.Context);
             }

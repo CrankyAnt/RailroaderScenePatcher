@@ -22,23 +22,28 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly ObjectActivity activity;
+        readonly GroupLink groupLink;
+        readonly InspectedEdits inspectedEdits;
         readonly TeleportNameRow teleportName;
         bool dependenciesLong;
         bool runtimeLong;
 
-        internal ObjectTab(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal ObjectTab(
+            PatcherBehaviour host, ScenePatcherUi ui, ObjectActivity activity, GroupLink groupLink, InspectedEdits inspectedEdits) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
-            teleportName = new TeleportNameRow(host, ui);
+            this.activity = activity;
+            this.groupLink = groupLink;
+            this.inspectedEdits = inspectedEdits;
+            teleportName = new TeleportNameRow(host.Inspected, host.Editor, host.Blocks, host.Feedback, host.Edits, ui);
         }
 
         public string Id => ScenePatcherUi.ObjectTab;
         public string Title => "Object";
 
         public void Draw(UIPanelBuilder builder) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             DrawOrigin(builder);
             DrawCategory(builder);
             DrawGroup(builder);
@@ -58,13 +63,13 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public UiAct[] Acts() {
-            var block = inspector.EditBlock;
-            return new[] { inspector.Activity.ToggleAct(block), inspector.Activity.ClearAct(block), host.Duplicate.DuplicateAct() };
+            var block = host.Blocks.TabBlock;
+            return new[] { activity.ToggleAct(block), activity.ClearAct(block), host.Duplicate.DuplicateAct() };
         }
 
         // Where the object comes from; with the category on the same line where the view has no line to spare.
         internal void DrawOrigin(UIPanelBuilder builder, bool withCategory = false) {
-            var origin = InventoryPresentationState.ObjectOrigin(host.Selected);
+            var origin = InventoryPresentationState.ObjectOrigin(host.Inspected.Row);
             var markup = Labelled(origin.Label, origin.Value);
             var listed = withCategory ? ListedCategory() : null;
             if (listed == null) {
@@ -79,7 +84,7 @@ namespace RailroaderScenePatcher.UI.Window {
             $"<style=FieldLabel>{ScenePatcherUi.Literal(label)}</style> {ScenePatcherUi.Literal(value)}";
 
         // The category and kind the outliner lists the object under; the state line keeps the family.
-        string ListedCategory() => WholeOutline.ListedLine(host.Scan.Inventory?.Entries, host.Selected);
+        string ListedCategory() => WholeOutline.ListedLine(host.Scan.Inventory?.Entries, host.Inspected.Row);
 
         void DrawCategory(UIPanelBuilder builder) {
             var listed = ListedCategory();
@@ -89,16 +94,16 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The group name wraps above its button, so a long name stays readable at the default width.
         void DrawGroup(UIPanelBuilder builder) {
-            var (partOf, groupPath) = inspector.Group.PartLine();
+            var (partOf, groupPath) = groupLink.PartLine();
             if (partOf == null) return;
             var partLine = ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(partOf));
             if (!String.IsNullOrEmpty(groupPath)) partLine.Tooltip("Group", groupPath);
-            ui.HRow(builder, row => ui.ActButton(row, inspector.Group.SelectAct()), spacer: true);
+            ui.HRow(builder, row => ui.ActButton(row, groupLink.SelectAct()), spacer: true);
         }
 
         void DrawProblems(UIPanelBuilder builder, SceneObservation selected) {
             ui.Section(builder, "Detected problems");
-            var stale = host.Scan.Inventory == null || host.Scan.Inventory.IsStale || host.Definitions.Stale;
+            var stale = host.Definitions.ScanOutdated;
             if (stale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, CommandBand.StaleProblems));
             var hasProblems = selected.Problems.Count != 0;
             if (!hasProblems) DrawNoProblems(builder, selected);
@@ -160,16 +165,15 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void DrawState(UIPanelBuilder builder) {
-            var activity = inspector.Activity;
             ui.Section(builder, "State");
             if (activity.HoldWarning is string warning) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning));
             ui.Field(builder, "Enabled", activity.EnabledText()).Tooltip("Enabled", "Whether this object is active in the scene.");
-            if (activity.FollowsGroup) ui.Field(builder, "Track group", CommandBand.TrackGroup(host.Kind.Editable));
+            if (activity.FollowsGroup) ui.Field(builder, "Track group", CommandBand.TrackGroup(host.Inspected.Editable));
             ui.FieldLabel(builder, "Supported edits");
-            foreach (var line in SupportedEdits.Lines(inspector.Edits.Read())) {
+            foreach (var line in SupportedEdits.Lines(inspectedEdits.Read())) {
                 ui.PlainLabel(builder, line);
             }
-            if (host.Kind.IsRefusedEquipment) ui.ActionRow(builder, new[] { RefusalGuideAct() }, null);
+            if (host.Inspected.IsRefusedEquipment) ui.ActionRow(builder, new[] { RefusalGuideAct() }, null);
         }
 
         static UiAct RefusalGuideAct() => ScenePatcherUi.Slot(
@@ -180,7 +184,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void DrawIdentity(UIPanelBuilder builder, SceneObservation selected) {
             var identity = selected.Identity;
-            var status = inspector.ObservedStatus;
+            var status = host.Scan.ObservedStatus;
             ui.Section(builder, "Identity");
             ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Target(identity, status)));
             ui.Field(builder, "Structure", identity.Structure ?? "None");

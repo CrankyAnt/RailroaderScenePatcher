@@ -15,25 +15,34 @@ namespace RailroaderScenePatcher.UI.Window {
         const string SetAction = "Set teleport name";
         const float RowHeight = 30;
 
-        readonly PatcherBehaviour host;
+        readonly InspectedObject inspected;
+        readonly EditorLink editor;
+        readonly EditBlocks blocks;
+        readonly EditFeedback feedback;
+        readonly EditQueue edits;
         readonly ScenePatcherUi ui;
         string entry;
         TargetIdentity entryFor;
 
-        internal TeleportNameRow(PatcherBehaviour host, ScenePatcherUi ui) {
-            this.host = host;
+        internal TeleportNameRow(
+            InspectedObject inspected, EditorLink editor, EditBlocks blocks, EditFeedback feedback, EditQueue edits, ScenePatcherUi ui) {
+            this.inspected = inspected;
+            this.editor = editor;
+            this.blocks = blocks;
+            this.feedback = feedback;
+            this.edits = edits;
             this.ui = ui;
         }
 
         internal void Draw(UIPanelBuilder builder) {
-            var selected = host.Selected;
+            var selected = inspected.Row;
             var identity = selected.Identity;
             if (entryFor == null || !TargetIdentity.SameObject(entryFor, identity)) {
                 entryFor = identity;
                 entry = TeleportNameField.Value(selected);
             }
-            var ofOtherMod = host.Editor.Attachment != null && !host.Editor.Attachment.Session.ModObjectEdits.IsModObject(identity);
-            var block = ofOtherMod ? TeleportNameField.OtherMod : host.Blocks.EditBlock();
+            var ofOtherMod = editor.Attachment != null && !editor.Attachment.Session.ModObjectEdits.IsModObject(identity);
+            var block = ofOtherMod ? TeleportNameField.OtherMod : blocks.EditBlock();
             ui.FieldLabel(builder, TeleportNameField.Label);
             builder.HStack(row => {
                 if (block != null) DrawReadOnly(row, selected, block);
@@ -63,10 +72,10 @@ namespace RailroaderScenePatcher.UI.Window {
             var entered = entry;
             var refusal = TeleportNameField.Refusal(entered);
             if (refusal != null) {
-                host.Feedback.Refuse(Place, SetAction, refusal);
+                feedback.Refuse(Place, SetAction, refusal);
                 return;
             }
-            host.Edits.Edit(Place, SetAction, (session, inspection) => session.Settings.SetTeleportName(identity, entered, inspection));
+            edits.Edit(Place, SetAction, (session, inspection) => session.Settings.SetTeleportName(identity, entered, inspection));
         }
     }
 }

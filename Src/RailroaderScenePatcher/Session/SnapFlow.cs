@@ -34,19 +34,19 @@ namespace RailroaderScenePatcher.Session {
         }
 
         internal void Begin(SelectionKind kind) {
-            host.Choice.Begin(kind, host.Selected, trackPurpose: TrackPickPurpose.Snap);
+            host.Choice.Begin(kind, host.Inspected.Row, trackPurpose: TrackPickPurpose.Snap);
             Choosing = host.Input.Selection?.Pending != null;
         }
 
         // The player confirmed the snap target: prepares the snap once the scene is checked.
         internal void PrepareFor(SpatialCandidate target) {
-            var identity = host.Selected.Identity;
+            var identity = host.Inspected.Row.Identity;
             var confirmed = host.Input.Selection.Confirmed;
             var choice = target.Choice;
             Choosing = false;
             host.Edits.Queue(FeedbackPlace.Snap, TargetAction, pin => {
                 try {
-                    Prepared = Controller.Prepare(identity, pin(host.Selected), confirmed, choice);
+                    Prepared = Controller.Prepare(identity, pin(host.Inspected.Row), confirmed, choice);
                 } catch (Exception e) {
                     host.WorldEdit.End();
                     host.Feedback.Refuse(FeedbackPlace.Snap, TargetAction, PatcherLog.Reason(e, useBaseException: true));

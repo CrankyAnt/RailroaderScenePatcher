@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher.Session {
 
         // The piece of any row: the kept piece for the inspected object, a new reading for another.
         internal ObjectMarkingGroupPiece Of(SceneObservation row) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var inspected = row != null && selected != null && ReferenceEquals(row.Handle, selected.Handle)
                 && TargetIdentity.SameObject(row.Identity, selected.Identity);
             return inspected ? Inspected(selected) : Read(row);
@@ -41,13 +41,13 @@ namespace RailroaderScenePatcher.Session {
         // camera. Reads the piece again only while no entry depends on the old middle, and shows the placement from
         // the new one.
         internal void FollowModels() {
-            var row = host.Selected;
+            var row = host.Inspected.Row;
             if (row == null || kept == null || !ReferenceEquals(keptFor, row) || kept.Current) return;
             // Check the flags first; reading the shown placement allocates, and a blocked follow repeats every frame.
             var editing = host.WorldEdit.EditingNumber;
             var gizmoShown = host.PlacementGizmo.Controller != null;
             var guided = host.Guided.Enabled;
-            var pending = host.Requests.Pending || host.AfterEdit.Pending;
+            var pending = host.Requests.Pending || host.EditRefresh.Pending;
             if (editing || gizmoShown || guided || pending) return;
             var fields = host.Fields;
             var shown = fields.CurrentPlacement();

@@ -14,11 +14,15 @@ namespace RailroaderScenePatcher.UI.Window {
         const string ApplyTip = "Move the object once to the snap position. Rotation and binding stay.";
         const string DiscardTip = "Discard the prepared snap. The object stays where it is.";
 
-        readonly PatcherBehaviour host;
+        readonly SnapFlow snapping;
+        readonly WorldInput input;
+        readonly EditQueue edits;
         readonly ScenePatcherUi ui;
 
-        internal SnapPlacementMode(PatcherBehaviour host, ScenePatcherUi ui) {
-            this.host = host;
+        internal SnapPlacementMode(SnapFlow snapping, WorldInput input, EditQueue edits, ScenePatcherUi ui) {
+            this.snapping = snapping;
+            this.input = input;
+            this.edits = edits;
             this.ui = ui;
         }
 
@@ -27,9 +31,9 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The rows show the prepared snap, or the candidate the user has clicked but not confirmed.
         public void Draw(UIPanelBuilder builder, string block) {
-            var prepared = host.Snapping.Prepared;
-            var choosing = host.Snapping.Choosing && host.Input.Selection?.Pending != null;
-            var offered = choosing ? host.Input.Selection.Find(host.Input.Selection.Pending.Candidate) : null;
+            var prepared = snapping.Prepared;
+            var choosing = snapping.Choosing && input.Selection?.Pending != null;
+            var offered = choosing ? input.Selection.Find(input.Selection.Pending.Candidate) : null;
             string target;
             string next;
             if (prepared != null) {
@@ -40,7 +44,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 next = "Click Confirm to select this candidate, then click Apply to move the object.";
             } else {
                 target = "None";
-                next = host.Snapping.Choosing
+                next = snapping.Choosing
                     ? "Select a track or endpoint in the world."
                     : "Click Track or Node and select it in the world. Click Confirm, then Apply.";
             }
@@ -51,22 +55,21 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public UiAct[] Acts(string block) {
-            var unavailable = block ?? (host.Snapping.Controller == null ? "Snapping is unavailable." : null);
-            var unprepared = unavailable ?? (host.Snapping.Prepared == null ? NotPrepared : null);
+            var unavailable = block ?? (snapping.Controller == null ? "Snapping is unavailable." : null);
+            var unprepared = unavailable ?? (snapping.Prepared == null ? NotPrepared : null);
             return new[] {
                 ScenePatcherUi.Slot("Track", "Choose the track to snap to.", unavailable, () => Pick(SelectionKind.TrackSegment)),
                 ScenePatcherUi.Slot("Node", "Choose the endpoint to snap to.", unavailable, () => Pick(SelectionKind.TrackNode)),
                 ScenePatcherUi.Slot("Apply", ApplyTip, unprepared, Apply),
-                ScenePatcherUi.Slot(CommandBand.DiscardPrepared, DiscardTip, unprepared, host.Snapping.Discard, "Discard prepared snap"),
+                ScenePatcherUi.Slot(CommandBand.DiscardPrepared, DiscardTip, unprepared, snapping.Discard, "Discard prepared snap"),
             };
         }
 
-        void Pick(SelectionKind kind) => host.Snapping.Begin(kind);
+        void Pick(SelectionKind kind) => snapping.Begin(kind);
 
         void Apply() {
-            var snapping = host.Snapping;
             var request = snapping.Prepared;
-            host.Edits.Edit(
+            edits.Edit(
                 FeedbackPlace.Snap,
                 "Physical snap",
                 (session, inspection) => snapping.Controller.Apply(request),

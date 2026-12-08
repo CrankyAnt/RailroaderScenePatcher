@@ -21,19 +21,19 @@ namespace RailroaderScenePatcher.UI.Window {
             "Apply the file's settings wherever they differ.";
 
         readonly PatcherBehaviour host;
-        readonly InspectorLayout inspector;
+        readonly ModChangeState modChanges;
 
-        internal ModificationActs(PatcherBehaviour host, InspectorLayout inspector) {
+        internal ModificationActs(PatcherBehaviour host, ModChangeState modChanges) {
             this.host = host;
-            this.inspector = inspector;
+            this.modChanges = modChanges;
         }
 
         internal UiAct RemoveAct() {
-            var inspected = host.Selected;
+            var inspected = host.Inspected.Row;
             var identity = inspected?.Identity;
             // The part left in a dissolved group owns the group's modification too, so removal takes both.
             var targets = GroupChanges.ChangeTargets(host.Scan.Inventory?.Entries, inspected);
-            var unchanged = inspector.ModChanges.IsChanged(inspected) ? null : "This mod does not change this object.";
+            var unchanged = modChanges.IsChanged(inspected) ? null : "This mod does not change this object.";
             var block = Block() ?? unchanged ?? host.Blocks.SeveralModifications;
             var tip = RemoveTipFor(inspected);
             if (targets.Count > 1) {
@@ -43,7 +43,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal UiAct RecheckAct() {
-            var identity = host.Selected?.Identity;
+            var identity = host.Inspected.Row?.Identity;
             var needsReload = host.Editor.Attachment?.Session?.CleanupNeedsReload(identity) == true;
             var block = needsReload ? $"{ModObjects.UnfinishedRemoval} {WindowGuidance.ReloadMapEditor}" : Block();
             return ScenePatcherUi.Slot("Recheck", RecheckTip, block, () => Recheck(identity));
@@ -57,13 +57,13 @@ namespace RailroaderScenePatcher.UI.Window {
         // Why the inspected object's modification can't be changed now; null when it can.
         string Block() {
             if (host.FilePanel.Locked) return host.FilePanel.LockReason;
-            if (host.Selected == null) return "Inspect an object first.";
-            return host.Kind.IsStarter ? host.Blocks.StarterBlock() : host.Blocks.ObjectEditBlock();
+            if (host.Inspected.Row == null) return "Inspect an object first.";
+            return host.Inspected.IsStarter ? host.Blocks.StarterBlock() : host.Blocks.ObjectEditBlock();
         }
 
         string RemoveTipFor(SceneObservation inspected) {
             var identity = inspected?.Identity;
-            var modObject = inspector.ModChanges.Holds(identity, session => session.ModObjectEdits.IsModObject(identity));
+            var modObject = modChanges.Holds(identity, session => session.ModObjectEdits.IsModObject(identity));
             if (modObject) return DuplicateState.RemoveTip;
             var coverage = inspected != null && inspected.Identity.Structure == CrossingCoverageScene.Structure;
             return coverage ? CoverageRemoveTip : RemoveTip;
@@ -73,7 +73,7 @@ namespace RailroaderScenePatcher.UI.Window {
             host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(
                 identity,
                 FeedbackPlace.Modification,
-                () => ReferenceEquals(inspected, host.Selected),
+                () => ReferenceEquals(inspected, host.Inspected.Row),
                 (choice, validateReview) => RunRemoval(
                     validateReview,
                     (session, inspection) => EmptyFileCleanupPanel.RemoveModification(session, identity, inspection, choice))));
@@ -91,7 +91,7 @@ namespace RailroaderScenePatcher.UI.Window {
             host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(
                 targets,
                 FeedbackPlace.Modification,
-                () => ReferenceEquals(inspected, host.Selected),
+                () => ReferenceEquals(inspected, host.Inspected.Row),
                 (choice, validateReview) => RunRemoval(
                     validateReview,
                     (current, inspection) => current.Cleanup.RemoveTogether(targets, inspection, choice),
@@ -110,7 +110,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void Recheck(TargetIdentity identity) {
-            host.Refresh.Inspect();
+            host.InventoryRefresh.Inspect();
             host.Edits.Edit(
                 FeedbackPlace.Modification,
                 "Recheck",

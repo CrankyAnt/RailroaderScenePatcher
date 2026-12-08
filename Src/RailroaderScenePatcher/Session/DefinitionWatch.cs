@@ -12,16 +12,31 @@ namespace RailroaderScenePatcher.Session {
     internal sealed class DefinitionWatch {
         const float CompareSeconds = 2f;
 
-        readonly PatcherBehaviour host;
+        readonly InventoryScan scan;
+        readonly EditRefresh editRefresh;
+        readonly HistoryReplay replay;
+        readonly PatcherReports reports;
+        readonly WindowHost window;
+        readonly EditorLink editor;
         readonly SuppliedDefinitions definitions = new SuppliedDefinitions();
         float nextCompare;
 
-        internal DefinitionWatch(PatcherBehaviour host) {
-            this.host = host;
+        internal DefinitionWatch(
+            InventoryScan scan, EditRefresh editRefresh, HistoryReplay replay, PatcherReports reports, WindowHost window,
+            EditorLink editor) {
+            this.scan = scan;
+            this.editRefresh = editRefresh;
+            this.replay = replay;
+            this.reports = reports;
+            this.window = window;
+            this.editor = editor;
         }
 
         // True when a file changed since the scan, or the files can't be read.
         internal bool Stale => definitions.Stale;
+
+        // True when the window shows a scene that was not scanned, or that changed since the scan.
+        internal bool ScanOutdated => scan.Inventory == null || scan.Inventory.IsStale || Stale;
         internal string SessionDetails { get; private set; } = "";
 
         internal void Edited() => definitions.Edited();
@@ -50,18 +65,18 @@ namespace RailroaderScenePatcher.Session {
 
         // After an edit, shows the files as they are now once the scene is at rest.
         internal void ShowWhenOutdated() {
-            var inventory = host.Scan.Inventory;
+            var inventory = scan.Inventory;
             if (!definitions.ShownOutdated || inventory == null) return;
-            if (host.AfterEdit.Pending || host.Replay.Pending || inventory.RefreshInProgress) return;
+            if (editRefresh.Pending || replay.Pending || inventory.RefreshInProgress) return;
             definitions.Shown();
             try {
                 SessionDetails = Details();
             } catch (Exception e) {
-                host.Reports.AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true));
+                reports.AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true));
             }
-            host.Window.RequestRefresh();
+            window.RequestRefresh();
         }
 
-        string Details() => definitions.SessionDetails(host.Scan.Inventory, host.Editor.Attachment?.Session);
+        string Details() => definitions.SessionDetails(scan.Inventory, editor.Attachment?.Session);
     }
 }

@@ -13,7 +13,6 @@ namespace RailroaderScenePatcher.UI.Window {
     // in their place. It creates the parts that draw the inspector, holds what those parts share, and rebuilds only
     // the left command band and the inspector when the outliner would come out the same.
     internal sealed class InspectorLayout {
-        const string PendingChoice = "Confirm or cancel the pending world choice first.";
         // The width the window keeps free around the two columns.
         const float WindowMargin = 26;
         const float Fill = 10000;
@@ -33,41 +32,42 @@ namespace RailroaderScenePatcher.UI.Window {
             this.host = host;
             this.ui = ui;
             Bands = new WindowCommandBand(host, ui);
-            ModChanges = new ModChangeState(host);
-            Heading = new InspectorHeading(host, ui, this);
-            Edits = new InspectedEdits(host, this);
-            Activity = new ObjectActivity(host, this);
+            ModChanges = new ModChangeState(host.Editor, host.Scan, host.Inspected);
+            Heading = new InspectorHeading(host, ui, ModChanges);
+            Bell = new CrossingBellRow(host.Editor, host.Inspected, host.Blocks, host.Edits, ui);
+            InspectedEdits = new InspectedEdits(host.Inspected, host.Editor, host.MarkerIds, host.World, Bell);
+            Activity = new ObjectActivity(host.Inspected, host.Edits, InspectedEdits, ModChanges);
             Group = new GroupLink(host);
-            Bell = new CrossingBellRow(host, ui);
-            Terrain = new TerrainReadout(host, this);
-            ObjectTab = new ObjectTab(host, ui, this);
-            PlacementTab = new PlacementTab(host, ui, this);
-            ConnectionsTab = new ConnectionsTab(host, ui, this);
-            ChangesTab = new ChangesTab(host, ui, this);
+            TerrainReadout = new TerrainReadout(host.Inspected, host.Editor, host.InspectedOutput, host.Scan, host.Terrain, host.Feedback);
+            ObjectTab = new ObjectTab(host, ui, Activity, Group, InspectedEdits);
+            PlacementTab = new PlacementTab(host, ui, InspectedEdits);
+            ConnectionsTab = new ConnectionsTab(host, ui, InspectedEdits, ModChanges);
+            ChangesTab = new ChangesTab(host, ui, ModChanges, TerrainReadout);
             Tabs = new IInspectorTab[] { ObjectTab, PlacementTab, ConnectionsTab, ChangesTab };
-            Choice = new PendingChoiceFooter(host);
-            Messages = new MessageArea(host, ui, this);
-            Modification = new ModificationActs(host, this);
-            Footer = new InspectorFooter(host, ui, this);
-            SessionDetails = new SessionDetailsBody(host, ui, this);
+            PendingChoice = new PendingChoiceFooter(
+                host.Choice, host.Input, host.CrossingConnections, host.Snapping, host.Guided, host.Scan);
+            Messages = new MessageArea(host, ui, PendingChoice, Activity);
+            Modification = new ModificationActs(host, ModChanges);
+            Footer = new InspectorFooter(host, ui, Messages, PendingChoice, Modification);
+            SessionDetails = new SessionDetailsBody(host, ui);
             pane = new InspectorPane(host, ui, this, activeTab);
         }
 
         internal WindowCommandBand Bands { get; }
         internal ModChangeState ModChanges { get; }
         internal InspectorHeading Heading { get; }
-        internal InspectedEdits Edits { get; }
+        internal InspectedEdits InspectedEdits { get; }
         internal ObjectActivity Activity { get; }
         internal GroupLink Group { get; }
         internal CrossingBellRow Bell { get; }
-        internal TerrainReadout Terrain { get; }
+        internal TerrainReadout TerrainReadout { get; }
         internal ObjectTab ObjectTab { get; }
         internal PlacementTab PlacementTab { get; }
         internal ConnectionsTab ConnectionsTab { get; }
         internal ChangesTab ChangesTab { get; }
         // In the order of the tab strip.
         internal IReadOnlyList<IInspectorTab> Tabs { get; }
-        internal PendingChoiceFooter Choice { get; }
+        internal PendingChoiceFooter PendingChoice { get; }
         internal MessageArea Messages { get; }
         internal ModificationActs Modification { get; }
         internal InspectorFooter Footer { get; }
@@ -77,15 +77,6 @@ namespace RailroaderScenePatcher.UI.Window {
             get => activeTab.Value;
             set => activeTab.Value = value;
         }
-
-        // Why no control that starts something new can run: a world choice waits for Confirm or Cancel.
-        internal string ChoiceBlock => host.Input.Selection?.Pending != null ? PendingChoice : null;
-
-        // Why no tab action can run: nothing is inspected, or the inspected object can't be edited now.
-        internal string EditBlock => host.Selected == null ? "Inspect an object first." : host.Blocks.EditBlock();
-
-        // How current a value read from the inventory is.
-        internal ReferenceStatus ObservedStatus => ReferenceReadout.Current(ReferenceStatus.Observed, host.Scan.Inventory?.IsStale == true);
 
         // The help region a tab's ? opens: the circuit editor's own help while it fills the Connections tab.
         internal string HelpRegionOf(string tab) {
@@ -131,8 +122,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (!built.OutlinerUnchanged(host) || !searchDrawn) return false;
             var outliner = host.Outliner;
             var sameCrossing = built.CrossingKey == outliner.CrossingNodeKey;
-            var sameSelection = ReferenceEquals(built.Selected, host.Selected) && sameCrossing;
-            var clickedInOutliner = sameSelection || outliner.SelectionMatchesOutlinerClick(host.Selected, outliner.CrossingNodeKey);
+            var sameSelection = ReferenceEquals(built.Selected, host.Inspected.Row) && sameCrossing;
+            var clickedInOutliner = sameSelection || outliner.SelectionMatchesOutlinerClick(host.Inspected.Row, outliner.CrossingNodeKey);
             // A selection made outside the outliner, such as a confirm in the world, and a requested scroll to its row
             // need the rows built again. The rows follow a frame later, so that the first draw of the picked object
             // and the rows' rebuild don't share one frame. A new crossing node takes a full build: the rows resolve it

@@ -27,11 +27,13 @@ namespace RailroaderScenePatcher.UI.Window {
         const string Editing = "Editing";
 
         readonly PatcherBehaviour host;
-        readonly InspectorLayout inspector;
+        readonly PendingChoiceFooter pendingChoice;
+        readonly ObjectActivity activity;
 
-        internal FooterStatus(PatcherBehaviour host, InspectorLayout inspector) {
+        internal FooterStatus(PatcherBehaviour host, PendingChoiceFooter pendingChoice, ObjectActivity activity) {
             this.host = host;
-            this.inspector = inspector;
+            this.pendingChoice = pendingChoice;
+            this.activity = activity;
         }
 
         internal EditFeedback.PrimaryMessage Primary() {
@@ -46,7 +48,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var guided = host.Guided.Enabled;
             if (primary == EditFeedback.PrimaryMessage.Working) return new FooterLine(host.Requests.Place, "In progress...");
             if (primary == EditFeedback.PrimaryMessage.WorldChoice) {
-                return new FooterLine(WorldChoice, inspector.Choice.Message(host.Input.Selection.Pending));
+                return new FooterLine(WorldChoice, pendingChoice.Message(host.Input.Selection.Pending));
             }
             if (guided && !String.IsNullOrEmpty(host.Guided.Recovery)) {
                 return new FooterLine("Guided task", ScenePatcherUi.Literal(host.Guided.Recovery));
@@ -57,20 +59,20 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             if (host.Choice.Problem != null) {
                 var source = host.Choice.Problem == WorldMarkingDiagnostics.DrawFailed ? null : WorldChoice;
-                return new FooterLine(source, inspector.Choice.SelectionProblemMarkup);
+                return new FooterLine(source, pendingChoice.SelectionProblemMarkup);
             }
             if (primary == EditFeedback.PrimaryMessage.Reported) return default;
             if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice) {
                 var confirmed = ReferenceReadout.Selection(host.Input.Selection.Confirmed.Identity, ReferenceStatus.Observed);
                 return new FooterLine(WorldChoice, ScenePatcherUi.Tint(ScenePatcherUi.Green, $"Confirmed choice: {confirmed}"));
             }
-            if (!guided && host.Selected != null && host.Blocks.FooterEditBlock() is string block) {
+            if (!guided && host.Inspected.Row != null && host.Blocks.FooterEditBlock() is string block) {
                 return new FooterLine(Editing, ScenePatcherUi.Tint(ScenePatcherUi.Amber, CommandBand.EditingLine(block)));
             }
             if (!RecoveryCoversCleanup() && CleanupState() is string cleanup) {
                 return new FooterLine(Editing, ScenePatcherUi.Tint(ScenePatcherUi.Amber, cleanup));
             }
-            if (!guided && inspector.Activity.HoldWarning is string warning) {
+            if (!guided && activity.HoldWarning is string warning) {
                 return new FooterLine(FeedbackPlace.Activity, ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning));
             }
             return default;
@@ -78,7 +80,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         bool ConfirmedForInspected() {
             var source = host.Input.Selection?.Confirmed?.Source;
-            return host.Selected != null && source != null && source.Equals(SelectionIdentity.SceneObject(host.Selected.Identity));
+            var selected = host.Inspected.Row;
+            return selected != null && source != null && source.Equals(SelectionIdentity.SceneObject(selected.Identity));
         }
 
         // The report of a failed edit already says that its cleanup is incomplete or blocked.
@@ -90,8 +93,8 @@ namespace RailroaderScenePatcher.UI.Window {
         // What a failed edit left behind on the inspected object; null when its cleanup is verified.
         string CleanupState() {
             var session = host.Editor.Attachment?.Session;
-            if (session == null || host.Selected == null) return null;
-            var identity = host.Selected.Identity;
+            if (session == null || host.Inspected.Row == null) return null;
+            var identity = host.Inspected.Row.Identity;
             if (!session.CleanupUnverified(identity)) return null;
             var left = session.RemainingState(identity);
             var remains = left.Count == 0 ? "" : $"What remains: {String.Join("; ", left)}. ";

@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher.UI.Window {
     internal sealed class SessionDetailsController {
         const float GapBesideMainWindow = 8;
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         SessionDetailsWindow window;
         bool placed;
         float? scrollOffsetToRestore;
@@ -19,15 +19,15 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal Action<UIPanelBuilder> Draw;
 
-        internal SessionDetailsController(NativePresentation host) {
-            this.host = host;
+        internal SessionDetailsController(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
-        internal bool Open => !host.Disposed && window != null && window.NativeWindow.IsShown;
+        internal bool Open => !presentation.Disposed && window != null && window.NativeWindow.IsShown;
         internal SessionDetailsWindow Window => window;
 
         internal void Toggle() {
-            if (host.Disposed) return;
+            if (presentation.Disposed) return;
             try {
                 if (Open) {
                     window.NativeWindow.CloseWindow();
@@ -37,8 +37,8 @@ namespace RailroaderScenePatcher.UI.Window {
                 window.Show();
                 if (placed) RestoreUsableSize();
                 else PlaceBesideMainWindow();
-                host.VisibleUi.Invalidate();
-                host.RequestRefresh();
+                presentation.VisibleUi.Invalidate();
+                presentation.RequestRefresh();
             } catch { }
         }
 
@@ -99,8 +99,8 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void PlaceBesideMainWindow() {
-            var panel = host.PanelBounds;
-            var scale = host.Layout.Scale;
+            var panel = presentation.PanelBounds;
+            var scale = presentation.Layout.Scale;
             var width = SessionDetailsWindow.DefaultWidth * scale;
             var height = SessionDetailsWindow.DefaultHeight * scale;
             var x = LeftEdgeBeside(panel, width, GapBesideMainWindow * scale);

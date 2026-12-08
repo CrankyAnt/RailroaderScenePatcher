@@ -2,22 +2,36 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.UI.Panels;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
     // Shows what changed in the scene without an edit in the window: objects that Undo or Redo replayed, and
     // objects that moved with their track. Their rows are read again two frames later.
     internal sealed class HistoryReplay {
-        readonly PatcherBehaviour host;
+        readonly WindowHost window;
+        readonly InventoryScan scan;
+        readonly EditFeedback feedback;
+        readonly InspectedObject inspected;
+        readonly EditFields fields;
+        readonly CrossingConnectionsPanel crossingConnections;
         readonly List<TargetIdentity> replayed = new List<TargetIdentity>();
         readonly List<object> moved = new List<object>();
         // The frame at which the rows are read again; 0 when nothing waits.
         int dueFrame;
 
-        internal HistoryReplay(PatcherBehaviour host) {
-            this.host = host;
+        internal HistoryReplay(
+            WindowHost window, InventoryScan scan, EditFeedback feedback, InspectedObject inspected, EditFields fields,
+            CrossingConnectionsPanel crossingConnections) {
+            this.window = window;
+            this.scan = scan;
+            this.feedback = feedback;
+            this.inspected = inspected;
+            this.fields = fields;
+            this.crossingConnections = crossingConnections;
         }
 
         internal bool Pending => dueFrame != 0;
@@ -43,27 +57,26 @@ namespace RailroaderScenePatcher.Session {
             Show();
             replayed.Clear();
             moved.Clear();
-            host.Window.RequestRefresh();
+            window.RequestRefresh();
         }
 
         void Schedule() {
             dueFrame = Time.frameCount + EditRefresh.SettleFrames;
-            host.Scan.OwnChange();
-            host.Scan.Inventory?.CancelFreshnessCheck();
-            if (replayed.Count != 0) host.Feedback.HistoryMoved();
+            scan.OwnChange();
+            scan.Inventory?.CancelFreshnessCheck();
+            if (replayed.Count != 0) feedback.HistoryMoved();
         }
 
         void Show() {
-            var selectedBefore = host.Selected;
-            if (host.Scan.Inventory != null) ReobserveReplayed();
-            var replayChangedSelection = !ReferenceEquals(host.Selected, selectedBefore);
-            if (host.Scan.Inventory != null) ReobserveMoved();
-            if (!ReferenceEquals(host.Selected, selectedBefore)) host.Fields.ReadPlacement();
-            if (replayChangedSelection) host.CrossingConnections.ReadOpenAfterReplay();
+            var selectedBefore = inspected.Row;
+            if (scan.Inventory != null) ReobserveReplayed();
+            var replayChangedSelection = !ReferenceEquals(inspected.Row, selectedBefore);
+            if (scan.Inventory != null) ReobserveMoved();
+            if (!ReferenceEquals(inspected.Row, selectedBefore)) fields.ReadPlacement();
+            if (replayChangedSelection) crossingConnections.ReadOpenAfterReplay();
         }
 
         void ReobserveReplayed() {
-            var scan = host.Scan;
             foreach (var identity in replayed.ToArray()) {
                 var entry = scan.Inventory.Entries.FirstOrDefault(listed => TargetIdentity.SameObject(listed.Identity, identity));
                 if (entry != null) scan.ReobserveWithMarkerIdHolders(entry);
@@ -71,7 +84,6 @@ namespace RailroaderScenePatcher.Session {
         }
 
         void ReobserveMoved() {
-            var scan = host.Scan;
             foreach (var handle in moved.ToArray()) {
                 var rows = scan.Inventory.Entries.Where(listed => ReferenceEquals(listed.Handle, handle)).ToArray();
                 foreach (var entry in rows) {

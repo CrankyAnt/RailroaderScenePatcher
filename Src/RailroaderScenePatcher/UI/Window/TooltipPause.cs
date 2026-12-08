@@ -8,12 +8,12 @@ using UnityEngine;
 namespace RailroaderScenePatcher.UI.Window {
     // Keeps the native tooltip above the patcher's windows and hides it while the game is paused.
     internal sealed class TooltipPause {
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         // Set while this class holds the tooltip hidden for a pause.
         bool hidden;
 
-        internal TooltipPause(NativePresentation host) {
-            this.host = host;
+        internal TooltipPause(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         internal static void HideNow() {
@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal void Tick() {
-            var open = host.IsOpen;
+            var open = presentation.IsOpen;
             if (!open && !hidden) return;
             try {
                 var paused = PauseMenu.IsPaused;

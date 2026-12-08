@@ -44,10 +44,10 @@ namespace RailroaderScenePatcher.World {
         internal void Arm() {
             if (padGizmo != null && padGizmo.Closed) padGizmo = null;
             if (Dragging) return;
-            var wanted = CommandBand.ShowsPadGizmo(host.Kind.IsPad, host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab,
+            var wanted = CommandBand.ShowsPadGizmo(host.Inspected.IsPad, host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab,
                 host.Blocks.EditBlock() == null, host.Input.Selection?.Pending != null, host.Guided.Enabled)
                 && host.Editor.Attachment != null && host.World.TrackPoses != null && !host.Requests.Busy;
-            if (wanted && (host.AfterEdit.Pending || host.Replay.Pending)) return;
+            if (wanted && (host.EditRefresh.Pending || host.Replay.Pending)) return;
             TrackLocation start = null;
             if (wanted) {
                 try {
@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.World {
                 } catch { start = null; }
             }
             if (start == null) { Cancel(); return; }
-            var key = $"{RuntimeHelpers.GetHashCode(host.Selected)}|{host.Editor.ChangeStamp()}|{start.Segment}";
+            var key = $"{RuntimeHelpers.GetHashCode(host.Inspected.Row)}|{host.Editor.ChangeStamp()}|{start.Segment}";
             if (key == padGizmoKey) {
                 if (padGizmo != null && !TrackLocation.Same(padGizmo.Location, start)) try { padGizmo.Retarget(start); } catch { Cancel(); }
                 return;
@@ -68,7 +68,8 @@ namespace RailroaderScenePatcher.World {
                 root.transform.SetParent(host.transform, false);
                 padGizmo = root.AddComponent<PadDistanceGizmo>();
                 padGizmo.Initialize(
-                    host.Editor.Attachment, host.World.TrackPoses, host.Selected.Identity, start, BeginDrag, Moved, Released, Cancelled);
+                    host.Editor.Attachment, host.World.TrackPoses, host.Inspected.Row.Identity, start, BeginDrag, Moved, Released,
+                    Cancelled);
             } catch (Exception e) { padGizmo = null; host.PlacementGizmo.Unavailable(e); }
         }
 
@@ -80,7 +81,7 @@ namespace RailroaderScenePatcher.World {
         internal void CancelDrag() => padGizmo?.Cancel();
 
         PadBindingGesture BeginDrag(TrackLocation start) {
-            var inspected = host.Selected;
+            var inspected = host.Inspected.Row;
             var world = ((ModObjectWorld)host.World.Capabilities.ModObjectWorld).PadWorld;
             return new PadBindingGesture(start, () => {
                 var guard = host.Editor.Attachment.Session.GuardOutcome(inspected.Identity);
@@ -100,13 +101,13 @@ namespace RailroaderScenePatcher.World {
         void Released(TrackLocation start, TrackLocation location) {
             var before = padDragFields;
             padDragFields = null; padGizmoKey = null; host.PlacementGizmo.MarkEnded();
-            CommandBand.ReleasePad(host.Fields.Binding, before, start, location, host.Inspector.ConnectionsTab.Binding.Apply);
+            CommandBand.ReleasePad(host.Fields.Binding, before, start, location, host.Inspector.ConnectionsTab.ApplyBinding);
             ShowFields();
             host.Window.Presentation?.RequestRefresh();
         }
 
         internal bool EditBlocks() => CommandBand.PadGizmoBlocks(padGizmo?.HandleUnderPointer == true, Dragging,
-            host.Kind.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab && FieldEdited);
+            host.Inspected.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab && FieldEdited);
 
         void Cancelled(Exception problem) {
             if (padDragFields != null) {
@@ -122,7 +123,7 @@ namespace RailroaderScenePatcher.World {
 
         internal TrackLocation StoredBinding(TrackLocation entered) {
             if (entered == null) return null;
-            return CommandBand.StoredBinding(entered, host.Kind.IsPad, host.Kind.IsPad ? LengthOf(entered.Segment) : null);
+            return CommandBand.StoredBinding(entered, host.Inspected.IsPad, host.Inspected.IsPad ? LengthOf(entered.Segment) : null);
         }
 
         internal void UseFields() { if (CommandBand.DefaultEnd(host.Fields.Binding)) ShowFields(); }
@@ -159,7 +160,7 @@ namespace RailroaderScenePatcher.World {
         internal BindingEnds MarkedEnds() {
             if (endsFrame == Time.frameCount) return ends;
             endsFrame = Time.frameCount;
-            var segment = host.Kind.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab
+            var segment = host.Inspected.IsPad && host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab
                 ? CommandBand.MarkedEnds(FieldEdited, Dragging, host.Fields.Binding[0]) : null;
             if (segment == null || host.World.TrackPoses == null) return ends = null;
             if (ends != null && ends.Segment == segment && Time.frameCount < ends.Read + 20) return ends;

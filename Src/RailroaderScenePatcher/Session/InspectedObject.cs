@@ -8,24 +8,38 @@ using RailroaderScenePatcher.Families;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // What kind of object is inspected, as far as the window treats kinds differently. Every answer is false while
-    // nothing is inspected.
-    internal sealed class InspectedKind {
-        readonly PatcherBehaviour host;
+    // The object the window inspects, and what kind of object it is as far as the window treats kinds differently.
+    // Every answer about its kind is false while nothing is inspected.
+    internal sealed class InspectedObject {
+        readonly WorldInput input;
+        SceneObservation row;
 
-        internal InspectedKind(PatcherBehaviour host) {
-            this.host = host;
+        internal InspectedObject(WorldInput input) {
+            this.input = input;
         }
 
-        string Structure => host.Selected?.Identity.Structure;
+        // The inventory's row of the inspected object, or the observation of an object the inventory doesn't list;
+        // null when nothing is inspected. The world selection marks the object that is set here.
+        internal SceneObservation Row {
+            get => row;
+            set {
+                row = value;
+                input.Selection?.Inspect(value);
+            }
+        }
+
+        string Structure => row?.Identity.Structure;
 
         internal bool IsStarter => Structure == StarterPlacementScene.Structure;
         internal bool IsPad => Structure == CrossingPadScene.Structure;
         internal bool IsEquipment => Structure == ExistingEquipmentScene.MastStructure || Structure == ExistingEquipmentScene.BellStructure;
 
+        // True for the families whose marker the patcher can bind to a track location.
+        internal bool HoldsBinding => SupportedEdits.HoldsBinding(row?.Family);
+
         internal bool IsRefusedEquipment {
             get {
-                var selected = host.Selected;
+                var selected = row;
                 return selected != null && CommandBand.RefusedEquipment(selected.Family, selected.Operations);
             }
         }
@@ -33,14 +47,14 @@ namespace RailroaderScenePatcher.Session {
         // True for a loaded object of a structure the patcher can change.
         internal bool Editable {
             get {
-                var selected = host.Selected;
+                var selected = row;
                 return selected != null && CommandBand.EditableStructure(selected.Identity.Structure) && selected.Handle is GameObject;
             }
         }
 
         internal bool HoldsConstructionSegments {
             get {
-                var selected = host.Selected;
+                var selected = row;
                 if (selected == null) return false;
                 if (Structure == ConstructionSceneryScene.Structure) return true;
                 if (Structure != SceneObjects.Structure || !(selected.Handle is GameObject root)) return false;

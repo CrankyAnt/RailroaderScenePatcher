@@ -13,12 +13,12 @@ namespace RailroaderScenePatcher.UI.Window {
     internal sealed class OutlinerDivider {
         internal const float Width = 6;
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         ColumnDivider drag;
         Func<float> wantedWidth;
 
-        internal OutlinerDivider(NativePresentation host) {
-            this.host = host;
+        internal OutlinerDivider(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         // The column takes the wanted width, held between the minimum and the maximum; a drag reports its width as changed.
@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var image = rule.GetComponent<Image>();
             if (image != null) image.raycastTarget = true;
             drag = rule.gameObject.AddComponent<ColumnDivider>();
-            drag.enabled = !host.RepairMode;
+            drag.enabled = !presentation.RepairMode;
             drag.Column = column;
             drag.Minimum = minimum;
             drag.Maximum = maximum;
@@ -46,7 +46,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // Brings the column back to the wanted width while the mouse button is up.
         internal void Tick() {
             var built = drag != null && drag.Column != null && wantedWidth != null;
-            if (!host.IsOpen || !built || Input.GetMouseButton(0)) return;
+            if (!presentation.IsOpen || !built || Input.GetMouseButton(0)) return;
             var wanted = wantedWidth();
             var most = drag.Maximum == null ? drag.Minimum : drag.Maximum();
             var width = Mathf.Clamp(wanted, drag.Minimum, Mathf.Max(drag.Minimum, most));
@@ -56,7 +56,9 @@ namespace RailroaderScenePatcher.UI.Window {
             drag.Column.preferredWidth = width;
         }
 
-        TooltipInfo Tooltip() => new TooltipInfo("Outliner width", CommandBand.Tooltip("Drag to resize the outliner.", host.LockReason));
+        TooltipInfo Tooltip() {
+            return new TooltipInfo("Outliner width", CommandBand.Tooltip("Drag to resize the outliner.", presentation.LockReason));
+        }
     }
 
     // The drag itself: the column's width follows the pointer between the minimum and the maximum.

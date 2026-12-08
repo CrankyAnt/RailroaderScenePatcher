@@ -147,7 +147,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (!result.Applied) host.Feedback.Report(ImportPlace, "Import failed. " + CommandBand.Sentence(result.Error));
             else {
                 host.Editor.Attachment.Fault.Clear();
-                host.Refresh.Inspect();
+                host.InventoryRefresh.Inspect();
                 host.Fields.ReadPlacement();
                 var unsaved = session.Saving.Outstanding(false).Contains(PatchEditingSession.PatchData);
                 host.Feedback.Report(ImportPlace, FilePanelState.Completed(session.Imports.LastImport, unsaved));

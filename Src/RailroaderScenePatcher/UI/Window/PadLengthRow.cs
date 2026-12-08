@@ -17,18 +17,20 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly InspectedEdits inspectedEdits;
+        readonly ModChangeState modChanges;
 
-        internal PadLengthRow(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal PadLengthRow(PatcherBehaviour host, ScenePatcherUi ui, InspectedEdits inspectedEdits, ModChangeState modChanges) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
+            this.inspectedEdits = inspectedEdits;
+            this.modChanges = modChanges;
         }
 
         internal void Draw(UIPanelBuilder builder) {
-            var identity = host.Selected.Identity;
-            var block = host.Blocks.EditBlock() ?? inspector.Edits.Unavailable(SupportedEdits.PadLength);
-            var hasValue = block == null && inspector.ModChanges.Holds(identity, session => session.Settings.HasPadLength(identity));
+            var identity = host.Inspected.Row.Identity;
+            var block = host.Blocks.EditBlock() ?? inspectedEdits.Unavailable(SupportedEdits.PadLength);
+            var hasValue = block == null && modChanges.Holds(identity, session => session.Settings.HasPadLength(identity));
             var cannotClear = block ?? (hasValue ? null : "This mod doesn't set a length for this pad.");
             var acts = new[] {
                 ScenePatcherUi.Slot("Set length", "Rebuild the pad with this length.", block, () => Set(identity)),
@@ -40,7 +42,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void Set(TargetIdentity identity) {
-            var current = host.Selected.PadLength ?? Double.NaN;
+            var current = host.Inspected.Row.PadLength ?? Double.NaN;
             if (!CommandBand.Entered(host.Fields.PadLength[0], current, out var length)) {
                 host.Feedback.Refuse(Place, "Set pad length", CrossingPadScene.InvalidLength);
                 return;

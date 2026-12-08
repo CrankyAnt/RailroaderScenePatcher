@@ -16,11 +16,17 @@ namespace RailroaderScenePatcher.UI.Window {
         const string Title = "Bell sound";
         const string Tip = "Choose the crossing's bell sound. Choose None to silence the bell.";
 
-        readonly PatcherBehaviour host;
+        readonly EditorLink editor;
+        readonly InspectedObject inspected;
+        readonly EditBlocks blocks;
+        readonly EditQueue edits;
         readonly ScenePatcherUi ui;
 
-        internal CrossingBellRow(PatcherBehaviour host, ScenePatcherUi ui) {
-            this.host = host;
+        internal CrossingBellRow(EditorLink editor, InspectedObject inspected, EditBlocks blocks, EditQueue edits, ScenePatcherUi ui) {
+            this.editor = editor;
+            this.inspected = inspected;
+            this.blocks = blocks;
+            this.edits = edits;
             this.ui = ui;
         }
 
@@ -28,7 +34,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // Called only while a session is attached.
         internal string Read(TargetIdentity identity, out Refusal problem) {
             try {
-                var sound = host.Editor.Attachment.Session.CrossingBell(identity);
+                var sound = editor.Attachment.Session.CrossingBell(identity);
                 problem = sound == null ? new Refusal(RefusalCode.GameBuild) : null;
                 return sound;
             } catch (Exception e) {
@@ -41,11 +47,11 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void Draw(UIPanelBuilder builder) {
             ui.Section(builder, Title);
-            var identity = host.Selected.Identity;
-            var block = host.Blocks.EditBlock();
+            var identity = inspected.Row.Identity;
+            var block = blocks.EditBlock();
             string current = null;
             IReadOnlyList<CrossingBellOption> options = Array.Empty<CrossingBellOption>();
-            if (host.Editor.Attachment != null) {
+            if (editor.Attachment != null) {
                 current = Read(identity, out var problem);
                 block = block ?? EditReasons.Short(problem);
                 if (current != null) {
@@ -70,7 +76,7 @@ namespace RailroaderScenePatcher.UI.Window {
         IReadOnlyList<CrossingBellOption> ReadOptions(TargetIdentity identity, out string problem) {
             try {
                 problem = null;
-                return host.Editor.Attachment.Session.Settings.CrossingBellOptions(identity);
+                return editor.Attachment.Session.Settings.CrossingBellOptions(identity);
             } catch (Exception e) {
                 problem = EditReasons.Message(Refusal.CodeOf(e), PatcherLog.Reason(e, useBaseException: true));
                 return Array.Empty<CrossingBellOption>();
@@ -94,7 +100,7 @@ namespace RailroaderScenePatcher.UI.Window {
         int CurrentIndex(TargetIdentity identity, IReadOnlyList<CrossingBellOption> options, List<string> labels, string current) {
             var index = options.ToList().FindIndex(option => option.Identifier == current);
             var playsDefault = current == CrossingBellChoice.Default;
-            var recorded = playsDefault ? host.Editor.Attachment?.Session.Settings.RecordedCrossingBell(identity) : null;
+            var recorded = playsDefault ? editor.Attachment?.Session.Settings.RecordedCrossingBell(identity) : null;
             var savedSoundMissing = recorded != null && recorded != current;
             if (!savedSoundMissing && index >= 0) return index;
             labels.Add(savedSoundMissing ? "Default (saved sound unavailable)" : UnlistedLabel(current));
@@ -110,7 +116,7 @@ namespace RailroaderScenePatcher.UI.Window {
         void Choose(TargetIdentity identity, IReadOnlyList<CrossingBellOption> options, int index, int currentIndex) {
             if (index >= options.Count || index == currentIndex) return;
             var sound = options[index].Identifier;
-            var edit = ui.Presentation.Action(() => host.Edits.Edit(
+            var edit = ui.Presentation.Action(() => edits.Edit(
                 Title,
                 SupportedEdits.BellSound,
                 (session, inspection) => session.Settings.SetCrossingBell(identity, sound, inspection)));

@@ -37,6 +37,9 @@ namespace RailroaderScenePatcher.Session {
         // Null outside the Map Editor.
         internal SceneInventory Inventory { get; private set; }
 
+        // How current a value read from the inventory is.
+        internal ReferenceStatus ObservedStatus => ReferenceReadout.Current(ReferenceStatus.Observed, Inventory?.IsStale == true);
+
         internal void Create() => Inventory = NewInventory();
 
         // The same world loads again: an inventory starts empty and no pass of the previous load counts.
@@ -123,7 +126,7 @@ namespace RailroaderScenePatcher.Session {
         void CheckWhenIdle() {
             var previewing = host.PlacementGizmo.Dragging;
             if (previewing) Inventory.CancelFreshnessCheck();
-            var sceneBusy = host.Requests.Pending || previewing || host.AfterEdit.Pending || host.Replay.Pending
+            var sceneBusy = host.Requests.Pending || previewing || host.EditRefresh.Pending || host.Replay.Pending
                 || Inventory.RefreshInProgress;
             var due = Inventory.CheckInProgress || Time.unscaledTime >= nextIdleCheck;
             var thisFrame = urgentCheck || Time.frameCount % IdleCheckFrames == 0;
@@ -161,11 +164,11 @@ namespace RailroaderScenePatcher.Session {
         }
 
         void KeepSelection(SceneObservation before, SceneObservation updated) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             if (ReferenceEquals(selected, before)) {
-                host.Selected = updated;
+                host.Inspected.Row = updated;
             } else if (selected != null && !Lists(selected)) {
-                host.Selected = host.InventoryPresentation.CurrentSelection(Inventory, selected);
+                host.Inspected.Row = host.InventoryPresentation.CurrentSelection(Inventory, selected);
             }
         }
     }

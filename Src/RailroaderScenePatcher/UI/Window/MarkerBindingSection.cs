@@ -31,38 +31,35 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly InspectedEdits inspectedEdits;
+        readonly ModChangeState modChanges;
         readonly ConnectionsTab tab;
         readonly PadLengthRow padLength;
 
-        internal MarkerBindingSection(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector, ConnectionsTab tab) {
+        internal MarkerBindingSection(
+            PatcherBehaviour host, ScenePatcherUi ui, InspectedEdits inspectedEdits, ModChangeState modChanges, ConnectionsTab tab) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
+            this.inspectedEdits = inspectedEdits;
+            this.modChanges = modChanges;
             this.tab = tab;
-            padLength = new PadLengthRow(host, ui, inspector);
+            padLength = new PadLengthRow(host, ui, inspectedEdits, modChanges);
         }
 
-        // True for the families whose marker the patcher can bind to a track location.
-        internal bool HoldsBinding => SupportedEdits.HoldsBinding(host.Selected?.Family);
-
-        // Why the binding can't be edited now; never null for an object the patcher can't bind.
-        internal string Unavailable() => inspector.Edits.Unavailable(SupportedEdits.Binding) ?? CommandBand.NoTrackBinding;
-
         public void Draw(UIPanelBuilder builder) {
-            var selected = host.Selected;
-            if (HoldsBinding) DrawBinding(builder);
+            var selected = host.Inspected.Row;
+            if (host.Inspected.HoldsBinding) DrawBinding(builder);
             if (IsPad) padLength.Draw(builder);
             if (IsMarker) host.MarkerIds.Draw(builder);
             var others = selected.Bindings.Where(line => !IsMarkerLine(line) && !StarterReaders.IsReader(line));
             // An object that only reads a marker shows that marker's binding among what was observed.
-            var readsMarker = !HoldsBinding && selected.MarkerId != null;
+            var readsMarker = !host.Inspected.HoldsBinding && selected.MarkerId != null;
             var markerBinding = readsMarker ? (Action)(() => ui.CurrentMarkerBinding(builder, "Track binding")) : null;
             ui.ObservedBindings(builder, selected.ConnectionReferences, others, showNoneIfEmpty: true, beforeReferences: markerBinding);
         }
 
         public UiAct[] ReplacementActs() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var reason = ReplacementBlock(selected);
             var purpose = IsMarker ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other;
             var pickObject = ScenePatcherUi.Slot(
@@ -88,9 +85,9 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public TrackLocationRow LocationActs(string block) {
-            var identity = host.Selected?.Identity;
+            var identity = host.Inspected.Row?.Identity;
             var pad = IsPad;
-            var unavailable = IsMarker || host.Selected == null ? block : Unavailable();
+            var unavailable = IsMarker || host.Inspected.Row == null ? block : inspectedEdits.BindingUnavailable();
             var set = ScenePatcherUi.Typed(
                 ScenePatcherUi.Slot("Set", pad ? PadSetTip : MarkerSetTip, null, Apply, "Set binding"),
                 () => SetReason(unavailable));
@@ -109,7 +106,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // Registers the marker at the entered track location. Also the end of a drag of the pad along its segment.
         internal void Apply() {
-            var identity = host.Selected.Identity;
+            var identity = host.Inspected.Row.Identity;
             var entered = EnteredEditValues.TrackLocation(host.Fields.Binding);
             if (entered == null) {
                 host.Feedback.Refuse(FeedbackPlace.Binding, "Track binding", ConnectionsTab.InvalidLocation);
@@ -128,7 +125,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // The marker's own lines show in the binding section, not among the observed bindings.
         static bool IsMarkerLine(string bindingLine) => bindingLine.StartsWith("Marker", StringComparison.Ordinal);
 
-        string Structure => host.Selected?.Identity.Structure;
+        string Structure => host.Inspected.Row?.Identity.Structure;
 
         bool IsPad => Structure == CrossingPadScene.Structure;
 
@@ -137,7 +134,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void DrawBinding(UIPanelBuilder builder) {
             var pad = IsPad;
-            var block = IsMarker ? host.Blocks.EditBlock() : Unavailable();
+            var block = IsMarker ? host.Blocks.EditBlock() : inspectedEdits.BindingUnavailable();
             var fields = host.Fields.Binding;
             ui.Section(builder, "Replacement targets");
             ui.ActionRow(builder, ReplacementActs(), null);
@@ -171,7 +168,7 @@ namespace RailroaderScenePatcher.UI.Window {
         string ReplacementBlock(SceneObservation selected) {
             if (selected.FamilyId == FamilyId.StarterPlacement) return "Set this marker's track location with Set track location.";
             if (IsMarker) return tab.WorldPickBlock;
-            return HoldsBinding ? Unavailable() : NoBindingOfItsOwn;
+            return host.Inspected.HoldsBinding ? inspectedEdits.BindingUnavailable() : NoBindingOfItsOwn;
         }
 
         // Follows the fields as the user types: unchanged or invalid values keep Set inactive.
@@ -185,7 +182,7 @@ namespace RailroaderScenePatcher.UI.Window {
             return host.Fields.CurrentBinding()[0].Length == 0 ? CommandBand.AlreadyDetached : null;
         }
 
-        bool HasValue(TargetIdentity identity) => inspector.ModChanges.Holds(identity, session => session.HasTrackBinding(identity));
+        bool HasValue(TargetIdentity identity) => modChanges.Holds(identity, session => session.HasTrackBinding(identity));
 
         void Detach(TargetIdentity identity) {
             host.Edits.Edit(

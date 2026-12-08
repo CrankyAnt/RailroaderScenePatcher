@@ -123,8 +123,8 @@ namespace RailroaderScenePatcher.UI.Outliner {
         }
 
         internal void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) => host.CrossingConnections.LeaveCircuitEditor(() => {
-            if (host.Selected != null) host.Inspection.Clear();
-            if (host.Selected != null) return;
+            if (host.Inspected.Row != null) host.Inspection.Clear();
+            if (host.Inspected.Row != null) return;
             CrossingNodeKey = key;
             crossingNode = node;
             clickedSelection = null;
@@ -297,14 +297,14 @@ namespace RailroaderScenePatcher.UI.Outliner {
             if (!host.InventoryPresentation.CanSelect(host.Scan.Inventory, observation)) return;
             host.CrossingConnections.LeaveCircuitEditor(() => {
                 ClearCrossingNode();
-                if (CommandBand.ClearsInspection(host.Selected, observation)) {
+                if (CommandBand.ClearsInspection(host.Inspected.Row, observation)) {
                     if (!afterDuplicate) host.Inspection.Clear();
                     return;
                 }
                 host.PlacementGizmo.Cancel();
                 host.Snapping.Clear();
-                host.Selected = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, observation);
-                clickedSelection = host.Selected;
+                host.Inspected.Row = host.InventoryPresentation.CurrentSelection(host.Scan.Inventory, observation);
+                clickedSelection = host.Inspected.Row;
                 clickedCrossingNodeKey = null;
                 host.Fields.ReadPlacement();
             });

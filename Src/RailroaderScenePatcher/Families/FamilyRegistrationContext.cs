@@ -16,15 +16,29 @@ namespace RailroaderScenePatcher.Families {
         string crossingEquipmentError;
         readonly Dictionary<string, string> unavailableReasons = new Dictionary<string, string>(StringComparer.Ordinal);
         readonly HashSet<string> loggedUnavailable = new HashSet<string>(StringComparer.Ordinal);
-        internal SceneCapabilities Capabilities { get; set; }
+
+        internal FamilyRegistrationContext(
+            SceneCapabilities capabilities, Func<ReferenceScan> knownReferrers, TrackPlacedObjects trackPlaced) {
+            Capabilities = capabilities;
+            KnownReferrers = knownReferrers;
+            TrackPlaced = trackPlaced;
+        }
+
+        // What every registration gets from the world runtime.
+        internal SceneCapabilities Capabilities { get; }
+        internal Func<ReferenceScan> KnownReferrers { get; }
+        internal TrackPlacedObjects TrackPlaced { get; }
+
+        // What the world runtime adds for the registration that needs the loaded world.
+        internal List<SceneTargetHandler> MaskHandlers { get; set; }
+        internal Action<string, string> Report { get; set; }
+        internal Action<string> SetStatus { get; set; }
+
+        // What the families prepare as they register, for the families after them and for the world runtime. The
+        // world runtime hands the ground masks and the marker scene of an earlier registration to the next one.
         internal NativeTerrainWorld TerrainWorld { get; set; }
         internal GroundMaskWorld GroundMaskWorld { get; set; }
         internal GroundMasks GroundMasks { get; set; }
-        internal List<SceneTargetHandler> MaskHandlers { get; set; }
-        internal Func<ReferenceScan> KnownReferrers { get; set; }
-        internal TrackPlacedObjects TrackPlaced { get; set; }
-        internal Action<string, string> Report { get; set; }
-        internal Action<string> SetStatus { get; set; }
         internal LocationSigns LocationSigns { get; set; }
         internal TrackMarkerWorld MarkerWorld { get; set; }
         internal TrackMarkerScene MarkerScene { get; set; }

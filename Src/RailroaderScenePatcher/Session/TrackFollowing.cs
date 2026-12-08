@@ -12,17 +12,26 @@ namespace RailroaderScenePatcher.Session {
     internal sealed class TrackFollowing {
         const float UpdateSeconds = 0.25f;
 
-        readonly PatcherBehaviour host;
+        readonly EditorLink editor;
+        readonly PlacementGizmo placementGizmo;
+        readonly PatcherReports reports;
+        readonly HistoryReplay replay;
+        readonly WorldInput input;
         float nextUpdate;
 
-        internal TrackFollowing(PatcherBehaviour host) {
-            this.host = host;
+        internal TrackFollowing(
+            EditorLink editor, PlacementGizmo placementGizmo, PatcherReports reports, HistoryReplay replay, WorldInput input) {
+            this.editor = editor;
+            this.placementGizmo = placementGizmo;
+            this.reports = reports;
+            this.replay = replay;
+            this.input = input;
         }
 
         // Updates four times a second while no gizmo is dragged.
         internal void Tick() {
-            var attachment = host.Editor.Attachment;
-            if (attachment == null || host.PlacementGizmo.Dragging || Time.unscaledTime < nextUpdate) return;
+            var attachment = editor.Attachment;
+            if (attachment == null || placementGizmo.Dragging || Time.unscaledTime < nextUpdate) return;
             nextUpdate = Time.unscaledTime + UpdateSeconds;
             try {
                 var tracks = attachment.Session.TrackReconciliation;
@@ -32,7 +41,7 @@ namespace RailroaderScenePatcher.Session {
                 }
             } catch (Exception e) {
                 var reason = PatcherLog.Reason(e);
-                if (!host.Reports.FirstTime($"follow/{reason}")) return;
+                if (!reports.FirstTime($"follow/{reason}")) return;
                 var problem = $"The patcher couldn't update objects that follow or bind to track: {reason}.";
                 PatcherLog.Warning($"{problem} {PatcherLog.ReportToAuthor}");
             }
@@ -43,13 +52,13 @@ namespace RailroaderScenePatcher.Session {
             var outcome = update.Value;
             if (outcome.Applied) {
                 PatcherLog.Debug(() => TrackReconciliation.FollowLogLine(key, outcome));
-                if (outcome.ResolvedTarget != null) host.Replay.Moved(outcome.ResolvedTarget);
-                host.Input.Selection?.ClearSurface();
+                if (outcome.ResolvedTarget != null) replay.Moved(outcome.ResolvedTarget);
+                input.Selection?.ClearSurface();
                 return;
             }
-            if (!host.Reports.FirstTime($"follow/{key}/{outcome.Error}")) return;
+            if (!reports.FirstTime($"follow/{key}/{outcome.Error}")) return;
             var failed = outcome.UpdatesPadGeometry ? "couldn't rebuild at its bound track location" : "couldn't follow its track";
-            host.Reports.AddMapEditorDiagnostic($"{key} {failed}: {outcome.Error}");
+            reports.AddMapEditorDiagnostic($"{key} {failed}: {outcome.Error}");
             PatcherLog.Debug(() => TrackReconciliation.FollowLogLine(key, outcome));
         }
     }

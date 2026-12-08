@@ -16,28 +16,36 @@ namespace RailroaderScenePatcher.UI.Window {
     internal sealed class PendingChoiceDetails {
         const int CandidateLabelLength = 60;
 
-        readonly PatcherBehaviour host;
+        readonly WorldInput input;
+        readonly SnapFlow snapping;
+        readonly InventoryScan scan;
+        readonly PlacementGizmo placementGizmo;
+        readonly Inspection inspection;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
 
-        internal PendingChoiceDetails(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
-            this.host = host;
+        internal PendingChoiceDetails(
+            WorldInput input, SnapFlow snapping, InventoryScan scan, PlacementGizmo placementGizmo, Inspection inspection,
+            ScenePatcherUi ui) {
+            this.input = input;
+            this.snapping = snapping;
+            this.scan = scan;
+            this.placementGizmo = placementGizmo;
+            this.inspection = inspection;
             this.ui = ui;
-            this.inspector = inspector;
         }
 
         // Draws nothing while no world choice is pending.
         internal void Draw(UIPanelBuilder builder) {
-            var pending = host.Input.Selection?.Pending;
+            var pending = input.Selection?.Pending;
             if (pending == null) return;
             ui.Section(builder, "World choice", divider: false);
-            ui.PlainLabel(builder, $"{(host.Snapping.Choosing ? "Select physical snap target" : pending.Purpose)}.");
+            ui.PlainLabel(builder, $"{(snapping.Choosing ? "Select physical snap target" : pending.Purpose)}.");
             if (pending.Source != null) {
-                var source = ReferenceReadout.Selection(pending.Source.Identity, inspector.ObservedStatus);
+                var source = ReferenceReadout.Selection(pending.Source.Identity, scan.ObservedStatus);
                 ui.PlainLabel(builder, ScenePatcherUi.Breakable($"Object: {source}"));
             }
             if (pending.Problem != null) builder.AddLabel(ProblemMarkup(pending.Problem));
-            var candidate = host.Input.Selection.Find(pending.Candidate);
+            var candidate = input.Selection.Find(pending.Candidate);
             if (candidate == null && pending.Offers.Count == 0) ui.Line(builder, "Select a marking or track in the world.", null, null);
             if (candidate != null) DrawCandidate(builder, pending, candidate);
             DrawOtherOffers(builder, pending);
@@ -64,8 +72,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void Inspect(SceneObservation observation) {
             if (observation == null) return;
-            host.PlacementGizmo.Cancel();
-            host.Inspection.Inspect(observation);
+            placementGizmo.Cancel();
+            inspection.Inspect(observation);
         }
 
         // Hovering over a button marks its object in the world.
@@ -74,7 +82,7 @@ namespace RailroaderScenePatcher.UI.Window {
             foreach (var offer in pending.Offers) {
                 if (ReferenceEquals(offer, pending.Candidate)) continue;
                 var tag = CommandBand.ChoiceTag("Choose", pending.Number(offer), pending.Offers.Count);
-                var label = CommandBand.ChoiceLabel(offer.Label, labels, observation: host.Input.Selection.Find(offer)?.Observation);
+                var label = CommandBand.ChoiceLabel(offer.Label, labels, observation: input.Selection.Find(offer)?.Observation);
                 var button = ui.Button(builder, $"{tag}: {label}", () => pending.Choose(offer));
                 button.Tooltip("Choose this candidate", ReferenceReadout.Selection(offer.Identity, ReferenceStatus.Observed));
                 var hover = button.RectTransform.gameObject.AddComponent<HoverReport>();

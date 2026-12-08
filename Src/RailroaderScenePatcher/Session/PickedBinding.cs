@@ -52,11 +52,11 @@ namespace RailroaderScenePatcher.Session {
 
         // A track segment picked on the Connections tab for an inspected object that binds to track.
         bool IsBindingPick(ConfirmedSelection picked) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var onConnections = host.Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab;
             if (picked?.Identity.Kind != SelectionKind.TrackSegment || !onConnections || selected == null) return false;
             var structure = selected.Identity.Structure;
-            var bindsToTrack = host.Kind.IsStarter || structure == TrackMarkerScene.Structure
+            var bindsToTrack = host.Inspected.IsStarter || structure == TrackMarkerScene.Structure
                 || structure == CrossingPadScene.Structure || structure == MilepostScene.Structure;
             if (!bindsToTrack || picked.Source == null) return false;
             return picked.Source.Equals(SelectionIdentity.SceneObject(selected.Identity));

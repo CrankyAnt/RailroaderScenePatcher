@@ -10,19 +10,29 @@ namespace RailroaderScenePatcher.UI.Window {
     // The terrain output that follows an edit of the inspected object: whether the game has rebuilt it, and the
     // action that asks again. A part without output of its own shows the output of the group it moves with.
     internal sealed class TerrainReadout {
-        readonly PatcherBehaviour host;
-        readonly InspectorLayout inspector;
+        readonly InspectedObject inspected;
+        readonly EditorLink editor;
+        readonly InspectedOutput inspectedOutput;
+        readonly InventoryScan scan;
+        readonly TerrainOutputs terrain;
+        readonly EditFeedback feedback;
         readonly InspectedOutput groupOutput = new InspectedOutput();
 
-        internal TerrainReadout(PatcherBehaviour host, InspectorLayout inspector) {
-            this.host = host;
-            this.inspector = inspector;
+        internal TerrainReadout(
+            InspectedObject inspected, EditorLink editor, InspectedOutput inspectedOutput, InventoryScan scan, TerrainOutputs terrain,
+            EditFeedback feedback) {
+            this.inspected = inspected;
+            this.editor = editor;
+            this.inspectedOutput = inspectedOutput;
+            this.scan = scan;
+            this.terrain = terrain;
+            this.feedback = feedback;
         }
 
         // True for an object whose edits change the terrain: a location sign, or an object that holds a ground mask.
         internal bool Applies {
             get {
-                var selected = host.Selected;
+                var selected = inspected.Row;
                 if (selected == null) return false;
                 return selected.Identity.Structure == LocationSigns.Structure || CommandBand.HoldsGroundMask(selected.Dependencies);
             }
@@ -31,30 +41,30 @@ namespace RailroaderScenePatcher.UI.Window {
         // The state of the terrain output; Failed when the patcher couldn't read it.
         internal (string Text, bool Failed) Line() {
             string problem = null;
-            var readable = host.Editor.Attachment != null && host.Kind.Editable;
+            var readable = editor.Attachment != null && inspected.Editable;
             var output = DependentOutput.None;
-            if (readable) output = host.InspectedOutput.Of(host.Editor.Attachment.Session, host.Selected, out problem);
+            if (readable) output = inspectedOutput.Of(editor.Attachment.Session, inspected.Row, out problem);
             var own = Describe(problem, output);
             var failed = problem != null;
-            if (failed || !Idle(output) || host.Selected.GroupPath == null) return (own, failed);
-            var group = ObjectGroups.GroupOf(host.Scan.Inventory, host.Selected);
-            if (group == null || host.Editor.Attachment == null) return (own, failed);
-            var held = groupOutput.Of(host.Editor.Attachment.Session, group, out var groupProblem);
+            if (failed || !Idle(output) || inspected.Row.GroupPath == null) return (own, failed);
+            var group = ObjectGroups.GroupOf(scan.Inventory, inspected.Row);
+            if (group == null || editor.Attachment == null) return (own, failed);
+            var held = groupOutput.Of(editor.Attachment.Session, group, out var groupProblem);
             if (groupProblem != null || Idle(held)) return (own, failed);
-            var groupName = ReferenceReadout.Target(group.Identity, inspector.ObservedStatus);
-            var dissolved = ObjectGroups.DissolvedGroupOf(host.Scan.Inventory?.Entries, host.Selected) != null;
+            var groupName = ReferenceReadout.Target(group.Identity, scan.ObservedStatus);
+            var dissolved = ObjectGroups.DissolvedGroupOf(scan.Inventory?.Entries, inspected.Row) != null;
             return (CommandBand.GroupTerrain(groupName, Describe(null, held), held.Error != null, dissolved), failed);
         }
 
         internal UiAct RetryAct(string block) {
-            var retried = host.Selected?.Identity;
+            var retried = inspected.Row?.Identity;
             var idle = block;
             if (idle == null) {
-                var session = host.Editor.Attachment.Session;
-                var output = host.InspectedOutput.Of(session, host.Selected, out _);
+                var session = editor.Attachment.Session;
+                var output = inspectedOutput.Of(session, inspected.Row, out _);
                 var nothingPending = output.Outstanding.Count == 0;
                 // The part left in a dissolved group retries the group's terrain, which no other row can reach.
-                var dissolved = nothingPending ? ObjectGroups.DissolvedGroupOf(host.Scan.Inventory?.Entries, host.Selected) : null;
+                var dissolved = nothingPending ? ObjectGroups.DissolvedGroupOf(scan.Inventory?.Entries, inspected.Row) : null;
                 var groupPending = dissolved != null && groupOutput.Of(session, dissolved, out _).Outstanding.Count != 0;
                 if (groupPending) retried = dissolved.Identity;
                 else if (nothingPending) idle = "No terrain output is pending.";
@@ -72,9 +82,9 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void Retry(TargetIdentity target) {
-            var outcome = host.Terrain.TrackEdit(() => host.Editor.Attachment.Session.RetryOutput(target));
+            var outcome = terrain.TrackEdit(() => editor.Attachment.Session.RetryOutput(target));
             var report = outcome.Applied ? "Terrain requested again." : $"Terrain retry refused: {outcome.Error}";
-            host.Feedback.Report(FeedbackPlace.Terrain, report);
+            feedback.Report(FeedbackPlace.Terrain, report);
         }
     }
 }

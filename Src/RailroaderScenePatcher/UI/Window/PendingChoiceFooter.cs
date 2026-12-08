@@ -5,6 +5,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Panels;
 using RailroaderScenePatcher.World;
 
 namespace RailroaderScenePatcher.UI.Window {
@@ -15,10 +16,22 @@ namespace RailroaderScenePatcher.UI.Window {
         const string DetailsTip = "Show or hide details about the current candidate in the message area.";
         const string Paused = " Map Editor selection is paused. Click Cancel to resume it.";
 
-        readonly PatcherBehaviour host;
+        readonly WorldChoice choice;
+        readonly WorldInput input;
+        readonly CrossingConnectionsPanel crossingConnections;
+        readonly SnapFlow snapping;
+        readonly GuidedTaskPanel guided;
+        readonly InventoryScan scan;
 
-        internal PendingChoiceFooter(PatcherBehaviour host) {
-            this.host = host;
+        internal PendingChoiceFooter(
+            WorldChoice choice, WorldInput input, CrossingConnectionsPanel crossingConnections, SnapFlow snapping, GuidedTaskPanel guided,
+            InventoryScan scan) {
+            this.choice = choice;
+            this.input = input;
+            this.crossingConnections = crossingConnections;
+            this.snapping = snapping;
+            this.guided = guided;
+            this.scan = scan;
         }
 
         // Whether the message also shows the candidate's kind and details. Starts over with every world choice.
@@ -31,30 +44,30 @@ namespace RailroaderScenePatcher.UI.Window {
         // An empty map is a plain fact, not a failure, so its line keeps the neutral status style.
         internal string SelectionProblemMarkup {
             get {
-                var problem = host.Choice.Problem;
+                var problem = choice.Problem;
                 var plainFact = problem == CommandBand.NothingToSelect;
                 return plainFact ? ScenePatcherUi.Literal(problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, problem);
             }
         }
 
         internal string Message(PendingSelection pending) {
-            var candidate = host.Input.Selection.Find(pending.Candidate);
+            var candidate = input.Selection.Find(pending.Candidate);
             var paused = pending.InspectOnly ? "" : ScenePatcherUi.Literal(Paused);
-            var inputProblem = host.Input.Blocker.WorldInputProblem;
+            var inputProblem = input.Blocker.WorldInputProblem;
             var blocker = inputProblem == null ? "" : $" {ScenePatcherUi.Tint(ScenePatcherUi.Red, inputProblem)}";
-            var selectionError = host.Choice.Problem == null ? "" : $" {SelectionProblemMarkup}";
+            var selectionError = choice.Problem == null ? "" : $" {SelectionProblemMarkup}";
             var candidateLine = candidate == null ? "" : CandidateLine(pending, candidate);
             var details = candidate != null && ShowsDetails ? CandidateDetails(candidate) : "";
             return $"{Intro(pending)}{paused}{ProblemMarkup(pending)}{blocker}{selectionError}{candidateLine}{details}";
         }
 
         internal UiAct[] Acts(PendingSelection pending) {
-            var candidate = host.Input.Selection.Find(pending.Candidate);
+            var candidate = input.Selection.Find(pending.Candidate);
             var none = candidate == null ? "Click a marking or track in the world first." : null;
             var detailsReason = CommandBand.CandidateDetailsReason(pending.Offers.Count);
             return new[] {
-                ScenePatcherUi.Slot("Confirm", ConfirmTip, none, host.Choice.Confirm),
-                ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, host.Choice.Cancel),
+                ScenePatcherUi.Slot("Confirm", ConfirmTip, none, choice.Confirm),
+                ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, choice.Cancel),
                 ScenePatcherUi.Slot("Focus", "Move the camera to the candidate.", none, () => Focus(candidate)),
                 ScenePatcherUi.Slot("Details", DetailsTip, detailsReason, () => ShowsDetails = !ShowsDetails, "Candidate details"),
             };
@@ -68,8 +81,8 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         string Purpose(PendingSelection pending) {
-            if (host.CrossingConnections.Choosing.HasValue) return pending.Purpose;
-            if (host.Snapping.Choosing) return "Choose the snap target";
+            if (crossingConnections.Choosing.HasValue) return pending.Purpose;
+            if (snapping.Choosing) return "Choose the snap target";
             return pending.Kind switch {
                 SelectionKind.SceneObject => "Choose an object",
                 SelectionKind.TrackSegment => "Choose a track",
@@ -88,14 +101,14 @@ namespace RailroaderScenePatcher.UI.Window {
         string CandidateLine(PendingSelection pending, SpatialCandidate candidate) {
             var noun = pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate";
             var offer = candidate.Choice;
-            var choice = CommandBand.ChoiceLine(noun, pending.Number(offer), pending.Offers.Count, offer.Identity);
-            var choiceMarkup = ScenePatcherUi.Tint(ScenePatcherUi.Blue, ScenePatcherUi.Breakable(choice));
+            var line = CommandBand.ChoiceLine(noun, pending.Number(offer), pending.Offers.Count, offer.Identity);
+            var choiceMarkup = ScenePatcherUi.Tint(ScenePatcherUi.Blue, ScenePatcherUi.Breakable(line));
             return $"\n{choiceMarkup}{ScenePatcherUi.Literal(NextStep(pending))}";
         }
 
         string NextStep(PendingSelection pending) {
-            if (host.Snapping.Choosing) {
-                return host.Guided.Enabled
+            if (snapping.Choosing) {
+                return guided.Enabled
                     ? " Click Confirm to choose this target, then click Next to review the snap."
                     : " Click Confirm to choose this target. Click Apply to move the object.";
             }
@@ -106,7 +119,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var details = "";
             var observation = candidate.Observation;
             if (observation != null) {
-                var standsAlone = ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, observation);
+                var standsAlone = ObjectGroups.StandsAlone(scan.Inventory?.Entries, observation);
                 var family = CommandBand.ShownFamily(observation, standsAlone);
                 details += $"\n{ScenePatcherUi.Literal(observation.Active ? family : $"{family} (inactive)")}";
             }
@@ -118,7 +131,7 @@ namespace RailroaderScenePatcher.UI.Window {
             try {
                 if (candidate != null) CameraFocus.JumpTo(candidate.Position);
             } catch (Exception e) {
-                host.Choice.Fail($"Camera focus unavailable: {PatcherLog.Reason(e, useBaseException: true)}");
+                choice.Fail($"Camera focus unavailable: {PatcherLog.Reason(e, useBaseException: true)}");
             }
         }
     }

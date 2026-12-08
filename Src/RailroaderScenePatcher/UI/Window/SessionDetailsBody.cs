@@ -22,10 +22,10 @@ namespace RailroaderScenePatcher.UI.Window {
         readonly ScenePatcherUi ui;
         readonly PendingChoiceDetails choice;
 
-        internal SessionDetailsBody(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal SessionDetailsBody(PatcherBehaviour host, ScenePatcherUi ui) {
             this.host = host;
             this.ui = ui;
-            choice = new PendingChoiceDetails(host, ui, inspector);
+            choice = new PendingChoiceDetails(host.Input, host.Snapping, host.Scan, host.PlacementGizmo, host.Inspection, ui);
         }
 
         internal void Draw(UIPanelBuilder builder) {

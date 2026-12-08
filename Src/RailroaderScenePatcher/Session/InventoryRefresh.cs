@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.Session {
 
         void FillOnce() {
             if (filled || host.Editor.Attachment == null || Inventory == null || !host.Window.Open) return;
-            if (Inventory.Entries.Count != 0 || host.AfterEdit.Pending || Inventory.RefreshInProgress) return;
+            if (Inventory.Entries.Count != 0 || host.EditRefresh.Pending || Inventory.RefreshInProgress) return;
             filled = true;
             Begin(after: ShowFilledInventory, filling: true);
         }
@@ -135,13 +135,13 @@ namespace RailroaderScenePatcher.Session {
             host.Feedback.InventoryCurrent();
             LogGroupVerdicts();
             host.Scan.MarkScanned();
-            var inspectedBefore = host.Selected != null;
-            if (inspectedBefore) host.Selected = host.InventoryPresentation.CurrentSelection(Inventory, host.Selected);
+            var inspectedBefore = host.Inspected.Row != null;
+            if (inspectedBefore) host.Inspected.Row = host.InventoryPresentation.CurrentSelection(Inventory, host.Inspected.Row);
             host.Definitions.ReadAfterScan();
             if (NativeSceneObjects.StartersError != null) {
                 host.Reports.AddMapEditorDiagnostic(StarterPlacements.Unreadable(NativeSceneObjects.StartersError));
             }
-            host.Reports.Status = CommandBand.InventoryRead(inspectedBefore && host.Selected == null);
+            host.Reports.Status = CommandBand.InventoryRead(inspectedBefore && host.Inspected.Row == null);
         }
 
         // Once per load of a world, in debug mode: how the scene's objects were sorted into groups.

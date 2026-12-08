@@ -21,19 +21,9 @@ namespace RailroaderScenePatcher.Session {
     public sealed class PatcherBehaviour : MonoBehaviour {
         internal const string Version = "0.5.0";
 
-        SceneObservation selected;
         bool released;
 
         internal bool Initialized { get; private set; }
-
-        // The inspected object; null when nothing is inspected.
-        internal SceneObservation Selected {
-            get => selected;
-            set {
-                selected = value;
-                Input.Selection?.Inspect(value);
-            }
-        }
 
         // What an action in the window tells the player, and the queue that runs one action at a time.
         internal EditFeedback Feedback { get; } = FeedbackPlace.NewFeedback();
@@ -57,23 +47,22 @@ namespace RailroaderScenePatcher.Session {
 
         // The inventory of the scene.
         internal InventoryScan Scan { get; private set; }
-        internal InventoryRefresh Refresh { get; private set; }
+        internal InventoryRefresh InventoryRefresh { get; private set; }
 
         // Edits and what follows them.
         internal EditQueue Edits { get; private set; }
-        internal EditRefresh AfterEdit { get; private set; }
+        internal EditRefresh EditRefresh { get; private set; }
         internal HistoryReplay Replay { get; private set; }
         internal TrackFollowing TrackFollowing { get; private set; }
         internal EditBlocks Blocks { get; private set; }
 
         // The inspected object.
         internal Inspection Inspection { get; private set; }
-        internal InspectedKind Kind { get; private set; }
+        internal InspectedObject Inspected { get; private set; }
         internal EditFields Fields { get; private set; }
         internal GroupPieceRead GroupPiece { get; private set; }
         internal InspectedTerrain InspectedTerrain { get; private set; }
         internal StarterReadouts Starter { get; private set; }
-        internal CameraFocus Camera { get; private set; }
 
         // The world as the window marks and picks it.
         internal WorldInput Input { get; private set; }
@@ -101,46 +90,34 @@ namespace RailroaderScenePatcher.Session {
 
         void Awake() => EnsureParts();
 
+        // A part that uses a few other parts gets them by name; a part that uses many gets this class and reaches
+        // them through it. The parts that get others by name come last, each after the parts it gets.
         void EnsureParts() {
             // The part that is created last tells that all of them exist.
-            if (PadBinding != null) return;
+            if (Marks != null) return;
             Requests = new RequestQueue(Feedback);
-            Reports = new PatcherReports(this);
-            World = new WorldRuntime(this);
-            Loads = new ScenePatchFileLoads(this);
-            Terrain = new TerrainOutputs(this);
+            Reports = new PatcherReports(() => World.InMapEditor);
+            Scan = new InventoryScan(this);
+            World = new WorldRuntime(Reports, Scan);
             Editor = new EditorLink(this);
             FileVersion = new FileVersionWatch(this);
-            Definitions = new DefinitionWatch(this);
             Window = new WindowHost(this);
             Snapshot = new WindowSnapshot(this);
             Escape = new EscapeHandling(this);
-            Scan = new InventoryScan(this);
-            Refresh = new InventoryRefresh(this);
+            InventoryRefresh = new InventoryRefresh(this);
             Edits = new EditQueue(this);
-            AfterEdit = new EditRefresh(this);
-            Replay = new HistoryReplay(this);
-            TrackFollowing = new TrackFollowing(this);
-            Blocks = new EditBlocks(this);
+            EditRefresh = new EditRefresh(this);
             Inspection = new Inspection(this);
-            Kind = new InspectedKind(this);
             Fields = new EditFields(this);
             GroupPiece = new GroupPieceRead(this);
-            InspectedTerrain = new InspectedTerrain(this);
-            Starter = new StarterReadouts(this);
-            Camera = new CameraFocus(this);
             Input = new WorldInput(this);
-            WorldEdit = new WorldEditAction(this);
             Choice = new WorldChoice(this);
             Picked = new PickedBinding(this);
-            Marks = new InspectionMarks(this);
             Overlay = new WorldOverlayDrawing(this);
             Snapping = new SnapFlow(this);
             PlacementGizmo = new PlacementGizmo(this);
             Ui = new ScenePatcherUi(this);
             Outliner = new OutlinerPanel(this, Ui);
-            Inspector = new InspectorLayout(this, Ui);
-            CompactRail = new CompactRailView(this, Ui, Inspector);
             FilePanel = new FilePanel(this, Ui);
             EmptyFileCleanup = new EmptyFileCleanupPanel(this, Ui);
             Recovery = new ScenePatchFileRecoveryPanel(this, Ui);
@@ -149,6 +126,20 @@ namespace RailroaderScenePatcher.Session {
             CrossingConnections = new CrossingConnectionsPanel(this, Ui);
             MarkerIds = new ReplacementMarkerIdPanel(this, Ui);
             PadBinding = new PadBindingController(this);
+
+            Inspected = new InspectedObject(Input);
+            Loads = new ScenePatchFileLoads(Reports, World, Recovery);
+            Terrain = new TerrainOutputs(World, Requests, Edits, Feedback, Reports);
+            Starter = new StarterReadouts(Editor, Inspected, World);
+            InspectedTerrain = new InspectedTerrain(Editor, Inspected, InspectedOutput, Feedback, Input);
+            Blocks = new EditBlocks(Inspected, Editor, Input, PlacementGizmo, FilePanel);
+            Replay = new HistoryReplay(Window, Scan, Feedback, Inspected, Fields, CrossingConnections);
+            Definitions = new DefinitionWatch(Scan, EditRefresh, Replay, Reports, Window, Editor);
+            TrackFollowing = new TrackFollowing(Editor, PlacementGizmo, Reports, Replay, Input);
+            Inspector = new InspectorLayout(this, Ui);
+            CompactRail = new CompactRailView(this, Ui, Inspector);
+            WorldEdit = new WorldEditAction(Inspector, Inspected, Fields);
+            Marks = new InspectionMarks(Inspected, Editor, Inspector, Input, CrossingConnections, World);
         }
 
         // The order matters: a step reads what the steps before it left behind, such as the edit that ran, the Map
@@ -175,10 +166,10 @@ namespace RailroaderScenePatcher.Session {
         // Runs the waiting edit and reads again what edits, Undo and Redo changed.
         void ChangeScene() {
             Edits.RunPending();
-            AfterEdit.Tick();
+            EditRefresh.Tick();
             GroupPiece.FollowModels();
             Replay.Tick();
-            Refresh.Tick();
+            InventoryRefresh.Tick();
             Escape.Tick();
         }
 
@@ -210,7 +201,7 @@ namespace RailroaderScenePatcher.Session {
             CrossingConnections.CheckEditorContext();
             Recovery.Track();
             var windowChanged = Snapshot.Changed();
-            Feedback.Inspecting(Selected?.Handle);
+            Feedback.Inspecting(Inspected.Row?.Handle);
             Marks.Update();
             PlacementGizmo.Arm();
             PadBinding.Arm();
@@ -221,7 +212,7 @@ namespace RailroaderScenePatcher.Session {
             var shownHelp = Inspector.HelpRegionOf(Inspector.ActiveTab);
             if (CommandBand.ClosesHelp(presentation.Help.Region, shownHelp, ScenePatcherUi.TabHelpRegions)) presentation.Help.Close();
             var inventoryChanged = InventoryPresentation.Observe(
-                Scan.Inventory, Selected, Outliner.SearchText, Outliner.Filter, Editor.ChangeStamp());
+                Scan.Inventory, Inspected.Row, Outliner.SearchText, Outliner.Filter, Editor.ChangeStamp());
             if (windowChanged || inventoryChanged) presentation.RequestRefresh();
             Inspector.BuildDeferredRows();
         }
@@ -286,11 +277,11 @@ namespace RailroaderScenePatcher.Session {
             Reports.StartNewLoad();
             Recovery.ClearEditedDiagnostics();
             Scan.StartNewLoad();
-            Selected = null;
+            Inspected.Row = null;
             Choice.ClearProblem();
             Definitions.StartNewLoad();
-            Refresh.FillAgain();
-            AfterEdit.StartNewLoad();
+            InventoryRefresh.FillAgain();
+            EditRefresh.StartNewLoad();
             InspectedTerrain.Forget();
             Outliner.ForgetSelection();
             CrossingConnections.CloseForm();
@@ -314,9 +305,9 @@ namespace RailroaderScenePatcher.Session {
             Editor.Detach();
             Input.Selection?.Cancel();
             Requests.Cancel("you left the Map Editor before the request ran");
-            AfterEdit.Cancel();
+            EditRefresh.Cancel();
             Replay.Cancel();
-            Refresh.CancelStepped();
+            InventoryRefresh.CancelStepped();
             Scan.Inventory?.CancelFreshnessCheck();
             Escape.Release();
             Reports.AbandonRows();
@@ -332,7 +323,7 @@ namespace RailroaderScenePatcher.Session {
             Input.Release();
             World.Release();
             Scan.Release();
-            Selected = null;
+            Inspected.Row = null;
             Reports.ReleaseRows();
         }
     }

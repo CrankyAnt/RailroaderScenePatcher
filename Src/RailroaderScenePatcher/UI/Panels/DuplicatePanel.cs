@@ -73,10 +73,10 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         string Reason() {
-            var subject = host.Selected ?? CrossingNodeSource();
+            var subject = host.Inspected.Row ?? CrossingNodeSource();
             if (subject == null) return "Inspect an object first.";
             return DuplicateState.Inactive(Rule(subject), host.Editor.Attachment?.Session.Blocked, host.Blocks.EditingBlock(),
-                InspectedKind.Alive(subject), host.Requests.Pending);
+                InspectedObject.Alive(subject), host.Requests.Pending);
         }
 
         internal static Refusal RuleRefusal(SceneObservation subject) {
@@ -93,7 +93,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             $"The object couldn't be read: {PatcherLog.Reason(e, useBaseException: true).TrimEnd('.')}.";
 
         SceneObservation CrossingNodeSource() {
-            var node = host.Selected == null ? host.Outliner.CrossingNode : null;
+            var node = host.Inspected.Row == null ? host.Outliner.CrossingNode : null;
             var member = node?.Member?.Handle as GameObject;
             if (node?.Identity == null || member == null || member.transform.parent == null) return null;
             var crossing = member.transform.parent.gameObject;
@@ -107,7 +107,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal SpatialCandidate CrossingNodeFrame() {
-            var node = host.Selected == null ? host.Outliner.CrossingNode : null;
+            var node = host.Inspected.Row == null ? host.Outliner.CrossingNode : null;
             if (node == null) return null;
             var framed = ReferenceEquals(node, crossingNodeFramed) && crossingNodeFrame?.Choice.Handle is GameObject held && held != null;
             if (framed) return crossingNodeFrame;
@@ -128,7 +128,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal string CrossingNodeLabel() =>
-            host.Selected == null && host.Outliner.CrossingNode?.Identity != null ? host.Outliner.CrossingNode.Label : null;
+            host.Inspected.Row == null && host.Outliner.CrossingNode?.Identity != null ? host.Outliner.CrossingNode.Label : null;
 
         string CrossingNodeReference(TargetIdentity identity) =>
             ReferenceReadout.Target(identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Scan.Inventory?.IsStale == true));
@@ -165,7 +165,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             else {
                 host.Outliner.ClearCrossingNode();
                 host.Feedback.Report(DuplicatePlace, DuplicateState.Removed);
-                host.AfterEdit.ModObjectsChanged();
+                host.EditRefresh.ModObjectsChanged();
             }
             host.Window.Presentation?.RequestRefresh();
         }
@@ -173,7 +173,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal UiAct DuplicateAct() => ScenePatcherUi.Slot(DuplicateState.Label, DuplicateState.Tip, Reason(), Begin);
 
         void Begin() {
-            var subject = host.Selected ?? CrossingNodeSource();
+            var subject = host.Inspected.Row ?? CrossingNodeSource();
             if (subject == null || Open || Reason() != null) return;
             host.PlacementGizmo.Cancel();
             host.Snapping.Clear();
@@ -361,7 +361,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (placed != null) {
                 placedModObject = placed;
                 host.Feedback.Report(DuplicatePlace, DuplicateState.Placed);
-                host.AfterEdit.ModObjectsChanged();
+                host.EditRefresh.ModObjectsChanged();
             }
             if (!Placing) host.Window.Presentation?.RequestRefresh();
         }
@@ -376,7 +376,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 host.Outliner.CrossingNodeKey = CrossingGrouping.NodeKey(placed.Scene, placed.Path, null);
             if (entry != null) {
                 host.Snapping.Clear();
-                host.Selected = entry;
+                host.Inspected.Row = entry;
                 // The Placement tab, not the Object tab: the Object tab's first action, Disable, would sit where Release just was,
                 // so a click meant for Release would disable the new object. No Placement action changes anything on its first click.
                 host.Inspector.ActiveTab = ScenePatcherUi.PlacementTab;

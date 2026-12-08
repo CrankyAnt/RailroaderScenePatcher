@@ -19,30 +19,30 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly ModChangeState modChanges;
 
-        internal InspectorHeading(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal InspectorHeading(PatcherBehaviour host, ScenePatcherUi ui, ModChangeState modChanges) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
+            this.modChanges = modChanges;
         }
 
         // Returns the first row, from which the caller finds the views built after it.
-        internal RectTransform Draw(UIPanelBuilder builder) => host.Selected == null ? DrawEmpty(builder) : DrawInspected(builder);
+        internal RectTransform Draw(UIPanelBuilder builder) => host.Inspected.Row == null ? DrawEmpty(builder) : DrawInspected(builder);
 
         internal RectTransform DrawName(UIPanelBuilder builder) {
-            var name = OutlinerNames.InspectorName(host.Selected, host.Scan.Inventory, host.Outliner.TrackPoint);
-            var path = OutlinerNames.InspectorPath(host.Selected, host.Scan.Inventory, host.Outliner.TrackPoint);
+            var name = OutlinerNames.InspectorName(host.Inspected.Row, host.Scan.Inventory, host.Outliner.TrackPoint);
+            var path = OutlinerNames.InspectorPath(host.Inspected.Row, host.Scan.Inventory, host.Outliner.TrackPoint);
             return ui.Heading(builder, ScenePatcherUi.Literal(name), "Object", path);
         }
 
         // Null while nothing is inspected.
         internal HeadingState State() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             if (selected == null) return null;
             var standsAlone = ObjectGroups.StandsAlone(host.Scan.Inventory?.Entries, selected);
             var family = CommandBand.ShownFamily(selected, standsAlone);
-            var badges = inspector.ModChanges.Badges(selected);
+            var badges = modChanges.Badges(selected);
             var problemCount = selected.Problems.Count;
             var count = ProblemCount(problemCount);
             var inactive = selected.Active ? null : "Inactive";
@@ -128,7 +128,7 @@ namespace RailroaderScenePatcher.UI.Window {
             words.AddRange(badges.Select(BadgeWords));
             if (selected.InspectionOnly != null) words.Add(CommandBand.InspectionOnlyLine(selected.InspectionOnly));
             if (count != null) words.Add(count);
-            var target = ReferenceReadout.Target(selected.Identity, inspector.ObservedStatus);
+            var target = ReferenceReadout.Target(selected.Identity, host.Scan.ObservedStatus);
             return $"{String.Join("; ", words)}\n{target}";
         }
 

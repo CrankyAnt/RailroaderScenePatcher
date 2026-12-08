@@ -14,42 +14,44 @@ namespace RailroaderScenePatcher.UI.Window {
         internal static readonly string[] LocationLabels = { "Segment", "End", "Distance" };
 
         readonly PatcherBehaviour host;
-        readonly InspectorLayout inspector;
         readonly StarterLocation starter;
         readonly ConstructionSegmentsSection segments;
+        readonly MarkerBindingSection binding;
 
-        internal ConnectionsTab(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal ConnectionsTab(PatcherBehaviour host, ScenePatcherUi ui, InspectedEdits inspectedEdits, ModChangeState modChanges) {
             this.host = host;
-            this.inspector = inspector;
-            starter = new StarterLocation(host, ui, inspector, this);
-            segments = new ConstructionSegmentsSection(host, ui, inspector, this);
-            Binding = new MarkerBindingSection(host, ui, inspector, this);
+            starter = new StarterLocation(host, ui, inspectedEdits, modChanges, this);
+            segments = new ConstructionSegmentsSection(host, ui, modChanges, this);
+            binding = new MarkerBindingSection(host, ui, inspectedEdits, modChanges, this);
         }
 
         public string Id => ScenePatcherUi.ConnectionsTab;
         public string Title => "Connections";
 
-        internal MarkerBindingSection Binding { get; }
-
         // Why a pick in the world can't start; null when it can.
-        internal string WorldPickBlock => host.Input.Selection == null ? "World selection is unavailable." : inspector.ChoiceBlock;
+        internal string WorldPickBlock => host.Input.Selection == null ? "World selection is unavailable." : host.Blocks.ChoiceBlock;
 
         public void Draw(UIPanelBuilder builder) {
-            var kind = host.Kind;
-            var showsCrossing = !kind.IsStarter && !kind.HoldsConstructionSegments && CommandBand.EditsCoverage(host.Selected.Identity);
+            var inspected = host.Inspected;
+            var holdsOther = inspected.IsStarter || inspected.HoldsConstructionSegments;
+            var showsCrossing = !holdsOther && CommandBand.EditsCoverage(inspected.Row.Identity);
             if (showsCrossing) host.CrossingConnections.Draw(builder);
             else Connection().Draw(builder);
         }
 
         public UiAct[] Acts() {
-            var block = inspector.EditBlock;
-            if (CommandBand.EditsCoverage(host.Selected?.Identity)) {
-                return host.CrossingConnections.EditorActs(inspector.ChoiceBlock ?? block);
+            var block = host.Blocks.TabBlock;
+            if (CommandBand.EditsCoverage(host.Inspected.Row?.Identity)) {
+                return host.CrossingConnections.EditorActs(host.Blocks.ChoiceBlock ?? block);
             }
-            if (!host.Kind.IsStarter && !host.Kind.HoldsConstructionSegments && !Binding.HoldsBinding) return Array.Empty<UiAct>();
+            var inspected = host.Inspected;
+            if (!inspected.IsStarter && !inspected.HoldsConstructionSegments && !inspected.HoldsBinding) return Array.Empty<UiAct>();
             var row = LocationActs(block);
             return new[] { row.Set, row.Detach, row.Clear, row.Pick };
         }
+
+        // Applies the track binding that the fields hold.
+        internal void ApplyBinding() => binding.Apply();
 
         internal UiAct[] ReplacementActs() => Connection().ReplacementActs();
 
@@ -57,7 +59,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The confirmed world choice that was made for the inspected object; null when there is none.
         internal SelectionIdentity ConfirmedChoice() {
-            var confirmedForInspected = host.Input.Selection?.ConfirmedFor(host.Selected) == true;
+            var confirmedForInspected = host.Input.Selection?.ConfirmedFor(host.Inspected.Row) == true;
             return confirmedForInspected ? host.Input.Selection.Confirmed.Identity : null;
         }
 
@@ -74,9 +76,9 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         ITrackConnection Connection() {
-            if (host.Kind.IsStarter) return starter;
-            if (host.Kind.HoldsConstructionSegments) return segments;
-            return Binding;
+            if (host.Inspected.IsStarter) return starter;
+            if (host.Inspected.HoldsConstructionSegments) return segments;
+            return binding;
         }
     }
 }

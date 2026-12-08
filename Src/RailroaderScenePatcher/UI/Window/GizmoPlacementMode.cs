@@ -17,14 +17,14 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly PlacementTab placementTab;
         readonly PlacementValueRows rows;
         TMP_Text[] liveRows;
 
-        internal GizmoPlacementMode(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector, PlacementValueRows rows) {
+        internal GizmoPlacementMode(PatcherBehaviour host, ScenePatcherUi ui, PlacementTab placementTab, PlacementValueRows rows) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
+            this.placementTab = placementTab;
             this.rows = rows;
         }
 
@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.UI.Window {
             builder.AddSegmentedControlCompact(tools => {
                 foreach (var tool in Tools) {
                     var name = tool == TransformGizmoMode.Move ? "Move" : "Rotate";
-                    var toolBlock = inspector.ChoiceBlock;
+                    var toolBlock = host.Blocks.ChoiceBlock;
                     var tip = CommandBand.Tooltip($"Drag the native map editor's {name} gizmo in the world.", toolBlock);
                     var choose = ui.Presentation.Action(() => Choose(tool, toolBlock));
                     tools.AddSegment(name, Tool == tool, choose).Inactive(toolBlock != null).Tooltip(name, tip);
@@ -46,7 +46,7 @@ namespace RailroaderScenePatcher.UI.Window {
             liveRows = rows.Draw(builder, RowsFollowDrag);
             var gizmo = host.PlacementGizmo.Controller;
             var gizmoState = gizmo?.Shown == true ? gizmo.State : "The gizmo appears on the object in the world.";
-            var note = block ?? inspector.ChoiceBlock ?? gizmoState;
+            var note = block ?? host.Blocks.ChoiceBlock ?? gizmoState;
             ScenePatcherUi.WrappedLine(builder, $"<style=Footnote>{ScenePatcherUi.Literal(note)}</style>");
         }
 
@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // Called every frame: shows the placement under the gizmo, or the object's own while no gizmo is dragged.
         internal void ShowLivePlacement() {
-            if (liveRows == null || host.Selected == null || inspector.PlacementTab.Mode != CommandBand.GizmoMode) return;
+            if (liveRows == null || host.Inspected.Row == null || placementTab.Mode != CommandBand.GizmoMode) return;
             var values = LivePlacement();
             if (values == null) return;
             for (var group = 0; group < liveRows.Length; group++) {
@@ -86,7 +86,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     var numbers = new[] { map.x, map.y, map.z, angles.x, angles.y, angles.z };
                     return numbers.Select(number => CommandBand.Number(number)).ToArray();
                 }
-                var hasPlacement = host.Selected.Position.Count == 3 && host.Selected.Rotation.Count == 4;
+                var hasPlacement = host.Inspected.Row.Position.Count == 3 && host.Inspected.Row.Rotation.Count == 4;
                 return hasPlacement ? host.Fields.CurrentPlacement() : null;
             } catch {
                 return null;

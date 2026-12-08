@@ -13,7 +13,11 @@ namespace RailroaderScenePatcher.Session {
 
         enum State { None, Unknown, Stopped, Outstanding, Complete }
 
-        readonly PatcherBehaviour host;
+        readonly EditorLink editor;
+        readonly InspectedObject inspected;
+        readonly InspectedOutput inspectedOutput;
+        readonly EditFeedback feedback;
+        readonly WorldInput input;
         // The object whose terrain is followed; null while nothing editable is inspected.
         object followed;
         State state;
@@ -21,8 +25,13 @@ namespace RailroaderScenePatcher.Session {
         float? overdueAt;
         string changeKey;
 
-        internal InspectedTerrain(PatcherBehaviour host) {
-            this.host = host;
+        internal InspectedTerrain(
+            EditorLink editor, InspectedObject inspected, InspectedOutput inspectedOutput, EditFeedback feedback, WorldInput input) {
+            this.editor = editor;
+            this.inspected = inspected;
+            this.inspectedOutput = inspectedOutput;
+            this.feedback = feedback;
+            this.input = input;
         }
 
         internal void Forget() => followed = null;
@@ -30,13 +39,13 @@ namespace RailroaderScenePatcher.Session {
         // Reads the terrain output of the inspected object, reports a change of its state and returns the output as
         // one text for the window's snapshot.
         internal string Snapshot() {
-            var attachment = host.Editor.Attachment;
-            var selected = host.Selected;
-            if (attachment == null || selected == null || !host.Kind.Editable) {
+            var attachment = editor.Attachment;
+            var selected = inspected.Row;
+            if (attachment == null || selected == null || !inspected.Editable) {
                 followed = null;
                 return "";
             }
-            var output = host.InspectedOutput.Of(attachment.Session, selected, out var problem);
+            var output = inspectedOutput.Of(attachment.Session, selected, out var problem);
             var current = StateOf(output, problem);
             // Read only while outstanding: the key is built from strings and this runs every frame.
             var currentKey = current == State.Outstanding ? attachment.ChangeKey : null;
@@ -67,7 +76,6 @@ namespace RailroaderScenePatcher.Session {
         }
 
         void ReportChange(State previous, DependentOutput output) {
-            var feedback = host.Feedback;
             switch (state) {
                 case State.Outstanding:
                     feedback.Follow(FeedbackPlace.Terrain, "Updating terrain…");
@@ -78,7 +86,7 @@ namespace RailroaderScenePatcher.Session {
                     break;
                 case State.Complete:
                     feedback.Follow(FeedbackPlace.Terrain, "Terrain updated.");
-                    host.Input.Selection?.ClearSurface();
+                    input.Selection?.ClearSurface();
                     break;
                 case State.Stopped:
                     var error = (output.Error ?? "").TrimEnd('.');
@@ -92,7 +100,7 @@ namespace RailroaderScenePatcher.Session {
             if (state != State.Outstanding || !(overdueAt is float due) || Time.unscaledTime < due) return;
             overdueAt = null;
             var problem = $"The terrain update is taking longer than {OverdueSeconds} seconds.";
-            host.Feedback.Follow(FeedbackPlace.Terrain, $"{problem} {WindowGuidance.RetryOnChanges}");
+            feedback.Follow(FeedbackPlace.Terrain, $"{problem} {WindowGuidance.RetryOnChanges}");
         }
     }
 }

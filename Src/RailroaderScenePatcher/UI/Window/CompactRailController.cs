@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.UI.Window {
     // remembers where the user dragged the rail, and keeps the rail's outliner on whole rows.
     // A switch moves the window, so it waits until the mouse button is up.
     internal sealed class CompactRailController {
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         readonly RailPlacement railPlace = new RailPlacement();
         readonly FullWindowRecord fullRecord = new FullWindowRecord();
         readonly AfterRelease afterRelease = new AfterRelease();
@@ -41,8 +41,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal Action<string> Switched;
 
-        internal CompactRailController(NativePresentation host) {
-            this.host = host;
+        internal CompactRailController(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         internal bool Compact { get; private set; }
@@ -52,18 +52,24 @@ namespace RailroaderScenePatcher.UI.Window {
         internal RectTransform TitleIcon { get; private set; }
         internal bool HasDraggedRail => railPlace.Dragged != null;
 
-        float Scale => host.Layout.Scale;
-        Vector2 Frame => WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
+        float Scale => presentation.Layout.Scale;
+        Vector2 Frame => WindowGeometry.WindowFrame(presentation.MainWindow.NativeWindow);
 
-        internal void AddTitleIcon() {
-            var icon = new TitleBarIcon {
+        // The title bar icon that switches between the full window and the compact window.
+        internal TitleBarIcon ModeIcon() {
+            return new TitleBarIcon {
                 Name = "CrankyAnt Scene Patcher compact window",
                 ProblemLabel = "Compact window",
                 Sprite = ModeGlyph(true),
                 Click = Toggle,
                 Tooltip = ModeTooltip,
             };
-            TitleIcon = host.TitleBar.TryAddIcon(icon, out compactGlyph);
+        }
+
+        // Takes the icon as the title bar added it; both are null when it could not be added.
+        internal void ModeIconAdded(RectTransform button, Image glyph) {
+            TitleIcon = button;
+            compactGlyph = glyph;
         }
 
         // Runs the move once the mouse button is up.
@@ -83,8 +89,8 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal void ToggleOutliner() {
-            if (host.Disposed || !Compact || !host.IsOpen) return;
-            var current = host.PanelBounds;
+            if (presentation.Disposed || !Compact || !presentation.IsOpen) return;
+            var current = presentation.PanelBounds;
             if (current.height > 0) RememberHeight(current.height);
             OutlinerShown = !OutlinerShown;
             if (resizer != null) {
@@ -93,7 +99,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 } catch { }
             }
             PlaceRect(PlaceAfterOutlinerToggle(current));
-            host.RequestRefresh();
+            presentation.RequestRefresh();
             Report(OutlinerShown ? "show outliner" : "hide outliner");
         }
 
@@ -105,19 +111,19 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void Exit() {
             NoticeDrag();
-            host.ClearFocus();
+            presentation.ClearFocus();
             Compact = false;
             RestoreResizer();
             if (fullCanvas.Width > 0 && fullCanvas.Height > 0) {
                 var place = CompactRail.RestoredFull(
                     fullCanvas, Scale, ScenePatchWindow.MinimumWidth, ScenePatchWindow.MinimumHeight, Screen.width, Screen.height);
-                WindowGeometry.Place((RectTransform)host.MainWindow.transform, WindowGeometry.FromArea(place));
+                WindowGeometry.Place((RectTransform)presentation.MainWindow.transform, WindowGeometry.FromArea(place));
             }
             RestoreFullRecord();
             ResetSecondaryWindows();
             if (compactGlyph != null) compactGlyph.sprite = ModeGlyph(true);
-            host.VisibleUi.Invalidate();
-            host.RequestRefresh();
+            presentation.VisibleUi.Invalidate();
+            presentation.RequestRefresh();
         }
 
         internal void ForgetLayout() {
@@ -133,7 +139,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 FollowScale();
                 return;
             }
-            var current = host.PanelBounds;
+            var current = presentation.PanelBounds;
             if (current.width <= 0 || current.height <= 0) return;
             var within = PanelPlacement.Within(WindowGeometry.ToArea(current), Screen.width, Screen.height);
             if (within == null) {
@@ -147,9 +153,9 @@ namespace RailroaderScenePatcher.UI.Window {
         internal void Tick() {
             var buttonDown = Input.GetMouseButton(0);
             if (afterRelease.Tick(buttonDown)) RunDeferredMove();
-            if (secondaryReset.Tick(buttonDown)) host.PlaceSecondaryWindowsBeside();
+            if (secondaryReset.Tick(buttonDown)) presentation.PlaceSecondaryWindowsBeside();
             if (!Compact) return;
-            if (!host.IsOpen) {
+            if (!presentation.IsOpen) {
                 Leave("closed elsewhere");
                 return;
             }
@@ -163,7 +169,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // once the mouse button is up.
         internal void ResetSecondaryWindows() {
             SavedWindowBounds.Forget(SessionDetailsWindow.WindowIdentifier);
-            host.Details.ForgetPlace();
+            presentation.Details.ForgetPlace();
             secondaryReset.Request();
         }
 
@@ -178,12 +184,12 @@ namespace RailroaderScenePatcher.UI.Window {
             }
         }
 
-        bool CanSwitch() => !host.Disposed && host.IsOpen && !host.RepairMode;
+        bool CanSwitch() => !presentation.Disposed && presentation.IsOpen && !presentation.RepairMode;
 
         TooltipInfo ModeTooltip() {
             var title = Compact ? "Full window" : "Compact window";
             var description = Compact ? "Show the full window again." : "Switch to the compact side rail.";
-            return new TooltipInfo(title, CommandBand.Tooltip(description, host.LockReason));
+            return new TooltipInfo(title, CommandBand.Tooltip(description, presentation.LockReason));
         }
 
         // The title icon shows the mode a click switches to. Each glyph is drawn once.
@@ -203,15 +209,15 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void Enter() {
-            host.ClearFocus();
-            fullCanvas = CompactRail.ToCanvas(WindowGeometry.ToArea(host.PanelBounds), Scale);
+            presentation.ClearFocus();
+            fullCanvas = CompactRail.ToCanvas(WindowGeometry.ToArea(presentation.PanelBounds), Scale);
             fullRecord.Keep(SavedFullRecord());
             LowerResizerMinimum();
             Compact = true;
-            host.Help.Close();
+            presentation.Help.Close();
             PlaceDefaultOrDragged();
             if (compactGlyph != null) compactGlyph.sprite = ModeGlyph(false);
-            host.RequestRefresh();
+            presentation.RequestRefresh();
         }
 
         // The game's preferences keep the full window's place while the rail shows: the rail's own place is not saved.
@@ -233,7 +239,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // The rail is smaller than the full window's minimum size, so the resizer gets the rail's own minimum.
         void LowerResizerMinimum() {
             try {
-                resizer = host.MainWindow.GetComponentInChildren<PanelResizer>(true);
+                resizer = presentation.MainWindow.GetComponentInChildren<PanelResizer>(true);
                 if (resizer == null) return;
                 fullResizerMinimum = resizer.minSize;
                 resizer.minSize = MinimumSize();
@@ -252,7 +258,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // A rail the user dragged or resized keeps that place and remembers its height.
         void NoticeDrag() {
-            var bounds = host.PanelBounds;
+            var bounds = presentation.PanelBounds;
             var dragged = railPlace.Observe(WindowGeometry.ToArea(bounds), Scale, Input.GetMouseButton(0));
             if (dragged) RememberHeight(bounds.height);
         }
@@ -303,17 +309,17 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The outliner shows as many rows as the height the user gave the rail has room for.
         void FollowOutlinerRows() {
-            var bounds = host.PanelBounds;
+            var bounds = presentation.PanelBounds;
             if (!OutlinerShown || bounds.height <= 0) return;
             var rows = CompactRail.OutlinerRowsFor(bounds.height, DefaultHeight(true, Frame.y), Scale);
             if (rows == OutlinerRows) return;
             OutlinerRows = rows;
-            host.RequestRefresh();
+            presentation.RequestRefresh();
         }
 
         // Shortens the outliner's viewport to whole rows, and brings a scroll position that came to rest to a row boundary.
         void TrimOutlinerToWholeRows() {
-            var view = host.OutlinerView;
+            var view = presentation.OutlinerView;
             if (view == null || !OutlinerShown) return;
             var viewport = view.viewport;
             if (viewport == null || viewport == view.transform) return;
@@ -370,12 +376,12 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void PlaceRect(Rect rect) {
             railPlace.Placed(WindowGeometry.ToArea(rect), Scale);
-            WindowGeometry.Place((RectTransform)host.MainWindow.transform, rect);
-            host.VisibleUi.Invalidate();
+            WindowGeometry.Place((RectTransform)presentation.MainWindow.transform, rect);
+            presentation.VisibleUi.Invalidate();
         }
 
         string State() {
-            var bounds = host.PanelBounds;
+            var bounds = presentation.PanelBounds;
             var mode = Compact ? "compact" : "full";
             var outliner = OutlinerShown ? $"shown ({OutlinerRows} rows)" : "hidden";
             var corner = $"{Mathf.RoundToInt(bounds.x)}, {Mathf.RoundToInt(bounds.y)}";

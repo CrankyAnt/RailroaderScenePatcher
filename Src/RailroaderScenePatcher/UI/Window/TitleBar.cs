@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher.UI.Window {
         static readonly Color GlyphColour = new Color32(0xC0, 0xAE, 0x89, 0xFF);
         static readonly Color OpenGlyphColour = new Color32(0xFF, 0xF2, 0xD6, 0xFF);
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         readonly WindowManager manager;
         readonly List<UnityEngine.Object> glyphAssets = new List<UnityEngine.Object>();
         readonly Vector3[] closeCorners = new Vector3[4];
@@ -37,8 +37,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal Action ResetRequested;
 
-        internal TitleBar(NativePresentation host, WindowManager manager) {
-            this.host = host;
+        internal TitleBar(NativePresentation presentation, WindowManager manager) {
+            this.presentation = presentation;
             this.manager = manager;
         }
 
@@ -52,13 +52,14 @@ namespace RailroaderScenePatcher.UI.Window {
             if (!TryAddHelp()) return;
             reset = TryAddIcon(ResetIcon(), out _);
             details = TryAddIcon(DetailsIcon(), out detailsGlyph);
-            host.Rail.AddTitleIcon();
+            var mode = TryAddIcon(presentation.Rail.ModeIcon(), out var modeGlyph);
+            presentation.Rail.ModeIconAdded(mode, modeGlyph);
             Place();
             ApplyAvailability();
         }
 
         // Adds one icon button; a failure is recorded in IconProblem and leaves the title bar without that icon.
-        internal RectTransform TryAddIcon(TitleBarIcon icon, out Image glyph) {
+        RectTransform TryAddIcon(TitleBarIcon icon, out Image glyph) {
             try {
                 return AddIcon(icon, out glyph);
             } catch (Exception e) {
@@ -83,7 +84,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (height <= 0 || width <= 0) return;
             var middle = (lowerLeft.y + upperLeft.y) * 0.5f;
             var right = lowerLeft.x - ButtonGap;
-            foreach (var button in new[] { help, reset, details, host.Rail.TitleIcon }) {
+            foreach (var button in new[] { help, reset, details, presentation.Rail.TitleIcon }) {
                 if (button == null) continue;
                 button.sizeDelta = new Vector2(width, height);
                 button.localPosition = new Vector3(right, middle, 0);
@@ -94,13 +95,13 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // A locked file leaves only help and details; a pending or running edit switches every button off.
         internal void ApplyAvailability() {
-            var idle = !host.Busy.Active;
-            SetInteractable(idle && !host.RepairMode, reset, close, host.Rail.TitleIcon);
+            var idle = !presentation.Busy.Active;
+            SetInteractable(idle && !presentation.RepairMode, reset, close, presentation.Rail.TitleIcon);
             SetInteractable(idle, help, details);
             if (close == null) return;
             var tooltip = close.Ensure<UITooltipProvider>();
-            tooltip.DynamicTooltipInfo = () => new TooltipInfo("Close", CommandBand.Tooltip(null, host.LockReason));
-            tooltip.enabled = host.RepairMode;
+            tooltip.DynamicTooltipInfo = () => new TooltipInfo("Close", CommandBand.Tooltip(null, presentation.LockReason));
+            tooltip.enabled = presentation.RepairMode;
         }
 
         internal void Dispose() {
@@ -132,7 +133,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The Close button is the window's first button outside its content.
         Button FindCloseButton() {
-            var native = host.MainWindow.NativeWindow;
+            var native = presentation.MainWindow.NativeWindow;
             var content = native.contentRectTransform;
             return native
                 .GetComponentsInChildren<Button>(true)
@@ -140,11 +141,11 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void ToggleWindowHelp() {
-            host.Help.Toggle(HelpWindowController.WindowRegion);
+            presentation.Help.Toggle(HelpWindowController.WindowRegion);
         }
 
         TooltipInfo HelpTooltip() {
-            var open = host.Help.Region == HelpWindowController.WindowRegion;
+            var open = presentation.Help.Region == HelpWindowController.WindowRegion;
             var description = open ? "Close Scene Patcher help." : "Open Scene Patcher help.";
             return new TooltipInfo("Window help", CommandBand.Tooltip(description, null));
         }
@@ -175,7 +176,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 ProblemLabel = "Reset layout",
                 Sprite = sprite,
                 Click = () => ResetRequested?.Invoke(),
-                Tooltip = () => new TooltipInfo("Reset layout", CommandBand.Tooltip(ResetTip, host.LockReason)),
+                Tooltip = () => new TooltipInfo("Reset layout", CommandBand.Tooltip(ResetTip, presentation.LockReason)),
             };
         }
 
@@ -187,8 +188,9 @@ namespace RailroaderScenePatcher.UI.Window {
                 Name = "CrankyAnt Scene Patcher session details",
                 ProblemLabel = "Session details",
                 Sprite = sprite,
-                Click = host.Details.Toggle,
-                Tooltip = () => new TooltipInfo("Session details", host.Details.Open ? "Close the session details." : OpenDetailsTip),
+                Click = presentation.Details.Toggle,
+                Tooltip = () => new TooltipInfo(
+                    "Session details", presentation.Details.Open ? "Close the session details." : OpenDetailsTip),
             };
         }
 
@@ -243,14 +245,14 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void Run(Action click) {
-            if (host.Disposed) return;
+            if (presentation.Disposed) return;
             click?.Invoke();
-            host.RequestRefresh();
+            presentation.RequestRefresh();
         }
 
         void ShowDetailsState() {
             if (detailsGlyph == null) return;
-            var colour = host.Details.Open ? OpenGlyphColour : GlyphColour;
+            var colour = presentation.Details.Open ? OpenGlyphColour : GlyphColour;
             if (detailsGlyph.color != colour) detailsGlyph.color = colour;
         }
 

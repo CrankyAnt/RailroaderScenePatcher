@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher.Session {
 
         // Position and rotation in degrees; a group shows the position of its middle. Null without a whole placement.
         internal double[] PlacementValues() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             if (selected == null || selected.Position.Count != 3 || selected.Rotation.Count != 4) return null;
             var rotation = selected.Rotation;
             var angles = new Quaternion((float)rotation[0], (float)rotation[1], (float)rotation[2], (float)rotation[3]).eulerAngles;
@@ -98,28 +98,41 @@ namespace RailroaderScenePatcher.Session {
             return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
         }
 
+        // The placement that typed fields describe; null when a value is missing or invalid. The fields of a member of
+        // a group hold the centre of its group, so its placement is taken back to the member's own root.
+        internal Placement EnteredPlacement(string[] typed, double[] own, SceneObservation observation) {
+            var entered = EnteredEditValues.Placement(typed, own, observation?.Rotation, EnteredRotation);
+            var middle = host.GroupPiece.Inspected(observation)?.Center;
+            return entered != null && middle.HasValue ? GizmoDrag.AtRoot(entered, middle.Value) : entered;
+        }
+
+        static double[] EnteredRotation(double x, double y, double z) {
+            var rotation = Quaternion.Euler((float)x, (float)y, (float)z);
+            return new double[] { rotation.x, rotation.y, rotation.z, rotation.w };
+        }
+
         internal string[] CurrentBinding() {
-            var at = host.Selected?.MarkerLocation;
+            var at = host.Inspected.Row?.MarkerLocation;
             if (at == null) return new[] { "", "a", "" };
             return new[] { at.Segment ?? "", at.End, CommandBand.Number(at.Distance) };
         }
 
         internal IReadOnlyList<string> CurrentSegments() {
             var attachment = host.Editor.Attachment;
-            if (!host.Kind.HoldsConstructionSegments || attachment == null) return Array.Empty<string>();
+            if (!host.Inspected.HoldsConstructionSegments || attachment == null) return Array.Empty<string>();
             try {
-                var segments = attachment.Session.ConstructionSegmentsOf(host.Selected.Identity);
+                var segments = attachment.Session.ConstructionSegmentsOf(host.Inspected.Row.Identity);
                 return segments?.Ids ?? (IReadOnlyList<string>)Array.Empty<string>();
             } catch {
                 return Array.Empty<string>();
             }
         }
 
-        string PadLengthText() => host.Selected?.PadLength is double length ? CrossingPadScene.DisplayLength(length) : "";
+        string PadLengthText() => host.Inspected.Row?.PadLength is double length ? CrossingPadScene.DisplayLength(length) : "";
 
         // Sets aside what the player typed and didn't apply. submitted are the fields that the running edit applies.
         internal EditDrafts ReadDrafts(string[] submitted = null) {
-            if (host.Selected == null) return null;
+            if (host.Inspected.Row == null) return null;
             var drafts = new List<FieldDraft>();
 
             void Add(string label, string[] fields, string[] observed) {
@@ -131,13 +144,13 @@ namespace RailroaderScenePatcher.Session {
             Add("Segments", Segments, new[] { CommandBand.SegmentText(CurrentSegments()) });
             Add("Replacement ID", host.MarkerIds.Fields, new[] { host.MarkerIds.CurrentMarkerId() });
             Add("Pad length", PadLength, new[] { PadLengthText() });
-            return new EditDrafts(host.Selected, drafts);
+            return new EditDrafts(host.Inspected.Row, drafts);
         }
 
         // Puts the drafts back into their fields; when another object is inspected by now, tells what was dropped.
         internal void RestoreDrafts(EditDrafts drafts) {
             if (drafts == null) return;
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var target = drafts.Target;
             var sameTarget = selected != null && ReferenceEquals(target.Handle, selected.Handle)
                 && TargetIdentity.SameObject(target.Identity, selected.Identity);

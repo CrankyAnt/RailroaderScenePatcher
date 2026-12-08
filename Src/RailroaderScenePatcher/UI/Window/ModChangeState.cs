@@ -15,16 +15,20 @@ namespace RailroaderScenePatcher.UI.Window {
     internal sealed class ModChangeState {
         internal const string StateTip = "Whether this mod added the object or changed an existing object.";
 
-        readonly PatcherBehaviour host;
+        readonly EditorLink editor;
+        readonly InventoryScan scan;
+        readonly InspectedObject inspected;
 
-        internal ModChangeState(PatcherBehaviour host) {
-            this.host = host;
+        internal ModChangeState(EditorLink editor, InventoryScan scan, InspectedObject inspected) {
+            this.editor = editor;
+            this.scan = scan;
+            this.inspected = inspected;
         }
 
         internal string EditedModId {
             get {
                 try {
-                    return host.Editor.Attachment?.Session.ScenePatchFileKey;
+                    return editor.Attachment?.Session.ScenePatchFileKey;
                 } catch {
                     return null;
                 }
@@ -36,8 +40,8 @@ namespace RailroaderScenePatcher.UI.Window {
         // Includes the modification of a group the range dissolved, shown on the part left in range.
         internal bool IsChanged(SceneObservation entry) {
             try {
-                var entries = host.Scan.Inventory?.Entries;
-                return host.Editor.Attachment != null && GroupChanges.IsChanged(host.Editor.Attachment.Session, entries, entry);
+                var entries = scan.Inventory?.Entries;
+                return editor.Attachment != null && GroupChanges.IsChanged(editor.Attachment.Session, entries, entry);
             } catch {
                 return false;
             }
@@ -46,9 +50,9 @@ namespace RailroaderScenePatcher.UI.Window {
         // How the object's modification failed; null when it has none or it is applied.
         internal FailureKind? FailureOf(SceneObservation entry) {
             try {
-                if (host.Editor.Attachment == null || entry == null) return null;
-                var session = host.Editor.Attachment.Session;
-                var entries = host.Scan.Inventory?.Entries;
+                if (editor.Attachment == null || entry == null) return null;
+                var session = editor.Attachment.Session;
+                var entries = scan.Inventory?.Entries;
                 var changed = GroupChanges.IsChanged(session, entries, entry);
                 var notApplied = GroupChanges.NotApplied(session, entries, entry);
                 return CommandBand.ShownFailure(changed, notApplied?.Kind);
@@ -61,7 +65,7 @@ namespace RailroaderScenePatcher.UI.Window {
             CommandBand.Badges(IsChanged(entry), IsAdded(entry), FailureOf(entry));
 
         internal string InspectedBadgeMarkup() {
-            var markup = Badges(host.Selected)
+            var markup = Badges(inspected.Row)
                 .Select(badge => badge.Markup)
                 .DefaultIfEmpty("Unchanged");
             return String.Join(" ", markup);
@@ -70,7 +74,7 @@ namespace RailroaderScenePatcher.UI.Window {
         // A question to the session about an object; false when there is no session or it can't answer.
         internal bool Holds(TargetIdentity identity, Func<PatchEditingSession, bool> holds) {
             try {
-                return host.Editor.Attachment != null && identity != null && holds(host.Editor.Attachment.Session);
+                return editor.Attachment != null && identity != null && holds(editor.Attachment.Session);
             } catch {
                 return false;
             }

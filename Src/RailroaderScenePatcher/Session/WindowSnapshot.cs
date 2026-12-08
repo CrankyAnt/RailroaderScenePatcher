@@ -52,7 +52,7 @@ namespace RailroaderScenePatcher.Session {
             var inspector = host.Inspector;
             Add(inspector.ActiveTab);
             Add(host.Window.Presentation?.Help.Region);
-            Add(inspector.Choice.ShowsDetails);
+            Add(inspector.PendingChoice.ShowsDetails);
             Add(inspector.PlacementTab.Gizmo.Tool);
             Add(host.Requests.Place);
 

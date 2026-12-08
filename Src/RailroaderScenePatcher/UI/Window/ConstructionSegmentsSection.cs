@@ -22,18 +22,18 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly ModChangeState modChanges;
         readonly ConnectionsTab tab;
 
-        internal ConstructionSegmentsSection(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector, ConnectionsTab tab) {
+        internal ConstructionSegmentsSection(PatcherBehaviour host, ScenePatcherUi ui, ModChangeState modChanges, ConnectionsTab tab) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
+            this.modChanges = modChanges;
             this.tab = tab;
         }
 
         public void Draw(UIPanelBuilder builder) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var block = host.Blocks.EditBlock();
             ui.Section(builder, "Replacement targets");
             ui.ActionRow(builder, ReplacementActs(), null);
@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public UiAct[] ReplacementActs() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var busy = host.Blocks.EditBlock() ?? tab.WorldPickBlock;
             var pick = ScenePatcherUi.Slot(
                 "Segment",
@@ -57,7 +57,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public TrackLocationRow LocationActs(string block) {
-            var identity = host.Selected?.Identity;
+            var identity = host.Inspected.Row?.Identity;
             var current = host.Fields.CurrentSegments();
             var set = ScenePatcherUi.Typed(
                 ScenePatcherUi.Slot("Set", SetTip, null, Apply, "Set construction segments"),
@@ -68,7 +68,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 block ?? CommandBand.SegmentDetachReason,
                 () => { },
                 "Detach construction segments");
-            var hasValue = inspector.ModChanges.Holds(identity, session => session.HasConstructionSegments(identity));
+            var hasValue = modChanges.Holds(identity, session => session.HasConstructionSegments(identity));
             var cannotClear = block ?? CommandBand.ClearSegmentsReason(hasValue);
             var clear = ScenePatcherUi.Slot(CommandBand.ClearSegments, ClearTip, cannotClear, () => Clear(identity));
             return new TrackLocationRow(set, detach, clear, PickedAct(block));
@@ -79,14 +79,14 @@ namespace RailroaderScenePatcher.UI.Window {
             var isSegment = confirmed != null && confirmed.Kind == SelectionKind.TrackSegment;
             var reason = block ?? (isSegment ? null : "Click Segment to choose a segment, then confirm it.");
             return ScenePatcherUi.Slot("Picked", PickedTip, reason, () => {
-                var missing = host.Selected?.MissingConstructionSegments;
+                var missing = host.Inspected.Row?.MissingConstructionSegments;
                 host.Fields.Segments[0] = CommandBand.AddSegment(host.Fields.Segments[0], confirmed.Identifier, missing);
                 ui.FieldsChanged();
             }, "Picked segment");
         }
 
         void Apply() {
-            var identity = host.Selected.Identity;
+            var identity = host.Inspected.Row.Identity;
             var ids = CommandBand.SegmentIds(host.Fields.Segments[0]);
             if (ids.Count == 0) {
                 host.Feedback.Refuse(FeedbackPlace.Segments, Action, NoIds);

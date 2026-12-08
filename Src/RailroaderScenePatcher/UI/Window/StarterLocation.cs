@@ -24,18 +24,21 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly InspectedEdits inspectedEdits;
+        readonly ModChangeState modChanges;
         readonly ConnectionsTab tab;
 
-        internal StarterLocation(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector, ConnectionsTab tab) {
+        internal StarterLocation(
+            PatcherBehaviour host, ScenePatcherUi ui, InspectedEdits inspectedEdits, ModChangeState modChanges, ConnectionsTab tab) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
+            this.inspectedEdits = inspectedEdits;
+            this.modChanges = modChanges;
             this.tab = tab;
         }
 
         public void Draw(UIPanelBuilder builder) {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var block = host.Blocks.EditBlock();
             ui.Section(builder, "Place on the track");
             ui.ActionRow(builder, ReplacementActs(), null);
@@ -50,12 +53,12 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             host.MarkerIds.Draw(builder);
             ui.Section(builder, "Starting cars");
-            DrawWreck(builder, selected.Identity, inspector.Edits.Unavailable(SupportedEdits.Wreck) ?? block);
+            DrawWreck(builder, selected.Identity, inspectedEdits.Unavailable(SupportedEdits.Wreck) ?? block);
             StarterReaders.DrawUsedBy(ui, builder, selected);
         }
 
         public UiAct[] ReplacementActs() {
-            var selected = host.Selected;
+            var selected = host.Inspected.Row;
             var busy = host.Blocks.EditBlock() ?? tab.WorldPickBlock;
             var pick = ScenePatcherUi.Slot(
                 "Segment", PickTip, busy, () => host.Choice.Begin(SelectionKind.TrackSegment, selected), "Place on a segment");
@@ -63,7 +66,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public TrackLocationRow LocationActs(string block) {
-            var identity = host.Selected?.Identity;
+            var identity = host.Inspected.Row?.Identity;
             var set = ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", SetTip, null, Apply, "Set track location"), () => SetReason(block));
             // The setup can't place its cars without the location, so Detach only shows why it is refused.
             var detach = ScenePatcherUi.Slot(
@@ -72,7 +75,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 block ?? StarterPlacements.NoDetach,
                 () => { },
                 "Detach track location");
-            var hasValue = inspector.ModChanges.Holds(identity, session => session.HasStarterTrack(identity));
+            var hasValue = modChanges.Holds(identity, session => session.HasStarterTrack(identity));
             var cannotClear = block ?? CommandBand.ClearLocationReason(hasValue);
             var clear = ScenePatcherUi.Slot(CommandBand.ClearLocation, ClearTip, cannotClear, () => Clear(identity));
             var pick = tab.PickedSegmentAct(
@@ -108,7 +111,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void Apply() {
-            var identity = host.Selected.Identity;
+            var identity = host.Inspected.Row.Identity;
             var location = EnteredEditValues.TrackLocation(host.Fields.Binding);
             if (location == null) {
                 host.Feedback.Refuse(FeedbackPlace.Binding, "Track location", ConnectionsTab.InvalidLocation);

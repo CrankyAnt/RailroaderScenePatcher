@@ -9,13 +9,13 @@ namespace RailroaderScenePatcher.Session {
     // What the patcher reports about one load of a world: the status line, the diagnostics the window lists and the
     // rows in the game's Log window. A problem is reported once per load, by its key.
     internal sealed class PatcherReports {
-        readonly PatcherBehaviour host;
+        readonly Func<bool> inMapEditor;
         readonly HashSet<string> reported = new HashSet<string>();
         NativeRows rows;
         string loadId = NewLoadId();
 
-        internal PatcherReports(PatcherBehaviour host) {
-            this.host = host;
+        internal PatcherReports(Func<bool> inMapEditor) {
+            this.inMapEditor = inMapEditor;
         }
 
         internal List<string> Diagnostics { get; } = new List<string>();
@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.Session {
         internal bool FirstTime(string key) => reported.Add(key);
 
         internal void AddMapEditorDiagnostic(string message) {
-            if (!host.World.InMapEditor || Diagnostics.Contains(message)) return;
+            if (!inMapEditor() || Diagnostics.Contains(message)) return;
             Diagnostics.Add(message);
         }
 

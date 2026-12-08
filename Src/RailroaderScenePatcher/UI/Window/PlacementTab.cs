@@ -18,19 +18,20 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly InspectedEdits inspectedEdits;
         readonly PlacementValueRows rows;
         // In the order of CommandBand.NumericMode, GizmoMode, SnapMode and FollowMode.
         readonly IPlacementMode[] modes;
 
-        internal PlacementTab(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal PlacementTab(PatcherBehaviour host, ScenePatcherUi ui, InspectedEdits inspectedEdits) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
-            rows = new PlacementValueRows(host, ui);
-            Numeric = new NumericPlacementMode(host, rows);
-            Gizmo = new GizmoPlacementMode(host, ui, inspector, rows);
-            modes = new IPlacementMode[] { Numeric, Gizmo, new SnapPlacementMode(host, ui), new FollowPlacementMode(host, ui) };
+            this.inspectedEdits = inspectedEdits;
+            rows = new PlacementValueRows(host.GroupPiece, host.Inspected, host.Fields, ui);
+            var numeric = new NumericPlacementMode(host.Fields, host.Inspected, host.Feedback, host.Edits, rows);
+            Gizmo = new GizmoPlacementMode(host, ui, this, rows);
+            var snap = new SnapPlacementMode(host.Snapping, host.Input, host.Edits, ui);
+            modes = new IPlacementMode[] { numeric, Gizmo, snap, new FollowPlacementMode(host, ui) };
         }
 
         public string Id => ScenePatcherUi.PlacementTab;
@@ -38,16 +39,15 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The chosen mode, one of the CommandBand placement modes.
         internal int Mode { get; set; }
-        internal NumericPlacementMode Numeric { get; }
         internal GizmoPlacementMode Gizmo { get; }
 
         public void Draw(UIPanelBuilder builder) {
-            if (host.Kind.IsPad) {
+            if (host.Inspected.IsPad) {
                 ui.PlainLabel(builder, PadNote);
                 return;
             }
-            var selected = host.Selected;
-            var edits = inspector.Edits.Read();
+            var selected = host.Inspected.Row;
+            var edits = inspectedEdits.Read();
             var moveBlock = SupportedEdits.ReasonOf(edits, SupportedEdits.Move);
             if (moveBlock != null) Mode = CommandBand.NumericMode;
             if (selected.Family == StarterPlacements.Family) DrawTrackPoint(builder);
@@ -63,10 +63,10 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         public UiAct[] Acts() {
-            if (host.Kind.IsPad) return Array.Empty<UiAct>();
-            var selected = host.Selected;
-            var moveBlock = selected == null ? null : inspector.Edits.Unavailable(SupportedEdits.Move);
-            var block = moveBlock ?? inspector.EditBlock;
+            if (host.Inspected.IsPad) return Array.Empty<UiAct>();
+            var selected = host.Inspected.Row;
+            var moveBlock = selected == null ? null : inspectedEdits.Unavailable(SupportedEdits.Move);
+            var block = moveBlock ?? host.Blocks.TabBlock;
             var cannotMove = selected != null && SupportedEdits.PlacementModes(selected).Count == 0;
             return cannotMove ? Array.Empty<UiAct>() : modes[Mode].Acts(block);
         }
@@ -83,7 +83,7 @@ namespace RailroaderScenePatcher.UI.Window {
             builder.AddSegmentedControlCompact(segments => {
                 foreach (var index in SupportedEdits.PlacementModes(selected)) {
                     var mode = modes[index];
-                    var modeBlock = SupportedEdits.ModeBlock(edits, index, !host.Kind.IsRefusedEquipment);
+                    var modeBlock = SupportedEdits.ModeBlock(edits, index, !host.Inspected.IsRefusedEquipment);
                     var choose = ui.Presentation.Action(() => {
                         if (modeBlock == null) host.Snapping.ChangePlacementMode(index);
                     });

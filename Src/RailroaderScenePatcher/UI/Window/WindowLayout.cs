@@ -13,15 +13,15 @@ namespace RailroaderScenePatcher.UI.Window {
         // UI in the window's column that ends above this share of the screen height counts as the top-right button area.
         const float TopRightAreaScreenShare = 0.25f;
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         readonly List<Rect> occupied = new List<Rect>();
         Vector2 screen;
         float nextCheck;
         bool placed;
         bool hadSavedBounds;
 
-        internal WindowLayout(NativePresentation host) {
-            this.host = host;
+        internal WindowLayout(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         // Screen pixels per canvas unit, as of the last layout.
@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (saved.Size == null) return;
             try {
                 var size = saved.Size.Value;
-                var native = host.MainWindow.NativeWindow;
+                var native = presentation.MainWindow.NativeWindow;
                 var frame = WindowGeometry.WindowFrame(native);
                 var width = CommandBand.RestoredContent(size.x, ScenePatchWindow.MinimumWidth, frame.x);
                 var height = CommandBand.RestoredContent(size.y, ScenePatchWindow.MinimumHeight, frame.y);
@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // Runs when forced, when the screen or the scale changed, or when the regular check is due; never during a drag.
         internal void Apply(bool force) {
-            var canvas = host.MainWindow.GetComponentInParent<Canvas>();
+            var canvas = presentation.MainWindow.GetComponentInParent<Canvas>();
             var currentScale = canvas == null ? 1 : canvas.scaleFactor;
             var size = new Vector2(Screen.width, Screen.height);
             var upToDate = size == screen && currentScale == Scale && Time.unscaledTime < nextCheck;
@@ -61,17 +61,17 @@ namespace RailroaderScenePatcher.UI.Window {
             var dragging = Input.GetMouseButton(0) || Input.GetMouseButtonUp(0);
             if (dragging) return;
             nextCheck = Time.unscaledTime + SecondsBetweenChecks;
-            if (currentScale != Scale) host.Help.RequestFit();
+            if (currentScale != Scale) presentation.Help.RequestFit();
             screen = size;
             Scale = currentScale;
-            host.VisibleUi.Invalidate();
-            if (host.Entry.Floating && !PlaceFloatingEntry()) {
-                if (host.IsOpen) host.Close();
+            presentation.VisibleUi.Invalidate();
+            if (presentation.Entry.Floating && !PlaceFloatingEntry()) {
+                if (presentation.IsOpen) presentation.Close();
                 return;
             }
-            if (!host.IsOpen) return;
-            if (host.Rail.Compact) {
-                host.Rail.ClampLayout();
+            if (!presentation.IsOpen) return;
+            if (presentation.Rail.Compact) {
+                presentation.Rail.ClampLayout();
                 return;
             }
             KeepMainWindowOnScreen();
@@ -79,12 +79,12 @@ namespace RailroaderScenePatcher.UI.Window {
 
         bool PlaceFloatingEntry() {
             CollectOtherUi();
-            return host.Entry.PlaceFloating(occupied, Scale);
+            return presentation.Entry.PlaceFloating(occupied, Scale);
         }
 
         // A window that the user or a saved record placed stays where it is, moved only as far as the screen needs.
         void KeepMainWindowOnScreen() {
-            var current = host.PanelBounds;
+            var current = presentation.PanelBounds;
             var within = PanelPlacement.Within(WindowGeometry.ToArea(current), Screen.width, Screen.height);
             var keepsItsPlace = within != null && (placed || hadSavedBounds);
             if (!keepsItsPlace) {
@@ -99,7 +99,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void MoveMainWindow(Rect bounds) {
-            var window = host.MainWindow;
+            var window = presentation.MainWindow;
             WindowGeometry.Place((RectTransform)window.transform, bounds);
             placed = true;
             SavedWindowBounds.Save(window.NativeWindow);
@@ -120,7 +120,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void CollectOtherUi() {
             occupied.Clear();
-            host.VisibleUi.Collect(occupied, false);
+            presentation.VisibleUi.Collect(occupied, false);
         }
     }
 }

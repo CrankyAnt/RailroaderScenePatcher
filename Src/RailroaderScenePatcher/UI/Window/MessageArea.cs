@@ -19,22 +19,22 @@ namespace RailroaderScenePatcher.UI.Window {
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
-        readonly InspectorLayout inspector;
+        readonly PendingChoiceFooter pendingChoice;
         readonly FooterStatus status;
         GameObject gizmoDragLine;
         GameObject padDragLine;
 
-        internal MessageArea(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
+        internal MessageArea(PatcherBehaviour host, ScenePatcherUi ui, PendingChoiceFooter pendingChoice, ObjectActivity activity) {
             this.host = host;
             this.ui = ui;
-            this.inspector = inspector;
-            status = new FooterStatus(host, inspector);
+            this.pendingChoice = pendingChoice;
+            status = new FooterStatus(host, pendingChoice, activity);
         }
 
         // Returns the area's layout, so that the caller decides whether it takes the height that is left.
         internal LayoutElement Draw(UIPanelBuilder builder, float height) {
             builder.AddHRule();
-            if (host.Input.Selection?.Pending == null) inspector.Choice.ChoiceEnded();
+            if (host.Input.Selection?.Pending == null) pendingChoice.ChoiceEnded();
             var primary = status.Primary();
             var firstLine = status.Line(primary);
             var view = ui.Presentation.Scroll(builder, height, lines => DrawLines(lines, primary, firstLine), false);

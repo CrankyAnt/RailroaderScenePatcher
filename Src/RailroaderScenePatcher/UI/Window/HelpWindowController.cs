@@ -14,7 +14,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal const string WindowRegion = "main";
         const float TextPadding = 12;
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         HelpWindow window;
         // Ticks left before the shown window is fitted; the text needs a built layout first.
         int ticksUntilFit;
@@ -22,8 +22,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal Action<UIPanelBuilder, string> Draw;
 
-        internal HelpWindowController(NativePresentation host) {
-            this.host = host;
+        internal HelpWindowController(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         // The region the window shows, or null while it is closed.
@@ -33,13 +33,13 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // Opens the window on the region; closes it when it already shows that region.
         internal void Toggle(string region) {
-            if (host.Disposed || region == null) return;
+            if (presentation.Disposed || region == null) return;
             try {
                 var showsRegion = Region == region && Shown;
                 if (showsRegion) {
                     window.NativeWindow.CloseWindow();
                     Region = null;
-                    host.RequestRefresh();
+                    presentation.RequestRefresh();
                     return;
                 }
                 if (window == null) Create();
@@ -47,17 +47,17 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (Shown) window.Refresh();
                 else window.Show();
                 ticksUntilFit = 2;
-                host.VisibleUi.Invalidate();
-                host.RequestRefresh();
+                presentation.VisibleUi.Invalidate();
+                presentation.RequestRefresh();
             } catch {
                 Region = null;
             }
         }
 
         internal void Close() {
-            if (host.Disposed || window == null) return;
+            if (presentation.Disposed || window == null) return;
             CloseWithMainWindow();
-            host.RequestRefresh();
+            presentation.RequestRefresh();
         }
 
         internal void CloseWithMainWindow() {
@@ -99,10 +99,10 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void ShownChanged(bool shown) {
-            host.VisibleUi.Invalidate();
-            if (shown || host.Disposed) return;
+            presentation.VisibleUi.Invalidate();
+            if (shown || presentation.Disposed) return;
             Region = null;
-            host.RequestRefresh();
+            presentation.RequestRefresh();
             removeWhenClosed = true;
         }
 
@@ -125,14 +125,14 @@ namespace RailroaderScenePatcher.UI.Window {
                 var native = window.NativeWindow;
                 var frame = WindowGeometry.WindowFrame(native);
                 var view = window.GetComponentInChildren<ScrollRect>(true);
-                var screenHeight = Screen.height / Mathf.Max(0.01f, host.Layout.Scale);
+                var screenHeight = Screen.height / Mathf.Max(0.01f, presentation.Layout.Scale);
                 float TextHeight(float width) => TextHeightAt(native, view, new Vector2(width, screenHeight));
                 var fit = PanelPlacement.HelpSize(TextHeight, screenHeight, frame.y, HelpWindow.MinimumHeight);
                 native.SetContentSize(new Vector2(fit.Width, fit.Height));
                 Canvas.ForceUpdateCanvases();
                 if (view != null) view.verticalNormalizedPosition = 1;
                 PlaceBesideMainWindow(native, fit.Width, frame.y);
-                host.VisibleUi.Invalidate();
+                presentation.VisibleUi.Invalidate();
             } catch { }
         }
 
@@ -149,8 +149,8 @@ namespace RailroaderScenePatcher.UI.Window {
         void PlaceBesideMainWindow(GameWindow native, float contentWidth, float frameHeight) {
             var transform = (RectTransform)native.transform;
             var size = WindowGeometry.Bounds(transform).size;
-            var panel = host.PanelBounds;
-            var gap = PanelPlacement.HelpMargin * host.Layout.Scale;
+            var panel = presentation.PanelBounds;
+            var gap = PanelPlacement.HelpMargin * presentation.Layout.Scale;
             var mapEditorTitleBar = MapEditorWindowBounds.TitleBar();
             var area = PanelPlacement.HelpPlace(
                 panel.xMin, panel.xMax, size.x, size.y, Screen.width, Screen.height, gap, mapEditorTitleBar);

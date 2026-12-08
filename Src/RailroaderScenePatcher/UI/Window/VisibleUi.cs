@@ -16,15 +16,15 @@ namespace RailroaderScenePatcher.UI.Window {
         // A graphic that covers half the screen or more is a backdrop, not a control.
         const float LargestGraphicScreenShare = 0.5f;
 
-        readonly NativePresentation host;
+        readonly NativePresentation presentation;
         readonly List<Rect> worldBounds = new List<Rect>();
         // The frame the cached bounds were collected on, or -1 when they must be collected again.
         int cachedFrame = -1;
         float cachedUntil;
         Transform tooltipCallout;
 
-        internal VisibleUi(NativePresentation host) {
-            this.host = host;
+        internal VisibleUi(NativePresentation presentation) {
+            this.presentation = presentation;
         }
 
         internal void Invalidate() {
@@ -60,10 +60,10 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void AddOwned(List<Rect> bounds) {
-            var window = host.MainWindow;
+            var window = presentation.MainWindow;
             var windowOnScreen = window != null && WindowGeometry.ScreenCanvas(window.GetComponentInParent<Canvas>());
-            if (windowOnScreen) WindowGeometry.AddBounds(bounds, host.PanelBounds);
-            if (host.Entry.OnScreenCanvas) WindowGeometry.AddBounds(bounds, host.Entry.Bounds);
+            if (windowOnScreen) WindowGeometry.AddBounds(bounds, presentation.PanelBounds);
+            if (presentation.Entry.OnScreenCanvas) WindowGeometry.AddBounds(bounds, presentation.Entry.Bounds);
         }
 
         void AddShownWindows(List<Rect> bounds, bool includeOwned) {
@@ -71,7 +71,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (manager == null) return;
             foreach (var native in manager.GetComponentsInChildren<GameWindow>()) {
                 if (!IsVisibleWindow(native)) continue;
-                if (!includeOwned && host.Owns(native.gameObject)) continue;
+                if (!includeOwned && presentation.Owns(native.gameObject)) continue;
                 WindowGeometry.AddBounds(bounds, WindowGeometry.Bounds((RectTransform)native.transform));
             }
         }
@@ -99,7 +99,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (!node.gameObject.activeSelf || node == tooltipCallout) return;
             var isWindowRoot = node.GetComponent<GameWindow>() != null || node.GetComponent<InspectionInputBlocker>() != null;
             if (isWindowRoot) return;
-            if (!includeOwned && host.Owns(node.gameObject)) return;
+            if (!includeOwned && presentation.Owns(node.gameObject)) return;
             var graphic = node.GetComponent<Graphic>();
             var takesClicks = graphic != null && graphic.enabled && graphic.raycastTarget;
             if (takesClicks) AddGraphic(graphic, rootCanvas, bounds, includeOwned);
