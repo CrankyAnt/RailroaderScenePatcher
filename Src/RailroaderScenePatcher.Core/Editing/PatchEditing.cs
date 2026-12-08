@@ -526,7 +526,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 Commit(target, engine.ResolveUnique(target), null, entry.Key, null, entry.Value);
             } catch (Exception e) {
                 scenePatchFile!.Replace(entry.Key, entry.Value);
-                var reason = PatcherLog.Reason(e);
+                var reason = PatcherLog.Reason(e) ?? "";
                 Refuse(entry.Key, entry.Value, reason);
                 NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + reason + ".", StatusTone.Bad);
             }
@@ -1566,7 +1566,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 #if SCENE_PATCHER_FAULTS
         FaultInjection.EndAttempt();
 #endif
-        outcome.Error = PatcherLog.Reason(e);
+        outcome.Error = PatcherLog.Reason(e) ?? "";
         var attempt = e as AttemptFailure;
         outcome.Failure = attempt?.Kind ?? FailureKind.Refused;
         if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; }
@@ -1662,7 +1662,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         } catch (Exception e) {
             value = current;
             uncertain = true;
-            IncompleteOperation = name + " couldn't be reversed or reapplied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e)) + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
+            IncompleteOperation = name + " couldn't be reversed or reapplied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "") + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
         }
         RegisterPatchAction(() => Replay(name, slot, target, current, generation, keyGeneration), name);
     }
@@ -1740,7 +1740,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             restored = restore();
         } catch (Exception r) { restoreError = r; PatcherLog.Unexpected("restoring an object after a failed edit", r); }
         if (restored) { left = null; return true; }
-        left = PatchFiles.RemainingState.Describe(prior!, () => scene.Read(target), restoreError == null ? null! : PatcherLog.Reason(restoreError));
+        left = PatchFiles.RemainingState.Describe(prior!, () => scene.Read(target), restoreError == null ? null! : PatcherLog.Reason(restoreError) ?? "");
         engine.SetUnsafe(target, true, left);
         return false;
     }
@@ -1777,7 +1777,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             scenePatchFile.Replace(key, current!);
             if (mutating) PatcherLog.Unexpected("editing " + identity.Path, e);
             if (mutating) try { NameModObject(target, current); } catch (Exception naming) { PatcherLog.Debug("Restoring the mod object name of " + identity.Path + " failed: " + PatcherLog.Reason(naming, useBaseException: true)); }
-            if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e));
+            if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e) ?? "");
             if (!mutating) throw;
             if (!TryRestoreAndDescribe(engine, scene, target, prior, () => RestorePrior(target, prior, snapshot), out var left, tripFault: true))
                 throw FailureWithReason(FailureKind.IncompleteCleanup, "The edit failed. Cleanup could not be verified. Reason: ", e, left);
@@ -1811,7 +1811,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 engine.GuardMutation(target, resolved, mapContext, inspected!);
                 try { ApplyAndVerify(scene, resolved, desired); }
                 catch (Exception e) {
-                    var left = PatchFiles.RemainingState.Describe(desired, () => scene.Read(resolved), PatcherLog.Reason(e));
+                    var left = PatchFiles.RemainingState.Describe(desired, () => scene.Read(resolved), PatcherLog.Reason(e) ?? "");
                     engine.SetUnsafe(resolved, true, left);
                     throw FailureWithReason(FailureKind.IncompleteCleanup, "The object still does not match the scene patch file. Reason: ", e, left);
                 }
@@ -1938,7 +1938,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (SaveRefusal != null) return SaveRefusal;
         if (FreshStartPending) {
             try { versionRecovery.CheckReplacement(); }
-            catch (Exception e) { var reason = PatcherLog.Reason(e); return reason.Length == 0 ? reason : Char.ToUpperInvariant(reason[0]) + reason.Substring(1); }
+            catch (Exception e) { var reason = PatcherLog.Reason(e) ?? ""; return reason.Length == 0 ? reason : Char.ToUpperInvariant(reason[0]) + reason.Substring(1); }
         }
         return DependencyRefusal();
     }
@@ -2005,7 +2005,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public string FailSave(Exception error) {
         LastSave = new SaveReport(written, Outstanding(true), PatcherLog.Reason(error));
-        return PatcherLog.Reason(error).TrimEnd('.') + ". Scene Patcher: completed writes: " + (written.Count == 0 ? "none" : String.Join(", ", written.Select(DisplayItem)))
+        return (PatcherLog.Reason(error) ?? "").TrimEnd('.') + ". Scene Patcher: completed writes: " + (written.Count == 0 ? "none" : String.Join(", ", written.Select(DisplayItem)))
             + "; outstanding: " + String.Join(", ", LastSave.Outstanding.Select(DisplayItem)) + ". Edits remain in memory. Correct the cause and Save again.";
     }
 }

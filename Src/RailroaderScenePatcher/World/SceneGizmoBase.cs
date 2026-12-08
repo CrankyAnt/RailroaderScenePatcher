@@ -73,7 +73,7 @@ namespace RailroaderScenePatcher.World {
 
         protected List<string> ReleaseHost() {
             var cleanup = new List<string>();
-            try { EventBus.Unsubscribe(this); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
+            try { EventBus.Unsubscribe(this); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true) ?? ""); }
             if (visual != null) {
                 visual.DragStarted -= Begin; visual.DragUpdated -= Preview; visual.DragEnded -= Complete;
                 visual.enabled = false; visual.Visible = false; Destroy(visual); visual = null;
@@ -81,9 +81,9 @@ namespace RailroaderScenePatcher.World {
             UnregisterCurrent();
             if (worldHooks) {
                 worldHooks = false;
-                try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
+                try { WorldInputHooks.Release(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true) ?? ""); }
             }
-            try { hooks?.Dispose(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true)); }
+            try { hooks?.Dispose(); } catch (Exception e) { cleanup.Add(PatcherLog.Reason(e, useBaseException: true) ?? ""); }
             hooks = null;
             return cleanup;
         }

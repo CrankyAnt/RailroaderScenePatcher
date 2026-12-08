@@ -20,6 +20,11 @@ static class PatchEnginePinTests {
     static readonly string[] MissingMap = { "other-map" };
     static readonly string[] PendingTile = { "tile" };
     static readonly string[] PatcherDeps = { LoadedMod.PatcherId };
+    static readonly string[] RemainingB = { "remaining-from-b" };
+    static readonly string[] FirstUnsafeRemaining = { "second-tracked-first-unsafe" };
+    static readonly string[] SecondUnsafeRemaining = { "first-tracked-second-unsafe" };
+    static readonly string[] EnvelopeKeys = { "old", "future" };
+    static readonly string[] SharedKeys = { "first", "second" };
 
     sealed class PinScene : Scene {
         public bool ThrowOnRestore;
@@ -136,7 +141,12 @@ static class PatchEnginePinTests {
         EarlyMarkerSafetyGuardsAndRuntimeDiscoverIndex();
         TypedUnsupportedVsInvalidDefinitionMatrixAndEditingBlock();
         EffectiveDesiredAndIneffectiveReasonOrderingAndSharedAdditions();
-        CrossingBellMissingAvoidsDuplicateModAuthorFooter();
+        CrossingBellMissingForwardsReportingGuidanceAcrossRetry();
+        GuardReportingPreservesUnsafeFirstAndWithinGroupOrder();
+        ReenterPreservesMastProvenanceWhileExplicitRemovalDropsIt();
+        RepeatedEarlyMarkerCheckConfirmsWithoutReapplying();
+        LegacyPrefixedDetectionAdditionCollidesWithReplacementMarkerId();
+        ValidationOrderAndMetadataMatchBaseline();
     }
 
     static void ApplyDependsOnCycleRefusesWithoutLooping() {
@@ -505,21 +515,203 @@ static class PatchEnginePinTests {
         Assert(AtTwenty.Length == 3, "Fixture sanity");
     }
 
-    static void CrossingBellMissingAvoidsDuplicateModAuthorFooter() {
+    sealed class ThrowOnceDiagnostics : IPatchDiagnostics {
+        public bool ThrowNext = true;
+        public readonly List<PatchFailure> Rows = new List<PatchFailure>();
+
+        public void Warning(PatchFailure failure) {
+            if (ThrowNext) { ThrowNext = false; throw new InvalidOperationException("sink failure"); }
+            Rows.Add(failure);
+        }
+    }
+
+    sealed class MastCapScene : Scene {
+        internal override bool HandlesMasts => true;
+        internal override Placement MapForController(object controller, Placement placement) => placement;
+    }
+
+    sealed class MastModHost : ModObjectHost {
+        readonly Scene scene;
+        public MastModHost(Scene scene) { this.scene = scene; }
+        public override bool SupportsMasts => true;
+        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => throw new InvalidOperationException("unexpected");
+
+        public override object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
+            var mast = NewBox(placement.Position[0]);
+            scene.Objects[identity.Path] = new List<object> { mast };
+            return mast;
+        }
+
+        public override void Remove(object modObject) {
+            foreach (var pair in scene.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) scene.Objects.Remove(pair.Key);
+        }
+    }
+
+    static void CrossingBellMissingForwardsReportingGuidanceAcrossRetry() {
         var scene = new PinScene { Origin = 0 };
         var box = NewBox(4);
         scene.Objects["p"] = new List<object> { box };
         scene.NextCheckRelationshipFailure = CrossingBellChoice.Missing("missing-bell");
-        var diagnostics = new TestDiagnostics();
-        var runtime = new PatchRuntime(new PatchEngine(scene), diagnostics, "0.5.0", "game-build");
+        var diagnostics = new ThrowOnceDiagnostics();
+        var engine = new PatchEngine(scene);
+        var runtime = new PatchRuntime(engine, diagnostics, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "1.0", "Mod Author", "https://example.com");
         var doc = Doc("\"bell\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
 
-        runtime.Apply(doc, source);
-        var row = diagnostics.Rows.Single();
-        Assert(row.Cause == FailureCause.InvalidDefinition && row.Message.Contains(CrossingBellChoice.MissingGuidance),
-            "CrossingBellChoice.Missing reports as InvalidDefinition with its guidance");
-        Assert(!row.Message.Contains("Report this to the mod author:"),
-            "CrossingBellChoice.Missing does not append a second mod-author footer");
+        var threw = false;
+        try { runtime.Apply(doc, source); } catch (InvalidOperationException) { threw = true; }
+        Assert(threw && diagnostics.Rows.Count == 0, "First warning delivery failure leaves row undelivered");
+        var first = engine.Failure("example/mod", "bell");
+        Assert(first != null && first.Cause == FailureCause.InvalidDefinition && first.IncludesReportingGuidance,
+            "Initial missing-bell outcome carries IncludesReportingGuidance");
+
+        var retry = runtime.Apply(doc, source).Outcomes["bell"];
+        Assert(retry.Failure == FailureKind.AlreadyFailed && retry.Cause == FailureCause.InvalidDefinition
+            && retry.IncludesReportingGuidance && diagnostics.Rows.Count == 1 && diagnostics.Rows[0].Cause == FailureCause.InvalidDefinition,
+            "AlreadyFailed retry preserves IncludesReportingGuidance");
+    }
+
+    static void GuardReportingPreservesUnsafeFirstAndWithinGroupOrder() {
+        var scene = new PinScene { Origin = 0 };
+        var engine = new PatchEngine(scene);
+        var id = new TargetIdentity("s", "p", "c");
+        var boxA = NewBox(1);
+        var boxB = NewBox(2);
+        scene.Objects["p"] = new List<object> { boxA };
+        engine.ResolveFresh(id);
+        scene.Objects["p"] = new List<object> { boxB };
+        engine.ResolveFresh(id);
+
+        scene.CurrentOutput = new DependentOutput(EmptyStrings, PendingTile, null);
+        Assert(engine.AwaitOutput(boxA), "boxA enters awaitingOutput");
+        engine.SetUnsafe(boxB, true, RemainingB);
+
+        var guard = engine.GuardFor(id, "blocked") as AttemptFailure;
+        Assert(guard != null && guard.Kind == FailureKind.Blocked && ReferenceEquals(guard.Remaining, RemainingB),
+            "GuardFor reports unsafe target ahead of earlier-tracked awaitingOutput target");
+
+        var qId = new TargetIdentity("s", "q", "c");
+        var firstTracked = NewBox(3);
+        var secondTracked = NewBox(4);
+        scene.Objects["q"] = new List<object> { firstTracked };
+        engine.ResolveFresh(qId);
+        scene.Objects["q"] = new List<object> { secondTracked };
+        engine.ResolveFresh(qId);
+
+        engine.SetUnsafe(secondTracked, true, FirstUnsafeRemaining);
+        engine.SetUnsafe(firstTracked, true, SecondUnsafeRemaining);
+
+        Assert(ReferenceEquals(engine.UnverifiedCleanup(qId), FirstUnsafeRemaining),
+            "UnverifiedCleanup picks first target marked unsafe regardless of tracking order");
+        var qGuard = engine.GuardFor(qId, "blocked") as AttemptFailure;
+        Assert(qGuard != null && qGuard.Kind == FailureKind.Blocked && ReferenceEquals(qGuard.Remaining, FirstUnsafeRemaining),
+            "GuardFor picks first target marked unsafe regardless of tracking order");
+    }
+
+    static void ReenterPreservesMastProvenanceWhileExplicitRemovalDropsIt() {
+        var mastScene = new MastCapScene { Origin = 0 };
+        var sourceMast = NewBox(1);
+        var controller = NewBox(2);
+        mastScene.Objects["ctrl/mast"] = new List<object> { sourceMast };
+        mastScene.Objects["ctrl"] = new List<object> { controller };
+        var capabilities = new SceneCapabilities(() => mastScene.MapIds) {
+            ModObjectWorld = new MastModHost(mastScene),
+            Live = (target, id) => mastScene.Objects.TryGetValue(id.Path, out var list) && list.Contains(target)
+        };
+        capabilities.Add(mastScene);
+        var engine = new PatchEngine(capabilities);
+        var builtPath = ModObjects.Path("ctrl/mast", "pack", "mod-object-mast");
+        var doc = Doc("\"mod-object-mast\":{"
+            + "\"target\":{\"scene\":\"s\",\"path\":\"" + builtPath + "\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
+            + "\"source\":{\"scene\":\"s\",\"path\":\"ctrl/mast\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
+            + "\"destinationController\":{\"scene\":\"s\",\"path\":\"ctrl\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"},"
+            + "\"placement\":{\"mode\":\"fixed\",\"position\":[10,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}");
+
+        var applied = engine.Apply(doc, "pack").Outcomes["mod-object-mast"];
+        Assert(applied.Applied && applied.ResolvedTarget != null, "Mast mod object builds and applies");
+        var mast = applied.ResolvedTarget!;
+        Assert(engine.MastCopyOf(mast) != null, "Mast provenance recorded after build");
+
+        mastScene.Objects.Remove(builtPath);
+        var reentry = engine.Reenter();
+        Assert(reentry.Released == 1 && engine.MastCopyOf(mast) != null,
+            "Reenter preserves weak mast provenance when live mast temporarily fails resolution");
+
+        engine.RemoveModObject("pack", "mod-object-mast", mast);
+        Assert(engine.MastCopyOf(mast) == null, "Explicit RemoveModObject drops mast provenance");
+    }
+
+    static void RepeatedEarlyMarkerCheckConfirmsWithoutReapplying() {
+        var world = new PinMarkerWorld();
+        world.AddMarker("World/Markers/M1", "M1");
+        var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
+        var target = new TargetIdentity("s", "World/Markers/M1", TargetKeys.MarkerComponent, TrackMarkerScene.Structure);
+        var doc = Doc("\"bind\":{\"target\":{\"scene\":\"s\",\"path\":\"World/Markers/M1\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},"
+            + "\"relationships\":{\"trackMarker\":{\"segment\":\"S2\",\"end\":\"a\",\"distance\":15}},\"dependsOn\":[]}");
+
+        var first = engine.BeforeNativeCheck(doc, "pack", target);
+        var second = engine.BeforeNativeCheck(doc, "pack", target);
+        Assert(first.Outcomes["bind"].Applied && second.Outcomes["bind"].Applied && world.LocationWrites == 1,
+            "Repeated early check with same revision and handle confirms without reapplying");
+    }
+
+    static void LegacyPrefixedDetectionAdditionCollidesWithReplacementMarkerId() {
+        var scene = new PinScene { Origin = 0 };
+        var p = NewBox(1);
+        var q = NewBox(2);
+        scene.Objects["p"] = new List<object> { p };
+        scene.Objects["q"] = new List<object> { q };
+        var engine = new PatchEngine(scene);
+        const string span = "{\"from\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":0},\"to\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}}";
+        var addEntry = "{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},"
+            + "\"relationships\":{\"crossingCoverage\":{\"additions\":{\"marker ID M1\":{\"approachA\":" + span + ",\"island\":" + span + ",\"approachB\":" + span + "}}}},\"dependsOn\":[]}";
+        var repEntry = "{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"markerId\":\"M1\",\"dependsOn\":[]}";
+
+        var result = engine.Apply(Doc("\"add\":" + addEntry + ",\"rep\":" + repEntry), "pack");
+        var addOutcome = result.Outcomes["add"];
+        var repOutcome = result.Outcomes["rep"];
+        Assert(!addOutcome.Applied && addOutcome.Cause == FailureCause.InvalidDefinition && !addOutcome.MapEditorOnly && addOutcome.Failure == FailureKind.Refused && addOutcome.Target == null,
+            "Detection addition named 'marker ID M1' collides with replacement markerId 'M1' before target resolution");
+        Assert(!repOutcome.Applied && repOutcome.Cause == FailureCause.InvalidDefinition && !repOutcome.MapEditorOnly && repOutcome.Failure == FailureKind.Refused && repOutcome.Target == null,
+            "Replacement markerId 'M1' collides with detection addition named 'marker ID M1' before target resolution");
+        Assert(PatchEngine.AdditionIds(JObject.Parse(repEntry)).Contains("marker ID M1", StringComparer.Ordinal),
+            "AdditionIds exposes legacy prefixed markerId claim for editing collision checks");
+    }
+
+    static void ValidationOrderAndMetadataMatchBaseline() {
+        var scene = new PinScene { Origin = 0 };
+        scene.Objects["p"] = new List<object> { NewBox(1) };
+        scene.Objects["q"] = new List<object> { NewBox(2) };
+        var engine = new PatchEngine(scene);
+
+        var unsupported = engine.Apply(Doc(
+            "\"old\":{\"id\":\"old\",\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}",
+            "\"future\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"active\":false,\"futureField\":1,\"dependsOn\":[]}"), "pack");
+        foreach (var key in EnvelopeKeys) {
+            var o = unsupported.Outcomes[key];
+            Assert(!o.Applied && o.MapEditorOnly && o.Failure == FailureKind.Refused && o.Target == null && o.Cause == FailureCause.Unknown,
+                key + ": unsupported envelope leaves Target null and Cause Unknown");
+        }
+
+        var shared = engine.Apply(Doc(
+            "\"first\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"markerId\":\"DUP\",\"dependsOn\":[]}",
+            "\"second\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"markerId\":\"DUP\",\"dependsOn\":[]}"), "pack");
+        foreach (var key in SharedKeys) {
+            var o = shared.Outcomes[key];
+            Assert(!o.Applied && !o.MapEditorOnly && o.Failure == FailureKind.Refused && o.Cause == FailureCause.InvalidDefinition && o.Target == null,
+                key + ": shared claim leaves Target null and sets InvalidDefinition");
+        }
+
+        var ownedMast = JObject.Parse("{\"target\":{\"scene\":\"s\",\"path\":\"ctrl/mast [mod object pack m]\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
+            + "\"source\":{\"scene\":\"s\",\"path\":\"ctrl/mast\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
+            + "\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}");
+        var misownedMast = JObject.Parse("{\"target\":{\"scene\":\"s\",\"path\":\"ctrl/mast [mod object other m]\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
+            + "\"source\":{\"scene\":\"s\",\"path\":\"ctrl/mast\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
+            + "\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}");
+        InvalidOperationException? ownedError = null, misownedError = null;
+        try { PatchEngine.Parse(ownedMast, "pack", "m"); } catch (InvalidOperationException e) { ownedError = e; }
+        try { PatchEngine.Parse(misownedMast, "pack", "m"); } catch (InvalidOperationException e) { misownedError = e; }
+        Assert(ownedError != null && misownedError != null && misownedError.Message == ownedError.Message && misownedError.Message != ModObjects.TargetShape,
+            "Misowned mast without destinationController fails on missing destinationController before owner mark check");
     }
 }

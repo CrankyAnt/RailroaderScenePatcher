@@ -74,7 +74,7 @@ public sealed class SnapController(IPlacementEditor editor, SceneTargetHandler s
             if (request == null || !ReferenceEquals(request.Owner, this)) throw new InvalidOperationException("Select a new snap target for this Map Editor session.");
             Validate(request);
             return editor.EditPlacement(request.Target, request.Desired, request.Inspected, () => Validate(request));
-        } catch (Exception e) { return new Outcome { Error = PatcherLog.Reason(e) }; }
+        } catch (Exception e) { return new Outcome { Error = PatcherLog.Reason(e) ?? "" }; }
     }
 
     void Validate(SnapRequest request) {

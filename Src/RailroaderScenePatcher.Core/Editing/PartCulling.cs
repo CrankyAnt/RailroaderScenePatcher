@@ -414,7 +414,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         void Failed(GroupState state, Exception error) {
             state.Dirty = true;
-            var message = "Moved parts may appear or disappear at the wrong distance because the patcher couldn't respond to a visibility change: " + PatcherLog.Reason(error, useBaseException: true).TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
+            var message = "Moved parts may appear or disappear at the wrong distance because the patcher couldn't respond to a visibility change: " + (PatcherLog.Reason(error, useBaseException: true) ?? "").TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
             if (faults.Add(message)) Fault?.Invoke(message);
         }
         void Changed(GroupState state, RegionState region, bool shows) {

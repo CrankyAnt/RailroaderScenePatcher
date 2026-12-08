@@ -68,12 +68,12 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal static Refusal RuleRefusal(SceneObservation subject) {
             try { return DuplicateState.ReasonRefusal(subject, FamiliesBelow(subject)); }
-            catch (Exception e) { return new Refusal(RefusalCode.State, "The object couldn't be read: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + "."); }
+            catch (Exception e) { return new Refusal(RefusalCode.State, "The object couldn't be read: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + "."); }
         }
 
         static string Rule(SceneObservation subject) {
             try { return DuplicateState.Reason(subject, FamiliesBelow(subject)); }
-            catch (Exception e) { return "The object couldn't be read: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + "."; }
+            catch (Exception e) { return "The object couldn't be read: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + "."; }
         }
 
         SceneObservation CrossingNodeSource() {
@@ -173,7 +173,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     onCancel: dismiss => Choose(false, dismiss));
             } catch (Exception e) {
                 duplicate.KeepDuplicate();
-                host.Feedback.Report(DuplicatePlace, "Couldn't open the confirmation to cancel Duplicate. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.", StatusTone.Plain);
+                host.Feedback.Report(DuplicatePlace, "Couldn't open the confirmation to cancel Duplicate. " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + ". Click Cancel to discard the unplaced mod object.", StatusTone.Plain);
             }
             return true;
         }
@@ -270,7 +270,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         void Run(Func<TargetIdentity> place) {
             TargetIdentity placed = null;
             try { placed = place(); }
-            catch (Exception e) { duplicate.End(); host.Feedback.Report(DuplicatePlace, "The object couldn't be placed: " + PatcherLog.Reason(e).TrimEnd('.') + ".", StatusTone.Plain); }
+            catch (Exception e) { duplicate.End(); host.Feedback.Report(DuplicatePlace, "The object couldn't be placed: " + (PatcherLog.Reason(e) ?? "").TrimEnd('.') + ".", StatusTone.Plain); }
             if (placed != null) {
                 placedModObject = placed;
                 host.Feedback.Report(DuplicatePlace, DuplicateState.Placed, StatusTone.Plain);

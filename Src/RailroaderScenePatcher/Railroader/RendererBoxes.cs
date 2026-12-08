@@ -157,7 +157,7 @@ namespace RailroaderScenePatcher.Railroader {
                 part.Pending = new PointsRead { Points = points, Ranges = ranges, ToSpace = root != null ? root.localToWorldMatrix : Matrix4x4.identity,
                     Builder = new BoxAlongBuilder(WorldSelectionOverlay.Basis(renderer.transform)) };
             } catch (Exception e) when (e is TargetInvocationException || e is InvalidCastException) {
-                Unavailable(renderer, PatcherLog.Reason(e, useBaseException: true));
+                Unavailable(renderer, PatcherLog.Reason(e, useBaseException: true) ?? "");
                 part.Source = OwnBoxSource.BatchUnavailable; part.Pending = null;
             } catch (Exception e) when (Expected(e)) { part.Source = OwnBoxSource.BatchUnavailable; part.Pending = null; }
             return part;

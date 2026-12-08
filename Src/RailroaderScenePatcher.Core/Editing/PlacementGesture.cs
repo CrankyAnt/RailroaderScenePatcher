@@ -110,7 +110,7 @@ public sealed class PlacementGesture {
             return new Outcome { Applied = true, ResolvedTarget = target };
         } catch (Exception e) {
             engine.SetUnsafe(target, true);
-            CleanupFailure = "Scene Patcher couldn't verify that it reverted the gizmo preview: " + PatcherLog.Reason(e).TrimEnd('.') + ". " + WindowGuidance.RecheckBeforeEditing;
+            CleanupFailure = "Scene Patcher couldn't verify that it reverted the gizmo preview: " + (PatcherLog.Reason(e) ?? "").TrimEnd('.') + ". " + WindowGuidance.RecheckBeforeEditing;
             return new Outcome { Error = CleanupFailure, ResolvedTarget = target };
         }
     }

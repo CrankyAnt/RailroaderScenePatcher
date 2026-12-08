@@ -91,10 +91,10 @@ public static class PatcherLog {
         return inner;
     }
 
-    public static string Reason(Exception? failure) => Reason(failure, useBaseException: false);
+    public static string? Reason(Exception? failure) => Reason(failure, useBaseException: false);
 
-    public static string Reason(Exception? failure, bool useBaseException) {
-        if (failure == null) return null!;
+    public static string? Reason(Exception? failure, bool useBaseException) {
+        if (failure == null) return null;
         var inner = Unwrap(failure);
         if (ReferenceEquals(inner, failure)) return (useBaseException ? failure.GetBaseException() : failure).Message;
         var game = failure.GetBaseException();

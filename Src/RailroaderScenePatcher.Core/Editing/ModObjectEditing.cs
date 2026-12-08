@@ -91,7 +91,7 @@ internal static class ModObjectOperations {
             var track = (scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks)?.TrackAt(at.Position);
             if (isPad) {
                 if (track == null) throw new InvalidOperationException(ModObjects.NoPadTrack);
-                track = engine.StoredBinding(origin, MarkerBinding.At(track)).Location;
+                track = engine.StoredBinding(origin, MarkerBinding.At(track))?.Location ?? track;
             }
             value["relationships"] = new JObject { ["trackMarker"] = track == null ? new JObject { ["detach"] = true } : PatchEditingSession.LocationJson(track) };
         }

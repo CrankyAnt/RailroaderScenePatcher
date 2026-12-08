@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Session {
             CrossingMastBells.Resume();
             object map, attempt;
             try { map = MapContext(); attempt = AttemptIdentity(); }
-            catch (Exception e) { Unbound("The patcher couldn't identify the loaded map and skipped all scene patch files: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
+            catch (Exception e) { Unbound("The patcher couldn't identify the loaded map and skipped all scene patch files: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
             var binding = Binding();
             if (binding.Enter(map, attempt) == WorldEntry.Repeated) LoadAttempt.Resume();
             var state = binding.State;

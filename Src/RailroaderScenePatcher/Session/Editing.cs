@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.Session {
             Session.OutstandingMayHaveChanged = RefreshChrome;
             handler = () => {
                 try { Session.HistoryChanged(); var ignored = NativeDirty; }
-                catch (Exception e) { Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Reason(e, useBaseException: true)); }
+                catch (Exception e) { Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Reason(e, useBaseException: true) ?? ""); }
             };
             Manager.DidChange += handler;
         }
@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.Session {
                 var controller = MapEditorController.Shared;
                 var window = controller == null ? null : MapEditorAccess.WindowOf(controller);
                 if (window != null) window.RefreshChrome();
-            } catch (Exception e) { Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) { Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true) ?? ""); }
         }
         public void Dispose() { Manager.DidChange -= handler; }
     }

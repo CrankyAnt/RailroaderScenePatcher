@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher.Families {
 
     internal sealed class FamilyRegistrationContext {
         bool crossingEquipmentPrepared;
-        string crossingEquipmentError;
+        string? crossingEquipmentError;
         readonly Dictionary<string, string> unavailableReasons = new Dictionary<string, string>(StringComparer.Ordinal);
         readonly HashSet<string> loggedUnavailable = new HashSet<string>(StringComparer.Ordinal);
         internal SceneCapabilities Capabilities { get; set; }

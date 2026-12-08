@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.Session {
                 };
                 confirming = true;
                 PresentChoices(message, choose, canSave, unsaved);
-            } catch (Exception e) { confirming = false; current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) { confirming = false; current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true) ?? ""); }
         }
         static void PresentChoices(string message, Action<int> choose, bool canSave, bool unsaved) {
             var dismissed = false;
@@ -154,7 +154,7 @@ namespace RailroaderScenePatcher.Session {
                 }
             } catch (Exception e) {
                 relaunching = false; returns.Cancel();
-                if (current != null) current.Fault.Fail(EditingFailure.LocationNotRestored, PatcherLog.Reason(e, useBaseException: true));
+                if (current != null) current.Fault.Fail(EditingFailure.LocationNotRestored, PatcherLog.Reason(e, useBaseException: true) ?? "");
             }
         }
     }

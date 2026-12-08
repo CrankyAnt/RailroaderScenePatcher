@@ -138,7 +138,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         } catch (Exception e) {
             VersionState = FileVersionState.Repair;
             var diagnosis = e is DecoderFallbackException encodingError ? InvalidUtf8Diagnostic(encodingError)
-                : ScenePatchFileDiagnostic.Create(null!, "", PatcherLog.Reason(e), "A readable scene patch file");
+                : ScenePatchFileDiagnostic.Create(null!, "", PatcherLog.Reason(e) ?? "", "A readable scene patch file");
             ScenePatchFileDiagnostics = new[] { diagnosis };
             VersionMessage = "File needs repair: " + ScenePatchFile.Sentence(diagnosis.Message) + ".";
             return (FileVersionCheckOutcome.Failed, false, null);
@@ -182,7 +182,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 VersionMessage = null;
             }
             VersionState = FileVersionState.None; outcome.Applied = true;
-        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e); }
+        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e) ?? ""; }
         return outcome;
     }
 
@@ -281,7 +281,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             adoptRecovered(loaded, text, metadata);
             LastReread = engine.Apply(text, scenePatchFileKey);
             outcome.Applied = true;
-        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e); }
+        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e) ?? ""; }
         return outcome;
     }
 
@@ -300,7 +300,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             ScenePatchFileDiagnostics = Array.Empty<ScenePatchFileDiagnostic>();
             adoptFresh(fresh);
             outcome.Applied = true;
-        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e); }
+        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e) ?? ""; }
         return outcome;
     }
 

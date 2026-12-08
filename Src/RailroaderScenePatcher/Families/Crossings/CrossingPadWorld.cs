@@ -43,7 +43,8 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal new static CrossingPadWorld Descriptor() => new CrossingPadWorld(checkPrerequisites: false);
         public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
             var pads = new CrossingPadWorld { KnownReferrers = context.KnownReferrers };
-            ((ModObjectWorld)context.Capabilities.ModObjectWorld).PadWorld = pads;
+            var modWorld = context.Capabilities.ModObjectWorld as ModObjectWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
+            modWorld.PadWorld = pads;
             return new CrossingPadScene(pads, Capability.Unchecked, context.GroundMasks);
         }
         public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
