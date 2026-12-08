@@ -799,7 +799,8 @@ static class InspectionTests {
             ReferenceStatus markerLocStatus = ReferenceStatus.Observed, double? segLen = 50.0,
             ObservedReference[] conn = null, ObservedReference[] depRefs = null, HierarchyReference[] hier = null,
             ObservedReference[] cov = null, InspectionProblem[] probDetails = null,
-            string[] runtime = null, bool? enabled = null, string storage = "Logs", InteractiveBindings interactive = null) =>
+            string[] runtime = null, bool? enabled = null, string storage = "Logs", InteractiveBindings interactive = null,
+            IndustryStorage industry = null, GroundMaskHolders mask = null, bool noMask = false) =>
             new SceneObservation(handle, new TargetIdentity(scene, path, comp, structure), family, active,
                 new[] { 1.0, 2.0, 3.0 }, rot ?? new[] { 0.0, 0.0, 0.0, 1.0 },
                 bindings ?? new[] { "b1" }, deps ?? new[] { "d1" }, problems ?? Array.Empty<string>(), ops,
@@ -814,8 +815,14 @@ static class InspectionTests {
                     CoverageReferences = cov ?? new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP1", ReferenceStatus.Observed) },
                     ProblemDetails = probDetails ?? new[] { new InspectionProblem("P1", InspectionProblemKind.MarkerBinding, readsWhenDisabled: true) },
                     RuntimeState = runtime ?? new[] { "r1" }, Enabled = enabled ?? true, Storage = storage,
-                    Interactive = interactive ?? Interactive()
+                    Interactive = interactive ?? Interactive(),
+                    IndustryStorage = industry ?? Industry(),
+                    GroundMask = noMask ? null : mask ?? Mask()
                 });
+        static IndustryStorage Industry(string industryId = "industry-1", string load = "logs", bool linked = true, bool logPond = true, int pondsBelow = 1, int piles = 2) =>
+            new IndustryStorage(linked ? new StorageLink(industryId, load) : null, logPond, pondsBelow, piles);
+        static GroundMaskHolders Mask(bool self = false, string[] names = null, bool flattens = true, bool parts = true, bool group = false) =>
+            new GroundMaskHolders(self, names ?? new[] { "A", "B" }, flattens, parts, group);
         static InteractiveBindings Interactive(InteractiveBinding toggle = null, InteractiveBinding saved = null, InteractiveBinding name = null,
             int savedBelow = 1, int togglesBelow = 2, bool reversed = false) {
             var owned = new[] { toggle ?? new ToggleBinding(ToggleKind.DoorToggle, "door-1"), saved ?? new SavedStatesBinding("saves-1"), name ?? new NameTextBinding("Sylva") };
@@ -862,12 +869,28 @@ static class InspectionTests {
             ("toggles below count", Make(interactive: Interactive(togglesBelow: 3)), false),
             ("interactive binding order", Make(interactive: Interactive(reversed: true)), false),
             ("no interactive bindings", Make(interactive: InteractiveBindings.None), false),
+            ("equivalent storage and ground mask facts", Make(industry: Industry(), mask: Mask(names: new[] { "A", "B" })), true),
+            ("storage industry", Make(industry: Industry(industryId: "industry-2")), false),
+            ("storage load", Make(industry: Industry(load: "coal")), false),
+            ("storage link", Make(industry: Industry(linked: false)), false),
+            ("log pond", Make(industry: Industry(logPond: false)), false),
+            ("log ponds below count", Make(industry: Industry(pondsBelow: 2)), false),
+            ("storage piles count", Make(industry: Industry(piles: 3)), false),
+            ("no industry storage", Make(industry: IndustryStorage.None), false),
+            ("ground mask holders that render alike", Make(mask: Mask(names: new[] { "A, B" })), false),
+            ("ground mask holder order", Make(mask: Mask(names: new[] { "B", "A" })), false),
+            ("ground mask on the object itself", Make(mask: Mask(self: true)), false),
+            ("ground mask flattening", Make(mask: Mask(flattens: false)), false),
+            ("ground mask on a whole object", Make(mask: Mask(parts: false)), false),
+            ("ground mask on the group root", Make(mask: Mask(group: true)), false),
+            ("no ground mask", Make(noMask: true), false),
         };
         foreach (var (name, candidate, expect) in variants) {
             var fpAgree = baseline.Fingerprint == candidate.Fingerprint;
             var matches = baseline.Matches(candidate);
             Check(matches == expect && matches == fpAgree, "Matches/Fingerprint agreement: " + name);
         }
+        Check(Mask().Dependency == Mask(names: new[] { "A, B" }).Dependency, "Holders A and B render like one holder A, B");
     }
 
     static void SteppedRefreshCommitsAtomically() {

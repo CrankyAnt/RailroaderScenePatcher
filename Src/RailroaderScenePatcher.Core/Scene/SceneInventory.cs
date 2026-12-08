@@ -289,6 +289,9 @@ public sealed class SceneObservation {
         if (MarkerSegmentLength != other.MarkerSegmentLength)
             return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus) + ". Segment length "
                 + (MarkerSegmentLength.HasValue ? ReferenceReadout.Metres(MarkerSegmentLength.Value) : "Unknown");
+        if (!IndustryStorage.Same(other.IndustryStorage)) return ChangedLine("industry storage", IndustryStorage.Facts, other.IndustryStorage.Facts);
+        if (!GroundMaskHolders.Same(GroundMask, other.GroundMask))
+            return ChangedLine("ground mask", GroundMaskHolders.FactsOf(GroundMask), GroundMaskHolders.FactsOf(other.GroundMask));
         if (!SameStrings(Bindings, other.Bindings) || !Interactive.SameFingerprint(other.Interactive))
             return ChangedLine("bindings", ShownBindings, other.ShownBindings);
         foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
@@ -309,9 +312,13 @@ public sealed class SceneObservation {
         new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)),
         new JArray(ProblemDetails.Select(problem => (int)problem.Kind)));
     IReadOnlyList<string> ShownBindings => Bindings.Concat(Interactive.Lines).ToArray();
+    JArray StorageFingerprint => new JArray(IndustryStorage.Link != null, Json(IndustryStorage.Link?.IndustryComponentId), Json(IndustryStorage.Link?.LoadId),
+        IndustryStorage.LogPond, IndustryStorage.LogPondsBelow, IndustryStorage.Piles);
+    JToken MaskFingerprint => GroundMask == null ? JValue.CreateNull()
+        : new JArray(GroundMask.Self, new JArray(GroundMask.Names), GroundMask.Flattens, GroundMask.Parts, GroundMask.Group);
     string? fingerprint;
     internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Json(GroupPath), SeparatePart, Active,
-        Json(PadLength), new JArray(Rotation), new JArray(Bindings), Interactive.Fingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(InspectionOnly), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
+        Json(PadLength), new JArray(Rotation), new JArray(Bindings), Interactive.Fingerprint, StorageFingerprint, MaskFingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(InspectionOnly), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
     static bool SameNullableDouble(double? a, double? b) => a is double x ? b is double y && x.Equals(y) : b == null;
     static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {
         if (a.Count != b.Count) return false;
@@ -348,6 +355,7 @@ public sealed class SceneObservation {
         && MarkerLocationStatus == other.MarkerLocationStatus && SameNullableDouble(MarkerSegmentLength, other.MarkerSegmentLength)
         && ObservedReference.SameLocation(MarkerLocation, other.MarkerLocation)
         && SameDoubles(Rotation, other.Rotation) && SameStrings(Bindings, other.Bindings) && Interactive.SameFingerprint(other.Interactive)
+        && IndustryStorage.Same(other.IndustryStorage) && GroundMaskHolders.Same(GroundMask, other.GroundMask)
         && SameStrings(Dependencies, other.Dependencies) && SameStrings(Problems, other.Problems)
         && SameStrings(Notes, other.Notes) && SameStrings(Information, other.Information)
         && SameObservedReferences(ConnectionReferences, other.ConnectionReferences)
