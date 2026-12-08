@@ -35,7 +35,6 @@ namespace RailroaderScenePatcher.Session {
             moved.Clear();
         }
 
-        // Runs every frame.
         internal void Tick() {
             var waiting = replayed.Count != 0 || moved.Count != 0;
             if (waiting && dueFrame == 0) Schedule();

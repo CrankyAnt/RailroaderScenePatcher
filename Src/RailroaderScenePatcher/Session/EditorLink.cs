@@ -69,7 +69,7 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
-        // Runs every frame: attaches to a Map Editor that opened and detaches from one that closed.
+        // Attaches to a Map Editor that opened and detaches from one that closed.
         internal void Follow() {
             try {
                 Attach();

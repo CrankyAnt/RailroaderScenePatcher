@@ -45,7 +45,7 @@ namespace RailroaderScenePatcher.Session {
             numericField = null;
         }
 
-        // Runs every frame.
+        // Ends the action when the player left what it started on.
         internal void Sync(bool windowOpen) {
             if (Open && !SameContext(windowOpen)) End();
             ReleaseUnchangedNumber();

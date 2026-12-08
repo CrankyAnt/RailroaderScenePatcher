@@ -11,18 +11,22 @@ using UI.Builder;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // Registers Scene Patcher in the shared community Mods Preferences tab via AppDomain slot and PreferencesBuilder.BuildTabs.
+    // The Scene Patcher section in Preferences > Mods. Mods share that tab: each adds the function that draws its
+    // section to one list, kept in an AppDomain slot under a name the mods agreed on, and the mod whose section is
+    // first in the list adds the tab when the game builds its Preferences tabs.
     internal static class PreferencesModsTab {
-        const string Slot = "ashenmare.preferences-mods.v1";
-        const string TabId = "ashenmare.mods";
-        static Action<UIPanelBuilder> section;
-        static DebugOption option;
-        static readonly UIState<bool> expanded = new UIState<bool>(true);
         internal const string Title = "Scene Patcher";
         internal const string DebugLabel = "Debug logging";
         internal const string DebugTooltip = "Adds details about loads, edits, and saves to the Player log. "
             + "Turn this on before reproducing a problem you want to report. Turn it off afterward.";
+        const string Slot = "ashenmare.preferences-mods.v1";
+        const string TabId = "ashenmare.mods";
         const string UnreadableSections = "the patcher can't read the list of mod settings sections";
+
+        static readonly UIState<bool> expanded = new UIState<bool>(true);
+        static Action<UIPanelBuilder> section;
+        static DebugOption option;
+
         internal static DebugOption Install(string modDirectory) {
             var available = false;
             string settings = null;
@@ -46,6 +50,7 @@ namespace RailroaderScenePatcher.Session {
             }
             return option = new DebugOption(new SettingsFile(settings), available);
         }
+
         internal static void Remove() {
             try {
                 var list = Sections(false);
@@ -55,6 +60,7 @@ namespace RailroaderScenePatcher.Session {
             section = null;
             option = null;
         }
+
         static List<Action<UIPanelBuilder>> Sections(bool create) {
             var domain = AppDomain.CurrentDomain;
             var value = domain.GetData(Slot);
@@ -65,6 +71,7 @@ namespace RailroaderScenePatcher.Session {
             domain.SetData(Slot, list);
             return list;
         }
+
         static void AfterBuildTabs(UITabbedPanelBuilder builder) {
             try {
                 var list = Sections(false);
@@ -75,6 +82,7 @@ namespace RailroaderScenePatcher.Session {
                 PatcherLog.Warning($"The patcher couldn't add the Mods tab to Preferences. {PatcherLog.ReportToAuthor}", e);
             }
         }
+
         static void DrawTab(UIPanelBuilder builder) {
             builder.VScrollView(scroll => {
                 scroll.ConfigureLayout(null, new RectOffset(0, 4, 0, 0), null);
@@ -84,8 +92,9 @@ namespace RailroaderScenePatcher.Session {
                 Action<UIPanelBuilder>[] sections;
                 lock (list) sections = list.ToArray();
                 foreach (var draw in sections) {
-                    try { draw(scroll); }
-                    catch (Exception e) {
+                    try {
+                        draw(scroll);
+                    } catch (Exception e) {
                         var report = ReferenceEquals(draw, section) ? PatcherLog.ReportToAuthor : PatcherLog.ReportToModAuthor;
                         var owner = draw.Method.DeclaringType?.Assembly.GetName().Name;
                         PatcherLog.Warning($"{owner ?? "A mod"} couldn't display its settings in Preferences > Mods. {report}", e);
@@ -93,6 +102,7 @@ namespace RailroaderScenePatcher.Session {
                 }
             });
         }
+
         static void DrawSection(UIPanelBuilder builder) {
             var current = option;
             if (current == null) return;
@@ -100,8 +110,9 @@ namespace RailroaderScenePatcher.Session {
                 content.HStack(row => {
                     row.Spacer(12f);
                     row.AddToggle(() => current.On, on => {
-                        try { current.Set(on); }
-                        catch (Exception e) {
+                        try {
+                            current.Set(on);
+                        } catch (Exception e) {
                             PatcherLog.Error($"The patcher couldn't change Debug logging in settings.json. {PatcherLog.ReportToAuthor}", e);
                         }
                     });
@@ -115,29 +126,48 @@ namespace RailroaderScenePatcher.Session {
         }
     }
 
-    // Settings file is omitted from release and written atomically via temp file on first change.
+    // The mod's settings.json. A release doesn't ship it; the first change writes it, through a temporary file so
+    // a failed write leaves the old file whole.
     internal sealed class SettingsFile : ISettingsStore {
         readonly string path;
-        internal SettingsFile(string path) { this.path = path; }
+
+        internal SettingsFile(string path) {
+            this.path = path;
+        }
+
         // An unknown or unusable mod folder gives a file that reads as missing and refuses every write.
         internal static SettingsFile In(string modDirectory) {
-            try { return new SettingsFile(String.IsNullOrEmpty(modDirectory) ? null : Path.Combine(modDirectory, ModSettings.FileName)); }
-            catch (ArgumentException) { return new SettingsFile(null); }
+            try {
+                return new SettingsFile(String.IsNullOrEmpty(modDirectory) ? null : Path.Combine(modDirectory, ModSettings.FileName));
+            } catch (ArgumentException) {
+                return new SettingsFile(null);
+            }
         }
+
         public string Read() {
             if (path == null) return null;
-            try { return File.ReadAllText(path); }
-            catch (FileNotFoundException) { return null; }
+            try {
+                return File.ReadAllText(path);
+            } catch (FileNotFoundException) {
+                return null;
+            }
         }
+
         public void Write(string text) {
             if (path == null) throw new InvalidOperationException("the patcher's mod folder is unknown");
             var temporary = path + ".tmp";
             try {
                 File.WriteAllText(temporary, text);
-                if (File.Exists(path)) File.Replace(temporary, path, null);
-                else File.Move(temporary, path);
+                if (File.Exists(path)) {
+                    File.Replace(temporary, path, null);
+                } else {
+                    File.Move(temporary, path);
+                }
             } catch {
-                try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
+                try {
+                    if (File.Exists(temporary)) File.Delete(temporary);
+                } catch {
+                }
                 throw;
             }
         }

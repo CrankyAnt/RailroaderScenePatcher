@@ -24,7 +24,6 @@ namespace RailroaderScenePatcher.Session {
             this.host = host;
         }
 
-        // Runs every frame while the window is open.
         internal void Update() {
             MarkFollowed();
             MarkBound();

@@ -12,15 +12,25 @@ using RailroaderScenePatcher.Railroader;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // Reads serialized bindings and direct references, never runtime getters or TryApply.
+    // The loaded scene as the inventory reads it: a discovery walks every candidate object and observes it, and
+    // later reads observe one object or the objects related to it again. It reads serialized bindings and direct
+    // references, never runtime getters or TryApply.
     internal sealed class NativeInventory : IInspectionScene {
         const string Crossing = "Track.Crossings.GradeCrossingController";
-        readonly Func<bool> locationSignAvailable;
-        // Set when a full discovery finishes with referrer, segment, and setup-holder knowledge.
+
+        // Observes one object with what the last complete discovery learned about referrers, track segments and
+        // starter setups; null before any discovery.
         static Func<Component, string, SceneObservation> observer;
-        internal NativeInventory(Func<bool> locationSignAvailable = null) { this.locationSignAvailable = locationSignAvailable; }
+
+        readonly Func<bool> locationSignAvailable;
+
+        internal NativeInventory(Func<bool> locationSignAvailable = null) {
+            this.locationSignAvailable = locationSignAvailable;
+        }
+
         // Marker referrer scan from the last discovery whose field walk completed.
         internal static ReferenceScan LastReferrers { get; private set; }
+
         public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
 
         // Swallow failures here so the window keeps its list on maps with unreadable scene checks.
@@ -62,7 +72,9 @@ namespace RailroaderScenePatcher.Session {
             var root = GroupMembership.RootOf(target) ?? target;
             var roots = new List<GameObject> { root };
             var found = new List<SceneObservation>();
-            foreach (var (transform, family) in NativeSceneObjects.RelatedTransforms(root)) found.Add(observer(transform, family));
+            foreach (var (transform, family) in NativeSceneObjects.RelatedTransforms(root)) {
+                found.Add(observer(transform, family));
+            }
             if (SceneHierarchy.Get(target, Crossing) != null && CoverageSpanRoots.OwnedRoot(target.scene) is GameObject coverage) {
                 roots.Add(coverage);
             }
@@ -99,8 +111,8 @@ namespace RailroaderScenePatcher.Session {
             return null;
         }
 
-        // DiscoveryWalk pauses across frames, skipping components destroyed mid-walk.
-        // whole=true runs in one pass for snapshot/single-object baseline; stepped passes keep LastReferrers intact if the walk aborts.
+        // A discovery in steps pauses across frames and skips components destroyed while it paused. A whole discovery
+        // runs in one pass. A stepped pass whose walk aborts leaves LastReferrers as it was.
         public IEnumerable<SceneObservation> Discover() => Steps(locationSignAvailable, true).Where(observation => observation != null);
         public IEnumerable<SceneObservation> DiscoverInSteps() => Steps(locationSignAvailable, false);
 

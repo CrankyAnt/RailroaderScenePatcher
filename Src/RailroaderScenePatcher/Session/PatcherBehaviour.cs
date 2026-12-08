@@ -4,6 +4,7 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.UI.Outliner;
 using RailroaderScenePatcher.UI.Panels;
@@ -13,13 +14,13 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
     // The patcher's state for one loaded world, as a Unity component: Unity runs its frames and the patcher's
-    // lifecycle tells it when the world loads, loads again and unloads. The work is done by the parts this class
-    // creates; each part owns the state of its subject and reaches the other parts through this class.
+    // lifecycle tells it when the world loads, loads again and unloads. This class creates the parts that do the
+    // work and runs them in order every frame; each part owns the state of its subject and reaches the other parts
+    // through this class.
     // Development tools find this component and its parts by name (Tools/NativeObservation, Tools/PerformanceProbe).
     public sealed class PatcherBehaviour : MonoBehaviour {
         internal const string Version = "0.5.0";
 
-        SessionFrame frame;
         SceneObservation selected;
         bool released;
 
@@ -101,7 +102,8 @@ namespace RailroaderScenePatcher.Session {
         void Awake() => EnsureParts();
 
         void EnsureParts() {
-            if (frame != null) return;
+            // The part that is created last tells that all of them exist.
+            if (PadBinding != null) return;
             Requests = new RequestQueue(Feedback);
             Reports = new PatcherReports(this);
             World = new WorldRuntime(this);
@@ -147,10 +149,82 @@ namespace RailroaderScenePatcher.Session {
             CrossingConnections = new CrossingConnectionsPanel(this, Ui);
             MarkerIds = new ReplacementMarkerIdPanel(this, Ui);
             PadBinding = new PadBindingController(this);
-            frame = new SessionFrame(this);
         }
 
-        void Update() => frame.Run();
+        // The order matters: a step reads what the steps before it left behind, such as the edit that ran, the Map
+        // Editor that opened or the click that was taken.
+        void Update() {
+            Reports.FlushRows();
+            ClickedTooltips.Tick();
+            if (!Initialized || World.Engine == null) return;
+            WorldActivity.Tick();
+            WorldActivity.ReportCulling();
+            FileVersion.ObserveFocus(Application.isFocused);
+            ChangeScene();
+            FollowMapEditor();
+            var open = Window.Open;
+            Window.ShowEntryStatus(open);
+            if (!open) PlacementGizmo.Cancel();
+            Input.SyncRegions();
+            Duplicate.Tick(open);
+            Choice.TakeClick(open);
+            WatchScene(open);
+            ShowWindow(open);
+        }
+
+        // Runs the waiting edit and reads again what edits, Undo and Redo changed.
+        void ChangeScene() {
+            Edits.RunPending();
+            AfterEdit.Tick();
+            GroupPiece.FollowModels();
+            Replay.Tick();
+            Refresh.Tick();
+            Escape.Tick();
+        }
+
+        void FollowMapEditor() {
+            Editor.Follow();
+            FileVersion.Tick();
+            MapEditorReload.Poll(Editor.Attachment);
+            Definitions.ShowWhenOutdated();
+            Editor.ReadReloadRequirement();
+        }
+
+        // Keeps up with what changes in the scene outside the window's own edits.
+        void WatchScene(bool open) {
+            Scan.Tick(open);
+            TrackFollowing.Tick();
+            Input.ClearSurfaceOnChange();
+            Terrain.Poll();
+        }
+
+        void ShowWindow(bool open) {
+            var presentation = Window.Presentation;
+            if (presentation == null) return;
+            if (open) ShowOpenWindow(presentation);
+            presentation.Tick();
+            Input.SyncRegions();
+        }
+
+        void ShowOpenWindow(NativePresentation presentation) {
+            CrossingConnections.CheckEditorContext();
+            Recovery.Track();
+            var windowChanged = Snapshot.Changed();
+            Feedback.Inspecting(Selected?.Handle);
+            Marks.Update();
+            PlacementGizmo.Arm();
+            PadBinding.Arm();
+            Inspector.PlacementTab.Gizmo.ShowLivePlacement();
+            Inspector.Messages.ShowLiveDrag();
+            Choice.LogProblem();
+            Feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
+            var shownHelp = Inspector.HelpRegionOf(Inspector.ActiveTab);
+            if (CommandBand.ClosesHelp(presentation.Help.Region, shownHelp, ScenePatcherUi.TabHelpRegions)) presentation.Help.Close();
+            var inventoryChanged = InventoryPresentation.Observe(
+                Scan.Inventory, Selected, Outliner.SearchText, Outliner.Filter, Editor.ChangeStamp());
+            if (windowChanged || inventoryChanged) presentation.RequestRefresh();
+            Inspector.BuildDeferredRows();
+        }
 
         void LateUpdate() {
             if (World.Capabilities != null) CrossingMastBells.Update();
@@ -213,7 +287,7 @@ namespace RailroaderScenePatcher.Session {
             Recovery.ClearEditedDiagnostics();
             Scan.StartNewLoad();
             Selected = null;
-            Choice.Problem = null;
+            Choice.ClearProblem();
             Definitions.StartNewLoad();
             Refresh.FillAgain();
             AfterEdit.StartNewLoad();

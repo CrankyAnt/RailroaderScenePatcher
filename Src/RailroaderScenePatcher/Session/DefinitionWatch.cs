@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
-        // Runs every frame: after an edit, shows the files as they are now once the scene is at rest.
+        // After an edit, shows the files as they are now once the scene is at rest.
         internal void ShowWhenOutdated() {
             var inventory = host.Scan.Inventory;
             if (!definitions.ShownOutdated || inventory == null) return;

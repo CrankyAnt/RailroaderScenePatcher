@@ -13,24 +13,32 @@ using UI.Common;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
-    // Explicit native world relaunch separate from Save; fails independently.
+    // Reloads the Map Editor on request: asks what to do with unsaved work, relaunches the editor on the same map
+    // and brings the camera back to where the player worked. It is separate from Save and fails on its own.
     internal static class MapEditorReload {
-        static bool confirming, relaunching;
         static readonly ReloadReturn returns = new ReloadReturn();
+        // True while the prompt is open, and from the relaunch until the camera is back.
+        static bool confirming, relaunching;
+
         internal static string ActiveMapId => ActiveMapDefinition.Identifier;
         internal static string Error => MapEditorReloadHook.Error;
+
         internal static void Install() => MapEditorReloadHook.Install(BeforeRelaunch);
+
         internal static void Remove() {
             MapEditorReloadHook.Remove();
-            // Teardown resets hooks and local flags without clearing the handoff needed by a replacement instance.
+            // The return to the working location stays: the instance that replaces this one still needs it.
             confirming = false;
             relaunching = false;
         }
+
+        // The game is about to relaunch the editor: returns false to stop it and ask the player first.
         static bool BeforeRelaunch(string mapIdentifier) {
             if (MapEditorEditingHooks.Current == null) return true;
             Request(MapEditorEditingHooks.Current, mapIdentifier);
             return false;
         }
+
         internal static void Request(MapEditorAttachment current, string mapIdentifier) {
             if (Error != null) {
                 current.Fault.Fail(EditingFailure.HookUnavailable, Error);
@@ -50,6 +58,7 @@ namespace RailroaderScenePatcher.Session {
                 current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true));
             }
         }
+
         static void Choose(MapEditorAttachment current, string mapIdentifier, int value) {
             confirming = false;
             if (value == 0 || !ReferenceEquals(MapEditorEditingHooks.Current, current)) return;
@@ -68,6 +77,7 @@ namespace RailroaderScenePatcher.Session {
                 new[] { (0, "OK") },
                 _ => { });
         }
+
         static void Relaunch(MapEditorAttachment current, string mapIdentifier) {
             if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(MapEditorEditingHooks.Current, current)) {
                 throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
@@ -83,13 +93,15 @@ namespace RailroaderScenePatcher.Session {
                 throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true));
             }
         }
+
         static void PresentChoices(string message, Action<int> choose, bool canSave, bool unsaved) {
             var dismissed = false;
             void Select(int value, Action dismiss) {
                 if (dismissed) return;
                 // Keep prompt open if choice callback throws, matching native generic modal behavior.
-                try { choose(value); }
-                catch (Exception e) {
+                try {
+                    choose(value);
+                } catch (Exception e) {
                     PatcherLog.Error($"The Map Editor couldn't finish the requested reload. {PatcherLog.ReportToAuthor}", e);
                     return;
                 }
@@ -108,10 +120,12 @@ namespace RailroaderScenePatcher.Session {
                 });
             }, escapeDismisses: false, width: 600, onCancel: dismiss => Select(0, dismiss));
         }
+
         static void Centered(TMP_Text text, float size) {
             text.fontSize = size;
             text.horizontalAlignment = HorizontalAlignmentOptions.Center;
         }
+
         static void Save(MapEditorAttachment current) {
             // Match native Save order: terrain failure must abort map and patch writes.
             var controller = MapEditorController.Shared ?? throw new InvalidOperationException("Native Map Editor controller unavailable");
@@ -126,10 +140,15 @@ namespace RailroaderScenePatcher.Session {
                     $"The Map Editor couldn't save terrain data: {PatcherLog.Reason(e, useBaseException: true)}. Outstanding: "
                     + $"terrain data, {current.Outstanding()}. The Map Editor stayed open with your unsaved edits.");
             }
-            try { current.MapEditor.Save(); }
-            catch (Exception e) { throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
-            finally { current.RefreshChrome(); }
+            try {
+                current.MapEditor.Save();
+            } catch (Exception e) {
+                throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true));
+            } finally {
+                current.RefreshChrome();
+            }
         }
+
         static void CaptureLocation(MapEditorAttachment current, string mapIdentifier) {
             returns.Cancel();
             if (mapIdentifier != ActiveMapId) return;
@@ -143,17 +162,24 @@ namespace RailroaderScenePatcher.Session {
                     $"Working-location capture for reload on map {mapIdentifier} failed: {PatcherLog.Reason(e, useBaseException: true)}");
             }
         }
+
         static int ControllerId() {
             var controller = MapEditorController.Shared;
             if (controller == null) throw new InvalidOperationException("Native Map Editor controller unavailable");
             return controller.GetInstanceID();
         }
+
         static Vector3 GroundPoint(CameraSelector selector) {
-            if (selector == null || !MapEditorAccess.HasCurrentCamera(selector))
+            if (selector == null || !MapEditorAccess.HasCurrentCamera(selector)) {
                 throw new InvalidOperationException("Native camera unavailable");
+            }
             return SceneCoordinates.ToMap(selector.CurrentCameraGroundPosition);
         }
+
         static double[] Coordinates(Vector3 point) => new double[] { point.x, point.y, point.z };
+
+        // After a relaunch, moves the camera back to the working location once the new session is ready, and
+        // gives up when that takes too long.
         internal static void Poll(MapEditorAttachment current) {
             var now = DateTime.UtcNow;
             if (!returns.Active(now)) {

@@ -53,12 +53,26 @@ namespace RailroaderScenePatcher.Session {
         LocalWorldBinding<PatcherBehaviour> Binding() =>
             world ??= new LocalWorldBinding<PatcherBehaviour>(
                 CreateHost, DestroyHost, h => h.BeginAttempt(), () => LoadAttempt.Begin(LoadedMap()));
+
         // No readable map gives a load attempt without a map name; LoadWorld reports the unreadable map.
-        static string LoadedMap() { try { return ModScenePatchFiles.MapIds().FirstOrDefault(); } catch { return null; } }
+        static string LoadedMap() {
+            try {
+                return ModScenePatchFiles.MapIds().FirstOrDefault();
+            } catch {
+                return null;
+            }
+        }
 
         internal void WorldLoad() {
-            try { LoadWorld(); }
-            finally { try { DeferredRestores.HandBack(); } finally { LoadAttempt.End(); } }
+            try {
+                LoadWorld();
+            } finally {
+                try {
+                    DeferredRestores.HandBack();
+                } finally {
+                    LoadAttempt.End();
+                }
+            }
         }
 
         void LoadWorld() {
@@ -86,11 +100,17 @@ namespace RailroaderScenePatcher.Session {
                 state.ReportWorld(
                     $"Scene patch state couldn't be retained for the current map: {binding.ReentryError}. {PatcherLog.ReportToAuthor}");
             }
-            if (!state.Initialized) state.Initialize();
-            else state.ApplyScenePatchFiles();
+            if (!state.Initialized) {
+                state.Initialize();
+            } else {
+                state.ApplyScenePatchFiles();
+            }
         }
 
+        // A world counts as the same world while its maps and the Map Editor mode stay the same.
         static object MapContext() => Tuple.Create(String.Join("\n", ModScenePatchFiles.MapIds()), ModScenePatchFiles.IsMapEditor);
+
+        // A load counts as a new attempt when the game made a new map manager or track graph.
         static object AttemptIdentity() {
             var manager = Map.Runtime.MapManager.Instance ?? throw new InvalidOperationException("Map manager unavailable");
             return Tuple.Create(manager, (object)Track.Graph.Shared);
@@ -100,8 +120,12 @@ namespace RailroaderScenePatcher.Session {
             var host = new GameObject("CrankyAnt Scene Patcher");
             UnityEngine.Object.DontDestroyOnLoad(host);
             var behaviour = host.AddComponent<PatcherBehaviour>();
-            try { behaviour.PrepareRuntime(); }
-            catch { DestroyHost(behaviour); throw; }
+            try {
+                behaviour.PrepareRuntime();
+            } catch {
+                DestroyHost(behaviour);
+                throw;
+            }
             return behaviour;
         }
 
@@ -111,6 +135,7 @@ namespace RailroaderScenePatcher.Session {
             UnityEngine.Object.Destroy(behaviour.gameObject);
         }
 
+        // Reports a problem of a world that has no state of its own, through the reporter.
         void Unbound(string message) {
             var state = world?.State;
             if (state == null) {

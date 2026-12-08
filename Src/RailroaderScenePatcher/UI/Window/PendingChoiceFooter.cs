@@ -118,7 +118,7 @@ namespace RailroaderScenePatcher.UI.Window {
             try {
                 if (candidate != null) CameraFocus.JumpTo(candidate.Position);
             } catch (Exception e) {
-                host.Choice.Problem = $"Camera focus unavailable: {PatcherLog.Reason(e, useBaseException: true)}";
+                host.Choice.Fail($"Camera focus unavailable: {PatcherLog.Reason(e, useBaseException: true)}");
             }
         }
     }

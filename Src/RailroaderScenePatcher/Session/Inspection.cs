@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Session {
 
         void Forget() {
             host.Input.Selection?.Clear();
-            host.Choice.Problem = null;
+            host.Choice.ClearProblem();
             host.PlacementGizmo.Cancel();
             host.Snapping.Clear();
             host.CrossingConnections.CloseForm();

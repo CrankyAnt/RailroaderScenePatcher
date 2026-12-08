@@ -98,7 +98,7 @@ namespace RailroaderScenePatcher.Session {
             nextIdleCheck = Time.unscaledTime + IdleCheckSeconds;
         }
 
-        // Runs every frame: checks freshness while the window is open and nothing else reads or changes the scene.
+        // Checks freshness while the window is open and nothing else reads or changes the scene.
         internal void Tick(bool open) {
             if (host.World.InMapEditor && open && Inventory != null) {
                 ObserveHistory();

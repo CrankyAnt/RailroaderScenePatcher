@@ -53,11 +53,13 @@ namespace RailroaderScenePatcher.Session {
                 selection.Draw(
                     selected, host.Window.Presentation.WorldUi.WorldBounds(), canvas, host.Starter.TrackPoint(), host.Starter.Cut(),
                     crossingNodeFrame, host.PadBinding.MarkedEnds(), host.CrossingConnections.ShownRoutes());
-                MarksDrawn();
+                loggedFailure = null;
+                host.Choice.MarksDrawn();
             } catch (Exception e) {
                 canvas.Layer(OverlayLayerId.MapIcon).Hide();
                 SpatialSelection.HideMarks(canvas);
-                MarksFailed(e);
+                host.Choice.MarksFailed();
+                LogFailure(e);
             }
         }
 
@@ -81,13 +83,7 @@ namespace RailroaderScenePatcher.Session {
             if (!inspectedIcon.Show(icon, icon.transform.position)) layer.Hide();
         }
 
-        void MarksDrawn() {
-            loggedFailure = null;
-            if (host.Choice.Problem == WorldMarkingDiagnostics.DrawFailed) host.Choice.Problem = null;
-        }
-
-        void MarksFailed(Exception e) {
-            host.Choice.Problem = WorldMarkingDiagnostics.DrawFailed;
+        void LogFailure(Exception e) {
             if (!PatcherLog.DebugEnabled) return;
             var detail = e.ToString();
             if (detail == loggedFailure) return;

@@ -67,7 +67,7 @@ namespace RailroaderScenePatcher.Session {
             Inventory.BeginSteppedRefresh();
         }
 
-        // Runs every frame: advances a scan in steps, and starts the first scan once the window is open.
+        // Advances a scan in steps, and starts the first scan once the window is open.
         internal void Tick() {
             if (Inventory != null && Inventory.RefreshInProgress) {
                 if (!host.Window.Open) {

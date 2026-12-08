@@ -117,7 +117,7 @@ namespace RailroaderScenePatcher.Session {
             return host.Editor.Attachment == null ? "editing is unavailable" : null;
         }
 
-        // Runs every frame: runs the waiting action once the scene check allows it.
+        // Runs the waiting action once the scene check allows it.
         internal void RunPending() {
             if (Requests.Pending && !host.Window.Open) CancelRequest("the panel was closed before the request ran");
             if (!Requests.Pending || !SceneChecked()) return;

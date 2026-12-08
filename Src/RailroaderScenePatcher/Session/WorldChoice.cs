@@ -22,8 +22,8 @@ namespace RailroaderScenePatcher.Session {
             this.host = host;
         }
 
-        // Why the last choice or the world marks failed; null when they work.
-        internal string Problem { get; set; }
+        // Why the last choice or the world marks failed; null when they work. The window shows it in its footer.
+        internal string Problem { get; private set; }
 
         SpatialSelection Selection => host.Input.Selection;
 
@@ -70,6 +70,18 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
+        internal void ClearProblem() => Problem = null;
+
+        // A failure of an action on the choice in progress that the window reports where it reports the choice's own.
+        internal void Fail(string problem) => Problem = problem;
+
+        // The world marks failed to draw; the problem stays until they draw again or a choice replaces it.
+        internal void MarksFailed() => Problem = WorldMarkingDiagnostics.DrawFailed;
+
+        internal void MarksDrawn() {
+            if (Problem == WorldMarkingDiagnostics.DrawFailed) Problem = null;
+        }
+
         internal void Cancel() => Cancel(windowClosed: false);
 
         internal void Cancel(bool windowClosed) {
@@ -78,7 +90,7 @@ namespace RailroaderScenePatcher.Session {
             host.Snapping.Clear();
         }
 
-        // Runs every frame: hands a click in the world to the choice in progress.
+        // Hands a click in the world to the choice in progress.
         internal void TakeClick(bool windowOpen) {
             var blocker = host.Input.Blocker;
             var inspectionClick = blocker?.InspectionClick;
@@ -129,7 +141,7 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
-        // Runs every frame while the window is open: writes a new problem of the choice to the debug log once.
+        // Writes a new problem of the choice to the debug log once.
         internal void LogProblem() {
             var pending = Selection?.Pending;
             var marksFailed = Problem == WorldMarkingDiagnostics.DrawFailed;

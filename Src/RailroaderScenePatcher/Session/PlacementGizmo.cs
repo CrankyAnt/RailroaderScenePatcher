@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Session {
             shown?.Close();
         }
 
-        // Runs every frame while the window is open: shows, rebinds or removes the gizmo as the window's state asks.
+        // Shows, rebinds or removes the gizmo as the window's state asks.
         internal void Arm() {
             if (Controller != null && Controller.Closed) Controller = null;
             if (!Wanted()) {

@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.Session {
             this.host = host;
         }
 
-        // Runs every frame: registers or removes the handler when it starts or stops having something to cancel.
+        // Registers or removes the handler when the window starts or stops having something to cancel.
         internal void Tick() {
             var wanted = HasSomethingToCancel();
             if (wanted == registered) return;
@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Session {
                 GizmoUnderPointer(),
                 SnapUnderPointer());
             if (CommandBand.HandleEscapeChoice(step, () => selection.Pending.CloseList(), host.Choice.Cancel)) {
-                host.Choice.Problem = null;
+                host.Choice.ClearProblem();
                 host.Window.RequestRefresh();
                 return true;
             }

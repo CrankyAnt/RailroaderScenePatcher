@@ -70,7 +70,6 @@ namespace RailroaderScenePatcher.Session {
             return signs || world.GroundMasks?.TerrainWorkingSince(revision.Masks) == true;
         }
 
-        // Runs every frame.
         internal void Poll() {
             var signsRead = PollLocationSigns();
             var masksRead = PollGroundMasks();

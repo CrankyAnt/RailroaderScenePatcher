@@ -19,7 +19,7 @@ namespace RailroaderScenePatcher.Session {
             this.host = host;
         }
 
-        // Runs every frame; updates four times a second while no gizmo is dragged.
+        // Updates four times a second while no gizmo is dragged.
         internal void Tick() {
             var attachment = host.Editor.Attachment;
             if (attachment == null || host.PlacementGizmo.Dragging || Time.unscaledTime < nextUpdate) return;
@@ -49,7 +49,7 @@ namespace RailroaderScenePatcher.Session {
             }
             if (!host.Reports.FirstTime($"follow/{key}/{outcome.Error}")) return;
             var failed = outcome.UpdatesPadGeometry ? "couldn't rebuild at its bound track location" : "couldn't follow its track";
-            host.Reports.Diagnostics.Add($"{key} {failed}: {outcome.Error}");
+            host.Reports.AddMapEditorDiagnostic($"{key} {failed}: {outcome.Error}");
             PatcherLog.Debug(() => TrackReconciliation.FollowLogLine(key, outcome));
         }
     }

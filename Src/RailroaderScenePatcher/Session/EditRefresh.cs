@@ -57,7 +57,6 @@ namespace RailroaderScenePatcher.Session {
             placementPlace = null;
         }
 
-        // Runs every frame.
         internal void Tick() {
             if (dueFrame == 0 || Time.frameCount < dueFrame || Input.GetMouseButton(0)) return;
             dueFrame = 0;

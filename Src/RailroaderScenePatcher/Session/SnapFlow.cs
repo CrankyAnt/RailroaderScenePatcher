@@ -73,7 +73,7 @@ namespace RailroaderScenePatcher.Session {
             }
             if (Choosing) {
                 host.Input.Selection?.Cancel();
-                host.Choice.Problem = null;
+                host.Choice.ClearProblem();
             }
             host.Input.Selection?.Consume();
             Reset();

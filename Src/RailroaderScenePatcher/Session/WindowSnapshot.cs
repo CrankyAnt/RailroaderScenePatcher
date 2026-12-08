@@ -36,49 +36,26 @@ namespace RailroaderScenePatcher.Session {
             return true;
         }
 
-        // The parts keep one order: the terrain part writes feedback, which an earlier part has already read.
+        // The values keep one order: reading the terrain output writes feedback, which the status values before it
+        // have already read.
         string Read() {
             var saveState = SaveState();
             text.Clear();
-            AddGuidedTask();
-            AddWindowState();
-            AddStatus();
-            AddChoice();
-            AddPlacementTools();
-            Add(saveState);
-            Add(host.Editor.ReloadRequirement);
-            Add(MapEditorReload.Error);
-            Add(host.InspectedTerrain.Snapshot());
-            AddPanels();
-            AddFileState();
-            Add(host.Requests.Busy);
-            return text.ToString();
-        }
 
-        void Add(object part) {
-            text.Append(part);
-            text.Append('|');
-        }
-
-        void AddGuidedTask() {
             var guided = host.Guided;
             Add(guided.Enabled);
             Add(guided.Step);
             Add(guided.Kind);
             Add(guided.Message);
             Add(guided.Recovery);
-        }
 
-        void AddWindowState() {
             var inspector = host.Inspector;
             Add(inspector.ActiveTab);
             Add(host.Window.Presentation?.Help.Region);
             Add(inspector.Choice.ShowsDetails);
             Add(inspector.PlacementTab.Gizmo.Tool);
             Add(host.Requests.Place);
-        }
 
-        void AddStatus() {
             var inventory = host.Scan.Inventory;
             Add(host.Reports.Status);
             Add(host.World.LocationSigns?.Status);
@@ -96,9 +73,7 @@ namespace RailroaderScenePatcher.Session {
             text.Append('|');
             Add(host.Choice.Problem);
             Add(host.Input.Blocker?.WorldInputProblem);
-        }
 
-        void AddChoice() {
             var pending = host.Input.Selection?.Pending;
             Add(pending?.Purpose);
             Add(pending?.Source?.Label);
@@ -112,22 +87,21 @@ namespace RailroaderScenePatcher.Session {
             }
             text.Append('|');
             Add(host.Input.Selection?.Confirmed?.Identity);
-        }
 
-        void AddPlacementTools() {
             Add(host.Snapping.Prepared?.Identity);
             Add(host.Snapping.Choosing);
             Add(host.PlacementGizmo.Controller?.State);
             Add(host.PadBinding.Shown);
-        }
 
-        void AddPanels() {
+            Add(saveState);
+            Add(host.Editor.ReloadRequirement);
+            Add(MapEditorReload.Error);
+            Add(host.InspectedTerrain.Snapshot());
+
             Add(host.CrossingConnections.ActiveCircuit);
             Add(host.CrossingConnections.PreviewSnapshot);
             Add(host.Recovery.Snapshot());
-        }
 
-        void AddFileState() {
             var session = host.Editor.Attachment?.Session;
             Add(session?.VersionRecovery.VersionState);
             Add(session?.VersionRecovery.VersionMessage);
@@ -136,6 +110,14 @@ namespace RailroaderScenePatcher.Session {
             Add(session?.ModificationCount);
             Add(session?.Cleanup.HasPendingEmptyFileCleanup);
             Add(session?.Cleanup.CanOfferEmptyFileCleanup);
+
+            Add(host.Requests.Busy);
+            return text.ToString();
+        }
+
+        void Add(object value) {
+            text.Append(value);
+            text.Append('|');
         }
 
         // What is still to save and how the last save ended; a failed read shows as its reason.

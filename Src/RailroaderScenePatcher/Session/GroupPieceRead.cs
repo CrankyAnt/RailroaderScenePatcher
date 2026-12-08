@@ -38,8 +38,8 @@ namespace RailroaderScenePatcher.Session {
         }
 
         // The inspected group's frame and middle change when one of its props loads or unloads its model near the
-        // camera. Runs every frame: reads the piece again only while no entry depends on the old middle, and shows
-        // the placement from the new one.
+        // camera. Reads the piece again only while no entry depends on the old middle, and shows the placement from
+        // the new one.
         internal void FollowModels() {
             var row = host.Selected;
             if (row == null || kept == null || !ReferenceEquals(keptFor, row) || kept.Current) return;
