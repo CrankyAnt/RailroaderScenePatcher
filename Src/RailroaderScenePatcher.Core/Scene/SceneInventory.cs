@@ -297,25 +297,28 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (MarkerSegmentLength != other.MarkerSegmentLength)
                 return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus) + ". Segment length "
                     + (MarkerSegmentLength.HasValue ? ReferenceReadout.Metres(MarkerSegmentLength.Value) : "Unknown");
-            foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("bindings", new[] { ObservedBindings, other.ObservedBindings }),
-                new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
+            if (!SameStrings(Bindings, other.Bindings) || !Interactive.SameFingerprint(other.Interactive))
+                return ChangedLine("bindings", ShownBindings, other.ShownBindings);
+            foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("problems", new[] { Problems, other.Problems }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("notes", new[] { Notes, other.Notes }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("information", new[] { Information, other.Information }) }) {
-                if (part.Value[0].SequenceEqual(part.Value[1])) continue;
-                var line = part.Value[0].Except(part.Value[1]).Concat(part.Value[1].Except(part.Value[0])).FirstOrDefault() ?? "order";
-                return part.Key + ": " + (line.Length > 160 ? line.Substring(0, 160) + "..." : line);
+                if (!part.Value[0].SequenceEqual(part.Value[1])) return ChangedLine(part.Key, part.Value[0], part.Value[1]);
             }
             return JToken.DeepEquals(ReferenceFingerprint, other.ReferenceFingerprint) ? "identity" : "references";
+        }
+        static string ChangedLine(string part, IReadOnlyList<string> before, IReadOnlyList<string> after) {
+            var line = before.Except(after).Concat(after.Except(before)).FirstOrDefault() ?? "order";
+            return part + ": " + (line.Length > 160 ? line.Substring(0, 160) + "..." : line);
         }
         JArray ReferenceFingerprint => new JArray(MarkerId, (int)MarkerIdStatus, MarkerLocation?.ToString(), (int)MarkerLocationStatus, MarkerSegmentLength,
             new JArray(ConnectionReferences.Select(r => r.Fingerprint)), new JArray(DependencyReferences.Select(r => r.Fingerprint)),
             new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)),
             new JArray(ProblemDetails.Select(problem => (int)problem.Kind)));
-        IReadOnlyList<string> ObservedBindings => Bindings.Concat(Interactive.Lines).ToArray();
+        IReadOnlyList<string> ShownBindings => Bindings.Concat(Interactive.Lines).ToArray();
         string fingerprint;
         internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, GroupPath, SeparatePart, Active,
-            PadLength, new JArray(Rotation), new JArray(ObservedBindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
+            PadLength, new JArray(Rotation), new JArray(Bindings), Interactive.Fingerprint, new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
         static bool SameNullableDouble(double? a, double? b) => a.HasValue == b.HasValue && (!a.HasValue || a.Value.Equals(b.Value));
         static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {
             if (a.Count != b.Count) return false;
@@ -351,7 +354,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             && MarkerId == other.MarkerId && MarkerIdStatus == other.MarkerIdStatus
             && MarkerLocationStatus == other.MarkerLocationStatus && SameNullableDouble(MarkerSegmentLength, other.MarkerSegmentLength)
             && ObservedReference.SameLocation(MarkerLocation, other.MarkerLocation)
-            && SameDoubles(Rotation, other.Rotation) && SameStrings(ObservedBindings, other.ObservedBindings)
+            && SameDoubles(Rotation, other.Rotation) && SameStrings(Bindings, other.Bindings) && Interactive.SameFingerprint(other.Interactive)
             && SameStrings(Dependencies, other.Dependencies) && SameStrings(Problems, other.Problems)
             && SameStrings(Notes, other.Notes) && SameStrings(Information, other.Information)
             && SameObservedReferences(ConnectionReferences, other.ConnectionReferences)

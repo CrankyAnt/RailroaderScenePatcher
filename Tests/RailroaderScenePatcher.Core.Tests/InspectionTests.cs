@@ -799,7 +799,7 @@ static class InspectionTests {
             ReferenceStatus markerLocStatus = ReferenceStatus.Observed, double? segLen = 50.0,
             ObservedReference[] conn = null, ObservedReference[] depRefs = null, HierarchyReference[] hier = null,
             ObservedReference[] cov = null, InspectionProblem[] probDetails = null,
-            string[] runtime = null, bool? enabled = null, string storage = "Logs") =>
+            string[] runtime = null, bool? enabled = null, string storage = "Logs", InteractiveBindings interactive = null) =>
             new SceneObservation(handle, new TargetIdentity(scene, path, comp, structure), family, active,
                 new[] { 1.0, 2.0, 3.0 }, rot ?? new[] { 0.0, 0.0, 0.0, 1.0 },
                 bindings ?? new[] { "b1" }, deps ?? new[] { "d1" }, problems ?? Array.Empty<string>(), ops,
@@ -813,8 +813,14 @@ static class InspectionTests {
                     HierarchyDependencies = hier ?? new[] { new HierarchyReference(refTarget, "Component ", "", null, "") },
                     CoverageReferences = cov ?? new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP1", ReferenceStatus.Observed) },
                     ProblemDetails = probDetails ?? new[] { new InspectionProblem("P1", InspectionProblemKind.MarkerBinding, readsWhenDisabled: true) },
-                    RuntimeState = runtime ?? new[] { "r1" }, Enabled = enabled ?? true, Storage = storage
+                    RuntimeState = runtime ?? new[] { "r1" }, Enabled = enabled ?? true, Storage = storage,
+                    Interactive = interactive ?? Interactive()
                 });
+        static InteractiveBindings Interactive(InteractiveBinding toggle = null, InteractiveBinding saved = null, InteractiveBinding name = null,
+            int savedBelow = 1, int togglesBelow = 2, bool reversed = false) {
+            var owned = new[] { toggle ?? new ToggleBinding(ToggleKind.DoorToggle, "door-1"), saved ?? new SavedStatesBinding("saves-1"), name ?? new NameTextBinding("Sylva") };
+            return new InteractiveBindings(reversed ? owned.Reverse() : owned, savedBelow, togglesBelow);
+        }
 
         var baseline = Make();
         var variants = new (string Name, SceneObservation Candidate, bool ExpectMatch)[] {
@@ -846,6 +852,16 @@ static class InspectionTests {
             ("hierarchyDependencies target key", Make(hier: new[] { new HierarchyReference(refTargetDiff, "Component ", "", null, "") }), false),
             ("coverageReferences", Make(cov: new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP2", ReferenceStatus.Observed) }), false),
             ("problemKind", Make(probDetails: new[] { new InspectionProblem("P1", InspectionProblemKind.SpanBinding) }), false),
+            ("equivalent interactive bindings", Make(interactive: Interactive(toggle: new ToggleBinding(ToggleKind.DoorToggle, "door-1"))), true),
+            ("toggle key", Make(interactive: Interactive(toggle: new ToggleBinding(ToggleKind.DoorToggle, "door-2"))), false),
+            ("toggle kind", Make(interactive: Interactive(toggle: new ToggleBinding(ToggleKind.LanternSwitch, "door-1"))), false),
+            ("saved states ID", Make(interactive: Interactive(saved: new SavedStatesBinding("saves-2"))), false),
+            ("saved states without ID", Make(interactive: Interactive(saved: new SavedStatesBinding(null))), false),
+            ("name text", Make(interactive: Interactive(name: new NameTextBinding("Bryson"))), false),
+            ("saved states below count", Make(interactive: Interactive(savedBelow: 2)), false),
+            ("toggles below count", Make(interactive: Interactive(togglesBelow: 3)), false),
+            ("interactive binding order", Make(interactive: Interactive(reversed: true)), false),
+            ("no interactive bindings", Make(interactive: InteractiveBindings.None), false),
         };
         foreach (var (name, candidate, expect) in variants) {
             var fpAgree = baseline.Fingerprint == candidate.Fingerprint;
