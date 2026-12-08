@@ -11,8 +11,14 @@ namespace RailroaderScenePatcher.Core.Families {
     public sealed class ColliderState {
         public ColliderState(string id, string shape, bool enabled, bool chainActive, bool activeInHierarchy,
             IEnumerable<double> rootPosition, IEnumerable<double> rootRotation, bool boundsFollow) {
-            Id = id ?? throw new ArgumentNullException(nameof(id)); Shape = shape ?? ""; Enabled = enabled; ChainActive = chainActive;
-            ActiveInHierarchy = activeInHierarchy; RootPosition = rootPosition.ToArray(); RootRotation = rootRotation.ToArray(); BoundsFollow = boundsFollow;
+            Id = id ?? throw new ArgumentNullException(nameof(id));
+            Shape = shape ?? "";
+            Enabled = enabled;
+            ChainActive = chainActive;
+            ActiveInHierarchy = activeInHierarchy;
+            RootPosition = rootPosition.ToArray();
+            RootRotation = rootRotation.ToArray();
+            BoundsFollow = boundsFollow;
         }
         public string Id { get; }
         public string Shape { get; }
@@ -27,8 +33,10 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public sealed class BridgeObservation {
         public BridgeObservation(ObjectState root, bool activeInHierarchy, IEnumerable<ColliderState> colliders, string separateScenery) {
-            Root = root ?? throw new ArgumentNullException(nameof(root)); ActiveInHierarchy = activeInHierarchy;
-            Colliders = colliders.ToArray(); SeparateScenery = separateScenery ?? "";
+            Root = root ?? throw new ArgumentNullException(nameof(root));
+            ActiveInHierarchy = activeInHierarchy;
+            Colliders = colliders.ToArray();
+            SeparateScenery = separateScenery ?? "";
         }
         public ObjectState Root { get; }
         public bool ActiveInHierarchy { get; }
@@ -57,14 +65,20 @@ namespace RailroaderScenePatcher.Core.Families {
             if (current.Colliders.Count == 0)
                 throw new RefusalException(RefusalCode.Structure, "The patcher can't edit this bridge because it has no colliders");
             var difference = Layout(Reference(target), current);
-            if (difference != null)
-                throw new InvalidOperationException("The bridge's collider state changed since the patcher first checked it on this load: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
+            if (difference != null) {
+                throw new InvalidOperationException("The bridge's collider state changed since the patcher first checked it on this load: "
+                    + $"{difference}. {WindowGuidance.ReloadBeforeEditing}");
+            }
         }
 
-        public override object Capture(object target) { Reference(target); return base.Capture(target); }
+        public override object Capture(object target) {
+            Reference(target);
+            return base.Capture(target);
+        }
         protected override void BeforeApply(object target) => Reference(target);
 
-        protected override void VerifyAfterApply(object target, BridgeObservation before, Placement expectedPlacement, bool expectedActive, BridgeObservation after) {
+        protected override void VerifyAfterApply(
+            object target, BridgeObservation before, Placement expectedPlacement, bool expectedActive, BridgeObservation after) {
             if (VerifyRoot(after.Root, expectedPlacement, expectedActive) != null)
                 throw new InvalidOperationException("The bridge's placement or activity didn't match the edit");
             var difference = VerifyExtra(target, before, after, restoring: false);
@@ -72,19 +86,23 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         protected override string VerifyExtra(object target, BridgeObservation before, BridgeObservation after, bool restoring) {
-            if (restoring && after.ActiveInHierarchy != before.ActiveInHierarchy) return "the activity of the bridge and its parts didn't return to its previous state";
+            if (restoring && after.ActiveInHierarchy != before.ActiveInHierarchy)
+                return "the activity of the bridge and its parts didn't return to its previous state";
             return Layout(Reference(target), after)
                 ?? Activity(before, after)
                 ?? (after.SeparateScenery == before.SeparateScenery ? null : "separate track-owned scenery changed");
         }
 
         static string Layout(BridgeObservation expected, BridgeObservation current) {
-            if (!expected.Colliders.Select(c => c.Id).SequenceEqual(current.Colliders.Select(c => c.Id))) return "collider identities changed";
+            if (!expected.Colliders.Select(c => c.Id).SequenceEqual(current.Colliders.Select(c => c.Id)))
+                return "collider identities changed";
             for (var i = 0; i < expected.Colliders.Count; i++) {
-                var a = expected.Colliders[i]; var b = current.Colliders[i];
+                var a = expected.Colliders[i];
+                var b = current.Colliders[i];
                 if (a.Shape != b.Shape) return "shape of " + b.Id + " changed";
                 if (a.Enabled != b.Enabled) return "enabled state of " + b.Id + " changed";
-                if (!PlacementMath.Near(a.RootPosition, b.RootPosition) || !PlacementMath.SameRotation(a.RootRotation, b.RootRotation)) return b.Id + " no longer follows the bridge root";
+                if (!PlacementMath.Near(a.RootPosition, b.RootPosition) || !PlacementMath.SameRotation(a.RootRotation, b.RootRotation))
+                    return b.Id + " no longer follows the bridge root";
                 if (!b.BoundsFollow) return "physics shape of " + b.Id + " does not follow its transform";
             }
             return null;
@@ -93,9 +111,11 @@ namespace RailroaderScenePatcher.Core.Families {
         // Sub-root ChainActive belongs to native construction control and must not change.
         static string Activity(BridgeObservation before, BridgeObservation after) {
             for (var i = 0; i < after.Colliders.Count && i < before.Colliders.Count; i++) {
-                var a = before.Colliders[i]; var b = after.Colliders[i];
+                var a = before.Colliders[i];
+                var b = after.Colliders[i];
                 if (a.ChainActive != b.ChainActive) return "activity below the bridge root changed for " + b.Id;
-                if (b.ActiveInHierarchy != (after.ActiveInHierarchy && b.ChainActive)) return "activity of " + b.Id + " does not follow the bridge root";
+                if (b.ActiveInHierarchy != (after.ActiveInHierarchy && b.ChainActive))
+                    return "activity of " + b.Id + " does not follow the bridge root";
             }
             return null;
         }

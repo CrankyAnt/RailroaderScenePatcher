@@ -17,7 +17,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
         readonly Func<Action, bool> isPatcherAction;
         internal NativeOnlyHistory(INativeHistory history, Func<Action, bool> isPatcherAction) {
             this.history = history;
-            actions = history as INativeHistoryActions ?? throw new ArgumentException("History action inspection unavailable", nameof(history));
+            actions = history as INativeHistoryActions
+                ?? throw new ArgumentException("History action inspection unavailable", nameof(history));
             this.isPatcherAction = isPatcherAction;
         }
         // Only groups made solely of this session's patcher actions disappear from native persistence accounting.
@@ -59,6 +60,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
             count = currentCount;
             return initialDirty || dirty || upgraded;
         }
-        public void Saved(int currentCount) { count = currentCount; undo = history.UndoGroups.ToArray(); dirty = false; initialDirty = false; }
+        public void Saved(int currentCount) {
+            count = currentCount;
+            undo = history.UndoGroups.ToArray();
+            dirty = false;
+            initialDirty = false;
+        }
     }
 }

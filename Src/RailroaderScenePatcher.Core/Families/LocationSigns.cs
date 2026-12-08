@@ -9,9 +9,19 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     public sealed class BoardFacts {
-        public BoardFacts(string scene, string path, bool sceneLoaded, bool parentsActive, bool hasCuller, bool cullerEnabled, int masks, bool maskEnabled, bool flattensHeight, string unexpectedDependency, object parent) {
-            Scene = scene; Path = path; SceneLoaded = sceneLoaded; ParentsActive = parentsActive; HasCuller = hasCuller; CullerEnabled = cullerEnabled;
-            Masks = masks; MaskEnabled = maskEnabled; FlattensHeight = flattensHeight; UnexpectedDependency = unexpectedDependency; Parent = parent;
+        public BoardFacts(string scene, string path, bool sceneLoaded, bool parentsActive, bool hasCuller, bool cullerEnabled,
+            int masks, bool maskEnabled, bool flattensHeight, string unexpectedDependency, object parent) {
+            Scene = scene;
+            Path = path;
+            SceneLoaded = sceneLoaded;
+            ParentsActive = parentsActive;
+            HasCuller = hasCuller;
+            CullerEnabled = cullerEnabled;
+            Masks = masks;
+            MaskEnabled = maskEnabled;
+            FlattensHeight = flattensHeight;
+            UnexpectedDependency = unexpectedDependency;
+            Parent = parent;
         }
         public string Scene { get; }
         public string Path { get; }
@@ -28,7 +38,9 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public sealed class BoardRegistration {
         public BoardRegistration(double[] cullingCenter, IEnumerable<double[]> maskCenters, int missingMaskKeys) {
-            CullingCenter = cullingCenter; MaskCenters = Array.AsReadOnly(maskCenters.ToArray()); MissingMaskKeys = missingMaskKeys;
+            CullingCenter = cullingCenter;
+            MaskCenters = Array.AsReadOnly(maskCenters.ToArray());
+            MissingMaskKeys = missingMaskKeys;
         }
         public double[] CullingCenter { get; }
         public IReadOnlyList<double[]> MaskCenters { get; }
@@ -60,7 +72,8 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public LocationSigns(ITargetWorld<BoardObservation> world, ITerrainWorld terrain = null)
             : base(world, Capability.Unchecked) {
-            output = new TerrainOutput(terrain ?? world as ITerrainWorld ?? throw new ArgumentException("Location sign world must implement ITerrainWorld.", nameof(world)));
+            output = new TerrainOutput(terrain ?? world as ITerrainWorld
+                ?? throw new ArgumentException("Location sign world must implement ITerrainWorld.", nameof(world)));
         }
 
         public override FamilyId FamilyId => FamilyId.LocationSign;
@@ -71,11 +84,14 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public static Refusal RefusalDetail(BoardFacts facts) {
             if (!facts.SceneLoaded) return new Refusal(RefusalCode.Scene, "The board's scene is not loaded");
-            if (!facts.HasCuller || !facts.CullerEnabled) return new Refusal(RefusalCode.Structure, "The board's renderer culler must be present and enabled");
-            if (facts.Masks != 1 || !facts.MaskEnabled) return new Refusal(RefusalCode.Structure, "The board must carry exactly one enabled circle map mask");
+            if (!facts.HasCuller || !facts.CullerEnabled)
+                return new Refusal(RefusalCode.Structure, "The board's renderer culler must be present and enabled");
+            if (facts.Masks != 1 || !facts.MaskEnabled)
+                return new Refusal(RefusalCode.Structure, "The board must carry exactly one enabled circle map mask");
             if (!facts.ParentsActive) return new Refusal(RefusalCode.ParentInactive, "The board's parents must be active");
-            if (facts.UnexpectedDependency != null) return new Refusal(RefusalCode.AttachedOutOfDate, "Editing this board would leave an attached object in its old state: " + facts.UnexpectedDependency);
-            return null;
+            if (facts.UnexpectedDependency == null) return null;
+            return new Refusal(RefusalCode.AttachedOutOfDate,
+                "Editing this board would leave an attached object in its old state: " + facts.UnexpectedDependency);
         }
 
         public Refusal RefusalDetail(object target) => RefusalDetail(World.Observe(target).Facts);
@@ -111,7 +127,8 @@ namespace RailroaderScenePatcher.Core.Families {
             }
         }
 
-        protected override void VerifyAfterApply(object target, BoardObservation before, Placement expectedPlacement, bool expectedActive, BoardObservation after) {
+        protected override void VerifyAfterApply(
+            object target, BoardObservation before, Placement expectedPlacement, bool expectedActive, BoardObservation after) {
             if (!PlacementMath.SamePlacement(after.Root.Placement, expectedPlacement))
                 throw new InvalidOperationException("The board's placement didn't match the edit");
             if (after.Root.Active != expectedActive)
@@ -153,16 +170,23 @@ namespace RailroaderScenePatcher.Core.Families {
         public IEnumerable<KeyValuePair<object, DependentOutput>> Failures => output.Failures;
         public string Status {
             get {
-                if (output.Stopped != 0) return "Terrain output stopped without completing for " + output.Stopped + " board(s). Select a board and click Retry on the Changes tab";
+                if (output.Stopped != 0) {
+                    return $"Terrain output stopped without completing for {output.Stopped} board(s)."
+                        + " Select a board and click Retry on the Changes tab";
+                }
                 var outstanding = output.Outstanding;
-                return outstanding == 0 ? "No terrain output outstanding" : "Terrain output outstanding at " + outstanding + " position(s). The game is still regenerating terrain";
+                if (outstanding == 0) return "No terrain output outstanding";
+                return $"Terrain output outstanding at {outstanding} position(s). The game is still regenerating terrain";
             }
         }
 
         public override string MinimumPatcherVersion(TargetIdentity target) => RequiredVersion(target);
         // Version requirement applies even when the capability is unavailable in this build.
-        public static string RequiredVersion(TargetIdentity target) =>
-            target != null && target.Component == CullerType && (target.Structure == null || target.Structure == Structure) && (target.Scene != SylvaScene || target.Path != SylvaPath) ? PatternVersion : null;
+        public static string RequiredVersion(TargetIdentity target) {
+            if (target == null || target.Component != CullerType) return null;
+            var originalSylva = target.Scene == SylvaScene && target.Path == SylvaPath;
+            return (target.Structure == null || target.Structure == Structure) && !originalSylva ? PatternVersion : null;
+        }
 
         public void Dispose() {
             output.Dispose();

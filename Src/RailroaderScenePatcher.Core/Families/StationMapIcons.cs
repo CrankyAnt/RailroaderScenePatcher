@@ -8,17 +8,20 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     public static class StationMapIconRules {
-        public const string Family = "Station map icon", Component = "UI.Map.MapIcon", Structure = "station-map-icon-v1", RequiredVersion = "0.5.0";
+        public const string Family = "Station map icon", Component = "UI.Map.MapIcon", Structure = "station-map-icon-v1";
+        public const string RequiredVersion = "0.5.0";
         // Holder path; each child icon is an entry while the holder itself gets no row.
         public const string IconsPath = SceneObjectRules.WorldRoot + "/" + SceneObjectRules.MapLabels + "/" + SceneObjectRules.StationIcons;
-        public const string Operations = "Move, rotate, enable, or disable this station map icon. Edit the station's track span, house, and station agent in the Map Editor.";
+        public const string Operations = "Move, rotate, enable, or disable this station map icon."
+            + " Edit the station's track span, house, and station agent in the Map Editor.";
         public const string Dependency = "The Map window shows the icon at its position when you enable it.";
 
         // Presentation-only world icon overlay for selected/placed map icons; never alters activity or map registration.
         public const double WorldIconHeight = 40;
         public static bool ShowsMapIcon(SceneObservation observation) => observation != null && observation.Family == Family;
         public static ScreenRect? WorldIcon(ClipPoint place, ScreenRect view, double aspect) {
-            if (!(place.W > 0) || !PlacementMath.IsFinite(place.X) || !PlacementMath.IsFinite(place.Y) || !(aspect > 0) || !PlacementMath.IsFinite(aspect)) return null;
+            if (!(place.W > 0) || !PlacementMath.IsFinite(place.X) || !PlacementMath.IsFinite(place.Y)) return null;
+            if (!(aspect > 0) || !PlacementMath.IsFinite(aspect)) return null;
             double x = view.X + (place.X / place.W + 1) * view.Width / 2, y = view.Y + (1 - place.Y / place.W) * view.Height / 2;
             if (!PlacementMath.IsFinite(x) || !PlacementMath.IsFinite(y)) return null;
             return Centered(x, y, WorldIconHeight, aspect);
@@ -33,7 +36,10 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public sealed class MapIconObservation {
         public MapIconObservation(ObjectState root, bool activeInHierarchy, object parent, bool? registered) {
-            Root = root ?? throw new ArgumentNullException(nameof(root)); ActiveInHierarchy = activeInHierarchy; Parent = parent; Registered = registered;
+            Root = root ?? throw new ArgumentNullException(nameof(root));
+            ActiveInHierarchy = activeInHierarchy;
+            Parent = parent;
+            Registered = registered;
         }
         public ObjectState Root { get; }
         public bool ActiveInHierarchy { get; }
@@ -42,7 +48,8 @@ namespace RailroaderScenePatcher.Core.Families {
     }
 
     public sealed class StationMapIconScene : PlacementTargetHandler<MapIconObservation> {
-        public StationMapIconScene(ITargetWorld<MapIconObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null)
+        public StationMapIconScene(
+            ITargetWorld<MapIconObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null)
             : base(world, capability, masks) { }
 
         public override FamilyId FamilyId => FamilyId.StationMapIcon;

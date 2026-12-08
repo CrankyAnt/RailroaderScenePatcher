@@ -14,7 +14,10 @@ namespace RailroaderScenePatcher.Core.Runtime {
 
     // Delivered rows are logged by the game; undeliverable rows fall back once to player-mode PatcherLog on failure or Abandon.
     public sealed class NativeRows {
-        sealed class Row { internal string Key, Originator, Message, Load; internal bool Notice; }
+        sealed class Row {
+            internal string Key, Originator, Message, Load;
+            internal bool Notice;
+        }
         static string In(Row row) => row.Load == null ? "" : row.Load + ": ";
         readonly INativeRowOutput output;
         readonly List<Row> pending = new List<Row>();
@@ -24,18 +27,26 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public void Warning(string key, string originator, string message) => Add(key, originator, message, false);
         public void Notice(string key, string originator, string message) {
             var waiting = pending.FirstOrDefault(r => r.Notice && r.Key == key);
-            if (waiting != null) { waiting.Originator = originator; waiting.Message = message; Flush(); return; }
-            Add(key, originator, message, true, true);
+            if (waiting == null) {
+                Add(key, originator, message, true, true);
+                return;
+            }
+            waiting.Originator = originator;
+            waiting.Message = message;
+            Flush();
         }
         void Add(string key, string originator, string message, bool notice, bool replace = false) {
             if (!replace && !seen.Add("w/" + key)) return;
             pending.Add(new Row { Key = key, Originator = originator, Message = message, Notice = notice, Load = LoadAttempt.Current });
             Flush();
         }
-        public bool HasPending => pending.Count != 0;
         public void Flush() {
             bool ready;
-            try { ready = output.Ready; } catch { ready = false; }
+            try {
+                ready = output.Ready;
+            } catch {
+                ready = false;
+            }
             if (!ready) return;
             while (pending.Count != 0) {
                 var row = pending[0];
@@ -43,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     if (row.Notice) output.Notice(row.Originator, row.Message, row.Key);
                     else output.Warning(row.Originator, row.Message, row.Key);
                 } catch (Exception e) {
-                    PatcherLog.Debug(() => In(row) + "Couldn't show a message in the Log window. Row " + row.Key + " from " + row.Originator + ": " + e);
+                    PatcherLog.Debug(() => $"{In(row)}Couldn't show a message in the Log window. Row {row.Key} from {row.Originator}: {e}");
                     Abandon();
                     return;
                 }
@@ -54,8 +65,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var rows = pending.ToArray();
             pending.Clear();
             foreach (var row in rows) {
-                var warning = In(row) + "Couldn't show a message in the Log window: " + row.Originator + ": " + row.Message;
-                PatcherLog.Warning(warning.EndsWith(PatcherLog.ReportToAuthor, StringComparison.Ordinal) ? warning : warning + " " + PatcherLog.ReportToAuthor);
+                var warning = $"{In(row)}Couldn't show a message in the Log window: {row.Originator}: {row.Message}";
+                if (!warning.EndsWith(PatcherLog.ReportToAuthor, StringComparison.Ordinal)) warning += " " + PatcherLog.ReportToAuthor;
+                PatcherLog.Warning(warning);
             }
         }
     }

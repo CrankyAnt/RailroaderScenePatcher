@@ -41,20 +41,26 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public static string Reason(Exception failure) => Reason(failure, useBaseException: false);
         public static string Reason(Exception failure, bool useBaseException) {
             if (failure == null) return null;
-            var inner = failure;
-            while (inner is System.Reflection.TargetInvocationException && inner.InnerException != null) inner = inner.InnerException;
+            var inner = Unwrapped(failure);
             if (ReferenceEquals(inner, failure)) return (useBaseException ? failure.GetBaseException() : failure).Message;
             var game = failure.GetBaseException();
             lock (gate) {
-                if (!reasoned.TryGetValue(failure, out _)) { reasoned.Add(failure, game); Debug(() => GameCallDetail + game); }
+                if (!reasoned.TryGetValue(failure, out _)) {
+                    reasoned.Add(failure, game);
+                    Debug(() => GameCallDetail + game);
+                }
             }
             return (useBaseException ? game : inner).Message;
         }
         static readonly ConditionalWeakTable<Exception, Exception> reasoned = new ConditionalWeakTable<Exception, Exception>();
+        static Exception Unwrapped(Exception failure) {
+            while (failure is System.Reflection.TargetInvocationException && failure.InnerException != null)
+                failure = failure.InnerException;
+            return failure;
+        }
         // A programming fault, not a refusal: user-facing text keeps only its message, so its stack goes to the debug log.
         public static bool IsUnexpected(Exception failure) {
-            var inner = failure;
-            while (inner is System.Reflection.TargetInvocationException && inner.InnerException != null) inner = inner.InnerException;
+            var inner = Unwrapped(failure);
             return inner is NullReferenceException || inner is IndexOutOfRangeException || inner is InvalidCastException
                 || inner is ArgumentException || inner is KeyNotFoundException || inner is NotImplementedException;
         }
@@ -79,11 +85,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (String.IsNullOrEmpty(text)) return message;
             var instruction = ReportInstruction(text);
             if (instruction == null) return text.TrimEnd().TrimEnd('.') + ": " + message;
-            return text.Substring(0, text.Length - instruction.Length - 1).TrimEnd('.') + ": " + WithoutReportInstruction(message).TrimEnd().TrimEnd('.') + ". " + instruction;
+            var reason = WithoutReportInstruction(message).TrimEnd().TrimEnd('.');
+            return WithoutReportInstruction(text).TrimEnd('.') + ": " + reason + ". " + instruction;
         }
         // Flatten embedded line breaks to " | " so each log entry stays one physical line.
         internal static string OneLine(string text) =>
-            text.IndexOfAny(LineBreaks) < 0 ? text : String.Join(" | ", text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries));
+            text.IndexOfAny(LineBreaks) < 0 ? text
+            : String.Join(" | ", text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries));
         static readonly char[] LineBreaks = { '\r', '\n' };
         public static void Debug(string text) { if (DebugEnabled) Write(LogLevel.Debug, text); }
         public static void Debug(string text, Exception failure) {
@@ -93,13 +101,20 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public static void Debug(Func<string> text) {
             if (!DebugEnabled || text == null) return;
             string built;
-            try { built = text(); } catch { return; }
+            try {
+                built = text();
+            } catch {
+                return;
+            }
             Write(LogLevel.Debug, built);
         }
         // Known roots sort longest-first so nested prefixes strip cleanly before falling back to generic path patterns.
         public static void HideRoot(string root, string label) {
             lock (gate) {
-                if (root == null) { roots.Clear(); return; }
+                if (root == null) {
+                    roots.Clear();
+                    return;
+                }
                 var trimmed = root.TrimEnd('\\', '/');
                 if (trimmed.Length == 0) return;
                 roots.Add(new KeyValuePair<string, string>(trimmed, label ?? ""));
@@ -109,13 +124,18 @@ namespace RailroaderScenePatcher.Core.Runtime {
         static void Write(LogLevel level, string text) {
             var output = Output;
             if (output == null || text == null) return;
-            try { output.Write(level, OneLine(WithoutAbsolutePaths(LoadAttempt.Prefixed(text)))); } catch { /* Logging cannot stop the work it reports. */ }
+            // Logging cannot stop the work it reports.
+            try { output.Write(level, OneLine(WithoutAbsolutePaths(LoadAttempt.Prefixed(text)))); } catch { }
         }
         // Allow apostrophes inside folder names (e.g. O'Neil) without consuming closing quotes around paths.
         const string Folder = @"(?:[^\\/\r\n""'<>|:*?]|'(?=[^\s\\/'""]))*";
-        static readonly Regex drivePath = new Regex(@"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:" + Folder + @"[\\/])*", RegexOptions.CultureInvariant);
-        static readonly Regex sharePath = new Regex(@"(?<![\\/\w])\\\\" + Folder + @"\\(?:" + Folder + @"\\)*", RegexOptions.CultureInvariant);
-        static readonly Regex homePath = new Regex(@"(?<![\w.~])/(?:home|Users|mnt|media|Volumes|var|tmp|opt|private|usr|run|root)/(?:" + Folder.Replace(@"\\/", "/") + @"/)*", RegexOptions.CultureInvariant);
+        static readonly Regex drivePath = new Regex(
+            @"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:" + Folder + @"[\\/])*", RegexOptions.CultureInvariant);
+        static readonly Regex sharePath = new Regex(
+            @"(?<![\\/\w])\\\\" + Folder + @"\\(?:" + Folder + @"\\)*", RegexOptions.CultureInvariant);
+        static readonly Regex homePath = new Regex(
+            @"(?<![\w.~])/(?:home|Users|mnt|media|Volumes|var|tmp|opt|private|usr|run|root)/(?:" + Folder.Replace(@"\\/", "/") + @"/)*",
+            RegexOptions.CultureInvariant);
         // Redact known roots first (longest-first), then generic OS paths, so logs never leak user folders.
         public static string WithoutAbsolutePaths(string text) {
             if (String.IsNullOrEmpty(text)) return text;
@@ -126,8 +146,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     foreach (var form in new[] { root.Key, root.Key.Replace('\\', '/'), root.Key.Replace('/', '\\') }.Distinct()) {
                         var prefix = form + separator;
                         var replacement = root.Value.Length == 0 ? "" : root.Value + separator;
-                        for (var at = text.IndexOf(prefix, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(prefix, at + replacement.Length, StringComparison.OrdinalIgnoreCase))
+                        var at = text.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+                        while (at >= 0) {
                             text = text.Substring(0, at) + replacement + text.Substring(at + prefix.Length);
+                            at = text.IndexOf(prefix, at + replacement.Length, StringComparison.OrdinalIgnoreCase);
+                        }
                     }
             return homePath.Replace(sharePath.Replace(drivePath.Replace(text, ""), ""), "");
         }
@@ -161,7 +184,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public void Debug(string key, Func<string> text) {
             if (!PatcherLog.DebugEnabled || text == null) return;
             string built;
-            try { built = text(); } catch { return; }
+            try {
+                built = text();
+            } catch {
+                return;
+            }
             if (built != null && Changed(key, built)) PatcherLog.Debug(built);
         }
         public void Clear() { lock (last) last.Clear(); }

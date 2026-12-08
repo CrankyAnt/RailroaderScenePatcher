@@ -34,39 +34,77 @@ namespace RailroaderScenePatcher.Core.Runtime {
             }
             var joined = bound && open && !attemptBound && Equals(this.world, world);
             if (!joined) Open(world);
-            this.attempt = attempt; attemptBound = true;
+            this.attempt = attempt;
+            attemptBound = true;
             return startedHere ? WorldEntry.Started : WorldEntry.Reentered;
         }
-        public void EndAttempt() { open = false; attemptBound = false; attempt = null; }
+        public void EndAttempt() {
+            open = false;
+            attemptBound = false;
+            attempt = null;
+        }
         void Open(object world) {
             if (bound && Equals(this.world, world)) {
-                if (open) return;
-                opening?.Invoke();
-                open = true; startedHere = false; ReentryError = null;
-                if (State == null) { Start(); return; }
-                try { reenter(State); return; }
-                catch (Exception e) { ReentryError = "The patcher couldn't check its previous changes when the same world loaded again: " + PatcherLog.Reason(e, useBaseException: true); }
-                Discard();
-                this.world = world; bound = true; open = true;
-                Start();
+                Reopen(world);
                 return;
             }
             Release();
             opening?.Invoke();
-            this.world = world; bound = true; open = true; ReentryError = null;
+            Bind(world);
             Start();
+        }
+        // The same world loaded again: check the previous changes, or start over when that check fails.
+        void Reopen(object world) {
+            if (open) return;
+            opening?.Invoke();
+            open = true;
+            startedHere = false;
+            ReentryError = null;
+            if (State == null) {
+                Start();
+                return;
+            }
+            try {
+                reenter(State);
+                return;
+            } catch (Exception e) {
+                ReentryError = "The patcher couldn't check its previous changes when the same world loaded again: "
+                    + PatcherLog.Reason(e, useBaseException: true);
+            }
+            Discard();
+            Bind(world);
+            Start();
+        }
+        void Bind(object world) {
+            this.world = world;
+            bound = true;
+            open = true;
         }
         void Start() {
             startedHere = true;
-            try { State = create() ?? throw new InvalidOperationException("The patcher couldn't read the loaded world"); Error = null; }
-            catch (Exception e) { State = null; Error = "The patcher couldn't prepare to apply scene patch files: " + PatcherLog.Reason(e, useBaseException: true); }
+            try {
+                State = create() ?? throw new InvalidOperationException("The patcher couldn't read the loaded world");
+                Error = null;
+            } catch (Exception e) {
+                State = null;
+                Error = "The patcher couldn't prepare to apply scene patch files: " + PatcherLog.Reason(e, useBaseException: true);
+            }
         }
         void Discard() {
             var state = State;
-            State = null; Error = null; world = null; bound = false; open = false; attemptBound = false; attempt = null;
+            State = null;
+            Error = null;
+            world = null;
+            bound = false;
+            open = false;
+            attemptBound = false;
+            attempt = null;
             if (state != null) release(state);
         }
-        public void Release() { Discard(); ReentryError = null; }
+        public void Release() {
+            Discard();
+            ReentryError = null;
+        }
         public void Dispose() { Release(); }
     }
 

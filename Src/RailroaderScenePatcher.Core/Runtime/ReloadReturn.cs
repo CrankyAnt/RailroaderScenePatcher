@@ -36,34 +36,48 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public ReloadLocation Pending(string mapId, int controller, DateTime now) {
             var value = Read();
             if (value == null) return null;
-            if ((string)value["map"] != mapId || now.Ticks < (long)value["created"] || now.Ticks >= (long)value["expires"]) { Cancel(); return null; }
+            if ((string)value["map"] != mapId || Expired(value, now)) {
+                Cancel();
+                return null;
+            }
             return controller == (int)value["origin"] ? null : new ReloadLocation(value, controller);
         }
         public bool Active(DateTime now) {
             var value = Read();
             if (value == null) return false;
-            if (now.Ticks < (long)value["created"] || now.Ticks >= (long)value["expires"]) { Cancel(); return false; }
+            if (Expired(value, now)) {
+                Cancel();
+                return false;
+            }
             return true;
         }
         public bool CanReload(DateTime now, Action<string> feedback) {
             if (!Active(now)) return true;
-            feedback?.Invoke("The Map Editor is still returning to your previous location. Wait for it to arrive or time out before reloading again.");
+            feedback?.Invoke(
+                "The Map Editor is still returning to your previous location. Wait for it to arrive or time out before reloading again.");
             return false;
         }
         public bool MarkRequested(string requestId, string mapId, int controller, DateTime now) {
             var pending = Pending(mapId, controller, now);
             if (pending == null || pending.RequestId != requestId) return false;
-            var value = Read(); value["arriving"] = controller; Write(value); return true;
+            var value = Read();
+            value["arriving"] = controller;
+            Write(value);
+            return true;
         }
         public bool Complete(string requestId, string mapId, int controller, double[] measured, DateTime now) {
             var pending = Pending(mapId, controller, now);
             if (pending == null || pending.RequestId != requestId || !pending.Requested || !Finite(measured)) return false;
             // Working area is horizontal map position; native terrain loading determines ground height.
-            var dx = measured[0] - pending.Point[0]; var dz = measured[2] - pending.Point[2];
+            var dx = measured[0] - pending.Point[0];
+            var dz = measured[2] - pending.Point[2];
             if (dx * dx + dz * dz > 0.25) return false;
-            Cancel(); return true;
+            Cancel();
+            return true;
         }
-        static bool Finite(double[] point) => point != null && point.Length == 3 && point.All(x => !Double.IsNaN(x) && !Double.IsInfinity(x));
+        static bool Expired(JObject value, DateTime now) => now.Ticks < (long)value["created"] || now.Ticks >= (long)value["expires"];
+        static bool Finite(double[] point) =>
+            point != null && point.Length == 3 && point.All(x => !Double.IsNaN(x) && !Double.IsInfinity(x));
         public void Cancel() { AppDomain.CurrentDomain.SetData(key, null); }
     }
 }

@@ -3,74 +3,36 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
-using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
-using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 
 namespace RailroaderScenePatcher.Core.Runtime {
-    // NotApplicable means a scene patch file doesn't match the loaded map context; it warns with no report-to author.
-    public enum FailureCause { Unknown, InvalidDefinition, PatcherFault, NotApplicable }
-    public sealed class PatchSource {
-        public PatchSource(string identifier, string name, string version, string author = null, string website = null) {
-            Identifier = identifier ?? throw new ArgumentNullException(nameof(identifier)); Name = name; Version = version; Author = author; Website = website;
-        }
-        public string Identifier { get; }
-        public string Name { get; }
-        public string Version { get; }
-        public string Author { get; }
-        public string Website { get; }
-    }
-    public static class ScenePatchFileReport {
-        public static string Line(PatchSource mod, string message, string patcherVersion, bool toMaintainer) {
-            var reason = PatcherLog.WithoutReportToAuthor((message ?? "").TrimEnd());
-            return (mod.Name ?? mod.Identifier) + " [" + mod.Identifier + " " + mod.Version + "] Data/scene-patches.json: " + reason + (reason.EndsWith(".", StringComparison.Ordinal) ? "" : ".") +
-                " Patcher " + patcherVersion + "." + (toMaintainer ? " " + PatcherLog.ReportToAuthor :
-                " Mod author: " + (mod.Author ?? "not supplied") + (String.IsNullOrWhiteSpace(mod.Website) ? "" : "; website: " + mod.Website));
-        }
-    }
-    public sealed class PatchFailure {
-        internal PatchFailure(PatchSource mod, string operation, TargetIdentity target, string error, FailureCause cause, string patcherVersion, string gameVersion, string diagnosticKey) {
-            DiagnosticKey = diagnosticKey; ModIdentifier = mod.Identifier; Operation = operation; ObjectPath = target?.Path; Cause = cause;
-            ReportTo = cause == FailureCause.NotApplicable ? null : cause == FailureCause.InvalidDefinition ? "mod author" : "Scene Patcher author";
-            // File-level NotApplicable rows name only the file, omitting operation and object.
-            error = PatcherLog.WithoutReportToAuthor(error);
-            var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
-            Message = (mod.Name ?? mod.Identifier) + " [" + mod.Identifier + "; version " + (mod.Version ?? "not supplied") + "]. " +
-                (cause == FailureCause.NotApplicable ? "Scene patch file: Data/scene-patches.json. " : "Data/scene-patches.json. Modification " + operation + ". Object: " + (target == null ? "not resolved" : target.Label) + ". ") + error + endOfReason +
-                "Patcher " + patcherVersion + "; game " + gameVersion + ".";
-            var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
-            // Mention only the relevant author once per row.
-            if (cause == FailureCause.InvalidDefinition && error?.EndsWith(CrossingBellChoice.MissingGuidance, StringComparison.Ordinal) == true) return;
-            if (cause == FailureCause.Unknown || cause == FailureCause.PatcherFault) Message += " " + PatcherLog.ReportToAuthor;
-            else {
-                Message += ReportTo == null ? (author == null ? "" : " Mod author: " + author + ".") : " Report this to the mod author" + (author == null ? "." : ": " + author + ".");
-                if (Uri.TryCreate(mod.Website, UriKind.Absolute, out var site) && (site.Scheme == "https" || site.Scheme == "http")) Message += " Published website: " + mod.Website + ".";
-            }
-        }
-        public string Source => "Railroader Scene Patcher";
-        public string ModIdentifier { get; }
-        public string DiagnosticKey { get; }
-        public string Operation { get; }
-        public string ObjectPath { get; }
-        public FailureCause Cause { get; }
-        public string ReportTo { get; }
-        public string Message { get; private set; }
-    }
-    public interface IPatchDiagnostics { void Warning(PatchFailure failure); }
     public sealed class CurrentWarning {
         public CurrentWarning(object token, string source, string key, string originator, string description) {
-            Token = token; Source = source; Key = key; Originator = originator; Description = description;
+            Token = token;
+            Source = source;
+            Key = key;
+            Originator = originator;
+            Description = description;
         }
         public object Token { get; }
         public string Source { get; }
         public string Key { get; }
         public string Originator { get; }
         public string Description { get; }
+        // The one current row with this row's source and key while it is still this exact row; otherwise null.
+        internal CurrentWarning UnchangedIn(ICurrentWarnings warnings) {
+            var matches = warnings.Current.Where(r => r.Source == Source && r.Key == Key).ToArray();
+            if (matches.Length != 1) return null;
+            var row = matches[0];
+            return ReferenceEquals(row.Token, Token) && row.Originator == Originator && row.Description == Description ? row : null;
+        }
     }
     public sealed class WarningAttribution {
         public WarningAttribution(CurrentWarning warning, object target, string earlyRouteUnavailable) {
-            Warning = warning; Target = target; EarlyRouteUnavailable = earlyRouteUnavailable;
+            Warning = warning;
+            Target = target;
+            EarlyRouteUnavailable = earlyRouteUnavailable;
         }
         public CurrentWarning Warning { get; }
         public object Target { get; }
@@ -89,66 +51,63 @@ namespace RailroaderScenePatcher.Core.Runtime {
         readonly HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
         readonly HashSet<string> reportedMarkerConflicts = new HashSet<string>(StringComparer.Ordinal);
         readonly Dictionary<string, Outcome> latest = new Dictionary<string, Outcome>(StringComparer.Ordinal);
+        readonly OverlapContributions overlaps = new OverlapContributions();
+        EarlyMarkerIndex earlyMarkers;
         static string Key(PatchSource source, string operation) => source.Identifier.Length + ":" + source.Identifier + operation;
         public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion) {
-            this.engine = engine ?? throw new ArgumentNullException(nameof(engine)); this.diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
-            this.patcherVersion = patcherVersion; this.gameVersion = gameVersion;
+            this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
+            this.diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
+            this.patcherVersion = patcherVersion;
+            this.gameVersion = gameVersion;
         }
         // Dispatches mods in native load order; only patcher-dependent mods or the editor target run.
         public IReadOnlyList<LoadedScenePatchFile> ApplyLoaded(IEnumerable<LoadedMod> loadOrder, IOverlapNotices notices) {
             if (loadOrder == null) throw new ArgumentNullException(nameof(loadOrder));
             var mods = loadOrder.ToArray();
-            var markerConflicts = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var claim in MarkerIdClaims.Loaded(engine.Scene, mods).Where(claim => claim.Value.Count > 1).OrderBy(claim => claim.Key, StringComparer.Ordinal)) {
-                var message = MarkerIdClaims.Conflict(claim.Key, claim.Value);
-                markerConflicts.Add(claim.Key, message);
-                var signature = claim.Key + "\n" + String.Join("\n", claim.Value.Select(source => source.Identifier).OrderBy(id => id, StringComparer.Ordinal));
-                if (reportedMarkerConflicts.Add(signature))
-                    PatcherLog.Warning(message + " Report this to the author of each listed mod.");
-            }
+            var markerConflicts = MarkerConflicts(mods);
             var scenePatchFiles = new List<LoadedScenePatchFile>();
-            foreach (var mod in mods) {
-                if (mod == null) continue;
+            foreach (var mod in mods.Where(mod => mod != null)) {
                 var scenePatchFile = new LoadedScenePatchFile(mod);
                 scenePatchFiles.Add(scenePatchFile);
-                if (mod.Error != null) { scenePatchFile.Skipped = mod.Error; continue; }
-                if (!mod.Applicable) { scenePatchFile.Skipped = "The mod does not declare a dependency on " + LoadedMod.PatcherId; continue; }
-                // Engine isolates file/operation failures; presentation faults stay on this LoadedScenePatchFile.
-                ClearSource(mod.Source);
-                scenePatchFile.Result = mod.EditTarget && markerConflicts.Count == 0
-                    ? engine.Apply(mod.Json, mod.Source.Identifier) : engine.ApplyLoaded(mod, markerConflicts);
-                // In the map editor only the edited mod loads; its map mismatch stays with editor diagnostics.
-                try {
-                    ReportResult(scenePatchFile.Result, mod.Source);
-                    if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget) Report(mod.Source, "document", null, scenePatchFile.Result.NotApplicable, FailureCause.NotApplicable, true);
-                }
-                catch (Exception e) { scenePatchFile.PresentationError = "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e); }
-                try { ObserveOverlap(mod, scenePatchFile.Result, notices); }
-                catch (Exception e) { scenePatchFile.PresentationError = (scenePatchFile.PresentationError == null ? "" : scenePatchFile.PresentationError + "; ") + "Couldn't show an overlap notice: " + PatcherLog.Reason(e); }
+                if (mod.Error != null) scenePatchFile.Skipped = mod.Error;
+                else if (!mod.Applicable) scenePatchFile.Skipped = "The mod does not declare a dependency on " + LoadedMod.PatcherId;
+                else Apply(mod, scenePatchFile, markerConflicts, notices);
             }
             return scenePatchFiles;
         }
-        sealed class Contribution { internal string Key; internal TargetIdentity Target; internal readonly List<LoadedMod> Mods = new List<LoadedMod>(); }
-        readonly Dictionary<object, Contribution> contributions = new Dictionary<object, Contribution>(ByIdentity.Instance);
-        readonly HashSet<string> noticed = new HashSet<string>(StringComparer.Ordinal);
-        // Only uniquely resolved targets carry ResolvedTarget, so ambiguous/missing targets never trigger overlap notices.
-        void ObserveOverlap(LoadedMod mod, ScenePatchFileResult result, IOverlapNotices notices) {
-            Exception fault = null;
-            foreach (var outcome in result.Outcomes.Values) {
-                if (outcome.ResolvedTarget == null || outcome.Target == null) continue;
-                if (!contributions.TryGetValue(outcome.ResolvedTarget, out var contribution)) {
-                    contribution = new Contribution { Target = outcome.Target, Key = "overlap/" + contributions.Count };
-                    contributions.Add(outcome.ResolvedTarget, contribution);
-                }
-                if (contribution.Mods.Any(p => p.Source.Identifier == mod.Source.Identifier)) continue;
-                contribution.Mods.Add(mod);
-                if (contribution.Mods.Count < 2 || notices == null) continue;
-                var signature = contribution.Key + "/" + String.Join("\n", contribution.Mods.Select(p => p.Source.Identifier));
-                if (noticed.Contains(signature)) continue;
-                try { notices.Notice(new OverlapNotice(contribution.Key, contribution.Target, contribution.Mods.ToArray())); noticed.Add(signature); }
-                catch (Exception e) { fault = fault ?? e; }
+        // Each conflict is logged once per world, for the same set of claiming mods.
+        Dictionary<string, string> MarkerConflicts(LoadedMod[] mods) {
+            var markerConflicts = new Dictionary<string, string>(StringComparer.Ordinal);
+            var claims = MarkerIdClaims.Loaded(engine.Scene, mods)
+                .Where(claim => claim.Value.Count > 1)
+                .OrderBy(claim => claim.Key, StringComparer.Ordinal);
+            foreach (var claim in claims) {
+                var message = MarkerIdClaims.Conflict(claim.Key, claim.Value);
+                markerConflicts.Add(claim.Key, message);
+                var claimants = claim.Value.Select(source => source.Identifier).OrderBy(id => id, StringComparer.Ordinal);
+                if (reportedMarkerConflicts.Add(claim.Key + "\n" + String.Join("\n", claimants)))
+                    PatcherLog.Warning(message + " Report this to the author of each listed mod.");
             }
-            if (fault != null) throw fault;
+            return markerConflicts;
+        }
+        // Engine isolates file/operation failures; presentation faults stay on this LoadedScenePatchFile.
+        void Apply(LoadedMod mod, LoadedScenePatchFile scenePatchFile, Dictionary<string, string> conflicts, IOverlapNotices notices) {
+            ClearSource(mod.Source);
+            var result = scenePatchFile.Result = mod.EditTarget && conflicts.Count == 0
+                ? engine.Apply(mod.Json, mod.Source.Identifier) : engine.ApplyLoaded(mod, conflicts);
+            // In the map editor only the edited mod loads; its map mismatch stays with editor diagnostics.
+            try {
+                ReportResult(result, mod.Source);
+                if (result.NotApplicable != null && !mod.EditTarget)
+                    ReportFile(mod.Source, result.NotApplicable, FailureCause.NotApplicable);
+            } catch (Exception e) {
+                scenePatchFile.PresentationError = "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e);
+            }
+            try { overlaps.Observe(mod, result, notices); }
+            catch (Exception e) {
+                var earlier = scenePatchFile.PresentationError == null ? "" : scenePatchFile.PresentationError + "; ";
+                scenePatchFile.PresentationError = earlier + "Couldn't show an overlap notice: " + PatcherLog.Reason(e);
+            }
         }
         public ScenePatchFileResult Apply(string json, PatchSource source) {
             ClearSource(source);
@@ -162,35 +121,15 @@ namespace RailroaderScenePatcher.Core.Runtime {
             ReportResult(result, source);
             return result;
         }
-        IReadOnlyDictionary<(string Scene, string Path), List<LoadedMod>> earlyMarkerFiles;
-        (LoadedMod Mod, string Scene, string Path)[] earlyTargets;
-        IReadOnlyDictionary<string, string> earlyMarkerConflicts;
-
         // Index once per load attempt; normal pass still re-reads files and confirms revision.
         public ScenePatchFileResult BeforeNativeCheck(Func<IReadOnlyList<LoadedMod>> discover, TargetIdentity target, object nativeTarget) {
-            if (earlyMarkerFiles == null) {
-                var mods = discover();
-                var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
-                foreach (var mod in mods.Where(mod => mod != null && mod.Applicable && mod.Error == null)) {
-                    var file = ScenePatchFile.Load(mod.Json);
-                    if (!file.CanWrite || SceneTargetMapCheck.Problem(engine.Scene, (string)file.Root["sourceMap"]["mapId"]) != null) continue;
-                    foreach (var entry in file.Modifications.Properties()) {
-                        var identity = (entry.Value as JObject)?["target"] as JObject;
-                        if (identity?["scene"]?.Type != JTokenType.String || identity["path"]?.Type != JTokenType.String) continue;
-                        targets.Add((mod, (string)identity["scene"], ModObjects.Canonical((string)identity["path"])));
-                    }
-                }
-                var claims = MarkerIdClaims.Loaded(engine.Scene, engine.AdditionalMarkerClaimSources?.Invoke() ?? mods);
-                earlyMarkerConflicts = claims.Where(claim => claim.Value.Count > 1).ToDictionary(
-                    claim => claim.Key, claim => MarkerIdClaims.Conflict(claim.Key, claim.Value), StringComparer.Ordinal);
-                earlyTargets = targets.ToArray();
-                earlyMarkerFiles = targets.GroupBy(item => (item.Scene, item.Path))
-                    .ToDictionary(group => group.Key, group => group.Select(item => item.Mod).Distinct().ToList());
-            }
-            if (!earlyMarkerFiles.TryGetValue((target.Scene, ModObjects.Canonical(target.Path)), out var candidates)) return null;
+            earlyMarkers = earlyMarkers ?? EarlyMarkerIndex.Read(discover(), engine);
+            var candidates = earlyMarkers.Candidates(target);
+            if (candidates == null) return null;
             foreach (var mod in candidates) {
-                var result = engine.BeforeNativeCheck(mod.Json, mod.Source.Identifier, target, nativeTarget, earlyMarkerConflicts,
-                    earlyTargets.Where(item => !ReferenceEquals(item.Mod, mod)).Select(item => (item.Scene, item.Path)));
+                var otherTargets = earlyMarkers.TargetsOutside(mod);
+                var result = engine.BeforeNativeCheck(
+                    mod.Json, mod.Source.Identifier, target, nativeTarget, earlyMarkers.MarkerConflicts, otherTargets);
                 ReportResult(result, mod.Source);
                 if (result.Outcomes.Count > 0 || result.EarlyRouteUnavailable != null) return result;
             }
@@ -203,42 +142,53 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return result;
         }
         void ClearSource(PatchSource source) {
-            foreach (var key in latest.Keys.Where(k => k.StartsWith(Key(source, ""), StringComparison.Ordinal)).ToArray()) latest.Remove(key);
+            var prefix = Key(source, "");
+            foreach (var key in latest.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray()) latest.Remove(key);
         }
         // Record all outcomes first, then attempt every delivery even if one fails.
         void ReportResult(ScenePatchFileResult result, PatchSource source) {
             foreach (var item in result.Outcomes) latest[Key(source, item.Key)] = item.Value;
             Exception fault = null;
-            void Deliver(Action report) { try { report(); } catch (Exception e) { fault = fault ?? e; } }
-            if (result.Error != null && !result.MapEditorOnly) Deliver(() => Report(source, "document", null, result.Error, FailureCause.Unknown, true));
-            foreach (var item in result.Outcomes)
-                if (!item.Value.Applied && !item.Value.MapEditorOnly && !item.Value.GroupedMarkerIdConflict) Deliver(() => Report(source, item.Key, item.Value.Target, WithRemaining(item.Value), item.Value.Cause));
+            void Deliver(Action report) {
+                try {
+                    report();
+                } catch (Exception e) {
+                    fault = fault ?? e;
+                }
+            }
+            if (result.Error != null && !result.MapEditorOnly) Deliver(() => ReportFile(source, result.Error, FailureCause.Unknown));
+            foreach (var item in result.Outcomes) {
+                var outcome = item.Value;
+                if (outcome.Applied || outcome.MapEditorOnly || outcome.GroupedMarkerIdConflict) continue;
+                Deliver(() => Report(source, item.Key, outcome.Target, WithRemaining(outcome), outcome.Cause));
+            }
             if (fault != null) throw fault;
         }
         // Removes only an unchanged attributed row after verifying repair; window ownership is unknown.
-        public bool Reconcile(PatchSource source, string operation, WarningAttribution attribution, ICurrentWarnings warnings, Func<bool> verifyRepair) {
-            if (attribution?.Warning == null || attribution.Target == null || String.IsNullOrWhiteSpace(attribution.EarlyRouteUnavailable) ||
-                !latest.TryGetValue(Key(source, operation), out var outcome) || !outcome.Applied || !ReferenceEquals(outcome.ResolvedTarget, attribution.Target)) return false;
-            var row = Exact(warnings, attribution.Warning);
-            if (row == null) return false;
-            try { if (!verifyRepair()) return false; } catch { return false; }
+        public bool Reconcile(
+            PatchSource source, string operation, WarningAttribution attribution, ICurrentWarnings warnings, Func<bool> verifyRepair) {
+            var warning = attribution?.Warning;
+            if (warning == null || attribution.Target == null || String.IsNullOrWhiteSpace(attribution.EarlyRouteUnavailable)) return false;
+            if (!latest.TryGetValue(Key(source, operation), out var outcome) || !outcome.Applied) return false;
+            if (!ReferenceEquals(outcome.ResolvedTarget, attribution.Target) || warning.UnchangedIn(warnings) == null) return false;
+            try {
+                if (!verifyRepair()) return false;
+            } catch {
+                return false;
+            }
             if (!latest.TryGetValue(Key(source, operation), out var current) || !ReferenceEquals(outcome, current)) return false;
-            row = Exact(warnings, attribution.Warning);
+            var row = warning.UnchangedIn(warnings);
             if (row == null) return false;
             warnings.Remove(row);
             return true;
         }
-        static CurrentWarning Exact(ICurrentWarnings warnings, CurrentWarning original) {
-            var matches = warnings.Current.Where(r => r.Source == original.Source && r.Key == original.Key).ToArray();
-            if (matches.Length != 1) return null;
-            var row = matches[0];
-            return ReferenceEquals(row.Token, original.Token) && row.Originator == original.Originator && row.Description == original.Description ? row : null;
-        }
         // Appends remaining state lines on IncompleteCleanup so diagnostics state what remains uncertain.
-        static string WithRemaining(Outcome outcome) => outcome.Remaining.Count == 0 || outcome.Failure != FailureKind.IncompleteCleanup ? outcome.Error
+        static string WithRemaining(Outcome outcome) =>
+            outcome.Remaining.Count == 0 || outcome.Failure != FailureKind.IncompleteCleanup ? outcome.Error
             : outcome.Error.TrimEnd('.') + ". Remaining state: " + String.Join("; ", outcome.Remaining);
-        void Report(PatchSource source, string operation, TargetIdentity target, string error, FailureCause cause, bool scenePatchFile = false) {
-            var key = (scenePatchFile ? "document/" : "operation/") + Key(source, operation);
+        void ReportFile(PatchSource source, string error, FailureCause cause) => Report(source, "document", null, error, cause, true);
+        void Report(PatchSource source, string operation, TargetIdentity target, string error, FailureCause cause, bool file = false) {
+            var key = (file ? "document/" : "operation/") + Key(source, operation);
             if (reported.Contains(key)) return;
             diagnostics.Warning(new PatchFailure(source, operation, target, error, cause, patcherVersion, gameVersion, key));
             reported.Add(key);

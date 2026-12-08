@@ -14,12 +14,17 @@ namespace RailroaderScenePatcher.Core.Families {
         readonly PartHolds holds;
         readonly MaskFollowing masks;
         public WholeMove(IGroupWorld world, PartHolds holds, GroundMasks masks = null) {
-            this.world = world ?? throw new ArgumentNullException(nameof(world)); this.holds = holds ?? throw new ArgumentNullException(nameof(holds)); this.masks = new MaskFollowing(masks);
+            this.world = world ?? throw new ArgumentNullException(nameof(world));
+            this.holds = holds ?? throw new ArgumentNullException(nameof(holds));
+            this.masks = new MaskFollowing(masks);
         }
         internal DependentOutput Output(object group) => masks.Output(group);
         internal void RetryOutput(object group) => masks.RetryOutput(group);
         internal string Refusal(object group) => world.Refusal(group) ?? world.PlacementRefusal(group);
-        internal object Capture(object group) { holds.Remember(world, group); return world.Observe(group); }
+        internal object Capture(object group) {
+            holds.Remember(world, group);
+            return world.Observe(group);
+        }
         internal Placement PartInMap(object group, Placement recorded) => holds.InMap(world, group, recorded);
         internal Placement RecordPart(object group, Placement inMap) => holds.Recorded(world, group, inMap);
         internal bool At(object group, Placement placement) => GroupChecks.SamePlacement(world.Observe(group).Root.Placement, placement);
@@ -37,21 +42,28 @@ namespace RailroaderScenePatcher.Core.Families {
             world.RefreshCulling(group, plan);
             return plan;
         }
+        static GroupPart Part(GroupObservation observation, object handle) =>
+            observation.Parts.FirstOrDefault(part => ReferenceEquals(part.Handle, handle));
         // Staying objects and parts with a following placement keep their map placement while the setup moves.
-        Func<object, bool> Framed(IReadOnlyList<object> staying) => handle => holds.Follows(handle) || staying.Any(kept => ReferenceEquals(kept, handle));
+        string Layout(GroupObservation before, GroupObservation after, IReadOnlyList<object> staying) =>
+            GroupChecks.Layout(before, after, handle => holds.Follows(handle) || staying.Any(kept => ReferenceEquals(kept, handle)),
+                groupMove: true);
         internal void Move(object group, Placement placement) {
             PlacementMath.Check(placement);
             holds.Remember(world, group);
             var before = world.Observe(group);
-            if (!GroupChecks.Finite(before.Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
+            if (!GroupChecks.Finite(before.Root.Placement))
+                throw new InvalidOperationException("The group's map coordinates are unavailable");
             var staying = Staying(group);
-            if (staying.Any(handle => !before.Parts.Any(part => ReferenceEquals(part.Handle, handle)))) throw new InvalidOperationException("The patcher couldn't find a part that should stay in place under this group");
+            if (staying.Any(handle => Part(before, handle) == null))
+                throw new InvalidOperationException("The patcher couldn't find a part that should stay in place under this group");
             masks.Write(group, () => {
                 Place(group, placement, staying);
                 var plan = Refresh(group);
                 var after = world.Observe(group);
-                if (!GroupChecks.SamePlacement(after.Root.Placement, placement)) throw new InvalidOperationException("The group's placement didn't match the edit");
-                var difference = GroupChecks.Layout(before, after, Framed(staying), groupMove: true) ?? GroupChecks.Culling(after, after.Root.Active != false, plan);
+                if (!GroupChecks.SamePlacement(after.Root.Placement, placement))
+                    throw new InvalidOperationException("The group's placement didn't match the edit");
+                var difference = Layout(before, after, staying) ?? GroupChecks.Culling(after, after.Root.Active != false, plan);
                 if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);
             });
         }
@@ -59,22 +71,28 @@ namespace RailroaderScenePatcher.Core.Families {
         internal bool Restore(object group, object snapshot) {
             var captured = (GroupObservation)snapshot;
             try {
-                var current = world.Observe(group);
-                if (!ReferenceEquals(current.Parent, captured.Parent)) return false;
+                var live = world.Observe(group);
+                if (!ReferenceEquals(live.Parent, captured.Parent)) return false;
                 var staying = Staying(group);
-                if (GroupChecks.SamePlacement(current.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, current, Framed(staying), groupMove: true) == null) return true;
+                if (GroupChecks.SamePlacement(live.Root.Placement, captured.Root.Placement) && Layout(captured, live, staying) == null)
+                    return true;
                 return masks.Restore(group, () => {
                     Place(group, captured.Root.Placement, staying);
                     var placed = world.Observe(group);
                     foreach (var handle in staying) {
-                        var was = captured.Parts.FirstOrDefault(part => ReferenceEquals(part.Handle, handle)); var now = placed.Parts.FirstOrDefault(part => ReferenceEquals(part.Handle, handle));
+                        var was = Part(captured, handle);
+                        var now = Part(placed, handle);
                         if (was == null || now == null) return false;
-                        var (position, rotation) = GroupChecks.InMap(captured.Root.Placement, was); var (nowPosition, nowRotation) = GroupChecks.InMap(placed.Root.Placement, now);
-                        if (!GroupChecks.Near(position, nowPosition, GroupChecks.PositionTolerance) || !GroupChecks.SameRotation(rotation, nowRotation)) world.SetPartPlacement(handle, new Placement(position, rotation));
+                        var (position, rotation) = GroupChecks.InMap(captured.Root.Placement, was);
+                        var (nowPosition, nowRotation) = GroupChecks.InMap(placed.Root.Placement, now);
+                        if (!GroupChecks.Near(position, nowPosition, GroupChecks.PositionTolerance)
+                            || !GroupChecks.SameRotation(rotation, nowRotation))
+                            world.SetPartPlacement(handle, new Placement(position, rotation));
                     }
                     var plan = Refresh(group);
                     var restored = world.Observe(group);
-                    return GroupChecks.SamePlacement(restored.Root.Placement, captured.Root.Placement) && GroupChecks.Layout(captured, restored, Framed(staying), groupMove: true) == null
+                    return GroupChecks.SamePlacement(restored.Root.Placement, captured.Root.Placement)
+                        && Layout(captured, restored, staying) == null
                         && GroupChecks.Culling(restored, restored.Root.Active != false, plan) == null;
                 });
             } catch { return false; }

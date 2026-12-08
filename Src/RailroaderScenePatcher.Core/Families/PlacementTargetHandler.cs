@@ -14,7 +14,8 @@ namespace RailroaderScenePatcher.Core.Families {
     /// with ground-mask tracking, verifies post-mutation invariants, and restores captured snapshots.
     /// </summary>
     public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler {
-        protected PlacementTargetHandler(ITargetWorld<TObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null) : base(masks) {
+        protected PlacementTargetHandler(ITargetWorld<TObservation> world, Capability capability = Capability.Unchecked,
+            GroundMasks masks = null) : base(masks) {
             World = world ?? throw new ArgumentNullException(nameof(world));
             Capability = capability;
         }
@@ -30,8 +31,8 @@ namespace RailroaderScenePatcher.Core.Families {
         public override Capability Capability { get; }
 
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
-            if (identity == null || identity.Component != ComponentType || (identity.Structure != null && identity.Structure != StructureId))
-                return Array.Empty<object>();
+            if (identity == null || identity.Component != ComponentType) return Array.Empty<object>();
+            if (identity.Structure != null && identity.Structure != StructureId) return Array.Empty<object>();
             return World.Resolve(identity) ?? Array.Empty<object>();
         }
 
@@ -75,7 +76,8 @@ namespace RailroaderScenePatcher.Core.Families {
             if (!active && wasActive != false) World.SetActive(target, false);
         }
 
-        protected virtual void VerifyAfterApply(object target, TObservation before, Placement expectedPlacement, bool expectedActive, TObservation after) {
+        protected virtual void VerifyAfterApply(object target, TObservation before, Placement expectedPlacement, bool expectedActive,
+            TObservation after) {
             var difference = VerifyRoot(RootOf(after), expectedPlacement, expectedActive)
                 ?? VerifyExtra(target, before, after, restoring: false);
             if (difference != null) throw new InvalidOperationException(VerifyFailurePrefix + difference);
@@ -94,7 +96,8 @@ namespace RailroaderScenePatcher.Core.Families {
         /// <summary>Checks whether <paramref name="current"/> can still be safely restored to <paramref name="captured"/>.</summary>
         protected virtual bool CanRestore(TObservation current, TObservation captured) => true;
 
-        public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Restored(target, (TObservation)snapshot));
+        public override bool Restore(object target, object snapshot) =>
+            Masks.Restore(target, () => Restored(target, (TObservation)snapshot));
 
         bool Restored(object target, TObservation captured) {
             try {

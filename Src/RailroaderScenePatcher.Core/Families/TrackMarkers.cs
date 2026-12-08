@@ -28,12 +28,12 @@ namespace RailroaderScenePatcher.Core.Families {
             holds = partHolds;
         }
 
-        internal object GroupOf(object target) => groups?.MarkerGroup(target);
-        internal override object MarkerGroup(object target) => GroupOf(target);
+        internal override object MarkerGroup(object target) => groups?.MarkerGroup(target);
         public override bool SupportsSeparatePart => true;
-        object PartGroupOf(object target) => groups?.PartGroup(target) ?? GroupOf(target);
+        object PartGroupOf(object target) => groups?.PartGroup(target) ?? MarkerGroup(target);
 
-        public override Placement FramePlacement(object target) => PartGroupOf(target) == null ? null : groups.MarkerParentPlacement(target);
+        public override Placement FramePlacement(object target) =>
+            PartGroupOf(target) == null ? null : groups.MarkerParentPlacement(target);
 
         public override Placement Recorded(object target, Placement inMap) {
             var group = PartGroupOf(target);
@@ -41,7 +41,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         public override Placement InMap(object target, Placement recorded) {
-            var group = recorded?.SeparatePart == false ? PartGroupOf(target) : GroupOf(target);
+            var group = recorded?.SeparatePart == false ? PartGroupOf(target) : MarkerGroup(target);
             return group == null || placed?.Contains(target) == true ? recorded : OwnPlacement.InMap(groups, holds, group, recorded);
         }
 
@@ -50,21 +50,28 @@ namespace RailroaderScenePatcher.Core.Families {
             OwnPlacement.CheckMembership(groups, target, state?.Placement);
         }
 
-        internal override void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
+        internal override void CheckEarlyRelationships(
+            object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
             Relationship.CheckRelationships(target, state, priorRenames);
 
-        sealed class Taken { internal object Inner, Group; internal bool Placed; internal Placement Held, Serialized; internal bool? Membership; }
+        sealed class Taken {
+            internal object Inner, Group;
+            internal bool Placed;
+            internal Placement Held, Serialized;
+            internal bool? Membership;
+        }
 
         public override object Capture(object target) => new Taken {
-            Inner = Relationship.Capture(target), Placed = placed?.Contains(target) == true,
-            Group = holds?.GroupOf(target), Held = holds?.Of(target), Serialized = holds?.SerializedOf(target), Membership = groups?.PartMembership(target)
+            Inner = Relationship.Capture(target), Placed = placed?.Contains(target) == true, Group = holds?.GroupOf(target),
+            Held = holds?.Of(target), Serialized = holds?.SerializedOf(target), Membership = groups?.PartMembership(target)
         };
 
         public override ObjectState Read(object target) {
             var state = Relationship.Read(target);
-            var group = GroupOf(target);
+            var group = MarkerGroup(target);
             if (placed?.Contains(target) == true) return state;
-            var placement = group == null ? state.Placement : OwnPlacement.Read(groups, holds, target, group, state.Placement, groups.MarkerParentPlacement(target));
+            var placement = group == null ? state.Placement
+                : OwnPlacement.Read(groups, holds, target, group, state.Placement, groups.MarkerParentPlacement(target));
             return state.At(OwnPlacement.WithMembership(groups, holds, target, placement, groups?.IsSeparatePart(target) == true));
         }
 
@@ -75,7 +82,8 @@ namespace RailroaderScenePatcher.Core.Families {
             var separate = groups?.IsSeparatePart(target) == true;
             Placement serialized = null;
             // A marker without a parent has no frame to carry it, so it is placed in map coordinates.
-            var parent = group != null && desired.Frame == null && desired.Following == null && !desired.SerializedPart && holds != null ? groups.MarkerParentPlacement(target) : null;
+            var unframed = group != null && desired.Frame == null && desired.Following == null && !desired.SerializedPart;
+            var parent = unframed && holds != null ? groups.MarkerParentPlacement(target) : null;
             if (parent != null) {
                 serialized = holds.SerializedOf(target) ?? GroupChecks.Carried(parent, Origin, groups.PlacementOf(target));
                 if (!separate) state = state.At(OwnPlacement.InMap(groups, holds, group, desired));

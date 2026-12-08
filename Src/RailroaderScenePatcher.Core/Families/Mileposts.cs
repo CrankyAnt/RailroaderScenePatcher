@@ -11,8 +11,16 @@ namespace RailroaderScenePatcher.Core.Families {
     public sealed class MilepostState {
         public const string NotCached = "not cached";
         public static string CachedAs(string origin) => "cached as " + (origin ?? "no origin milepost");
-        public MilepostState(string prefix, bool origin, double mileage, string text, string renderedText, string model, string originCache, bool activeInHierarchy) {
-            Prefix = prefix; Origin = origin; Mileage = mileage; Text = text; RenderedText = renderedText; Model = model; OriginCache = originCache; ActiveInHierarchy = activeInHierarchy;
+        public MilepostState(string prefix, bool origin, double mileage, string text, string renderedText, string model, string originCache,
+            bool activeInHierarchy) {
+            Prefix = prefix;
+            Origin = origin;
+            Mileage = mileage;
+            Text = text;
+            RenderedText = renderedText;
+            Model = model;
+            OriginCache = originCache;
+            ActiveInHierarchy = activeInHierarchy;
         }
         public string Prefix { get; }
         public bool Origin { get; }
@@ -29,7 +37,8 @@ namespace RailroaderScenePatcher.Core.Families {
             if (Origin != before.Origin) return "origin flag changed";
             if (Mileage != before.Mileage) return "mile value " + ShownNumber.Text(before.Mileage) + " -> " + ShownNumber.Text(Mileage);
             if (Text != before.Text) return "display text " + before.Text + " -> " + Text;
-            if (before.ActiveInHierarchy && RenderedText != before.RenderedText) return "rendered text " + before.RenderedText + " -> " + RenderedText;
+            if (before.ActiveInHierarchy && RenderedText != before.RenderedText)
+                return "rendered text " + before.RenderedText + " -> " + RenderedText;
             if (Model != before.Model) return "model changed";
             if (OriginCache != before.OriginCache) return "origin cache for " + Prefix + " " + before.OriginCache + " -> " + OriginCache;
             return null;
@@ -42,8 +51,10 @@ namespace RailroaderScenePatcher.Core.Families {
 
         readonly Func<object, MilepostState> readMilepost;
 
-        public MilepostScene(ITrackMarkerWorld world, Func<object, MilepostState> readMilepost, Capability capability, GroundMasks masks = null)
-            : base(world, Structure, new Preserved(readMilepost ?? throw new ArgumentNullException(nameof(readMilepost))), capability, masks) {
+        public MilepostScene(
+            ITrackMarkerWorld world, Func<object, MilepostState> readMilepost, Capability capability, GroundMasks masks = null)
+            : base(world, Structure, new Preserved(readMilepost ?? throw new ArgumentNullException(nameof(readMilepost))),
+                capability, masks) {
             this.readMilepost = readMilepost;
         }
 
@@ -59,13 +70,15 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         public override void Apply(object target, ObjectState state) => Checked(target, () => Relationship.Apply(target, state));
-        public override void ApplyFollowUpdate(object target, ObjectState state) => Checked(target, () => Relationship.Apply(target, state, true));
+        public override void ApplyFollowUpdate(object target, ObjectState state) =>
+            Checked(target, () => Relationship.Apply(target, state, true));
 
         void Checked(object target, Action write) {
             var before = readMilepost(target);
             Masks.Write(target, write);
             var difference = readMilepost(target).Difference(before);
-            if (difference != null) throw new InvalidOperationException("The milepost edit changed a value that must stay unchanged: " + difference);
+            if (difference != null)
+                throw new InvalidOperationException("The milepost edit changed a value that must stay unchanged: " + difference);
         }
 
         // The preserved milepost state is captured with the marker state, and restoration verifies that it returned.

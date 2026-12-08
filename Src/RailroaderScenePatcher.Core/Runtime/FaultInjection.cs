@@ -6,18 +6,31 @@ using System;
 namespace RailroaderScenePatcher.Core.Runtime {
     // Test-only fault injection (-p:SceneFaults=true). Mutation faults trip once and disarm; unreadable-group/parts stay armed per root.
     public static class FaultInjection {
-        public const string AfterMutation = "after-mutation", DuringRestoration = "during-restoration", BetweenAdditionSteps = "between-addition-steps";
+        public const string AfterMutation = "after-mutation", DuringRestoration = "during-restoration";
+        public const string BetweenAdditionSteps = "between-addition-steps";
         static readonly object gate = new object();
         static string armed;
         static bool failRestoration;
         public static string Armed { get { lock (gate) return armed; } }
         public static string LastTrip { get; private set; }
-        // between-addition-steps interrupts crossing-coverage addition after creating spans and before creating the circuit, skipping cleanup/restoration.
+        // between-addition-steps interrupts crossing-coverage addition after creating spans and before creating the circuit,
+        // skipping cleanup/restoration.
         public static void Arm(string point) {
-            if (point != AfterMutation && point != DuringRestoration && point != BetweenAdditionSteps) throw new ArgumentException("Unknown fault point: " + point);
-            lock (gate) { armed = point; failRestoration = false; }
+            if (point != AfterMutation && point != DuringRestoration && point != BetweenAdditionSteps)
+                throw new ArgumentException("Unknown fault point: " + point);
+            lock (gate) {
+                armed = point;
+                failRestoration = false;
+            }
         }
-        public static void Disarm() { lock (gate) { armed = null; failRestoration = false; unreadableGroup = null; unreadableParts = null; } }
+        public static void Disarm() {
+            lock (gate) {
+                armed = null;
+                failRestoration = false;
+                unreadableGroup = null;
+                unreadableParts = null;
+            }
+        }
         static string unreadableGroup;
         public static string UnreadableGroup { get { lock (gate) return unreadableGroup; } }
         // Keep root as typed because scene object names may have leading or trailing spaces.

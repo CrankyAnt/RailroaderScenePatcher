@@ -46,10 +46,15 @@ namespace RailroaderScenePatcher.Core.Families {
         public IReadOnlyList<object> Matching(TargetIdentity identity) {
             if (!identity.Keyed) return Resolve(identity) ?? Array.Empty<object>();
             if (!SupportsTargetKeys) return Array.Empty<object>();
-            return (Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && TargetKeys.Matches(identity, KeyOf(o))).ToArray();
+            var sharingPath = Resolve(identity.Unkeyed()) ?? Array.Empty<object>();
+            return sharingPath
+                .Where(o => o != null && TargetKeys.Matches(identity, KeyOf(o)))
+                .ToArray();
         }
 
-        /// <summary>Returns asynchronous dependent-output state (such as terrain mask regeneration) for <paramref name="target"/>.</summary>
+        /// <summary>
+        /// Returns asynchronous dependent-output state (such as terrain mask regeneration) for <paramref name="target"/>.
+        /// </summary>
         public virtual DependentOutput Output(object target) => Masks.Output(target);
         /// <summary>Retries stalled dependent output regeneration for <paramref name="target"/>.</summary>
         public virtual void RetryOutput(object target) => Masks.RetryOutput(target);
@@ -71,7 +76,9 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual Placement InMap(object target, Placement recorded) => recorded;
 
         public virtual bool Unsettled(object target) => false;
-        /// <summary>Releases patcher-owned runtime state held for <paramref name="target"/> during world reconciliation or unload.</summary>
+        /// <summary>
+        /// Releases patcher-owned runtime state held for <paramref name="target"/> during world reconciliation or unload.
+        /// </summary>
         public virtual void Release(object target) { }
 
         internal virtual bool UsesPlannedState => false;

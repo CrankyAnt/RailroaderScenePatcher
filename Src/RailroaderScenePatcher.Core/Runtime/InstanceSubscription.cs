@@ -13,7 +13,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Leaves Instance unbound if add throws so a later Bind call retries.
         internal bool Bind(object current) {
             if (current == null || ReferenceEquals(current, Instance)) return false;
-            if (Instance != null) { var previous = Instance; Instance = null; remove(previous); }
+            if (Instance != null) {
+                var previous = Instance;
+                Instance = null;
+                remove(previous);
+            }
             add(current);
             Instance = current;
             return true;

@@ -10,9 +10,13 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     public sealed class ConstructionSegments {
-        ConstructionSegments(IReadOnlyList<string> ids, bool detached) { Ids = ids; IsDetached = detached; }
+        ConstructionSegments(IReadOnlyList<string> ids, bool detached) {
+            Ids = ids;
+            IsDetached = detached;
+        }
         public static readonly ConstructionSegments Detached = new ConstructionSegments(Array.Empty<string>(), true);
-        public static ConstructionSegments Of(IEnumerable<string> ids) => new ConstructionSegments((ids ?? throw new ArgumentNullException(nameof(ids))).ToArray(), false);
+        public static ConstructionSegments Of(IEnumerable<string> ids) =>
+            new ConstructionSegments((ids ?? throw new ArgumentNullException(nameof(ids))).ToArray(), false);
         public IReadOnlyList<string> Ids { get; }
         public bool IsDetached { get; }
         public IReadOnlyList<string> Sorted => Ids.OrderBy(id => id, StringComparer.Ordinal).ToArray();
@@ -34,12 +38,15 @@ namespace RailroaderScenePatcher.Core.Families {
 
     public static class ConstructionSegmentRule {
         public const string RequiredVersion = "0.5.0";
-        public const string NoDetach = "A rail bridge needs construction segments. Select segments on its track, or clear this mod's value to restore the underlying segments.";
+        public const string NoDetach = "A rail bridge needs construction segments."
+            + " Select segments on its track, or clear this mod's value to restore the underlying segments.";
         public const string NoRelationship = "The patcher can't edit construction segments on this object.";
         // Game shows construction parts when all track is complete under these condition/state pairs.
-        public static bool ShownWhenComplete(string condition, int state) => condition == "NoOverlap" || (condition == "Equal" && state == 0);
-        internal static string Missing(string id) => "Construction segment " + id + " is missing on the loaded track. No other segment is used.";
-        internal static string Ambiguous(string id) => "Construction segment " + id + " matches more than one segment on the loaded track. No other segment is used.";
+        public static bool ShownWhenComplete(string condition, int state) =>
+            condition == "NoOverlap" || (condition == "Equal" && state == 0);
+        internal static string Missing(string id) => $"Construction segment {id} is missing on the loaded track. No other segment is used.";
+        internal static string Ambiguous(string id) =>
+            $"Construction segment {id} matches more than one segment on the loaded track. No other segment is used.";
 
         // Accepts native segment sets without graph checks so broken native maps can still be inspected and reverted.
         public static void Check(IConstructionSegmentWorld world, object target, ConstructionSegments desired) {
@@ -70,20 +77,24 @@ namespace RailroaderScenePatcher.Core.Families {
         public static string Verify(IConstructionSegmentWorld world, object target, ConstructionSegments desired) {
             if (desired == null || world == null) return null;
             var now = Read(world, target);
-            return ConstructionSegments.Same(now, desired) ? null : "the construction segments read " + (now?.Display ?? "none") + " instead of " + desired.Display;
+            if (ConstructionSegments.Same(now, desired)) return null;
+            return $"the construction segments read {now?.Display ?? "none"} instead of {desired.Display}";
         }
     }
 
     public sealed class ConstructionSceneryScene : SceneTargetHandler {
         public const string Structure = "bridge-construction-scenery-v1", ComponentType = "Game.Mow.TrackConstructionScenery";
-        public const string NoActivity = "Disabling this controller would stop the objects it controls from following construction state. To hide the bridge, disable the bridge or its parts.";
+        public const string NoActivity = "Disabling this controller would stop the objects it controls from following construction state."
+            + " To hide the bridge, disable the bridge or its parts.";
 
         readonly ITargetWorld<ObjectState> world;
         readonly IConstructionSegmentWorld segments;
 
-        public ConstructionSceneryScene(ITargetWorld<ObjectState> world, IConstructionSegmentWorld segments = null, Capability capability = Capability.Unchecked) {
+        public ConstructionSceneryScene(
+            ITargetWorld<ObjectState> world, IConstructionSegmentWorld segments = null, Capability capability = Capability.Unchecked) {
             this.world = world ?? throw new ArgumentNullException(nameof(world));
-            this.segments = segments ?? world as IConstructionSegmentWorld ?? throw new ArgumentException("Construction scenery world must implement IConstructionSegmentWorld.", nameof(world));
+            this.segments = segments ?? world as IConstructionSegmentWorld
+                ?? throw new ArgumentException("Construction scenery world must implement IConstructionSegmentWorld.", nameof(world));
             Capability = capability;
         }
 
@@ -99,7 +110,8 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public override void Preflight(object target) {
             world.Preflight(target);
-            if (segments.ConstructionSegments(target) == null) throw new InvalidOperationException("The object no longer has a construction controller.");
+            if (segments.ConstructionSegments(target) == null)
+                throw new InvalidOperationException("The object no longer has a construction controller.");
         }
 
         public override void CheckRelationships(object target, ObjectState state) {
@@ -110,7 +122,8 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         public override object Capture(object target) => Read(target);
-        public override ObjectState Read(object target) => world.Observe(target).WithSegments(ConstructionSegmentRule.Read(segments, target));
+        public override ObjectState Read(object target) =>
+            world.Observe(target).WithSegments(ConstructionSegmentRule.Read(segments, target));
 
         // Verifies segments after write because the controller updates construction visibility immediately.
         public override void Apply(object target, ObjectState state) {
