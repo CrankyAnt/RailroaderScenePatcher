@@ -655,7 +655,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var groupCenter = host.InspectedGroupPiece(selected) != null;
             string Caption(int group) => group == 0 ? EnteredEditValues.PositionCaption(groupCenter) : EnteredEditValues.PlacementGroups[group];
             string ValueTip(int group) => group != 0 ? "Rotation in degrees" : groupCenter ? EnteredEditValues.GroupCenterTip : "Map coordinates";
-            var refusal = SupportedEdits.WholeMoveRefusal(selected, moveBlock);
+            var refusal = SupportedEdits.WholeMoveRefusal(selected);
             if (refusal != null) {
                 ScenePatcherUi.PlainLabel(builder, refusal);
                 for (var group = 0; group < 2; group++) {
@@ -1152,7 +1152,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 case ScenePatcherUi.PlacementTab:
                     if (host.IsPad) return Array.Empty<UiAct>();
                     block = (selected == null ? null : EditUnavailable(SupportedEdits.Move)) ?? block;
-                    if (selected != null && SupportedEdits.PlacementModes(selected, block).Count == 0) return Array.Empty<UiAct>();
+                    if (selected != null && SupportedEdits.PlacementModes(selected).Count == 0) return Array.Empty<UiAct>();
                     if (placementMode == 0) {
                         var placementBlock = block;
                         return new[] {
