@@ -5,6 +5,7 @@ using System.Linq;
 using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Runtime {
     public sealed class ReloadLocation {
@@ -76,8 +77,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return true;
         }
         static bool Expired(JObject value, DateTime now) => now.Ticks < (long)value["created"] || now.Ticks >= (long)value["expires"];
-        static bool Finite(double[] point) =>
-            point != null && point.Length == 3 && point.All(x => !Double.IsNaN(x) && !Double.IsInfinity(x));
+        static bool Finite(double[] point) => point != null && point.Length == 3 && point.All(PlacementMath.IsFinite);
         public void Cancel() { AppDomain.CurrentDomain.SetData(key, null); }
     }
 }

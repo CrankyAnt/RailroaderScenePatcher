@@ -63,7 +63,6 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         public RefusalCode Code { get; }
         public string Detail { get; }
-        public bool HasValue => Code != RefusalCode.None;
         public string ShortText => Code == RefusalCode.None ? null : EditReasons.Text(Code) ?? Detail;
 
         public static Refusal Of(RefusalCode code, string detail = null) =>

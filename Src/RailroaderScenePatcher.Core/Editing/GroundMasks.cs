@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (was != null && Same(was, mask) && Stale(mask) == Stale(was)) continue;
                 changed.Add(mask.Id);
                 if (mask.Enabled && Stale(mask) != null) {
-                    // Failed rebuilds change no registration, so skip terrain tracking.
+                    // Rebuild throws on failure, which skips the tracking below; a failed rebuild changes no registration.
                     world.Rebuild(scope, mask.Id);
                     foreach (var registration in mask.Registrations) output.Track(target, registration.Centre.ToArray());
                     if (mask.Modifiers != 0) output.Track(target, (mask.Expected ?? mask.Centre).ToArray());

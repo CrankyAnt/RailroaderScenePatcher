@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
     internal static class StarterPlacementParser {
         const string What = "starter placement";
 
-        // Parse detach on starterPlacement so the capability can refuse it; omitted wreck keeps the native setting.
+        // An omitted wreck keeps the native setting.
         internal static StarterSetting Parse(JToken token) {
             var starter = token as JObject;
             if (starter == null) {
@@ -27,11 +27,10 @@ namespace RailroaderScenePatcher.Core.Runtime {
             }
             var setup = (string)starter["setup"];
             var wreck = ParseWreck(starter);
-            if (starter.Property("track") == null) {
-                if (wreck == null) throw new InvalidOperationException(StarterPlacements.NothingSet);
-                return new StarterSetting(setup, null, wreck);
-            }
-            return new StarterSetting(setup, ParseTrack(starter["track"] as JObject), wreck);
+            var namesTrack = starter.Property("track") != null;
+            if (!namesTrack && wreck == null) throw new InvalidOperationException(StarterPlacements.NothingSet);
+            var track = namesTrack ? ParseTrack(starter["track"] as JObject) : null;
+            return new StarterSetting(setup, track, wreck);
         }
 
         static bool? ParseWreck(JObject starter) {
@@ -43,13 +42,14 @@ namespace RailroaderScenePatcher.Core.Runtime {
             return (bool)wreck;
         }
 
+        // A detach parses here so the capability can refuse it.
         static MarkerBinding ParseTrack(JObject track) {
             if (track == null) {
                 throw new InvalidOperationException(
                     "Invalid starter placement: track must be a track location with segment, end, and distance");
             }
             if (TrackLocationParser.ParseDetach(track, What)) return MarkerBinding.Detached;
-            return MarkerBinding.At(TrackLocationParser.Parse(track, What));
+            return MarkerBinding.At(TrackLocationParser.Parse(track, What, "Unsupported starter placement track content"));
         }
     }
 }

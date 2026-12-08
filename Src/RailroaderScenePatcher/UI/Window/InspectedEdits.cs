@@ -97,7 +97,7 @@ namespace RailroaderScenePatcher.UI.Window {
         Refusal MarkerIdReason(SceneObservation selected) {
             var reading = host.MarkerIds.ReadSharers();
             var hasValue = host.MarkerIds.HasMarkerIdValue(selected.Identity);
-            return CommandBand.MarkerIdUnavailableRefusal(selected.Family, true, reading.Underlying, reading.Sharers.Count, hasValue);
+            return CommandBand.MarkerIdUnavailableRefusal(true, reading.Underlying, reading.Sharers.Count, hasValue);
         }
     }
 }

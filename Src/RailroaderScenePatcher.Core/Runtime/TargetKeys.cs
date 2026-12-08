@@ -1,19 +1,25 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
-using System.Linq;
 using System;
 
 namespace RailroaderScenePatcher.Core.Runtime {
+    // What tells one object apart from the others that share its path and component, as the scene reads it.
+    public sealed class TargetKey {
+        // Matches any key so unavailable-capability placeholders fail with their build reason rather than key mismatch.
+        public static readonly TargetKey Any = new TargetKey(null, null);
+
+        public TargetKey(string markerId, double[] mapPosition) {
+            MarkerId = markerId;
+            MapPosition = mapPosition;
+        }
+
+        public string MarkerId { get; }
+        public double[] MapPosition { get; }
+    }
+
     public static class TargetKeys {
         public const string RequiredVersion = "0.5.0";
         public const string MarkerComponent = "Track.TrackMarker";
-
-        public static TargetKeyKind KindOf(IEnumerable<string> components, bool crossbuck) {
-            if (crossbuck) return TargetKeyKind.PadMarkerId;
-            var marker = components != null && components.Contains(MarkerComponent);
-            return marker ? TargetKeyKind.MarkerId : TargetKeyKind.MapPosition;
-        }
 
         // An object that shares its path and component with others gets a key: its marker ID, or else its map position.
         public static TargetIdentity For(
@@ -42,7 +48,5 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (identity.MarkerId != null) return key.MarkerId == identity.MarkerId;
             return identity.MapPosition == null || Matches(identity.MapPosition, key.MapPosition);
         }
-
-        internal static string Number(double value) => ShownNumber.Text(value);
     }
 }

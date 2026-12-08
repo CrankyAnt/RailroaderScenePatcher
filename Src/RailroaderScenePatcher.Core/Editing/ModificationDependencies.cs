@@ -92,6 +92,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return value;
             }
             var changesRegistration = state.Active.HasValue || state.Marker != null || state.Placement?.Following != null;
+            // Remembered for later edits of this marker, even when this edit is refused afterwards.
             if (!changesRegistration && scene.RewritesRegistration(resolved, state)) rewrittenRegistrations.Add(resolved);
             var needsThem = state.MarkerId == null && (changesRegistration || rewrittenRegistrations.Contains(resolved));
             var underlying = engine.Underlying(resolved)?.MarkerId;

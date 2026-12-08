@@ -54,10 +54,10 @@ namespace RailroaderScenePatcher.Core.Runtime {
             IReadOnlyList<ConstructionSegments> settings, IReadOnlyList<string> saved, Func<string, bool> onTrack) {
             if (settings == null || settings.Count == 0 || saved == null || onTrack == null) return false;
             if (saved.All(id => id != null && onTrack(id))) return false;
-            var native = Families.ConstructionSegments.Of(saved.Where(id => id != null));
+            var native = ConstructionSegments.Of(saved.Where(id => id != null));
             bool OnTrack(ConstructionSegments s) => s.Ids.All(id => id != null && onTrack(id));
             var applied = settings.LastOrDefault(
-                s => s != null && !s.IsDetached && s.Ids.Count > 0 && (Families.ConstructionSegments.Same(s, native) || OnTrack(s)));
+                s => s != null && !s.IsDetached && s.Ids.Count > 0 && (ConstructionSegments.Same(s, native) || OnTrack(s)));
             return applied != null && OnTrack(applied);
         }
     }

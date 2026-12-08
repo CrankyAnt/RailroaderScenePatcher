@@ -42,6 +42,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             session.Entries.CheckMarkerIdDeclarations(current, value);
             var mapContext = scene.MapIds.ToArray();
             var prior = scene.Read(target);
+            // Records the object's state without this mod before the first change, for later edits to compare against.
             engine.Underlying(target);
             var markerDependents = session.Dependencies.MarkerGroupDependents(identity, target, key, current, value);
             File.Replace(key, value);

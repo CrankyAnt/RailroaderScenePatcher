@@ -26,7 +26,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         readonly PatchEditingSession session;
         readonly PatchEngine engine;
         readonly SceneTargetHandler scene;
-        readonly ModificationCommit commits;
         readonly Dictionary<string, Held> heldTargets = new Dictionary<string, Held>(StringComparer.Ordinal);
         // Per target identity: the resolved target and the run that resolved it. Used only where the scene can tell
         // that a target is still live; edits always resolve fresh.
@@ -34,9 +33,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             new Dictionary<string, (object, int)>(StringComparer.Ordinal);
         int runs;
 
-        internal TrackReconciliation(PatchEditingSession session, ModificationCommit commits) {
+        internal TrackReconciliation(PatchEditingSession session) {
             this.session = session;
-            this.commits = commits;
             engine = session.Engine;
             scene = session.Scene;
         }
@@ -226,7 +224,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             // Capture the old mesh for curve-only pad updates, so restoration cannot skip mesh verification.
             var snapshot = following ? null : scene.Capture(target);
             try {
-                commits.ApplyAndVerify(target, desired, (t, state) => scene.ApplyFollowUpdate(t, following ? state : state.At(null)));
+                session.Commits.ApplyAndVerify(
+                    target, desired, (t, state) => scene.ApplyFollowUpdate(t, following ? state : state.At(null)));
             } catch (Exception e) {
                 var failure = following ? "Following the track failed. " : "Rebuilding the crossing pad failed. ";
                 bool Restore() {
@@ -237,7 +236,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                     }
                     return ModificationCommit.Same(scene.Read(target), prior);
                 }
-                if (commits.TryRestoreAndDescribe(target, prior, Restore, out var left)) {
+                if (session.Commits.TryRestoreAndDescribe(target, prior, Restore, out var left)) {
                     throw EditFailures.WithReason(FailureKind.Restored, $"{failure}The object is back as it was. Reason: ", e);
                 }
                 throw EditFailures.WithReason(FailureKind.IncompleteCleanup, $"{failure}Cleanup could not be verified. Reason: ", e, left);

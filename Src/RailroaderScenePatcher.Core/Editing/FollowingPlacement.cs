@@ -17,8 +17,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public TrackLocation Location { get; }
         public string Node { get; }
-        internal static bool Same(FollowAnchor a, FollowAnchor b) =>
-            a == null ? b == null : b != null && a.Node == b.Node && TrackLocation.Same(a.Location, b.Location);
         public override string ToString() => Node != null ? "node:" + Node : Location.ToString();
         public string Display => Node != null ? "node " + Node : Location.Display;
     }
@@ -52,10 +50,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             var offset = QuaternionMath.Rotate(inverse, delta);
             return new FollowingPlacement(anchor, offset, QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation)));
         }
-        internal static bool Same(FollowingPlacement a, FollowingPlacement b) =>
-            a == null ? b == null
-                : b != null && FollowAnchor.Same(a.Anchor, b.Anchor) && a.Offset.SequenceEqual(b.Offset)
-                    && a.Rotation.SequenceEqual(b.Rotation);
     }
     public interface ITrackPoseScene {
         TrackPose TrackPose(FollowAnchor anchor);

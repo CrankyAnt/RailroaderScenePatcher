@@ -199,7 +199,7 @@ static class SharedPathTargetTests {
         Check(board.MarkerId == null && board.MapPosition.SequenceEqual(new[] { -30354.46, -20284.0 }), "a shared path without a marker ID holds the map position: " + String.Join(",", board.MapPosition));
     }
 
-    // Shared-path objects across all four keyed families: verify key kind and deterministic directional numbering.
+    // Shared-path objects across all four keyed families: verify deterministic directional numbering.
     static void BaseMapSharedPathsHaveKeysAndNumbers() {
         var map = new BaseMapFixture();
         var listed = map.Objects.Where(o => o.Listed).ToArray();
@@ -207,12 +207,6 @@ static class SharedPathTargetTests {
         var kinds = shared.SelectMany(g => g).GroupBy(o => o.Family).ToDictionary(g => g.Key, g => g.Count());
         foreach (var family in new[] { "Location sign", "Generic track marker", "Crossing pad marker", SceneObjectRules.Family })
             Check(kinds.ContainsKey(family) && kinds[family] >= 2, "Synthetic fixture covers shared-path family: " + family);
-        // The key: a marker ID for an object with a track marker, a pad marker ID for a crossbuck, else the map position.
-        foreach (var o in shared.SelectMany(g => g)) {
-            var key = TargetKeys.KindOf(o.Components, o.Family == SceneObjectRules.Family);
-            var expected = o.Family == "Location sign" ? TargetKeyKind.MapPosition : o.Family == SceneObjectRules.Family ? TargetKeyKind.PadMarkerId : TargetKeyKind.MarkerId;
-            Check(key == expected, o.Path + " is keyed by " + expected + ", not " + key);
-        }
         var actual = new List<string>();
         foreach (var g in shared.OrderBy(g => g.Key, StringComparer.Ordinal)) {
             var objects = g.ToArray();

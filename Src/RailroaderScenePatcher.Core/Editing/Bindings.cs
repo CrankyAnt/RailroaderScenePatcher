@@ -117,9 +117,10 @@ namespace RailroaderScenePatcher.Core.Editing {
     }
     public sealed class ReferenceField {
         readonly Func<object, object> readOwner;
+        readonly Func<object> read;
         public ReferenceField(string name, bool relevant, Func<object> read, bool serialized = true) {
             Serialized = serialized; Name = name; Relevant = relevant;
-            Read = read ?? throw new ArgumentNullException(nameof(read));
+            this.read = read ?? throw new ArgumentNullException(nameof(read));
         }
         ReferenceField(string name, bool relevant, Func<object, object> readOwner, bool serialized) {
             Serialized = serialized; Name = name; Relevant = relevant;
@@ -130,8 +131,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             new ReferenceField(name, relevant, readOwner, serialized);
         public string Name { get; }
         public bool Relevant { get; }
-        public Func<object> Read { get; }
-        internal object ReadValue(object owner) => readOwner != null ? readOwner(owner) : Read();
+        internal object ReadValue(object owner) => readOwner != null ? readOwner(owner) : read();
         // Unity-serialized fields hold the scene state the map ships with; non-serialized fields hold runtime state.
         public bool Serialized { get; }
     }

@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         JObject WithId(TargetIdentity target, JObject existing, string id) {
-            if (existing != null) ModificationParser.Parse(existing);
+            ModificationJson.RequireReadable(existing);
             // A marker of a mod object must keep a replacement ID.
             var modObject = existing?[ModObjects.SourceMember] != null;
             if (modObject && id == null) throw new InvalidOperationException(ModObjects.KeepsMarkerId);

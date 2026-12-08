@@ -159,11 +159,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             string place, string action, string blocked, SceneInventory inventory, SceneObservation selected,
             Func<InspectedTarget, Outcome> change, Func<SceneObservation, InspectedTarget> pin = null, string completed = null,
             Func<Outcome> guard = null) {
-            void RefuseCaught(Exception e) {
-                var code = Refusal.CodeOf(e);
-                if (code != RefusalCode.None) Refuse(place, action, new Refusal(code, PatcherLog.Reason(e)));
-                else Refuse(place, action, PatcherLog.Reason(e));
-            }
+            void RefuseCaught(Exception e) => Refuse(place, action, new Refusal(Refusal.CodeOf(e), PatcherLog.Reason(e)));
             if (blocked != null) { Refuse(place, action, blocked); return false; }
             if (inventory == null || selected == null) { Refuse(place, action, "Click Refresh, then inspect an object."); return false; }
             // Check guard before pinning so incomplete cleanup reports its failure instead of a stale-scene error.

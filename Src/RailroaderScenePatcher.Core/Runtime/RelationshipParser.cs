@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 throw new InvalidOperationException("Unsupported relationships: trackMarker needs a location or an explicit detach");
             }
             if (TrackLocationParser.ParseDetach(marker, What)) return MarkerBinding.Detached;
-            return MarkerBinding.At(TrackLocationParser.Parse(marker, What));
+            return MarkerBinding.At(TrackLocationParser.Parse(marker, What, UnsupportedContent));
         }
 
         // Parse detach on constructionSegments so the capability can refuse it with its domain reason.
@@ -152,7 +152,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (!(token is JObject location)) {
                 throw new InvalidOperationException("Invalid relationship: include segment, end, and distance for the track location");
             }
-            return TrackLocationParser.Parse(location, What);
+            return TrackLocationParser.Parse(location, What, UnsupportedContent);
         }
     }
 }

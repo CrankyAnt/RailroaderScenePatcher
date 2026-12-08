@@ -4,16 +4,15 @@ using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Runtime {
     // Reads a track location (segment, end, distance) and the explicit detach that can stand in its place.
-    // The what argument names the member being read in the messages, such as "relationship" or "starter placement".
+    // The what argument names the member being read in the messages, such as "relationship" or "starter placement";
+    // unsupported is the refusal for a location that holds a member this version doesn't know.
     internal static class TrackLocationParser {
-        internal static TrackLocation Parse(JObject location, string what) {
-            if (!ScenePatchSchema.Only(location, ScenePatchSchema.Location)) {
-                var content = what == "relationship" ? "relationship content" : $"{what} track content";
-                throw new InvalidOperationException($"Unsupported {content}");
-            }
+        internal static TrackLocation Parse(JObject location, string what, string unsupported) {
+            if (!ScenePatchSchema.Only(location, ScenePatchSchema.Location)) throw new InvalidOperationException(unsupported);
             return ParseFields(location, what);
         }
 
@@ -30,7 +29,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 throw new InvalidOperationException($"Invalid {what}: distance must be a number");
             }
             var distance = (double)distanceToken;
-            if (!PatchJson.IsFinite(distance) || distance < 0) {
+            if (!PlacementMath.IsFinite(distance) || distance < 0) {
                 throw new InvalidOperationException($"Invalid {what}: distance must be a nonnegative finite number");
             }
             return new TrackLocation((string)location["segment"], (string)end, distance);

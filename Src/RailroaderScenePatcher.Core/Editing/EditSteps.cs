@@ -149,9 +149,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Undo or Redo and must not throw, which would corrupt the native grouping.
         internal void Replay(string name, string slot, TargetIdentity target, JObject value, int generation, int keyGeneration) {
             // A step that a file version choice or an import superseded does nothing, but stays in the history.
-            var superseded = generation != session.VersionRecovery.VersionGeneration
-                || keyGeneration != session.Imports.KeyGeneration(slot);
-            if (superseded) {
+            if (session.History.Superseded(slot, generation, keyGeneration)) {
                 session.History.Register(() => Replay(name, slot, target, value, generation, keyGeneration), name);
                 session.NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
                 return;

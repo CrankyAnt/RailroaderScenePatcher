@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal const string FollowingPlacementMode = "following";
         internal const string TrackAnchorType = "track";
         const string FixedPlacementMode = "fixed";
-        const string Following = "following placement";
+        const string What = "following placement";
 
         // A copy of a crossing pad (padCopy) never follows track: its track binding places it.
         internal static Placement Parse(JToken token, bool padCopy) {
@@ -80,7 +80,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 throw new InvalidPatchDefinitionException(
                     "Invalid following placement: a track location holds only type, segment, end, and distance");
             }
-            return FollowAnchor.At(TrackLocationParser.ParseFields(anchor, Following));
+            return FollowAnchor.At(TrackLocationParser.ParseFields(anchor, What));
         }
 
         static double[] Numbers(JToken token, int count) {

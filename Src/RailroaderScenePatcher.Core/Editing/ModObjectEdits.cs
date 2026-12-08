@@ -246,7 +246,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal void Replay(
             string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>> entries, int generation,
             int keyGeneration) {
-            if (generation != session.VersionRecovery.VersionGeneration || keyGeneration != session.Imports.KeyGeneration(key)) {
+            if (session.History.Superseded(key, generation, keyGeneration)) {
                 session.History.Register(() => Replay(name, key, identity, entries, generation, keyGeneration), name);
                 session.NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.");
                 return;

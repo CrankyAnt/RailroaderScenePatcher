@@ -25,8 +25,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             : BindingNeed.Optional;
 
         // Mod-placed markers bind by position, so empty Optional becomes Required while enabled.
-        public static BindingNeed OfModObject(BindingNeed need) => need == BindingNeed.Optional ? BindingNeed.Required : need;
-        public static BindingNeed NeedAt(BindingNeed need, string path) => ModObjects.Within(path) ? OfModObject(need) : need;
+        public static BindingNeed NeedAt(BindingNeed need, string path) =>
+            ModObjects.Within(path) && need == BindingNeed.Optional ? BindingNeed.Required : need;
 
         // Signals are out of scope; native map editor owns map objects; builder photo is non-play.
         public static bool Listed(string markerType, bool nativeMapObject, bool builderPhoto) =>

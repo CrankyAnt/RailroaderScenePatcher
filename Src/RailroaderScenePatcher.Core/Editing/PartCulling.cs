@@ -131,7 +131,8 @@ namespace RailroaderScenePatcher.Core.Editing {
             return true;
         }
 
-        // presence returns world bounds corners excluding listed sub-branches; anchor is fallback for zero-bounds objects.
+        // presence returns a node's world-bounds corners without the moved parts below it, which get their own spheres;
+        // anchor is the fallback for zero-bounds objects.
         public static CullingPlan Compute(
             object group,
             GroupObservation observed,
@@ -257,7 +258,8 @@ namespace RailroaderScenePatcher.Core.Editing {
                 // Still needs an own sphere if an outer simple culler was escaped.
                 int first = -1, outer = -1;
                 // Own spheres of moved ancestors already replace the cullers they escaped.
-                for (var later = follows + 1; follows >= 0 && !ownSimple.ContainsKey(chain[follows].Node) && later < chain.Count; later++)
+                var checksOuter = follows >= 0 && !ownSimple.ContainsKey(chain[follows].Node);
+                for (var later = follows + 1; checksOuter && later < chain.Count; later++)
                     if (chain[later].Game && !Encloses(chain[later], corners)) { if (first < 0) first = later; outer = later; }
                 if (follows == 0 && first < 0) continue;
                 escaped.Add(part);

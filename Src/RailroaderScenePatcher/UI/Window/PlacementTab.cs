@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var moveBlock = SupportedEdits.ReasonOf(edits, SupportedEdits.Move);
             if (moveBlock != null) Mode = CommandBand.NumericMode;
             if (selected.Family == StarterPlacements.Family) DrawTrackPoint(builder);
-            var refusal = SupportedEdits.WholeMoveRefusal(selected, moveBlock);
+            var refusal = SupportedEdits.WholeMoveRefusal(selected);
             if (refusal != null) {
                 ui.PlainLabel(builder, refusal);
                 rows.Draw(builder, moveBlock, spaceAbove: true);
@@ -67,7 +67,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var selected = host.Selected;
             var moveBlock = selected == null ? null : inspector.Edits.Unavailable(SupportedEdits.Move);
             var block = moveBlock ?? inspector.EditBlock;
-            var cannotMove = selected != null && SupportedEdits.PlacementModes(selected, block).Count == 0;
+            var cannotMove = selected != null && SupportedEdits.PlacementModes(selected).Count == 0;
             return cannotMove ? Array.Empty<UiAct>() : modes[Mode].Acts(block);
         }
 

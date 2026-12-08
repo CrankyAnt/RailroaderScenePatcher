@@ -28,15 +28,15 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public void Notice(string key, string originator, string message) {
             var waiting = pending.FirstOrDefault(r => r.Notice && r.Key == key);
             if (waiting == null) {
-                Add(key, originator, message, true, true);
+                Add(key, originator, message, true);
                 return;
             }
             waiting.Originator = originator;
             waiting.Message = message;
             Flush();
         }
-        void Add(string key, string originator, string message, bool notice, bool replace = false) {
-            if (!replace && !seen.Add("w/" + key)) return;
+        void Add(string key, string originator, string message, bool notice) {
+            if (!notice && !seen.Add("w/" + key)) return;
             pending.Add(new Row { Key = key, Originator = originator, Message = message, Notice = notice, Load = LoadAttempt.Current });
             Flush();
         }

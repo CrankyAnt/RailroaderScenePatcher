@@ -14,10 +14,16 @@ namespace RailroaderScenePatcher.Core.Runtime {
     public static class PatcherLog {
         static readonly object gate = new object();
         static readonly List<KeyValuePair<string, string>> roots = new List<KeyValuePair<string, string>>();
+        static readonly ConditionalWeakTable<Exception, Exception> reasoned = new ConditionalWeakTable<Exception, Exception>();
+        static readonly ConditionalWeakTable<Exception, Exception> stacked = new ConditionalWeakTable<Exception, Exception>();
+        static readonly char[] LineBreaks = { '\r', '\n' };
         public static ILogOutput Output { get; set; }
         public static bool DebugEnabled { get; set; }
         public const string ReportToAuthor = "Report this to the Scene Patcher author.";
         public const string ReportToModAuthor = "Report this to the mod author.";
+        public const string UnexpectedDetail = "Unexpected exception while ";
+        public const string GameCallDetail = "Game call exception: ";
+        public const string ExceptionDetail = "Exception detail for the line above: ";
         static string ReportInstruction(string text) {
             if (text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true) return ReportToAuthor;
             if (text?.EndsWith(" " + ReportToModAuthor, StringComparison.Ordinal) == true) return ReportToModAuthor;
@@ -52,7 +58,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
             }
             return (useBaseException ? game : inner).Message;
         }
-        static readonly ConditionalWeakTable<Exception, Exception> reasoned = new ConditionalWeakTable<Exception, Exception>();
         static Exception Unwrapped(Exception failure) {
             while (failure is System.Reflection.TargetInvocationException && failure.InnerException != null)
                 failure = failure.InnerException;
@@ -74,10 +79,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
             }
             Debug(() => UnexpectedDetail + during + ": " + failure);
         }
-        static readonly ConditionalWeakTable<Exception, Exception> stacked = new ConditionalWeakTable<Exception, Exception>();
-        public const string UnexpectedDetail = "Unexpected exception while ";
-        public const string GameCallDetail = "Game call exception: ";
-        public const string ExceptionDetail = "Exception detail for the line above: ";
         // Keep trailing report instructions after the appended exception reason.
         internal static string WithReason(string text, Exception failure) {
             if (failure == null) return text;
@@ -92,7 +93,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal static string OneLine(string text) =>
             text.IndexOfAny(LineBreaks) < 0 ? text
             : String.Join(" | ", text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries));
-        static readonly char[] LineBreaks = { '\r', '\n' };
         public static void Debug(string text) { if (DebugEnabled) Write(LogLevel.Debug, text); }
         public static void Debug(string text, Exception failure) {
             if (DebugEnabled) WriteFailure(LogLevel.Debug, text, failure);
@@ -163,7 +163,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public void Warning(string key, string text) { if (First(key)) PatcherLog.Warning(text); }
         public void Warning(string key, string text, Exception failure) { if (First(key)) PatcherLog.Warning(text, failure); }
         public void Error(string key, string text) { if (First(key)) PatcherLog.Error(text); }
-        public void Debug(string key, Func<string> text) { if (PatcherLog.DebugEnabled && First(key)) PatcherLog.Debug(text); }
         public void Clear() { lock (written) written.Clear(); }
     }
 

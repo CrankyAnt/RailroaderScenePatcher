@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Steps.Change(name, target, inspected, existing => {
                 var missing = "This mod doesn't set a track binding for this object";
                 return ModificationJson.SetRelationship(target, existing, "trackMarker", BindingJson(stored), missing);
-            }, null, "bind-");
+            }, prefix: "bind-");
         }
 
         static JObject BindingJson(MarkerBinding binding) {
@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal Outcome SetPadLength(TargetIdentity target, double? length, InspectedTarget inspected = null) {
             var name = length.HasValue ? "Edit pad length" : "Clear pad length";
             return Steps.Change(name, target, inspected, existing => {
-                if (existing != null) ModificationParser.Parse(existing);
+                ModificationJson.RequireReadable(existing);
                 var value = ModificationJson.CopyWithDependsOn(target, existing);
                 if (!length.HasValue) {
                     var removed = value.Remove(CrossingPadScene.LengthMember);
@@ -64,7 +64,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 CrossingPadScene.CheckedLength(length.Value);
                 value[CrossingPadScene.LengthMember] = length.Value;
                 return value;
-            }, null, "pad-length-");
+            }, prefix: "pad-length-");
         }
 
         internal bool HasPadLength(TargetIdentity target) {
@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 var content = clears ? null : SegmentsJson(ids, detach);
                 var missing = "This mod doesn't set construction segments for this object.";
                 return ModificationJson.SetRelationship(target, existing, "constructionSegments", content, missing);
-            }, null, "segments-");
+            }, prefix: "segments-");
         }
 
         static JObject SegmentsJson(IReadOnlyList<string> ids, bool detach) {
@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal Outcome ClearActivity(TargetIdentity target, InspectedTarget inspected = null) {
             return Steps.Change("Clear activity", target, inspected, existing => {
                 if (existing?["active"] == null) throw new InvalidOperationException("This mod doesn't set activity for this object");
-                ModificationParser.Parse(existing);
+                ModificationJson.RequireReadable(existing);
                 return ModificationJson.Without(existing, "active");
             });
         }
@@ -148,7 +148,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                     value[ModObjects.TeleportNameMember] = name;
                 }
                 return value;
-            }, null, "teleport-name-");
+            }, prefix: "teleport-name-");
         }
 
         internal string TeleportNameOf(TargetIdentity target) {
@@ -163,7 +163,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (modObject != null) return session.ModObjectEdits.Remove(target, modObject, inspected);
             return Steps.Change("Remove scene modification", target, inspected, existing => {
                 if (existing == null) throw new InvalidOperationException("The edited mod has no modification for this object");
-                ModificationParser.Parse(existing);
+                ModificationJson.RequireReadable(existing);
                 return null;
             });
         }

@@ -180,7 +180,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
 
         void ReplayUnappliedRemoval(string key, JObject value, string reason, int generation, int keyGeneration) {
             var current = value;
-            if (generation == session.VersionRecovery.VersionGeneration && keyGeneration == session.Imports.KeyGeneration(key)) {
+            if (!session.History.Superseded(key, generation, keyGeneration)) {
                 current = (JObject)session.Document.Modifications[key];
                 session.Document.Replace(key, value);
                 if (value != null) session.NotAppliedEntries.Refuse(key, value, reason);

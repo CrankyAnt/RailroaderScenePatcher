@@ -11,7 +11,5 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal static bool NonBlankString(JToken token) => token?.Type == JTokenType.String && !String.IsNullOrWhiteSpace((string)token);
 
         internal static bool IsNumber(JToken token) => token.Type == JTokenType.Integer || token.Type == JTokenType.Float;
-
-        internal static bool IsFinite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
     }
 }

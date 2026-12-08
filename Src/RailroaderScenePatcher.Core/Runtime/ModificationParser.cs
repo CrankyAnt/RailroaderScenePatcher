@@ -182,15 +182,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (token == null) return null;
             var takesLocations = isModObject && ModObjects.HasCrossingPads(identity.Structure) && partMarkerIds.Length != 0;
             var locations = token as JArray;
-            if (!takesLocations || locations == null || locations.Count != partMarkerIds.Length) {
-                throw new InvalidPatchDefinitionException(ModObjects.PartTrackLocationsShape);
-            }
-            if (locations.Any(location => !(location is JObject))) {
-                throw new InvalidPatchDefinitionException(ModObjects.PartTrackLocationsShape);
-            }
+            var oneObjectPerPart = takesLocations && locations != null && locations.Count == partMarkerIds.Length
+                && locations.All(location => location is JObject);
+            if (!oneObjectPerPart) throw new InvalidPatchDefinitionException(ModObjects.PartTrackLocationsShape);
+            const string what = "crossing pad track location";
             return locations
                 .Cast<JObject>()
-                .Select(location => TrackLocationParser.Parse(location, "crossing pad track location"))
+                .Select(location => TrackLocationParser.Parse(location, what, $"Unsupported {what} track content"))
                 .ToArray();
         }
     }

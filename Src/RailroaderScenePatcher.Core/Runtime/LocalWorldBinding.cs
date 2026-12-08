@@ -10,7 +10,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         readonly Action<T> release, reenter;
         readonly Action opening;
         object world, attempt;
-        bool bound, open, attemptBound, startedHere;
+        bool open, attemptBound, startedHere;
         public LocalWorldBinding(Func<T> create, Action<T> release, Action<T> reenter, Action opening = null) {
             this.opening = opening;
             this.create = create ?? throw new ArgumentNullException(nameof(create));
@@ -28,11 +28,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         public WorldEntry Enter(object world, object attempt) {
             if (world == null) throw new ArgumentNullException(nameof(world));
-            if (bound && open && attemptBound && Equals(this.world, world)) {
+            if (open && attemptBound && Equals(this.world, world)) {
                 if (Equals(this.attempt, attempt)) return WorldEntry.Repeated;
                 open = false;
             }
-            var joined = bound && open && !attemptBound && Equals(this.world, world);
+            var joined = open && !attemptBound && Equals(this.world, world);
             if (!joined) Open(world);
             this.attempt = attempt;
             attemptBound = true;
@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             attempt = null;
         }
         void Open(object world) {
-            if (bound && Equals(this.world, world)) {
+            if (Equals(this.world, world)) {
                 Reopen(world);
                 return;
             }
@@ -77,7 +77,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         }
         void Bind(object world) {
             this.world = world;
-            bound = true;
             open = true;
         }
         void Start() {
@@ -95,7 +94,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
             State = null;
             Error = null;
             world = null;
-            bound = false;
             open = false;
             attemptBound = false;
             attempt = null;

@@ -5,6 +5,7 @@ using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Runtime {
     public sealed class TargetIdentity {
@@ -44,14 +45,14 @@ namespace RailroaderScenePatcher.Core.Runtime {
             get {
                 var padMarker = PadMarkerId == null ? "" : $" (pad marker {PadMarkerId})";
                 var marker = MarkerId == null ? "" : $" (marker {MarkerId})";
-                var position = MapPosition == null ? "" : $" (at {TargetKeys.Number(MapPosition[0])}, {TargetKeys.Number(MapPosition[1])})";
+                var position = MapPosition == null ? "" : $" (at {ShownNumber.Text(MapPosition[0])}, {ShownNumber.Text(MapPosition[1])})";
                 return $"{Scene}/{Path}{padMarker}{marker}{position} [{Component}]";
             }
         }
 
         internal string Text {
             get {
-                var position = MapPosition == null ? "" : $"{TargetKeys.Number(MapPosition[0])},{TargetKeys.Number(MapPosition[1])}";
+                var position = MapPosition == null ? "" : $"{ShownNumber.Text(MapPosition[0])},{ShownNumber.Text(MapPosition[1])}";
                 return $"{Scene}|{ModObjects.Canonical(Path)}|{Component}|{Structure}|{PadMarkerId}|{MarkerId}|{position}";
             }
         }
@@ -101,7 +102,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var values = token as JArray;
             if (values == null || values.Count != 2 || !values.All(PatchJson.IsNumber)) throw new InvalidOperationException(Invalid);
             var position = values.Select(value => (double)value).ToArray();
-            if (!position.All(PatchJson.IsFinite)) throw new InvalidOperationException(Invalid);
+            if (!position.All(PlacementMath.IsFinite)) throw new InvalidOperationException(Invalid);
             return position;
         }
 
@@ -132,8 +133,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 && SameOrBothEmpty(a.MarkerId, b.MarkerId);
             if (!sameNames || !ModObjects.SamePath(a.Path, b.Path)) return false;
             if (a.MapPosition == null || b.MapPosition == null) return a.MapPosition == null && b.MapPosition == null;
-            return TargetKeys.Number(a.MapPosition[0]) == TargetKeys.Number(b.MapPosition[0])
-                && TargetKeys.Number(a.MapPosition[1]) == TargetKeys.Number(b.MapPosition[1]);
+            return ShownNumber.Text(a.MapPosition[0]) == ShownNumber.Text(b.MapPosition[0])
+                && ShownNumber.Text(a.MapPosition[1]) == ShownNumber.Text(b.MapPosition[1]);
         }
 
         static bool SameOrBothEmpty(string a, string b) => (a ?? "") == (b ?? "");

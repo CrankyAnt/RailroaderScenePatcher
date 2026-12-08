@@ -61,7 +61,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         // A key the file doesn't use yet, made from the prefix and the object's name.
-        internal string NewId(TargetIdentity target, string prefix = "place-") {
+        internal string NewId(TargetIdentity target, string prefix) {
             var objectName = target.Path.Substring(target.Path.LastIndexOf('/') + 1).ToLowerInvariant();
             var keyCharacters = objectName
                 .Select(c => Char.IsLetterOrDigit(c) ? c : '-')

@@ -76,8 +76,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         public GameSwitch Switches(object node) => node == null ? GameSwitch.None : host.Switches(node);
         public bool Switched(object node) => Switches(node) != GameSwitch.None;
-        public bool? Enabled(object node) => !Switched(node) ? (bool?)null : !(diverted.TryGetValue(node, out var entry) && entry.Held);
-        public bool Read(object node, bool own) => Enabled(node) ?? own;
+        public bool? Enabled(object node) => Switched(node) ? !Held(node) : (bool?)null;
         public const GameSwitch Progressions = GameSwitch.Progression | GameSwitch.MapFeature;
         public bool? ProgressionEnabled(object node) => (Switches(node) & Progressions) != 0 ? Enabled(node) : null;
         public bool SetProgression(object node, bool active) => (Switches(node) & Progressions) != 0 && Set(node, active);

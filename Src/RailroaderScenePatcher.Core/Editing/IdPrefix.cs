@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 PatcherLog.Warning($"The patcher couldn't read {ModSettings.FileName}; generated IDs start with {Default}{Separator}. "
                     + PatcherLog.ReportToAuthor, e);
             }
-            if (text != null) Current = Read(text, true);
+            if (text != null) Current = Read(text);
         }
         public static void Remove() { store = null; Current = Default; }
 
@@ -85,19 +85,16 @@ namespace RailroaderScenePatcher.Core.Editing {
             return LaterIds;
         }
 
-        public static string Read(string text) => Read(text, false);
-        static string Read(string text, bool warn) {
+        static string Read(string text) {
             if (String.IsNullOrWhiteSpace(text)) return Default;
             try {
                 var value = JObject.Parse(text)[Key];
                 if (value == null) return Default;
                 if (value.Type == JTokenType.String && IsValid((string)value)) return (string)value;
             } catch (JsonException) { }
-            if (warn) {
-                PatcherLog.Warning($"The patcher couldn't read {Key} in {ModSettings.FileName} because the file isn't valid JSON "
-                    + $"or the value isn't unaccented letters and digits; generated IDs start with {Default}{Separator}. "
-                    + PatcherLog.ReportToAuthor);
-            }
+            PatcherLog.Warning($"The patcher couldn't read {Key} in {ModSettings.FileName} because the file isn't valid JSON "
+                + $"or the value isn't unaccented letters and digits; generated IDs start with {Default}{Separator}. "
+                + PatcherLog.ReportToAuthor);
             return Default;
         }
         // The default prefix is the absence of the key; every other setting stays as it is.

@@ -86,7 +86,7 @@ namespace RailroaderScenePatcher.World {
                     ? dragStart : PadDistance.At(track, start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
                 var pose = Pose(location);
                 visual.SetPose(pose.Position, pose.Rotation);
-                if (!PadDistance.Same(live ?? dragStart, location)) {
+                if (!TrackLocation.Same(live ?? dragStart, location)) {
                     live = location;
                     gesture.Move(location);
                     moved?.Invoke(location);

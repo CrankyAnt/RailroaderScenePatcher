@@ -48,12 +48,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
         // Cached resolver override used during high-frequency reconciliation.
         internal Func<TargetIdentity, object> ResolveOverride;
 
-        public ScenePatchFileResult Apply(string json) => Apply(json, "");
-
-        public ScenePatchFileResult Apply(string json, string scenePatchFileKey) => Apply(json, scenePatchFileKey, null);
-
+        // inspectedTargets is set for an edit: each edited modification applies only to the object it was inspected on.
         public ScenePatchFileResult Apply(
-            string json, string scenePatchFileKey, IReadOnlyDictionary<string, InspectedTarget> inspectedTargets) {
+            string json, string scenePatchFileKey = "", IReadOnlyDictionary<string, InspectedTarget> inspectedTargets = null) {
             return ApplyScenePatchFile(ApplyRequest.All(json, scenePatchFileKey, inspectedTargets));
         }
 

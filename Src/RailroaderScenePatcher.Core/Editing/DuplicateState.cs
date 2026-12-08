@@ -137,7 +137,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return Refusal.Custom(OwnRisk(family));
             return Holding(below.FirstOrDefault(held => held != null && held != family && !Copied.Contains(held, StringComparer.Ordinal)));
         }
-        static Refusal Uneditable(SceneObservation selected) => selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations)
+        internal static Refusal Uneditable(SceneObservation selected) => selected.Refusal ?? (String.IsNullOrWhiteSpace(selected.Operations)
             ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, selected.Operations));
         static Refusal Holding(string family) => family == null ? null : Refusal.Custom(HoldsRisk(family));
         internal static string Reason(SceneObservation selected, IEnumerable<string> familiesBelow) {

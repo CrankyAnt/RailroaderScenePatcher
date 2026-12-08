@@ -70,7 +70,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         static string MapPoint(IReadOnlyList<double> position) =>
-            $"{TargetKeys.Number(position[0])}, {TargetKeys.Number(position[1])}";
+            $"{ShownNumber.Text(position[0])}, {ShownNumber.Text(position[1])}";
 
         internal static string RelativeTarget(string relative, string component, ReferenceStatus status, string field) =>
             Component(relative.Length == 0 ? "this object" : relative, component, field) + Suffix(status);

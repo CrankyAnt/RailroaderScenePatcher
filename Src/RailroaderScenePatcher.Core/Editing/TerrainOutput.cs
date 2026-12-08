@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             item.Error = null;
             item.Since = world.Now;
             item.Revision = ++Revision;
-            var label = "terrain output at map x=" + Text(position[0]) + ", z=" + Text(position[2]);
+            var label = "terrain output at map x=" + ShownNumber.Text(position[0]) + ", z=" + ShownNumber.Text(position[2]);
             if (!world.TileLoaded(position)) {
                 item.Completed.Add(label + " (the game will build this tile from the current mask)");
                 return;
@@ -136,8 +136,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             world.TileBuilt -= built;
             work.Clear();
         }
-
-        static string Text(double v) => ShownNumber.Text(v);
 
         // Coalesces positions within 0.05 m (0.1 m grid) to deduplicate retried tile invalidations.
         static (long X, long Z) KeyOf(double[] position) {

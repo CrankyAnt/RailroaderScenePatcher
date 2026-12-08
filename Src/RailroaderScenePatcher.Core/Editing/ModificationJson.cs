@@ -24,6 +24,12 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         internal static bool IsEmpty(JObject value) => SettingMembers.All(member => value[member] == null);
 
+        // Throws for a stored modification this version can't read, before an edit builds on it. EditSteps reports
+        // unsupported content as a modification that stays intact.
+        internal static void RequireReadable(JObject existing) {
+            if (existing != null) ModificationParser.Parse(existing);
+        }
+
         // A copy of the stored modification, or a new modification for the target when the file has none.
         internal static JObject Copy(TargetIdentity target, JObject existing) =>
             existing == null ? new JObject { ["target"] = target.ToJson() } : (JObject)existing.DeepClone();
@@ -48,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // The stored modification with one relationship set, or cleared when content is null.
         internal static JObject SetRelationship(
             TargetIdentity target, JObject existing, string relation, JToken content, string missingMessage) {
-            if (existing != null) ModificationParser.Parse(existing);
+            RequireReadable(existing);
             var value = Copy(target, existing);
             var relationships = value["relationships"] as JObject;
             if (content == null) {

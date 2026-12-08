@@ -113,7 +113,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
 
         static bool SetsCircuit(JObject existing, string circuit) {
-            if (existing != null) ModificationParser.Parse(existing);
+            ModificationJson.RequireReadable(existing);
             var circuits = existing?["relationships"]?["crossingCoverage"]?["circuits"] as JObject;
             return circuits?.Property(circuit) != null;
         }
@@ -147,7 +147,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // The stored modification with the coverage of one circuit or addition set, or cleared when coverage is null.
         JObject CoverageValue(TargetIdentity target, JObject existing, string circuit, CircuitCoverage coverage, bool addition) {
             CheckRequest(circuit, coverage, addition);
-            if (existing != null) ModificationParser.Parse(existing);
+            ModificationJson.RequireReadable(existing);
             if (addition && coverage != null && AdditionIdTaken(circuit, existing)) {
                 throw new InvalidOperationException(
                     $"Addition ID {circuit} is already used by another modification in this scene patch file."

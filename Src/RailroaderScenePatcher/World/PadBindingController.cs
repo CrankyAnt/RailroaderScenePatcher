@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.World {
             if (start == null) { Cancel(); padGizmoKey = null; return; }
             var key = $"{RuntimeHelpers.GetHashCode(host.Selected)}|{host.Editor.ChangeStamp()}|{start.Segment}";
             if (key == padGizmoKey) {
-                if (padGizmo != null && !PadDistance.Same(padGizmo.Location, start)) try { padGizmo.Retarget(start); } catch { Cancel(); }
+                if (padGizmo != null && !TrackLocation.Same(padGizmo.Location, start)) try { padGizmo.Retarget(start); } catch { Cancel(); }
                 return;
             }
             Cancel();

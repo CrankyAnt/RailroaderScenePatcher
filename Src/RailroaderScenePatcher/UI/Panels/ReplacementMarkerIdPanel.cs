@@ -77,7 +77,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal string MarkerIdBlock() =>
             host.Inspector.Edits.Unavailable(SupportedEdits.MarkerId)
             ?? (host.Kind.IsStarter ? host.Blocks.StarterEditBlock() : host.Blocks.EditBlock())
-            ?? (SupportsReplacementId ? null : CommandBand.MarkerIdUnavailable(host.Selected?.Family, false, null, 0, false));
+            ?? (SupportsReplacementId ? null : EditReasons.Replacement);
 
         internal void Draw(UIPanelBuilder builder) {
             var identity = host.Selected.Identity;

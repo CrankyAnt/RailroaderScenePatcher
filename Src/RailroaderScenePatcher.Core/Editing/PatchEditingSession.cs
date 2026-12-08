@@ -50,7 +50,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             Starters = new StarterEdits(this);
             Settings = new SettingEdits(this);
             ModObjectEdits = new ModObjectEdits(this);
-            TrackReconciliation = new TrackReconciliation(this, Commits);
+            TrackReconciliation = new TrackReconciliation(this);
             Readout = new ChangeReadout(this);
             ReloadAdvisor = new ReloadAdvisor(this);
             Load();
@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal SceneTargetHandler Scene { get; }
         internal IStorage Storage { get; }
         internal string PatcherId { get; }
-        // Replaced only by a confirmed recovery of a protected scene patch file; null while the file can't be edited.
+        // Set on load and replaced by a file version choice, a recovery or an import; null while the file can't be edited.
         internal ScenePatchFile Document { get; set; }
         // Set when an Undo or Redo step failed, so the scene might not hold what the file says.
         internal bool Uncertain { get; set; }

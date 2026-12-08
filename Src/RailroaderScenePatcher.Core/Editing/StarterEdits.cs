@@ -35,11 +35,11 @@ namespace RailroaderScenePatcher.Core.Editing {
             session.Steps.Change(name, target, inspected, next, null, "starter-");
 
         internal Outcome ClearTrack(TargetIdentity target, InspectedTarget inspected = null) {
-            return session.Steps.Change("Clear starter track location", target, inspected, existing => {
+            return Change("Clear starter track location", target, inspected, existing => {
                 if (existing?["starterPlacement"]?["track"] == null) {
                     throw new InvalidOperationException("This mod doesn't set a track location for this marker");
                 }
-                ModificationParser.Parse(existing);
+                ModificationJson.RequireReadable(existing);
                 var rest = (JObject)existing.DeepClone();
                 var starter = (JObject)rest["starterPlacement"];
                 starter.Remove("track");
@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         // Every starter placement names the setup it belongs to, next to the fields this mod sets.
         JObject WithField(TargetIdentity target, JObject existing, string field, JToken content) {
-            if (existing != null) ModificationParser.Parse(existing);
+            ModificationJson.RequireReadable(existing);
             var setup = Setup(target);
             var value = ModificationJson.CopyWithDependsOn(target, existing);
             var starter = value["starterPlacement"] as JObject ?? new JObject();

@@ -22,7 +22,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public void Move(TrackLocation location) => pending = location;
 
         public void PreviewFrame(int frame) {
-            if (ended || pending == null || rebuiltFrame == frame || PadDistance.Same(shown, pending)) return;
+            if (ended || pending == null || rebuiltFrame == frame || TrackLocation.Same(shown, pending)) return;
             rebuiltFrame = frame;
             if (preview == null) preview = openPreview();
             preview.Rebuild(pending);

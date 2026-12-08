@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             TargetIdentity target, FollowAnchor anchor, InspectedTarget inspected = null, Action validateBeforeMutation = null) {
             return session.Steps.Change("Follow track", target, inspected, existing => {
                 if (anchor == null) throw new InvalidOperationException("Select a track or endpoint to follow.");
-                if (existing != null) ModificationParser.Parse(existing);
+                ModificationJson.RequireReadable(existing);
                 var current = CurrentInMap(target);
                 Placement.Checked(current?.Position, current?.Rotation);
                 var following = FollowingPlacement.Relative(anchor, TrackPose(anchor), current.Position, current.Rotation);

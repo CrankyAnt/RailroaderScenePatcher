@@ -118,7 +118,7 @@ static class SupportedEditsTests {
             && bellEdits.Single(e => e.Key == SupportedEdits.Follow).Reason == null && bellEdits.Single(e => e.Key == SupportedEdits.Activity).Code == RefusalCode.GameBuild, "Bell limits");
 
         var marker = Entry("Generic track marker", TrackMarkerScene.Structure, CommandBand.MarkerOperations);
-        Check(SupportedEdits.Of(marker, new SupportedEdits.Live { MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal("Generic track marker", true, null, 0, false) })
+        Check(SupportedEdits.Of(marker, new SupportedEdits.Live { MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal(true, null, 0, false) })
             .Single(e => e.Key == SupportedEdits.MarkerId).Code == RefusalCode.CurrentId, "Unreadable marker ID");
         var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations,
             bindings: new[] { StarterPlacements.ReaderPrefix + "a", StarterPlacements.ReaderPrefix + "b" });
@@ -172,7 +172,7 @@ static class SupportedEditsTests {
             (board, new SupportedEdits.Live { Enabled = false, DisableProblem = GameSwitchActivity.UnsharedRefusalDetail }, SupportedEdits.Activity, RefusalCode.None),
             (starter, null, SupportedEdits.Wreck, RefusalCode.None),
             (starter, new SupportedEdits.Live { StartersError = "missing" }, SupportedEdits.Wreck, RefusalCode.Setups),
-            (marker, new SupportedEdits.Live { MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal("Generic track marker", true, "id", 0, false) }, SupportedEdits.MarkerId, RefusalCode.UniqueId),
+            (marker, new SupportedEdits.Live { MarkerIdReason = CommandBand.MarkerIdUnavailableRefusal(true, "id", 0, false) }, SupportedEdits.MarkerId, RefusalCode.UniqueId),
         }) {
             var edit = SupportedEdits.Of(entry, live).Single(e => e.Key == key);
             Check(code == RefusalCode.None ? edit.Reason == null : edit.Code == code, key + " -> " + code);

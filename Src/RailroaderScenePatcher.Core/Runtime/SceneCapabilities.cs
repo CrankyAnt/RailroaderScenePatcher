@@ -11,6 +11,18 @@ using RailroaderScenePatcher.Core.Scene;
 namespace RailroaderScenePatcher.Core.Runtime {
     // Composites independent capabilities per target; an incompatible capability only fails its own structure.
     public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, IDisposable {
+        sealed class Unavailable {
+            internal string Structure, Reason;
+        }
+        readonly Func<IEnumerable<string>> mapIds;
+        readonly IInspectionScene inspection;
+        readonly List<SceneTargetHandler> capabilities = new List<SceneTargetHandler>();
+        readonly Dictionary<string, Unavailable> unavailable = new Dictionary<string, Unavailable>(StringComparer.Ordinal);
+        readonly Dictionary<object, SceneTargetHandler> owners = new Dictionary<object, SceneTargetHandler>(ByIdentity.Instance);
+        public SceneCapabilities(Func<IEnumerable<string>> mapIds, IInspectionScene inspection = null) {
+            this.mapIds = mapIds ?? throw new ArgumentNullException(nameof(mapIds));
+            this.inspection = inspection;
+        }
         public IModObjectScene ModObjectWorld { get; set; }
         internal override IModObjectScene ModObjectBuilder => ModObjectWorld;
         public ISpawnPointPriorities SpawnPriorities { get; set; }
@@ -46,18 +58,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public override TargetKey KeyOf(object target) =>
             target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null : Keys(target);
         public Action<object> Resolved { get; set; }
-        sealed class Unavailable {
-            internal string Structure, Reason;
-        }
-        readonly Func<IEnumerable<string>> mapIds;
-        readonly IInspectionScene inspection;
-        readonly List<SceneTargetHandler> capabilities = new List<SceneTargetHandler>();
-        readonly Dictionary<string, Unavailable> unavailable = new Dictionary<string, Unavailable>(StringComparer.Ordinal);
-        readonly Dictionary<object, SceneTargetHandler> owners = new Dictionary<object, SceneTargetHandler>(ByIdentity.Instance);
-        public SceneCapabilities(Func<IEnumerable<string>> mapIds, IInspectionScene inspection = null) {
-            this.mapIds = mapIds ?? throw new ArgumentNullException(nameof(mapIds));
-            this.inspection = inspection;
-        }
         public ITrackPoseScene Tracks { get; set; }
         public void Add(SceneTargetHandler capability) =>
             capabilities.Add(capability ?? throw new ArgumentNullException(nameof(capability)));

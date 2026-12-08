@@ -5,6 +5,9 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace RailroaderScenePatcher.Core.Editing {
+    // Where a remembered history state is now. Pruned past states still count as Stands.
+    public enum HistoryStep { Stands, Undone, Discarded }
+
     // Gives every state of the native history a number of its own, so two states are told apart when the native
     // change counts alone cannot: an Undo followed by a new edit has the same count as before, but is another state.
     internal sealed class HistoryIdentity {

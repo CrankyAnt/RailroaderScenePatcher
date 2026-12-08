@@ -18,7 +18,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             var lengths = geometry.SegmentLengths(segment.Trim()) ?? Array.Empty<double>();
             return lengths.Count == 1 ? lengths[0] : (double?)null;
         }
-        public static bool Same(TrackLocation a, TrackLocation b) => TrackLocation.Same(a, b);
         public static TrackLocation FromEndA(TrackLocation location, double length) =>
             location == null || location.End != "b" ? location
                 : new TrackLocation(location.Segment, "a", Math.Round(length - location.Distance, Decimals));

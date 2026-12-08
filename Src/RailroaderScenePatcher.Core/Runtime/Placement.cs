@@ -3,6 +3,7 @@
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Runtime {
     public sealed class Placement {
@@ -28,7 +29,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal static Placement Checked(double[] position, double[] rotation) {
             var shaped = position != null && rotation != null && position.Length == 3 && rotation.Length == 4;
             if (!shaped) throw new InvalidOperationException("Invalid placement coordinates");
-            var finite = position.Concat(rotation).All(PatchJson.IsFinite);
+            var finite = position.Concat(rotation).All(PlacementMath.IsFinite);
             if (!finite) throw new InvalidOperationException("Placement coordinates must be finite numbers");
             if (rotation.All(x => x == 0)) throw new InvalidOperationException("Zero rotation quaternion");
             return new Placement { Position = position, Rotation = rotation };

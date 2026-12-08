@@ -61,6 +61,10 @@ namespace RailroaderScenePatcher.Core.Editing {
             Register(() => replay(generation, keyGeneration), name);
         }
 
+        // True when a file version choice or an import discarded the edit that a step with these generations made.
+        internal bool Superseded(string key, int generation, int keyGeneration) =>
+            generation != session.VersionRecovery.VersionGeneration || keyGeneration != session.Imports.KeyGeneration(key);
+
         internal void BeginExecution() {
             executing = true;
             states.Begin();

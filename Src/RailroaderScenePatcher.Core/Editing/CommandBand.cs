@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string Clear(bool inspected, bool pending) => inspected || pending ? null : "There is no selection to clear.";
         internal static string Tooltip(string description, string reason) => String.IsNullOrEmpty(reason) ? description : Sentence(reason);
         static readonly string[] ReasonLabels = {
-            "Not editable: ", "Not yet supported: ", "Not editable as a group: ", "Track binding unavailable: ",
+            NotEditablePrefix, NotYetSupportedPrefix, NotEditableAsGroupPrefix, "Track binding unavailable: ",
             "Pad binding unavailable: " };
         // Use FailureKind rather than message text; AwaitingOutput is an amber warning.
         internal static bool RecoveryWarning(FailureKind kind) => kind == FailureKind.AwaitingOutput;
@@ -157,13 +157,13 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var name in tabs) if (name == openRegion) return true;
             return false;
         }
-        // All buttons use 6-unit compact padding per side; toggling buttons reserve their widest label.
         // Matches ScrollRectSettingsApplicator per-notch wheel steps (Unity default is 1).
         internal static float WheelStep(bool windows, bool mac) => windows ? 20 : mac ? 2 : 1;
         // Rows per wheel notch in the patcher's own lists: the world choice list and the outliner.
         internal const int WheelRows = 3;
         internal static float WheelOffset(float offset, float notches, float step, float contentHeight, float viewHeight) =>
             Math.Min(Math.Max(0, offset - notches * step), Math.Max(0, contentHeight - viewHeight));
+        // All buttons use 6-unit compact padding per side; toggling buttons reserve their widest label.
         internal const float ButtonPadding = 6;
         internal static string ProblemButtonLabel(string label, float buttonWidth, Func<string, float> measure) {
             var width = buttonWidth - 2 * ButtonPadding;
@@ -239,8 +239,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string BindingAction(string segment, string end, double distance) =>
             TrackAction("Track binding to ", segment, end, distance);
         const string NotEditablePrefix = "Not editable: ";
-        static string Refusal(string operations) => operations != null && operations.StartsWith(NotEditablePrefix, StringComparison.Ordinal)
-                ? operations.Substring(NotEditablePrefix.Length) : null;
         internal const string AllFilter = "All", ChangedFilter = "Changed", DisabledFilter = "Disabled", ProblemsFilter = "Problems";
         internal const float OutlinerWidth = 296;
         internal const float OutlinerLeastHeight = 120;
@@ -407,20 +405,13 @@ namespace RailroaderScenePatcher.Core.Editing {
         const string SegmentPrefix = "Construction segment=", MissingSegment = "; no longer exists";
         internal static string SegmentBinding(string id, bool? exists) =>
             SegmentPrefix + (id ?? "") + (exists == false ? MissingSegment : "");
-        static string ExtractSegmentValue(string line, string[] prefixes, bool stripSemicolon, bool trim) {
-            if (line == null) return null;
-            var prefix = prefixes.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal));
-            if (prefix == null) return null;
-            var value = line.Substring(prefix.Length);
-            if (stripSemicolon) { var end = value.IndexOf(';'); if (end >= 0) value = value.Substring(0, end); }
-            else if (value.EndsWith(MissingSegment, StringComparison.Ordinal))
-                value = value.Substring(0, value.Length - MissingSegment.Length);
-            return trim ? value.Trim() : value;
-        }
-        static readonly string[] SegmentPrefixOnly = { SegmentPrefix };
+        // The segment IDs of the lines SegmentBinding wrote.
         internal static IReadOnlyList<string> ConstructionSegments(IEnumerable<string> bindings) => (bindings ?? Enumerable.Empty<string>())
-                .Select(line => ExtractSegmentValue(line, SegmentPrefixOnly, stripSemicolon: false, trim: false))
-                .Where(id => id != null).ToArray();
+                .Where(line => line != null && line.StartsWith(SegmentPrefix, StringComparison.Ordinal))
+                .Select(line => line.Substring(SegmentPrefix.Length))
+                .Select(id => id.EndsWith(MissingSegment, StringComparison.Ordinal)
+                    ? id.Substring(0, id.Length - MissingSegment.Length) : id)
+                .ToArray();
         internal static IReadOnlyList<SelectionIdentity> TrackPickExclusions(
             TrackPickPurpose purpose, Func<IReadOnlyList<string>> constructionSegments, string markerSegment) {
             if (purpose == TrackPickPurpose.ConstructionBinding)
@@ -434,9 +425,15 @@ namespace RailroaderScenePatcher.Core.Editing {
             BoundSegments((bindings ?? Enumerable.Empty<string>())
                 .Where(line => line != null && line.StartsWith(BoundPrefixes[0], StringComparison.Ordinal)))
                 .Where(id => id.Length != 0).ToArray();
-        internal static IReadOnlyList<string> BoundSegments(IEnumerable<string> bindings) => (bindings ?? Enumerable.Empty<string>())
-                .Select(line => ExtractSegmentValue(line, BoundPrefixes, stripSemicolon: true, trim: true))
-                .Where(id => id != null).ToList();
+        // The segment each binding line names: the text between its prefix and the first semicolon.
+        internal static IReadOnlyList<string> BoundSegments(IEnumerable<string> bindings) {
+            var segments = new List<string>();
+            foreach (var line in bindings ?? Enumerable.Empty<string>()) {
+                var prefix = line == null ? null : BoundPrefixes.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal));
+                if (prefix != null) segments.Add(line.Substring(prefix.Length).Split(';')[0].Trim());
+            }
+            return segments;
+        }
         const string ConstructionRecovery = " On the Connections tab, select the segments of the bridge's track and click Set.";
         internal static (IReadOnlyList<InspectionProblem> Problems, string Note) ConstructionSegmentFindings(
             IEnumerable<string> ids, ICollection<string> known, string graphError) {
@@ -520,11 +517,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string ReplacementIdTip = "The game registers this marker's track location under this ID. "
             + "A replacement ID repairs a duplicate marker ID. The patcher doesn't check Lua scripts or other mods that look up "
             + "markers by ID.";
-        internal static Refusal MarkerIdUnavailableRefusal(string family, bool generic, string underlying, int sharers, bool hasValue) =>
+        internal static Refusal MarkerIdUnavailableRefusal(bool generic, string underlying, int sharers, bool hasValue) =>
             !generic ? new Refusal(RefusalCode.Replacement) : hasValue ? null : underlying == null ? new Refusal(RefusalCode.CurrentId)
             : sharers == 0 ? new Refusal(RefusalCode.UniqueId) : null;
-        internal static string MarkerIdUnavailable(string family, bool generic, string underlying, int sharers, bool hasValue) =>
-            MarkerIdUnavailableRefusal(family, generic, underlying, sharers, hasValue)?.ShortText;
         internal static string MarkerIdSetReason(string block, string text, string current) {
             if (block != null) return block;
             var problem = ReplacementMarkerIds.Problem(text);
@@ -636,7 +631,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string Shown(string key, string value) => key == "end" ? (value ?? "").ToLowerInvariant() :
             (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number)
                 ? Number(number) : value;
-        internal static bool MarkerBeforeLabel(bool onShownMarker) => onShownMarker;
         internal static int DrawRank(bool detailed, bool strong) => strong ? 2 : detailed ? 1 : 0;
         internal const float RowFill = .45f;
         internal const float InactiveAlpha = .4f;
@@ -694,7 +688,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string DetectionSpanOperations = NotEditablePrefix + "Edit coverage on the crossing controller's Connections tab.";
         internal const string NoTrackBinding = "Only markers, mileposts and pads use bindings";
         internal static bool RefusedEquipment(FamilyId family, string operations) =>
-            (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && Refusal(operations) != null;
+            (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell)
+            && operations != null && operations.StartsWith(NotEditablePrefix, StringComparison.Ordinal);
         internal static bool RefusedEquipment(string family, string operations) =>
             RefusedEquipment(SceneFamilies.Parse(family), operations);
         internal static string InspectorEditBlock(bool editable, SceneObservation entry) => editable ? null : EditReason(entry);
@@ -716,7 +711,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool PadGizmoBlocks(bool handleUnderPointer, bool dragging, bool fieldEdited) =>
             handleUnderPointer || dragging || fieldEdited;
         internal static bool ReleasePad(string[] fields, string[] before, TrackLocation start, TrackLocation released, Action bind) {
-            if (released == null || PadDistance.Same(released, start) || !EnteredEditValues.FillTrackLocation(fields, released)) {
+            if (released == null || TrackLocation.Same(released, start) || !EnteredEditValues.FillTrackLocation(fields, released)) {
                 if (before != null) Array.Copy(before, fields, fields.Length);
                 return false;
             }

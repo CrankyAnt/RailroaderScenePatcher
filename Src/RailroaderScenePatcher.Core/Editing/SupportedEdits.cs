@@ -69,8 +69,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var whole = coverage || structure == CrossingObjectScene.Structure;
             var controller = structure == ConstructionSceneryScene.Structure;
             var own = live?.Present == false ? new Refusal(RefusalCode.Scene)
-                : !editable ? entry.Refusal ?? (String.IsNullOrWhiteSpace(entry.Operations)
-                    ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, entry.Operations))
+                : !editable ? DuplicateState.Uneditable(entry)
                 : live?.SharedTarget;
             var move = own ?? live?.WholeMoveReason
                 ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack) : null);
@@ -130,10 +129,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static string ModeBlock(IEnumerable<Edit> edits, int mode, bool keepsNumeric) =>
             mode == CommandBand.NumericMode && keepsNumeric ? null : ModeReason(edits, mode);
         static readonly int[] AllModes = { CommandBand.NumericMode, CommandBand.GizmoMode, CommandBand.SnapMode, CommandBand.FollowMode };
-        internal static string WholeMoveRefusal(SceneObservation entry, string moveReason = null) =>
+        internal static string WholeMoveRefusal(SceneObservation entry) =>
             CommandBand.NotEditableAsGroup(entry?.InspectionOnly);
-        internal static IReadOnlyList<int> PlacementModes(SceneObservation entry, string moveReason = null) =>
-            WholeMoveRefusal(entry, moveReason) != null ? Array.Empty<int>() : AllModes;
+        internal static IReadOnlyList<int> PlacementModes(SceneObservation entry) =>
+            WholeMoveRefusal(entry) != null ? Array.Empty<int>() : AllModes;
         internal static IReadOnlyList<string> Lines(IReadOnlyList<Edit> edits) {
             var lines = new List<string>();
             var available = edits.Where(edit => edit.Reason == null).Select(edit => edit.Name).ToArray();

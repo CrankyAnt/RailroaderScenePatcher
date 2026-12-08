@@ -14,7 +14,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         readonly PatchEditingSession session;
         readonly IStorage storage;
         // The parsed saved file, and the file version it was last compared with.
-        JToken savedRoot;
         int comparedVersion = -1;
         bool differs;
 
@@ -26,7 +25,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // The scene patch file text on disk as the session knows it; null when the mod has no scene patch file.
         internal string DiskText { get; private set; }
         internal string InfoText { get; set; }
-        internal JToken SavedRoot => savedRoot;
+        internal JToken SavedRoot { get; private set; }
         // The writes the current Save completed so far.
         internal List<string> Written { get; } = new List<string>();
         internal SaveReport LastSave { get; private set; }
@@ -42,20 +41,20 @@ namespace RailroaderScenePatcher.Core.Editing {
 
         internal void AdoptSavedText(string text) {
             DiskText = text;
-            savedRoot = text == null ? null : PreservingJson.Parse(text).Root;
+            SavedRoot = text == null ? null : PreservingJson.Parse(text).Root;
             comparedVersion = -1;
         }
 
         internal void ResetSavedRoot() {
-            savedRoot = null;
+            SavedRoot = null;
             comparedVersion = -1;
         }
 
         // True when the file on disk no longer holds what the session last read or wrote.
         internal bool ChangedOutside(string current) {
-            if (savedRoot == null || current == null) return savedRoot != null || current != null;
+            if (SavedRoot == null || current == null) return SavedRoot != null || current != null;
             try {
-                return !PreservingJson.SameContent(PreservingJson.Parse(current).Root, savedRoot);
+                return !PreservingJson.SameContent(PreservingJson.Parse(current).Root, SavedRoot);
             } catch (Exception e) when (IsUnreadableJson(e)) {
                 return true;
             }
@@ -83,9 +82,9 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (Cleanup.RestoreDeletedFile || Cleanup.KeepNewEmptyFile) return true;
                 // Fresh start stays outstanding until Save replaces the original, even if empty.
                 if (VersionRecovery.FreshStartPending || VersionRecovery.AcceptedVersion) return true;
-                if (savedRoot == null) return File.Modifications.Count != 0;
+                if (SavedRoot == null) return File.Modifications.Count != 0;
                 if (comparedVersion != File.Version) {
-                    differs = !PreservingJson.SameContent(File.Root, savedRoot);
+                    differs = !PreservingJson.SameContent(File.Root, SavedRoot);
                     comparedVersion = File.Version;
                 }
                 return differs;

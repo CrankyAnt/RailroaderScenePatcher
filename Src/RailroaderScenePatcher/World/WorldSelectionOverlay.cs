@@ -167,7 +167,7 @@ namespace RailroaderScenePatcher.World {
                 .ToArray();
             var scene = scenes.Project(candidates, view, chosen, inspected);
             // A square marker that shows takes the click before the label of another object.
-            var onLabel = labelHits.Length != 0 && !CommandBand.MarkerBeforeLabel(scene.ShowsMarkerAt(pointer, view));
+            var onLabel = labelHits.Length != 0 && !scene.ShowsMarkerAt(pointer, view);
             if (onLabel) return new OverlayPick(ChoicesOf(candidates, labelHits));
             var result = scene.Under(pointer, view);
             var choices = result.Objects
