@@ -149,10 +149,8 @@ namespace RailroaderScenePatcher.UI.Panels {
                 freshStartMessage = "Start fresh completed. The original is backed up at " + session.LastBackup + ". Save replaces it with an empty scene patch file.";
                 host.Feedback.Report(RecoveryPlace, freshStartMessage, StatusTone.Good);
             } else {
-                var outcomes = session.LastReread?.Outcomes?.Values.ToArray() ?? Array.Empty<Outcome>();
-                var failed = session.LastReread?.Outcomes?.Where(o => !o.Value.Applied).Select(o => o.Key).ToArray() ?? Array.Empty<string>();
-                host.Feedback.Report(RecoveryPlace, "Read again completed. " + (session.LastReread?.Error != null ? "The modifications were not applied. " + EditReasons.Sentence(session.LastReread.Error)
-                    : (outcomes.Length - failed.Length) + " of " + outcomes.Length + " modifications applied" + (failed.Length == 0 ? "." : ". Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons.")), StatusTone.Good);
+                var (reread, tone) = FilePanelState.RereadCompleted(session.LastReread);
+                host.Feedback.Report(RecoveryPlace, reread, tone);
                 ReplaceDiagnostics(session.LastReread);
                 host.Inspect();
             }

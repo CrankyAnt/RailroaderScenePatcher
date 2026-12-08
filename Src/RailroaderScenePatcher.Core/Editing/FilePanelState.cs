@@ -45,8 +45,16 @@ namespace RailroaderScenePatcher.Core.Editing {
             if (result == null) return (FileVersionApplied(null, 0, Array.Empty<KeyValuePair<string, (FailureKind, string)>>()), StatusTone.Plain);
             var failed = (result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied).Select(o =>
                 new KeyValuePair<string, (FailureKind, string)>(o.Key, (o.Value.Failure, o.Value.Error))).ToArray();
-            var tone = result.Error == null && failed.Any(f => f.Value.Item1 != FailureKind.None) ? StatusTone.Bad : StatusTone.Plain;
+            var tone = result.SceneCheckFailed || result.Error == null && failed.Any(f => f.Value.Item1 != FailureKind.None) ? StatusTone.Bad : StatusTone.Plain;
             return (FileVersionApplied(result.Error, result.Outcomes?.Count(o => o.Value.Applied) ?? 0, failed), tone);
+        }
+        internal static (string Text, StatusTone Tone) RereadCompleted(ScenePatchFileResult? result) {
+            if (result?.Error != null)
+                return ("Read again completed. The modifications were not applied. " + EditReasons.Sentence(result.Error), result.SceneCheckFailed ? StatusTone.Bad : StatusTone.Good);
+            var outcomes = result?.Outcomes?.Values.ToArray() ?? Array.Empty<Outcome>();
+            var failed = result?.Outcomes?.Where(o => !o.Value.Applied).Select(o => o.Key).ToArray() ?? Array.Empty<string>();
+            return ("Read again completed. " + (outcomes.Length - failed.Length) + " of " + outcomes.Length + " modifications applied"
+                + (failed.Length == 0 ? "." : ". Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons."), StatusTone.Good);
         }
         internal static string FileVersionApplied(string? fileError, int applied, IReadOnlyList<KeyValuePair<string, (FailureKind Kind, string Reason)>> failed) {
             string Plain(string text) => (text ?? "").Trim().TrimEnd('.').TrimEnd();

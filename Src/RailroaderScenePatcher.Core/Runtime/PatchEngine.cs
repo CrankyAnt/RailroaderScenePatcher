@@ -206,6 +206,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public string EarlyRouteUnavailable { get; internal set; }
         // Skipped as a whole for another map context; not a failure of the file or patcher.
         public string NotApplicable { get; internal set; }
+        internal bool SceneCheckFailed { get; set; }
     }
     public sealed class PatchEngine {
         readonly SceneTargetHandler scene;
@@ -363,7 +364,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 if (early == null) foreach (var gone in BuiltFor(scenePatchFileKey).Where(pair => !entries.TryGetValue(pair.Key, out var entry) || entry[ModObjects.SourceMember] == null)
                     .OrderByDescending(pair => identities.TryGetValue(pair.Value, out var known) ? Standing(known).Path.Length : 0).ToArray())
                     try { RemoveModObject(scenePatchFileKey, gone.Key, gone.Value); } catch (Exception e) { PatcherLog.Debug("The patcher couldn't remove a mod object that is no longer in its scene patch file: " + PatcherLog.Reason(e)); }
-            } catch (Exception e) { result.Error = "Scene check failed: " + PatcherLog.Reason(e); }
+            } catch (Exception e) { result.Error = "Scene check failed: " + PatcherLog.Reason(e); result.SceneCheckFailed = true; }
             finally { Unplan(); }
             return result;
         }
