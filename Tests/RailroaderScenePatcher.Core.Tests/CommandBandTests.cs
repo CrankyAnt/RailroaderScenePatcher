@@ -28,8 +28,8 @@ static class CommandBandTests {
         Check(InspectorActions.CopyId(true, "protected") == "protected" && InspectorActions.CopyId(false, "protected") != "protected", "CopyId refusal");
         Check(InspectorActions.Clear(true, false) == null && InspectorActions.Clear(false, true) == null && InspectorActions.Clear(true, true) == null && InspectorActions.Clear(false, false) != null, "Clear");
         Check(InspectorActions.ClearActivityReason(true) == null && InspectorActions.ClearActivityReason(false) != null, "ClearActivity");
-        Check(InspectorActions.CoverageApplyBlock(false, false) != null && InspectorActions.CoverageApplyBlock(false, true) != null
-            && InspectorActions.CoverageApplyBlock(true, false) == null && InspectorActions.CoverageApplyBlock(true, true) != null, "CoverageApply");
+        Check(CircuitDraft.ApplyBlock(false, false) != null && CircuitDraft.ApplyBlock(false, true) != null
+            && CircuitDraft.ApplyBlock(true, false) == null && CircuitDraft.ApplyBlock(true, true) != null, "CoverageApply");
         Check(!RequestQueue.ClearsConnectionsPreviewOnQueue(EditFeedback.GizmoPlace) && RequestQueue.ClearsConnectionsPreviewOnQueue("Placement"), "ClearsConnectionsPreviewOnQueue");
 
         object inspected = new object(), other = new object();

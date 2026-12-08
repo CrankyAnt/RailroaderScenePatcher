@@ -603,7 +603,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (value == null) RefuseDraft(problem?.Text, problem?.Kind == CircuitFaultKind.IslandNotNumbers ? StatusTone.Warning : StatusTone.Plain);
                 else Prepare(session, identity, circuit, value, id);
             });
-            string ApplyBlock() => block ?? InspectorActions.CoverageApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null
+            string ApplyBlock() => block ?? CircuitDraft.ApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null
                 && preparedCoverage.Matches(draft.Stamp), preparedCoverage?.Preview.Unchanged == true);
             var apply = ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the previewed coverage.", null, () => {
                 var prepared = preparedCoverage;
@@ -612,7 +612,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (prepared.Value == null) ConfirmDiscard(Run, apply: true);
                 else Run();
             }), ApplyBlock);
-            var close = ScenePatcherUi.Slot(InspectorActions.CloseCircuitEditor, "Return to the crossing summary.", host.Inspector.ChoiceBlock, () => ConfirmDiscard(() => {
+            var close = ScenePatcherUi.Slot(CircuitDraft.CloseEditor, "Return to the crossing summary.", host.Inspector.ChoiceBlock, () => ConfirmDiscard(() => {
                 host.Feedback.ClearPlace(PatcherBehaviour.CoveragePlace);
                 ReturnToSummary();
             }));
@@ -627,7 +627,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     block ?? reason ?? (last ? "This is the last covered circuit. Detaching it would leave the crossing without detection."
                         : DetachPrepared ? "The detach preview is ready." : null),
                     () => Prepare(session, identity, circuit, CircuitCoverage.Detached, null)),
-                ScenePatcherUi.Slot(InspectorActions.ClearCircuit, "Preview removing this mod's setting for this circuit. Click Apply to restore the coverage without that setting.", block ?? reason,
+                ScenePatcherUi.Slot(CircuitDraft.ClearCircuit, "Preview removing this mod's setting for this circuit. Click Apply to restore the coverage without that setting.", block ?? reason,
                     () => Prepare(session, identity, circuit, null, null)),
                 close };
         }

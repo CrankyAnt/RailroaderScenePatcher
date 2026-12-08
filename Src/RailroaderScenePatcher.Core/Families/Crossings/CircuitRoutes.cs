@@ -320,6 +320,7 @@ public static class CircuitSpans {
 }
 internal sealed class CircuitDraft {
     internal static readonly string[] IslandLabels = { "Center", "Length" };
+    internal const string ClearCircuit = "Clear circuit", CloseEditor = "Close editor";
     internal const string PickStart = "Click Pick start, then click the track where the circuit starts: the far end of one approach, "
         + "away from the crossing.";
     internal const string PickEnd = "Click Pick end, then click the track where the circuit ends: past the crossing, at the far end "
@@ -400,6 +401,8 @@ internal sealed class CircuitDraft {
         Show(placed); moved = true; revision++;
         return null;
     }
+    internal static string? ApplyBlock(bool previewed, bool unchanged) =>
+        !previewed ? "Click Preview first." : unchanged ? EditFeedback.UnchangedResult : null;
     internal static (string Text, StatusTone Tone) PreviewMessage(string name, bool unchanged, string? addition, CircuitKind? kind,
         bool hasRoutes, bool retainsOtherCircuits = false, int warnings = 0) {
         if (unchanged) return (addition == null && kind == null ? "Nothing to clear for " + name + "." : "No coverage change.", StatusTone.Plain);
