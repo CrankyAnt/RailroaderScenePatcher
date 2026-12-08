@@ -19,50 +19,31 @@ public interface ISnapScene : ISelectionScene {
     IEnumerable<SnapGeometry> DiscoverSnapTargets(SelectionKind kind);
 }
 
-public sealed class SnapGeometry {
-    public SelectionCandidate Candidate { get; }
-    public IReadOnlyList<IReadOnlyList<double>> Points { get; }
-
-    public SnapGeometry(SelectionCandidate candidate, IEnumerable<IEnumerable<double>> points) {
-        Candidate = candidate ?? throw new ArgumentNullException(nameof(candidate));
-        Points = Array.AsReadOnly(points.Select(p => (IReadOnlyList<double>)Array.AsReadOnly(p.ToArray())).ToArray());
-    }
-
+public sealed class SnapGeometry(SelectionCandidate candidate, IEnumerable<IEnumerable<double>> points) {
+    public SelectionCandidate Candidate { get; } = candidate ?? throw new ArgumentNullException(nameof(candidate));
+    public IReadOnlyList<IReadOnlyList<double>> Points { get; } = Array.AsReadOnly(points.Select(p => (IReadOnlyList<double>)Array.AsReadOnly(p.ToArray())).ToArray());
     internal bool Matches(SnapGeometry? other) => other != null && Candidate.Matches(other.Candidate) &&
         Points.Count == other.Points.Count && Points.Select((p, i) => p.SequenceEqual(other.Points[i])).All(x => x);
 }
 
 public sealed class SnapRequest {
+    internal SnapRequest(SnapController owner, TargetIdentity target, InspectedTarget inspected, SnapGeometry geometry, string[] maps, Placement desired) {
+        Owner = owner; Target = target; Inspected = inspected; Geometry = geometry; Maps = maps; Desired = desired;
+    }
     internal SnapController Owner { get; }
     internal TargetIdentity Target { get; }
     internal InspectedTarget Inspected { get; }
     internal SnapGeometry Geometry { get; }
     internal string[] Maps { get; }
     internal Placement Desired { get; }
-
-    internal SnapRequest(SnapController owner, TargetIdentity target, InspectedTarget inspected, SnapGeometry geometry, string[] maps, Placement desired) {
-        Owner = owner;
-        Target = target;
-        Inspected = inspected;
-        Geometry = geometry;
-        Maps = maps;
-        Desired = desired;
-    }
-
     public SelectionIdentity Identity => Geometry.Candidate.Identity;
     public Placement Placement => new Placement((double[])Desired.Position.Clone(), (double[])Desired.Rotation.Clone());
 }
 
-public sealed class SnapController {
-    readonly IPlacementEditor editor;
-    readonly SceneTargetHandler scene;
-    readonly ISnapScene tracks;
-
-    public SnapController(IPlacementEditor editor, SceneTargetHandler scene, ISnapScene tracks) {
-        this.editor = editor ?? throw new ArgumentNullException(nameof(editor));
-        this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        this.tracks = tracks ?? throw new ArgumentNullException(nameof(tracks));
-    }
+public sealed class SnapController(IPlacementEditor editor, SceneTargetHandler scene, ISnapScene tracks) {
+    readonly IPlacementEditor editor = editor ?? throw new ArgumentNullException(nameof(editor));
+    readonly SceneTargetHandler scene = scene ?? throw new ArgumentNullException(nameof(scene));
+    readonly ISnapScene tracks = tracks ?? throw new ArgumentNullException(nameof(tracks));
 
     public SnapRequest Prepare(TargetIdentity target, InspectedTarget? inspected, ConfirmedSelection? selected, SelectionCandidate? confirmedCandidate) {
         if (selected == null || selected.Identity.Kind == SelectionKind.SceneObject)

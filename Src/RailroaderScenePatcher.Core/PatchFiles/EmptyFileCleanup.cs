@@ -11,23 +11,13 @@ namespace RailroaderScenePatcher.Core.PatchFiles;
 
 public enum EmptyFileChoice { Remove, Keep, Cancel }
 
-internal sealed class EmptyFileCleanupCoordinator {
-    sealed class EmptyFileRemoval {
-        internal EmptyFileChoice Choice;
-        internal bool Cancelled, Completed;
-    }
+internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patcherId) {
+    sealed class EmptyFileRemoval { internal EmptyFileChoice Choice; internal bool Cancelled, Completed; }
 
-    readonly IStorage storage;
-    readonly string patcherId;
     EmptyFileRemoval? emptyFileRemoval;
     List<Action>? removalActions;
     bool deletedForCleanup;
     string? removedDependency;
-
-    internal EmptyFileCleanupCoordinator(IStorage storage, string patcherId) {
-        this.storage = storage;
-        this.patcherId = patcherId;
-    }
 
     internal bool TryCaptureAction(Action action) {
         if (removalActions == null) return false;
@@ -164,9 +154,7 @@ internal sealed class EmptyFileCleanupCoordinator {
 
     string? ReadCleanupInfo() {
         try { return storage.ReadModInfo(); }
-        catch (System.IO.IOException) { return null; }
-        catch (System.Text.DecoderFallbackException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
+        catch (Exception e) when (e is System.IO.IOException || e is System.Text.DecoderFallbackException || e is UnauthorizedAccessException) { return null; }
     }
 
     internal void RestoreDependency(Action<string> addWritten, Action<string?> setInfoText) {

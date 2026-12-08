@@ -25,37 +25,16 @@ public enum FileVersionState { None, Changed, Repair }
 
 internal enum FileVersionCheckOutcome { Skipped, Clean, Changed, Repair, Failed }
 
-internal readonly struct FileVersionCheckResult {
-    internal FileVersionCheckResult(FileVersionCheckOutcome outcome, bool readFile, string? readText) {
-        Outcome = outcome;
-        ReadFile = readFile;
-        ReadText = readText;
-    }
-
-    internal FileVersionCheckOutcome Outcome { get; }
-    internal bool ReadFile { get; }
-    internal string? ReadText { get; }
-}
-
-internal sealed class PatchFileVersionAndRecovery {
+internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage storage, string scenePatchFileKey) {
     internal const string ProtectedSuffix = ". The scene patch file is protected from overwrite. Correct it outside scene patch editing and click Read again, or click Start fresh to back up and replace it.";
     internal const string MetadataSuffix = ". Scene patch editing and Save of the scene patch file are unavailable. Correct Info.json outside scene patch editing and read it again.";
     internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
     internal const string ChangedSinceShown = "The file changed while you were choosing a version. " + WindowGuidance.ReviewUpdatedChoice;
 
-    readonly PatchEngine engine;
-    readonly IStorage storage;
-    readonly string scenePatchFileKey;
     int versionGeneration;
     bool acceptedVersion, versionBackup, lastVersionBackup, observedMissing, scenePatchFileProblem;
     string? backedVersionFingerprint, backupPreview, observedVersion, replacementBackup;
     JToken? acceptedContent;
-
-    internal PatchFileVersionAndRecovery(PatchEngine engine, IStorage storage, string scenePatchFileKey) {
-        this.engine = engine;
-        this.storage = storage;
-        this.scenePatchFileKey = scenePatchFileKey;
-    }
 
     internal int VersionGeneration => versionGeneration;
     internal bool AcceptedVersion => acceptedVersion;
@@ -117,14 +96,14 @@ internal sealed class PatchFileVersionAndRecovery {
         return message;
     }
 
-    internal FileVersionCheckResult CheckFileVersion(bool hasDocument, Func<string?, bool> changedOutside) {
-        if (!hasDocument) return new FileVersionCheckResult(FileVersionCheckOutcome.Skipped, false, null);
+    internal (FileVersionCheckOutcome Outcome, bool ReadFile, string? ReadText) CheckFileVersion(bool hasDocument, Func<string?, bool> changedOutside) {
+        if (!hasDocument) return (FileVersionCheckOutcome.Skipped, false, null);
         if (lastVersionBackup && LastBackup != null && !((IVersionBackupStorage)storage).VersionBackupExists(LastBackup)) {
             LastBackup = null; VersionMessage = null; lastVersionBackup = false;
         }
         if (replacementBackup != null) {
-            if (!versionBackup) return new FileVersionCheckResult(FileVersionCheckOutcome.Skipped, false, null);
-            try { if (((IVersionBackupStorage)storage).VersionFingerprint() == backedVersionFingerprint) return new FileVersionCheckResult(FileVersionCheckOutcome.Skipped, false, null); } catch { }
+            if (!versionBackup) return (FileVersionCheckOutcome.Skipped, false, null);
+            try { if (((IVersionBackupStorage)storage).VersionFingerprint() == backedVersionFingerprint) return (FileVersionCheckOutcome.Skipped, false, null); } catch { }
             replacementBackup = null; versionBackup = false; backedVersionFingerprint = null; ClearVersionAcceptance();
         }
         var previous = VersionState;
@@ -139,15 +118,15 @@ internal sealed class PatchFileVersionAndRecovery {
             }
             if (!(storage is IVersionBackupStorage)) observedVersion = text;
             observedMissing = text == null && fingerprint == null;
-            if (acceptedVersion && text == null && acceptedContent == null) return new FileVersionCheckResult(FileVersionCheckOutcome.Skipped, true, text);
+            if (acceptedVersion && text == null && acceptedContent == null) return (FileVersionCheckOutcome.Skipped, true, text);
             if (acceptedVersion && text != null) {
-                try { if (PreservingJson.SameContent(PreservingJson.Parse(text).Root, acceptedContent!)) return new FileVersionCheckResult(FileVersionCheckOutcome.Skipped, true, text); }
+                try { if (PreservingJson.SameContent(PreservingJson.Parse(text).Root, acceptedContent!)) return (FileVersionCheckOutcome.Skipped, true, text); }
                 catch { }
             }
             if (!changedOutside(text)) {
                 if (previous != FileVersionState.None && text != null) ScenePatchFileDiagnostics = ScenePatchFile.Load(text).Diagnostics;
                 VersionState = FileVersionState.None; VersionMessage = null; ClearVersionAcceptance();
-                return new FileVersionCheckResult(FileVersionCheckOutcome.Clean, true, text);
+                return (FileVersionCheckOutcome.Clean, true, text);
             }
             var loaded = text == null ? null : ScenePatchFile.Load(text);
             var refusal = loaded == null ? "The file no longer exists" : Refusal(loaded, text!);
@@ -155,7 +134,7 @@ internal sealed class PatchFileVersionAndRecovery {
             VersionMessage = refusal == null ? (previous == FileVersionState.Repair ? "The file is readable again. " : "") + "The scene patch file changed outside scene patch editing. Save won't overwrite it until you choose a version."
                 : "File needs repair: " + ScenePatchFile.Sentence(refusal) + ".";
             if (VersionState == FileVersionState.Repair && backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
-            return new FileVersionCheckResult(VersionState == FileVersionState.Repair ? FileVersionCheckOutcome.Repair : FileVersionCheckOutcome.Changed, true, text);
+            return (VersionState == FileVersionState.Repair ? FileVersionCheckOutcome.Repair : FileVersionCheckOutcome.Changed, true, text);
         } catch (Exception e) {
             VersionState = FileVersionState.Repair;
             var diagnosis = e is DecoderFallbackException encodingError ? InvalidUtf8Diagnostic(encodingError)
@@ -163,7 +142,7 @@ internal sealed class PatchFileVersionAndRecovery {
             ScenePatchFileDiagnostics = new[] { diagnosis };
             VersionMessage = "File needs repair: " + ScenePatchFile.Sentence(diagnosis.Message) + ".";
             if (backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
-            return new FileVersionCheckResult(FileVersionCheckOutcome.Failed, false, null);
+            return (FileVersionCheckOutcome.Failed, false, null);
         }
     }
 

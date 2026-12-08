@@ -14,9 +14,7 @@ public enum ImportChangeKind { New, Changed, Removed }
 public enum ImportConflictCase { EditedInBoth, SameObject, NewOnBothSides }
 
 public sealed class ImportChange {
-    internal ImportChange(string key, ImportChangeKind kind, string? target, string description, bool outside = false) {
-        Key = key; Kind = kind; Target = target; Description = description; OutsideModifications = outside;
-    }
+    internal ImportChange(string key, ImportChangeKind kind, string? target, string description, bool outside = false) { Key = key; Kind = kind; Target = target; Description = description; OutsideModifications = outside; }
     public string Key { get; }
     public bool OutsideModifications { get; }
     public ImportChangeKind Kind { get; }
@@ -25,9 +23,7 @@ public sealed class ImportChange {
 }
 
 public sealed class ImportConflict {
-    internal ImportConflict(int number, ImportConflictCase kind, IReadOnlyList<string> keys, string? target, string description, string editorSide, string fileSide) {
-        Number = number; Case = kind; Keys = keys; Target = target; Description = description; EditorSide = editorSide; FileSide = fileSide;
-    }
+    internal ImportConflict(int number, ImportConflictCase kind, IReadOnlyList<string> keys, string? target, string description, string editorSide, string fileSide) { Number = number; Case = kind; Keys = keys; Target = target; Description = description; EditorSide = editorSide; FileSide = fileSide; }
     public int Number { get; }
     public ImportConflictCase Case { get; }
     public IReadOnlyList<string> Keys { get; }
@@ -39,9 +35,7 @@ public sealed class ImportConflict {
 }
 
 public sealed class ImportOverview {
-    internal ImportOverview(IReadOnlyList<ImportChange> changes, IReadOnlyList<ImportConflict> conflicts, string? fingerprint, string text) {
-        Changes = changes; Conflicts = conflicts; Fingerprint = fingerprint; Text = text;
-    }
+    internal ImportOverview(IReadOnlyList<ImportChange> changes, IReadOnlyList<ImportConflict> conflicts, string? fingerprint, string text) { Changes = changes; Conflicts = conflicts; Fingerprint = fingerprint; Text = text; }
     public IReadOnlyList<ImportChange> Changes { get; }
     public IReadOnlyList<ImportConflict> Conflicts { get; }
     internal string? Fingerprint { get; }
@@ -50,29 +44,17 @@ public sealed class ImportOverview {
     public string? ApplyRefusal => Ready ? null : "Choose the editor version or the file version for each conflict before importing.";
 }
 
-public sealed class ImportResult {
-    public ImportResult(int changes, int fileChoices, int editorChoices, IReadOnlyList<string>? notApplied = null) {
-        Changes = changes; FileChoices = fileChoices; EditorChoices = editorChoices; NotApplied = notApplied ?? Array.Empty<string>();
-    }
-    public IReadOnlyList<string> NotApplied { get; }
-    public int Changes { get; }
-    public int FileChoices { get; }
-    public int EditorChoices { get; }
+public sealed class ImportResult(int changes, int fileChoices, int editorChoices, IReadOnlyList<string>? notApplied = null) {
+    public IReadOnlyList<string> NotApplied { get; } = notApplied ?? Array.Empty<string>();
+    public int Changes => changes;
+    public int FileChoices => fileChoices;
+    public int EditorChoices => editorChoices;
 }
 
-internal sealed class PatchImportCoordinator {
-    readonly PatchEngine engine;
-    readonly string scenePatchFileKey;
-    readonly PatchFileVersionAndRecovery versionRecovery;
+internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePatchFileKey, PatchFileVersionAndRecovery versionRecovery) {
     JToken? startContent;
     readonly HashSet<string> stepKeys = new HashSet<string>(StringComparer.Ordinal);
     readonly Dictionary<string, int> keyGenerations = new Dictionary<string, int>(StringComparer.Ordinal);
-
-    internal PatchImportCoordinator(PatchEngine engine, string scenePatchFileKey, PatchFileVersionAndRecovery versionRecovery) {
-        this.engine = engine;
-        this.scenePatchFileKey = scenePatchFileKey;
-        this.versionRecovery = versionRecovery;
-    }
 
     internal ImportOverview? Import { get; set; }
     internal bool ImportOutdated { get; set; }

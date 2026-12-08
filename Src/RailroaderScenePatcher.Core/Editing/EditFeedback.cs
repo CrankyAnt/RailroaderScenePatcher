@@ -13,21 +13,12 @@ internal enum StatusTone { Plain, Good, Warning, Bad }
 
 internal enum FeedbackKind { Normal, CopyId, Gizmo }
 
-internal readonly struct FileVersionSnapshot {
-    internal FileVersionSnapshot(object? owner, FileVersionState state, string? message, string? lastBackup, bool hasDiagnostics) {
-        Owner = owner;
-        State = state;
-        Message = message;
-        LastBackup = lastBackup;
-        HasDiagnostics = hasDiagnostics;
-    }
-
-    internal object? Owner { get; }
-    internal FileVersionState State { get; }
-    internal string? Message { get; }
-    internal string? LastBackup { get; }
-    internal bool HasDiagnostics { get; }
-    internal bool HasBackupNotice => LastBackup != null && Message != null && HasDiagnostics;
+internal readonly struct FileVersionSnapshot(object? owner, FileVersionState state, string? message, string? lastBackup, bool hasDiagnostics) {
+    internal object? Owner => owner;
+    internal FileVersionState State => state;
+    internal string? Message => message;
+    internal string? LastBackup => lastBackup;
+    internal bool HasBackupNotice => lastBackup != null && message != null && hasDiagnostics;
 }
 
 internal sealed class EditFeedback {
@@ -46,31 +37,20 @@ internal sealed class EditFeedback {
         : ("Placement completed.", StatusTone.Good);
 
     internal static bool RecoveryWarning(FailureKind kind) => kind == FailureKind.AwaitingOutput;
-
     internal static string LogEntry(string? place, string? objectPath, string message) =>
         (String.IsNullOrEmpty(place) ? "" : "[" + place + "] ") + (String.IsNullOrEmpty(objectPath) ? "" : objectPath + ": ") + message;
-
     internal static string WithoutSource(string? source, string text) =>
         source != null && text.StartsWith(source + " ", StringComparison.OrdinalIgnoreCase) ? text.Substring(source.Length + 1) : text;
 
     internal enum PrimaryMessage { None, BackupDiagnosis, Working, WorldChoice, ConfirmedChoice, Reported }
-
-    internal static PrimaryMessage Primary(FileVersionSnapshot? version, bool working, bool worldChoice) =>
-        Primary(HasBackupNotice(version), working, worldChoice);
-
+    internal static PrimaryMessage Primary(FileVersionSnapshot? version, bool working, bool worldChoice) => Primary(HasBackupNotice(version), working, worldChoice);
     internal static PrimaryMessage Primary(bool backupDiagnosis, bool working, bool worldChoice) =>
-        working ? PrimaryMessage.Working
-        : worldChoice ? PrimaryMessage.WorldChoice : backupDiagnosis ? PrimaryMessage.BackupDiagnosis : PrimaryMessage.None;
-
+        working ? PrimaryMessage.Working : worldChoice ? PrimaryMessage.WorldChoice : backupDiagnosis ? PrimaryMessage.BackupDiagnosis : PrimaryMessage.None;
     internal static bool HasBackupNotice(FileVersionSnapshot? version) => version?.HasBackupNotice == true;
 
     long messageOrder, confirmedAt;
     string? backupAtConfirmation;
-
-    internal void ChoiceConfirmed(FileVersionSnapshot? version) {
-        confirmedAt = messageOrder;
-        backupAtConfirmation = version?.LastBackup;
-    }
+    internal void ChoiceConfirmed(FileVersionSnapshot? version) { confirmedAt = messageOrder; backupAtConfirmation = version?.LastBackup; }
 
     internal PrimaryMessage Primary(FileVersionSnapshot? version, bool working, bool worldChoice, bool confirmedChoice) {
         var primary = Primary(version, working, worldChoice);
@@ -82,34 +62,21 @@ internal sealed class EditFeedback {
     internal static string BackupNotice(FileVersionSnapshot? version) =>
         "Scene Patcher backed up the original file at " + version?.LastBackup + ". " + version?.Message;
 
-    internal sealed class Message {
-        internal string Source { get; }
-        internal string Text { get; }
-        internal StatusTone Tone { get; }
-        internal long Order { get; }
-        internal bool FollowUp { get; }
-        internal bool General { get; }
-        internal bool Kept { get; }
-        internal FeedbackKind Kind { get; }
-        internal RefusalCode RefusalCode { get; }
+    internal sealed class Message(string source, string text, StatusTone tone, long order, bool followUp, bool general, bool kept, FeedbackKind kind, RefusalCode refusalCode) {
+        internal string Source => source;
+        internal string Text => text;
+        internal StatusTone Tone => tone;
+        internal long Order => order;
+        internal bool FollowUp => followUp;
+        internal bool General => general;
+        internal bool Kept => kept;
+        internal FeedbackKind Kind => kind;
+        internal RefusalCode RefusalCode => refusalCode;
         internal Recovery? Recovery { get; set; }
-
-        internal Message(string source, string text, StatusTone tone, long order, bool followUp, bool general, bool kept, FeedbackKind kind, RefusalCode refusalCode) {
-            Source = source;
-            Text = text;
-            Tone = tone;
-            Order = order;
-            FollowUp = followUp;
-            General = general;
-            Kept = kept;
-            Kind = kind;
-            RefusalCode = refusalCode;
-        }
     }
 
     internal Recovery? Recovery => messages.Select(m => m.Recovery).FirstOrDefault(r => r != null);
     internal readonly HashSet<string> GeneralPlaces = new HashSet<string>(StringComparer.Ordinal);
-
     Message New(string place, string message, StatusTone tone, bool followUp, FeedbackKind kind = FeedbackKind.Normal, RefusalCode refusalCode = RefusalCode.None) =>
         new Message(place, message ?? "", tone, ++messageOrder, followUp, GeneralPlaces.Contains(place), ReferenceEquals(inspected, released), kind, refusalCode);
 
@@ -119,19 +86,12 @@ internal sealed class EditFeedback {
     internal string Result => messages.Count == 0 ? "" : messages[0].Text;
     internal Func<string, string>? Describe;
     internal readonly HashSet<string> FilePlaces = new HashSet<string>(StringComparer.Ordinal);
-
     internal string LogLine(string message, string objectPath, string fileLabel) =>
         LogEntry(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
-
-    void Log() {
-        var result = Result;
-        var describe = Describe;
-        PatcherLog.Debug(() => describe == null ? result : describe(result));
-    }
+    void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
 
     (string Text, StatusTone Tone)? pendingHistoryNotice;
     internal void QueueHistoryNotice(string message, StatusTone tone) { pendingHistoryNotice = (message, tone); }
-
     internal void FlushHistoryNotice() {
         if (pendingHistoryNotice is not { } notice) return;
         pendingHistoryNotice = null;
@@ -148,17 +108,7 @@ internal sealed class EditFeedback {
     internal void Released() { messages.Clear(); inspected = released; }
     static readonly object released = new object();
     internal void Refreshed() { messages.Clear(); }
-
-    internal void Clear() {
-        messages.Clear();
-        pendingHistoryNotice = null;
-        inspected = null;
-        context = null;
-        observedOwner = null;
-        observedState = FileVersionState.None;
-        observedMessage = null;
-        observedBackup = null;
-    }
+    internal void Clear() { messages.Clear(); pendingHistoryNotice = null; inspected = null; context = null; observedOwner = null; observedState = FileVersionState.None; observedMessage = null; observedBackup = null; }
 
     string? context;
     internal void View(string key, bool preserve = false) {
@@ -177,33 +127,18 @@ internal sealed class EditFeedback {
         messages.Insert(0, New(place, message, tone, false, kind, refusalCode));
         Log();
     }
-
-    internal void Report(string place, (string Text, StatusTone Tone) message, FeedbackKind kind = FeedbackKind.Normal) =>
-        Report(place, message.Text, message.Tone, kind);
-
-    internal void Follow(string place, string message, StatusTone tone) {
-        messages.RemoveAll(m => m.FollowUp);
-        messages.Insert(0, New(place, message, tone, true));
-        Log();
-    }
-
-    internal void AddNotice(string place, string message, StatusTone tone) {
-        messages.Insert(0, New(place, message, tone, false));
-        Log();
-    }
+    internal void Report(string place, (string Text, StatusTone Tone) message, FeedbackKind kind = FeedbackKind.Normal) => Report(place, message.Text, message.Tone, kind);
+    internal void Follow(string place, string message, StatusTone tone) { messages.RemoveAll(m => m.FollowUp); messages.Insert(0, New(place, message, tone, true)); Log(); }
+    internal void AddNotice(string place, string message, StatusTone tone) { messages.Insert(0, New(place, message, tone, false)); Log(); }
 
     object? observedOwner;
     FileVersionState observedState;
     string? observedMessage, observedBackup;
-
     internal bool ObserveFileVersion(FileVersionSnapshot version, string place) {
         var changed = !ReferenceEquals(observedOwner, version.Owner) || observedState != version.State
             || observedMessage != version.Message || observedBackup != version.LastBackup;
         if (changed) messages.RemoveAll(m => m.Source == place);
-        observedOwner = version.Owner;
-        observedState = version.State;
-        observedMessage = version.Message;
-        observedBackup = version.LastBackup;
+        observedOwner = version.Owner; observedState = version.State; observedMessage = version.Message; observedBackup = version.LastBackup;
         return changed;
     }
 
@@ -214,9 +149,7 @@ internal sealed class EditFeedback {
         var code = refusal?.Code ?? RefusalCode.None;
         Report(place, action + " refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail)), StatusTone.Bad, refusalCode: code);
     }
-
-    internal void Refuse(string place, string action, string reason) =>
-        Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad);
+    internal void Refuse(string place, string action, string reason) => Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad);
 
     internal bool Run(string place, string action, string? blocked, SceneInventory? inventory, SceneObservation? selected, Func<InspectedTarget, Outcome?> change,
         Func<SceneObservation, InspectedTarget>? pin = null, string? completed = null, Func<Outcome?>? guard = null,

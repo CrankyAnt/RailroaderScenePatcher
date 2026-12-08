@@ -8,40 +8,28 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-internal readonly struct FilePanelSnapshot {
-    internal FilePanelSnapshot(bool hasImport, FileVersionState versionState, string? observedVersion, bool versionFileMissing, string? backupPreview) {
-        HasImport = hasImport;
-        VersionState = versionState;
-        ObservedVersion = observedVersion;
-        VersionFileMissing = versionFileMissing;
-        BackupPreview = backupPreview;
-    }
-
-    internal bool HasImport { get; }
-    internal FileVersionState VersionState { get; }
-    internal string? ObservedVersion { get; }
-    internal bool VersionFileMissing { get; }
-    internal string? BackupPreview { get; }
+internal readonly struct FilePanelSnapshot(bool hasImport, FileVersionState versionState, string? observedVersion, bool versionFileMissing, string? backupPreview) {
+    internal bool HasImport => hasImport;
+    internal FileVersionState VersionState => versionState;
+    internal string? ObservedVersion => observedVersion;
+    internal bool VersionFileMissing => versionFileMissing;
+    internal string? BackupPreview => backupPreview;
 }
 
 internal static class FilePanelState {
     internal enum Kind { None, VersionChoice, Repair, Import }
 
-    internal static Kind Of(FilePanelSnapshot? snapshot) {
-        if (!snapshot.HasValue) return Kind.None;
-        if (snapshot.Value.HasImport) return Kind.Import;
-        switch (snapshot.Value.VersionState) {
-            case FileVersionState.Changed: return Kind.VersionChoice;
-            case FileVersionState.Repair: return Kind.Repair;
-            default: return Kind.None;
-        }
-    }
+    internal static Kind Of(FilePanelSnapshot? snapshot) =>
+        !snapshot.HasValue ? Kind.None
+        : snapshot.Value.HasImport ? Kind.Import
+        : snapshot.Value.VersionState == FileVersionState.Changed ? Kind.VersionChoice
+        : snapshot.Value.VersionState == FileVersionState.Repair ? Kind.Repair
+        : Kind.None;
 
     internal static bool Late(Kind drawnFor, string? drawnVersion, FilePanelSnapshot? snapshot) =>
         !snapshot.HasValue || Of(snapshot) != drawnFor || !String.Equals(snapshot.Value.ObservedVersion, drawnVersion, StringComparison.Ordinal);
 
     internal static string? Heading(Kind kind) => kind == Kind.VersionChoice ? "Version choice" : kind == Kind.Repair ? "Repair" : kind == Kind.Import ? "Import" : null;
-
     internal static string? Reason(Kind kind) =>
         kind == Kind.VersionChoice ? "In the Version choice panel, choose which version to use."
         : kind == Kind.Repair ? "Open the Repair panel to fix the scene patch file."

@@ -7,20 +7,12 @@ namespace RailroaderScenePatcher.Core.Editing;
 
 public enum ReloadChoice { Cancel, Save, Discard }
 
-internal readonly struct ReloadState {
-    internal ReloadState(IReadOnlyList<string> outstanding, bool canSaveForReload, string? saveRefusal, string? incompleteOperation, FileVersionState versionState) {
-        Outstanding = outstanding;
-        CanSaveForReload = canSaveForReload;
-        SaveRefusal = saveRefusal;
-        IncompleteOperation = incompleteOperation;
-        VersionState = versionState;
-    }
-
-    internal IReadOnlyList<string> Outstanding { get; }
-    internal bool CanSaveForReload { get; }
-    internal string? SaveRefusal { get; }
-    internal string? IncompleteOperation { get; }
-    internal FileVersionState VersionState { get; }
+internal readonly struct ReloadState(IReadOnlyList<string> outstanding, bool canSaveForReload, string? saveRefusal, string? incompleteOperation, FileVersionState versionState) {
+    internal IReadOnlyList<string> Outstanding => outstanding;
+    internal bool CanSaveForReload => canSaveForReload;
+    internal string? SaveRefusal => saveRefusal;
+    internal string? IncompleteOperation => incompleteOperation;
+    internal FileVersionState VersionState => versionState;
 }
 
 internal static class ReloadAdvisor {
@@ -30,13 +22,11 @@ internal static class ReloadAdvisor {
 
     internal static string ReloadPrompt(ReloadState state) {
         var warning = ReloadWarning(state, out var changes) ?? "All changes are saved.";
-        string choices;
-        if (!state.CanSaveForReload) choices = warning + " Resolve the scene patch file version choice before saving.";
-        else if (changes == null) choices = warning;
-        else choices = "Save and Reload saves changes to the " + changes + " before reloading. " + warning;
+        var choices = !state.CanSaveForReload ? warning + " Resolve the scene patch file version choice before saving."
+            : changes == null ? warning
+            : "Save and Reload saves changes to the " + changes + " before reloading. " + warning;
         return "Reload the Map Editor? Reloading clears the Map Editor's Undo and Redo history. "
-            + choices
-            + " Click Cancel to keep editing. If you reload, Scene Patcher will try to return you to your working location.";
+            + choices + " Click Cancel to keep editing. If you reload, Scene Patcher will try to return you to your working location.";
     }
 
     static string? ReloadWarning(ReloadState state, out string? changes) {
