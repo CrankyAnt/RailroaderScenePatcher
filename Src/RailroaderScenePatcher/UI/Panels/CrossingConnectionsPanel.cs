@@ -599,7 +599,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 }
                 CircuitCoverage value; CircuitFault problem;
                 try { value = draft.Value(id != null, CrossingDetectionTrack.Routes(), out problem); }
-                catch (Exception e) { RefuseDraft(PatcherLog.Reason(e, useBaseException: true), StatusTone.Plain); return; }
+                catch (Exception e) { RefuseDraft(PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); return; }
                 if (value == null) RefuseDraft(problem?.Text, problem?.Kind == CircuitFaultKind.IslandNotNumbers ? StatusTone.Warning : StatusTone.Plain);
                 else Prepare(session, identity, circuit, value, id);
             });
