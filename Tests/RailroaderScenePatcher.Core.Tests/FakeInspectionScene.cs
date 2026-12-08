@@ -12,7 +12,7 @@ using RailroaderScenePatcher.Core.Scene;
 class FakeInspectionScene : IInspectionScene {
     public string[] Maps = { "map" };
     public List<SceneObservation> Objects = new List<SceneObservation>();
-    public List<string> Checks;
+    public List<string?> Checks;
     public Dictionary<object, object> Holders;
 
     public FakeInspectionScene() { }
@@ -28,8 +28,8 @@ class FakeInspectionScene : IInspectionScene {
         Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
     public virtual IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
     public virtual bool Present(object handle) => false;
-    public virtual IEnumerable<string> CheckedObjects() => Checks ?? (IEnumerable<string>)Array.Empty<string>();
-    public virtual object HolderOf(object handle) => Holders != null && Holders.TryGetValue(handle, out var holder) ? holder : null;
+    public virtual IEnumerable<string?> CheckedObjects() => Checks ?? (IEnumerable<string?>)Array.Empty<string?>();
+    public virtual object? HolderOf(object handle) => Holders != null && Holders.TryGetValue(handle, out var holder) ? holder : null;
 }
 
 // Reusable test double for ITrackPoseScene: supports fixed poses, per-anchor lookup, and nearest-track lookup.

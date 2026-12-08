@@ -535,7 +535,7 @@ namespace RailroaderScenePatcher.Families {
         }
         const string DissolvedGroupReport = "The outliner gives this group's parts their own rows because the group has one part in range and no geometry of its own";
         const string DissolvedPartReport = "This part has its own outliner row because its group has one part in range and no geometry of its own. It still moves with the object above it";
-        internal static IEnumerable<string> Checks() =>
+        internal static IEnumerable<string?> Checks() =>
             Verdicts().Values.Select(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly || v.Disposition == GroupDisposition.ExistingFamily ? null : v.Reason ?? v.Disposition.ToString())
                 .Concat(partVerdicts.Where(p => p.Key != null).Select(p => p.Value.Disposition == PartDisposition.NotListed ? p.Value.Reason ?? p.Value.Disposition.ToString() : null)).ToArray();
         static string ExistingFamilyReport(GameObject go, bool inGroup = false, bool dissolvedGroup = false) =>

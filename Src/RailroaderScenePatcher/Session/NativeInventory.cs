@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher.Session {
     // Reads serialized bindings and direct references, never runtime getters or TryApply.
     internal sealed class NativeInventory : IInspectionScene {
         // Swallow failures here so the window keeps its list on maps with unreadable scene checks.
-        public IEnumerable<string> CheckedObjects() {
+        public IEnumerable<string?> CheckedObjects() {
             try { return NativeSceneObjects.Checks(); }
             catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Debug("The patcher couldn't read the scene object checks for the inventory: " + PatcherLog.Reason(e, useBaseException: true)); return Array.Empty<string>(); }
         }
@@ -41,7 +41,7 @@ namespace RailroaderScenePatcher.Session {
             var family = component == null ? null : NativeSceneObjects.FamilyOf(component);
             return family == null ? null : observer(component, family);
         }
-        public object HolderOf(object handle) => handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
+        public object? HolderOf(object handle) => handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
         public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded;
         // Includes child components (crossing lights/gates/bells) and patcher-owned crossing spans.
         public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {

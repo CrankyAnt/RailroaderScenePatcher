@@ -19,8 +19,8 @@ public interface IInspectionScene {
     SceneObservation? Observe(object handle, TargetIdentity identity);
     IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity);
     bool Present(object handle);
-    IEnumerable<string> CheckedObjects();
-    object HolderOf(object handle);
+    IEnumerable<string?> CheckedObjects();
+    object? HolderOf(object handle);
 }
 // Non-registered objects do not shift with the floating origin, so subtracting originOffset would drift their map position.
 public static class MapOrigin {
@@ -408,8 +408,8 @@ public sealed class SceneInventory {
     static IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation?> observations) => observations.OfType<SceneObservation>();
     void CommitRefresh(IReadOnlyList<SceneObservation> observations) {
         maps = scene.MapIds.ToArray(); Entries = observations; IsStale = false; StaleReason = null;
-        var checks = scene.CheckedObjects()?.ToArray() ?? Array.Empty<string>();
-        CheckedCount = checks.Length; UnlistedReasons = Array.AsReadOnly(checks.Where(reason => reason != null).ToArray());
+        var checks = scene.CheckedObjects()?.ToArray() ?? Array.Empty<string?>();
+        CheckedCount = checks.Length; UnlistedReasons = Array.AsReadOnly(checks.OfType<string>().ToArray());
     }
     public void Refresh() {
         CancelFreshnessCheck();

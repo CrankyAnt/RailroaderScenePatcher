@@ -30,8 +30,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public IEnumerable<SceneObservation?> DiscoverInSteps() => inspection == null ? Enumerable.Empty<SceneObservation?>() : inspection.DiscoverInSteps();
         public IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity) => inspection?.ObserveRelated(handle, identity);
         public bool Present(object handle) => inspection?.Present(handle) == true;
-        public IEnumerable<string> CheckedObjects() => inspection?.CheckedObjects() ?? Array.Empty<string>();
-        public object HolderOf(object handle) => inspection?.HolderOf(handle);
+        public IEnumerable<string?> CheckedObjects() => inspection?.CheckedObjects() ?? Array.Empty<string?>();
+        public object? HolderOf(object handle) => inspection?.HolderOf(handle);
         public Func<object, TargetIdentity, bool> Live { get; set; }
         public override bool HasLiveness => true;
         public override bool IsLive(object target, TargetIdentity identity) { return Live != null && target != null && Live(target, identity); }

@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public override void RetryOutput(object target) => crossing?.RetryOutput(target);
         public static TargetIdentity Identity(string scene, string path, string padMarkerId = null) => new TargetIdentity(scene, path, ComponentType, Structure, String.IsNullOrEmpty(padMarkerId) ? null : padMarkerId);
         // Counts crossing objects by grouping directly-contained pads via holderOf (or non-empty mod objects without pads).
-        public static int Observed(IEnumerable<SceneObservation> entries, TargetIdentity target, Func<object, object> holderOf = null) {
+        public static int Observed(IEnumerable<SceneObservation> entries, TargetIdentity target, Func<object, object?>? holderOf = null) {
             if (entries == null || target == null || target.Component != ComponentType || target.Structure != Structure) return 0;
             var below = ModObjects.Canonical(target.Path) + "/";
             var members = entries.Where(e => e.Identity.Scene == target.Scene && ModObjects.Canonical(e.Identity.Path) is string path
