@@ -714,11 +714,19 @@ static class PatchEnginePinTests {
         var misownedMast = JObject.Parse("{\"target\":{\"scene\":\"s\",\"path\":\"ctrl/mast [mod object other m]\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
             + "\"source\":{\"scene\":\"s\",\"path\":\"ctrl/mast\",\"component\":\"c\",\"structure\":\"" + ExistingEquipmentScene.MastStructure + "\"},"
             + "\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}");
-        InvalidOperationException? ownedError = null, misownedError = null;
-        try { PatchEngine.Parse(ownedMast, "pack", "m"); } catch (InvalidOperationException e) { ownedError = e; }
-        try { PatchEngine.Parse(misownedMast, "pack", "m"); } catch (InvalidOperationException e) { misownedError = e; }
-        Assert(ownedError != null && misownedError != null && misownedError.Message == ownedError.Message && misownedError.Message != ModObjects.TargetShape,
-            "Misowned mast without destinationController fails on missing destinationController before owner mark check");
+        var misownedCopy = JObject.Parse("{\"target\":{\"scene\":\"s\",\"path\":\"p [mod object other m]\",\"component\":\"c\"},"
+            + "\"source\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},"
+            + "\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}");
+        var parseFaults = new (string Name, JObject Item, PatchDefinitionProblem Expected)[] {
+            ("owned mast without destinationController", ownedMast, PatchDefinitionProblem.MastDestinationRequired),
+            ("misowned mast without destinationController", misownedMast, PatchDefinitionProblem.MastDestinationRequired),
+            ("misowned mod object", misownedCopy, PatchDefinitionProblem.ModObjectOwnerMismatch),
+        };
+        foreach (var (name, item, expected) in parseFaults) {
+            PatchDefinitionProblem? problem = null;
+            try { PatchEngine.Parse(item, "pack", "m"); } catch (InvalidPatchDefinitionException e) { problem = e.Problem; }
+            Assert(problem == expected, name + ": expected " + expected + ", got " + problem);
+        }
     }
 
     static (PinScene Scene, PatchEngine Engine, TargetIdentity Id, Box A, Box B, Box C) ThreeTrackedTargets() {

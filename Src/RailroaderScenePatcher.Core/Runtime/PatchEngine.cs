@@ -13,7 +13,7 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Runtime;
 
-public enum PatchDefinitionProblem { Invalid, UnsupportedEnvelope, UnsupportedContent, InvalidOrUnsupportedTarget }
+public enum PatchDefinitionProblem { Invalid, UnsupportedEnvelope, UnsupportedContent, InvalidOrUnsupportedTarget, MastDestinationRequired, ModObjectOwnerMismatch }
 
 public sealed class InvalidPatchDefinitionException : InvalidOperationException {
     public InvalidPatchDefinitionException(string? message, RefusalCode refusalCode = RefusalCode.None,
@@ -23,7 +23,7 @@ public sealed class InvalidPatchDefinitionException : InvalidOperationException 
     public RefusalCode RefusalCode { get; }
     public PatchDefinitionProblem Problem { get; }
     public bool IsUnsupportedContent => Problem is PatchDefinitionProblem.UnsupportedEnvelope or PatchDefinitionProblem.UnsupportedContent;
-    internal bool MapEditorOnly => Problem != PatchDefinitionProblem.Invalid;
+    internal bool MapEditorOnly => IsUnsupportedContent || Problem == PatchDefinitionProblem.InvalidOrUnsupportedTarget;
     internal bool IncludesReportingGuidance { get; }
 }
 
@@ -1015,7 +1015,7 @@ public sealed class PatchEngine {
         } finally { chain.RemoveAt(chain.Count - 1); }
     }
 
-    static InvalidPatchDefinitionException Invalid(string message, RefusalCode code = RefusalCode.None) => new(message, code);
+    static InvalidPatchDefinitionException Invalid(string message, RefusalCode code = RefusalCode.None, PatchDefinitionProblem problem = PatchDefinitionProblem.Invalid) => new(message, code, problem);
     static InvalidPatchDefinitionException Unsupported(string message) => new(message, problem: PatchDefinitionProblem.UnsupportedContent);
     static InvalidPatchDefinitionException InvalidTarget() => new("Invalid or unsupported target", problem: PatchDefinitionProblem.InvalidOrUnsupportedTarget);
     static bool IsNumber(JToken? token) => token?.Type is JTokenType.Integer or JTokenType.Float;
@@ -1102,8 +1102,8 @@ public sealed class PatchEngine {
             if (identity.Keyed || identity.PadMarkerId != null || (destinationController == null && identity.Scene != source.Scene)
                 || identity.Component != source.Component || identity.Structure != ModObjects.StructureOf(source.Structure) || !ModObjects.IsPath(identity.Path))
                 throw Invalid(ModObjects.TargetShape);
-            if (identity.Structure == ExistingEquipmentScene.MastStructure && destinationController == null) throw Invalid(ModObjects.MastDestinationRequired);
-            if (owner != null && ModObjects.MarkOf(identity.Path) != ModObjects.Mark(owner, id)) throw Invalid(ModObjects.TargetShape);
+            if (identity.Structure == ExistingEquipmentScene.MastStructure && destinationController == null) throw Invalid(ModObjects.MastDestinationRequired, problem: PatchDefinitionProblem.MastDestinationRequired);
+            if (owner != null && ModObjects.MarkOf(identity.Path) != ModObjects.Mark(owner, id)) throw Invalid(ModObjects.TargetShape, problem: PatchDefinitionProblem.ModObjectOwnerMismatch);
             if (item["placement"] == null) throw Invalid(ModObjects.NeedsPlacement);
         }
         if (item[ModObjects.TeleportNameMember] != null) {
