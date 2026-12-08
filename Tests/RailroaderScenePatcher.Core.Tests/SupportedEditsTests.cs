@@ -105,7 +105,7 @@ static class SupportedEditsTests {
             && SupportedEdits.PlacementModes(listed).SequenceEqual(new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode }), "Listed group modes");
         var noFamilyRefusal = ObjectOperations.InspectionOnlyRefusal("Unrecognised family", false);
         var noFamily = Entry("Unrecognised family", null, noFamilyRefusal?.Detail, only: noFamilyRefusal?.Detail, refusal: noFamilyRefusal);
-        Check(SupportedEdits.WholeMoveRefusal(noFamily) == null && SupportedEdits.PlacementModes(noFamily).Count == 4, "Inspection-only family modes");
+        Check(noFamilyRefusal?.Code == RefusalCode.Family && SupportedEdits.WholeMoveRefusal(noFamily) == null && SupportedEdits.PlacementModes(noFamily).Count == 4, "Inspection-only family modes");
     }
 
     static void LiveRefusalsPropagateTypedCodes() {
