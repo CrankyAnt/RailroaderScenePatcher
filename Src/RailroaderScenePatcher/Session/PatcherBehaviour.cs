@@ -1013,7 +1013,6 @@ namespace RailroaderScenePatcher.Session {
                 if (selection.Pending?.InspectOnly == false) BeginWorldEditAction();
                 if (selection.Pending != null) feedback.ChoiceStarted();
             } catch (Exception e) {
-                // A map whose scan lists no object has nothing to select; say so as a plain fact instead of a failure about the selection.
                 selectionProblem = kind == SelectionKind.SceneObject && origin == null && InventoryPresentationState.EmptyListReason(inventory) != null
                     ? (InspectorActions.NothingToSelect, StatusTone.Plain)
                     : ("Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".", StatusTone.Bad);

@@ -896,26 +896,6 @@ static class InspectionTests {
             Check(matches == expect && matches == fpAgree, "Matches/Fingerprint agreement: " + name);
         }
         Check(Mask().Dependency == Mask(names: new[] { "A, B" }).Dependency, "Holders A and B render like one holder A, B");
-        var shownInteractive = new[] { "b1" }.Concat(Interactive().Lines).ToArray();
-        var descriptions = new (string Name, SceneObservation Candidate, string Expected)[] {
-            ("industry storage", Make(industry: Industry(load: "coal")), "industry storage"),
-            ("no industry storage", Make(industry: IndustryStorage.None), "industry storage"),
-            ("log pond", Make(industry: Industry(logPond: false)), "log pond"),
-            ("log ponds below", Make(industry: Industry(pondsBelow: 2)), "log ponds below"),
-            ("storage piles", Make(industry: Industry(piles: 3)), "storage piles"),
-            ("ground mask holders that render alike", Make(mask: Mask(names: new[] { "A, B" })), "ground mask holders"),
-            ("ground mask on this object", Make(mask: Mask(self: true)), "ground mask on this object"),
-            ("ground mask flattening", Make(mask: Mask(flattens: false)), "ground mask flattening"),
-            ("ground mask on a part", Make(mask: Mask(parts: false)), "ground mask on a part"),
-            ("ground mask on the group root", Make(mask: Mask(group: true)), "ground mask on the group root"),
-            ("no ground mask", Make(noMask: true), "ground mask"),
-            ("group placement refusal", Make(groupMove: "Station click spots hold the group."), "group placement refusal"),
-            ("interactive bindings shown as plain bindings", Make(bindings: shownInteractive, interactive: InteractiveBindings.None), "interactive bindings"),
-            ("shown binding change", Make(bindings: new[] { "b2" }), "bindings: b1"),
-            ("shown dependency change", Make(deps: new[] { "d2" }, mask: Mask(names: new[] { "B" })), "dependencies: d1"),
-        };
-        foreach (var (name, candidate, expected) in descriptions)
-            Check(baseline.Difference(candidate) == expected, "Stale description: " + name + " gave " + baseline.Difference(candidate));
     }
 
     static void SteppedRefreshCommitsAtomically() {

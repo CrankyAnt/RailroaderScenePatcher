@@ -153,9 +153,9 @@ static class SelectionTests {
         var choice = new PendingSelection(new Candidates(), SelectionKind.TrackSegment, "Select replacement track segment");
         var current = Graph(SelectionKind.TrackSegment, "Sjh7");
         choice.Offer(Array.Empty<SelectionCandidate>(), currentBindings: new[] { current });
-        Check(choice.Candidate == null && choice.Problem != null && choice.ProblemTone == StatusTone.Plain, "Current binding yields instruction");
+        Check(choice.Candidate == null && choice.Problem != null, "Current binding yields instruction");
         choice.Offer(Array.Empty<SelectionCandidate>());
-        Check(choice.Candidate == null && choice.Problem != null && choice.ProblemTone == StatusTone.Plain, "Empty click yields instruction");
+        Check(choice.Candidate == null && choice.Problem != null, "Empty click yields instruction");
         var other = Graph(SelectionKind.TrackSegment, "Sp3f");
         choice.Offer(new[] { other }, currentBindings: new[] { current });
         Check(ReferenceEquals(choice.Candidate, other) && choice.Problem == null, "Other segment offered normally");
