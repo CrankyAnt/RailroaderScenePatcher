@@ -50,13 +50,14 @@ namespace RailroaderScenePatcher.UI.Window {
             var restParts = CommandBand.StateParts(null, inactive, null, inspectionOnly, null);
             string FixedWith(string problems) {
                 var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
-                return String.Join("   ", CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
+                var parts = CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup);
+                return String.Join(HeadingState.Gap, parts);
             }
             return new HeadingState {
                 Kind = $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
                 Fixed = FixedWith(count),
                 ShortFixed = FixedWith(count == null ? null : $"{problemCount}"),
-                Rest = String.Join("   ", restParts),
+                Rest = String.Join(HeadingState.Gap, restParts),
                 Plain = PlainState(selected, family, badges, count),
             };
         }

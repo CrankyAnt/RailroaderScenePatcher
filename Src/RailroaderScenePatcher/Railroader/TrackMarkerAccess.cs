@@ -82,6 +82,8 @@ namespace RailroaderScenePatcher.Railroader {
             relative.UnsubscribeFromGroupEvents();
             relative.ObserveTrackGroup();
         }
+        [MethodImpl(MethodImplOptions.NoInlining)] internal static void StopObservingGroup(TrackRelativePosition relative) =>
+            relative.UnsubscribeFromGroupEvents();
 
         internal static Graph MapLoaderGraph(MapLoader loader) => loader != null && hasMapLoaderGraph ? ReadMapLoaderGraph(loader) : null;
         [MethodImpl(MethodImplOptions.NoInlining)] static Graph ReadMapLoaderGraph(MapLoader loader) => loader._graph;

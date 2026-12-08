@@ -268,9 +268,13 @@ namespace RailroaderScenePatcher.Families {
                 .Count(d => ReferenceEquals(d.Target, relative) && d.Method.Name == "OnGraphGroupEnabledDidChange");
         }
 
+        // The game's observer warns about a marker without a track location, and the native editor never calls it on one,
+        // so an unbound marker only stops following its old group.
         public void ObserveGroup(object target) {
             var relative = Follower(target) ?? throw new InvalidOperationException(NotFollowingGroup);
-            TrackMarkerAccess.ObserveGroup(relative);
+            var unbound = MarkerOf(target).Location?.segment == null;
+            if (unbound) TrackMarkerAccess.StopObservingGroup(relative);
+            else TrackMarkerAccess.ObserveGroup(relative);
         }
 
         public void HoldDisabled(object target, bool hold) {

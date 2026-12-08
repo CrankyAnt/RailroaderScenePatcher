@@ -8,6 +8,9 @@ namespace RailroaderScenePatcher.UI.Window {
     // and the kind and plain words, which shorten with an ellipsis. ShortFixed is Fixed with the problem count
     // as a number only. Plain is the same state as tooltip text.
     internal sealed class HeadingState {
+        // Two spaces between badges keep CHANGED, the problem count and Inactive beside the switch at the narrowest inspector.
+        internal const string Gap = "  ";
+
         internal string Kind;
         internal string Fixed;
         internal string ShortFixed;
@@ -18,6 +21,6 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal string Badges(bool shortProblems) => Joined(shortProblems ? ShortFixed : Fixed, Rest);
 
-        static string Joined(params string[] parts) => String.Join("   ", parts.Where(part => !String.IsNullOrEmpty(part)));
+        static string Joined(params string[] parts) => String.Join(Gap, parts.Where(part => !String.IsNullOrEmpty(part)));
     }
 }
