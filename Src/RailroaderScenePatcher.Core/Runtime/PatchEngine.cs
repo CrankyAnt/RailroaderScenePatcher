@@ -19,7 +19,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
     }
     public enum Capability { Checked, Unchecked, Incompatible }
     public sealed class TargetIdentity {
-        internal TargetIdentity() { }
         public TargetIdentity(string scene, string path, string component, string structure = null, string padMarkerId = null) {
             Scene = scene; Path = path; Component = component; Structure = structure; PadMarkerId = padMarkerId;
         }
@@ -44,13 +43,13 @@ namespace RailroaderScenePatcher.Core.Runtime {
             catch (InvalidOperationException) { return false; }
         }
         public string Label => Scene + "/" + Path + (PadMarkerId == null ? "" : " (pad marker " + PadMarkerId + ")") + (MarkerId == null ? "" : " (marker " + MarkerId + ")")
-            + (MapPosition == null ? "" : " (at " + TargetKeys.Number(MapPosition[0]) + ", " + TargetKeys.Number(MapPosition[1]) + ")") + " [" + Component + "]";
+            + (MapPosition == null ? "" : " (at " + ShownNumber.Text(MapPosition[0]) + ", " + ShownNumber.Text(MapPosition[1]) + ")") + " [" + Component + "]";
         public static bool SameObject(TargetIdentity a, TargetIdentity b) =>
             a != null && b != null && a.Scene == b.Scene && ModObjects.SamePath(a.Path, b.Path) && a.Component == b.Component && a.PadMarkerId == b.PadMarkerId && SameKey(a, b);
         static bool SameKey(TargetIdentity a, TargetIdentity b) =>
             a.MarkerId == b.MarkerId && (a.MapPosition == null) == (b.MapPosition == null) && (a.MapPosition == null || TargetKeys.Matches(a.MapPosition, b.MapPosition));
         internal string Text => Scene + "|" + ModObjects.Canonical(Path) + "|" + Component + "|" + Structure + "|" + PadMarkerId + "|" + MarkerId + "|"
-            + (MapPosition == null ? "" : TargetKeys.Number(MapPosition[0]) + "," + TargetKeys.Number(MapPosition[1]));
+            + (MapPosition == null ? "" : ShownNumber.Text(MapPosition[0]) + "," + ShownNumber.Text(MapPosition[1]));
         internal static bool SameText(TargetIdentity a, TargetIdentity b) {
             if (ReferenceEquals(a, b)) return true;
             if (a == null || b == null) return false;
@@ -59,8 +58,8 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 || (a.MarkerId ?? "") != (b.MarkerId ?? "")) return false;
             if (!ModObjects.SamePath(a.Path, b.Path)) return false;
             if (a.MapPosition == null || b.MapPosition == null) return a.MapPosition == null && b.MapPosition == null;
-            return TargetKeys.Number(a.MapPosition[0]) == TargetKeys.Number(b.MapPosition[0])
-                && TargetKeys.Number(a.MapPosition[1]) == TargetKeys.Number(b.MapPosition[1]);
+            return ShownNumber.Text(a.MapPosition[0]) == ShownNumber.Text(b.MapPosition[0])
+                && ShownNumber.Text(a.MapPosition[1]) == ShownNumber.Text(b.MapPosition[1]);
         }
         internal TargetIdentity Unkeyed() => new TargetIdentity(Scene, Path, Component, Structure, PadMarkerId);
         internal TargetIdentity At(string path) => new TargetIdentity(Scene, path, Component, Structure, PadMarkerId) { MarkerId = MarkerId, MapPosition = MapPosition };
@@ -102,12 +101,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (identity.MarkerId != null) return key.MarkerId == identity.MarkerId;
             return identity.MapPosition == null || Matches(identity.MapPosition, key.MapPosition);
         }
-        internal static string Number(double value) => ShownNumber.Text(value);
     }
     public sealed class Placement {
         internal const string SeparatePartMember = "separatePart";
-        internal Placement() { }
         public Placement(double[] position, double[] rotation) { Position = position; Rotation = rotation; }
+        internal Placement(FollowingPlacement following) { Following = following; }
         public double[] Position { get; internal set; }
         public double[] Rotation { get; internal set; }
         // For following placements, Position/Rotation hold the follow anchor evaluation (null until evaluated).
@@ -130,9 +128,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
     }
     // Desired or observed state; null members are left untouched on apply.
     public sealed class ObjectState {
-        public ObjectState(Placement? placement, bool? active) : this(placement, active, null) { }
-        public ObjectState(Placement? placement, bool? active, MarkerBinding? marker) : this(placement, active, marker, null) { }
-        public ObjectState(Placement? placement, bool? active, MarkerBinding? marker, CrossingCoverage? coverage, StarterSetting? starter = null, string? crossingBell = null) { CrossingBell = crossingBell; Placement = placement; Active = active; Marker = marker; Coverage = coverage; Starter = starter; }
+        public ObjectState(Placement? placement, bool? active, MarkerBinding? marker = null, CrossingCoverage? coverage = null, StarterSetting? starter = null, string? crossingBell = null) { CrossingBell = crossingBell; Placement = placement; Active = active; Marker = marker; Coverage = coverage; Starter = starter; }
         ObjectState Clone() => (ObjectState)MemberwiseClone();
         public Placement? Placement { get; private set; }
         internal ObjectState At(Placement placement) { var copy = Clone(); copy.Placement = placement; return copy; }
@@ -161,13 +157,18 @@ namespace RailroaderScenePatcher.Core.Runtime {
             var patches = (scene.MapPatchIds ?? Enumerable.Empty<string>()).ToArray();
             return scene.MapIds.Where(id => !patches.Contains(id, StringComparer.Ordinal)).ToArray();
         }
+        public static string BottomLayer(IEnumerable<string> mapIds) {
+            var last = (mapIds ?? throw new ArgumentNullException(nameof(mapIds))).LastOrDefault();
+            if (String.IsNullOrWhiteSpace(last)) throw new InvalidOperationException("The loaded map context is unavailable");
+            return last;
+        }
         // Map patches only exist in the map editor context; the game skips scene patch files targeting them in play.
         public static string Problem(SceneTargetHandler scene, string mapId) {
             var maps = scene.MapIds.ToArray();
             if (!maps.Contains(mapId, StringComparer.Ordinal)) return Mismatch;
             if ((scene.MapPatchIds ?? Enumerable.Empty<string>()).Contains(mapId, StringComparer.Ordinal))
                 return mapId + " is a map patch. The scene patch file wasn't applied; bottom map layer: "
-                    + PatchEditingSession.SceneTargetMapFor(maps) + ". Use the bottom map layer.";
+                    + BottomLayer(maps) + ". Use the bottom map layer.";
             return null;
         }
     }
@@ -274,11 +275,11 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 var removed = awaitingRelease.Contains(target);
                 bool present;
                 try { present = !removed && ((Matches(identity) ?? Array.Empty<object>()).Any(m => ReferenceEquals(m, target)) || scene.Unsettled(target)); }
-                catch (Exception e) { failures.Add(Describe(identity) + ": the patcher couldn't check the existing object and left it unchanged: " + PatcherLog.Reason(e)); retained++; continue; }
+                catch (Exception e) { failures.Add(identity.Label + ": the patcher couldn't check the existing object and left it unchanged: " + PatcherLog.Reason(e)); retained++; continue; }
                 if (present) { retained++; continue; }
                 try { Forget(target); }
                 catch (Exception e) {
-                    failures.Add(Describe(identity) + (removed ? ": owned state of the removed object remains: " : ": owned state of the reconstructed object remains: ") + PatcherLog.Reason(e));
+                    failures.Add(identity.Label + (removed ? ": owned state of the removed object remains: " : ": owned state of the reconstructed object remains: ") + PatcherLog.Reason(e));
                     continue;
                 }
                 foreach (var built in builtObjects.Values) foreach (var id in built.Where(pair => ReferenceEquals(pair.Value, target)).Select(pair => pair.Key).ToArray()) built.Remove(id);
@@ -286,12 +287,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             }
             return new ReentryResult(retained, released, failures);
         }
-        static string Describe(TargetIdentity identity) => identity.Label;
-        public ScenePatchFileResult Apply(string json) { return Apply(json, ""); }
-        public ScenePatchFileResult Apply(string json, string scenePatchFileKey) {
-            return Apply(json, scenePatchFileKey, null);
-        }
-        public ScenePatchFileResult Apply(string json, string scenePatchFileKey, IReadOnlyDictionary<string, InspectedTarget> inspectedTargets) {
+        public ScenePatchFileResult Apply(string json, string scenePatchFileKey = "", IReadOnlyDictionary<string, InspectedTarget> inspectedTargets = null) {
             return ApplyScenePatchFile(json, scenePatchFileKey, inspectedTargets, null, false);
         }
         internal ScenePatchFileResult ApplyLoaded(LoadedMod mod, IReadOnlyDictionary<string, string> markerConflicts) =>
@@ -782,7 +778,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                 try { Forget(target); }
                 catch (Exception e) {
                     awaitingRelease.Add(target);
-                    failures.Add(Describe(identities[target]) + ": " + PatcherLog.Reason(e));
+                    failures.Add(identities[target].Label + ": " + PatcherLog.Reason(e));
                 }
             }
             if (failures.Count > 0) throw new AttemptFailure(FailureKind.IncompleteCleanup,
@@ -1042,15 +1038,16 @@ namespace RailroaderScenePatcher.Core.Runtime {
             }
             var keys = (target[TargetIdentity.PadMarkerMember] != null ? 1 : 0) + (target[TargetIdentity.MarkerIdMember] != null ? 1 : 0) + (position != null ? 1 : 0);
             if (keys > 1) throw new InvalidOperationException("Invalid or unsupported target");
-            return new TargetIdentity { Scene=(string)target["scene"], Path=(string)target["path"], Component=(string)target["component"], Structure=(string)target["structure"], PadMarkerId=(string)target[TargetIdentity.PadMarkerMember],
-                MarkerId=(string)target[TargetIdentity.MarkerIdMember], MapPosition=position };
+            return new TargetIdentity((string)target["scene"], (string)target["path"], (string)target["component"], (string)target["structure"], (string)target[TargetIdentity.PadMarkerMember]) {
+                MarkerId = (string)target[TargetIdentity.MarkerIdMember], MapPosition = position
+            };
         }
         // Reject non-finite coordinates and zero quaternions before reaching Unity transforms.
         internal static Placement CheckPlacement(double[] position, double[] rotation) {
             if (position == null || rotation == null || position.Length != 3 || rotation.Length != 4) throw new InvalidOperationException("Invalid placement coordinates");
             if (position.Concat(rotation).Any(x => Double.IsNaN(x) || Double.IsInfinity(x))) throw new InvalidOperationException("Placement coordinates must be finite numbers");
             if (rotation.All(x => x == 0)) throw new InvalidOperationException("Zero rotation quaternion");
-            return new Placement { Position = position, Rotation = rotation };
+            return new Placement(position, rotation);
         }
         static string[] Dependencies(JObject item) {
             var dependencies = item["dependsOn"] as JArray;
@@ -1122,7 +1119,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
                     if (separate != null && separate.Type != JTokenType.Boolean) throw new InvalidPatchDefinitionException("Separate part must be true or false");
                     checkedPlacement.SeparatePart = (bool?)separate;
                 }
-                else if (mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers)) checkedPlacement = new Placement { Following = ParseFollowing(placement) };
+                else if (mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers)) checkedPlacement = new Placement(ParseFollowing(placement));
                 else throw new InvalidOperationException("Unsupported placement");
             }
             if (item["active"] != null && item["active"].Type != JTokenType.Boolean) throw new InvalidOperationException("active must be true or false");

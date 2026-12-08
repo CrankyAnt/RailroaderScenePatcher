@@ -580,11 +580,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         } catch (Exception e) { return "Reload cancelled. " + PatcherLog.Reason(e); }
     }
 
-    public static string SceneTargetMapFor(IEnumerable<string> mapIds) {
-        var last = (mapIds ?? throw new ArgumentNullException(nameof(mapIds))).LastOrDefault();
-        if (String.IsNullOrWhiteSpace(last)) throw new InvalidOperationException("The loaded map context is unavailable");
-        return last!;
-    }
+    public static string SceneTargetMapFor(IEnumerable<string> mapIds) => SceneTargetMapCheck.BottomLayer(mapIds);
 
     public string? SceneTargetMap => scenePatchFile == null ? null : (string?)scenePatchFile.Root["sourceMap"]?["mapId"];
     public string? CopyIdRefusal => scenePatchFile == null ? Blocked ?? "The scene patch file is unavailable" : null;

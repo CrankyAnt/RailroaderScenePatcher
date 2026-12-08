@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var name = Component(target.Scene + "/" + target.Path, target.Component, field);
             if (target.PadMarkerId != null) name += " (pad marker ID " + target.PadMarkerId + ")";
             if (target.MarkerId != null) name += " (" + Id(ReferenceKind.Marker, target.MarkerId, ReferenceStatus.Observed) + ")";
-            if (target.MapPosition != null) name += " (at " + TargetKeys.Number(target.MapPosition[0]) + ", " + TargetKeys.Number(target.MapPosition[1]) + ")";
+            if (target.MapPosition != null) name += " (at " + ShownNumber.Text(target.MapPosition[0]) + ", " + ShownNumber.Text(target.MapPosition[1]) + ")";
             return name + Suffix(status);
         }
 

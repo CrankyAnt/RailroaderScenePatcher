@@ -299,13 +299,6 @@ dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher.Core/Runtime/LoadAttempt.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
 [RailroaderScenePatcher.Core/Runtime/LocalWorldBinding.cs]
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
@@ -353,12 +346,6 @@ dotnet_diagnostic.CS8620.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher.Core/Runtime/PatcherLog.cs]
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
 [RailroaderScenePatcher.Core/Runtime/Prose.cs]
 dotnet_diagnostic.IDE0161.severity = none
 
@@ -370,14 +357,6 @@ dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8619.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/SceneCapabilities.cs]
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Scene/BoxAlongBuilder.cs]
