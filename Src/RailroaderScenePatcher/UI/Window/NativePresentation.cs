@@ -47,8 +47,8 @@ namespace RailroaderScenePatcher.UI.Window {
             Busy = new BusyOverlay(this);
             Divider = new OutlinerDivider(this);
             Layout = new WindowLayout(this);
-            WorldUi = new VisibleUi(this);
-            Tooltip = new TooltipPause(this);
+            VisibleUi = new VisibleUi(this);
+            TooltipPause = new TooltipPause(this);
             wheelStep = new WheelStep(this);
             if (!HasNativeControls(manager)) throw new InvalidOperationException("The Map Editor window or controls are unavailable.");
             try {
@@ -77,8 +77,8 @@ namespace RailroaderScenePatcher.UI.Window {
         internal BusyOverlay Busy { get; }
         internal OutlinerDivider Divider { get; }
         internal WindowLayout Layout { get; }
-        internal VisibleUi WorldUi { get; }
-        internal TooltipPause Tooltip { get; }
+        internal VisibleUi VisibleUi { get; }
+        internal TooltipPause TooltipPause { get; }
 
         internal ScenePatchWindow MainWindow => window;
         internal bool Disposed => disposed;
@@ -101,7 +101,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal void SetFileLock(string reason) {
             lockReason = reason;
             var locked = reason != null;
-            if (locked && Rail.Compact) LeaveCompact("file lock");
+            if (locked && Rail.Compact) Rail.Leave("file lock");
             if (locked && Help.Region != HelpWindowController.WindowRegion) Help.Close();
             Divider.SetLocked(locked);
             TitleBar.ApplyAvailability();
@@ -116,7 +116,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (disposed || !IsOpen) return;
             Details.PlaceBesideMainWindowIfOpen();
             Help.RequestFit();
-            WorldUi.Invalidate();
+            VisibleUi.Invalidate();
         }
 
         // Adds a scroll view. The main window keeps the position of its one scroll view built with keepPosition over a rebuild.
@@ -169,7 +169,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void Close() {
             if (disposed || Busy.Active) return;
-            if (Rail.Compact) LeaveCompact("close");
+            if (Rail.Compact) Rail.Leave("close");
             ClearFocus();
             window.NativeWindow.CloseWindow();
         }
@@ -191,7 +191,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (disposed) return;
             if (Rail.Compact) {
                 try {
-                    LeaveCompact("window removed (Map Editor left or reloaded)");
+                    Rail.Leave("window removed (Map Editor left or reloaded)");
                 } catch { }
             }
             TooltipPause.HideNow();
@@ -238,12 +238,7 @@ namespace RailroaderScenePatcher.UI.Window {
             SavedWindowBounds.Forget(ScenePatchWindow.WindowIdentifier);
             Layout.Forget();
             var draggedRail = Rail.HasDraggedRail ? "kept" : "forgotten";
-            Rail.Switched?.Invoke($"{Rail.State()}; reason=reset layout; dragged rail={draggedRail}");
-        }
-
-        void LeaveCompact(string reason) {
-            Rail.Exit();
-            Rail.Switched?.Invoke($"{Rail.State()}; reason={reason}");
+            Rail.Report($"reset layout; dragged rail={draggedRail}");
         }
 
         void EntryClicked() {
@@ -263,7 +258,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void ShownChanged(bool shown) {
-            WorldUi.Invalidate();
+            VisibleUi.Invalidate();
             if (shown || disposed) return;
             ClearFocus();
             Details.Close();

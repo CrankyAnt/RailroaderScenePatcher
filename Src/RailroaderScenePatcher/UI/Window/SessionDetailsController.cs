@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 window.Show();
                 if (placed) RestoreUsableSize();
                 else PlaceBesideMainWindow();
-                host.WorldUi.Invalidate();
+                host.VisibleUi.Invalidate();
                 host.RequestRefresh();
             } catch { }
         }

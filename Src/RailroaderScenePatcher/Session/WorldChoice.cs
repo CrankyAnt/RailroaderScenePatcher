@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher.Session {
                 if (pending.InspectOnly) {
                     inspectionClick();
                 } else {
-                    Selection.Pick(worldClick.Value, host.Window.Presentation.WorldUi.WorldBounds());
+                    Selection.Pick(worldClick.Value, host.Window.Presentation.VisibleUi.WorldBounds());
                 }
                 Problem = null;
             } catch (Exception e) {

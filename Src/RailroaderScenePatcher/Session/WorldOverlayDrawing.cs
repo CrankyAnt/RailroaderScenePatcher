@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Session {
                 if (selection.Pending == null && selected == null && crossingNodeFrame == null) return;
                 DrawInspectedIcon();
                 selection.Draw(
-                    selected, host.Window.Presentation.WorldUi.WorldBounds(), canvas, host.Starter.TrackPoint(), host.Starter.Cut(),
+                    selected, host.Window.Presentation.VisibleUi.WorldBounds(), canvas, host.Starter.TrackPoint(), host.Starter.Cut(),
                     crossingNodeFrame, host.PadBinding.MarkedEnds(), host.CrossingConnections.ShownRoutes());
                 loggedFailure = null;
                 host.Choice.MarksDrawn();

@@ -16,30 +16,32 @@ using UnityEngine.UI;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window {
+    // The content of the compact window: the command bands, the inspected object's heading, a few context lines for
+    // the tab that is active in the full window, the message area, one action row and the outliner.
+    // The rail follows the full window's tab or guided task; it has no tab strip of its own.
     internal sealed class CompactRailView {
+        // What the rail shows for one tab or for the guided task.
         sealed class CompactView {
             internal string Title;
             internal Action<UIPanelBuilder> Context;
             internal Func<UiAct[]> Acts;
+            // The context is a scroll view that takes the height the rail has left.
             internal bool Fills;
         }
+
+        const string NoOwnPlacement = "This object has no placement of its own.";
+        const string CoverageTip = ". Pick the start and the end of the circuit route in the world. In the full window, " +
+            "check the island span and click Preview before you click Apply.";
+        const string TrackPointTip = ". Moving the marker object won't change this point.";
 
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
         readonly InspectorLayout inspector;
 
         internal CompactRailView(PatcherBehaviour host, ScenePatcherUi ui, InspectorLayout inspector) {
-            this.host = host; this.ui = ui; this.inspector = inspector;
-        }
-
-        CompactView CurrentView() {
-            if (host.Guided.Enabled) return new CompactView { Title = "Guided", Context = GuidedContext, Acts = GuidedActs };
-            switch (inspector.ActiveTab) {
-                case ScenePatcherUi.PlacementTab: return new CompactView { Title = "Placement", Context = PlacementContext, Acts = () => inspector.PlacementTab.Acts(), Fills = true };
-                case ScenePatcherUi.ConnectionsTab: return new CompactView { Title = "Connections", Context = ConnectionsContext, Acts = ConnectionsActs };
-                case ScenePatcherUi.ChangesTab: return new CompactView { Title = "Changes", Context = ChangesContext, Acts = ChangesActs };
-                default: return new CompactView { Title = "Object", Context = ObjectContext, Acts = ObjectActs };
-            }
+            this.host = host;
+            this.ui = ui;
+            this.inspector = inspector;
         }
 
         internal void Draw(UIPanelBuilder builder) {
@@ -58,30 +60,80 @@ namespace RailroaderScenePatcher.UI.Window {
             builder.Spacer(CompactRail.GripClearance);
         }
 
-        void DrawHeading(UIPanelBuilder builder, CompactView view) {
-            ui.HRow(builder, row => {
-                if (host.Selected == null) host.Duplicate.EmptyHeading(row).EqualFlexibleWidth(0);
-                else inspector.Heading.DrawName(row).EqualFlexibleWidth(0);
-                DrawModeLabel(row, view);
-            }, spacing: 0f);
-            if (host.Selected == null) {
-                var instruction = DuplicateState.EmptyInstruction(host.Duplicate.CrossingNodeLabel());
-                if (instruction != null) ScenePatcherUi.WrappedLine(builder, instruction);
-            } else inspector.Heading.StateRow(builder, inspector.Heading.State(), kind: true, ScenePatcherUi.RowHeight);
+        internal void LogSwitch(string state) {
+            var view = CurrentView();
+            var tab = host.Guided.Enabled ? $"{view.Title} ({GuidedProgress()})" : view.Title;
+            var selected = host.Selected;
+            var inspected = selected == null ? "none" : $"{selected.DisplayName} ({selected.Identity.Path})";
+            PatcherLog.Debug($"Compact window: {state}; tab={tab}; inspected={inspected}; pending world choice={PendingChoice()}");
         }
 
+        string GuidedProgress() {
+            if (host.Guided.Kind == null) return "Target";
+            return $"{GuidedTaskPanel.Name(host.Guided.Kind.Value)}/{host.Guided.Step}";
+        }
+
+        string PendingChoice() {
+            var pending = host.Input.Selection?.Pending;
+            if (pending == null) return "no";
+            var candidate = host.Input.Selection.Find(pending.Candidate) == null ? "none" : "clicked";
+            return $"yes ({pending.Kind}, candidate {candidate})";
+        }
+
+        CompactView CurrentView() {
+            if (host.Guided.Enabled) return new CompactView { Title = "Guided", Context = GuidedContext, Acts = GuidedActs };
+            switch (inspector.ActiveTab) {
+                case ScenePatcherUi.PlacementTab:
+                    return new CompactView {
+                        Title = "Placement",
+                        Context = PlacementContext,
+                        Acts = () => inspector.PlacementTab.Acts(),
+                        Fills = true,
+                    };
+                case ScenePatcherUi.ConnectionsTab:
+                    return new CompactView { Title = "Connections", Context = ConnectionsContext, Acts = ConnectionsActs };
+                case ScenePatcherUi.ChangesTab:
+                    return new CompactView { Title = "Changes", Context = ChangesContext, Acts = ChangesActs };
+                default:
+                    return new CompactView { Title = "Object", Context = ObjectContext, Acts = ObjectActs };
+            }
+        }
+
+        bool FillsRail(CompactView view) => view.Fills && host.Selected != null;
+
+        void DrawHeading(UIPanelBuilder builder, CompactView view) {
+            var heading = inspector.Heading;
+            ui.HRow(builder, row => {
+                if (host.Selected == null) host.Duplicate.EmptyHeading(row).EqualFlexibleWidth(0);
+                else heading.DrawName(row).EqualFlexibleWidth(0);
+                DrawModeLabel(row, view);
+            }, spacing: 0f);
+            if (host.Selected != null) {
+                heading.StateRow(builder, heading.State(), kind: true, ScenePatcherUi.RowHeight);
+                return;
+            }
+            var instruction = DuplicateState.EmptyInstruction(host.Duplicate.CrossingNodeLabel());
+            if (instruction != null) ScenePatcherUi.WrappedLine(builder, instruction);
+        }
+
+        // The name of the tab or mode the rail follows, at the right of the heading.
         void DrawModeLabel(UIPanelBuilder row, CompactView view) {
             var guided = host.Guided.Enabled;
-            var text = guided ? "<color=" + ScenePatcherUi.Blue + "><b>Guided</b></color>" : "<alpha=#99>" + ScenePatcherUi.Literal(view.Title) + "<alpha=#FF>";
+            var text = guided
+                ? $"<color={ScenePatcherUi.Blue}><b>Guided</b></color>"
+                : $"<alpha=#99>{ScenePatcherUi.Literal(view.Title)}<alpha=#FF>";
             var title = guided ? "Guided mode" : "Active tab";
             var tip = guided
                 ? "Switch to the full window to finish or leave the guided task."
-                : "Compact mode follows the " + view.Title + " tab. Switch to the full window to change tabs or modes.";
-            var rect = row.AddLabel(text, label => label.alignment = TextAlignmentOptions.Right)
-                .TextWrap(TextOverflowModes.Overflow, TextWrappingModes.NoWrap).Height(ScenePatcherUi.RowHeight).Tooltip(title, tip);
-            rect.Ensure<LayoutElement>().flexibleWidth = 0;
+                : $"Compact mode follows the {view.Title} tab. Switch to the full window to change tabs or modes.";
+            var label = row.AddLabel(text, tmp => tmp.alignment = TextAlignmentOptions.Right)
+                .TextWrap(TextOverflowModes.Overflow, TextWrappingModes.NoWrap)
+                .Height(ScenePatcherUi.RowHeight)
+                .Tooltip(title, tip);
+            label.Ensure<LayoutElement>().flexibleWidth = 0;
         }
 
+        // The context lines, padded to the height of the usual number of lines so the rows below stay in place.
         void DrawContextBlock(UIPanelBuilder builder, CompactView view) {
             var block = builder.VStack(column => {
                 column.ConfigureLayout(4f);
@@ -91,21 +143,36 @@ namespace RailroaderScenePatcher.UI.Window {
             if (padding > 0) builder.Spacer(padding);
         }
 
+        // One context line; a line too long for the rail shortens, and its tooltip has the whole text.
+        RectTransform ContextLine(UIPanelBuilder builder, string markup, string title, string tip) =>
+            ui.Line(builder, markup, title, tip, ScenePatcherUi.LineHeight);
+
+        // A context line that starts with a small caption.
+        void CaptionedLine(UIPanelBuilder builder, string caption, string valueMarkup, string title, string tip) =>
+            ContextLine(builder, $"<style=FieldLabel>{caption}</style> {valueMarkup}", title, tip);
+
+        void FootnoteLine(UIPanelBuilder builder, string text) => ContextLine(builder, $"<style=Footnote>{text}</style>", null, null);
+
         void PlacementContext(UIPanelBuilder builder) {
-            var collapsed = !ui.Presentation.Rail.OutlinerShown;
-            var minHeight = collapsed ? CompactRail.PlacementCollapsedBody : CompactRail.PlacementBody;
-            var body = ui.ScrollBody(builder, minHeight, inspector.PlacementTab.Draw,
-                preferredHeight: CompactRail.PlacementBody, flexibleHeight: collapsed ? 10000 : 0);
-            CompactWrapLines(body);
+            var outlinerHidden = !ui.Presentation.Rail.OutlinerShown;
+            var minimumHeight = outlinerHidden ? CompactRail.PlacementCollapsedBody : CompactRail.PlacementBody;
+            var body = ui.ScrollBody(
+                builder, minimumHeight, inspector.PlacementTab.Draw,
+                preferredHeight: CompactRail.PlacementBody, flexibleHeight: outlinerHidden ? 10000 : 0);
+            WrapShortenedLines(body);
         }
 
-        static void CompactWrapLines(RectTransform body) {
+        // The rail is narrow: a line of the Placement tab that would shorten with an ellipsis wraps instead.
+        static void WrapShortenedLines(RectTransform body) {
             foreach (var text in body.GetComponentsInChildren<TMP_Text>(true)) {
-                if (text.overflowMode != TextOverflowModes.Ellipsis || text.textWrappingMode != TextWrappingModes.NoWrap) continue;
-                if (text.GetComponentInParent<TMP_InputField>() != null) continue;
-                text.overflowMode = TextOverflowModes.Overflow; text.textWrappingMode = TextWrappingModes.Normal;
+                var shortens = text.overflowMode == TextOverflowModes.Ellipsis && text.textWrappingMode == TextWrappingModes.NoWrap;
+                if (!shortens || text.GetComponentInParent<TMP_InputField>() != null) continue;
+                text.overflowMode = TextOverflowModes.Overflow;
+                text.textWrappingMode = TextWrappingModes.Normal;
                 var layout = text.GetComponent<LayoutElement>();
-                if (layout != null) { layout.minHeight = -1; layout.preferredHeight = -1; }
+                if (layout == null) continue;
+                layout.minHeight = -1;
+                layout.preferredHeight = -1;
             }
         }
 
@@ -114,217 +181,277 @@ namespace RailroaderScenePatcher.UI.Window {
             inspector.ObjectTab.DrawOrigin(builder, withCategory: true);
             // The group's name, as in the full view; Select group sits in the action row below.
             var (partOf, groupPath) = inspector.Group.PartLine();
-            if (partOf != null) ui.Line(builder, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.LineHeight);
-            HonestPlacement(builder);
-            var selected = host.Selected;
-            if (selected.Problems.Count == 0) return;
-            var first = selected.Problems[0];
-            var suffix = selected.Problems.Count > 1 ? " (+" + (selected.Problems.Count - 1) + " more)" : "";
-            ui.Line(builder, "<color=" + ScenePatcherUi.Red + "><b>Problem</b></color> " + ScenePatcherUi.Literal(first + suffix),
-                "Detected problems", String.Join("\n", selected.Problems), ScenePatcherUi.LineHeight);
+            if (partOf != null) ContextLine(builder, ScenePatcherUi.Literal(partOf), "Group", groupPath);
+            DrawPlacement(builder);
+            var problems = host.Selected.Problems;
+            if (problems.Count == 0) return;
+            var more = problems.Count > 1 ? $" (+{problems.Count - 1} more)" : "";
+            var markup = $"<color={ScenePatcherUi.Red}><b>Problem</b></color> {ScenePatcherUi.Literal(problems[0] + more)}";
+            ContextLine(builder, markup, "Detected problems", String.Join("\n", problems));
         }
 
         void ConnectionsContext(UIPanelBuilder builder) {
-            if (host.Kind.IsStarter) StarterLines(builder);
+            if (host.Kind.IsStarter) DrawStarterLines(builder);
             else if (host.Kind.HoldsConstructionSegments) SegmentsContext(builder);
             else if (CommandBand.EditsCoverage(host.Selected.Identity)) CoverageContext(builder);
             else BindingContext(builder);
         }
 
         void SegmentsContext(UIPanelBuilder builder) {
-            var ids = host.Selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)
-                .Select(reference => reference.Display(host.Scan.Inventory?.IsStale == true)).ToArray();
+            var ids = host.Selected.ConnectionReferences
+                .Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)
+                .Select(reference => reference.Display(host.Scan.Inventory?.IsStale == true))
+                .ToArray();
             var segments = ids.Length == 0 ? "None" : String.Join(", ", ids);
-            ui.Line(builder, "<style=FieldLabel>SEGMENTS</style> " + ScenePatcherUi.Literal(segments), "Construction segments", "Current construction segments: " + segments, ScenePatcherUi.LineHeight);
-            PositionOnlyLine(builder);
+            var tip = $"Current construction segments: {segments}";
+            CaptionedLine(builder, "SEGMENTS", ScenePatcherUi.Literal(segments), "Construction segments", tip);
+            DrawPosition(builder);
         }
 
+        // While a circuit is edited: its name and the next step of picking its route.
         void CoverageContext(UIPanelBuilder builder) {
-            var circuit = host.CrossingConnections.ActiveCircuit;
-            if (circuit != null) {
-                var label = host.CrossingConnections.ActiveCircuitName();
-                ui.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label
-                    + ". Pick the start and the end of the circuit route in the world. In the full window, check the island span and "
-                    + "click Preview before you click Apply.", ScenePatcherUi.LineHeight);
-                var step = host.CrossingConnections.NextStep();
-                ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(step)).Tooltip("Circuit route", step);
-            } else {
-                PositionOnlyLine(builder);
-                ui.Line(builder, "<style=Footnote>Switch to the full window to edit coverage.</style>", null, null, ScenePatcherUi.LineHeight);
+            if (host.CrossingConnections.ActiveCircuit == null) {
+                DrawPosition(builder);
+                FootnoteLine(builder, "Switch to the full window to edit coverage.");
+                return;
             }
+            var circuit = host.CrossingConnections.ActiveCircuitName();
+            var markup = $"<b>{ScenePatcherUi.Literal(circuit)}</b>";
+            ContextLine(builder, markup, "Crossing coverage", $"Editing {circuit}{CoverageTip}");
+            var step = host.CrossingConnections.NextStep();
+            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(step)).Tooltip("Circuit route", step);
         }
 
         void BindingContext(UIPanelBuilder builder) {
-            BindingLine(builder);
-            if (host.Picked.Shown) {
-                var pickedText = CompactRail.LocationText(host.Fields.Binding, ReferenceStatus.Observed);
-                ui.Line(builder, "<style=FieldLabel>PICKED</style> " + ScenePatcherUi.Tint(ScenePatcherUi.Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", ScenePatcherUi.LineHeight);
-            } else if (host.Kind.IsPad) EnabledLine(builder);
-            else PositionOnlyLine(builder);
-            if (host.Kind.IsPad) {
-                var length = host.Selected.PadLength;
-                ui.Field(builder, "Pad length", length.HasValue ? CrossingPadScene.DisplayLength(length) + " m" : "Unknown");
-            }
+            DrawBinding(builder);
+            if (host.Picked.Shown) DrawPickedLocation(builder, "PICKED");
+            else if (host.Kind.IsPad) DrawEnabled(builder);
+            else DrawPosition(builder);
+            if (!host.Kind.IsPad) return;
+            var length = host.Selected.PadLength;
+            ui.Field(builder, "Pad length", length.HasValue ? $"{CrossingPadScene.DisplayLength(length)} m" : "Unknown");
         }
 
         void ChangesContext(UIPanelBuilder builder) {
-            var badges = $"<style=FieldLabel>THIS MOD</style> {inspector.ModChanges.InspectedBadgeMarkup()}";
-            ui.Line(builder, badges, "Object state", ModChangeState.StateTip, ScenePatcherUi.LineHeight);
-            if (!(host.Editor.Attachment != null && ChangedSettings(builder))) HonestPlacement(builder);
+            var badges = inspector.ModChanges.InspectedBadgeMarkup();
+            CaptionedLine(builder, "THIS MOD", badges, "Object state", ModChangeState.StateTip);
+            var drewChanges = host.Editor.Attachment != null && DrawChangedSettings(builder);
+            if (!drewChanges) DrawPlacement(builder);
             if (!inspector.Terrain.Applies) return;
             var (terrain, failed) = inspector.Terrain.Line();
             var terrainMarkup = failed ? ScenePatcherUi.Tint(ScenePatcherUi.Red, terrain) : ScenePatcherUi.Literal(terrain);
-            ui.Line(builder, terrainMarkup, "Terrain", terrain, ScenePatcherUi.LineHeight);
+            ContextLine(builder, terrainMarkup, "Terrain", terrain);
         }
 
-        // The changed settings, including the modification of the group an unchanged part moves with; false when there are none.
-        bool ChangedSettings(UIPanelBuilder builder) {
-            IReadOnlyList<string> lines = null;
-            try { lines = GroupChanges.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, host.Selected, host.GroupPiece.Inspected(host.Selected) != null); } catch { }
+        // The changed settings, including the modification of the group an unchanged part moves with; false when
+        // there are none. At most two lines show: the second one counts the lines that are left out.
+        bool DrawChangedSettings(UIPanelBuilder builder) {
+            var lines = ChangeLines();
             if (lines == null || lines.Count == 0) return false;
-            var full = String.Join("\n", lines);
+            var all = String.Join("\n", lines);
             // Wrapped, so a long line such as a group's modification still shows its from and to values.
-            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(lines[0])).Tooltip("Changed settings", full);
+            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(lines[0])).Tooltip("Changed settings", all);
             if (lines.Count == 1) return true;
-            var second = lines.Count == 2 ? lines[1] : lines[1] + " (+" + (lines.Count - 2) + " more)";
-            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(second)).Tooltip("Changed settings", full);
+            var second = lines.Count == 2 ? lines[1] : $"{lines[1]} (+{lines.Count - 2} more)";
+            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(second)).Tooltip("Changed settings", all);
             return true;
         }
 
-        void GuidedContext(UIPanelBuilder builder) {
-            var summary = host.Guided.Kind == null ? "No guided task selected" : GuidedTaskPanel.Name(host.Guided.Kind.Value) + " (" + host.Guided.Step + ")";
-            ui.Line(builder, "<b>" + ScenePatcherUi.Literal(summary) + "</b>", "Guided task", summary, ScenePatcherUi.LineHeight);
-            if (host.Selected != null) HonestPlacement(builder);
-            if (host.Guided.SnapValues) {
-                var snapText = ReferenceReadout.Selection(host.Snapping.Prepared?.Identity, ReferenceStatus.Observed);
-                ui.Line(builder, "<style=FieldLabel>SNAP TARGET</style> " + ScenePatcherUi.Literal(snapText), "Snap target", snapText, ScenePatcherUi.LineHeight);
-            } else if (host.Guided.TrackValues) {
-                var draft = CompactRail.LocationText(host.Guided.DraftFields, ReferenceStatus.Unverified);
-                ui.Line(builder, "<style=FieldLabel>DRAFT LOCATION</style> " + ScenePatcherUi.Literal(draft), "Draft track location", draft, ScenePatcherUi.LineHeight);
+        // Null when the session can't answer.
+        IReadOnlyList<string> ChangeLines() {
+            try {
+                var selected = host.Selected;
+                var inGroup = host.GroupPiece.Inspected(selected) != null;
+                return GroupChanges.ChangeLines(host.Editor.Attachment.Session, host.Scan.Inventory?.Entries, selected, inGroup);
+            } catch {
+                return null;
             }
-            ui.Line(builder, "<style=Footnote>" + (host.Guided.Kind == null ? "Choose a task in the full window." : "Switch to the full window to finish this guided task.") + "</style>", null, null, ScenePatcherUi.LineHeight);
         }
 
-        void BindingLine(UIPanelBuilder builder) {
-            var bindingText = ui.StoredBindingReadout();
-            ui.Line(builder, "<style=FieldLabel>" + (host.Kind.IsPad ? "PAD BINDING" : "TRACK BINDING") + "</style> " + ScenePatcherUi.Literal(bindingText),
-                host.Kind.IsPad ? "Crossing pad binding" : "Track binding",
-                host.Kind.IsPad ? "Track location: " + bindingText + ". Changing this binding rebuilds the pad at the new location."
-                    : "Track location: " + bindingText + ". Changing a binding does not move the object.", ScenePatcherUi.LineHeight);
+        void GuidedContext(UIPanelBuilder builder) {
+            var guided = host.Guided;
+            var chosen = guided.Kind != null;
+            var summary = chosen ? $"{GuidedTaskPanel.Name(guided.Kind.Value)} ({guided.Step})" : "No guided task selected";
+            ContextLine(builder, $"<b>{ScenePatcherUi.Literal(summary)}</b>", "Guided task", summary);
+            if (host.Selected != null) DrawPlacement(builder);
+            if (guided.SnapValues) {
+                var target = ReferenceReadout.Selection(host.Snapping.Prepared?.Identity, ReferenceStatus.Observed);
+                CaptionedLine(builder, "SNAP TARGET", ScenePatcherUi.Literal(target), "Snap target", target);
+            } else if (guided.TrackValues) {
+                var draft = CompactRail.LocationText(guided.DraftFields, ReferenceStatus.Unverified);
+                CaptionedLine(builder, "DRAFT LOCATION", ScenePatcherUi.Literal(draft), "Draft track location", draft);
+            }
+            FootnoteLine(builder, chosen ? "Switch to the full window to finish this guided task." : "Choose a task in the full window.");
         }
 
-        void HonestPlacement(UIPanelBuilder builder) {
-            if (host.Kind.IsStarter) { StarterLines(builder); return; }
-            if (host.Kind.IsPad) { BindingLine(builder); EnabledLine(builder); return; }
-            var values = host.Fields.CurrentPlacement();
-            if (values == null || values.Length < 6) {
-                ui.Line(builder, ScenePatcherUi.Literal("This object has no placement of its own."), "Placement", "This object has no placement of its own.", ScenePatcherUi.LineHeight);
-                EnabledLine(builder);
+        // Where the object stands, in the lines its kind has: a starter marker shows its track point and location,
+        // a crossing pad its binding, and every other object its position and rotation.
+        void DrawPlacement(UIPanelBuilder builder) {
+            if (host.Kind.IsStarter) {
+                DrawStarterLines(builder);
                 return;
             }
-            PositionOnlyLine(builder);
+            if (host.Kind.IsPad) {
+                DrawBinding(builder);
+                DrawEnabled(builder);
+                return;
+            }
+            var values = host.Fields.CurrentPlacement();
+            if (values == null || values.Length < 6) {
+                ContextLine(builder, ScenePatcherUi.Literal(NoOwnPlacement), "Placement", NoOwnPlacement);
+                DrawEnabled(builder);
+                return;
+            }
+            DrawPosition(builder);
             var rotation = CommandBand.RunningLine(CommandBand.Axes, values.Skip(3).Take(3).ToArray(), CommandBand.PlacementUnits[1]);
-            ui.Line(builder, "<style=FieldLabel>ROTATION</style> " + ScenePatcherUi.Literal(rotation), "Rotation", "Rotation in degrees: " + rotation + ".", ScenePatcherUi.LineHeight);
-            EnabledLine(builder);
+            CaptionedLine(builder, "ROTATION", ScenePatcherUi.Literal(rotation), "Rotation", $"Rotation in degrees: {rotation}.");
+            DrawEnabled(builder);
         }
 
-        void PositionOnlyLine(UIPanelBuilder builder) {
+        // A member of a group shows the centre of its group as its position.
+        void DrawPosition(UIPanelBuilder builder) {
             var values = host.Fields.CurrentPlacement();
             if (values == null || values.Length < 3) return;
             var position = CommandBand.RunningLine(CommandBand.Axes, values.Take(3).ToArray(), CommandBand.PlacementUnits[0]);
-            var center = host.GroupPiece.Inspected(host.Selected) != null;
-            var caption = CommandBand.PositionCaption(center);
-            ui.Line(builder, "<style=FieldLabel>" + caption.ToUpperInvariant() + "</style> " + ScenePatcherUi.Literal(position), caption,
-                center ? CommandBand.GroupCenterTip + " Now: " + position + "." : "Position in map coordinates: " + position + ".", ScenePatcherUi.LineHeight);
+            var groupCenter = host.GroupPiece.Inspected(host.Selected) != null;
+            var caption = CommandBand.PositionCaption(groupCenter);
+            var tip = groupCenter
+                ? $"{CommandBand.GroupCenterTip} Now: {position}."
+                : $"Position in map coordinates: {position}.";
+            CaptionedLine(builder, caption.ToUpperInvariant(), ScenePatcherUi.Literal(position), caption, tip);
         }
 
-        void StarterLines(UIPanelBuilder builder) {
+        void DrawBinding(UIPanelBuilder builder) {
+            var binding = ui.StoredBindingReadout();
+            var value = ScenePatcherUi.Literal(binding);
+            if (host.Kind.IsPad) {
+                var tip = $"Track location: {binding}. Changing this binding rebuilds the pad at the new location.";
+                CaptionedLine(builder, "PAD BINDING", value, "Crossing pad binding", tip);
+            } else {
+                var tip = $"Track location: {binding}. Changing a binding does not move the object.";
+                CaptionedLine(builder, "TRACK BINDING", value, "Track binding", tip);
+            }
+        }
+
+        // The track location the user picked in the world, which Set takes.
+        void DrawPickedLocation(UIPanelBuilder builder, string caption) {
+            var picked = CompactRail.LocationText(host.Fields.Binding, ReferenceStatus.Observed);
+            var value = ScenePatcherUi.Tint(ScenePatcherUi.Green, picked);
+            CaptionedLine(builder, caption, value, "Picked track location", $"Picked track location ready for Set: {picked}.");
+        }
+
+        void DrawStarterLines(UIPanelBuilder builder) {
             var point = host.Starter.TrackPoint();
             var pointText = point == null
-                ? "None (" + (host.Starter.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
+                ? $"None ({host.Starter.FocusUnavailable() ?? StarterPlacements.NoTrackPoint})"
                 : CommandBand.RunningLine(CommandBand.Axes, point.Select(CommandBand.Number).ToArray(), CommandBand.PlacementUnits[0]);
-            ui.Line(builder, "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText), "Track point",
-                "Map coordinates where the start setup places the front of the car cut: " + pointText + ". Moving the marker object won't change this point.", ScenePatcherUi.LineHeight);
-            var picked = host.Picked.Shown;
-            var locationText = picked ? CompactRail.LocationText(host.Fields.Binding, ReferenceStatus.Observed) : ui.StoredBindingReadout();
-            ui.Line(builder, "<style=FieldLabel>" + (picked ? "PICKED LOCATION" : "TRACK LOCATION") + "</style> " + (picked ? ScenePatcherUi.Tint(ScenePatcherUi.Green, locationText) : ScenePatcherUi.Literal(locationText)),
-                picked ? "Picked track location" : "Track location",
-                (picked ? "Picked track location ready for Set: " : "Track binding: ") + locationText + ".", ScenePatcherUi.LineHeight);
+            var pointTip = $"Map coordinates where the start setup places the front of the car cut: {pointText}{TrackPointTip}";
+            CaptionedLine(builder, "TRACK POINT", ScenePatcherUi.Literal(pointText), "Track point", pointTip);
+            if (host.Picked.Shown) {
+                DrawPickedLocation(builder, "PICKED LOCATION");
+                return;
+            }
+            var location = ui.StoredBindingReadout();
+            CaptionedLine(builder, "TRACK LOCATION", ScenePatcherUi.Literal(location), "Track location", $"Track binding: {location}.");
         }
 
-        void EnabledLine(UIPanelBuilder builder) {
-            var text = inspector.Activity.EnabledText();
-            ui.Line(builder, "<style=FieldLabel>ENABLED</style> " + ScenePatcherUi.Literal(text), "Enabled", "Whether this object is active in the scene: " + text + ".", ScenePatcherUi.LineHeight);
+        void DrawEnabled(UIPanelBuilder builder) {
+            var enabled = inspector.Activity.EnabledText();
+            var tip = $"Whether this object is active in the scene: {enabled}.";
+            CaptionedLine(builder, "ENABLED", ScenePatcherUi.Literal(enabled), "Enabled", tip);
         }
 
-        bool FillsRail(CompactView view) => view.Fills && host.Selected != null;
-
+        // Without the outliner, a context that fills the rail takes the height, so the message area keeps its own.
         void DrawFooter(UIPanelBuilder builder, CompactView view) {
             var area = inspector.Messages.Draw(builder, CompactRail.MessageHeight);
             area.flexibleHeight = ui.Presentation.Rail.OutlinerShown || !FillsRail(view) ? 10000 : 0;
-            var acts = host.Input.Selection?.Pending != null || host.PlacementGizmo.Controller?.Active == true ? inspector.Footer.Acts()
-                : host.Selected == null && !host.Guided.Enabled ? Array.Empty<UiAct>() : view.Acts();
-            ui.ActionRow(builder, acts, null);
+            ui.ActionRow(builder, FooterActs(view), null);
+        }
+
+        // A pending world choice and a gizmo drag take over the action row, as they do in the full window.
+        UiAct[] FooterActs(CompactView view) {
+            var choosing = host.Input.Selection?.Pending != null;
+            if (choosing || host.PlacementGizmo.Controller?.Active == true) return inspector.Footer.Acts();
+            var nothingToActOn = host.Selected == null && !host.Guided.Enabled;
+            return nothingToActOn ? Array.Empty<UiAct>() : view.Acts();
         }
 
         UiAct[] GuidedActs() => host.Guided.WorldActsInPlace(host.Requests.Pending ? "Wait for the scene check to finish." : null);
 
+        // Duplicate needs the full window's form, so the rail leaves it out.
         UiAct[] ObjectActs() {
-            var acts = new List<UiAct>(inspector.ObjectTab.Acts().Where(act => act.Label != DuplicateState.Label));
+            var acts = inspector.ObjectTab.Acts().Where(act => act.Label != DuplicateState.Label).ToList();
             if (inspector.Group.HasGroup) acts.Add(inspector.Group.SelectAct());
             return acts.ToArray();
         }
 
         UiAct[] ConnectionsActs() {
+            var tab = inspector.ConnectionsTab;
             var coverage = CommandBand.EditsCoverage(host.Selected.Identity);
-            if (coverage && host.CrossingConnections.ActiveCircuit != null)
-                return host.CrossingConnections.PickActs();
-            if (coverage && host.Editor.Attachment != null) return inspector.ConnectionsTab.ReplacementActs();
-            if (!host.Kind.IsStarter && !host.Kind.HoldsConstructionSegments && !inspector.ConnectionsTab.Binding.HoldsBinding) return coverage ? inspector.ConnectionsTab.ReplacementActs() : Array.Empty<UiAct>();
-            var row = inspector.ConnectionsTab.LocationActs(host.Blocks.EditBlock());
-            return inspector.ConnectionsTab.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
+            if (coverage && host.CrossingConnections.ActiveCircuit != null) return host.CrossingConnections.PickActs();
+            if (coverage && host.Editor.Attachment != null) return tab.ReplacementActs();
+            var holdsLocation = host.Kind.IsStarter || host.Kind.HoldsConstructionSegments || tab.Binding.HoldsBinding;
+            if (!holdsLocation) return coverage ? tab.ReplacementActs() : Array.Empty<UiAct>();
+            var row = tab.LocationActs(host.Blocks.EditBlock());
+            return tab.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
         }
 
-        UiAct[] ChangesActs() => inspector.ChangesTab.Acts().Concat(new[] { inspector.Modification.RecheckAct(), inspector.Modification.GuideAct() }).ToArray();
+        UiAct[] ChangesActs() {
+            var modification = inspector.Modification;
+            return inspector.ChangesTab.Acts().Concat(new[] { modification.RecheckAct(), modification.GuideAct() }).ToArray();
+        }
 
+        // The object count with the active filter, the button that shows or hides the rows, and the rows.
         void DrawOutlinerSection(UIPanelBuilder builder) {
             builder.AddHRule();
-            var filter = host.Outliner.SearchText;
-            var outlinerFilter = host.Outliner.Filter;
-            var filtered = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
-            var filterParts = new List<string>();
-            if (outlinerFilter != OutlinerFilter.All) filterParts.Add(CompactRail.FilterName(outlinerFilter));
-            if (!String.IsNullOrEmpty(filter)) filterParts.Add("\"" + filter + "\"");
-            Func<string, string> countMarkup = summary => filtered
-                ? "<style=Footnote><color=" + ScenePatcherUi.Amber + ">" + ScenePatcherUi.Literal(summary) + "</color> (" + ScenePatcherUi.Literal(String.Join(", ", filterParts)) + ")</style>"
-                : "<style=Footnote>" + ScenePatcherUi.Literal(summary) + "</style>";
-            var labelTip = filtered
-                ? "Active outliner filter: " + String.Join(", ", filterParts) + ". Switch to the full window to change or reset the filter."
-                : "Inactive loaded objects are included.";
-            var open = ui.Presentation.Rail.OutlinerShown;
-            var initial = open ? "" : countMarkup(host.Outliner.Summary(host.Outliner.BuildTree(out _)));
+            var outliner = host.Outliner;
+            var rail = ui.Presentation.Rail;
+            var filter = ActiveFilter();
+            Func<string, string> countMarkup = summary => CountMarkup(summary, filter);
+            var countTip = filter == null
+                ? "Inactive loaded objects are included."
+                : $"Active outliner filter: {filter}. Switch to the full window to change or reset the filter.";
+            var open = rail.OutlinerShown;
+            // The rows fill in the count when they are built; without rows the count comes from the tree.
+            var count = open ? "" : countMarkup(outliner.Summary(outliner.BuildTree(out _)));
             TMP_Text countLine = null;
             ui.HRow(builder, row => {
-                var countRect = ui.Line(row, initial, "Objects", labelTip, ScenePatcherUi.RowHeight);
+                var countRect = ui.Line(row, count, "Objects", countTip, ScenePatcherUi.RowHeight);
                 countRect.EqualFlexibleWidth(0);
                 countLine = countRect.GetComponent<TMP_Text>() ?? countRect.GetComponentInChildren<TMP_Text>(true);
-                var toggle = ui.Button(row, open ? "Hide outliner" : "Show outliner", () => ui.Presentation.Rail.ToggleOutliner());
-                ui.FitButton(toggle, "Hide outliner", "Show outliner");
-                toggle.Tooltip(open ? "Hide outliner" : "Show outliner", open ? "Hide the outliner to leave more of the world in view." : "Show the outliner in the compact window.");
+                DrawOutlinerToggle(row, open);
             });
             if (!open) return;
-            var outliner = builder.VStack(column => host.Outliner.DrawRows(column, countLine, countMarkup)).gameObject.AddComponent<LayoutElement>();
-            outliner.minHeight = outliner.preferredHeight = ui.Presentation.Rail.OutlinerHeight;
-            outliner.flexibleHeight = 0; outliner.flexibleWidth = 10000;
+            var rows = builder.VStack(column => outliner.DrawRows(column, countLine, countMarkup)).gameObject.AddComponent<LayoutElement>();
+            rows.minHeight = rail.OutlinerHeight;
+            rows.preferredHeight = rail.OutlinerHeight;
+            rows.flexibleHeight = 0;
+            rows.flexibleWidth = 10000;
         }
 
-        internal void LogSwitch(string state) {
-            var pending = host.Input.Selection?.Pending;
-            var view = CurrentView();
-            var contextName = host.Guided.Enabled ? view.Title + " (" + (host.Guided.Kind == null ? "Target" : GuidedTaskPanel.Name(host.Guided.Kind.Value) + "/" + host.Guided.Step) + ")" : view.Title;
-            PatcherLog.Debug("Compact window: " + state + "; tab=" + contextName +
-                "; inspected=" + (host.Selected == null ? "none" : host.Selected.DisplayName + " (" + host.Selected.Identity.Path + ")") +
-                "; pending world choice=" + (pending == null ? "no" : "yes (" + pending.Kind + ", candidate " + (host.Input.Selection.Find(pending.Candidate) == null ? "none" : "clicked") + ")"));
+        void DrawOutlinerToggle(UIPanelBuilder row, bool open) {
+            var label = open ? "Hide outliner" : "Show outliner";
+            var tip = open ? "Hide the outliner to leave more of the world in view." : "Show the outliner in the compact window.";
+            var toggle = ui.Button(row, label, () => ui.Presentation.Rail.ToggleOutliner());
+            ui.FitButton(toggle, "Hide outliner", "Show outliner");
+            toggle.Tooltip(label, tip);
+        }
+
+        // The outliner's filter and search text as one phrase; null when the outliner lists every object.
+        string ActiveFilter() {
+            var parts = new List<string>();
+            var filter = host.Outliner.Filter;
+            var search = host.Outliner.SearchText;
+            if (filter != OutlinerFilter.All) parts.Add(CompactRail.FilterName(filter));
+            if (!String.IsNullOrEmpty(search)) parts.Add($"\"{search}\"");
+            return parts.Count == 0 ? null : String.Join(", ", parts);
+        }
+
+        // A filtered count is amber and names the filter.
+        static string CountMarkup(string summary, string filter) {
+            var count = ScenePatcherUi.Literal(summary);
+            if (filter == null) return $"<style=Footnote>{count}</style>";
+            return $"<style=Footnote><color={ScenePatcherUi.Amber}>{count}</color> ({ScenePatcherUi.Literal(filter)})</style>";
         }
     }
 }

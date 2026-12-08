@@ -19,16 +19,22 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         internal static SavedWindowBounds Read(string windowIdentifier) {
-            var record = Game.GlobalPreferences.GetString(Key(windowIdentifier));
+            var record = Record(windowIdentifier);
             if (string.IsNullOrEmpty(record)) return default;
             return new SavedWindowBounds(true, ReadShown(record), ReadSize(record));
         }
 
         internal static void Forget(string windowIdentifier) {
             try {
-                Game.GlobalPreferences.SetString(Key(windowIdentifier), "");
+                SetRecord(windowIdentifier, "");
             } catch { }
         }
+
+        // The record as the game keeps it. Both throw while the game's preferences are unavailable.
+        internal static string Record(string windowIdentifier) => Game.GlobalPreferences.GetString(Key(windowIdentifier));
+
+        internal static void SetRecord(string windowIdentifier, string record) =>
+            Game.GlobalPreferences.SetString(Key(windowIdentifier), record);
 
         // Asks the game to save where the window is now.
         internal static void Save(GameWindow window) {

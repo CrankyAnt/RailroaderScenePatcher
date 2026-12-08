@@ -64,7 +64,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (currentScale != Scale) host.Help.RequestFit();
             screen = size;
             Scale = currentScale;
-            host.WorldUi.Invalidate();
+            host.VisibleUi.Invalidate();
             if (host.Entry.Floating && !PlaceFloatingEntry()) {
                 if (host.IsOpen) host.Close();
                 return;
@@ -120,7 +120,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void CollectOtherUi() {
             occupied.Clear();
-            host.WorldUi.Collect(occupied, false);
+            host.VisibleUi.Collect(occupied, false);
         }
     }
 }

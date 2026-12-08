@@ -5,6 +5,7 @@ using RailroaderScenePatcher.Core.Editing;
 using UI.Builder;
 using UI.Tooltips;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Window {
@@ -56,5 +57,30 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         TooltipInfo Tooltip() => new TooltipInfo("Outliner width", CommandBand.Tooltip("Drag to resize the outliner.", host.LockReason));
+    }
+
+    // The drag itself: the column's width follows the pointer between the minimum and the maximum.
+    internal sealed class ColumnDivider : MonoBehaviour, IBeginDragHandler, IDragHandler {
+        internal LayoutElement Column;
+        internal float Minimum;
+        internal Func<float> Maximum;
+        internal Action<float> Changed;
+        float start;
+
+        public void OnBeginDrag(PointerEventData data) {
+            start = Column == null ? 0 : Column.preferredWidth;
+        }
+
+        public void OnDrag(PointerEventData data) {
+            if (Column == null) return;
+            var canvas = GetComponentInParent<Canvas>();
+            var scale = canvas == null || canvas.scaleFactor <= 0 ? 1 : canvas.scaleFactor;
+            var dragged = (data.position.x - data.pressPosition.x) / scale;
+            var most = Mathf.Max(Minimum, Maximum == null ? Minimum : Maximum());
+            var width = Mathf.Clamp(start + dragged, Minimum, most);
+            Column.minWidth = width;
+            Column.preferredWidth = width;
+            Changed?.Invoke(width);
+        }
     }
 }

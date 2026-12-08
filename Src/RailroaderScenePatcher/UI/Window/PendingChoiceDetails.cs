@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.World;
 using UI.Builder;
+using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace RailroaderScenePatcher.UI.Window {
     // The pending world choice in the session details window: what is being chosen, the current candidate, and a
@@ -80,6 +83,31 @@ namespace RailroaderScenePatcher.UI.Window {
                     else if (ReferenceEquals(pending.Highlight, offer)) pending.Highlight = null;
                 };
             }
+        }
+    }
+
+    // Tells when the pointer enters and leaves a control; a control that is switched off counts as left.
+    internal sealed class HoverReport : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler {
+        internal Action<bool> Changed;
+        bool over;
+
+        public void OnPointerEnter(PointerEventData data) {
+            over = true;
+            Changed?.Invoke(true);
+        }
+
+        public void OnPointerExit(PointerEventData data) {
+            Leave();
+        }
+
+        void OnDisable() {
+            Leave();
+        }
+
+        void Leave() {
+            if (!over) return;
+            over = false;
+            Changed?.Invoke(false);
         }
     }
 }

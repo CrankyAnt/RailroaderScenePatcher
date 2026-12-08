@@ -33,7 +33,7 @@ namespace RailroaderScenePatcher.Session {
                 Blocker.Initialize(Selection.WorldInput);
                 Blocker.RefreshRegions = SyncRegions;
                 Blocker.ResolveInspectionClick = point => host.Window.Open && !host.Requests.Busy
-                    ? Selection.ResolveInspectionClick(point, host.Window.Presentation.WorldUi.WorldBounds())
+                    ? Selection.ResolveInspectionClick(point, host.Window.Presentation.VisibleUi.WorldBounds())
                     : default;
                 Blocker.ScrollChoiceList = Selection.ScrollChoiceList;
             } catch (Exception e) {

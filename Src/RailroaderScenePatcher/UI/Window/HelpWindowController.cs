@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 if (Shown) window.Refresh();
                 else window.Show();
                 ticksUntilFit = 2;
-                host.WorldUi.Invalidate();
+                host.VisibleUi.Invalidate();
                 host.RequestRefresh();
             } catch {
                 Region = null;
@@ -99,7 +99,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void ShownChanged(bool shown) {
-            host.WorldUi.Invalidate();
+            host.VisibleUi.Invalidate();
             if (shown || host.Disposed) return;
             Region = null;
             host.RequestRefresh();
@@ -132,7 +132,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 Canvas.ForceUpdateCanvases();
                 if (view != null) view.verticalNormalizedPosition = 1;
                 PlaceBesideMainWindow(native, fit.Width, frame.y);
-                host.WorldUi.Invalidate();
+                host.VisibleUi.Invalidate();
             } catch { }
         }
 

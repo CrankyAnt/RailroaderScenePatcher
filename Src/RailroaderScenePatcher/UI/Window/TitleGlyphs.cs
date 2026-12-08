@@ -3,7 +3,7 @@
 using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window {
-    // Draws the title bar's Reset layout and Session details glyphs.
+    // Draws the title bar's Reset layout, Session details and window mode glyphs.
     internal static class TitleGlyphs {
         const int Size = 56;
         const int Samples = 3;
@@ -30,6 +30,23 @@ namespace RailroaderScenePatcher.UI.Window {
         // A framed sheet with two lines of text.
         internal static Sprite Details(out Texture2D texture) =>
             GlyphRenderer.DrawSquare("CrankyAnt Scene Patcher details glyph", Size, Samples, OnDetailsSheet, out texture);
+
+        // Four corner brackets: they point inwards for the switch to the compact window, outwards for the way back.
+        internal static Sprite Mode(bool toCompact, out Texture2D texture) {
+            const float stroke = 8;
+            const float outwardArm = 22;
+            const float inwardElbow = 24;
+            bool Covers(Vector2 point) {
+                var u = Mathf.Min(point.x, Size - point.x);
+                var v = Mathf.Min(point.y, Size - point.y);
+                if (!toCompact) return (u <= stroke && v <= outwardArm) || (v <= stroke && u <= outwardArm);
+                var onUpright = u >= inwardElbow - stroke && u <= inwardElbow && v <= inwardElbow;
+                var onLevel = v >= inwardElbow - stroke && v <= inwardElbow && u <= inwardElbow;
+                return onUpright || onLevel;
+            }
+            var name = toCompact ? "CrankyAnt Scene Patcher compact glyph" : "CrankyAnt Scene Patcher full window glyph";
+            return GlyphRenderer.DrawSquare(name, Size, Samples, Covers, out texture);
+        }
 
         static bool OnArc(Vector2 point) {
             var offset = point - ArcCentre;

@@ -228,7 +228,7 @@ namespace RailroaderScenePatcher.Session {
 
         void LateUpdate() {
             if (World.Capabilities != null) CrossingMastBells.Update();
-            Window.Presentation?.Tooltip.Tick();
+            Window.Presentation?.TooltipPause.Tick();
         }
 
         void OnApplicationFocus(bool focused) => FileVersion.FocusChanged(focused);
