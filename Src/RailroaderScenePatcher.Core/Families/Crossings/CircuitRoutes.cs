@@ -171,7 +171,7 @@ public sealed class CircuitRoute {
 }
 internal enum CircuitFaultKind {
     Incomplete, NoRoute, TurnsBack, SamePoint, NotAlongOneRoute, IslandOffRoute, NoSearchRoute, SearchDetour,
-    PickStart, PickEnd, PlaceIsland, IslandNotNumbers, OffRoute
+    PickStart, PickEnd, PlaceIsland, IslandNotNumbers, OffRoute, MissingAdditionId, AdditionExists, PreviewFailed
 }
 internal sealed class CircuitFault {
     internal CircuitFault(CircuitFaultKind kind, string text, params string[] segments) { Kind = kind; Text = text; Segments = segments ?? Array.Empty<string>(); }
@@ -180,6 +180,11 @@ internal sealed class CircuitFault {
     public IReadOnlyList<string> Segments { get; }
     public IReadOnlyList<string> Expected { get; internal set; } = Array.Empty<string>();
     public string? Role { get; internal set; }
+    internal StatusTone Tone => Kind switch {
+        CircuitFaultKind.IslandNotNumbers or CircuitFaultKind.MissingAdditionId => StatusTone.Warning,
+        CircuitFaultKind.PreviewFailed => StatusTone.Bad,
+        _ => StatusTone.Plain,
+    };
     public override string ToString() => Text;
 }
 public enum IslandBasis { Current, Pad, Road, Click, Entered }
@@ -332,6 +337,9 @@ internal sealed class CircuitDraft {
         RouteMissing = new(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete), IslandMissing = new(CircuitFaultKind.PlaceIsland, PlaceIsland),
         IslandNotEntered = new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers), ClickOffRoute = new(CircuitFaultKind.OffRoute, OffRoute),
         IslandOutside = new(CircuitFaultKind.IslandOffRoute, CircuitSpans.IslandOffRoute);
+    internal static readonly CircuitFault MissingAdditionId = new(CircuitFaultKind.MissingAdditionId, "Preview needs a detection addition ID."),
+        AdditionExists = new(CircuitFaultKind.AdditionExists, "This detection addition already exists. Click Open existing addition.");
+    internal static CircuitFault PreviewFailed(string reason) => new(CircuitFaultKind.PreviewFailed, reason);
     string[] shown = { "", "" };
     bool moved;
     (TrackLocation At, IslandSpan Span)? kept;

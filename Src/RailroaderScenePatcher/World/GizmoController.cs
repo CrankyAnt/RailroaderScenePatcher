@@ -20,7 +20,7 @@ namespace RailroaderScenePatcher.World {
         PatchEngine engine;
         InspectedTarget inspected;
         PlacementGesture gesture;
-        Action<Outcome, string, StatusTone> finished;
+        Action<Outcome, (string Text, StatusTone Tone)?> finished;
         bool holding;
         SceneTargetHandler scene;
         object target;
@@ -87,7 +87,7 @@ namespace RailroaderScenePatcher.World {
         }
         Placement DisplayPlacement(Placement root) => groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);
 
-        internal void Initialize(PatchEngine engine, SceneTargetHandler scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, string, StatusTone> finished) {
+        internal void Initialize(PatchEngine engine, SceneTargetHandler scene, MapEditorAttachment attachment, TargetIdentity identity, InspectedTarget inspected, TransformGizmoMode mode, TrackPlacedObjects trackPlaced, Func<bool> inputBlocked, Action beginEdit, Action<Outcome, (string Text, StatusTone Tone)?> finished) {
             this.engine = engine; this.scene = scene; this.attachment = attachment; this.identity = identity; this.inspected = inspected; this.finished = finished;
             this.inputBlocked = inputBlocked; this.beginEdit = beginEdit; this.trackPlaced = trackPlaced;
             dragFault = new DragFault(attachment.Fault);
@@ -139,13 +139,13 @@ namespace RailroaderScenePatcher.World {
             if (stopping || gesture == null) return;
             var result = gesture.Complete();
             Stop(false);
-            if (result != null) finished?.Invoke(result, null, StatusTone.Plain);
+            if (result != null) finished?.Invoke(result, null);
         }
 
         void Fail(string message) {
             var result = gesture?.Cancel();
             Stop(false);
-            finished?.Invoke(null, "Gizmo refused: " + message + (result?.Error == null ? "" : "; " + result.Error), StatusTone.Bad);
+            finished?.Invoke(null, ("Gizmo refused: " + message + (result?.Error == null ? "" : "; " + result.Error), StatusTone.Bad));
         }
 
         internal override void Cancel() { Stop(true); }
@@ -163,9 +163,9 @@ namespace RailroaderScenePatcher.World {
                     var detail = String.Join("; ", cleanup);
                     var message = EditingFault.Describe(EditingFailure.GizmoCleanup, detail);
                     dragFault?.Fail(EditingFailure.GizmoCleanup, detail, identity?.Path);
-                    if (notify) finished?.Invoke(result, message, StatusTone.Plain);
-                } else if (notify) finished?.Invoke(result, result?.Error == null ? "Drag cancelled. Previous placement restored." : "Gizmo drag cancellation failed: " + result.Error,
-                    result?.Error == null ? StatusTone.Plain : StatusTone.Bad);
+                    if (notify) finished?.Invoke(result, (message, StatusTone.Plain));
+                } else if (notify) finished?.Invoke(result, result?.Error == null ? ("Drag cancelled. Previous placement restored.", StatusTone.Plain)
+                    : ("Gizmo drag cancellation failed: " + result.Error, StatusTone.Bad));
             } finally { if (gameObject != null) Destroy(gameObject); }
         }
 

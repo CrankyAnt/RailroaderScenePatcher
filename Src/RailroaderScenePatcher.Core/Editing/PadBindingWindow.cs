@@ -16,6 +16,9 @@ internal static class PadBindingWindow {
     internal static string PadPlacement(string action) =>
         action + " moved the pad object only. Change its track binding on Connections to move the pad geometry.";
 
+    internal static (string? Text, StatusTone Tone) Completion(bool padPlacement, string action, string? result) =>
+        padPlacement ? (PadPlacement(action), StatusTone.Plain) : (result, StatusTone.Good);
+
     internal static string PadGizmoState(bool dragging) => dragging ? PadGizmoDragging : "Drag the gizmo to move the pad along the track.";
 
     internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending, bool guided) =>

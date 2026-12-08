@@ -384,7 +384,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (pick != CoveragePick.Island) PickEnd(pick == CoveragePick.Start, at);
             else {
                 var problem = draft.Place(at);
-                if (problem != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem.Text, StatusTone.Plain);
+                if (problem != null) host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem.Text, problem.Tone);
             }
         }
 
@@ -593,14 +593,14 @@ namespace RailroaderScenePatcher.UI.Panels {
             var preview = ScenePatcherUi.Slot("Preview", "Check the circuit route and see the spans that Apply would write. Preview changes nothing.", block ?? reason ??
                 (DetachPrepared ? "The detach preview is ready. Click Close editor to return without applying it." : null), () => {
                 var id = creating ? (newAddition ?? "").Trim() : coverageAddition;
-                if (id == "") { RefuseDraft("Preview needs a detection addition ID.", StatusTone.Warning); return; }
+                if (id == "") { RefuseDraft(CircuitDraft.MissingAdditionId); return; }
                 if (creating && current?.Circuits.Any(c => OwnDetection(c.Key) && DetectionAddition.Id(c.Key) == id) == true) {
-                    RefuseDraft("This detection addition already exists. Click Open existing addition.", StatusTone.Plain); return;
+                    RefuseDraft(CircuitDraft.AdditionExists); return;
                 }
                 CircuitCoverage value; CircuitFault problem;
                 try { value = draft.Value(id != null, CrossingDetectionTrack.Routes(), out problem); }
-                catch (Exception e) { RefuseDraft(PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); return; }
-                if (value == null) RefuseDraft(problem?.Text, problem?.Kind == CircuitFaultKind.IslandNotNumbers ? StatusTone.Warning : StatusTone.Plain);
+                catch (Exception e) { value = null; problem = CircuitDraft.PreviewFailed(PatcherLog.Reason(e, useBaseException: true)); }
+                if (value == null) RefuseDraft(problem);
                 else Prepare(session, identity, circuit, value, id);
             });
             string ApplyBlock() => block ?? CircuitDraft.ApplyBlock(preparedCoverage?.Circuit == circuit && preparedCoverage.Preview.Error == null
@@ -666,11 +666,8 @@ namespace RailroaderScenePatcher.UI.Panels {
                 preparedCoverage = new PreparedCoverage { Circuit = circuit, Addition = addition, Value = value, Preview = preview, Routes = routes, Warnings = warnings, Stamp = host.ChangeStamp() };
                 preparedCoverage.CaptureDraft(draft.Stamp);
                 if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error);
-                else {
-                    var (text, tone) = CircuitDraft.PreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
-                        retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count);
-                    host.Feedback.Report(PatcherBehaviour.CoveragePlace, text, tone);
-                }
+                else host.Feedback.Report(PatcherBehaviour.CoveragePlace, CircuitDraft.PreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
+                    retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count));
                 host.Presentation?.RequestRefresh();
             });
         }
@@ -684,9 +681,9 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
         }
 
-        void RefuseDraft(string reason, StatusTone tone) {
+        void RefuseDraft(CircuitFault problem) {
             preparedCoverage = null; appliedRoutes = null;
-            host.Feedback.Report(PatcherBehaviour.CoveragePlace, reason, tone);
+            host.Feedback.Report(PatcherBehaviour.CoveragePlace, problem.Text, problem.Tone);
             ui.Presentation.RequestRefresh();
         }
 

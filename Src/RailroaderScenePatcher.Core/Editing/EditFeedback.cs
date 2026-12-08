@@ -17,6 +17,11 @@ internal sealed class EditFeedback {
         unchanged ? UnchangedResult
         : reverted ? action + " completed. This matches the value the object has without this mod, so Scene Patcher cleared the mod value."
         : completed ?? action + " completed.";
+    internal static (string Text, StatusTone Tone) GizmoResult(Outcome? outcome, bool pad) =>
+        outcome is not { Applied: true } ? ("Gizmo placement refused: " + outcome?.Error, StatusTone.Bad)
+        : outcome.Unchanged ? ("Placement unchanged.", StatusTone.Plain)
+        : pad ? (PadBindingWindow.PadPlacement("Gizmo placement"), StatusTone.Plain)
+        : ("Placement completed.", StatusTone.Good);
     internal static bool RecoveryWarning(FailureKind kind) => kind == FailureKind.AwaitingOutput;
     internal static string LogEntry(string? place, string? objectPath, string message) =>
         (String.IsNullOrEmpty(place) ? "" : "[" + place + "] ") + (String.IsNullOrEmpty(objectPath) ? "" : objectPath + ": ") + message;
@@ -98,6 +103,7 @@ internal sealed class EditFeedback {
         messages.Insert(0, New(place, message, tone, false));
         Log();
     }
+    internal void Report(string place, (string Text, StatusTone Tone) message) => Report(place, message.Text, message.Tone);
     internal void Follow(string place, string message, StatusTone tone) {
         messages.RemoveAll(m => m.FollowUp);
         messages.Insert(0, New(place, message, tone, true));

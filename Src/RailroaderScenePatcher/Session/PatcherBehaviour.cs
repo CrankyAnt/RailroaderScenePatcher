@@ -1096,8 +1096,7 @@ namespace RailroaderScenePatcher.Session {
             var problem = pending?.Problem ?? (selectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : selectionProblem);
             var offers = pending == null ? null : pending.Offers.Select(offer => offer.Label).ToArray();
             var forObject = pending?.Source == null ? null : Selected?.Identity.Path;
-            var line = problem == null ? null : EditFeedback.LogEntry("World choice", forObject, problem + (offers == null || offers.Length < 2 ? ""
-                : " Candidates: " + String.Join("; ", offers.Select((label, i) => (i + 1) + " " + SelectionOffers.ChoiceLabel(label, offers, 80)))));
+            var line = problem == null ? null : SelectionOffers.ChoiceLog(forObject, problem, offers);
             if (line == loggedChoiceProblem) return;
             loggedChoiceProblem = line;
             if (line != null) PatcherLog.Debug(line);
@@ -1115,7 +1114,7 @@ namespace RailroaderScenePatcher.Session {
                 var forObject = selection.Pending?.Source == null ? null : Selected?.Identity.Path;
                 var candidate = selection.Confirm();
                 if (candidate == null) { presentation?.RequestRefresh(); return; }
-                PatcherLog.Debug(() => EditFeedback.LogEntry("World choice", forObject, "Confirmed choice: " + candidate.Choice.Label + "."));
+                PatcherLog.Debug(() => SelectionOffers.ChoiceConfirmedLog(forObject, candidate.Choice.Label));
                 if (!inspectOnly) feedback.ChoiceConfirmed(attachment?.Session);
                 ClearPickedTrack();
                 selectionProblem = null;
@@ -1299,11 +1298,11 @@ namespace RailroaderScenePatcher.Session {
             presentation?.ClearFocusForEdit();
             Queue(place, action, pin => {
                 var fixedPlacement = place == PlacementPlace || place == SnapPlace || (place == FollowPlace && action == "Stop following");
-                var truthful = IsPad && (fixedPlacement || place == FollowPlace) ? PadBindingWindow.PadPlacement(action) : null;
+                var completion = PadBindingWindow.Completion(IsPad && (fixedPlacement || place == FollowPlace), action, result);
                 var target = Selected?.Identity;
                 Func<Outcome> guard = guarded && target != null ? () => attachment.Session.GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = ReadEditDrafts(submitted);
-                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, truthful ?? result, guard, truthful != null ? StatusTone.Plain : StatusTone.Good);
+                var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment.Session, inspection), pin, completion.Text, guard, completion.Tone);
                 if (applied) {
                     if (consumes) selection?.Consume();
                     OwnChange(); RefreshAfterEdit(drafts, fixedPlacement ? place : null);
@@ -1383,12 +1382,10 @@ namespace RailroaderScenePatcher.Session {
                 EditDrafts drafts = null;
                 gizmo.Initialize(engine, capabilities, attachment, Selected.Identity, inspection, mode, trackPlaced, () => Requests.Busy, () => {
                     terrainBeforeGizmo = TerrainRevision(); drafts = ReadEditDrafts();
-                }, (outcome, message, tone) => {
+                }, (outcome, message) => {
                     gizmo = null; gizmoEnded = Time.frameCount; gizmoArmKey = null;
                     if (outcome?.Applied == true && !outcome.Unchanged) CrossingConnections.ResetPreview();
-                    const string refusal = "Gizmo placement refused: ";
-                    feedback.Report(GizmoPlace, message ?? (outcome?.Applied == true ? (outcome.Unchanged ? "Placement unchanged." : IsPad ? PadBindingWindow.PadPlacement("Gizmo placement") : "Placement completed.") : refusal + outcome?.Error),
-                        message != null ? tone : outcome?.Applied == true ? (outcome.Unchanged || IsPad ? StatusTone.Plain : StatusTone.Good) : StatusTone.Bad);
+                    feedback.Report(GizmoPlace, message ?? EditFeedback.GizmoResult(outcome, IsPad));
                     OwnChange(); RefreshAfterEdit(drafts, outcome?.Applied == true && !outcome.Unchanged ? GizmoPlace : null);
                     WaitForEditTerrain(terrainBeforeGizmo);
                     attachment?.RefreshChrome();

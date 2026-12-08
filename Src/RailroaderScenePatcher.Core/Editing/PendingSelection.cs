@@ -217,6 +217,11 @@ public static class SelectionOffers {
         return Array.Empty<SelectionIdentity>();
     }
     internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
+    internal static string ChoiceLog(string? forObject, string problem, IReadOnlyList<string>? offers) =>
+        EditFeedback.LogEntry("World choice", forObject, problem + (offers == null || offers.Count < 2 ? ""
+            : " Candidates: " + String.Join("; ", offers.Select((label, i) => (i + 1) + " " + ChoiceLabel(label, offers, 80)))));
+    internal static string ChoiceConfirmedLog(string? forObject, string label) =>
+        EditFeedback.LogEntry("World choice", forObject, "Confirmed choice: " + label + ".");
     internal static string ChoiceTag(string word, int number, int offers) => offers > 1 && number > 0 ? word + " " + number : word;
     internal static string ChoiceLine(string word, int number, int offers, SelectionIdentity identity) =>
         EditReasons.Sentence(ChoiceTag(word, number, offers) + ": " + ReferenceReadout.Selection(identity, ReferenceStatus.Observed));
