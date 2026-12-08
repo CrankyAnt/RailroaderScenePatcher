@@ -371,7 +371,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             }
             // The Circuit route section already shows a route fault in red, so the status line stays clear.
             if (draft.RouteFault != null) host.Feedback.ClearPlace(PatcherBehaviour.CoveragePlace);
-            else host.Feedback.Report(PatcherBehaviour.CoveragePlace, NextStep(), StatusTone.Plain);
+            else host.Feedback.Report(PatcherBehaviour.CoveragePlace, NextStep());
         }
         internal void HandleConfirmedPick(SpatialCandidate candidate, ConfirmedSelection picked) {
             if (!(choosing is CoveragePick pick)) return;
@@ -435,21 +435,21 @@ namespace RailroaderScenePatcher.UI.Panels {
         };
 
         // What to do now, step by step; a route fault takes the place of the step.
-        internal string NextStep() {
+        internal (string Text, StatusTone Tone) NextStep() {
             if (choosing is CoveragePick pick && host.Selection?.Pending != null) {
                 switch (pick) {
-                    case CoveragePick.Start: return "Click the track where the circuit starts, then click Confirm.";
-                    case CoveragePick.End: return "Click the track where the circuit ends, then click Confirm.";
-                    default: return "Click the circuit route where the road crosses it, then click Confirm.";
+                    case CoveragePick.Start: return ("Click the track where the circuit starts, then click Confirm.", StatusTone.Plain);
+                    case CoveragePick.End: return ("Click the track where the circuit ends, then click Confirm.", StatusTone.Plain);
+                    default: return ("Click the circuit route where the road crosses it, then click Confirm.", StatusTone.Plain);
                 }
             }
-            if (draft.RouteFault != null) return draft.RouteFault.Text;
-            if (draft.Start == null) return "Step 1 of 3: " + CircuitDraft.PickStart;
-            if (draft.End == null) return "Step 2 of 3: " + CircuitDraft.PickEnd;
-            if (draft.Route == null) return draft.RouteProblem.Text;
-            if (draft.Island == null) return CircuitDraft.PlaceIsland;
-            if (draft.Changed) return "Step 3 of 3: Check the island span, then click Preview.";
-            return "This circuit keeps its spans until you pick a new start or end, or move or resize the island span.";
+            if (draft.RouteFault != null) return (draft.RouteFault.Text, StatusTone.Bad);
+            if (draft.Start == null) return ("Step 1 of 3: " + CircuitDraft.PickStart, StatusTone.Plain);
+            if (draft.End == null) return ("Step 2 of 3: " + CircuitDraft.PickEnd, StatusTone.Plain);
+            if (draft.Route == null) return (draft.RouteProblem.Text, StatusTone.Plain);
+            if (draft.Island == null) return (CircuitDraft.PlaceIsland, StatusTone.Plain);
+            if (draft.Changed) return ("Step 3 of 3: Check the island span, then click Preview.", StatusTone.Plain);
+            return ("This circuit keeps its spans until you pick a new start or end, or move or resize the island span.", StatusTone.Plain);
         }
 
         static string EndLine(string caption, string mark, TrackLocation at) {
@@ -481,9 +481,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
             ScenePatcherUi.Section(builder, "Circuit route");
             var step = NextStep();
-            if (draft.RouteFault != null && step == draft.RouteFault.Text)
-                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, ScenePatcherUi.Literal(step)));
-            else ScenePatcherUi.PlainLabel(builder, step);
+            ScenePatcherUi.ToneLabel(builder, step.Text, step.Tone);
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("Start", "white", draft.Start)));
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("End", "pink", draft.End)));
             if (draft.Route != null) {

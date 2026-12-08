@@ -451,6 +451,11 @@ internal sealed class ScenePatcherUi {
 
     internal static string? ToneColor(StatusTone tone) =>
         tone == StatusTone.Good ? Green : tone == StatusTone.Warning ? Amber : tone == StatusTone.Bad ? Red : null;
+    internal static string ToneMarkup(string text, StatusTone tone) => ToneColor(tone) is { } color ? Tint(color, text) : Literal(text);
+    internal static void ToneLabel(UIPanelBuilder builder, string text, StatusTone tone) {
+        if (ToneColor(tone) is { } color) builder.AddLabel(Tint(color, text));
+        else PlainLabel(builder, text);
+    }
     internal static string BadgeMarkup(ObjectLabels.Badge badge) => "<color=" + ToneColor(badge.Tone) + "><b><size=90%>" + badge.Text + "</size></b></color>";
 
     internal static RectTransform AddLampDot(RectTransform lamp, string color) {

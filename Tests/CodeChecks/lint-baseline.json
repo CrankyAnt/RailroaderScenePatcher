@@ -453,7 +453,7 @@
     "Src/RailroaderScenePatcher/UI/Window/CompactRailController.cs": 1,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": 4,
     "Src/RailroaderScenePatcher/UI/Window/GuideLinks.cs": 1,
-    "Src/RailroaderScenePatcher/UI/Window/InspectorLayout.cs": 30,
+    "Src/RailroaderScenePatcher/UI/Window/InspectorLayout.cs": 29,
     "Src/RailroaderScenePatcher/UI/Window/MessageAreaFit.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/NativePresentation.cs": 3,
     "Src/RailroaderScenePatcher/UI/Window/ProblemBadgeFit.cs": 2,

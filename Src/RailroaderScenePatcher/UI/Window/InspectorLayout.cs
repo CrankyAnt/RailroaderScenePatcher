@@ -419,9 +419,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
         }
 
-        // An empty map is a plain fact, not a failure, so its line keeps the neutral status style.
-        string SelectionProblemMarkup => host.SelectionProblem == InspectorActions.NothingToSelect
-            ? ScenePatcherUi.Literal(host.SelectionProblem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, host.SelectionProblem);
+        string SelectionProblemMarkup => host.SelectionProblem is { } problem ? ScenePatcherUi.ToneMarkup(problem.Text, problem.Tone) : "";
         string HoldWarning => host.Selected?.Handle is GameObject held ? GroupWorld.HoldWarning(held, FollowsGroup) : null;
         bool FollowsGroup => SupportedEdits.FollowsGroup(host.Selected);
 
@@ -1002,7 +1000,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     : ScenePatcherUi.Literal(purpose + " in the world.");
                 var paused = pending.InspectOnly ? "" : ScenePatcherUi.Literal(" Map Editor selection is paused. Click Cancel to resume it.");
                 var problem = pending.Problem == null || pending.Problem == PendingSelection.SeveralOffers ? ""
-                    : " " + (PendingSelection.IsInstruction(pending.Problem) ? ScenePatcherUi.Literal(pending.Problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, pending.Problem));
+                    : " " + ScenePatcherUi.ToneMarkup(pending.Problem, pending.ProblemTone);
                 var blocker = host.InputBlocker.WorldInputProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, host.InputBlocker.WorldInputProblem);
                 var selectionError = host.SelectionProblem == null ? "" : " " + SelectionProblemMarkup;
                 var candidateLine = "";
@@ -1024,7 +1022,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 state = intro + paused + problem + blocker + selectionError + candidateLine + details;
             } else if (host.Guided.Enabled && !String.IsNullOrEmpty(host.Guided.Recovery)) { source = "Guided task"; state = ScenePatcherUi.Literal(host.Guided.Recovery); }
             else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(session)); }
-            else if (host.SelectionProblem != null) { source = host.SelectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = SelectionProblemMarkup; }
+            else if (host.SelectionProblem != null) { source = host.SelectionProblem?.Text == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = SelectionProblemMarkup; }
             else if (primary == EditFeedback.PrimaryMessage.Reported) { state = null; }
             else if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice) { source = "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Green, "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)); }
             else if (!host.Guided.Enabled && host.Selected != null && host.FooterEditBlock() is string block) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block)); }
@@ -1072,7 +1070,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, host.CancelSelection),
                     ScenePatcherUi.Slot("Focus", "Move the camera to the candidate.", none, () => {
                         try { if (candidate != null) PatcherBehaviour.JumpTo(candidate.Position); }
-                        catch (Exception e) { host.SelectionProblem = "Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
+                        catch (Exception e) { host.SelectionProblem = ("Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
                     }),
                     ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", InspectorActions.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
                 };
@@ -1320,7 +1318,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ScenePatcherUi.PlainLabel(builder, (host.ChoosingSnap ? "Select physical snap target" : pending.Purpose) + ".");
             if (pending.Source != null) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable("Object: " + ReferenceReadout.Selection(pending.Source.Identity,
                 ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
-            if (pending.Problem != null) builder.AddLabel(PendingSelection.IsInstruction(pending.Problem) ? ScenePatcherUi.Literal(pending.Problem) : ScenePatcherUi.Tint(ScenePatcherUi.Red, pending.Problem));
+            if (pending.Problem != null) builder.AddLabel(ScenePatcherUi.ToneMarkup(pending.Problem, pending.ProblemTone));
             var candidate = host.Selection.Find(pending.Candidate);
             if (candidate == null && pending.Offers.Count == 0) ScenePatcherUi.Line(builder, "Select a marking or track in the world.", null, null);
             if (candidate != null) {

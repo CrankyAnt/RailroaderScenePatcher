@@ -145,7 +145,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 ScenePatcherUi.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label
                     + ". Pick the start and the end of the circuit route in the world. In the full window, check the island span and "
                     + "click Preview before you click Apply.", ScenePatcherUi.LineHeight);
-                var step = host.CrossingConnections.NextStep();
+                var step = host.CrossingConnections.NextStep().Text;
                 ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(step)).Tooltip("Circuit route", step);
             } else {
                 PositionOnlyLine(builder);

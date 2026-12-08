@@ -71,7 +71,8 @@ namespace RailroaderScenePatcher.Session {
         SnapRequest preparedSnap;
         bool choosingSnap, worldEditActionOpen, urgentCheck, inMapEditor, staleLogged = true, presentationFailed, fullRefresh, filled, initialSteppedRefresh, escapeHeld, running, applicationFocused, fileCheckAfterFocus, released;
         Action afterSteppedRefresh;
-        string worldEditActionTab, selectionProblem, scenePatchFileInspection = "", status = "Initializing", presentationSnapshot, reloadRequirement, editingStatus = "", severalModifications;
+        (string Text, StatusTone Tone)? selectionProblem;
+        string worldEditActionTab, scenePatchFileInspection = "", status = "Initializing", presentationSnapshot, reloadRequirement, editingStatus = "", severalModifications;
         string loadId = Guid.NewGuid().ToString("N"), idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, terrainState, lastWorldMarkingException, gizmoArmKey, boundKey, loggedChoiceProblem, queuedKey, loggedVerdicts;
         int worldEditActionMode, numericEditFocusFrame, refreshFrame, replayFrame, queuedPasses, gizmoEnded = -10, trackPointFrame = -1, cutFrame = -100, wreckFrame = -100;
         float nextInventoryCheck, nextDefinitionCheck, nextReloadCheck, nextTrackUpdate, comparedAt, nextFileVersionCheck, outstandingUntil;
@@ -172,7 +173,7 @@ namespace RailroaderScenePatcher.Session {
         internal string EditingStatus { get => editingStatus; set => editingStatus = value; }
         internal string ReloadRequirement => reloadRequirement;
         internal string ScenePatchFileInspection => scenePatchFileInspection;
-        internal string SelectionProblem { get => selectionProblem; set => selectionProblem = value; }
+        internal (string Text, StatusTone Tone)? SelectionProblem { get => selectionProblem; set => selectionProblem = value; }
         internal string SeveralModificationsText => severalModifications;
         internal bool DefinitionsStale => definitions.Stale;
         internal string[] PlacementFields => placementFields;
@@ -711,7 +712,7 @@ namespace RailroaderScenePatcher.Session {
                     selectionProblem = null;
                 } catch (Exception e) {
                     selection.Pending?.ClearOffers();
-                    selectionProblem = "The patcher couldn't select at the clicked position. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".";
+                    selectionProblem = ("The patcher couldn't select at the clicked position. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".", StatusTone.Bad);
                 }
             }
             if (inMapEditor && open && inventory != null) {
@@ -816,7 +817,7 @@ namespace RailroaderScenePatcher.Session {
                 }
             } catch (Exception e) { outstanding = PatcherLog.Reason(e, useBaseException: true); }
             return String.Join("|", Guided.Enabled, Guided.Step, Guided.Kind, Guided.Message, Guided.Recovery, Inspector.ActiveTab, presentation?.HelpRegion, Inspector.CandidateDetails, Inspector.GizmoTool, Requests.Place, status, scene?.Status, inventory?.IsStale, inventory?.StaleReason, DefinitionsStale, editingStatus, feedback.Place, feedback.Result,
-                scenePatchFileInspection, String.Join("\n", diagnostics), selectionProblem, inputBlocker?.WorldInputProblem,
+                scenePatchFileInspection, String.Join("\n", diagnostics), selectionProblem?.Text, inputBlocker?.WorldInputProblem,
                 pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
                 pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
                 selection?.Confirmed?.Identity, preparedSnap?.Identity, choosingSnap, gizmo?.State, PadBinding.Shown, outstanding, reloadRequirement, MapEditorReload.Error, TerrainSnapshot(),
@@ -982,10 +983,10 @@ namespace RailroaderScenePatcher.Session {
             failed = e != null;
             if (e == null) {
                 lastWorldMarkingException = null;
-                if (selectionProblem == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
+                if (selectionProblem?.Text == WorldMarkingDiagnostics.DrawFailed) selectionProblem = null;
                 return;
             }
-            selectionProblem = WorldMarkingDiagnostics.DrawFailed;
+            selectionProblem = (WorldMarkingDiagnostics.DrawFailed, StatusTone.Bad);
             if (!PatcherLog.DebugEnabled) return;
             var detail = e.ToString();
             if (detail != lastWorldMarkingException) { lastWorldMarkingException = detail; PatcherLog.Debug(WorldMarkingDiagnostics.DrawFailed + " " + detail); }
@@ -1012,10 +1013,10 @@ namespace RailroaderScenePatcher.Session {
                 if (selection.Pending?.InspectOnly == false) BeginWorldEditAction();
                 if (selection.Pending != null) feedback.ChoiceStarted();
             } catch (Exception e) {
-                // A map whose scan lists no object has nothing to select; say so instead of a reason about the selection.
+                // A map whose scan lists no object has nothing to select; say so as a plain fact instead of a failure about the selection.
                 selectionProblem = kind == SelectionKind.SceneObject && origin == null && InventoryPresentationState.EmptyListReason(inventory) != null
-                    ? InspectorActions.NothingToSelect
-                    : "Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".";
+                    ? (InspectorActions.NothingToSelect, StatusTone.Plain)
+                    : ("Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".", StatusTone.Bad);
             }
         }
 
@@ -1093,7 +1094,7 @@ namespace RailroaderScenePatcher.Session {
 
         void LogChoiceProblem() {
             var pending = selection?.Pending;
-            var problem = pending?.Problem ?? (selectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : selectionProblem);
+            var problem = pending?.Problem ?? (selectionProblem?.Text == WorldMarkingDiagnostics.DrawFailed ? null : selectionProblem?.Text);
             var offers = pending?.Offers;
             var forObject = pending?.Source == null ? null : Selected?.Identity.Path;
             var line = problem == null ? null : SelectionOffers.ChoiceLog(forObject, problem, offers);
@@ -1142,7 +1143,7 @@ namespace RailroaderScenePatcher.Session {
             } catch (Exception e) {
                 if (snapping && selection.Pending == null) EndWorldEditAction();
                 selection.Pending?.Offer(Array.Empty<SelectionCandidate>());
-                selectionProblem = "Couldn't confirm the world selection: " + PatcherLog.Reason(e, useBaseException: true);
+                selectionProblem = ("Couldn't confirm the world selection: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad);
             }
         }
 

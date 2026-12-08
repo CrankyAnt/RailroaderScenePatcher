@@ -108,6 +108,7 @@ public sealed class PendingSelection {
     public SelectionCandidate? Candidate { get; private set; }
     public ConfirmedSelection? Confirmed { get; private set; }
     public string? Problem { get; private set; }
+    internal StatusTone ProblemTone { get; private set; }
 
     public PendingSelection(ISelectionScene scene, SelectionKind kind, string purpose, SelectionCandidate? source = null) {
         this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
@@ -130,6 +131,7 @@ public sealed class PendingSelection {
         var bound = Offers.Count == 0 ? currentBindings?.FirstOrDefault(c => c != null && c.Identity.Kind == Kind) : null;
         Problem = bound != null ? CurrentBindingOffer(bound.Identity) : Offers.Count == 0 ? NoOffer :
             Offers.Count > 1 ? SeveralOffers : null;
+        ProblemTone = StatusTone.Plain;
     }
     public void ClearOffers() {
         Offers = Array.Empty<SelectionCandidate>();
@@ -145,7 +147,6 @@ public sealed class PendingSelection {
     public const string NoOffer = NoOfferStart + "Try a different point.";
     const string NoOfferStart = "No candidate where you clicked. ";
     public static string CurrentBindingOffer(SelectionIdentity current) => NoOfferStart + current + " is already the current binding.";
-    public static bool IsInstruction(string? problem) => problem == SeveralOffers || (problem != null && problem.StartsWith(NoOfferStart, StringComparison.Ordinal));
     public int Number(SelectionCandidate candidate) {
         for (var i = 0; i < Offers.Count; i++) if (ReferenceEquals(Offers[i], candidate)) return i + 1;
         return 0;
@@ -202,6 +203,7 @@ public sealed class PendingSelection {
         Offers = Array.Empty<SelectionCandidate>();
         Candidate = null;
         Problem = problem;
+        ProblemTone = StatusTone.Bad;
         return false;
     }
 
