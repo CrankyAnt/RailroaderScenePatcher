@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.World {
 
         PadBindingGesture BeginDrag(TrackLocation start) {
             var inspected = host.Selected;
-            var world = (host.Capabilities.ModObjectWorld as ModObjectWorld)?.PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
+            var world = ((ModObjectWorld)host.Capabilities.ModObjectWorld!).PadWorld;
             return new PadBindingGesture(start, () => {
                 var target = inspected ?? throw new InvalidOperationException("No object is inspected");
                 var guard = host.Attachment.Session.GuardOutcome(target.Identity);
