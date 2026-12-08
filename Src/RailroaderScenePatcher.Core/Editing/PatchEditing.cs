@@ -466,6 +466,18 @@ namespace RailroaderScenePatcher.Core.Editing {
             catch (InvalidOperationException) { return null; }
         }
         public DependentOutput OutputOf(object resolved) { return engine.Output(resolved); }
+        sealed class ResolvedObservation { internal object Target; }
+        readonly ConditionalWeakTable<SceneObservation, ResolvedObservation> resolvedObservations = new ConditionalWeakTable<SceneObservation, ResolvedObservation>();
+        internal DependentOutput InspectedOutput(SceneObservation inspected, out string problem) {
+            problem = null;
+            try {
+                if (!resolvedObservations.TryGetValue(inspected, out var cached)) {
+                    cached = new ResolvedObservation { Target = Resolve(inspected.Identity) };
+                    resolvedObservations.Add(inspected, cached);
+                }
+                return OutputOf(cached.Target);
+            } catch (Exception e) { problem = PatcherLog.Reason(e, useBaseException: true); return DependentOutput.None; }
+        }
         public Outcome RetryOutput(TargetIdentity target, InspectedTarget inspected = null) {
             var outcome = new Outcome();
             try {

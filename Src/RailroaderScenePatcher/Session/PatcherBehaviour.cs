@@ -111,7 +111,6 @@ namespace RailroaderScenePatcher.Session {
         readonly string[] padLengthFields = { "" };
         readonly List<TargetIdentity> replayed = new List<TargetIdentity>();
         readonly List<object> moved = new List<object>();
-        readonly InspectedOutput inspectedOutput = new InspectedOutput();
 
         // Explicit collaborators (zero partials, zero extra interfaces).
         internal ScenePatcherUi Ui { get; private set; }
@@ -167,7 +166,6 @@ namespace RailroaderScenePatcher.Session {
         internal CrossingCoverageScene CrossingCoverageScene => crossingCoverageScene;
         internal CrossingObjectScene CrossingObjectScene => crossingObjectScene;
         internal LocationSigns LocationSignsScene => scene;
-        internal InspectedOutput InspectedOutput => inspectedOutput;
         internal List<string> Diagnostics => diagnostics;
         internal string StatusText => status;
         internal string EditingStatus { get => editingStatus; set => editingStatus = value; }
@@ -841,7 +839,7 @@ namespace RailroaderScenePatcher.Session {
 
         string TerrainSnapshot() {
             if (attachment == null || Selected == null || !Editable) { terrainFor = null; return ""; }
-            var output = inspectedOutput.Of(attachment.Session, Selected, out var problem);
+            var output = attachment.Session.InspectedOutput(Selected, out var problem);
             var state = problem != null ? "unknown" : output.Error != null ? "stopped" : output.Outstanding.Count != 0 ? "outstanding" : output.Completed.Count != 0 ? "complete" : "none";
             // Read only while outstanding: the key is built from strings and this runs every frame.
             var changeKey = state == "outstanding" ? attachment.ChangeKey : null;

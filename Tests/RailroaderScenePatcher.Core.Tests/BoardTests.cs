@@ -173,27 +173,26 @@ static class BoardTests {
         Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board moves to another tile");
         SceneObservation Observe() => new SceneObservation(board, Sylva, "Location sign", true, board.Position, board.Rotation, new string[0], new string[0], new string[0], "Fixed placement and activity");
         var inspected = Observe();
-        var output = new InspectedOutput();
         var finds = world.Finds;
         for (var frame = 0; frame < 100; frame++) {
-            var current = output.Of(session, inspected, out var problem);
+            var current = session.InspectedOutput(inspected, out var problem);
             Assert(problem == null && current.Outstanding.Count == 2 && !current.Settled, "Every frame reads outstanding output");
         }
         Assert(world.Finds == finds + 1, "One inspection searches once");
         world.BuildTiles(); boards.Poll();
-        Assert(output.Of(session, inspected, out _).Settled && world.Finds == finds + 1, "Completion read without another search");
+        Assert(session.InspectedOutput(inspected, out _).Settled && world.Finds == finds + 1, "Completion read without another search");
         var expected = session.Output(Sylva);
-        var cached = output.Of(session, inspected, out _);
+        var cached = session.InspectedOutput(inspected, out _);
         Assert(cached.Completed.SequenceEqual(expected.Completed) && cached.Outstanding.SequenceEqual(expected.Outstanding) && cached.Error == expected.Error, "Cached read matches resolving read");
         finds = world.Finds;
         var refreshed = Observe();
-        Assert(output.Of(session, refreshed, out _).Settled && output.Of(session, refreshed, out _).Settled && world.Finds == finds + 1, "New observation searches once again");
+        Assert(session.InspectedOutput(refreshed, out _).Settled && session.InspectedOutput(refreshed, out _).Settled && world.Finds == finds + 1, "New observation searches once again");
         var twin = world.Add(new FakeBoard());
         finds = world.Finds;
         var ambiguous = Observe();
-        var none = output.Of(session, ambiguous, out var ambiguity);
+        var none = session.InspectedOutput(ambiguous, out var ambiguity);
         Assert(ambiguity == null && none.Completed.Count == 0 && none.Outstanding.Count == 0 && none.Error == null && session.Output(Sylva).Completed.Count == 0, "Ambiguous target has no output");
-        output.Of(session, ambiguous, out _);
+        session.InspectedOutput(ambiguous, out _);
         Assert(world.Finds == finds + 2, "Failed resolution is remembered for that observation");
         world.Boards.Remove(twin);
     }

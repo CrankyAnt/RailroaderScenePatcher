@@ -43,18 +43,6 @@ dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher.Core/Editing/InspectedOutput.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Editing/MarkerIdClaims.cs]
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
 [RailroaderScenePatcher.Core/Editing/ModObjectEditing.cs]
 dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8602.severity = none
@@ -71,10 +59,6 @@ dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Editing/PadBindingGesture.cs]
 dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Editing/PadDistance.cs]
-dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Editing/PartCulling.cs]

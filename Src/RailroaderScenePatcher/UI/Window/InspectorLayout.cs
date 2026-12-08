@@ -36,7 +36,6 @@ namespace RailroaderScenePatcher.UI.Window {
         readonly PatcherBehaviour host;
         readonly ScenePatcherUi ui;
         readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.ObjectTab);
-        readonly InspectedOutput inspectedGroupOutput = new InspectedOutput();
         global::UI.Gizmos.TransformGizmoMode gizmoTool = global::UI.Gizmos.TransformGizmoMode.Move;
         int placementMode;
         bool candidateDetails, dependenciesLong, runtimeLong, firstOpenDone;
@@ -926,14 +925,14 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal string TerrainLine(out bool failed) {
             var problem = (string)null;
-            var output = host.Attachment == null || !host.Editable ? DependentOutput.None : host.InspectedOutput.Of(host.Attachment.Session, host.Selected, out problem);
+            var output = host.Attachment == null || !host.Editable ? DependentOutput.None : host.Attachment.Session.InspectedOutput(host.Selected, out problem);
             failed = problem != null;
             var own = TerrainOutput.Line(problem, output.Error, output.Settled, PatcherBehaviour.JoinItems(output.Completed), PatcherBehaviour.JoinItems(output.Outstanding), output.Completed.Count != 0);
             if (problem != null || output.Error != null || output.Completed.Count != 0 || output.Outstanding.Count != 0 || host.Selected.GroupPath == null) return own;
             var group = InventoryPresentationState.GroupOf(host.Inventory, host.Selected);
             if (group == null || host.Attachment == null) return own;
             var groupProblem = (string)null;
-            var held = inspectedGroupOutput.Of(host.Attachment.Session, group, out groupProblem);
+            var held = host.Attachment.Session.InspectedOutput(group, out groupProblem);
             if (groupProblem != null || (held.Error == null && held.Completed.Count == 0 && held.Outstanding.Count == 0)) return own;
             var text = TerrainOutput.Line(null, held.Error, held.Settled, PatcherBehaviour.JoinItems(held.Completed), PatcherBehaviour.JoinItems(held.Outstanding), held.Completed.Count != 0);
             return TerrainOutput.GroupLine(ReferenceReadout.Target(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true)),
@@ -1202,10 +1201,10 @@ namespace RailroaderScenePatcher.UI.Window {
                     var idle = block;
                     var retried = identity;
                     if (idle == null) {
-                        var output = host.InspectedOutput.Of(host.Attachment.Session, selected, out _);
+                        var output = host.Attachment.Session.InspectedOutput(selected, out _);
                         // The part left in a dissolved group retries the group's terrain, which no other row can reach.
                         var dissolved = output.Outstanding.Count == 0 ? OutlinerGrouping.DissolvedGroupOf(host.Inventory?.Entries, selected) : null;
-                        if (dissolved != null && inspectedGroupOutput.Of(host.Attachment.Session, dissolved, out _).Outstanding.Count != 0) retried = dissolved.Identity;
+                        if (dissolved != null && host.Attachment.Session.InspectedOutput(dissolved, out _).Outstanding.Count != 0) retried = dissolved.Identity;
                         else if (output.Outstanding.Count == 0) idle = "No terrain output is pending.";
                     }
                     return new[] {
