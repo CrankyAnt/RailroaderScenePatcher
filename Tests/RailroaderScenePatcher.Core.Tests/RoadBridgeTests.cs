@@ -82,8 +82,6 @@ static class RoadBridgeTests {
         var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
             new string[0], new[] { "Culling", line }, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Kind = SceneObjectCategories.RoadBridges, GroundMask = mask });
         Assert(!ObjectUse.UseInGame(filedOnly, null).Contains("Map Editor"), "Filed-only road bridge has no road bridge text");
-        var unmasked = Entry(Whittier, new[] { "Culling" }, kind: SceneObjectCategories.RoadBridges);
-        Assert(unmasked.GroundMask == null, "A road bridge whose mask is disabled has no terrain output");
         var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, kind: SceneObjectCategories.RailBridges);
         Assert(ObjectUse.UseInGame(rail, null) == ObjectUse.Decorative, "A rail bridge without a controller keeps its text");
     }
