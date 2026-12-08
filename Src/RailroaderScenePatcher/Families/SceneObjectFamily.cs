@@ -119,10 +119,10 @@ namespace RailroaderScenePatcher.Families {
                 details.Dependencies.Add(ObjectUse.ConstructionDependency);
                 details.ConstructionIds = ids;
             });
-            context.Read(() => InteractiveBindings(go, isTop ? go : NativeSceneObjects.TopObjectOf(go), details.Bindings, details.Dependencies));
+            context.Read(() => InteractiveBindings(go, isTop ? go : NativeSceneObjects.TopObjectOf(go), details));
         }
 
-        static void InteractiveBindings(GameObject go, GameObject root, List<string> bindings, List<string> dependencies) {
+        static void InteractiveBindings(GameObject go, GameObject root, FamilyObservationDetails details) {
             if (!NativeSceneObjects.HoldsToggles(root)) return;
             var owned = new List<GameObject>();
             void Own(Transform t) {
@@ -131,22 +131,22 @@ namespace RailroaderScenePatcher.Families {
                 foreach (Transform child in t) if (!NativeSceneObjects.IsPart(child.gameObject)) Own(child);
             }
             Own(go.transform);
+            var bindings = new List<InteractiveBinding>();
             int toggles = 0, holders = 0;
             foreach (var at in owned) {
                 var components = at.GetComponents<Component>().Where(c => c != null).ToArray();
                 var types = components.Select(c => c.GetType().FullName).ToArray();
-                foreach (var toggle in components.OfType<KeyValuePickableToggle>()) { bindings.Add(ObjectUse.ToggleBinding(ObjectUse.ToggleKind(types), toggle.key)); toggles++; }
-                if (types.Contains(ObjectUse.KeyValueObject)) { bindings.Add(ObjectUse.KeyObjectBinding(components.OfType<GlobalKeyValueObject>().FirstOrDefault()?.globalObjectId)); holders++; }
+                foreach (var toggle in components.OfType<KeyValuePickableToggle>()) { bindings.Add(new ToggleBinding(ToggleBinding.KindOf(types), toggle.key)); toggles++; }
+                if (types.Contains(Core.Scene.InteractiveBindings.KeyValueObject)) { bindings.Add(new SavedStatesBinding(components.OfType<GlobalKeyValueObject>().FirstOrDefault()?.globalObjectId)); holders++; }
                 foreach (var text in components.OfType<TextMeshPro>()) {
-                    if (!String.IsNullOrWhiteSpace(text.text)) bindings.Add(ObjectUse.NameTextBinding(String.Join(" ", text.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim()));
+                    if (!String.IsNullOrWhiteSpace(text.text)) bindings.Add(new NameTextBinding(String.Join(" ", text.text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim()));
                 }
             }
-            if (toggles != 0) dependencies.Add("The game uses this toggle's collider to detect clicks. It reads the toggle's setting from the key-value object above it.");
+            if (toggles != 0) details.Dependencies.Add("The game uses this toggle's collider to detect clicks. It reads the toggle's setting from the key-value object above it.");
             var saved = go.GetComponentsInChildren<Component>(true).Where(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0).Select(c => c.GetType().FullName).ToArray();
-            var holdersBelow = saved.Count(type => type == ObjectUse.KeyValueObject) - holders;
-            if (holdersBelow > 0) bindings.Add(ObjectUse.KeyObjectsBelowBinding(holdersBelow));
-            var below = saved.Count(type => type == ObjectUse.PickableToggle) - toggles;
-            if (below > 0) bindings.Add(ObjectUse.TogglesBelowBinding(below));
+            var holdersBelow = saved.Count(type => type == Core.Scene.InteractiveBindings.KeyValueObject) - holders;
+            var below = saved.Count(type => type == Core.Scene.InteractiveBindings.PickableToggle) - toggles;
+            details.Interactive = new Core.Scene.InteractiveBindings(bindings, holdersBelow, below);
         }
 
         // Cached once per discovery so each Pile/LogPond does not re-scan all BulkIndustryStorageSynchronizers.

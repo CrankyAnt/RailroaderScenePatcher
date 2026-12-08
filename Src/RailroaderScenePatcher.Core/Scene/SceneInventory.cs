@@ -107,6 +107,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public IEnumerable<ObservedReference> DependencyReferences { get; set; }
         public bool DuplicateMarkerId { get; set; }
         public string MarkerId { get; set; }
+        internal InteractiveBindings? Interactive { get; set; }
         public IEnumerable<HierarchyReference> HierarchyDependencies { get; set; }
         public IEnumerable<HierarchyReference> RuntimeReferences { get; set; }
         public IEnumerable<ObservedReference> CoverageReferences { get; set; }
@@ -136,6 +137,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public IReadOnlyList<double> Position { get; }
         public IReadOnlyList<double> Rotation { get; }
         public IReadOnlyList<string> Bindings { get; }
+        internal InteractiveBindings Interactive { get; }
         // Serialized location independent of formatted binding text or segment length.
         public TrackLocation MarkerLocation { get; }
         public double? PadLength { get; }
@@ -262,6 +264,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             Position = Array.AsReadOnly(position.ToArray());
             Rotation = Array.AsReadOnly(rotation.ToArray());
             Bindings = Array.AsReadOnly(bindings.ToArray());
+            Interactive = d.Interactive ?? InteractiveBindings.None;
             Dependencies = Array.AsReadOnly(dependencies.ToArray());
             ProblemDetails = Array.AsReadOnly(findings);
             Problems = Array.AsReadOnly(findings.Select(problem => problem.Text).ToArray());
@@ -294,7 +297,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (MarkerSegmentLength != other.MarkerSegmentLength)
                 return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus) + ". Segment length "
                     + (MarkerSegmentLength.HasValue ? ReferenceReadout.Metres(MarkerSegmentLength.Value) : "Unknown");
-            foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("bindings", new[] { Bindings, other.Bindings }),
+            foreach (var part in new[] { new KeyValuePair<string, IReadOnlyList<string>[]>("bindings", new[] { ObservedBindings, other.ObservedBindings }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("dependencies", new[] { Dependencies, other.Dependencies }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("problems", new[] { Problems, other.Problems }),
                 new KeyValuePair<string, IReadOnlyList<string>[]>("notes", new[] { Notes, other.Notes }),
@@ -309,9 +312,10 @@ namespace RailroaderScenePatcher.Core.Scene {
             new JArray(ConnectionReferences.Select(r => r.Fingerprint)), new JArray(DependencyReferences.Select(r => r.Fingerprint)),
             new JArray(HierarchyDependencies.Select(r => r.Fingerprint)), new JArray(coverageReferences.Select(r => r.Fingerprint)),
             new JArray(ProblemDetails.Select(problem => (int)problem.Kind)));
+        IReadOnlyList<string> ObservedBindings => Bindings.Concat(Interactive.Lines).ToArray();
         string fingerprint;
         internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, GroupPath, SeparatePart, Active,
-            PadLength, new JArray(Rotation), new JArray(Bindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
+            PadLength, new JArray(Rotation), new JArray(ObservedBindings), new JArray(Dependencies), new JArray(Problems), Operations, new JArray(Notes), InspectionOnly, new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
         static bool SameNullableDouble(double? a, double? b) => a.HasValue == b.HasValue && (!a.HasValue || a.Value.Equals(b.Value));
         static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {
             if (a.Count != b.Count) return false;
@@ -347,7 +351,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             && MarkerId == other.MarkerId && MarkerIdStatus == other.MarkerIdStatus
             && MarkerLocationStatus == other.MarkerLocationStatus && SameNullableDouble(MarkerSegmentLength, other.MarkerSegmentLength)
             && ObservedReference.SameLocation(MarkerLocation, other.MarkerLocation)
-            && SameDoubles(Rotation, other.Rotation) && SameStrings(Bindings, other.Bindings)
+            && SameDoubles(Rotation, other.Rotation) && SameStrings(ObservedBindings, other.ObservedBindings)
             && SameStrings(Dependencies, other.Dependencies) && SameStrings(Problems, other.Problems)
             && SameStrings(Notes, other.Notes) && SameStrings(Information, other.Information)
             && SameObservedReferences(ConnectionReferences, other.ConnectionReferences)

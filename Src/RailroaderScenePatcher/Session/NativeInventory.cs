@@ -593,6 +593,7 @@ namespace RailroaderScenePatcher.Session {
                     Bridge = details?.Bridge ?? BridgeKind.None,
                     HolderPath = details?.HolderPath,
                     Storage = details?.StorageName,
+                    Interactive = details?.Interactive,
                     Information = information,
                     GamePosition = gamePosition,
                     MarkerLocation = markerLocation,

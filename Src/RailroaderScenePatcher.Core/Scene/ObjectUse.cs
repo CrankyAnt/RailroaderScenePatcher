@@ -21,14 +21,6 @@ internal static class ObjectUse {
     const string MarkerGroupUse = "Moving the group keeps its track marker bindings. Disabling it unregisters its markers.";
     const string GroundMaskPrefix = "Ground mask: ";
 
-    internal const string PickableToggle = "RollingStock.Controls.KeyValuePickableToggle", LanternControl = "Effects.LanternController",
-        KeyValueObject = "KeyValue.Runtime.KeyValueObject";
-    internal const string LanternSwitch = "Lantern switch", DoorToggle = "Door toggle", PlainToggle = "Toggle";
-    const string TogglePrefix = "Toggle=", KeySeparator = ", key ";
-    const string SavedStatesPrefix = "Saved states=", SavedIdPrefix = "id ", NoSavedId = "no id";
-    const string SavedStatesBelowPrefix = "Saved states below=";
-    const string TogglesBelowPrefix = "Toggles below=";
-    const string NameTextPrefix = "Name text=";
     const string StoragePrefix = "Industry storage=";
     const string PilesPrefix = "Storage piles=";
     const string LogPondSelf = "Log pond=this object", LogPondsBelowPrefix = "Log ponds below=";
@@ -39,7 +31,8 @@ internal static class ObjectUse {
         var namedPart = !standsAlone && (isPart || selected.SeparatePart);
         var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
         var use = segments.Length != 0 ? ConstructionUse(segments, stale)
-            : UseInGame(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category, selected.Storage, selected.Bindings, standsAlone);
+            : selected.Interactive.Use
+                ?? UseInGame(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category, selected.Storage, selected.Bindings, standsAlone);
         if (selected.HoldsTrackMarkers) use = use == Decorative ? MarkerGroupUse : use + " " + MarkerGroupUse;
         return GroundMaskUse(use, isPart, selected.Dependencies, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road);
     }
@@ -47,8 +40,6 @@ internal static class ObjectUse {
     internal static string UseInGame(bool part, string? category, string? storage, IEnumerable<string>? bindings, bool standsAlone = false) {
         var lines = (bindings ?? Enumerable.Empty<string>()).Where(line => line != null).ToArray();
         var shown = storage ?? "industry storage";
-        var interactive = Interactive(lines);
-        if (interactive != null) return interactive;
         if (lines.Contains(LogPondSelf) || lines.Any(line => line.StartsWith(LogPondsBelowPrefix, StringComparison.Ordinal)))
             return "Log pond displays " + shown + ". Moving or disabling does not change industry storage.";
         return UseInGame(part, category, lines.Any(line => line.StartsWith(StoragePrefix, StringComparison.Ordinal)) ? storage : null, HoldsPiles(lines), standsAlone);
@@ -102,39 +93,5 @@ internal static class ObjectUse {
         if (self) { lines.Add(LogPondSelf); if (storage != null) lines.Add(storage); }
         else if (below > 0) lines.Add(LogPondsBelowPrefix + below.ToString(CultureInfo.InvariantCulture));
         return lines;
-    }
-
-    internal static string ToggleKind(IEnumerable<string>? components) {
-        var types = (components ?? Enumerable.Empty<string>()).ToArray();
-        return types.Contains(LanternControl) ? LanternSwitch : SceneObjectRules.Animates(types) ? DoorToggle : PlainToggle;
-    }
-    internal static string ToggleBinding(string kind, string? key) => TogglePrefix + kind + (String.IsNullOrWhiteSpace(key) ? ", no key" : KeySeparator + key);
-    internal static string KeyObjectBinding(string? id) => SavedStatesPrefix + (String.IsNullOrWhiteSpace(id) ? NoSavedId : SavedIdPrefix + id);
-    internal static string KeyObjectsBelowBinding(int count) => SavedStatesBelowPrefix + count.ToString(CultureInfo.InvariantCulture);
-    internal static string TogglesBelowBinding(int count) => TogglesBelowPrefix + count.ToString(CultureInfo.InvariantCulture);
-    internal static string NameTextBinding(string text) => NameTextPrefix + text;
-
-    static string? Interactive(IReadOnlyList<string> lines) {
-        var said = new List<string>();
-        foreach (var line in lines.Where(l => l.StartsWith(TogglePrefix, StringComparison.Ordinal))) {
-            var body = line.Substring(TogglePrefix.Length);
-            var at = body.IndexOf(KeySeparator, StringComparison.Ordinal);
-            var kind = at < 0 ? body.Split(',')[0] : body.Substring(0, at);
-            var key = at < 0 ? null : body.Substring(at + KeySeparator.Length);
-            said.Add(kind + (key == null ? " (state not saved)." : " (saved under key " + key + ").") + " Disabled objects cannot be clicked.");
-        }
-        foreach (var line in lines.Where(l => l.StartsWith(SavedStatesPrefix, StringComparison.Ordinal))) {
-            var value = line.Substring(SavedStatesPrefix.Length);
-            said.Add(value.StartsWith(SavedIdPrefix, StringComparison.Ordinal)
-                ? "Stores toggle states under saved ID " + value.Substring(SavedIdPrefix.Length) + ". Saving while disabled may erase those states."
-                : "Holds toggle states with no saved ID (not saved).");
-        }
-        if (lines.Any(l => l.StartsWith(SavedStatesBelowPrefix, StringComparison.Ordinal)))
-            said.Add("Disabling this object stops its parts from storing toggle states. Saving while disabled may erase those states.");
-        foreach (var line in lines.Where(l => l.StartsWith(NameTextPrefix, StringComparison.Ordinal)))
-            said.Add("Stores name text \"" + line.Substring(NameTextPrefix.Length) + "\", which moves with this object.");
-        var below = lines.Where(l => l.StartsWith(TogglesBelowPrefix, StringComparison.Ordinal)).Select(l => l.Substring(TogglesBelowPrefix.Length)).FirstOrDefault();
-        if (below != null) said.Add("Contains " + below + " interactive toggle(s) that work at the new location.");
-        return said.Count == 0 ? null : String.Join(" ", said);
     }
 }

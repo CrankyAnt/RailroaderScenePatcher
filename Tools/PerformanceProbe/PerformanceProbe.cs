@@ -183,7 +183,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Session.SceneHierarchy","EnsureRootCounts","0","","optional"},
         new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","Observe","3","","optional"},
         new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","ObserveHierarchy","3","","optional"},
-        new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","InteractiveBindings","4","","optional"},
+        new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","InteractiveBindings","3","","optional"},
         new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","PileStorage","1","","optional"},
         new[]{"RailroaderScenePatcher.Families.GroupWorld","ProblemRefusal","1","","optional"},
         new[]{"RailroaderScenePatcher.Families.GroupWorld","PartProblemRefusal","1","","optional"},

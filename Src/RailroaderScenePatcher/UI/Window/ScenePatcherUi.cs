@@ -245,15 +245,19 @@ namespace RailroaderScenePatcher.UI.Window {
         internal void ReferenceField(UIPanelBuilder builder, ObservedReference reference) =>
             Field(builder, reference.Caption, Breakable(reference.Display(host.Inventory?.IsStale == true)));
 
-        internal void ObservedBindings(UIPanelBuilder builder, IEnumerable<ObservedReference> references, IEnumerable<string> lines, bool showNoneIfEmpty = false, Action beforeReferences = null) {
+        internal void ObservedBindings(UIPanelBuilder builder, IEnumerable<ObservedReference> references, IEnumerable<string> lines, bool showNoneIfEmpty = false, Action beforeReferences = null,
+            InteractiveBindings? interactive = null) {
             var refs = references.ToArray();
             var items = lines.ToArray();
-            if (!showNoneIfEmpty && refs.Length == 0 && items.Length == 0 && beforeReferences == null) return;
+            var fields = (interactive ?? InteractiveBindings.None).Fields.ToArray();
+            var empty = refs.Length == 0 && items.Length == 0 && fields.Length == 0 && beforeReferences == null;
+            if (!showNoneIfEmpty && empty) return;
             Section(builder, "Observed bindings");
-            if (showNoneIfEmpty && refs.Length == 0 && items.Length == 0 && beforeReferences == null) Line(builder, "None observed", null, null);
+            if (showNoneIfEmpty && empty) Line(builder, "None observed", null, null);
             beforeReferences?.Invoke();
             foreach (var reference in refs) ReferenceField(builder, reference);
             foreach (var line in items) BindingFields(builder, line);
+            foreach (var field in fields) Field(builder, field.Key, Breakable(field.Value));
         }
 
         internal string StoredBindingReadout() {

@@ -808,7 +808,8 @@ namespace RailroaderScenePatcher.UI.Window {
             if (marker) host.MarkerIds.Draw(builder);
             var others = selected.Bindings.Where(line => !line.StartsWith("Marker", StringComparison.Ordinal) && !IsReader(line));
             ui.ObservedBindings(builder, selected.ConnectionReferences, others, showNoneIfEmpty: true,
-                beforeReferences: !HoldsBinding && selected.MarkerId != null ? (Action)(() => ui.CurrentMarkerBinding(builder, "Track binding")) : null);
+                beforeReferences: !HoldsBinding && selected.MarkerId != null ? (Action)(() => ui.CurrentMarkerBinding(builder, "Track binding")) : null,
+                interactive: selected.Interactive);
         }
 
         void DrawPadLength(UIPanelBuilder builder) {
@@ -864,7 +865,8 @@ namespace RailroaderScenePatcher.UI.Window {
             ui.PlainLabel(builder, ConstructionSegmentEditing.ConstructionSegmentsEffect);
             ui.ValueRow(builder, "Segments", null, new[] { "IDs" }, host.SegmentFields, 0, block,
                 "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.", column => false);
-            ui.ObservedBindings(builder, host.Selected.ConnectionReferences, host.Selected.Bindings.Where(line => !IsReader(line)), showNoneIfEmpty: true);
+            ui.ObservedBindings(builder, host.Selected.ConnectionReferences, host.Selected.Bindings.Where(line => !IsReader(line)), showNoneIfEmpty: true,
+                interactive: host.Selected.Interactive);
         }
 
         void ApplySegments() {

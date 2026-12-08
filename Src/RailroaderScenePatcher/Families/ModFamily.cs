@@ -34,6 +34,7 @@ namespace RailroaderScenePatcher.Families {
         internal bool HoldsTrackMarkers, Crossbuck, PatcherOwnedSpan, SkipStandardSharedPathCheck;
         internal string[] ConstructionIds;
         internal List<string> Bindings { get; } = new List<string>();
+        internal InteractiveBindings Interactive { get; set; } = InteractiveBindings.None;
         internal List<string> Dependencies { get; } = new List<string>();
         internal List<string> RuntimeNotes { get; } = new List<string>();
         internal List<HierarchyReference> RuntimeReferences { get; } = new List<HierarchyReference>();
