@@ -91,7 +91,8 @@ static class InspectionTests {
 
         SteppedFreshness(); FreshnessConfirmsAChangedPadBinding(); PadFreshnessChecksTheOtherEntriesOnRetry(); SteppedPadFreshnessRetryUsesTheFrameBudget();
         ComponentsLeavingDuringAPass(); EditFeedbackNamesEveryRefusal(); StaleNoticePromisesOnlyWhatPinRefuses(); ProblemsFilterLimitsTheOutliner();
-        BindingProblemsFollowTheGame(); InspectionOnlyObjectsAreNotProblems(); ChangesReadOneLinePerSetting(); RuntimeStateDoesNotMarkStale();
+        BindingProblemsFollowTheGame(); InspectionOnlyObjectsAreNotProblems(); ChangesReadOneLinePerSetting();
+        ChangesListOnlyValuesThatDiffer(); RuntimeStateDoesNotMarkStale();
         RuntimeReferencesAreNotSerializedSceneState(); AnEditScansTheSceneTwice(); AnEditAfterASteppedPassBlocksForOneScan(); OriginRoundingDoesNotMarkStale();
         TheGuardObservesOnlyTheTarget(); AnObjectOutsideTheMovingOriginDoesNotMarkStale(); APlacementOutsideTheMovingOriginKeepsItsMapPosition();
         RecordedPositionsKeepTheirCoordinates(); FocusLandsOnTheObject(); CullerDrivenActivityDoesNotMarkStale(); AnOwnEditTakesItsRelatedObservations();
@@ -671,14 +672,47 @@ static class InspectionTests {
             && Obs(null, "World/X", "Component", "Generic track marker", true, null, notes: new[] { "a" }).Difference(Obs(null, "World/X", "Component", "Generic track marker", true, null, notes: new[] { "b" })) != null, "Difference");
     }
 
+    // A mod object's state before the mod already holds its own marker ID, so an unchanged value must not read as a change.
+    static void ChangesListOnlyValuesThatDiffer() {
+        var track = new TrackLocation("S377", "a", 7.5116);
+        var segments = ConstructionSegments.Of(new[] { "Sa", "Sb" });
+        var starter = new StarterSetting("Yard", MarkerBinding.At(track), false);
+        var before = new ObjectState(null, true, MarkerBinding.At(track), null, starter)
+            .WithMarkerId("SP_M71pboj")
+            .WithPadLength(4)
+            .WithSegments(segments);
+        var cases = new (string Name, ObjectState State, int Lines)[] {
+            ("same marker ID", new ObjectState(null, null).WithMarkerId("SP_M71pboj"), 0),
+            ("other marker ID", new ObjectState(null, null).WithMarkerId("SP_Other"), 1),
+            ("same activity", new ObjectState(null, true), 0),
+            ("other activity", new ObjectState(null, false), 1),
+            ("same binding", new ObjectState(null, null, MarkerBinding.At(new TrackLocation("S377", "a", 7.5118))), 0),
+            ("other binding", new ObjectState(null, null, MarkerBinding.Detached), 1),
+            ("same pad length", new ObjectState(null, null).WithPadLength(4), 0),
+            ("other pad length", new ObjectState(null, null).WithPadLength(6), 1),
+            ("same segments", new ObjectState(null, null).WithSegments(ConstructionSegments.Of(new[] { "Sb", "Sa" })), 0),
+            ("other segments", new ObjectState(null, null).WithSegments(ConstructionSegments.Detached), 1),
+            ("same starter", new ObjectState(null, null, null, null, new StarterSetting("Yard", MarkerBinding.At(track), false)), 0),
+            ("other starter track", new ObjectState(null, null, null, null, new StarterSetting("Yard", MarkerBinding.Detached, null)), 1),
+            ("other starter wreck", new ObjectState(null, null, null, null, new StarterSetting("Yard", null, true)), 1),
+        };
+        foreach (var (name, state, lines) in cases) {
+            var shown = PatchEditingSession.ChangeLines(state, before).Count;
+            Check(shown == lines, $"Changes tab, {name}: {shown} lines, expected {lines}");
+        }
+        var unknownBefore = PatchEditingSession.ChangeLines(new ObjectState(null, null).WithMarkerId("SP_M71pboj"), null).Count;
+        Check(unknownBefore == 1, "Changes tab, unknown value before the mod: the set value is listed");
+    }
+
     static void ChangesReadOneLinePerSetting() {
         var before = new ObjectState(new Placement(new[] { 10.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), true, MarkerBinding.At(new TrackLocation("S377", "a", 7.5116)));
+        var rebound = MarkerBinding.At(new TrackLocation("Srrh", "b", 3));
         Check(PatchEditingSession.ChangeLines(new ObjectState(new Placement(new[] { 12.5, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null), before).Count == 1
             && PatchEditingSession.ChangeLines(new ObjectState(new Placement(new[] { 10.0, 2, 3 }, new[] { 0.0, 0.7071, 0, 0.7071 }), null), before).Count == 1
             && PatchEditingSession.ChangeLines(new ObjectState(null, false), before).Count == 1
             && PatchEditingSession.ChangeLines(new ObjectState(null, null, MarkerBinding.At(new TrackLocation("Srrh", "b", 3))), before).Count == 1
             && PatchEditingSession.ChangeLines(new ObjectState(null, null, MarkerBinding.Detached), before).Count == 1
-            && PatchEditingSession.ChangeLines(new ObjectState(null, true, MarkerBinding.At(new TrackLocation("Srrh", "b", 3))), before).Count == 2
+            && PatchEditingSession.ChangeLines(new ObjectState(null, false, rebound), before).Count == 2
             && PatchEditingSession.ChangeLines(new ObjectState(null, null), before).Count == 0
             && PatchEditingSession.ChangeLines(null, before).Count == 0, "ChangeLines counts");
 

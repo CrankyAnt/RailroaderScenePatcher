@@ -376,9 +376,12 @@ namespace RailroaderScenePatcher.Families {
             return new GroupActivity(held, TrackMarkerAccess.Observing(relative), TrackMarkerAccess.ObservedGroupId(relative), subscriptions, seg != null, group, enabled);
         }
 
+        // The game's observer warns about a marker without a track location, and the native editor never calls it on one,
+        // so an unbound marker only stops following its old group.
         public void ObserveGroup(object target) {
             var relative = Follower(target) ?? throw new InvalidOperationException("The object's activity does not follow a track group");
-            TrackMarkerAccess.ObserveGroup(relative);
+            if (MarkerOf(target).Location?.segment == null) TrackMarkerAccess.StopObservingGroup(relative);
+            else TrackMarkerAccess.ObserveGroup(relative);
         }
 
         public void HoldDisabled(object target, bool hold) {

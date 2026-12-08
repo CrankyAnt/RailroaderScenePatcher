@@ -108,17 +108,51 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
                     if (!moved && !turned && !added) lines.Add("Placement: restored to its value without this mod");
                 }
             }
-            if (state.Active.HasValue) lines.Add("Enabled: from " + (before == null ? "unknown" : Activity(before.Active, "controlled by its track group")) + " to " + Activity(state.Active, "unknown"));
-            if (state.MarkerId != null) lines.Add("Marker ID: from " + (before?.MarkerId == null ? "Unknown" : ReferenceReadout.Id(ReferenceKind.Marker, before.MarkerId, stored, captionNamesKind: true))
-                + " to " + ReferenceReadout.Id(ReferenceKind.Marker, state.MarkerId, stored, captionNamesKind: true));
-            if (state.PadLength != null) lines.Add("Pad length: from " + CrossingPadScene.DisplayLength(before?.PadLength) + " to " + CrossingPadScene.DisplayLength(state.PadLength) + " m");
-            if (state.Marker != null) lines.Add("Track binding: from " + ReferenceReadout.Binding(before?.Marker, stored) + " to " + ReferenceReadout.Binding(state.Marker, stored));
-            if (state.Starter?.Track != null) lines.Add("Track location: from " + ReferenceReadout.Binding(before?.Starter?.Track, stored) + " to " + ReferenceReadout.Binding(state.Starter.Track, stored));
-            if (state.Starter?.Wreck != null) lines.Add("Start derailed: from " + Activity(before?.Starter?.Wreck, "unknown") + " to " + Activity(state.Starter.Wreck, "unknown"));
-            if (state.Segments != null) lines.Add("Construction segments: from " + ReferenceReadout.Segments(before?.Segments, stored) + " to " + ReferenceReadout.Segments(state.Segments, stored));
+            AddSettingLines(lines, state, before);
             if (state.Coverage != null) foreach (var circuit in state.Coverage.Circuits)
                 lines.Add(ReferenceReadout.Circuit(circuit.Key, stored) + ": " + ReferenceReadout.Coverage(circuit.Value, _ => stored, _ => stored));
             return lines;
+        }
+
+        // A setting that matches its value before the mod, such as the own marker ID a mod object was built with, is no change.
+        static void AddSettingLines(List<string> lines, ObjectState state, ObjectState before) {
+            const ReferenceStatus stored = ReferenceStatus.Stored;
+            bool Differs(Func<ObjectState, bool> same) => before == null || !same(before);
+            void Add(string setting, string from, string to) => lines.Add($"{setting}: from {from} to {to}");
+            string MarkerId(string id) => ReferenceReadout.Id(ReferenceKind.Marker, id, stored, captionNamesKind: true);
+            var starter = state.Starter;
+            var activity = state.Active.HasValue && Differs(was => was.Active == state.Active);
+            var markerId = state.MarkerId != null && Differs(was => was.MarkerId == state.MarkerId);
+            var padLength = state.PadLength != null && Differs(was => was.PadLength == state.PadLength);
+            var binding = state.Marker != null && Differs(was => MarkerBinding.Same(was.Marker, state.Marker));
+            var starterTrack = starter?.Track != null && Differs(was => MarkerBinding.Same(was.Starter?.Track, starter.Track));
+            var starterWreck = starter?.Wreck != null && Differs(was => was.Starter?.Wreck == starter.Wreck);
+            var segments = state.Segments != null && Differs(was => ConstructionSegments.Same(was.Segments, state.Segments));
+            if (activity) {
+                var from = before == null ? "unknown" : Activity(before.Active, "controlled by its track group");
+                Add("Enabled", from, Activity(state.Active, "unknown"));
+            }
+            if (markerId) {
+                var from = before?.MarkerId == null ? "Unknown" : MarkerId(before.MarkerId);
+                Add("Marker ID", from, MarkerId(state.MarkerId));
+            }
+            if (padLength) {
+                var to = CrossingPadScene.DisplayLength(state.PadLength);
+                Add("Pad length", CrossingPadScene.DisplayLength(before?.PadLength), $"{to} m");
+            }
+            if (binding) {
+                var from = ReferenceReadout.Binding(before?.Marker, stored);
+                Add("Track binding", from, ReferenceReadout.Binding(state.Marker, stored));
+            }
+            if (starterTrack) {
+                var from = ReferenceReadout.Binding(before?.Starter?.Track, stored);
+                Add("Track location", from, ReferenceReadout.Binding(starter.Track, stored));
+            }
+            if (starterWreck) Add("Start derailed", Activity(before?.Starter?.Wreck, "unknown"), Activity(starter.Wreck, "unknown"));
+            if (segments) {
+                var from = ReferenceReadout.Segments(before?.Segments, stored);
+                Add("Construction segments", from, ReferenceReadout.Segments(state.Segments, stored));
+            }
         }
     }
     public sealed class Recovery {

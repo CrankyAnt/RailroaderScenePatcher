@@ -330,13 +330,16 @@ namespace RailroaderScenePatcher.UI.Window {
         // and the kind and plain words, which shorten with an ellipsis. ShortFixed is Fixed with the problem count
         // as a number only.
         internal sealed class HeadingState {
+            // Two spaces between badges keep CHANGED, the problem count and Inactive beside the switch at the narrowest inspector.
+            internal const string Gap = "  ";
+
             internal string Kind, Fixed, ShortFixed, Rest, Plain;
 
             internal string RestWith(bool kind) => Joined(kind ? Kind : null, Rest);
 
             internal string Badges(bool shortProblems) => Joined(shortProblems ? ShortFixed : Fixed, Rest);
 
-            static string Joined(params string[] parts) => String.Join("   ", parts.Where(part => !String.IsNullOrEmpty(part)));
+            static string Joined(params string[] parts) => String.Join(Gap, parts.Where(part => !String.IsNullOrEmpty(part)));
         }
 
         internal HeadingState StateOf() {
@@ -352,13 +355,13 @@ namespace RailroaderScenePatcher.UI.Window {
             var restParts = CommandBand.StateParts(null, inactive, null, inspectionOnly, null);
             string FixedWith(string problems) {
                 var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
-                return String.Join("   ", CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
+                return String.Join(HeadingState.Gap, CommandBand.StateParts(null, null, badges.Select(badge => badge.Markup), null, markup));
             }
             return new HeadingState {
                 Kind = $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
                 Fixed = FixedWith(count),
                 ShortFixed = FixedWith(count == null ? null : $"{problemCount}"),
-                Rest = String.Join("   ", restParts),
+                Rest = String.Join(HeadingState.Gap, restParts),
                 Plain = PlainState(selected, family, badges, count),
             };
         }

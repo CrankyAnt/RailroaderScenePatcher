@@ -66,7 +66,15 @@ namespace RailroaderScenePatcher.UI.Outliner {
             var now = Time.realtimeSinceStartup;
             if (!ReferenceEquals(current, row) || currentTitle != title || now - lastAsked > Gap) { current = row; currentTitle = title; since = now; }
             lastAsked = now;
-            return !ShowsAtOnce() || now - since >= Wait ? new TooltipInfo(title, String.Empty) : TooltipInfo.Empty;
+            return !ShowsAtOnce() || now - since >= Wait ? Shown(title) : TooltipInfo.Empty;
+        }
+
+        // The game's tooltip box fits and wraps only its text, so a long line in the title runs past the box edge.
+        // The first line, the name, stays the title, and the other lines become the text.
+        static TooltipInfo Shown(string tooltip) {
+            var lineEnd = tooltip.IndexOf('\n');
+            if (lineEnd < 0) return new TooltipInfo(tooltip, String.Empty);
+            return new TooltipInfo(tooltip.Substring(0, lineEnd), tooltip.Substring(lineEnd + 1));
         }
     }
 
