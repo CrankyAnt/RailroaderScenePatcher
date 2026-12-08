@@ -14,7 +14,7 @@ using RailroaderScenePatcher.Core.Scene;
 namespace RailroaderScenePatcher.Core.Runtime {
     // Checked definition errors become InvalidDefinition; unexpected exceptions stay Unknown.
     public sealed class InvalidPatchDefinitionException : InvalidOperationException {
-        public InvalidPatchDefinitionException(string message, RefusalCode refusalCode = RefusalCode.None) : base(message) { RefusalCode = refusalCode; }
+        public InvalidPatchDefinitionException(string? message, RefusalCode refusalCode = RefusalCode.None) : base(message) { RefusalCode = refusalCode; }
         public RefusalCode RefusalCode { get; }
     }
     public enum Capability { Checked, Unchecked, Incompatible }
@@ -130,9 +130,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
     }
     // Desired or observed state; null members are left untouched on apply.
     public sealed class ObjectState {
-        public ObjectState(Placement placement, bool? active) : this(placement, active, null) { }
-        public ObjectState(Placement placement, bool? active, MarkerBinding marker) : this(placement, active, marker, null) { }
-        public ObjectState(Placement placement, bool? active, MarkerBinding marker, CrossingCoverage coverage, StarterSetting starter = null, string crossingBell = null) { CrossingBell = crossingBell; Placement = placement; Active = active; Marker = marker; Coverage = coverage; Starter = starter; }
+        public ObjectState(Placement? placement, bool? active) : this(placement, active, null) { }
+        public ObjectState(Placement? placement, bool? active, MarkerBinding? marker) : this(placement, active, marker, null) { }
+        public ObjectState(Placement? placement, bool? active, MarkerBinding? marker, CrossingCoverage? coverage, StarterSetting? starter = null, string? crossingBell = null) { CrossingBell = crossingBell; Placement = placement; Active = active; Marker = marker; Coverage = coverage; Starter = starter; }
         ObjectState Clone() => (ObjectState)MemberwiseClone();
         public Placement Placement { get; private set; }
         internal ObjectState At(Placement placement) { var copy = Clone(); copy.Placement = placement; return copy; }
@@ -146,7 +146,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public ConstructionSegments Segments { get; private set; }
         public ObjectState WithSegments(ConstructionSegments segments) { var copy = Clone(); copy.Segments = segments; return copy; }
         public string MarkerId { get; private set; }
-        public ObjectState WithMarkerId(string markerId) { var copy = Clone(); copy.MarkerId = markerId; return copy; }
+        public ObjectState WithMarkerId(string? markerId) { var copy = Clone(); copy.MarkerId = markerId; return copy; }
         public double? PadLength { get; private set; }
         public ObjectState WithPadLength(double? length) { var copy = Clone(); copy.PadLength = length; return copy; }
         // Distinguishes a modification overlay (LeavesActivity=true, keeps prior disables) from a complete desired state (null Active restores group activity).

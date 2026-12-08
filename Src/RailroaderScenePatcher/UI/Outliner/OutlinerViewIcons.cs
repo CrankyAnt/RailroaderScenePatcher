@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
             } catch (Exception e) {
                 PatcherLog.Warning("The patcher couldn't show the outliner's Collapse all icon. " + PatcherLog.ReportToAuthor, e);
                 var button = ui.Button(row, title, collapse);
-                ui.FitButton(button, title);
+                ScenePatcherUi.FitButton(button, title);
                 button.Tooltip(title, body);
             }
         }

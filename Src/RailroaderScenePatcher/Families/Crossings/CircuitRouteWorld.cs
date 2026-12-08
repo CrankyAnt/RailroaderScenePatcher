@@ -20,7 +20,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         // The route is sampled this often, so a road's center line crosses the route's line close to the true point.
         const double Step = 2;
 
-        internal static IslandSpan Propose(CircuitRoute route, GameObject controller, NativeTrackPoses poses, TrackLocation click = null) {
+        internal static IslandSpan? Propose(CircuitRoute route, GameObject controller, NativeTrackPoses poses, TrackLocation? click = null) {
             if (route == null || controller == null || poses == null) return IslandProposal.Propose(route, null, null, click);
             var crossing = SceneCoordinates.ToMap(controller.transform.position);
             var atPad = IslandProposal.Propose(route, Read("crossing pads", () => Pads(route, poses, crossing)), null, null);

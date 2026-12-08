@@ -23,12 +23,12 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal FilePanelState.Kind Kind => FilePanelState.Of(host.Attachment?.Session);
         internal bool Locked => Kind != FilePanelState.Kind.None;
-        internal string LockReason => FilePanelState.Reason(Kind);
+        internal string? LockReason => FilePanelState.Reason(Kind);
 
         internal void Draw(UIPanelBuilder builder) {
             var session = host.Attachment.Session;
             var kind = Kind;
-            ui.Heading(builder, ScenePatcherUi.Literal(FilePanelState.Heading(kind)), null, null).Height(30);
+            ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(FilePanelState.Heading(kind)), null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
                 switch (kind) {
                     case FilePanelState.Kind.VersionChoice: DrawVersionChoice(content, session); break;
@@ -39,35 +39,35 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.ActionRow(builder, Acts(kind, session), null);
         }
 
-        void DrawVersionChoice(UIPanelBuilder builder, PatchEditingSession session) {
-            ui.PlainLabel(builder, EditReasons.Sentence(session.VersionMessage));
-            ui.Field(builder, FilePanelState.UseFile, FilePanelState.UseFileEffect);
-            ui.Field(builder, FilePanelState.KeepEditor, FilePanelState.KeepEditorEffect);
-            ui.Field(builder, FilePanelState.Import, FilePanelState.ImportEffect);
+        static void DrawVersionChoice(UIPanelBuilder builder, PatchEditingSession session) {
+            ScenePatcherUi.PlainLabel(builder, EditReasons.Sentence(session.VersionMessage));
+            ScenePatcherUi.Field(builder, FilePanelState.UseFile, FilePanelState.UseFileEffect);
+            ScenePatcherUi.Field(builder, FilePanelState.KeepEditor, FilePanelState.KeepEditorEffect);
+            ScenePatcherUi.Field(builder, FilePanelState.Import, FilePanelState.ImportEffect);
         }
 
-        void DrawRepair(UIPanelBuilder builder, PatchEditingSession session) {
-            ui.PlainLabel(builder, EditReasons.Sentence(session.VersionMessage));
+        static void DrawRepair(UIPanelBuilder builder, PatchEditingSession session) {
+            ScenePatcherUi.PlainLabel(builder, EditReasons.Sentence(session.VersionMessage));
             foreach (var problem in session.ScenePatchFileDiagnostics.Where(problem => problem.StartLine > 0))
-                ui.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines",
+                ScenePatcherUi.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines",
                     problem.StartLine == problem.EndLine ? problem.StartLine.ToString() : problem.StartLine + " to " + problem.EndLine);
-            ui.FieldMarkup(builder, FilePanelState.KeepEditor, ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(FilePanelState.RepairKeepEffect(session))));
+            ScenePatcherUi.FieldMarkup(builder, FilePanelState.KeepEditor, ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(FilePanelState.RepairKeepEffect(session))));
         }
 
         void DrawImport(UIPanelBuilder builder, PatchEditingSession session) {
             var import = session.Import;
-            ui.PlainLabel(builder, FilePanelState.ImportIntro);
-            ui.Section(builder, "Changes (" + import.Changes.Count + ")");
-            if (import.Changes.Count == 0) ui.PlainLabel(builder, "No changes without a conflict.");
+            ScenePatcherUi.PlainLabel(builder, FilePanelState.ImportIntro);
+            ScenePatcherUi.Section(builder, "Changes (" + import.Changes.Count + ")");
+            if (import.Changes.Count == 0) ScenePatcherUi.PlainLabel(builder, "No changes without a conflict.");
             foreach (var change in import.Changes)
                 builder.AddLabel("<b>" + FilePanelState.KindLabel(change.Kind) + "</b> " + ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(change.Description)));
-            ui.Section(builder, "Conflicts (" + import.Conflicts.Count + ")");
-            if (import.Conflicts.Count == 0) ui.PlainLabel(builder, "No conflicts.");
+            ScenePatcherUi.Section(builder, "Conflicts (" + import.Conflicts.Count + ")");
+            if (import.Conflicts.Count == 0) ScenePatcherUi.PlainLabel(builder, "No conflicts.");
             foreach (var conflict in import.Conflicts) {
                 var number = conflict.Number;
                 builder.AddLabel(ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(conflict.Description)));
-                ui.PlainLabel(builder, conflict.EditorSide);
-                ui.PlainLabel(builder, conflict.FileSide);
+                ScenePatcherUi.PlainLabel(builder, conflict.EditorSide);
+                ScenePatcherUi.PlainLabel(builder, conflict.FileSide);
                 ui.TwoSegmentSwitch(builder,
                     FilePanelState.ChoiceLabel(false), conflict.UseFile == false, () => ChooseImportVersion(number, false), "Keep your edits for this conflict.",
                     FilePanelState.ChoiceLabel(true), conflict.UseFile == true, () => ChooseImportVersion(number, true), "Use the file version and discard your edits for this conflict.");

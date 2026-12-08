@@ -301,7 +301,7 @@ namespace RailroaderScenePatcher.Core.Families {
         internal readonly MarkerRelationship Relationship;
         protected readonly ITrackMarkerWorld World;
 
-        internal MarkerTargetHandler(ITrackMarkerWorld world, string structure, MarkerConsumer consumer, Capability capability, GroundMasks masks = null)
+        internal MarkerTargetHandler(ITrackMarkerWorld world, string structure, MarkerConsumer? consumer, Capability capability, GroundMasks? masks = null)
             : base(masks) {
             World = world ?? throw new ArgumentNullException(nameof(world));
             Relationship = new MarkerRelationship(world, structure, consumer);

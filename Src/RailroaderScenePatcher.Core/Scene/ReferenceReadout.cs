@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.Core.Scene {
     public enum ReferenceKind { Node, Segment, Span, Marker }
 
     public static class ReferenceReadout {
-        public static string Id(ReferenceKind kind, string id, ReferenceStatus status, bool captionNamesKind = false) {
+        public static string Id(ReferenceKind kind, string? id, ReferenceStatus status, bool captionNamesKind = false) {
             if (String.IsNullOrEmpty(id)) return "None";
             return (captionNamesKind ? "" : Prefix(kind)) + id + Suffix(status);
         }
@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
         }
 
-        public static string Location(TrackLocation value, ReferenceStatus status, bool captionNamesSegment = false) =>
+        public static string Location(TrackLocation? value, ReferenceStatus status, bool captionNamesSegment = false) =>
             value == null ? "Unknown" : Location(value.Segment, value.End, value.Distance, status, captionNamesSegment);
 
         public static string Location(string segment, string end, double? distance, ReferenceStatus status, bool captionNamesSegment = false) {
@@ -210,7 +210,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             other != null && Caption == other.Caption && Status == other.Status && Kind == other.Kind
             && Id == other.Id && Empty == other.Empty && IsBinding == other.IsBinding
             && SameLocation(Location, other.Location) && TargetIdentity.SameText(Target, other.Target);
-        internal static bool SameLocation(TrackLocation a, TrackLocation b) {
+        internal static bool SameLocation(TrackLocation? a, TrackLocation? b) {
             if (ReferenceEquals(a, b)) return true;
             if (a == null || b == null) return false;
             return (a.Segment ?? "") == (b.Segment ?? "") && (a.End ?? "") == (b.End ?? "") && a.Distance.Equals(b.Distance);

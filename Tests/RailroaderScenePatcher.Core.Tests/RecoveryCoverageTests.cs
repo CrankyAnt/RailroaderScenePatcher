@@ -36,8 +36,7 @@ static class RecoveryCoverageTests {
         var inspected = inventory.Entries.Single();
         Outcome recheck = null;
         Assert(!feedback.Run("Modification", "Recheck", null, inventory, inspected, inspection => recheck = session.Recheck(Crossing)) && recheck == null, "Stale pin refuses Recheck");
-        var presentation = new InventoryPresentationState();
-        inventory.Refresh(); inspected = presentation.CurrentSelection(inventory, inspected);
+        inventory.Refresh(); inspected = InventoryPresentationState.CurrentSelection(inventory, inspected);
         Assert(feedback.Run("Modification", "Recheck", null, inventory, inspected, inspection => recheck = session.Recheck(Crossing)), "Refreshed Recheck succeeds");
         Assert(recheck.Applied && OwnedAnywhere(f) == 3 && f.Crossing.Circuits.Count == 3 && ReferenceEquals(f.Crossing.Circuits[2], kept) && kept.Spans.SequenceEqual(keptSpans)
             && f.World.Created == created && DetectsBothWays(f, f.Crossing, "Snew"), "Recheck clears residue and keeps saved addition");

@@ -16,14 +16,14 @@ namespace RailroaderScenePatcher.UI.Window {
         internal bool OutlinerShown { get; private set; } = true;
         internal int OutlinerRows { get; private set; } = CompactRail.OutlinerRows;
         internal float OutlinerHeight => OutlinerRows * CompactRail.OutlinerRow;
-        internal RectTransform TitleIcon { get; private set; }
+        internal RectTransform? TitleIcon { get; private set; }
         internal Action<string> Switched;
 
         readonly RailPlacement railPlace = new RailPlacement();
         float expandedHeight, collapsedHeight, compactScale;
         Sprite compactSprite, fullSprite;
         Texture2D compactTexture, fullTexture;
-        Image compactGlyph;
+        Image? compactGlyph;
         PanelPlacement.Area fullCanvas;
         readonly FullWindowRecord fullRecord = new FullWindowRecord();
         Vector2 fullResizerMinimum;

@@ -166,12 +166,12 @@ namespace RailroaderScenePatcher.UI.Panels {
             var current = ReadCoverage(out var reason);
             if (coverageCircuit != null) { DrawCircuitEditor(builder, current); return; }
 
-            ui.Section(builder, "At this crossing", false);
-            ui.Section(builder, "Crossing coverage", false);
+            ScenePatcherUi.Section(builder, "At this crossing", false);
+            ScenePatcherUi.Section(builder, "Crossing coverage", false);
             var state = State;
             if (reason != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, "Coverage unavailable: " + reason));
             if (current != null) {
-                if (current.Circuits.Count == 0) ui.PlainLabel(builder, "No detection yet");
+                if (current.Circuits.Count == 0) ScenePatcherUi.PlainLabel(builder, "No detection yet");
                 if (state.Circuit != null && current[state.Circuit] == null) state.Circuit = null;
                 if (current.Circuits.Count == 1) state.Circuit = current.Circuits[0].Key;
                 var names = CoverageNames(current);
@@ -181,7 +181,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, "Owned spans left by an incomplete cleanup: " + String.Join(", ", current.Residue) + ". Click Recheck."));
             }
             DrawMapEquipment(builder, state);
-            ui.Section(builder, "Change this crossing");
+            ScenePatcherUi.Section(builder, "Change this crossing");
             DrawLaunchers(builder, current, reason);
             host.Inspector.DrawCrossingBell(builder);
 
@@ -197,7 +197,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var detached = detachPrepared || value.Kind == CircuitKind.Detached;
             var tip = detachPrepared ? "Click Apply to detach this circuit."
                 : detached ? "This circuit is detached. Expand Details to see its map spans." : "Show where this circuit detects trains.";
-            ui.HRow(builder, row => {
+            ScenePatcherUi.HRow(builder, row => {
                 var button = ui.Button(row, name, () => {
                     state.Circuit = key;
                     appliedRoutes = null;
@@ -253,21 +253,21 @@ namespace RailroaderScenePatcher.UI.Panels {
                 var current = selectedSpans == null ? default : selectedSpans.ElementAtOrDefault(i);
                 var role = ranges == null ? CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) : RoleWithLength(i, ranges.ElementAtOrDefault(i), routes);
                 var name = span.Name ?? current.Name;
-                ui.Section(builder, name == null ? role : role + " · " + name, false);
+                ScenePatcherUi.Section(builder, name == null ? role : role + " · " + name, false);
                 DrawSpan(span);
                 DrawSpan(current);
                 if (ranges == null) continue;
                 var range = ranges[i];
-                ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
+                ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
                     range.To, RefStatus(ReferenceKind.Segment, range.To.Segment))));
             }
 
             void DrawSpan((SceneObservation Entry, string Name, string Path, string Id) span) {
                 if (span.Id == null) return;
                 var status = RefStatus(ReferenceKind.Span, span.Id);
-                ui.PlainLabel(builder, ReferenceReadout.Id(ReferenceKind.Span, span.Id, status));
-                if (span.Entry != null) ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Target(span.Entry.Identity, status)));
-                else if (span.Path != null) ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.TargetPath(span.Path, "Track.TrackSpan", status)));
+                ScenePatcherUi.PlainLabel(builder, ReferenceReadout.Id(ReferenceKind.Span, span.Id, status));
+                if (span.Entry != null) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Target(span.Entry.Identity, status)));
+                else if (span.Path != null) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.TargetPath(span.Path, "Track.TrackSpan", status)));
             }
         }
 
@@ -283,7 +283,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 var gate = entry.Bindings.Any(line => line.StartsWith("Mast gate ", StringComparison.Ordinal));
                 var label = entry.Family == SceneFamilies.CrossingBell ? "Bell" : lights && gate ? "Lights and gate"
                     : lights ? "Lights" : gate ? "Gate" : null;
-                ui.Line(builder, ScenePatcherUi.Literal(label == null ? name : name + " · " + label), name, "Select this part in the outliner to change its placement or activity.");
+                ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(label == null ? name : name + " · " + label), name, "Select this part in the outliner to change its placement or activity.");
             }
         }
 
@@ -468,30 +468,30 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void DrawCircuitEditor(UIPanelBuilder builder, CrossingCoverage current) {
             var creating = coverageAddition == "";
-            ui.Section(builder, creating ? "Add detection" : coverageAddition == null ? "Edit circuit" : "Edit detection addition", false);
+            ScenePatcherUi.Section(builder, creating ? "Add detection" : coverageAddition == null ? "Edit circuit" : "Edit detection addition", false);
             if (DetachPrepared && current?[coverageCircuit] is CircuitCoverage circuit) {
                 DrawCircuitSummary(builder, State, coverageCircuit, CoverageName(coverageCircuit, current), circuit, detachPrepared: true);
                 return;
             }
-            if (!creating) ui.PlainLabel(builder, CoverageName(coverageCircuit, current));
+            if (!creating) ScenePatcherUi.PlainLabel(builder, CoverageName(coverageCircuit, current));
             if (editorDetached)
-                ui.PlainLabel(builder, "These are the map's own spans. Click Preview, then Apply to use them as selected tracks. Click Clear circuit to restore the coverage without this mod's setting.");
+                ScenePatcherUi.PlainLabel(builder, "These are the map's own spans. Click Preview, then Apply to use them as selected tracks. Click Clear circuit to restore the coverage without this mod's setting.");
             var block = host.EditBlock();
             if (creating) DrawNewDetectionId(builder, current, host.Inspector.ChoiceBlock ?? block);
 
-            ui.Section(builder, "Circuit route");
+            ScenePatcherUi.Section(builder, "Circuit route");
             var step = NextStep();
             if (draft.RouteFault != null && step == draft.RouteFault.Text)
                 builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, ScenePatcherUi.Literal(step)));
-            else ui.PlainLabel(builder, step);
-            ui.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("Start", "white", draft.Start)));
-            ui.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("End", "pink", draft.End)));
+            else ScenePatcherUi.PlainLabel(builder, step);
+            ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("Start", "white", draft.Start)));
+            ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("End", "pink", draft.End)));
             if (draft.Route != null) {
                 var segments = draft.Route.Segments;
                 var count = segments.Count + (segments.Count == 1 ? " track segment" : " track segments");
                 var length = ReferenceReadout.Metres(Math.Round(draft.Route.Length, 1));
                 var found = $"The game's route search finds {count} between them ({String.Join(", ", segments)}), {length} of track.";
-                ui.PlainLabel(builder, ScenePatcherUi.Breakable(found));
+                ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(found));
             }
             ui.ActionRow(builder, PickActs(), null);
 
@@ -499,18 +499,18 @@ namespace RailroaderScenePatcher.UI.Panels {
                 ui.ValueRow(builder, "Island span", "m", CircuitDraft.IslandLabels, draft.IslandFields, 0, block,
                     "Measure Center from the start of the circuit route, in meters. Length is the amount of track the island span "
                         + "covers. Each approach span starts at one end of the island span.", _ => true);
-                ui.PlainLabel(builder, IslandNote());
+                ScenePatcherUi.PlainLabel(builder, IslandNote());
             }
 
-            ui.Section(builder, "Detection spans");
-            ui.PlainLabel(builder, CircuitParts);
+            ScenePatcherUi.Section(builder, "Detection spans");
+            ScenePatcherUi.PlainLabel(builder, CircuitParts);
             var prepared = preparedCoverage?.Circuit == coverageCircuit && preparedCoverage.Matches(draft.Stamp) ? preparedCoverage : null;
             var ranges = prepared?.Value?.Ranges ?? (!draft.Changed ? draft.Stored : null);
             var routes = ranges == null ? null : LiveRoutes();
-            if (ranges == null) ui.PlainLabel(builder, "Click Preview to see the approach spans and the island span.");
+            if (ranges == null) ScenePatcherUi.PlainLabel(builder, "Click Preview to see the approach spans and the island span.");
             else for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
                 var range = ranges[role];
-                ui.PlainLabel(builder, ScenePatcherUi.Breakable(RoleWithLength(role, range, routes) + ": " + ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
+                ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(RoleWithLength(role, range, routes) + ": " + ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
                     range.To, RefStatus(ReferenceKind.Segment, range.To.Segment))));
             }
             if (prepared != null && prepared.Preview.Error == null && !prepared.Preview.Unchanged)

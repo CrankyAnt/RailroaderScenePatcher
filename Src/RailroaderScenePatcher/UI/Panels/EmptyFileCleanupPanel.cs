@@ -84,11 +84,11 @@ namespace RailroaderScenePatcher.UI.Panels {
                     },
                     onCancel: dismiss => Choose(EmptyFileChoice.Cancel, dismiss),
                     extraContent: unknown.Count == 0 ? (Action<UIPanelBuilder>)null : builder => {
-                        ui.PlainLabel(builder, "Deleting the file also discards these unrecognized fields.");
+                        ScenePatcherUi.PlainLabel(builder, "Deleting the file also discards these unrecognized fields.");
                         var fields = String.Join("\n", unknown);
-                        if (unknown.Count == 1 && fields.Length <= 60) ui.PlainLabel(builder, fields);
+                        if (unknown.Count == 1 && fields.Length <= 60) ScenePatcherUi.PlainLabel(builder, fields);
                         else {
-                            var view = ui.Presentation.Scroll(builder, 0, body => ui.PlainLabel(body, fields), keepPosition: false);
+                            var view = ui.Presentation.Scroll(builder, 0, body => ScenePatcherUi.PlainLabel(body, fields), keepPosition: false);
                             var scroll = view.GetComponent<ScrollRect>();
                             var label = scroll.content.GetComponentInChildren<TMP_Text>();
                             var layout = view.GetComponent<LayoutElement>();
@@ -100,7 +100,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal void Draw(UIPanelBuilder builder, PatchEditingSession session) {
-            if (session.HasPendingEmptyFileCleanup) { ui.PlainLabel(builder, CleanupPending); return; }
+            if (session.HasPendingEmptyFileCleanup) { ScenePatcherUi.PlainLabel(builder, CleanupPending); return; }
             if (session.Blocked != null || session.VersionState != FileVersionState.None) return;
             var blocked = CleanupCommandBlock();
             if (session.ModificationCount > 0) {

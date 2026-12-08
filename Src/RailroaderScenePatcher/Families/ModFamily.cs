@@ -27,8 +27,9 @@ namespace RailroaderScenePatcher.Families {
     }
 
     internal sealed class FamilyObservationDetails {
-        internal string Structure, Operations, DisplayName, PadMarkerId, OriginalPadMarkerId, Category, Kind, HolderPath, StorageName;
-        internal Refusal Refusal, InspectionOnly;
+        internal string? Structure, Operations, Category, Kind, StorageName;
+        internal string DisplayName, PadMarkerId, OriginalPadMarkerId, HolderPath;
+        internal Refusal? Refusal, InspectionOnly;
         internal double? PadLength;
         internal BridgeKind Bridge;
         internal bool HoldsTrackMarkers, Crossbuck, PatcherOwnedSpan, SkipStandardSharedPathCheck;

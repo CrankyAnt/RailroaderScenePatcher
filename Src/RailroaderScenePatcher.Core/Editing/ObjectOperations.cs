@@ -46,7 +46,7 @@ internal static class ObjectOperations {
         ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure,
         CrossingObjectScene.Structure, StarterPlacementScene.Structure };
 
-    internal static string NotEditable(string reason) => NotEditablePrefix + reason;
+    internal static string NotEditable(string? reason) => NotEditablePrefix + reason;
     internal static string NotYetSupported(string kind) => NotYetSupportedPrefix + kind + " cannot be edited";
 
     internal static string? NotEditableAsGroup(string? inspectionOnly) =>

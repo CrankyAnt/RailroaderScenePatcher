@@ -46,10 +46,10 @@ namespace RailroaderScenePatcher.World {
         internal SpatialSelectionScene(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null) { this.inventory = inventory; this.entries = entries; }
         // Re-observes scene objects by path so duplicate paths are returned and destroyed/ineligible ones are dropped.
         public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
-            if (identity.Kind != SelectionKind.SceneObject) return Discover(identity.Kind);
+            if (identity.Kind != SelectionKind.SceneObject || identity.Target is not { } wanted) return Discover(identity.Kind);
             var found = new List<SelectionCandidate>();
-            foreach (var target in SceneHierarchy.LoadedAt(identity.Target.Scene, identity.Target.Path)) {
-                var observation = inventory.Observe(target, identity.Target);
+            foreach (var target in SceneHierarchy.LoadedAt(wanted.Scene, wanted.Path)) {
+                var observation = inventory.Observe(target, wanted);
                 if (observation != null && !SceneObjectRules.SpanWithoutRow(observation)) found.Add(Observe(observation).Choice);
             }
             return found;

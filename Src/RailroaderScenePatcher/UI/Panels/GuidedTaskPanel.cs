@@ -152,7 +152,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         internal void DrawProblemTasks(UIPanelBuilder builder) {
-            var selected = host.Selected;
+            if (host.Selected is not { } selected) return;
             if (ConstructionSegmentEditing.OffersConstructionRepair(selected.ProblemDetails))
                 ui.ProblemButton(builder, ConstructionSegmentEditing.RepairConstructionSegments, () => host.Inspector.ActiveTab = ScenePatcherUi.ConnectionsTab)
                     .Tooltip(ConstructionSegmentEditing.RepairConstructionSegments, ConstructionSegmentEditing.RepairConstructionSegmentsTip);
@@ -183,7 +183,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     }
                 } else if (guided.Step == GuidedTaskStep.Values) DrawValues(body);
                 else if (guided.Step == GuidedTaskStep.Review) DrawReview(body);
-                else ui.PlainLabel(body, guided.AppliedText(StepOf));
+                else ScenePatcherUi.PlainLabel(body, guided.AppliedText(StepOf));
             }, addMask: false);
             ui.ActionRow(builder, Array.Empty<UiAct>(), null);
         }
@@ -193,33 +193,33 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void DrawValues(UIPanelBuilder builder) {
             var choiceBlock = host.Inspector.ChoiceBlock;
-            ui.Field(builder, "Target", ScenePatcherUi.Breakable(ReferenceReadout.Target(guided.Target.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
+            ScenePatcherUi.Field(builder, "Target", ScenePatcherUi.Breakable(ReferenceReadout.Target(guided.TaskTarget.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement:
                     for (var group = 0; group < 2; group++)
                         ui.ValueRow(builder, EnteredEditValues.PlacementGroups[group], EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
                     break;
                 case GuidedTaskKind.Snap:
-                    ui.Field(builder, "Snap target", host.PreparedSnap == null ? "Select a track or endpoint in the world and click Confirm."
+                    ScenePatcherUi.Field(builder, "Snap target", host.PreparedSnap == null ? "Select a track or endpoint in the world and click Confirm."
                         : ScenePatcherUi.Breakable(ReferenceReadout.Selection(host.PreparedSnap.Identity, ReferenceStatus.Observed)));
-                    if (host.PreparedSnap != null) ui.Field(builder, "Position", String.Join(", ", host.PreparedSnap.Placement.Position.Select(ShownNumber.Text)));
+                    if (host.PreparedSnap != null) ScenePatcherUi.Field(builder, "Position", String.Join(", ", host.PreparedSnap.Placement.Position.Select(ShownNumber.Text)));
                     break;
                 case GuidedTaskKind.Activity:
                     ui.TwoSegmentSwitch(builder, "Enabled", guidedFields[0] == "Yes", () => guidedFields[0] = "Yes", null,
                         "Disabled", guidedFields[0] == "No", () => guidedFields[0] = "No", null, compact: true);
                     break;
                 case GuidedTaskKind.Wreck:
-                    ui.FieldLabel(builder, "Start derailed");
+                    ScenePatcherUi.FieldLabel(builder, "Start derailed");
                     ui.TwoSegmentSwitch(builder, "Yes", guidedFields[0] == "Yes", () => guidedFields[0] = "Yes", null,
                         "No", guidedFields[0] == "No", () => guidedFields[0] = "No", null, compact: true);
-                    ui.PlainLabel(builder, StarterPlacements.WreckValuesHelp);
+                    ScenePatcherUi.PlainLabel(builder, StarterPlacements.WreckValuesHelp);
                     break;
                 case GuidedTaskKind.DetachBinding:
-                    ui.PlainLabel(builder, "Remove the logical track binding without changing the object's placement or activity.");
+                    ScenePatcherUi.PlainLabel(builder, "Remove the logical track binding without changing the object's placement or activity.");
                     break;
                 case GuidedTaskKind.MarkerId:
                     host.MarkerIds.DrawRow(builder, guidedFields, choiceBlock, guided.Target?.Identity);
-                    if (choiceBlock == null) ui.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
+                    if (choiceBlock == null) ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
                     break;
                 default:
                     ui.ValueRow(builder, "Track location", "m", new[] { "Segment", "End", "Distance" }, guidedFields, 0, choiceBlock, "Enter the segment ID, end a or b, and distance in meters.", column => column == 2);
@@ -236,7 +236,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         ConfirmedSelection PickedTarget() {
             var choice = host.Selection?.Confirmed;
             return choice?.Identity.Kind == SelectionKind.TrackSegment && ReferenceEquals(choice, host.PickedTrackSelection) && host.PickedTrackLocation != null && choice.Source != null && guided.Target != null &&
-                choice.Source.Equals(SelectionIdentity.SceneObject(guided.Target.Identity)) ? choice : null;
+                choice.Source.Equals(SelectionIdentity.SceneObject(guided.TaskTarget.Identity)) ? choice : null;
         }
 
         string ValuesBlock() {
@@ -258,7 +258,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         string Unchanged() {
-            var follow = host.Attachment?.Session.FollowingOf(guided.Target.Identity) != null;
+            var follow = host.Attachment?.Session.FollowingOf(guided.TaskTarget.Identity) != null;
             const string track = " The object keeps the same follow anchor at the new offset.";
             switch (guided.Kind) {
                 case GuidedTaskKind.Placement: return "Activity and logical bindings." + (follow ? track : "");
@@ -272,32 +272,32 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void DrawReview(UIPanelBuilder builder) {
-            ui.Field(builder, "Target", ScenePatcherUi.Breakable(ReferenceReadout.Target(guided.Target.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
+            ScenePatcherUi.Field(builder, "Target", ScenePatcherUi.Breakable(ReferenceReadout.Target(guided.TaskTarget.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
             builder.HStack(row => {
-                row.VStack(column => { ui.Section(column, "Inspected state"); DrawSummary(column, guidedBefore, false); }).FlexibleWidth();
-                row.VStack(column => { ui.Section(column, "Proposed changes"); DrawSummary(column, guidedFields, true); }).FlexibleWidth();
+                row.VStack(column => { ScenePatcherUi.Section(column, "Inspected state"); DrawSummary(column, guidedBefore, false); }).FlexibleWidth();
+                row.VStack(column => { ScenePatcherUi.Section(column, "Proposed changes"); DrawSummary(column, guidedFields, true); }).FlexibleWidth();
             });
-            ui.Field(builder, "Unchanged", Unchanged());
+            ScenePatcherUi.Field(builder, "Unchanged", Unchanged());
         }
 
         void DrawSummary(UIPanelBuilder builder, string[] values, bool intended) {
-            if (guided.Kind == GuidedTaskKind.Activity) { ui.Field(builder, "Enabled", values[0]); return; }
+            if (guided.Kind == GuidedTaskKind.Activity) { ScenePatcherUi.Field(builder, "Enabled", values[0]); return; }
             if (guided.Kind == GuidedTaskKind.MarkerId) {
                 var status = intended ? ReferenceStatus.Unverified : ui.MarkerIdReadoutStatus();
-                ui.Field(builder, "Marker ID", ScenePatcherUi.Breakable(ReferenceReadout.Id(ReferenceKind.Marker, values[0], status, captionNamesKind: true)));
+                ScenePatcherUi.Field(builder, "Marker ID", ScenePatcherUi.Breakable(ReferenceReadout.Id(ReferenceKind.Marker, values[0], status, captionNamesKind: true)));
                 return;
             }
-            if (guided.Kind == GuidedTaskKind.Wreck) { ui.Field(builder, "Start derailed", values[0]); return; }
-            if (intended && guided.Kind == GuidedTaskKind.DetachBinding) { ui.Field(builder, "Track binding", "Detached"); return; }
+            if (guided.Kind == GuidedTaskKind.Wreck) { ScenePatcherUi.Field(builder, "Start derailed", values[0]); return; }
+            if (intended && guided.Kind == GuidedTaskKind.DetachBinding) { ScenePatcherUi.Field(builder, "Track binding", "Detached"); return; }
             if (guided.Kind == GuidedTaskKind.Placement || guided.Kind == GuidedTaskKind.Snap) {
-                ui.Field(builder, "Position X, Y, Z (m)", intended && guided.Kind == GuidedTaskKind.Snap
+                ScenePatcherUi.Field(builder, "Position X, Y, Z (m)", intended && guided.Kind == GuidedTaskKind.Snap
                     ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(ShownNumber.Text))
                     : String.Join(", ", values.Take(3)));
-                ui.Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
-                if (intended && guided.Kind == GuidedTaskKind.Snap) ui.Field(builder, "Snap target", ScenePatcherUi.Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));
+                ScenePatcherUi.Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
+                if (intended && guided.Kind == GuidedTaskKind.Snap) ScenePatcherUi.Field(builder, "Snap target", ScenePatcherUi.Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));
                 return;
             }
-            ui.Field(builder, "Track location", ScenePatcherUi.Breakable(intended ? CompactRail.LocationText(values, ReferenceStatus.Unverified, "Detached") : ui.StoredBindingReadout()));
+            ScenePatcherUi.Field(builder, "Track location", ScenePatcherUi.Breakable(intended ? CompactRail.LocationText(values, ReferenceStatus.Unverified, "Detached") : ui.StoredBindingReadout()));
         }
 
         void Review() {
@@ -308,11 +308,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             host.Feedback.View(FeedbackView());
             host.Queue(GuidedPlace, "Review", pin => {
                 try {
-                    pin(host.Selected).Validate(host.Capabilities, guided.Target.Identity, guided.Target.Handle);
-                    guidedInspection.Validate(host.Capabilities, guided.Target.Identity, guided.Target.Handle);
+                    pin(host.Selected).Validate(host.Capabilities, guided.TaskTarget.Identity, guided.TaskTarget.Handle);
+                    guidedInspection.Validate(host.Capabilities, guided.TaskTarget.Identity, guided.TaskTarget.Handle);
                     guided.Review();
                     var session = host.Attachment?.Session;
-                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string, string>)session.MarkerIdRefusal, GuidedValuesRecovery);
+                    var refusal = guided.CheckReview(session == null ? null : (Func<TargetIdentity, string?, string?>)session.MarkerIdRefusal, GuidedValuesRecovery);
                     if (refusal != null) host.Feedback.Refuse(GuidedPlace, "Review", refusal);
                 } catch (Exception e) {
                     host.Feedback.Refuse(GuidedPlace, "Review", PatcherLog.Reason(e, useBaseException: true));
@@ -334,7 +334,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (guided.Step == GuidedTaskStep.Applied) return new[] {
                 ScenePatcherUi.Slot("Back to inspector", "Return to Inspector with the same object selected.", null, () => {
                     var target = guided.BackToInspector(); Cancel();
-                    host.Selected = host.InventoryPresentation.CurrentSelection(host.Inventory, target); host.ReadPlacement();
+                    host.Selected = InventoryPresentationState.CurrentSelection(host.Inventory, target); host.ReadPlacement();
                 }), ScenePatcherUi.Slot("Another guided task", "Return to the task list.", null, ResetTarget) };
             if (guided.Step == GuidedTaskStep.Target) return new[] { ScenePatcherUi.Slot("Inspector", "Leave Guided mode and return to Inspector.", wait, Leave, "Return to Inspector") };
             if (guided.Step == GuidedTaskStep.Values) {
@@ -364,7 +364,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         Outcome Operation(PatchEditingSession session) {
-            var identity = guided.Target.Identity;
+            var identity = guided.TaskTarget.Identity;
             switch (guided.Kind) {
                 case GuidedTaskKind.Snap: return host.Snap.Apply(guidedSnap);
                 case GuidedTaskKind.Activity: return session.Edit(identity, null, guidedFields[0] == "Yes", guidedInspection);
@@ -406,11 +406,11 @@ namespace RailroaderScenePatcher.UI.Panels {
             guided.Complete(false, null, null);
             var checkedTarget = false;
             host.Edit(place, action, (session, inspection) => {
-                guidedInspection.Validate(host.Capabilities, guided.Target.Identity, guided.Target.Handle);
+                guidedInspection.Validate(host.Capabilities, guided.TaskTarget.Identity, guided.TaskTarget.Handle);
                 checkedTarget = true;
                 return Operation(session);
             }, consumes, applied => {
-                var cleanup = !applied && guided.Target != null && host.Attachment?.Session.CleanupUnverified(guided.Target.Identity) == true;
+                var cleanup = !applied && guided.Target != null && host.Attachment?.Session.CleanupUnverified(guided.TaskTarget.Identity) == true;
                 var step = applied ? HistoryState() : null;
                 guided.Complete(applied, null, applied ? null : cleanup ? "Return to Inspector and click Recheck before trying again." : checkedTarget ? GuidedValuesRecovery : GuidedRecovery, step);
                 host.Feedback.View(FeedbackView(), preserve: true);

@@ -26,9 +26,9 @@ namespace RailroaderScenePatcher.Core.Runtime {
         internal override object MarkerGroup(object target) => target != null && owners.TryGetValue(target, out var owner) ? owner.MarkerGroup(target) : null;
         public override Placement Recorded(object target, Placement inMap) => target != null && owners.TryGetValue(target, out var owner) ? owner.Recorded(target, inMap) : inMap;
         public override Placement InMap(object target, Placement recorded) => target != null && owners.TryGetValue(target, out var owner) ? owner.InMap(target, recorded) : recorded;
-        public SceneObservation Observe(object handle, TargetIdentity identity) => inspection?.Observe(handle, identity);
-        public IEnumerable<SceneObservation> DiscoverInSteps() => inspection == null ? Enumerable.Empty<SceneObservation>() : inspection.DiscoverInSteps();
-        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => inspection?.ObserveRelated(handle, identity);
+        public SceneObservation? Observe(object handle, TargetIdentity identity) => inspection?.Observe(handle, identity);
+        public IEnumerable<SceneObservation?> DiscoverInSteps() => inspection == null ? Enumerable.Empty<SceneObservation?>() : inspection.DiscoverInSteps();
+        public IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity) => inspection?.ObserveRelated(handle, identity);
         public bool Present(object handle) => inspection?.Present(handle) == true;
         public IEnumerable<string> CheckedObjects() => inspection?.CheckedObjects() ?? Array.Empty<string>();
         public object HolderOf(object handle) => inspection?.HolderOf(handle);

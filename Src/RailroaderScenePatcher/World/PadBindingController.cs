@@ -61,7 +61,7 @@ namespace RailroaderScenePatcher.World {
                 var root = new GameObject("CrankyAnt Scene Patcher pad distance gizmo");
                 root.transform.SetParent(host.transform, false);
                 padGizmo = root.AddComponent<PadDistanceGizmo>();
-                padGizmo.Initialize(host.Attachment, host.TrackPoses, host.Selected.Identity, start, BeginDrag, Moved, Released, Cancelled);
+                padGizmo.Initialize(host.Attachment, host.TrackPoses, (host.Selected ?? throw new InvalidOperationException("No object is inspected")).Identity, start, BeginDrag, Moved, Released, Cancelled);
             } catch (Exception e) { padGizmo = null; host.GizmoUnavailable(e); }
         }
 
@@ -76,11 +76,12 @@ namespace RailroaderScenePatcher.World {
             var inspected = host.Selected;
             var world = ((ModObjectWorld)host.Capabilities.ModObjectWorld).PadWorld;
             return new PadBindingGesture(start, () => {
-                var guard = host.Attachment.Session.GuardOutcome(inspected.Identity);
+                var target = inspected ?? throw new InvalidOperationException("No object is inspected");
+                var guard = host.Attachment.Session.GuardOutcome(target.Identity);
                 if (guard != null) throw new EditRefusal(guard.Error);
-                var observed = host.Capabilities.Observe(inspected.Handle, inspected.Identity);
-                if (!inspected.Matches(observed)) throw new EditRefusal(InspectedTarget.Changed(inspected, observed));
-                return world.Preview(inspected.Handle);
+                var observed = host.Capabilities.Observe(target.Handle, target.Identity);
+                if (!target.Matches(observed)) throw new EditRefusal(InspectedTarget.Changed(target, observed));
+                return world.Preview(target.Handle);
             });
         }
 

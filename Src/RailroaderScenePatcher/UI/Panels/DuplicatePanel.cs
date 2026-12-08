@@ -107,13 +107,13 @@ namespace RailroaderScenePatcher.UI.Panels {
             var label = CrossingNodeLabel();
             var identity = host.Outliner.CrossingNode?.Identity;
             var reference = identity == null ? null : ReferenceReadout.Target(identity, ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true));
-            return ui.Heading(builder, ScenePatcherUi.Literal(DuplicateState.EmptyHeading(label)), "Object", DuplicateState.EmptyHeadingTooltip(label, reference));
+            return ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.EmptyHeading(label)), "Object", DuplicateState.EmptyHeadingTooltip(label, reference));
         }
 
         internal void DrawCrossingNode(UIPanelBuilder builder) {
             var node = host.Outliner.CrossingNode; var identity = node?.Identity; var key = host.Outliner.CrossingNodeKey;
             if (identity == null) return;
-            ui.Field(builder, DuplicateState.CrossingField, ScenePatcherUi.Breakable(ReferenceReadout.Target(identity,
+            ScenePatcherUi.Field(builder, DuplicateState.CrossingField, ScenePatcherUi.Breakable(ReferenceReadout.Target(identity,
                 ReferenceReadout.Current(ReferenceStatus.Observed, host.Inventory?.IsStale == true))));
             var made = false;
             try { made = host.Attachment != null && host.Attachment.Session.IsModObject(identity); } catch { }
@@ -185,7 +185,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         }
 
         void DrawContents(UIPanelBuilder builder, SceneObservation source) {
-            ui.FieldLabel(builder, "Source");
+            ScenePatcherUi.FieldLabel(builder, "Source");
             Notice(builder, ScenePatcherUi.Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source)));
             var crossing = DuplicateState.IsCrossingSource(source);
             foreach (var notice in DuplicateState.ContentsNotices(source)) Notice(builder, notice);
@@ -196,7 +196,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                     && (!crossing || entry.Family != SceneFamilies.TrackSpan)
                     && !excluded.Any(left => left != null && part.transform.IsChildOf(left.transform))).ToArray();
                 if (parts.Length > 0) {
-                    ui.FieldLabel(builder, "Parts included");
+                    ScenePatcherUi.FieldLabel(builder, "Parts included");
                     var labels = crossing ? OutlinerGrouping.CrossingPartLabels(parts) : parts.Select(OutlinerGrouping.RowName);
                     foreach (var label in labels) Notice(builder, ScenePatcherUi.Breakable(label));
                 }
@@ -210,27 +210,27 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         internal void Draw(UIPanelBuilder builder) {
             var source = duplicate.Source;
-            ui.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
-            ui.Line(builder, ScenePatcherUi.Literal(ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
-            ui.Heading(builder, "Object", null, null).Height(30);
+            ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
+            ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
+            ScenePatcherUi.Heading(builder, "Object", null, null).Height(30);
             ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
-                if (duplicate.Instruction != null) ui.PlainLabel(content, duplicate.Instruction);
-                if (duplicate.Message != null) ui.PlainLabel(content, duplicate.Message);
+                if (duplicate.Instruction != null) ScenePatcherUi.PlainLabel(content, duplicate.Instruction);
+                if (duplicate.Message != null) ScenePatcherUi.PlainLabel(content, duplicate.Message);
                 for (var i = 0; i < duplicate.MastChoices.Count; i++) {
                     var controller = duplicate.MastChoices[i];
                     var label = SelectionOffers.ChoiceLabel(ModObjects.NameOf(controller.Path),
                         duplicate.MastChoices.Select(choice => ModObjects.NameOf(choice.Path)));
                     var reference = ReferenceReadout.Target(controller, ReferenceStatus.Observed);
                     if (ReferenceEquals(controller, duplicate.SelectedMastController))
-                        ui.Field(content, "Crossing controller", ScenePatcherUi.Breakable(reference));
+                        ScenePatcherUi.Field(content, "Crossing controller", ScenePatcherUi.Breakable(reference));
                     else
                         ui.Button(content, SelectionOffers.ChoiceTag("Choose", i + 1, duplicate.MastChoices.Count) + ": " + ScenePatcherUi.Literal(label),
                             () => { duplicate.SelectMastController(controller); host.Presentation?.RequestRefresh(); })
                             .Tooltip("Crossing controller", reference);
                 }
                 DrawContents(content, source);
-                ui.Field(content, "Family", ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source)));
-                ui.Field(content, "Position", DuplicateState.NotPlaced);
+                ScenePatcherUi.Field(content, "Family", ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(host.Inventory?.Entries, source)));
+                ScenePatcherUi.Field(content, "Position", DuplicateState.NotPlaced);
             });
             ui.ActionRow(builder, new[] {
                 Placing

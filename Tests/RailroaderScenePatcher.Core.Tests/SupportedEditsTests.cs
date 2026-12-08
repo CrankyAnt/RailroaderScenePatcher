@@ -157,7 +157,7 @@ static class SupportedEditsTests {
         Check(SupportedEdits.Of(Entry("Location sign", null, null)).All(e => e.Code == RefusalCode.State), "Null operations -> State");
         var noFamilyRefusal = ObjectOperations.InspectionOnlyRefusal("Unrecognised family", false);
         Check(SupportedEdits.Of(Entry("Unrecognised family", null, noFamilyRefusal?.Detail, refusal: noFamilyRefusal)).All(e => e.Code == RefusalCode.Family), "Unrecognised family -> Family");
-        var custom = Refusal.Custom("custom detail");
+        var custom = new Refusal(RefusalCode.Other, "custom detail");
         Check(EditReasons.Text(custom.Code) == null && EditReasons.Short(custom) == EditReasons.Structure && EditReasons.Message(custom.Code, custom.Detail) == "custom detail", "Custom refusal fallback");
     }
 
@@ -315,7 +315,7 @@ static class SupportedEditsTests {
 }
 
 static class EditEntries {
-    public static SceneObservation Of(string family, string structure, string operations, BridgeKind bridge = BridgeKind.None, Refusal refusal = null) =>
+    public static SceneObservation Of(string family, string? structure, string? operations, BridgeKind bridge = BridgeKind.None, Refusal refusal = null) =>
         new SceneObservation(new object(), new TargetIdentity("scene", "World/Edit", "UnityEngine.Transform", structure), family, true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 },
             new string[0], new string[0], new string[0], operations, new SceneObservationDetails { Bridge = bridge, Refusal = refusal });
 }

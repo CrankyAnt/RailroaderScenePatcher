@@ -151,11 +151,11 @@ static class InspectionTests {
 
         StepParts(5, out inv, out widget, out sign, out holder, out board);
         holder.Gone = true; inv.AdvanceFreshnessCheck(() => true);
-        Check(inv.IsStale && inv.StaleReason.Contains("Sign") && Refused(() => inv.Pin(inv.Entries[1])), "Referrer leaving marks stale");
+        Check(inv.IsStale && (inv.StaleReason ?? "").Contains("Sign") && Refused(() => inv.Pin(inv.Entries[1])), "Referrer leaving marks stale");
         inv.Refresh(); Check(!inv.IsStale && inv.StaleReason == null && inv.Entries[0].Dependencies.Count == 0, "Refresh clears referrer");
 
         StepParts(0, out inv, out widget, out sign, out holder, out board);
-        sign.Active = false; inv.AdvanceFreshnessCheck(() => true); Check(inv.IsStale && inv.StaleReason.Contains("Sign"), "Value change names Sign");
+        sign.Active = false; inv.AdvanceFreshnessCheck(() => true); Check(inv.IsStale && (inv.StaleReason ?? "").Contains("Sign"), "Value change names Sign");
         parts = StepParts(0, out inv, out widget, out sign, out holder, out board);
         parts.Parts.Add(new Part { Name = "Late", Family = "Generic track marker" });
         inv.CheckFreshness(); Check(inv.IsStale && !String.IsNullOrEmpty(inv.StaleReason), "Added candidate marks stale");
@@ -190,7 +190,7 @@ static class InspectionTests {
         var lengthInv = new SceneInventory(lengthScene); lengthInv.Refresh();
         lengthScene.Other = PadAt(whittierPad, "Spx4", 29.1735, "Marker segment=Spx4; segment length=200.1753", whittier, 200.1753);
         lengthInv.CheckFreshness();
-        Check(lengthInv.IsStale && lengthScene.Discoveries == 2 && lengthInv.StaleReason.Contains(whittier) && lengthInv.StaleReason.Contains("109.85"), "Length-only change skips retry and identifies path");
+        Check(lengthInv.IsStale && lengthScene.Discoveries == 2 && (lengthInv.StaleReason ?? "").Contains(whittier) && (lengthInv.StaleReason ?? "").Contains("109.85"), "Length-only change skips retry and identifies path");
 
         foreach (var stepped in new[] { false, true }) {
             SceneInventory Compare(SceneObservation retried) {
@@ -200,7 +200,7 @@ static class InspectionTests {
                 Check(scene.Discoveries == 3, "Pad change retries once"); return inv;
             }
             var recovered = Compare(original); Check(!recovered.IsStale && recovered.PinCompared(recovered.Entries.Single()) != null, "Matching retry pins");
-            var stale = Compare(changed); Check(stale.IsStale && stale.StaleReason.Contains("Sbye") && !stale.StaleReason.Contains("Spx4"), "Persistent pad change blocks");
+            var stale = Compare(changed); Check(stale.IsStale && (stale.StaleReason ?? "").Contains("Sbye") && !(stale.StaleReason ?? "").Contains("Spx4"), "Persistent pad change blocks");
         }
     }
 
@@ -211,7 +211,7 @@ static class InspectionTests {
             var scene = new PadInspection { Scanned = original, Current = transient, Refreshed = original, Other = Thing(sign, "Sign"), RetriedOther = Thing(sign, "Sign", active: false) };
             var inv = new SceneInventory(scene); inv.Refresh(); scene.Scanned = transient;
             if (stepped) inv.AdvanceFreshnessCheck(() => true); else inv.CheckFreshness();
-            Check(inv.IsStale && inv.StaleReason.Contains("Sign"), "Recovered pad still reports unrelated change");
+            Check(inv.IsStale && (inv.StaleReason ?? "").Contains("Sign"), "Recovered pad still reports unrelated change");
         }
     }
 
@@ -325,19 +325,19 @@ static class InspectionTests {
         var presentation = new InventoryPresentationState(); var selected = original;
         Check(presentation.Observe(inventory, selected, "board") && !presentation.Observe(inventory, selected, "board"), "Observe once");
         fixture.Objects[0] = Obs(original.Handle, original.Identity.Path, original.Identity.Component, original.Family, original.Active, original.Position, original.Bindings.ToArray(), original.Dependencies.ToArray(), original.Problems.ToArray(), original.Operations);
-        inventory.Refresh(); selected = presentation.CurrentSelection(inventory, selected);
+        inventory.Refresh(); selected = InventoryPresentationState.CurrentSelection(inventory, selected);
         Check(presentation.Observe(inventory, selected, "board") && ReferenceEquals(selected, inventory.Entries[0]), "Refresh replaces selection");
 
-        var refreshed = selected; if (presentation.CanSelect(inventory, original)) selected = original;
-        Check(ReferenceEquals(selected, refreshed) && presentation.CanSelect(inventory, refreshed) && inventory.Pin(refreshed) != null && Refused(() => inventory.Pin(original)), "Old observation rejected");
+        var refreshed = selected; if (InventoryPresentationState.CanSelect(inventory, original)) selected = original;
+        Check(ReferenceEquals(selected, refreshed) && InventoryPresentationState.CanSelect(inventory, refreshed) && inventory.Pin(refreshed) != null && Refused(() => inventory.Pin(original)), "Old observation rejected");
         Check(presentation.Observe(inventory, null, "board") && presentation.Observe(inventory, null, "marker") && !presentation.Observe(inventory, null, "marker"), "Filter invalidation");
         inventory.Refresh(); Check(presentation.Observe(inventory, null, "marker"), "Refresh invalidates");
 
         var current = inventory.Entries[0];
         fixture.Objects[0] = Obs(null, original.Identity.Path, original.Identity.Component, original.Family, original.Active, original.Position, original.Bindings.ToArray(), original.Dependencies.ToArray(), original.Problems.ToArray(), original.Operations);
         inventory.CheckFreshness();
-        Check(inventory.IsStale && presentation.CanSelect(inventory, current) && Refused(() => inventory.Pin(current)), "Stale allows select, blocks Pin");
-        inventory.Refresh(); Check(presentation.CurrentSelection(inventory, current) == null, "Replaced handle dropped");
+        Check(inventory.IsStale && InventoryPresentationState.CanSelect(inventory, current) && Refused(() => inventory.Pin(current)), "Stale allows select, blocks Pin");
+        inventory.Refresh(); Check(InventoryPresentationState.CurrentSelection(inventory, current) == null, "Replaced handle dropped");
         fixture.Objects[0] = original; inventory.Refresh();
     }
 
@@ -460,7 +460,7 @@ static class InspectionTests {
         var fixture = Fixture(); fixture.Objects.Add(Post(25692.9766)); var inv = new SceneInventory(fixture); inv.Refresh();
         fixture.Objects[0] = Post(25692.9785); inv.CheckFreshness(); Check(!inv.IsStale && inv.Pin(inv.Entries.Single()) != null, "Rounding fresh");
         inv.AdvanceFreshnessCheck(() => true); Check(!inv.IsStale, "Stepped rounding fresh");
-        fixture.Objects[0] = Post(25693.0766); inv.CheckFreshness(); Check(inv.IsStale && inv.StaleReason.Contains("T-60"), "10cm move stale");
+        fixture.Objects[0] = Post(25693.0766); inv.CheckFreshness(); Check(inv.IsStale && (inv.StaleReason ?? "").Contains("T-60"), "10cm move stale");
         inv.Refresh(); fixture.Objects[0] = Post(25693.0766, "Marker segment=S2; end=A; distance=10"); inv.AdvanceFreshnessCheck(() => true);
         Check(inv.IsStale && !String.IsNullOrEmpty(inv.StaleReason), "Binding change stale");
     }
@@ -507,8 +507,8 @@ static class InspectionTests {
         Check(inv.Entries[0].Position.SequenceEqual(new double[] { 10, 0, 20 }) && inv.Entries[1].Position.SequenceEqual(new double[] { 5, 0, 5 }), "Initial origin positions");
         moved[0] -= 1500; offset[0] -= 1500; moved[2] += 500; offset[2] += 500;
         inv.CheckFreshness(); Check(!inv.IsStale, "Origin shift fresh"); CompletePass(inv); Check(!inv.IsStale && inv.CompletedPasses == 1, "Stepped origin shift fresh");
-        kept[0] += 1; inv.CheckFreshness(); Check(inv.IsStale && inv.StaleReason.Contains("Setups/marker"), "Unshifted move stale");
-        inv.Refresh(); moved[2] += 1; inv.CheckFreshness(); Check(inv.IsStale && inv.StaleReason.Contains("World/board"), "Shifted move stale");
+        kept[0] += 1; inv.CheckFreshness(); Check(inv.IsStale && (inv.StaleReason ?? "").Contains("Setups/marker"), "Unshifted move stale");
+        inv.Refresh(); moved[2] += 1; inv.CheckFreshness(); Check(inv.IsStale && (inv.StaleReason ?? "").Contains("World/board"), "Shifted move stale");
         var refused = false; try { MapOrigin.Position(moved, new double[2], true); } catch (ArgumentException) { refused = true; }
         Check(refused, "Invalid offset throws");
     }
@@ -578,7 +578,7 @@ static class InspectionTests {
         inv.CheckFreshness(); Check(!inv.IsStale, "Fresh after remove");
 
         scene.All[2] = Of(other, "other", "changed"); inv.ReobserveRelated(updated); inv.CheckFreshness();
-        Check(inv.IsStale && inv.StaleReason.Contains("other") && inv.ReobserveRelated(Of(crossing, "crossing", "x")) == null, "Unrelated change detected");
+        Check(inv.IsStale && (inv.StaleReason ?? "").Contains("other") && inv.ReobserveRelated(Of(crossing, "crossing", "x")) == null, "Unrelated change detected");
 
         var targeted = new TargetedScene(); var box = new Box { X = 7 };
         targeted.Inner.Observations = () => new[] { Obs(box, "p", "Culler", "Board", true, box.Position, ops: "Fixed placement") };
@@ -663,11 +663,11 @@ static class InspectionTests {
 
         var twin = new object(); SceneObservation Twin(string b) => Obs(twin, "CTC/Module/BC-E/BC-E", "Track.TrackSpan", "Track span", true, null, bindings: new[] { b }, ops: reason, only: reason);
         var twins = Fixture(); twins.Objects.Add(Twin("Span ID=A")); twins.Objects.Add(Twin("Span ID=B"));
-        var doubled = new SceneInventory(twins); doubled.Refresh(); var state = new InventoryPresentationState();
+        var doubled = new SceneInventory(twins); doubled.Refresh();
         var first = doubled.Entries[0]; var second = doubled.Entries[1];
-        Check(state.CanSelect(doubled, first) && state.CanSelect(doubled, second) && ReferenceEquals(state.CurrentSelection(doubled, first), first) && ReferenceEquals(state.CurrentSelection(doubled, second), second), "Twin select");
+        Check(InventoryPresentationState.CanSelect(doubled, first) && InventoryPresentationState.CanSelect(doubled, second) && ReferenceEquals(InventoryPresentationState.CurrentSelection(doubled, first), first) && ReferenceEquals(InventoryPresentationState.CurrentSelection(doubled, second), second), "Twin select");
         twins.Objects[0] = Twin("Span ID=A"); twins.Objects[1] = Twin("Span ID=B"); doubled.Refresh();
-        Check(ReferenceEquals(state.CurrentSelection(doubled, second), doubled.Entries[1]) && ReferenceEquals(state.CurrentSelection(doubled, first), doubled.Entries[0]), "Twin refresh");
+        Check(ReferenceEquals(InventoryPresentationState.CurrentSelection(doubled, second), doubled.Entries[1]) && ReferenceEquals(InventoryPresentationState.CurrentSelection(doubled, first), doubled.Entries[0]), "Twin refresh");
         Check(Obs(null, "World/X", "Component", "Milepost", true, null, ops: reason, only: reason).Difference(Obs(null, "World/X", "Component", "Milepost", true, null, ops: "other", only: "other")) == "supported edits"
             && Obs(null, "World/X", "Component", "Generic track marker", true, null, notes: new[] { "a" }).Difference(Obs(null, "World/X", "Component", "Generic track marker", true, null, notes: new[] { "b" })) != null, "Difference");
     }

@@ -56,20 +56,20 @@ namespace RailroaderScenePatcher.Core.Editing {
     public sealed class Refusal {
         public static readonly Refusal None = new Refusal(RefusalCode.None, null);
 
-        public Refusal(RefusalCode code, string detail = null) {
+        public Refusal(RefusalCode code, string? detail = null) {
             Code = code;
             Detail = detail;
         }
 
         public RefusalCode Code { get; }
-        public string Detail { get; }
+        public string? Detail { get; }
         public bool HasValue => Code != RefusalCode.None;
-        public string ShortText => Code == RefusalCode.None ? null : EditReasons.Text(Code) ?? Detail;
+        public string? ShortText => Code == RefusalCode.None ? null : EditReasons.Text(Code) ?? Detail;
 
-        public static Refusal Of(RefusalCode code, string detail = null) =>
+        public static Refusal? Of(RefusalCode code, string? detail = null) =>
             code == RefusalCode.None ? null : new Refusal(code, detail);
 
-        public static Refusal Custom(string detail) =>
+        public static Refusal? Custom(string? detail) =>
             detail == null ? null : new Refusal(RefusalCode.Other, detail);
 
         public static RefusalCode CodeOf(Exception exception) {

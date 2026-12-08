@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public double Distance { get; }
         // Native locations store the distance in single precision.
         internal const double DistanceTolerance = 0.001;
-        internal static bool Same(TrackLocation a, TrackLocation b) =>
+        internal static bool Same(TrackLocation? a, TrackLocation? b) =>
             a == null ? b == null : b != null && a.Segment == b.Segment && a.End == b.End && Math.Abs(a.Distance - b.Distance) <= DistanceTolerance;
         public override string ToString() => Segment + "|" + End + "|" + Distance.ToString("R", CultureInfo.InvariantCulture);
         public string Display => Segment + " / " + (End ?? "").ToLowerInvariant() + " / " + ShownNumber.Text(Distance);
@@ -25,10 +25,10 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static readonly MarkerBinding Detached = new MarkerBinding(null);
         MarkerBinding(TrackLocation location) { Location = location; }
         public static MarkerBinding At(TrackLocation location) => new MarkerBinding(location ?? throw new ArgumentNullException(nameof(location)));
-        internal static MarkerBinding Of(TrackLocation location) => location == null ? Detached : At(location);
+        internal static MarkerBinding Of(TrackLocation? location) => location == null ? Detached : At(location);
         public TrackLocation Location { get; }
         public bool IsDetached => Location == null;
-        internal static bool Same(MarkerBinding a, MarkerBinding b) => a == null ? b == null : b != null && TrackLocation.Same(a.Location, b.Location);
+        internal static bool Same(MarkerBinding? a, MarkerBinding? b) => a == null ? b == null : b != null && TrackLocation.Same(a.Location, b.Location);
         public override string ToString() => IsDetached ? "detached" : Location.ToString();
     }
     public sealed class MarkerRegistration {

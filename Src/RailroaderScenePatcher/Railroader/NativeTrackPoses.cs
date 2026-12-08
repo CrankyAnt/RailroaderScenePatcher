@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.Railroader {
             try {
                 var graph = Graph.Shared;
                 if (graph == null) return ReferenceStatus.Unverified;
-                object member = anchor.Node != null ? (object)graph.GetNode(anchor.Node) : graph.GetSegment(anchor.Location.Segment);
+                object? member = anchor.Node is string node ? graph.GetNode(node) : anchor.Location is { } location ? graph.GetSegment(location.Segment) : null;
                 return member == null ? ReferenceStatus.Missing : ReferenceStatus.Observed;
             } catch (Exception) { return ReferenceStatus.Unverified; }
         }
@@ -44,7 +44,7 @@ namespace RailroaderScenePatcher.Railroader {
                 var node = shared.GetNode(anchor.Node) ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing track node");
                 return Pose(node.Position, node.Rotation, anchor);
             }
-            var at = anchor.Location;
+            var at = anchor.Location ?? throw new InvalidOperationException("Track " + anchor + " has no track location");
             var segment = shared.GetSegment(at.Segment) ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing segment");
             var length = segment.GetLength();
             if (at.Distance > length + 0.001) throw new InvalidOperationException("Track " + anchor + " gives a distance of " + ShownNumber.Text(at.Distance) + " m, beyond the segment's length of " + ShownNumber.Text(length) + " m");

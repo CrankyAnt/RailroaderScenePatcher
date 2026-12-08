@@ -144,7 +144,7 @@ namespace RailroaderScenePatcher.Session {
         }
 
         internal bool Initialized { get; private set; }
-        internal SceneObservation Selected {
+        internal SceneObservation? Selected {
             get => inspected;
             set { inspected = value; selection?.Inspect(value); }
         }
@@ -531,7 +531,7 @@ namespace RailroaderScenePatcher.Session {
 
         internal void InspectObservation(SceneObservation observation) {
             if (!Guided.Select(observation)) return;
-            var entry = inventory == null ? null : inventory.Entries.Any(e => ReferenceEquals(e, observation)) ? observation : inventoryPresentation.CurrentSelection(inventory, observation);
+            var entry = inventory == null ? null : inventory.Entries.Any(e => ReferenceEquals(e, observation)) ? observation : InventoryPresentationState.CurrentSelection(inventory, observation);
             void InspectIt() {
                 // Chosen outside the outliner: open its row's group and scroll the row into view.
                 Outliner?.ScrollToNextSelection();
@@ -572,7 +572,7 @@ namespace RailroaderScenePatcher.Session {
 
         void KeepSelection(SceneObservation before, SceneObservation updated) {
             if (ReferenceEquals(Selected, before)) Selected = updated;
-            else if (Selected != null && !inventory.Entries.Any(e => ReferenceEquals(e, Selected))) Selected = inventoryPresentation.CurrentSelection(inventory, Selected);
+            else if (Selected != null && !inventory.Entries.Any(e => ReferenceEquals(e, Selected))) Selected = InventoryPresentationState.CurrentSelection(inventory, Selected);
         }
 
         void LateUpdate() {
@@ -1466,7 +1466,7 @@ namespace RailroaderScenePatcher.Session {
             comparedKey = idleKey = ChangeStamp(); comparedAt = Time.unscaledTime;
             urgentCheck = false; nextInventoryCheck = Time.unscaledTime + 5f;
             var inspectedBefore = Selected != null;
-            if (Selected != null) Selected = inventoryPresentation.CurrentSelection(inventory, Selected);
+            if (Selected != null) Selected = InventoryPresentationState.CurrentSelection(inventory, Selected);
             definitions.Read(ModScenePatchFiles.Discover());
             scenePatchFileInspection = definitions.SessionDetails(inventory, attachment?.Session);
             if (NativeSceneObjects.StartersError != null) AddMapEditorDiagnostic(StarterPlacements.Unreadable(NativeSceneObjects.StartersError));

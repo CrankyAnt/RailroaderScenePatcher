@@ -176,7 +176,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             }
         }
         // Strips internal "Reason: " prefix on restored/incomplete outcomes and formats Remaining lines.
-        public string Line(string action, string problem = null) {
+        public string Line(string action, string? problem = null) {
             var detail = Kind == FailureKind.Blocked ? "" : problem ?? Problem;
             if (Kind == FailureKind.Restored || Kind == FailureKind.AwaitingOutput || Kind == FailureKind.IncompleteCleanup) {
                 const string reason = " Reason: ";

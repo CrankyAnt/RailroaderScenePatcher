@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     // starts at the island span and its lower end is the end behind the span.
     public static class InwardSpans {
         // A range equal to the circuit's stored range keeps its stored form; a range without a route is left for Preview to name.
-        public static CircuitCoverage Orient(CircuitCoverage picked, IReadOnlyList<SpanRange> stored, ICircuitRoutes routes) {
+        public static CircuitCoverage Orient(CircuitCoverage picked, IReadOnlyList<SpanRange>? stored, ICircuitRoutes routes) {
             if (picked?.Ranges == null || routes == null || (picked.Kind != CircuitKind.Tracks && picked.Kind != CircuitKind.Added)) return picked;
             var ranges = picked.Ranges.ToArray();
             bool Kept(int role) => stored != null && stored.Count == 3 && SpanRange.Same(ranges[role], stored[role]);

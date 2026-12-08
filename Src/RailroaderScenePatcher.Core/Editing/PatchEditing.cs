@@ -857,7 +857,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             try { return scene.SupportsMarkerId && id != null ? scene.MarkerIdUsers(engine.ResolveUnique(target), id) : Array.Empty<string>(); } catch (Exception) { return Array.Empty<string>(); }
         }
         // Matches Commit pre-mutation checks without mutating; underlying ID passes (clears via SetMarkerId refusals).
-        public string MarkerIdRefusal(TargetIdentity target, string id) {
+        public string? MarkerIdRefusal(TargetIdentity target, string? id) {
             if (!scene.SupportsMarkerId) return ReplacementMarkerIds.Problem(id) ?? ReplacementMarkerIds.NotSupported;
             try {
                 var resolved = engine.ResolveUnique(target);

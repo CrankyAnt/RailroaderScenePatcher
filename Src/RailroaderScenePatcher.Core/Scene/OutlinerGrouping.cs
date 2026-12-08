@@ -106,7 +106,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             : InventoryPresentationState.SharedPathNames.TryGetValue(row, out var numbered) ? numbered : Last(row.Identity.Path);
 
         static IReadOnlyDictionary<SceneObservation, string> modObjectNames = new Dictionary<SceneObservation, string>();
-        internal static string InspectorName(SceneObservation entry, SceneInventory inventory, Func<SceneObservation, double[]> trackPoint) {
+        internal static string InspectorName(SceneObservation entry, SceneInventory inventory, Func<SceneObservation, double[]?> trackPoint) {
             var path = entry.Identity.Path;
             if (ModObjects.IsPath(path)) {
                 Prepare(inventory?.Entries, trackPoint);
@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (IsCrossbuck(entry) && ModObjects.IsPath(Parent(path))) return Last(path);
             return entry.DisplayName;
         }
-        internal static string InspectorPath(SceneObservation entry, SceneInventory inventory, Func<SceneObservation, double[]> trackPoint) {
+        internal static string InspectorPath(SceneObservation entry, SceneInventory inventory, Func<SceneObservation, double[]?> trackPoint) {
             var path = entry.Identity.Path;
             var parent = Parent(path);
             if (!IsCrossbuck(entry) || !ModObjects.IsPath(parent)) return path;
@@ -128,7 +128,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return ModObjects.Plain(path);
         }
-        static void NameModObjects(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
+        static void NameModObjects(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]?> trackPoint) {
             var names = new Dictionary<SceneObservation, string>();
             if (entries.Any(e => ModObjects.IsPath(e.Identity.Path))) {
                 var hidden = SignGroupsFor(entries).Hidden;
@@ -271,10 +271,10 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         // Track markers keep their own family/rules but group under their nearest movable sign group for navigation.
         // A part left in a dissolved group has no group: the player edits the part itself.
-        internal static string GroupPathOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+        internal static string? GroupPathOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
             entries == null || row == null ? row?.GroupPath : MemberGroupOf(SignGroupsFor(entries), row);
         // The game's group for edit rules (bridge kind, use, terrain), whatever the outliner shows.
-        internal static string GameGroupPathOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+        internal static string? GameGroupPathOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
             entries == null || row == null ? row?.GroupPath : GroupPathOf(SignGroupsFor(entries), row);
         // A separate part shows its group only when it was split from a listed group that still stands;
         // crossing equipment splits from a holder or controller, which is no group.
@@ -284,7 +284,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return groups.Tops.ContainsKey(at) && !groups.DissolvedAt.ContainsKey(at);
         }
         // A separate part split from a dissolved group is an object of its own; it has no group to show or select.
-        internal static bool SplitFromDissolved(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+        internal static bool SplitFromDissolved(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
             entries != null && row?.SeparateFrom != null && SignGroupsFor(entries).DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.SeparateFrom));
         // A part of a dissolved group, or a part split from one, is an object of its own and reads like one everywhere.
         internal static bool StandsAlone(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
@@ -296,7 +296,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static bool IsDissolved(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
             entries != null && row != null && SignGroupsFor(entries).Dissolved.Contains(row);
         // The dissolved group whose part this row is; its modifications show on this row, the only one left for it.
-        internal static SceneObservation DissolvedGroupOf(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
+        internal static SceneObservation? DissolvedGroupOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) {
             if (entries == null || row == null || row.SeparatePart) return null;
             var groups = SignGroupsFor(entries);
             var path = GroupPathOf(groups, row);
@@ -342,7 +342,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Starter placements act at their resolved track point, not their transform.
         static bool UsesTrackPoint(FamilyId family) => FamilyDescriptors.ById(family)?.UsesTrackPoint == true;
         // Position fallback order: track point (when used) -> scene bounds -> observed transform position.
-        static double[] Measure(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
+        static double[] Measure(SceneObservation e, Func<SceneObservation, double[]?> trackPoint) {
             if (e == null) return null;
             if (measured.TryGetValue(e, out var known)) return known;
             double[] result = null;
@@ -360,7 +360,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return measured[e] = result;
         }
         // The map position in the unpatched state, so moving an object does not reassign its original place source.
-        static double[] Placed(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
+        static double[] Placed(SceneObservation e, Func<SceneObservation, double[]?> trackPoint) {
             if (e == null) return null;
             if (placed.TryGetValue(e, out var known)) return known;
             var at = Measure(e, trackPoint);
@@ -425,13 +425,13 @@ namespace RailroaderScenePatcher.Core.Scene {
             });
             return path != null && groups.Parts.TryGetValue(new ScenePath(copy.Identity.Scene, path), out var source) ? source : null;
         }
-        static ScenePlace PlaceOf(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
+        static ScenePlace PlaceOf(SceneObservation e, Func<SceneObservation, double[]?> trackPoint) {
             if (e == null) return null;
             if (placeCache.TryGetValue(e, out var cached)) return cached;
             return placeCache[e] = places.Of(e.Identity.Path, Measure(e, trackPoint), Placed(e, trackPoint));
         }
         // Places are built once per loaded world; observation caches refresh only on new snapshots.
-        static void Prepare(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
+        static void Prepare(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]?> trackPoint) {
             entries = entries ?? Array.Empty<SceneObservation>();
             if (places != null && ReferenceEquals(preparedEntries, entries)) return;
             string worldKey = null;
@@ -476,7 +476,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         // Indexes category, kind, crossing name, and place aliases so search matches grouping metadata.
-        static string GroupingSearchText(SceneObservation e, Func<SceneObservation, double[]> trackPoint) {
+        static string GroupingSearchText(SceneObservation e, Func<SceneObservation, double[]?> trackPoint) {
             if (searchTags.TryGetValue(e, out var cached)) return cached;
             var found = e.GroupPath == null && e.HolderPath == null ? ClassOf(SignGroupsFor(preparedEntries), e) : null;
             var place = e.GroupPath == null && e.HolderPath == null ? PlaceOf(e, trackPoint) : null;
@@ -485,11 +485,11 @@ namespace RailroaderScenePatcher.Core.Scene {
             return searchTags[e] = text;
         }
         // The row's shown name covers the numbers the outliner adds, such as a shared path's "(2)" and a copy's name.
-        static bool MatchesGrouping(SceneObservation e, string search, Func<SceneObservation, double[]> trackPoint) =>
+        static bool MatchesGrouping(SceneObservation e, string search, Func<SceneObservation, double[]?> trackPoint) =>
             !String.IsNullOrEmpty(search) && (GroupingSearchText(e, trackPoint).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
                 || RowName(e).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
 
-        internal static IReadOnlyList<SceneObservation> Rows(SceneInventory inventory, string search, OutlinerFilter filter, Func<SceneObservation, bool> changed, Func<SceneObservation, double[]> trackPoint) {
+        internal static IReadOnlyList<SceneObservation> Rows(SceneInventory? inventory, string search, OutlinerFilter filter, Func<SceneObservation, bool>? changed, Func<SceneObservation, double[]?> trackPoint) {
             if (inventory == null) return Array.Empty<SceneObservation>();
             Prepare(inventory.Entries, trackPoint);
             var hasSearch = !String.IsNullOrEmpty(search);
@@ -498,7 +498,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         // Kind levels and copied-crossing names depend on the full inventory regardless of active filters.
-        static void PrepareWhole(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
+        static void PrepareWhole(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]?> trackPoint) {
             if (ReferenceEquals(wholeFrom, entries) && wholeContext != null && (!LogPending || wholeDiagnostics)) return;
             wholeTrackPoint = trackPoint; wholeCrossings = null; wholeListed = null;
             var diagnostics = LogPending;
@@ -514,7 +514,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         // step, so the first draw after the scan finds them built instead of building them in the frame that lays out the
         // window. The caches are keyed by the entries, so the draw of these entries reads the same results. A failure
         // clears the caches and leaves the work to that draw, which reports it.
-        internal static IEnumerable<object> Prepared(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]> trackPoint) {
+        internal static IEnumerable<object> Prepared(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]?> trackPoint) {
             if (entries == null || !Attempt(() => Prepare(entries, trackPoint))) yield break;
             yield return null;
             Attempt(() => PrepareWhole(entries, trackPoint));
@@ -577,7 +577,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         static GroupNode GroupNodeOf(Unit u) => new GroupNode { Label = u.Node.Label, Point = Centre(u),
             Identity = u.CrossingScene == null ? null : CrossingObjectScene.Identity(u.CrossingScene, u.CrossingPath, u.CrossingPadMarkerId), Member = u.Members.Select(m => m.Row).FirstOrDefault(r => r != null), Members = u.Members.Select(m => m.Row).Where(r => r != null).ToArray() };
 
-        internal static Result Build(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> inventory, string search, bool narrowed, Func<SceneObservation, double[]> trackPoint) {
+        internal static Result Build(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation>? inventory, string search, bool narrowed, Func<SceneObservation, double[]?> trackPoint) {
             // Clear lastTops first so a failed build leaves no stale tree for FitLabels.
             lastTops = null;
             var entries = inventory ?? rows ?? Array.Empty<SceneObservation>();
