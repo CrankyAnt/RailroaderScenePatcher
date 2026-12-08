@@ -77,6 +77,6 @@ static class ReloadDecisionTests {
     static void ReloadPreservesSaveFailureDetails() {
         var w = new EditSessionWorld(); var reloads = 0;
         var message = w.Session.Reload(ReloadChoice.Save, () => false, () => { throw new IOException("completed writes: scene patch file; outstanding: map data", new IOException("disk cause")); }, () => reloads++);
-        Assert(reloads == 0 && message.Contains("completed writes: scene patch file") && message.Contains("outstanding: map data"), "Thrown Save report preserves completed and outstanding writes");
+        Assert(reloads == 0 && message != null && message.Contains("completed writes: scene patch file") && message.Contains("outstanding: map data"), "Thrown Save report preserves completed and outstanding writes");
     }
 }

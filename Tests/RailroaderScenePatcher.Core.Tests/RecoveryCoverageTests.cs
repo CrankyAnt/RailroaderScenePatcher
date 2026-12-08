@@ -27,7 +27,7 @@ static class RecoveryCoverageTests {
         Outcome failed = null;
         feedback.Run("Crossing coverage", RecoveryGuidance.DetectionAddition, null, inventory, inventory.Entries.Single(), _ => failed = session.AddDetection(Crossing, "spur", Extra("Sspur")), _ => null);
         Assert(feedback.Recovery?.Kind == FailureKind.IncompleteCleanup && failed.Failure == FailureKind.IncompleteCleanup && OwnedAnywhere(f) == 6 && failed.Remaining.Count > 0, "Failed addition reports incomplete cleanup and residue");
-        var modifications = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"];
+        var modifications = (JObject)JObject.Parse(session.ScenePatchFileText!)["modifications"];
         Assert(modifications.Count == 1 && ((JObject)modifications.Properties().Single().Value["relationships"]["crossingCoverage"]["additions"]).Properties().Select(p => p.Name).SequenceEqual(new[] { "siding" }), "File keeps only completed addition");
         f.World.StickyDestroy = false;
         var created = f.World.Created;

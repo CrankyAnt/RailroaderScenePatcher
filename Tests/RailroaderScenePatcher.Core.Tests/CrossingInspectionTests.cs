@@ -53,7 +53,7 @@ static class CrossingInspectionTests {
                 && addition.Error != null && addition.Error.Contains(reason) && addition.Lines.Count == 0, "Previews refuse with pattern reason");
             Assert(session.Cover(target, "Pipr", Selected()).Failure == FailureKind.Refused && session.AddDetection(target, "siding", Extra()).Failure == FailureKind.Refused, "Coverage edits refused");
         }
-        Assert(f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Refused edits change nothing");
+        Assert(f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText!.Contains("\"modifications\": {}"), "Refused edits change nothing");
         var findings = Judge(f.World, f.Crossing, identity.Structure, reason, track);
         var information = findings.SelectMany(x => x.Information).ToArray();
         Assert(findings.Length == 2 && findings.All(x => x.Problems.Count == 0 && x.Notes.Count == 0) && information.Length == 2

@@ -75,5 +75,5 @@ sealed class EditSessionWorld {
         MapEditor.Session = Session;
     }
     public JObject Saved => JObject.Parse(Store.Patch);
-    public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText);
+    public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText!);
 }

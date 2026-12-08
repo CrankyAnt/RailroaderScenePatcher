@@ -114,7 +114,7 @@ static class DuplicateMarkerIdTests {
             ("disable whistle", () => w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), group),
             ("rebind whistle", () => w.Session.Bind(Marker(MarkerIdTestWorld.WhistlePaths[0]), MarkerBinding.At(new TrackLocation("Sb", "a", 30))), group),
             ("follow whistle", () => w.Session.Follow(Marker(MarkerIdTestWorld.WhistlePaths[2]), FollowAnchor.Endpoint("N1")), group),
-        }) AssertRefused(w, attempt(), before, file, name, holders);
+        }) AssertRefused(w, attempt(), before, file!, name, holders);
 
         var whistleErr = w.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false).Error;
         Assert(!whistleErr.Contains(MarkerIdTestWorld.SpeedPath) && !whistleErr.Contains("Mg6m"), "Refusal names only holders of its own ID");
@@ -122,7 +122,7 @@ static class DuplicateMarkerIdTests {
 
         var f = new MarkerIdTestWorld();
         f.Markers.Groups["Sb"] = "bryson"; f.Markers.EnabledGroups.Add("bryson"); f.Markers.LoadFollower(f.Whistles[1]);
-        AssertRefused(f, f.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), f.Registrations(), f.Session.ScenePatchFileText, "group follower disable", group);
+        AssertRefused(f, f.Session.Edit(Marker(MarkerIdTestWorld.WhistlePaths[1]), null, false), f.Registrations(), f.Session.ScenePatchFileText!, "group follower disable", group);
         Assert(!f.Whistles[1].Held && f.Whistles[1].Active && f.Whistles[1].Subscriptions == 1, "Group subscription preserved");
     }
 
@@ -208,7 +208,7 @@ static class DuplicateMarkerIdTests {
         var w = new MarkerIdTestWorld();
         var elsewhere = new FakeMarker { Id = "Mown", Segment = "Sjdl", End = "b", Distance = 30 };
         w.Markers.Unloaded[elsewhere] = "OtherScene/World/Signs/Elsewhere"; w.Markers.Buckets["Sjdl"]["Mown"] = ("b", 30, elsewhere);
-        AssertRefused(w, w.Session.Bind(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))), w.Registrations(), w.Session.ScenePatchFileText,
+        AssertRefused(w, w.Session.Bind(Marker(MarkerIdTestWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))), w.Registrations(), w.Session.ScenePatchFileText!,
             "unloaded owner", "Mown", MarkerIdTestWorld.UnrelatedPath, "OtherScene/World/Signs/Elsewhere");
         Assert(ReferenceEquals(w.Markers.Buckets["Sjdl"]["Mown"].owner, elsewhere) && Lines(w, w.Unrelated).Any(l => l.Contains("OtherScene/World/Signs/Elsewhere") && l.Contains("Sjdl")), "Unloaded owner keeps registration and appears in inspector");
     }

@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher.Railroader {
         static bool BeforeClick(object __instance) {
             var current = Hooks.Current;
             if (current == null || !ReferenceEquals(readMapEditor?.Invoke(__instance), current.MapEditor)) return true;
-            string refusal;
+            string? refusal;
             try { refusal = current.Session.SaveRefusalBeforeWrite(); }
             catch (Exception e) { refusal = "The patcher couldn't check the scene patch file before saving: " + PatcherLog.Reason(e, useBaseException: true); }
             if (refusal == null) return true;
@@ -85,14 +85,14 @@ namespace RailroaderScenePatcher.Railroader {
             if (current == null) return;
             current.Session.CompleteNativeSave();
             current.NativeSaved();
-            PatcherLog.Debug(() => "Save completed for " + current.FileLabel + ": " + String.Join(", ", current.Session.LastSave.Completed.Select(PatchEditingSession.DisplayItem)) + "; still to save: " + current.Outstanding());
+            PatcherLog.Debug(() => "Save completed for " + current.FileLabel + ": " + String.Join(", ", current.Session.LastSave!.Completed.Select(PatchEditingSession.DisplayItem)) + "; still to save: " + current.Outstanding());
         }
         static Exception SaveFinalizer(object __instance, Exception __exception) {
             var current = For(__instance);
             if (__exception == null || current == null) return __exception;
             try {
                 var failure = new IOException(current.Session.FailSave(__exception), __exception);
-                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. " + current.Session.LastSave.WriteStatus + " " + PatcherLog.ReportToAuthor, __exception);
+                PatcherLog.Error("The Map Editor save of " + current.FileLabel + " failed. " + current.Session.LastSave!.WriteStatus + " " + PatcherLog.ReportToAuthor, __exception);
                 return failure;
             } catch { return __exception; }
         }

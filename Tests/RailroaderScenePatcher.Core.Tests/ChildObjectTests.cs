@@ -359,7 +359,7 @@ static class ChildObjectTests {
             && Near(f.MapOf(f.Jetty).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, -6 })) && SameTurn(f.MapOf(f.Jetty).Rotation, GroupTurn), "Remove restores map membership");
         editor.Undo(); Assert(f.World.IsSeparatePart(f.Jetty) && Near(f.MapOf(f.Jetty).Position, outside), "Undo restores separation");
         Assert(session.Edit(PartId("Jetty"), new Placement(JettyAt(GroupTarget, GroupTurn), JettyTurnAt(GroupTurn)), null).Applied && !f.World.IsSeparatePart(f.Jetty) && editor.Save() == null, "Rejoin saves");
-        var savedPart = ((JObject)JObject.Parse(session.ScenePatchFileText)["modifications"]).Properties().Single(p => (string)p.Value["target"]["path"] == PartId("Jetty").Path).Value;
+        var savedPart = ((JObject)JObject.Parse(session.ScenePatchFileText!)["modifications"]).Properties().Single(p => (string)p.Value["target"]["path"] == PartId("Jetty").Path).Value;
         Assert((bool?)savedPart["placement"]["separatePart"] == false, "Records rejoined membership");
     }
 

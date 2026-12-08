@@ -1,272 +1,181 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
-using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core.PatchFiles {
-    public enum EmptyFileChoice { Remove, Keep, Cancel }
+namespace RailroaderScenePatcher.Core.PatchFiles;
 
-    internal sealed class EmptyFileCleanupCoordinator {
-        sealed class EmptyFileRemoval {
-            public EmptyFileChoice Choice;
-            public bool Cancelled, Completed;
-        }
+public enum EmptyFileChoice { Remove, Keep, Cancel }
 
-        const string RemoveAllName = "Remove all modifications";
-        readonly PatchEditingSession session;
-        EmptyFileRemoval emptyFileRemoval;
-        List<Action> removalActions;
-        bool deletedForCleanup;
-        string removedDependency;
+internal sealed class EmptyFileCleanupCoordinator {
+    sealed class EmptyFileRemoval {
+        internal EmptyFileChoice Choice;
+        internal bool Cancelled, Completed;
+    }
 
-        internal EmptyFileCleanupCoordinator(PatchEditingSession session) { this.session = session; }
+    readonly IStorage storage;
+    readonly string patcherId;
+    EmptyFileRemoval? emptyFileRemoval;
+    List<Action>? removalActions;
+    bool deletedForCleanup;
+    string? removedDependency;
 
-        internal bool TryCaptureAction(Action action) {
-            if (removalActions == null) return false;
-            removalActions.Add(action);
-            return true;
-        }
+    internal EmptyFileCleanupCoordinator(IStorage storage, string patcherId) {
+        this.storage = storage;
+        this.patcherId = patcherId;
+    }
 
-        int ModificationCount => session.ModificationCount;
-        bool CanChooseCleanup => session.Document != null && session.Blocked == null && session.SaveRefusal == null
-            && !session.FreshStartPending && !session.VersionRecovery.AcceptedVersion;
-        internal bool CanOfferEmptyFileCleanup => CanChooseCleanup && ModificationCount == 0 && session.DiskText != null && !HasPendingEmptyFileCleanup;
-        internal bool HasPendingEmptyFileCleanup => ModificationCount == 0 && emptyFileRemoval?.Choice == EmptyFileChoice.Remove
-            && !emptyFileRemoval.Cancelled && !emptyFileRemoval.Completed;
-        internal bool KeepNewEmptyFile => ModificationCount == 0 && session.DiskText == null && emptyFileRemoval?.Choice == EmptyFileChoice.Keep && !emptyFileRemoval.Cancelled;
-        internal bool PendingFileDeletion => HasPendingEmptyFileCleanup && !deletedForCleanup && session.DiskText != null;
-        internal bool RestoreDeletedFile => deletedForCleanup && !HasPendingEmptyFileCleanup
-            && (emptyFileRemoval?.Choice != EmptyFileChoice.Remove || emptyFileRemoval.Cancelled);
-        internal bool HasRemovedDependency => removedDependency != null;
+    internal bool TryCaptureAction(Action action) {
+        if (removalActions == null) return false;
+        removalActions.Add(action);
+        return true;
+    }
 
-        internal void CancelIfModificationsPresent() {
-            if (emptyFileRemoval != null && ModificationCount != 0) emptyFileRemoval.Cancelled = true;
-        }
+    internal bool CanOffer(bool canChoose, int modificationCount, bool hasDiskFile) =>
+        canChoose && modificationCount == 0 && hasDiskFile && !HasPending(modificationCount);
 
-        internal void ResetAfterSave() {
-            deletedForCleanup = false;
-            removedDependency = null;
-            if (emptyFileRemoval?.Choice == EmptyFileChoice.Keep) emptyFileRemoval.Cancelled = true;
-        }
+    internal bool HasPending(int modificationCount) =>
+        modificationCount == 0 && emptyFileRemoval?.Choice == EmptyFileChoice.Remove && !emptyFileRemoval.Cancelled && !emptyFileRemoval.Completed;
 
-        internal IReadOnlyList<string> CleanupUnknownContent {
-            get {
-                if (session.Document == null) return Array.Empty<string>();
-                return session.Document.Root.Properties().Where(p => p.Name != "formatVersion" && p.Name != "sourceMap" && p.Name != "modifications")
-                    .Select(p => p.Path).Concat(((JObject)session.Document.Root["sourceMap"]).Properties().Where(p => p.Name != "mapId").Select(p => p.Path)).ToArray();
-            }
-        }
+    internal bool KeepNewEmptyFile(int modificationCount, bool hasDiskFile) =>
+        modificationCount == 0 && !hasDiskFile && emptyFileRemoval?.Choice == EmptyFileChoice.Keep && !emptyFileRemoval.Cancelled;
 
-        internal IReadOnlyList<string> CleanupForRemoval(TargetIdentity target) {
-            if (!CanChooseCleanup || target == null || ModificationCount == 0) return null;
-            var modObject = ModObjectOperations.ModObjectKey(session, target);
-            if (modObject != null) {
-                var root = (string)session.Document.Modifications[modObject]["target"]["path"];
-                return ModObjectOperations.ModObjectChildKeys(session, modObject, root).Count + 1 == ModificationCount ? CleanupUnknownContent : null;
-            }
-            return ModificationCount == 1 && session.IsChanged(target) ? CleanupUnknownContent : null;
-        }
+    internal bool PendingFileDeletion(int modificationCount, bool hasDiskFile) =>
+        HasPending(modificationCount) && !deletedForCleanup && hasDiskFile;
 
-        internal Outcome Remove(TargetIdentity target, InspectedTarget inspected, EmptyFileChoice choice) {
-            if (choice == EmptyFileChoice.Cancel) return new Outcome();
-            if (CleanupForRemoval(target) == null) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
-            return ApplyRemoval(choice, "Remove scene modification", () => session.Remove(target, inspected));
-        }
+    internal bool RestoreDeletedFile(int modificationCount) =>
+        deletedForCleanup && !HasPending(modificationCount) && (emptyFileRemoval?.Choice != EmptyFileChoice.Remove || emptyFileRemoval.Cancelled);
 
-        // Several targets with one owner leave together, in the given order, as one Undo step; a failure undoes all of them.
-        internal IReadOnlyList<string> CleanupForRemoval(IReadOnlyList<TargetIdentity> targets) {
-            if (targets == null || targets.Count == 0) return null;
-            if (targets.Count == 1) return CleanupForRemoval(targets[0]);
-            if (!CanChooseCleanup || ModificationCount == 0 || targets.Any(target => ModObjectOperations.ModObjectKey(session, target) != null)) return null;
-            return targets.Count(session.IsChanged) == ModificationCount ? CleanupUnknownContent : null;
-        }
+    internal bool HasRemovedDependency => removedDependency != null;
 
-        internal Outcome RemoveTogether(IReadOnlyList<TargetIdentity> targets, InspectedTarget inspected, EmptyFileChoice? choice) {
-            if (choice == EmptyFileChoice.Cancel) return new Outcome();
-            Outcome RemoveEach() {
-                var outcome = new Outcome { Applied = true, Unchanged = true };
-                for (var i = 0; i < targets.Count; i++) {
-                    if (!session.IsChanged(targets[i])) continue;
-                    outcome = session.Remove(targets[i], i == 0 ? inspected : null);
-                    if (!outcome.Applied) return outcome;
-                }
-                return outcome;
-            }
-            if (choice.HasValue) {
-                if (CleanupForRemoval(targets) == null) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
-                return ApplyRemoval(choice.Value, "Remove scene modification", RemoveEach, keepStepKeys: true);
-            }
-            var actions = new List<Action>();
-            var priorSteps = session.Imports.SnapshotStepKeys();
-            removalActions = actions;
-            Outcome removed;
-            try { removed = RemoveEach(); }
-            finally { removalActions = null; }
-            if (!removed.Applied) {
-                if (actions.Count > 0) RunRemovalActions(actions);
-                session.Imports.RestoreStepKeys(priorSteps);
-                return removed;
-            }
-            if (actions.Count > 0) session.RegisterPatchAction(() => ReplayTogether(actions), "Remove scene modification");
+    internal void CancelIfModificationsPresent(int modificationCount) {
+        if (emptyFileRemoval != null && modificationCount != 0) emptyFileRemoval.Cancelled = true;
+    }
+
+    internal void ResetAfterSave() {
+        deletedForCleanup = false;
+        removedDependency = null;
+        if (emptyFileRemoval?.Choice == EmptyFileChoice.Keep) emptyFileRemoval.Cancelled = true;
+    }
+
+    internal static IReadOnlyList<string> UnknownContent(ScenePatchFile? document) {
+        if (document == null) return Array.Empty<string>();
+        var sourceMap = document.Root["sourceMap"] as JObject;
+        return document.Root.Properties().Where(p => p.Name != "formatVersion" && p.Name != "sourceMap" && p.Name != "modifications")
+            .Select(p => p.Path)
+            .Concat(sourceMap?.Properties().Where(p => p.Name != "mapId").Select(p => p.Path) ?? Enumerable.Empty<string>())
+            .ToArray();
+    }
+
+    internal Outcome RunBatch(string name, Func<Outcome> remove, Action<Action, string> registerPatchAction, Action rollbackSteps) {
+        var actions = new List<Action>();
+        removalActions = actions;
+        Outcome removed;
+        try { removed = remove(); }
+        finally { removalActions = null; }
+        if (!removed.Applied) {
+            if (actions.Count > 0) RunRemovalActions(actions);
+            rollbackSteps();
             return removed;
         }
+        if (actions.Count > 0) registerPatchAction(() => ReplayBatch(name, actions, registerPatchAction), name);
+        return removed;
+    }
 
-        void ReplayTogether(List<Action> actions) {
-            var inverse = RunRemovalActions(actions);
-            session.RegisterPatchAction(() => ReplayTogether(inverse), "Remove scene modification");
-        }
+    void ReplayBatch(string name, List<Action> actions, Action<Action, string> registerPatchAction) {
+        var inverse = RunRemovalActions(actions);
+        registerPatchAction(() => ReplayBatch(name, inverse, registerPatchAction), name);
+    }
 
-        internal Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice) {
-            if (choice == EmptyFileChoice.Cancel || choice == EmptyFileChoice.Keep) return new Outcome { Applied = true, Unchanged = true };
-            if (!CanOfferEmptyFileCleanup) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
-            return ApplyRemoval(choice, "Remove empty scene patch file on Save", () => new Outcome { Applied = true });
-        }
-
-        internal Outcome RemoveAll(EmptyFileChoice choice) {
-            if (choice == EmptyFileChoice.Cancel) return new Outcome();
-            if (!CanChooseCleanup || ModificationCount == 0) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
-            return ApplyRemoval(choice, RemoveAllName, RemoveAllEntries);
-        }
-
-        Outcome RemoveAllEntries() {
-            var outcome = new Outcome();
-            try {
-                while (ModificationCount != 0) {
-                    var keys = session.Document.Modifications.Properties().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
-                    // Withdraw dependents before prerequisites; a cycle has no scene effect if all its entries failed to apply.
-                    var key = keys.FirstOrDefault(k => session.Dependents(k).Count == 0) ?? keys.FirstOrDefault(k => session.NotAppliedOf(k) != null);
-                    if (key == null) throw new InvalidOperationException("The patcher couldn't remove the modifications in dependency order.");
-                    var value = (JObject)session.Document.Modifications[key];
-                    var notApplied = session.NotAppliedOf(key);
-                    TargetIdentity target = null;
-                    try { target = PatchEngine.ParseTarget(value["target"] as JObject); }
-                    catch (InvalidOperationException) when (notApplied != null) { }
-                    var resolved = target == null ? null : session.Resolve(target);
-                    if (target != null && (session.CleanupUnverified(target) || resolved != null && session.Engine.IsUnsafe(resolved)))
-                        throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
-                    if (notApplied != null) {
-                        ReplayUnappliedRemoval(key, null, notApplied.Reason, session.VersionRecovery.VersionGeneration, session.Imports.KeyGeneration(key));
-                        session.Imports.RecordStepKey(key);
-                    } else if (value[ModObjects.SourceMember] != null) {
-                        var entries = ModObjectOperations.Withdraw(session, key, target);
-                        session.RecordStep(RemoveAllName, key, (g, kg) => ModObjectOperations.ReplayModObject(session, RemoveAllName, key, target, entries, g, kg));
-                    } else {
-                        if (resolved == null) throw new InvalidOperationException("The patcher couldn't find the object for modification " + key + ".");
-                        session.Scene.Preflight(resolved);
-                        session.Commit(target, resolved, null, key, value, null);
-                        session.RecordStep(RemoveAllName, key, (g, kg) => session.Replay(RemoveAllName, key, target, value, g, kg));
-                    }
-                }
-                outcome.Applied = true;
-            } catch (Exception e) { PatchEditingSession.Fail(outcome, e); }
+    internal Outcome ApplyRemoval(EmptyFileChoice choice, string name, Func<Outcome> remove, Func<int> versionGeneration, Action<Action, string> registerPatchAction, Action? rollbackSteps = null) {
+        var prior = emptyFileRemoval;
+        var actions = new List<Action>();
+        removalActions = actions;
+        Outcome outcome;
+        try { outcome = remove(); }
+        finally { removalActions = null; }
+        if (!outcome.Applied) {
+            if (actions.Count > 0) RunRemovalActions(actions);
+            rollbackSteps?.Invoke();
             return outcome;
         }
+        emptyFileRemoval = new EmptyFileRemoval { Choice = choice };
+        var generation = versionGeneration();
+        registerPatchAction(() => ReplayRemoval(name, actions, prior, generation, versionGeneration, registerPatchAction), name);
+        return outcome;
+    }
 
-        void ReplayUnappliedRemoval(string key, JObject value, string reason, int generation, int keyGeneration) {
-            var current = value;
-            if (generation == session.VersionRecovery.VersionGeneration && keyGeneration == session.Imports.KeyGeneration(key)) {
-                current = (JObject)session.Document.Modifications[key];
-                session.Document.Replace(key, value);
-                if (value != null) session.Refuse(key, value, reason);
-            }
-            session.RegisterPatchAction(() => ReplayUnappliedRemoval(key, current, reason, generation, keyGeneration), RemoveAllName);
+    List<Action> RunRemovalActions(List<Action> actions) {
+        var inverse = new List<Action>();
+        removalActions = inverse;
+        try {
+            for (var i = actions.Count - 1; i >= 0; i--) actions[i]();
+        } finally { removalActions = null; }
+        return inverse;
+    }
+
+    void ReplayRemoval(string name, List<Action> actions, EmptyFileRemoval? prior, int generation, Func<int> versionGeneration, Action<Action, string> registerPatchAction) {
+        var inverse = RunRemovalActions(actions);
+        var current = emptyFileRemoval;
+        if (versionGeneration() == generation) {
+            emptyFileRemoval = prior;
+            if (prior != null && !deletedForCleanup) prior.Completed = false;
         }
+        registerPatchAction(() => ReplayRemoval(name, inverse, current, generation, versionGeneration, registerPatchAction), name);
+    }
 
-        Outcome ApplyRemoval(EmptyFileChoice choice, string name, Func<Outcome> remove, bool keepStepKeys = false) {
-            var prior = emptyFileRemoval;
-            var priorSteps = name == RemoveAllName || keepStepKeys ? session.Imports.SnapshotStepKeys() : null;
-            var actions = new List<Action>();
-            removalActions = actions;
-            Outcome outcome;
-            try { outcome = remove(); }
-            finally { removalActions = null; }
-            if (!outcome.Applied) {
-                if (actions.Count > 0) RunRemovalActions(actions);
-                if (priorSteps != null) session.Imports.RestoreStepKeys(priorSteps);
-                return outcome;
-            }
-            emptyFileRemoval = new EmptyFileRemoval { Choice = choice };
-            var generation = session.VersionRecovery.VersionGeneration;
-            session.RegisterPatchAction(() => ReplayRemoval(name, actions, prior, generation), name);
-            return outcome;
-        }
+    internal void CancelIfFileChanged(int modificationCount, string? text, Func<string?, bool> changedOutside) {
+        if (HasPending(modificationCount) && changedOutside(text)) CancelPending(modificationCount);
+    }
 
-        List<Action> RunRemovalActions(List<Action> actions) {
-            var inverse = new List<Action>();
-            removalActions = inverse;
-            try {
-                for (var i = actions.Count - 1; i >= 0; i--) actions[i]();
-            } finally { removalActions = null; }
-            return inverse;
-        }
+    internal void CancelPending(int modificationCount) {
+        if (HasPending(modificationCount) && emptyFileRemoval != null) emptyFileRemoval.Cancelled = true;
+    }
 
-        void ReplayRemoval(string name, List<Action> actions, EmptyFileRemoval prior, int generation) {
-            var inverse = RunRemovalActions(actions);
-            var current = emptyFileRemoval;
-            if (session.VersionRecovery.VersionGeneration == generation) {
-                emptyFileRemoval = prior;
-                if (prior != null && !deletedForCleanup) prior.Completed = false;
-            }
-            session.RegisterPatchAction(() => ReplayRemoval(name, inverse, current, generation), name);
-        }
-
-        internal void CancelIfFileChanged(string text) {
-            if (HasPendingEmptyFileCleanup && session.ChangedOutside(text)) CancelPending();
-        }
-
-        internal void CancelPending() {
-            if (HasPendingEmptyFileCleanup) emptyFileRemoval.Cancelled = true;
-        }
-
-        internal void SaveCleanup() {
-            // Consent is only valid for the empty editor document and the file as last read or saved by this session.
-            if (!HasPendingEmptyFileCleanup) return;
-            if (!deletedForCleanup) {
-                try {
-                    var fresh = ReadCleanupInfo();
-                    if (String.Equals(session.InfoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, session.PatcherId, out _);
-                    CancelIfFileChanged(session.Storage.ReadScenePatchFile());
-                    if (!HasPendingEmptyFileCleanup) {
-                        session.CheckFileVersion();
-                        throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
-                    }
-                    var hadFile = session.DiskText != null;
-                    if (hadFile) { session.Storage.DeleteScenePatchFile(); session.Written.Add(PatchEditingSession.PatchData); }
-                    deletedForCleanup = hadFile;
-                    session.AdoptSavedText(null);
-                } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
-            }
+    internal void SaveCleanup(int modificationCount, string? infoText, bool hasDiskFile, Func<string?, bool> changedOutside, Action checkFileVersion, Action<string> addWritten, Action clearSavedText, Action<string?> setInfoText) {
+        if (!HasPending(modificationCount)) return;
+        if (!deletedForCleanup) {
             try {
                 var fresh = ReadCleanupInfo();
-                if (String.Equals(session.InfoText, fresh, StringComparison.Ordinal)) {
-                    var next = DependencyMetadata.Remove(fresh, session.PatcherId, out var removed);
-                    if (next != null) { session.Storage.WriteModInfo(next); session.InfoText = next; removedDependency = removed; session.Written.Add(PatchEditingSession.Metadata); }
+                if (String.Equals(infoText, fresh, StringComparison.Ordinal)) DependencyMetadata.Remove(fresh, patcherId, out _);
+                CancelIfFileChanged(modificationCount, storage.ReadScenePatchFile(), changedOutside);
+                if (!HasPending(modificationCount)) {
+                    checkFileVersion();
+                    throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
                 }
-                emptyFileRemoval.Completed = true;
-            } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
+                if (hasDiskFile) { storage.DeleteScenePatchFile(); addWritten(PatchEditingSession.PatchData); }
+                deletedForCleanup = hasDiskFile;
+                clearSavedText();
+            } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
         }
+        try {
+            var fresh = ReadCleanupInfo();
+            if (String.Equals(infoText, fresh, StringComparison.Ordinal)) {
+                var next = DependencyMetadata.Remove(fresh, patcherId, out var removed);
+                if (next != null) { storage.WriteModInfo(next); setInfoText(next); removedDependency = removed; addWritten(PatchEditingSession.Metadata); }
+            }
+            if (emptyFileRemoval != null) emptyFileRemoval.Completed = true;
+        } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
+    }
 
-        // Deleting a dependency requires an unchanged, readable Info.json; a failed read withholds consent.
-        string ReadCleanupInfo() {
-            try { return session.Storage.ReadModInfo(); }
-            catch (System.IO.IOException) { return null; }
-            catch (System.Text.DecoderFallbackException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-        }
+    string? ReadCleanupInfo() {
+        try { return storage.ReadModInfo(); }
+        catch (System.IO.IOException) { return null; }
+        catch (System.Text.DecoderFallbackException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
 
-        internal void RestoreDependency() {
-            try {
-                var fresh = session.Storage.ReadModInfo();
-                var next = DependencyMetadata.Restore(fresh, session.PatcherId, removedDependency);
-                if (next != null) { session.Storage.WriteModInfo(next); session.Written.Add(PatchEditingSession.Metadata); }
-                session.InfoText = next ?? fresh;
-                removedDependency = null;
-            } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't restore the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
-        }
+    internal void RestoreDependency(Action<string> addWritten, Action<string?> setInfoText) {
+        try {
+            var fresh = storage.ReadModInfo();
+            var next = DependencyMetadata.Restore(fresh, patcherId, removedDependency!);
+            if (next != null) { storage.WriteModInfo(next); addWritten(PatchEditingSession.Metadata); }
+            setInfoText(next ?? fresh);
+            removedDependency = null;
+        } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't restore the Scene Patcher dependency. " + PatcherLog.Reason(e), e); }
     }
 }

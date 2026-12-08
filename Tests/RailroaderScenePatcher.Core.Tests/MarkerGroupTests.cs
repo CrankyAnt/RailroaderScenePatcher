@@ -206,7 +206,7 @@ empty-file question    | remove";
             editor = new NativeMapEditor();
             session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
             var saved = store.Patch; var steps = editor.UndoGroups.Count; var writes = store.PatchWrites;
-            var stepKeys = session.Imports.SnapshotStepKeys().OrderBy(k => k, StringComparer.Ordinal).ToArray();
+            var stepKeys = session.SnapshotStepKeys().OrderBy(k => k, StringComparer.Ordinal).ToArray();
             var entries = SignRows(true);
             var targets = InventoryPresentationState.ChangeTargets(entries, entries[1]);
             OutlinerGrouping.InvalidatePlaces();
@@ -215,7 +215,7 @@ empty-file question    | remove";
             var outcome = session.RemoveTogether(targets, null, choice);
             Assert(!outcome.Applied && outcome.Error != null, line + ": the removal fails at the group");
             Assert(session.IsChanged(MarkerId(YardPath)) && session.IsChanged(GroupId()) && editor.UndoGroups.Count == steps, line + ": the part's removal is undone and no Undo step remains");
-            Assert(session.Imports.SnapshotStepKeys().OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(stepKeys), line + ": the recorded step keys are restored");
+            Assert(session.SnapshotStepKeys().OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(stepKeys), line + ": the recorded step keys are restored");
             Assert(editor.Save() == null && store.Patch == saved && store.PatchWrites == writes && !session.HasPendingEmptyFileCleanup, line + ": the file stays as it was");
         }
     }

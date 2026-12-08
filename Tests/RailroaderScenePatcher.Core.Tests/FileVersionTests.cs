@@ -78,7 +78,7 @@ static class FileVersionTests {
         var store = new Store { Patch = Doc() }; var (_, box, _, session) = Session(store, withBox: true);
         store.Patch = Doc("\"missing\":{\"target\":{\"scene\":\"s\",\"path\":\"missing\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]},\"valid\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
         session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && !box.Active && !session.LastVersionApplication.Outcomes["missing"].Applied && session.LastVersionApplication.Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
+        Assert(session.UseFileVersion().Applied && !box.Active && !session.LastVersionApplication!.Outcomes["missing"].Applied && session.LastVersionApplication.Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
     }
     static void RestoredFileDropsTheRepairDiagnosis() {
         var original = Doc(); var store = new BackupStore { Patch = original }; var (_, _, _, session) = Session(store);
@@ -95,7 +95,7 @@ static class FileVersionTests {
         files.Data[storage.PatchPath] = new byte[] { 0xff }; session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
         var encoding = session.ScenePatchFileDiagnostics.Single();
         Assert(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0 && encoding.StartLine == 0 && encoding.Fragment.Length == 0
-            && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !session.VersionMessage.Contains(encoding.TechnicalDetail), "Invalid UTF-8 isolates technical detail");
+            && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !session.VersionMessage!.Contains(encoding.TechnicalDetail), "Invalid UTF-8 isolates technical detail");
         Assert(session.KeepEditorVersion().Applied && session.LastBackup != null, "Fixture backup failed");
         feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file"); feedback.Report("Scene patch file", "Backup retained.", StatusTone.Plain);
         files.Delete(session.LastBackup); session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
@@ -107,7 +107,7 @@ static class FileVersionTests {
         var first = session.BackupPreview;
         files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[path] = Encoding.UTF8.GetBytes("another writer"); throw new InvalidOperationException("write failed"); } };
         var failed = session.KeepEditorVersion();
-        Assert(!failed.Applied && failed.Error.Contains(first.Replace("/", Path.DirectorySeparatorChar.ToString()))
+        Assert(!failed.Applied && failed.Error.Contains(first!.Replace("/", Path.DirectorySeparatorChar.ToString()))
             && files.Data.Any(p => p.Key.Contains(".backup-") && Encoding.UTF8.GetString(p.Value) == "another writer") && session.BackupPreview != first, "Write failure retains other backup and rotates preview");
     }
     static void RepairCanBecomeReadableOrAbsent() {
@@ -147,7 +147,7 @@ static class FileVersionTests {
         var first = session.BackupPreview;
         files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } };
         var failed = session.KeepEditorVersion();
-        Assert(!failed.Applied && !failed.Error.Contains(first.Replace("/", Path.DirectorySeparatorChar.ToString()))
+        Assert(!failed.Applied && !failed.Error.Contains(first!.Replace("/", Path.DirectorySeparatorChar.ToString()))
             && !files.Data.Keys.Any(p => p.Contains(".backup-")) && session.BackupPreview != first, "Changed original removes failed backup and rotates preview");
         session.CheckFileVersion();
         Assert(session.KeepEditorVersion().Applied && files.Read(session.LastBackup).SequenceEqual(Encoding.UTF8.GetBytes("{changed")), "Retry secures current bytes");
@@ -176,7 +176,7 @@ static class FileVersionTests {
         Assert(!engine.Apply(store.Patch, "author/mod").Outcomes["same-id"].Applied && !engine.Apply(ModDoc("p"), "author/mod").Outcomes["same-id"].Applied, "Runtime does not auto-retry failed ID");
         var session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
         store.Patch = ModDoc("p"); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && session.LastVersionApplication.Outcomes["same-id"].Applied && !box.Active, "Chosen correction retries failed entry");
+        Assert(session.UseFileVersion().Applied && session.LastVersionApplication!.Outcomes["same-id"].Applied && !box.Active, "Chosen correction retries failed entry");
 
         scene = new Scene { FailNextApplies = 1, FailRestore = true };
         scene.Objects["p"] = new List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
@@ -186,6 +186,6 @@ static class FileVersionTests {
         scene.FailRestore = false; store = new Store { Patch = ModDoc("missing") };
         session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
         store.Patch = ModDoc("q"); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && !session.LastVersionApplication.Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
+        Assert(session.UseFileVersion().Applied && !session.LastVersionApplication!.Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
     }
 }
