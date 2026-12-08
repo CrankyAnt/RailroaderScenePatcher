@@ -139,7 +139,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             : entry.DisplayName == Last(entry.Identity.Path) && SharedPathNames.TryGetValue(entry, out var numbered) ? numbered : entry.DisplayName;
         // Display-only sequence names for shared-path objects; does not mutate underlying observation identities.
         internal static IReadOnlyDictionary<SceneObservation, string> SharedPathNames = new Dictionary<SceneObservation, string>();
-        internal static string Numbered(string name, int number) => name + " (" + CommandBand.Number(number) + ")";
+        internal static string Numbered(string name, int number) => name + " (" + ShownNumber.Text(number) + ")";
         // Object rows in one folder that would read the same, such as the lamps of a dissolved group beside lamps of the
         // same name, get a sequence number from west to east, as objects that share a path do. Other rows keep their label.
         internal static IReadOnlyDictionary<OutlineNode, string> DistinctLabels(IEnumerable<OutlineNode> siblings) {

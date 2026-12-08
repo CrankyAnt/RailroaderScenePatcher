@@ -43,7 +43,6 @@ static class GameSwitchTests {
         var both = GameSwitchActivity.HoldWarning(GameSwitch.Progression | GameSwitch.MapFeature);
         Assert(GameSwitchActivity.HoldWarning(GameSwitch.None) == null
             && GameSwitchActivity.HoldWarning(GameSwitch.Construction) == GameSwitchActivity.ConstructionHoldWarning
-            && CommandBand.ConstructionHoldWarning == GameSwitchActivity.ConstructionHoldWarning
             && prog != null && feat != null && both != null && prog != feat && both != prog && both != feat
             && GameSwitchActivity.HoldWarning(GameSwitch.MapFeature, clearOnly: true) != feat, "hold warnings distinguish switches and clearOnly");
     }

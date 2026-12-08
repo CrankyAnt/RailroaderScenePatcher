@@ -320,7 +320,7 @@
   "comments": {
     "Src/RailroaderScenePatcher.Core/Editing/BindingRules.cs": 8,
     "Src/RailroaderScenePatcher.Core/Editing/Bindings.cs": 20,
-    "Src/RailroaderScenePatcher.Core/Editing/CommandBand.cs": 44,
+    "Src/RailroaderScenePatcher.Core/Editing/CommandBand.cs": 43,
     "Src/RailroaderScenePatcher.Core/Editing/CompactRail.cs": 11,
     "Src/RailroaderScenePatcher.Core/Editing/DuplicateState.cs": 17,
     "Src/RailroaderScenePatcher.Core/Editing/EditFeedback.cs": 7,

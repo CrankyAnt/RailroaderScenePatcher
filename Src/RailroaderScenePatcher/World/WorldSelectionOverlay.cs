@@ -345,8 +345,8 @@ namespace RailroaderScenePatcher.World {
             var groups = Groups(candidates, measured, camera, origin, chosen, inspectedMark);
             OwnFrames(candidates, shapes, measured, groups, camera, origin);
             // Shown square markers take priority over ordinary object labels.
-            if (CommandBand.MarkerBeforeLabel(Enumerable.Range(0, shapes.Length).Any(i => shapes[i] != null && !groups.Hidden[i] && Marked(shapes[i], candidates[i], camera, origin) && shapes[i].Marker.Contains(pointer))
-                || groups.Shown.Any(group => group.Shape != null && group.Shape.Marker.Contains(pointer)))) labelHits = new Shape[0];
+            if (Enumerable.Range(0, shapes.Length).Any(i => shapes[i] != null && !groups.Hidden[i] && Marked(shapes[i], candidates[i], camera, origin) && shapes[i].Marker.Contains(pointer))
+                || groups.Shown.Any(group => group.Shape != null && group.Shape.Marker.Contains(pointer))) labelHits = new Shape[0];
             if (labelHits.Length != 0)
                 return candidates.Where(c => labelHits.Any(s => s.Candidate.Choice.Matches(c.Choice))).Select(c => c.Choice).ToArray();
             var result = Resolve(candidates, shapes, groups, camera, origin, pointer);

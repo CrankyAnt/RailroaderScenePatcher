@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings {
     // The live track the route between two picked ends is found on and checked against.
@@ -392,7 +393,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         }
         void Show(IslandSpan island) {
             Island = island;
-            shown = island == null ? new[] { "", "" } : new[] { CommandBand.Number(Math.Round(island.Center, 2)), CommandBand.Number(Math.Round(island.Length, 2)) };
+            shown = island == null ? new[] { "", "" } : new[] { ShownNumber.Text(Math.Round(island.Center, 2)), ShownNumber.Text(Math.Round(island.Length, 2)) };
             IslandFields[0] = shown[0]; IslandFields[1] = shown[1];
         }
         // Sets one end and leaves the other as it is. With both ends the game's route search gives the circuit route between them;

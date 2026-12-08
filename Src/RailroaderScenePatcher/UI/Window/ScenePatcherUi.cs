@@ -494,7 +494,7 @@ namespace RailroaderScenePatcher.UI.Window {
             foreach (var at in proposal.Candidates) {
                 PlainLabel(builder, Breakable(ReferenceReadout.Location(at, ReferenceStatus.Observed)));
                 ActButton(builder, Slot("Use location", "Fill the fields with this track location.", block, () => {
-                    fields[0] = at.Segment; fields[1] = at.End; fields[2] = CommandBand.Number(at.Distance);
+                    fields[0] = at.Segment; fields[1] = at.End; fields[2] = ShownNumber.Text(at.Distance);
                     Presentation?.RequestRefresh();
                 }));
             }

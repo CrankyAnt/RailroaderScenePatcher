@@ -202,7 +202,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.Snap:
                     ui.Field(builder, "Snap target", host.PreparedSnap == null ? "Select a track or endpoint in the world and click Confirm."
                         : ScenePatcherUi.Breakable(ReferenceReadout.Selection(host.PreparedSnap.Identity, ReferenceStatus.Observed)));
-                    if (host.PreparedSnap != null) ui.Field(builder, "Position", String.Join(", ", host.PreparedSnap.Placement.Position.Select(CommandBand.Number)));
+                    if (host.PreparedSnap != null) ui.Field(builder, "Position", String.Join(", ", host.PreparedSnap.Placement.Position.Select(ShownNumber.Text)));
                     break;
                 case GuidedTaskKind.Activity:
                     ui.TwoSegmentSwitch(builder, "Enabled", guidedFields[0] == "Yes", () => guidedFields[0] = "Yes", null,
@@ -291,7 +291,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             if (intended && guided.Kind == GuidedTaskKind.DetachBinding) { ui.Field(builder, "Track binding", "Detached"); return; }
             if (guided.Kind == GuidedTaskKind.Placement || guided.Kind == GuidedTaskKind.Snap) {
                 ui.Field(builder, "Position X, Y, Z (m)", intended && guided.Kind == GuidedTaskKind.Snap
-                    ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(CommandBand.Number))
+                    ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(ShownNumber.Text))
                     : String.Join(", ", values.Take(3)));
                 ui.Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
                 if (intended && guided.Kind == GuidedTaskKind.Snap) ui.Field(builder, "Snap target", ScenePatcherUi.Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));

@@ -1237,7 +1237,7 @@ namespace RailroaderScenePatcher.Session {
 
         internal string[] CurrentPlacement() {
             var values = PlacementValues();
-            return values == null ? null : values.Select(CommandBand.Number).ToArray();
+            return values == null ? null : values.Select(ShownNumber.Text).ToArray();
         }
         internal double[] PlacementValues() {
             if (Selected == null || Selected.Position.Count != 3 || Selected.Rotation.Count != 4) return null;
@@ -1289,7 +1289,7 @@ namespace RailroaderScenePatcher.Session {
         }
         internal string[] CurrentBinding() {
             var at = Selected?.MarkerLocation;
-            return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, CommandBand.Number(at.Distance) };
+            return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, ShownNumber.Text(at.Distance) };
         }
 
         internal void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null) {

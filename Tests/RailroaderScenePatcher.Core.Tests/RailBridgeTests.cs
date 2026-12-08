@@ -57,20 +57,11 @@ static class RailBridgeTests {
     }
 
     static void ObjectTabNamesTheConstructionSegments() {
-        Assert(CommandBand.SegmentBinding("seg-a", true) == "Construction segment=seg-a" && CommandBand.SegmentBinding("seg-a", null) == "Construction segment=seg-a",
-            "Existing or unchecked segment is one binding line");
-        Assert(CommandBand.SegmentBinding("seg-gone", false) == "Construction segment=seg-gone; no longer exists", "Missing segment keeps its id with remark");
-        var bindings = new[] { "Storage piles=0", CommandBand.SegmentBinding("seg-a", true), CommandBand.SegmentBinding("seg-gone", false) };
-        Assert(CommandBand.ConstructionSegments(bindings).SequenceEqual(new[] { "seg-a", "seg-gone" }), "Construction segments read back from bindings");
         ObservedReference Segment(string id, ReferenceStatus status) => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, status, isBinding: true);
         var two = CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
         Assert(two.Contains("seg-a") && two.Contains("seg-gone"), "Construction names its segments");
         Assert(CommandBand.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
         Assert(CommandBand.UseInGame(false, SceneObjectCategories.Bridge, null, new string[0]) == CommandBand.Decorative, "Plate girder bridge without controller is decorative");
-        Assert(CommandBand.ConstructionBindings(new[] { "seg-a", "seg-gone", " " }, new HashSet<string> { "seg-a" })
-            .SequenceEqual(new[] { "Construction segment=seg-a", "Construction segment=seg-gone; no longer exists", "Construction segment= ; no longer exists" }), "Inventory lines mark missing or empty segment");
-        Assert(CommandBand.ConstructionBindings(new[] { "seg-a" }, null).SequenceEqual(new[] { "Construction segment=seg-a" }), "Without graph, segment is listed unchecked");
-        Assert(CommandBand.ConstructionBindings(null, null).Count == 0, "No controller, no lines");
     }
 
     static void MissingSegmentIsAProblemWithItsRepair() {

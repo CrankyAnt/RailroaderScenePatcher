@@ -648,7 +648,7 @@ namespace RailroaderScenePatcher.UI.Window {
             if (moveBlock != null) placementMode = CommandBand.NumericMode;
             if (selected.Family == StarterPlacements.Family) {
                 var point = host.InspectedTrackPoint();
-                ui.Field(builder, "Track point", point == null ? "None: " + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) : String.Join(", ", point.Select(CommandBand.Number)))
+                ui.Field(builder, "Track point", point == null ? "None: " + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) : String.Join(", ", point.Select(ShownNumber.Text)))
                     .Tooltip("Track point", "Where the start setup places the front of this marker's car cut, in map coordinates. Focus goes here.");
             }
             var groupCenter = host.InspectedGroupPiece(selected) != null;
@@ -701,7 +701,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var offered = host.ChoosingSnap && host.Selection?.Pending != null ? host.Selection.Find(host.Selection.Pending.Candidate) : null;
                 ui.Field(builder, "Target", host.PreparedSnap != null ? ReferenceReadout.Selection(host.PreparedSnap.Identity, ReferenceStatus.Observed)
                     : offered != null ? "Candidate: " + ReferenceReadout.Selection(offered.Choice.Identity, ReferenceStatus.Observed) : "None");
-                ui.Field(builder, "Position", host.PreparedSnap == null ? "None" : String.Join(", ", host.PreparedSnap.Placement.Position.Select(CommandBand.Number)));
+                ui.Field(builder, "Position", host.PreparedSnap == null ? "None" : String.Join(", ", host.PreparedSnap.Placement.Position.Select(ShownNumber.Text)));
                 ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + (host.PreparedSnap != null ? "Click Apply to move the object to this position."
                     : offered != null ? "Click Confirm to select this candidate, then click Apply to move the object."
                     : host.ChoosingSnap ? "Select a track or endpoint in the world."
@@ -712,7 +712,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var picked = FollowTarget();
                 if (following != null) {
                     ui.Field(builder, "Following", ScenePatcherUi.Breakable(ReferenceReadout.FollowAnchor(following.Anchor, NativeTrackPoses.FollowAnchorStatus(following.Anchor))));
-                    ui.Field(builder, "Offset", String.Join(", ", following.Offset.Select(CommandBand.Number)));
+                    ui.Field(builder, "Offset", String.Join(", ", following.Offset.Select(ShownNumber.Text)));
                 }
                 if (picked != null) ui.Field(builder, "Picked", ScenePatcherUi.Breakable(ReferenceReadout.Selection(picked.Identity, ReferenceStatus.Observed)));
                 if (following == null && picked == null) ui.Field(builder, "Following", "Nothing");
@@ -954,7 +954,7 @@ namespace RailroaderScenePatcher.UI.Window {
             try {
                 if (host.Gizmo != null && host.Gizmo.TryPlacement(out var map, out var rotation)) {
                     var angles = rotation.eulerAngles;
-                    values = new[] { map.x, map.y, map.z, angles.x, angles.y, angles.z }.Select(v => CommandBand.Number(v)).ToArray();
+                    values = new[] { map.x, map.y, map.z, angles.x, angles.y, angles.z }.Select(v => ShownNumber.Text(v)).ToArray();
                 } else if (host.Selected.Position.Count == 3 && host.Selected.Rotation.Count == 4) values = host.CurrentPlacement();
             } catch { }
             if (values == null) return;

@@ -150,8 +150,6 @@ static class SelectionTests {
             Check(c.Confirm() == canConfirm, $"{purpose} on {segment}: {c.Problem}");
         }
 
-        Check(CommandBand.BindingSlotSegments(new[] { "Marker segment=Sjh7; end=a; distance=53.561", "Marker binding note: x", "Lower segment=S2" }).SequenceEqual(new[] { "Sjh7" })
-            && CommandBand.BindingSlotSegments(new[] { "Marker segment=; end=a; distance=" }).Count == 0, "BindingSlotSegments extracts marker segment only");
         var choice = new PendingSelection(new Candidates(), SelectionKind.TrackSegment, "Select replacement track segment");
         var current = Graph(SelectionKind.TrackSegment, "Sjh7");
         choice.Offer(Array.Empty<SelectionCandidate>(), currentBindings: new[] { current });

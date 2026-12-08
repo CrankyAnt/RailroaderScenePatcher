@@ -241,7 +241,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var point = host.InspectedTrackPoint();
             var pointText = point == null
                 ? "None (" + (host.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
-                : CommandBand.RunningLine(CommandBand.Axes, point.Select(CommandBand.Number).ToArray(), CommandBand.PlacementUnits[0]);
+                : CommandBand.RunningLine(CommandBand.Axes, point.Select(ShownNumber.Text).ToArray(), CommandBand.PlacementUnits[0]);
             ui.Line(builder, "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText), "Track point",
                 "Map coordinates where the start setup places the front of the car cut: " + pointText + ". Moving the marker object won't change this point.", ScenePatcherUi.LineHeight);
             var picked = host.HasPickedBinding;

@@ -104,7 +104,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         internal static Refusal ActivityProblemRefusal(GameObject go) {
             if (go == null) return null;
             for (var t = go.transform.parent; t != null; t = t.parent) {
-                if (GroupWorld.ListedOn(go, t.gameObject)) return new Refusal(RefusalCode.Camera, CommandBand.EquipmentSwitched);
+                if (GroupWorld.ListedOn(go, t.gameObject)) return new Refusal(RefusalCode.Camera, EditReasons.Camera);
                 if (t.GetComponent<GradeCrossingController>() != null) break;
             }
             return go.GetComponent<IntegerLoopingPlayer>() != null ? bellEnable : null;
@@ -132,7 +132,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             foreach (var region in GroupWorld.OwnSpheres(owner)) {
                 var holder = region.Owner as GameObject;
                 if (holder == null || !go.transform.IsChildOf(holder.transform)) continue;
-                lines.Add("Own culling sphere at " + SceneHierarchy.PathOf(holder.transform) + ": " + (region.Centre == null ? "awaiting registration" : "center " + String.Join(", ", region.Centre.Select(CommandBand.Number)) + "; radius " + CommandBand.Number(region.Radius)) + "; shows object: " + region.Shows);
+                lines.Add("Own culling sphere at " + SceneHierarchy.PathOf(holder.transform) + ": " + (region.Centre == null ? "awaiting registration" : "center " + String.Join(", ", region.Centre.Select(ShownNumber.Text)) + "; radius " + ShownNumber.Text(region.Radius)) + "; shows object: " + region.Shows);
             }
             if (lines.Count == 0) lines.Add("Culling membership: no game culler enables or disables this object or an object above it");
             return lines;

@@ -126,7 +126,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal const string KeyMarkerIdField = "Target marker ID", KeyPositionField = "Target map position";
         internal const string KeyMarkerIdTooltip = "This object's marker ID in the game. Other objects share its hierarchy path, so the scene patch file uses both the path and this ID to identify it.";
         internal const string KeyPositionTooltip = "The map coordinates (x and z) where the game placed this object. Other objects share its hierarchy path, so the scene patch file uses both the path and these coordinates to identify it.";
-        internal static string KeyPosition(double[] at) => "x " + Number(at[0]) + ", z " + Number(at[1]);
+        internal static string KeyPosition(double[] at) => "x " + ShownNumber.Text(at[0]) + ", z " + ShownNumber.Text(at[1]);
         internal static string TrackGroup(bool editable) => editable
             ? "Activity follows the track group. Disable keeps it inactive. Clear activity returns control to the track group."
             : "Activity follows the track group.";
@@ -205,11 +205,11 @@ namespace RailroaderScenePatcher.Core.Editing {
             "Result of editing the group " + group + ": " + groupResult + (!retry ? "" : retryHere ? " " + WindowGuidance.RetryOnChanges : " Retry is on the group's Changes tab.");
         internal static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
             "Scene Patcher window " + reason + ": " + (open ? "open" : "closed") + ", object " + (active ? "active" : "inactive")
-            + ", at " + Number(bounds[0]) + ", " + Number(bounds[1]) + " size " + Number(bounds[2]) + " x " + Number(bounds[3]) + " on a screen of " + Number(bounds[4]) + " x " + Number(bounds[5]) + ".";
+            + ", at " + ShownNumber.Text(bounds[0]) + ", " + ShownNumber.Text(bounds[1]) + " size " + ShownNumber.Text(bounds[2]) + " x " + ShownNumber.Text(bounds[3]) + " on a screen of " + ShownNumber.Text(bounds[4]) + " x " + ShownNumber.Text(bounds[5]) + ".";
         internal static string LogLine(string place, string objectPath, string message) =>
             (String.IsNullOrEmpty(place) ? "" : "[" + place + "] ") + (String.IsNullOrEmpty(objectPath) ? "" : objectPath + ": ") + message;
         static string TrackAction(string prefix, string segment, string end, double distance) =>
-            prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + Number(distance);
+            prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + ShownNumber.Text(distance);
         internal static string StarterAction(string segment, string end, double distance) => TrackAction("Track location to ", segment, end, distance);
         internal static string BindingAction(string segment, string end, double distance) => TrackAction("Track binding to ", segment, end, distance);
         const string NotEditablePrefix = "Not editable: ";
@@ -270,7 +270,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         // Railroader 0.6.3: KeyValuePickableToggle flips nearest ancestor KeyValueObject; GlobalKeyValueObject unregisters when disabled.
         public const string PickableToggle = "RollingStock.Controls.KeyValuePickableToggle", LanternControl = "Effects.LanternController",
-            KeyValueObject = "KeyValue.Runtime.KeyValueObject", GlobalKeyValueObject = "RollingStock.Controls.GlobalKeyValueObject", NameTextType = "TMPro.TextMeshPro";
+            KeyValueObject = "KeyValue.Runtime.KeyValueObject";
         internal const string LanternSwitch = "Lantern switch", DoorToggle = "Door toggle", PlainToggle = "Toggle";
         internal static string ToggleKind(IEnumerable<string> components) {
             var types = (components ?? Enumerable.Empty<string>()).ToArray();
@@ -354,21 +354,6 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return "Log pond displays " + shown + ". Moving or disabling does not change industry storage.";
             return UseInGame(part, category, lines.Any(line => line.StartsWith(StoragePrefix, StringComparison.Ordinal)) ? storage : null, HoldsPiles(lines), standsAlone);
         }
-        // TrackConstructionScenery shows/hides bridge parts by track segment construction state; missing segments stay editable on root/controller.
-        const string SegmentPrefix = "Construction segment=", MissingSegment = "; no longer exists";
-        internal static string SegmentBinding(string id, bool? exists) => SegmentPrefix + (id ?? "") + (exists == false ? MissingSegment : "");
-        static string ExtractSegmentValue(string line, string[] prefixes, bool stripSemicolon, bool trim) {
-            if (line == null) return null;
-            var prefix = prefixes.FirstOrDefault(p => line.StartsWith(p, StringComparison.Ordinal));
-            if (prefix == null) return null;
-            var value = line.Substring(prefix.Length);
-            if (stripSemicolon) { var end = value.IndexOf(';'); if (end >= 0) value = value.Substring(0, end); }
-            else if (value.EndsWith(MissingSegment, StringComparison.Ordinal)) value = value.Substring(0, value.Length - MissingSegment.Length);
-            return trim ? value.Trim() : value;
-        }
-        static readonly string[] SegmentPrefixOnly = { SegmentPrefix };
-        internal static IReadOnlyList<string> ConstructionSegments(IEnumerable<string> bindings) =>
-            (bindings ?? Enumerable.Empty<string>()).Select(line => ExtractSegmentValue(line, SegmentPrefixOnly, stripSemicolon: false, trim: false)).Where(id => id != null).ToArray();
         internal static IReadOnlyList<SelectionIdentity> TrackPickExclusions(
             TrackPickPurpose purpose, Func<IReadOnlyList<string>> constructionSegments, string markerSegment) {
             if (purpose == TrackPickPurpose.ConstructionBinding)
@@ -377,12 +362,6 @@ namespace RailroaderScenePatcher.Core.Editing {
                 return new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, markerSegment) };
             return Array.Empty<SelectionIdentity>();
         }
-        static readonly string[] BoundPrefixes = { "Marker segment=", "Lower segment=", "Upper segment=", SegmentPrefix };
-        internal static IReadOnlyList<string> BindingSlotSegments(IEnumerable<string> bindings) =>
-            BoundSegments((bindings ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(BoundPrefixes[0], StringComparison.Ordinal)))
-                .Where(id => id.Length != 0).ToArray();
-        internal static IReadOnlyList<string> BoundSegments(IEnumerable<string> bindings) =>
-            (bindings ?? Enumerable.Empty<string>()).Select(line => ExtractSegmentValue(line, BoundPrefixes, stripSemicolon: true, trim: true)).Where(id => id != null).ToList();
         const string ConstructionRecovery = " On the Connections tab, select the segments of the bridge's track and click Set.";
         internal static (IReadOnlyList<InspectionProblem> Problems, string Note) ConstructionSegmentFindings(IEnumerable<string> ids, ICollection<string> known, string graphError) {
             var all = (ids ?? Enumerable.Empty<string>()).ToArray();
@@ -400,8 +379,6 @@ namespace RailroaderScenePatcher.Core.Editing {
         internal static bool OffersBindingRepair(IEnumerable<InspectionProblem> problems) => problems.Any(problem =>
             problem.Kind == InspectionProblemKind.MarkerBinding || problem.Kind == InspectionProblemKind.SpanBinding);
         internal const string ConstructionDependency = "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
-        internal static IReadOnlyList<string> ConstructionBindings(IEnumerable<string> ids, ICollection<string> known) =>
-            (ids ?? Enumerable.Empty<string>()).Select(id => SegmentBinding(id, known == null ? (bool?)null : !String.IsNullOrWhiteSpace(id) && known.Contains(id))).ToArray();
         internal static IReadOnlyList<string> SegmentIds(string text) => (text ?? "").Split(new[] { ',', ' ', '	' }, StringSplitOptions.RemoveEmptyEntries).Select(id => id.Trim()).Where(id => id.Length != 0).ToArray();
         internal static string SegmentText(IEnumerable<string> ids) => String.Join(", ", (ids ?? Enumerable.Empty<string>()).OrderBy(id => id, StringComparer.Ordinal));
         // Replaces missing segments with the picked segment while keeping valid existing segments.
@@ -465,7 +442,6 @@ namespace RailroaderScenePatcher.Core.Editing {
                 : "Still using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ", the underlying ID";
         internal const string ConstructionSceneryOperations = "Move or rotate the controller, make it follow a track, or set its construction segments.";
         internal const string ControllerNoActivity = "Disabling it would stop bridge parts from following construction state";
-        internal const string ConstructionHoldWarning = GameSwitchActivity.ConstructionHoldWarning;
         internal const string SwitchedOffByGame = "Yes, but currently switched off by the game";
         const string GroundMaskPrefix = "Ground mask: ";
         internal static string GroundMaskDependency(bool self, IEnumerable<string> holders, bool flattens, bool parts = true, bool group = false) {
@@ -529,21 +505,19 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         const string NotYetSupportedPrefix = "Not yet supported: ", NotEditableAsGroupPrefix = "Not editable as a group: ";
         internal static string InspectionOnlyLine(string reason) => "Inspection only: " + Sentence(reason);
-        internal static string Number(double value) => ShownNumber.Text(value);
         static bool TryParseNumber(string text, out double value) =>
             Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         // Preserve exact own value when field text matches formatted display so rounding causes no spurious edit.
         internal static bool Entered(string text, double own, out double value, double? shown = null) {
             var entered = (text ?? "").Trim();
-            if (entered == Number(shown ?? own)) { value = own; return true; }
+            if (entered == ShownNumber.Text(shown ?? own)) { value = own; return true; }
             return TryParseNumber(entered, out value);
         }
         internal const string SegmentLengthKey = "segment length";
         // Track ends are lowercase ("a"/"b") to match scene patch file format.
         internal static string Shown(string key, string value) =>
             key == "end" ? (value ?? "").ToLowerInvariant() :
-            (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number) ? Number(number) : value;
-        internal static bool MarkerBeforeLabel(bool onShownMarker) => onShownMarker;
+            (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number) ? ShownNumber.Text(number) : value;
         internal static int DrawRank(bool detailed, bool strong) => strong ? 2 : detailed ? 1 : 0;
         internal const float RowFill = .45f;
         internal const float InactiveAlpha = .4f;
@@ -599,10 +573,9 @@ namespace RailroaderScenePatcher.Core.Editing {
             (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && Refusal(operations) != null;
         internal static bool RefusedEquipment(string family, string operations) => RefusedEquipment(SceneFamilies.Parse(family), operations);
         internal static string InspectorEditBlock(bool editable, SceneObservation entry) => editable ? null : EditReason(entry);
-        internal const string EquipmentSwitched = EditReasons.Camera;
         internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
         internal static string SegmentLength(string segment, double? length) =>
-            String.IsNullOrWhiteSpace(segment) ? null : length == null ? "Segment not found" : "Segment length " + Number(length.Value) + " m";
+            String.IsNullOrWhiteSpace(segment) ? null : length == null ? "Segment not found" : "Segment length " + ShownNumber.Text(length.Value) + " m";
         internal const string SegmentLengthTip = "Shows the length of the segment you entered. Enter a distance from the chosen end, from 0 to the full segment length.";
         internal static string MarkedEnds(bool fieldEdited, bool dragging, string segment) =>
             (fieldEdited || dragging) && !String.IsNullOrWhiteSpace(segment) ? segment.Trim() : null;
@@ -628,7 +601,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             var end = (fields?.Count > 1 ? fields[1] : null)?.Trim().ToLowerInvariant();
             if (fields == null || fields.Count < 3 || !TryParseNumber((fields[2] ?? "").Trim(), out var distance) || !IsPadEndBOnSegment(end, distance, length))
                 return PadStoredFromEndA;
-            return "Same place, stored as End a, " + Number(PadDistance.FromEndA(new TrackLocation("", "b", distance), length.Value).Distance) + " m.";
+            return "Same place, stored as End a, " + ShownNumber.Text(PadDistance.FromEndA(new TrackLocation("", "b", distance), length.Value).Distance) + " m.";
         }
         internal static TrackLocation StoredBinding(TrackLocation entered, bool pad, double? length) =>
             pad && entered != null && IsPadEndBOnSegment(entered.End, entered.Distance, length)

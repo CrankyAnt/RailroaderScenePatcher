@@ -73,7 +73,7 @@ static class SupportedEditsTests {
             ("group holding track markers", scenery, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) }, scenery, null, SupportedEdits.Activity, RefusalCode.MarkerActivity),
             ("crossing controller", Entry("Grade crossing controller", CrossingCoverageScene.Structure, CommandBand.CrossingControllerOperations), null, mast, null, SupportedEdits.Activity, RefusalCode.CrossingNoActivity),
             ("crossing object", Entry(CrossingObjectScene.Family, CrossingObjectScene.Structure, CommandBand.CrossingObjectOperations), null, crossbuck, null, SupportedEdits.Activity, RefusalCode.CrossingObjectActivity),
-            ("culler-switched mast", mast, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.Camera, CommandBand.EquipmentSwitched) }, mast, null, SupportedEdits.Activity, RefusalCode.Camera),
+            ("culler-switched mast", mast, new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.Camera, EditReasons.Camera) }, mast, null, SupportedEdits.Activity, RefusalCode.Camera),
             ("group-driven marker enable", Entry("Generic track marker", TrackMarkerScene.Structure, CommandBand.MarkerOperations, bindings: new[] { "Activity follows track group G1" }, active: false), null, marker, null, SupportedEdits.Activity, RefusalCode.GroupEnable),
         }) {
             var edit = SupportedEdits.Of(refused, refusedLive).Single(e => e.Key == key);
@@ -167,7 +167,7 @@ static class SupportedEditsTests {
         foreach (var (entry, live, key, code) in new (SceneObservation, SupportedEdits.Live, string, RefusalCode)[] {
             (board, new SupportedEdits.Live { Enabled = false }, SupportedEdits.Activity, RefusalCode.None),
             (Entry("Generic track marker", TrackMarkerScene.Structure, "Edits of this family", bindings: new[] { "Activity follows track group G1" }, active: false), null, SupportedEdits.Activity, RefusalCode.GroupEnable),
-            (Entry(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations), new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.Camera, CommandBand.EquipmentSwitched) }, SupportedEdits.Activity, RefusalCode.Camera),
+            (Entry(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, CommandBand.MastOperations), new SupportedEdits.Live { ActivitySwitched = new Refusal(RefusalCode.Camera, EditReasons.Camera) }, SupportedEdits.Activity, RefusalCode.Camera),
             (board, new SupportedEdits.Live { DisableProblem = GameSwitchActivity.UnsharedRefusalDetail }, SupportedEdits.Activity, RefusalCode.SharedActivity),
             (board, new SupportedEdits.Live { Enabled = false, DisableProblem = GameSwitchActivity.UnsharedRefusalDetail }, SupportedEdits.Activity, RefusalCode.None),
             (starter, null, SupportedEdits.Wreck, RefusalCode.None),

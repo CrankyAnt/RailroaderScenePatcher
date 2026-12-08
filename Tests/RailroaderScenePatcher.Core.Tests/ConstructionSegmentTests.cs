@@ -247,9 +247,6 @@ static class ConstructionSegmentTests {
     }
 
     static void ConnectionsTabTexts() {
-        var bound = CommandBand.BoundSegments(new[] { "Marker segment=S1; end=a; distance=2", "Lower segment=S2", "Upper segment=S3; end=b",
-            CommandBand.SegmentBinding("S4", true), CommandBand.SegmentBinding("S5", false), "Construction segment=S6", "Storage piles=0", "Construction target World/Steel" });
-        Assert(bound.SequenceEqual(new[] { "S1", "S2", "S3", "S4", "S5", "S6" }), "Every current binding is a bound segment");
         SelectionCandidate Track(string id) => new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, id), id);
         var tracks = new[] { Track("S4"), Track("S5"), Track("S7") };
         var offered = SelectionOffers.For(tracks, false, new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, "S4"), SelectionIdentity.Graph(SelectionKind.TrackSegment, "S5") });

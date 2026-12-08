@@ -36,11 +36,11 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
         internal static bool FillTrackLocation(string[] fields, TrackLocation location) {
             if (fields == null || fields.Length != 3 || location == null || !Finite(location.Distance)) return false;
-            var parsed = TrackLocation(new[] { location.Segment, location.End, CommandBand.Number(location.Distance) });
+            var parsed = TrackLocation(new[] { location.Segment, location.End, ShownNumber.Text(location.Distance) });
             if (parsed == null) return false;
             fields[0] = parsed.Segment;
             fields[1] = parsed.End;
-            fields[2] = CommandBand.Number(parsed.Distance);
+            fields[2] = ShownNumber.Text(parsed.Distance);
             return true;
         }
         static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
