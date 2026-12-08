@@ -218,13 +218,13 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (duplicate.Message != null) ui.PlainLabel(content, duplicate.Message);
                 for (var i = 0; i < duplicate.MastChoices.Count; i++) {
                     var controller = duplicate.MastChoices[i];
-                    var label = OverlayChoiceList.ChoiceLabel(ModObjects.NameOf(controller.Path),
+                    var label = SelectionOffers.ChoiceLabel(ModObjects.NameOf(controller.Path),
                         duplicate.MastChoices.Select(choice => ModObjects.NameOf(choice.Path)));
                     var reference = ReferenceReadout.Target(controller, ReferenceStatus.Observed);
                     if (ReferenceEquals(controller, duplicate.SelectedMastController))
                         ui.Field(content, "Crossing controller", ScenePatcherUi.Breakable(reference));
                     else
-                        ui.Button(content, OverlayChoiceList.ChoiceTag("Choose", i + 1, duplicate.MastChoices.Count) + ": " + ScenePatcherUi.Literal(label),
+                        ui.Button(content, SelectionOffers.ChoiceTag("Choose", i + 1, duplicate.MastChoices.Count) + ": " + ScenePatcherUi.Literal(label),
                             () => { duplicate.SelectMastController(controller); host.Presentation?.RequestRefresh(); })
                             .Tooltip("Crossing controller", reference);
                 }

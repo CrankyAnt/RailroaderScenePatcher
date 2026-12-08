@@ -1261,7 +1261,7 @@ namespace RailroaderScenePatcher.World {
         // kind adds the object's kind in the inspector's words, so a candidate reads as what it is before Confirm.
         string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<string> offers = null, bool kind = false) {
             var observation = candidate.Observation;
-            if (offers != null) return prefix + OverlayChoiceList.ChoiceLabel(candidate.Choice.Label, offers, length: null, observation: observation);
+            if (offers != null) return prefix + SelectionOffers.ChoiceLabel(candidate.Choice.Label, offers, length: null, observation: observation);
             var name = Short(observation?.DisplayName ?? candidate.Choice.Label);
             return prefix + (kind && observation != null ? name + " (" + ObjectLabels.ShownFamily(observation) + ")" : name);
         }

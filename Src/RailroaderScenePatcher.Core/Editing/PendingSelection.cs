@@ -221,6 +221,40 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Array.Empty<SelectionIdentity>();
         }
         internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
+        internal static string ChoiceTag(string word, int number, int offers) => offers > 1 && number > 0 ? word + " " + number : word;
+        internal static string ChoiceLine(string word, int number, int offers, SelectionIdentity identity) =>
+            EditReasons.Sentence(ChoiceTag(word, number, offers) + ": " + ReferenceReadout.Selection(identity, ReferenceStatus.Observed));
+        internal static string ChoiceLabel(string? label, IEnumerable<string>? offered, int? length = 40, SceneObservation? observation = null) {
+            if (label == null) return "";
+            var text = label;
+            if (Split(label, out var family, out var segments, out var inactive)) {
+                var observedPath = observation?.Identity.Path;
+                var visibleName = observation?.DisplayName;
+                if (observedPath != null && visibleName != observedPath.Substring(observedPath.LastIndexOf('/') + 1))
+                    text = visibleName + (inactive ? " [inactive]" : "") + " (" + family + ")";
+                else {
+                    var depth = 1;
+                    var others = new List<string[]>();
+                    foreach (var other in offered ?? Array.Empty<string>())
+                        if (other != null && other != label && Split(other, out _, out var path, out _)) others.Add(path);
+                    while (depth < segments.Length && others.Exists(path => Tail(path, depth) == Tail(segments, depth))) depth++;
+                    text = Tail(segments, depth) + (inactive ? " [inactive]" : "") + " (" + family + ")";
+                }
+            }
+            return length is int limit && text.Length > limit ? text.Substring(0, Math.Max(1, limit - 3)) + "..." : text;
+        }
+        static bool Split(string label, out string family, out string[] segments, out bool inactive) {
+            family = ""; segments = Array.Empty<string>(); inactive = false;
+            var colon = label.IndexOf(": ", StringComparison.Ordinal);
+            if (colon <= 0) return false;
+            family = label.Substring(0, colon);
+            var path = label.Substring(colon + 2);
+            const string suffix = " [inactive]";
+            if (path.EndsWith(suffix, StringComparison.Ordinal)) { inactive = true; path = path.Substring(0, path.Length - suffix.Length); }
+            segments = path.Split('/');
+            return segments.Length != 0 && segments[segments.Length - 1].Length != 0;
+        }
+        static string Tail(string[] segments, int count) => String.Join("/", segments, Math.Max(0, segments.Length - count), Math.Min(count, segments.Length));
         public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly, SelectionIdentity excluded = null) =>
             For(candidates, inspectOnly, excluded == null ? null : new[] { excluded });
         public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate> candidates, bool inspectOnly, IEnumerable<SelectionIdentity> excluded) {

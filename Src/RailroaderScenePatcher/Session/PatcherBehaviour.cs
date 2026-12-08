@@ -1095,7 +1095,8 @@ namespace RailroaderScenePatcher.Session {
             var problem = pending?.Problem ?? (selectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : selectionProblem);
             var offers = pending == null ? null : pending.Offers.Select(offer => offer.Label).ToArray();
             var forObject = pending?.Source == null ? null : Selected?.Identity.Path;
-            var line = problem == null ? null : OverlayChoiceList.ChoiceLog(forObject, problem, offers);
+            var line = problem == null ? null : EditFeedback.LogEntry("World choice", forObject, problem + (offers == null || offers.Length < 2 ? ""
+                : " Candidates: " + String.Join("; ", offers.Select((label, i) => (i + 1) + " " + SelectionOffers.ChoiceLabel(label, offers, 80)))));
             if (line == loggedChoiceProblem) return;
             loggedChoiceProblem = line;
             if (line != null) PatcherLog.Debug(line);
@@ -1113,7 +1114,7 @@ namespace RailroaderScenePatcher.Session {
                 var forObject = selection.Pending?.Source == null ? null : Selected?.Identity.Path;
                 var candidate = selection.Confirm();
                 if (candidate == null) { presentation?.RequestRefresh(); return; }
-                PatcherLog.Debug(() => OverlayChoiceList.ChoiceConfirmedLog(forObject, candidate.Choice.Label));
+                PatcherLog.Debug(() => EditFeedback.LogEntry("World choice", forObject, "Confirmed choice: " + candidate.Choice.Label + "."));
                 if (!inspectOnly) feedback.ChoiceConfirmed(attachment?.Session);
                 ClearPickedTrack();
                 selectionProblem = null;

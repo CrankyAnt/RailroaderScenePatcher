@@ -1008,7 +1008,7 @@ namespace RailroaderScenePatcher.UI.Window {
                 var candidateLine = "";
                 if (candidate != null) {
                     var noun = pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate";
-                    var choice = OverlayChoiceList.ChoiceLine(noun, pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity);
+                    var choice = SelectionOffers.ChoiceLine(noun, pending.Number(candidate.Choice), pending.Offers.Count, candidate.Choice.Identity);
                     var action = host.ChoosingSnap
                         ? (host.Guided.Enabled ? " Click Confirm to choose this target, then click Next to review the snap." : " Click Confirm to choose this target. Click Apply to move the object.")
                         : pending.InspectOnly ? " Click Confirm to inspect this object." : " Click Confirm to select this target.";
@@ -1324,7 +1324,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var candidate = host.Selection.Find(pending.Candidate);
             if (candidate == null && pending.Offers.Count == 0) ui.Line(builder, "Select a marking or track in the world.", null, null);
             if (candidate != null) {
-                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, OverlayChoiceList.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + OverlayChoiceList.ChoiceLabel(candidate.Choice.Label, pending.Offers.Select(o => o.Label), 60, candidate.Observation)));
+                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, SelectionOffers.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + SelectionOffers.ChoiceLabel(candidate.Choice.Label, pending.Offers.Select(o => o.Label), 60, candidate.Observation)));
                 ui.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Selection(candidate.Choice.Identity, ReferenceStatus.Observed)));
                 ui.PlainLabel(builder, candidate.Details);
                 ui.Button(builder, "Inspect candidate", () => { if (candidate.Observation == null) return; host.CancelGizmo(); host.InspectObservation(candidate.Observation); })
@@ -1334,7 +1334,7 @@ namespace RailroaderScenePatcher.UI.Window {
             foreach (var offer in pending.Offers) {
                 if (ReferenceEquals(offer, pending.Candidate)) continue;
                 var choice = offer;
-                var button = ui.Button(builder, OverlayChoiceList.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count) + ": " + OverlayChoiceList.ChoiceLabel(choice.Label, labels, observation: host.Selection.Find(choice)?.Observation), () => pending.Choose(choice));
+                var button = ui.Button(builder, SelectionOffers.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count) + ": " + SelectionOffers.ChoiceLabel(choice.Label, labels, observation: host.Selection.Find(choice)?.Observation), () => pending.Choose(choice));
                 button.Tooltip("Choose this candidate", ReferenceReadout.Selection(choice.Identity, ReferenceStatus.Observed));
                 button.RectTransform.gameObject.AddComponent<HoverReport>().Changed = over => {
                     if (over) pending.Highlight = choice; else if (ReferenceEquals(pending.Highlight, choice)) pending.Highlight = null;
