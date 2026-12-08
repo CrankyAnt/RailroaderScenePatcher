@@ -433,6 +433,18 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             Show(placed); moved = true; revision++;
             return null;
         }
+        internal static (string Text, StatusTone Tone) PreviewMessage(string name, bool unchanged, string? addition, CircuitKind? kind,
+            bool hasRoutes, bool retainsOtherCircuits = false, int warnings = 0) {
+            if (unchanged) return (addition == null && kind == null ? "Nothing to clear for " + name + "." : "No coverage change.", StatusTone.Plain);
+            var (message, tone) = kind == null
+                ? (addition == null ? "Clear circuit preview ready. Click Apply." : "Delete preview ready. Click Apply.", StatusTone.Good)
+                : kind == CircuitKind.Detached ? ("Detach preview ready for " + name + ". Click Apply.", StatusTone.Plain)
+                : warnings > 0 ? ("Preview ready with " + (warnings == 1 ? "1 warning" : warnings + " warnings") + ". Read "
+                    + (warnings == 1 ? "it" : "them") + " under Detection spans. You can still click Apply.", StatusTone.Warning)
+                : (hasRoutes ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply." : "Preview ready. Click Apply.",
+                    StatusTone.Good);
+            return (retainsOtherCircuits ? message + "\nOther circuits keep their coverage." : message, tone);
+        }
         // The island span as the fields give it.
         CircuitFault Entered(out IslandSpan island) {
             island = Island;

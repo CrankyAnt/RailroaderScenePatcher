@@ -400,7 +400,7 @@ namespace RailroaderScenePatcher.Session {
             inputBlocker.Renew();
             if (inputBlocker.RenewProblem != null)
                 Report("inspection-input-renew", "The patcher couldn't set up world selection after the Map Editor reloaded: " + inputBlocker.RenewProblem + ". " + PatcherLog.ReportToAuthor);
-            if (!WindowInput.BuildsPresentation(presentation != null, inputBlocker.Available, presentationFailed)) return;
+            if (presentation != null || !inputBlocker.Available || presentationFailed) return;
             try {
                 presentation = new NativePresentation(Inspector.DrawWindow, WindowClosed);
                 presentation.PartialRefresh = Inspector.TryPartialRefresh;
@@ -774,7 +774,8 @@ namespace RailroaderScenePatcher.Session {
                     Inspector.ShowLiveGizmoDrag();
                     LogChoiceProblem();
                     feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
-                    if (WindowInput.ClosesHelp(presentation.HelpRegion, Inspector.HelpRegionOf(Inspector.ActiveTab), ScenePatcherUi.TabHelpRegions)) presentation.CloseHelp();
+                    if (presentation.HelpRegion is string help && help != Inspector.HelpRegionOf(Inspector.ActiveTab) && ScenePatcherUi.TabHelpRegions.Contains(help))
+                        presentation.CloseHelp();
                     var inventoryChanged = inventoryPresentation.Observe(inventory, Selected, Outliner.SearchText, Outliner.Filter, ChangeStamp());
                     if (snapshot != presentationSnapshot || inventoryChanged) { presentationSnapshot = snapshot; presentation.RequestRefresh(); }
                     Inspector.BuildDeferredRows();

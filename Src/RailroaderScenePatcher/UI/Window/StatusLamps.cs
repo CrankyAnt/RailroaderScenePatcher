@@ -12,17 +12,16 @@ internal static class StatusLamps {
     internal const float LeftBandWidth = RefreshWidth + InventoryLamp + SaveLamp + 3 * Spacing;
 
     internal sealed class Lamp {
-        internal Lamp(string word, string reserve, bool good) { Word = word; Reserve = reserve; Good = good; }
+        internal Lamp(string word, bool good) { Word = word; Good = good; }
         internal string Word { get; }
-        internal string Reserve { get; }
         internal bool Good { get; }
         internal string Color => Good ? ScenePatcherUi.Green : ScenePatcherUi.Amber;
     }
 
     internal static Lamp Inventory(bool stale, bool available = true) =>
-        new(!available ? "Paused" : stale ? "Stale" : "Current", "Current", available && !stale);
+        new(!available ? "Paused" : stale ? "Stale" : "Current", available && !stale);
     internal static Lamp Save(bool unsaved, bool available = true) =>
-        new(unsaved ? "Unsaved" : available ? "Saved" : "Blocked", "Unsaved", available && !unsaved);
+        new(unsaved ? "Unsaved" : available ? "Saved" : "Blocked", available && !unsaved);
 
     internal static bool WordsFit(float band) => LeftBandWidth <= band + 0.5f;
     internal static (string Title, string Body) LampTooltip(Lamp lamp, string? reason) => (lamp.Word, EditReasons.Sentence(reason));

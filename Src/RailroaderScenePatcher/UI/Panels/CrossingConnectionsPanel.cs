@@ -667,7 +667,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 preparedCoverage.CaptureDraft(draft.Stamp);
                 if (preview.Error != null) host.Feedback.Refuse(PatcherBehaviour.CoveragePlace, "Coverage preview", preview.Error);
                 else {
-                    var (text, tone) = InspectorActions.DetectionPreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
+                    var (text, tone) = CircuitDraft.PreviewMessage(name, preview.Unchanged, addition, value?.Kind, routes != null,
                         retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count);
                     host.Feedback.Report(PatcherBehaviour.CoveragePlace, text, tone);
                 }

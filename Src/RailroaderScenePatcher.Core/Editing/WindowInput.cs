@@ -68,14 +68,5 @@ internal static class WindowInput {
     internal static bool NumericEditBlocksWorld(bool focused, IReadOnlyList<string> entered, IReadOnlyList<string> current) =>
         focused || !EnteredEditValues.SameFields(entered, current);
 
-    internal static bool BuildsPresentation(bool presentationStands, bool inputAvailable, bool buildFailed) =>
-        !presentationStands && inputAvailable && !buildFailed;
-
-    internal static bool ClosesHelp(string? openRegion, string tab, IEnumerable<string> tabs) {
-        if (openRegion == null || openRegion == tab) return false;
-        foreach (var name in tabs) if (name == openRegion) return true;
-        return false;
-    }
-
     internal static bool ClearsInspection(object? inspected, object? clicked) => inspected != null && ReferenceEquals(inspected, clicked);
 }

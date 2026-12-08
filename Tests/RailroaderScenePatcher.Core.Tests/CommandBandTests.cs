@@ -106,9 +106,6 @@ static class CommandBandTests {
             (@"C:\Work\scene-patches.json", @"D:\Games\Railroader", "scene-patches.json"), (null, null, null),
         }) Check(FilePanelState.ShownPath(full, root) == expected, "ShownPath");
 
-        var tabs = new[] { "object", "placement", "connections", "changes" };
-        Check(WindowInput.ClosesHelp("object", "placement", tabs) && !WindowInput.ClosesHelp("placement", "placement", tabs)
-            && !WindowInput.ClosesHelp("outliner", "placement", tabs) && !WindowInput.ClosesHelp("main", "changes", tabs) && !WindowInput.ClosesHelp(null, "object", tabs), "ClosesHelp");
         Check(HierarchyDependencies.IsRuntimeComponent("Helpers.Animation.PlayableGraphAnimatorAdapter")
             && !HierarchyDependencies.IsRuntimeComponent("RollingStock.Controls.KeyValueBoolAnimator")
             && !HierarchyDependencies.IsRuntimeComponent("UnityEngine.Animator") && !HierarchyDependencies.IsRuntimeComponent(null), "IsRuntimeComponent");
@@ -182,8 +179,6 @@ static class CommandBandTests {
         WindowInput.SetBoxEditLock(ref editOpen, false, () => dragging = false);
         UpdateBox(false, false); Check(selections == 0, "Unlock does not commit prior drag");
         UpdateBox(true, true); UpdateBox(false, false); Check(selections == 1, "Fresh box drag succeeds");
-        Check(!WindowInput.BuildsPresentation(false, false, false) && WindowInput.BuildsPresentation(false, true, false)
-            && !WindowInput.BuildsPresentation(true, true, false) && !WindowInput.BuildsPresentation(false, true, true), "BuildsPresentation");
     }
 
     static void GroupVerdictsClassifyEditability() {
