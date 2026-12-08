@@ -1094,7 +1094,7 @@ namespace RailroaderScenePatcher.Session {
         void LogChoiceProblem() {
             var pending = selection?.Pending;
             var problem = pending?.Problem ?? (selectionProblem == WorldMarkingDiagnostics.DrawFailed ? null : selectionProblem);
-            var offers = pending == null ? null : pending.Offers.Select(offer => offer.Label).ToArray();
+            var offers = pending?.Offers;
             var forObject = pending?.Source == null ? null : Selected?.Identity.Path;
             var line = problem == null ? null : SelectionOffers.ChoiceLog(forObject, problem, offers);
             if (line == loggedChoiceProblem) return;

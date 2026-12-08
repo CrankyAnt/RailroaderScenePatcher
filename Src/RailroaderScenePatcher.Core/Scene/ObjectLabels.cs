@@ -40,9 +40,6 @@ internal static class ObjectLabels {
     internal static string GroupLine(bool trackSide) => "Group of scene objects" + (trackSide ? ", not a track group" : "");
     internal static string GroupMarkerText(string? name, bool trackSide) => (String.IsNullOrEmpty(name) ? "" : name + "\n") + GroupLine(trackSide);
 
-    internal static string CandidateLabel(SceneObservation entry) =>
-        ShownFamily(entry) + ": " + entry.Identity.Path + (entry.Active ? "" : " [inactive]");
-
     internal static string InspectionOnlyLine(string? reason) => "Inspection only: " + EditReasons.Sentence(reason);
 
     internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) =>

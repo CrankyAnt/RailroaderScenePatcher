@@ -61,13 +61,12 @@ namespace RailroaderScenePatcher.World {
             var position = entry.Position.Count == 3
                 ? new[] { new Vector3((float)entry.Position[0], (float)entry.Position[1], (float)entry.Position[2]) }
                 : Array.Empty<Vector3>();
-            var label = ObjectLabels.CandidateLabel(entry);
             var details = entry.ConnectionReferences.Select(reference => reference.Caption + ": " + reference.Display()).ToList();
             if (entry.MarkerId != null)
                 details.Insert(0, ReferenceReadout.Id(ReferenceKind.Marker, entry.MarkerId, entry.MarkerIdStatus));
             if (entry.MarkerLocation != null)
                 details.Insert(0, "Track binding: " + (String.IsNullOrWhiteSpace(entry.MarkerLocation.Segment) ? "Detached" : ReferenceReadout.Location(entry.MarkerLocation, entry.MarkerLocationStatus)));
-            return new SpatialCandidate(new SelectionCandidate(entry.Handle, SelectionIdentity.SceneObject(entry.Identity), label),
+            return new SpatialCandidate(new SelectionCandidate(entry.Handle, SelectionIdentity.SceneObject(entry.Identity), ObjectLabels.ShownFamily(entry), entry.Active),
                 position, String.Join("\n", details), entry);
         }
 
@@ -141,8 +140,7 @@ namespace RailroaderScenePatcher.World {
             }
             var ends = "Endpoints: " + ReferenceReadout.Id(ReferenceKind.Node, endA, ReferenceStatus.Observed) + " / " + ReferenceReadout.Id(ReferenceKind.Node, endB, ReferenceStatus.Observed);
             var evidence = String.Join("|", active.ToString(), endA, endB, Coordinates(p0), Coordinates(p1), Coordinates(p2), Coordinates(p3));
-            var label = ReferenceReadout.Selection(identity, ReferenceStatus.Observed) + (active ? "" : " [inactive]");
-            return new SpatialCandidate(new SelectionCandidate(segment, identity, label, evidence), points, ends,
+            return new SpatialCandidate(new SelectionCandidate(segment, identity, null, active, evidence), points, ends,
                 controlPoints: new[] { p0, p1, p2, p3 });
         }
 

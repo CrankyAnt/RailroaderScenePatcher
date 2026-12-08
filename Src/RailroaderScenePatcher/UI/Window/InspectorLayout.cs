@@ -1324,17 +1324,16 @@ namespace RailroaderScenePatcher.UI.Window {
             var candidate = host.Selection.Find(pending.Candidate);
             if (candidate == null && pending.Offers.Count == 0) ScenePatcherUi.Line(builder, "Select a marking or track in the world.", null, null);
             if (candidate != null) {
-                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, SelectionOffers.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + SelectionOffers.ChoiceLabel(candidate.Choice.Label, pending.Offers.Select(o => o.Label), 60, candidate.Observation)));
+                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, SelectionOffers.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + SelectionOffers.ChoiceLabel(candidate.Choice, pending.Offers, 60, candidate.Observation)));
                 ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Selection(candidate.Choice.Identity, ReferenceStatus.Observed)));
                 ScenePatcherUi.PlainLabel(builder, candidate.Details);
                 ui.Button(builder, "Inspect candidate", () => { if (candidate.Observation == null) return; host.CancelGizmo(); host.InspectObservation(candidate.Observation); })
                     .Inactive(candidate.Observation == null).Tooltip("Inspect candidate", EditReasons.Tooltip("Inspect the candidate without confirming it.", candidate.Observation == null ? "Only a scene object can be inspected." : null));
             }
-            var labels = pending.Offers.Select(offer => offer.Label).ToArray();
             foreach (var offer in pending.Offers) {
                 if (ReferenceEquals(offer, pending.Candidate)) continue;
                 var choice = offer;
-                var button = ui.Button(builder, SelectionOffers.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count) + ": " + SelectionOffers.ChoiceLabel(choice.Label, labels, observation: host.Selection.Find(choice)?.Observation), () => pending.Choose(choice));
+                var button = ui.Button(builder, SelectionOffers.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count) + ": " + SelectionOffers.ChoiceLabel(choice, pending.Offers, observation: host.Selection.Find(choice)?.Observation), () => pending.Choose(choice));
                 button.Tooltip("Choose this candidate", ReferenceReadout.Selection(choice.Identity, ReferenceStatus.Observed));
                 button.RectTransform.gameObject.AddComponent<HoverReport>().Changed = over => {
                     if (over) pending.Highlight = choice; else if (ReferenceEquals(pending.Highlight, choice)) pending.Highlight = null;

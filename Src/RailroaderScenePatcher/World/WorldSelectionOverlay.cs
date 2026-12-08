@@ -897,7 +897,7 @@ namespace RailroaderScenePatcher.World {
             foreach (var group in groups.Shown) if (group.Shape != null) Unmark(group.Shape);
             var pointed = pending == null || overUi || overChoice || labelHit != null ? null : Resolve(candidates, projected, groups, camera, origin, pointer);
             var under = pointed?.HoveredObjects ?? Array.Empty<int>();
-            var offerLabels = several ? pending.Offers.Select(o => o.Label).ToArray() : null;
+            var offers = several ? pending.Offers : null;
             for (var index = 0; index < candidates.Length; index++) {
                 var candidate = candidates[index]; var shape = projected[index];
                 bool inOffers = pending != null && pending.Offers.Contains(candidate.Choice);
@@ -918,7 +918,7 @@ namespace RailroaderScenePatcher.World {
                 shape.Detailed = chosen || hovered;
                 shape.Listed = offered && several;
                 shape.Strong = rowHovered;
-                if (offered) shape.Text = several ? ObjectLabel(candidate, pending.Number(candidate.Choice) + "  ", offerLabels)
+                if (offered) shape.Text = several ? ObjectLabel(candidate, pending.Number(candidate.Choice) + "  ", offers)
                     : ObjectLabel(candidate, "Candidate: ", kind: true);
                 // Scene objects always carry a marker; tracks only within range or when hovered/listed.
                 if (shape.Listed || shape.Detailed || Marked(shape, candidate, camera, origin)) shapes.Add(shape);
@@ -1259,9 +1259,9 @@ namespace RailroaderScenePatcher.World {
             return slash >= 0 ? text.Substring(slash + 1) : text;
         }
         // kind adds the object's kind in the inspector's words, so a candidate reads as what it is before Confirm.
-        string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<string> offers = null, bool kind = false) {
+        string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<SelectionCandidate> offers = null, bool kind = false) {
             var observation = candidate.Observation;
-            if (offers != null) return prefix + SelectionOffers.ChoiceLabel(candidate.Choice.Label, offers, length: null, observation: observation);
+            if (offers != null) return prefix + SelectionOffers.ChoiceLabel(candidate.Choice, offers, length: null, observation: observation);
             var name = Short(observation?.DisplayName ?? candidate.Choice.Label);
             return prefix + (kind && observation != null ? name + " (" + ObjectLabels.ShownFamily(observation) + ")" : name);
         }

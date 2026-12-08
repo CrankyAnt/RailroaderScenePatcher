@@ -218,8 +218,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 if (duplicate.Message != null) ScenePatcherUi.PlainLabel(content, duplicate.Message);
                 for (var i = 0; i < duplicate.MastChoices.Count; i++) {
                     var controller = duplicate.MastChoices[i];
-                    var label = SelectionOffers.ChoiceLabel(ModObjects.NameOf(controller.Path),
-                        duplicate.MastChoices.Select(choice => ModObjects.NameOf(choice.Path)));
+                    var label = SelectionOffers.Shortened(ModObjects.NameOf(controller.Path));
                     var reference = ReferenceReadout.Target(controller, ReferenceStatus.Observed);
                     if (ReferenceEquals(controller, duplicate.SelectedMastController))
                         ScenePatcherUi.Field(content, "Crossing controller", ScenePatcherUi.Breakable(reference));

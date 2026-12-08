@@ -54,11 +54,20 @@ public sealed class SelectionCandidate {
     public string Label { get; }
     public string? Evidence { get; }
 
+    public string? Family { get; }
+    public bool Active { get; } = true;
+
     public SelectionCandidate(object handle, SelectionIdentity identity, string label, string? evidence = null) {
         Handle = handle ?? throw new ArgumentNullException(nameof(handle));
         Identity = identity ?? throw new ArgumentNullException(nameof(identity));
         Label = label;
         Evidence = evidence;
+    }
+
+    internal SelectionCandidate(object handle, SelectionIdentity identity, string? family, bool active, string? evidence = null)
+        : this(handle, identity, SelectionOffers.Label(identity, family, active), evidence) {
+        Family = family;
+        Active = active;
     }
 
     public bool Matches(SelectionCandidate? current) =>
@@ -217,44 +226,47 @@ public static class SelectionOffers {
         return Array.Empty<SelectionIdentity>();
     }
     internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
-    internal static string ChoiceLog(string? forObject, string problem, IReadOnlyList<string>? offers) =>
+    const string InactiveSuffix = " [inactive]";
+    internal static string Label(SelectionIdentity identity, string? family, bool active) =>
+        (family != null && identity.Target != null ? family + ": " + identity.Target.Path : ReferenceReadout.Selection(identity, ReferenceStatus.Observed))
+        + (active ? "" : InactiveSuffix);
+    internal static string ChoiceLog(string? forObject, string problem, IReadOnlyList<SelectionCandidate>? offers) =>
         EditFeedback.LogEntry("World choice", forObject, problem + (offers == null || offers.Count < 2 ? ""
-            : " Candidates: " + String.Join("; ", offers.Select((label, i) => (i + 1) + " " + ChoiceLabel(label, offers, 80)))));
+            : " Candidates: " + String.Join("; ", offers.Select((offer, i) => (i + 1) + " " + ChoiceLabel(offer, offers, 80)))));
     internal static string ChoiceConfirmedLog(string? forObject, string label) =>
         EditFeedback.LogEntry("World choice", forObject, "Confirmed choice: " + label + ".");
     internal static string ChoiceTag(string word, int number, int offers) => offers > 1 && number > 0 ? word + " " + number : word;
     internal static string ChoiceLine(string word, int number, int offers, SelectionIdentity identity) =>
         EditReasons.Sentence(ChoiceTag(word, number, offers) + ": " + ReferenceReadout.Selection(identity, ReferenceStatus.Observed));
-    internal static string ChoiceLabel(string? label, IEnumerable<string>? offered, int? length = 40, SceneObservation? observation = null) {
-        if (label == null) return "";
-        var text = label;
-        if (Split(label, out var family, out var segments, out var inactive)) {
+    internal static string ChoiceLabel(SelectionCandidate? candidate, IEnumerable<SelectionCandidate>? offered, int? length = 40, SceneObservation? observation = null) {
+        if (candidate == null) return "";
+        var text = candidate.Label;
+        if (Named(candidate) is { } segments) {
+            var suffix = (candidate.Active ? "" : InactiveSuffix) + " (" + candidate.Family + ")";
             var observedPath = observation?.Identity.Path;
             var visibleName = observation?.DisplayName;
             if (observedPath != null && visibleName != observedPath.Substring(observedPath.LastIndexOf('/') + 1))
-                text = visibleName + (inactive ? " [inactive]" : "") + " (" + family + ")";
+                text = visibleName + suffix;
             else {
                 var depth = 1;
                 var others = new List<string[]>();
-                foreach (var other in offered ?? Array.Empty<string>())
-                    if (other != null && other != label && Split(other, out _, out var path, out _)) others.Add(path);
+                foreach (var other in offered ?? Array.Empty<SelectionCandidate>())
+                    if (other != null && !SameName(other, candidate) && Named(other) is { } path) others.Add(path);
                 while (depth < segments.Length && others.Exists(path => Tail(path, depth) == Tail(segments, depth))) depth++;
-                text = Tail(segments, depth) + (inactive ? " [inactive]" : "") + " (" + family + ")";
+                text = Tail(segments, depth) + suffix;
             }
         }
-        return length is int limit && text.Length > limit ? text.Substring(0, Math.Max(1, limit - 3)) + "..." : text;
+        return Shortened(text, length);
     }
-    static bool Split(string label, out string family, out string[] segments, out bool inactive) {
-        family = ""; segments = Array.Empty<string>(); inactive = false;
-        var colon = label.IndexOf(": ", StringComparison.Ordinal);
-        if (colon <= 0) return false;
-        family = label.Substring(0, colon);
-        var path = label.Substring(colon + 2);
-        const string suffix = " [inactive]";
-        if (path.EndsWith(suffix, StringComparison.Ordinal)) { inactive = true; path = path.Substring(0, path.Length - suffix.Length); }
-        segments = path.Split('/');
-        return segments.Length != 0 && segments[segments.Length - 1].Length != 0;
+    internal static string Shortened(string text, int? length = 40) =>
+        length is int limit && text.Length > limit ? text.Substring(0, Math.Max(1, limit - 3)) + "..." : text;
+    static string[]? Named(SelectionCandidate candidate) {
+        if (String.IsNullOrEmpty(candidate.Family) || candidate.Identity.Target?.Path is not string path) return null;
+        var segments = path.Split('/');
+        return segments[segments.Length - 1].Length != 0 ? segments : null;
     }
+    static bool SameName(SelectionCandidate a, SelectionCandidate b) =>
+        a.Family == b.Family && a.Active == b.Active && a.Identity.Target?.Path == b.Identity.Target?.Path;
     static string Tail(string[] segments, int count) => String.Join("/", segments, Math.Max(0, segments.Length - count), Math.Min(count, segments.Length));
     public static IReadOnlyList<SelectionCandidate> For(IEnumerable<SelectionCandidate>? candidates, bool inspectOnly, SelectionIdentity? excluded = null) =>
         For(candidates, inspectOnly, excluded == null ? null : new[] { excluded });
