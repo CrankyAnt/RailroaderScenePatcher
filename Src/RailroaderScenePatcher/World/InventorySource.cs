@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher.World {
             Func<GameObject, bool> isObject) {
             this.snapshot = snapshot;
             this.groupPiece = groupPiece;
-            this.isObject = isObject ?? throw new ArgumentNullException(nameof(isObject));
+            this.isObject = isObject;
         }
 
         // One snapshot builds the groups for selecting in the world and for choosing a file version alike.

@@ -59,9 +59,7 @@ namespace RailroaderScenePatcher.World.Overlay {
         // A new offer starts at the top, and the list stays closed until the next Draw.
         internal void Reset() {
             scroll = maxScroll = 0;
-            Bounds = rowsView = bar = default;
-            dragging = false;
-            for (var i = 0; i < visible.Length; i++) visible[i] = default;
+            Hide();
         }
 
         // Out of sight and out of reach until the next Draw, with its scroll position kept.

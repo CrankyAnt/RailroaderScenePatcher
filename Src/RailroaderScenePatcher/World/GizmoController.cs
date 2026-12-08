@@ -72,7 +72,7 @@ namespace RailroaderScenePatcher.World {
             map = default; rotation = Quaternion.identity;
             var placement = live ?? shown;
             if (placement?.Position == null || placement.Rotation == null) return false;
-            map = new Vector3((float)placement.Position[0], (float)placement.Position[1], (float)placement.Position[2]);
+            map = WorldSpace.Vector(placement.Position);
             rotation = Rotation(placement);
             return true;
         }

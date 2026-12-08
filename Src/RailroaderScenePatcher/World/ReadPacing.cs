@@ -14,23 +14,26 @@ namespace RailroaderScenePatcher.World {
         readonly ReadBudget budget = new ReadBudget(BudgetMs, Now);
         double passStart;
         bool budgeted = true;
-
-        // Set by any reading the pass postponed. Only a full Draw pass resets and reads it.
-        internal bool Incomplete;
+        bool incomplete;
 
         internal ReadBudget Budget => budget;
         internal bool Budgeted => budgeted;
-        internal bool ReadsOverBudget => budget.Exhausted;
         // The pass spent its time, either on readings or on anything else.
         internal bool Exhausted => budget.Exhausted || Now() - passStart > BudgetMs;
         // The pass postpones a reading it has not made before.
         internal bool Postpones => budgeted && Exhausted;
+        // The pass postponed no reading and its readings stayed within the budget, so what it built holds.
+        internal bool Complete => !incomplete && !budget.Exhausted;
 
         internal void Begin(bool budgeted) {
             budget.Begin();
             this.budgeted = budgeted;
             passStart = Now();
+            incomplete = false;
         }
+
+        // A reading the pass needed waits for a later pass.
+        internal void MarkIncomplete() => incomplete = true;
 
         internal T Read<T>(Func<T> read) => budget.Read(read);
 

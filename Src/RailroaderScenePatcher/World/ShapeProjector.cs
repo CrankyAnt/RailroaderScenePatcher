@@ -32,8 +32,6 @@ namespace RailroaderScenePatcher.World {
 
     // Projects one candidate to its shape on the screen: the frame or marker of an object, the ribbon of a track.
     internal sealed class ShapeProjector {
-        // Beyond this distance an object shows as a marker at its position, unless its geometry is already measured.
-        const float MeasureRange = 500f;
         const float TrackMinimumRadius = 10f;
         const double PathMinimumRadius = 2;
 
@@ -46,7 +44,7 @@ namespace RailroaderScenePatcher.World {
         readonly CrossingFrames crossings;
         float trackRadius;
 
-        // What one projection carries between its steps.
+        // What one projection is asked for, and what it found on the way besides the shape.
         sealed class Projection {
             internal SpatialCandidate Candidate;
             internal PassView View;
@@ -59,9 +57,9 @@ namespace RailroaderScenePatcher.World {
             internal bool Details;
             // Readings may be postponed to a later pass.
             internal bool Budgeted;
+            // Beyond the measuring range: an object that is not measured yet shows as a marker only.
             internal bool Far;
-            // Where the square marker goes on the screen.
-            internal Vector3 Anchor;
+
             internal ObjectMarkingFrame Frame;
             internal bool Moves;
             internal bool Waits;
@@ -125,43 +123,62 @@ namespace RailroaderScenePatcher.World {
             };
             if (candidate.Points.Length == 0) return projection.Result(null);
             ground.FollowOrigin(view.Origin);
-            projection.Far = quick && view.IsBeyond(view.SceneOf(candidate), MeasureRange);
-            projection.Anchor = view.ScreenAtMap(candidate.Position);
+            projection.Far = quick && view.IsBeyond(view.SceneOf(candidate), ObjectMeasurer.MeasureRange);
             return projection.Result(ShapeOf(projection));
         }
 
         MarkingShape ShapeOf(Projection projection) {
             var candidate = projection.Candidate;
             var view = projection.View;
+            // Where the square marker goes on the screen; the frame of the object moves it.
+            var anchor = view.ScreenAtMap(candidate.Position);
             var hasTrack = candidate.ControlPoints != null || HasPath(candidate);
-            if (projection.Far && !hasTrack) {
-                if (!view.InFront(projection.Anchor) || PassView.FarOffScreen(projection.Anchor)) return null;
-            }
+            if (projection.Far && !hasTrack && (!view.InFront(anchor) || PassView.FarOffScreen(anchor))) return null;
             var go = candidate.Choice.Handle as GameObject;
-            if (go != null && TryProjectWhole(projection, go, out var whole)) return whole;
+            if (go != null && TryProjectWhole(projection, go, anchor, out var whole)) return whole;
             var shape = new MarkingShape { Candidate = candidate };
-            if (candidate.Observation != null && go != null && FrameObject(projection, go, shape, out var ended)) return ended;
-            if (hasTrack) ProjectTrack(projection, shape);
-            if (!view.InFront(projection.Anchor)) {
-                if (!shape.HasRibbon) return null;
-                projection.Anchor = RibbonStart(shape.Track, view.Camera.nearClipPlane);
+            if (candidate.Observation != null && go != null) {
+                ObjectGeometry geometry = null;
+                var measuresAnew = projection.Fresh || projection.Notes != null;
+                var holds = !measuresAnew && measurer.TryKept(candidate, go, view.Origin, out geometry);
+                if (projection.Far) {
+                    if (!view.InFront(anchor) || shape.WithMarkerAt(anchor) == null) return null;
+                    if (!holds) {
+                        // A far object that is not measured shows an icon only where its family is always invisible.
+                        shape.Icon = HelperIcons.ForFamily(candidate.Observation.Family);
+                        return shape;
+                    }
+                }
+                if (!holds) {
+                    if (projection.Budgeted && pacing.Exhausted) return Postpone(projection, shape, anchor);
+                    // The geometry does not depend on the camera, so it is measured once and projected for each camera.
+                    geometry = projection.Fresh
+                        ? measurer.Measure(candidate, go, view.Origin)
+                        : measurer.MeasureAndKeep(candidate, go, view.Origin, projection.Notes);
+                }
+                anchor = FrameObject(projection, go, shape, geometry, anchor);
             }
-            return shape.WithMarkerAt(projection.Anchor);
+            if (hasTrack) ProjectTrack(projection, shape);
+            if (!view.InFront(anchor)) {
+                if (!shape.HasRibbon) return null;
+                anchor = RibbonStart(shape.Track, view.Camera.nearClipPlane);
+            }
+            return shape.WithMarkerAt(anchor);
         }
 
         static bool HasPath(SpatialCandidate candidate) => candidate.Path != null && candidate.Path.Length >= 2;
 
         // True when the object is placed as a whole group. Its shape is then the group's, or null while that is out of view.
-        bool TryProjectWhole(Projection projection, GameObject root, out MarkingShape shape) {
+        bool TryProjectWhole(Projection projection, GameObject root, Vector3 anchor, out MarkingShape shape) {
             var candidate = projection.Candidate;
             var view = projection.View;
             shape = null;
             if (!placements.TryOf(candidate.Observation, projection.Budgeted, out var piece)) {
-                shape = Postpone(projection, new MarkingShape { Candidate = candidate });
+                shape = Postpone(projection, new MarkingShape { Candidate = candidate }, anchor);
                 return true;
             }
             if (piece == null) return false;
-            if (projection.Far && !view.InFront(projection.Anchor)) return true;
+            if (projection.Far && !view.InFront(anchor)) return true;
             ObjectMarkingGroupPiece crossing = null;
             if (groups.TryCrossingOf(root, out var group)) {
                 var eye = projection.Details ? (Vector3?)null : view.At;
@@ -176,62 +193,35 @@ namespace RailroaderScenePatcher.World {
             return true;
         }
 
-        // Gives the shape the frame of its object. True when the projection ends here, with ended as its shape.
-        bool FrameObject(Projection projection, GameObject go, MarkingShape shape, out MarkingShape ended) {
-            var candidate = projection.Candidate;
+        // Frames the shape from the object's geometry and returns where its marker goes.
+        Vector3 FrameObject(Projection projection, GameObject go, MarkingShape shape, ObjectGeometry geometry, Vector3 anchor) {
             var view = projection.View;
-            ended = null;
-            ObjectGeometry geometry = null;
-            var measuresAnew = projection.Fresh || projection.Notes != null;
-            var holds = !measuresAnew && measurer.TryKept(candidate, go, view.Origin, out geometry);
-            if (projection.Far) {
-                if (!view.InFront(projection.Anchor) || shape.WithMarkerAt(projection.Anchor) == null) return true;
-                if (!holds) {
-                    // A far object that is not measured shows an icon only where its family is always invisible.
-                    shape.Icon = HelperIcons.ForFamily(candidate.Observation.Family);
-                    ended = shape;
-                    return true;
-                }
-            }
-            if (!holds) {
-                if (projection.Budgeted && pacing.Exhausted) {
-                    ended = Postpone(projection, shape);
-                    return true;
-                }
-                // The geometry does not depend on the camera, so it is measured once and projected for each camera.
-                geometry = projection.Fresh
-                    ? measurer.Measure(candidate, go, view.Origin)
-                    : measurer.MeasureAndKeep(candidate, go, view.Origin, projection.Notes);
-            }
-            if (geometry.Waits) pacing.Incomplete = true;
+            if (geometry.Waits) pacing.MarkIncomplete();
             projection.Waits = geometry.Waits;
             projection.Moves = geometry.Moves;
             var frame = ObjectMarkingGeometry.Frame(
                 geometry.Piece, view.Eye, view.Projection, view.View, projection.Notes?.Decisions, projection.FrameDistance);
             projection.Frame = frame;
             if (projection.Notes != null) projection.Notes.Frame = frame;
-            if (HelperMarkers.Shows(frame, geometry.Waits, geometry.Unseen)) {
-                PlaceHelperMarker(projection, go, shape);
-            } else {
-                PlaceFrame(projection, shape, frame);
-            }
-            return false;
+            return HelperMarkers.Shows(frame, geometry.Waits, geometry.Unseen)
+                ? PlaceHelperMarker(projection, go, shape, anchor)
+                : PlaceFrame(projection, shape, frame, anchor);
         }
 
         // The reading waits for a later pass; until then the candidate shows as a marker at its position.
-        MarkingShape Postpone(Projection projection, MarkingShape shape) {
-            pacing.Incomplete = true;
+        MarkingShape Postpone(Projection projection, MarkingShape shape, Vector3 anchor) {
+            pacing.MarkIncomplete();
             projection.Waits = true;
-            return projection.View.InFront(projection.Anchor) ? shape.WithMarkerAt(projection.Anchor) : null;
+            return projection.View.InFront(anchor) ? shape.WithMarkerAt(anchor) : null;
         }
 
         // An object with nothing visible to frame gets a helper marker: an icon at its pivot, framed by its colliders.
-        void PlaceHelperMarker(Projection projection, GameObject go, MarkingShape shape) {
+        Vector3 PlaceHelperMarker(Projection projection, GameObject go, MarkingShape shape, Vector3 anchor) {
             var view = projection.View;
             if (projection.Budgeted && pacing.Exhausted && !colliders.Knows(go)) {
-                pacing.Incomplete = true;
+                pacing.MarkIncomplete();
                 projection.Waits = true;
-                return;
+                return anchor;
             }
             var pivot = go.transform.position;
             var framing = colliders.Of(go);
@@ -239,28 +229,23 @@ namespace RailroaderScenePatcher.World {
                 WorldSpace.Point(pivot), view.Eye, framing.Boxes(), view.Projection, view.View, projection.FrameDistance,
                 WorldSpace.Basis(go.transform));
             shape.Icon = framing.Icon(projection.Candidate.Observation.Family);
-            projection.Anchor = view.ScreenAt(pivot);
-            if (!helper.Frame.HasValue) return;
+            if (!helper.Frame.HasValue) return view.ScreenAt(pivot);
             // The outline of the colliders is not clipped to the screen.
-            var marker = WorldSpace.Point(pivot);
-            projection.Anchor = ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, view, marker, clipOutline: false);
+            return ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, view, WorldSpace.Point(pivot), clipOutline: false);
         }
 
-        static void PlaceFrame(Projection projection, MarkingShape shape, ObjectMarkingFrame frame) {
+        static Vector3 PlaceFrame(Projection projection, MarkingShape shape, ObjectMarkingFrame frame, Vector3 anchor) {
             var view = projection.View;
-            if (frame.Frame.HasValue) {
-                projection.Anchor = ApplyVisibleFrame(shape, frame.Frame.Value, frame.Outline, view, frame.Marker);
-                return;
-            }
+            if (frame.Frame.HasValue) return ApplyVisibleFrame(shape, frame.Frame.Value, frame.Outline, view, frame.Marker);
             if (frame.Marker.HasValue) {
                 var marker = view.ScreenAt(WorldSpace.Vector(frame.Marker.Value));
                 if (view.InFront(marker)) {
-                    projection.Anchor = marker;
                     if (projection.FramesMarker) ApplyMarkerFrame(shape, marker);
-                    return;
+                    return marker;
                 }
             }
-            if (view.InFront(projection.Anchor) && projection.FramesMarker) ApplyMarkerFrame(shape, projection.Anchor);
+            if (view.InFront(anchor) && projection.FramesMarker) ApplyMarkerFrame(shape, anchor);
+            return anchor;
         }
 
         void ProjectTrack(Projection projection, MarkingShape shape) {

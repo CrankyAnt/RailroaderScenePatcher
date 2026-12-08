@@ -26,19 +26,19 @@ namespace RailroaderScenePatcher.World {
         public override bool SupportsPads => true;
         public override bool SupportsMasts => true;
         public override bool SupportsNames => true;
-        // Unity reports destroyed objects as null, so world unload clears standing naturally.
-        static readonly HashSet<GameObject> standing = new HashSet<GameObject>();
+        // Unity reports destroyed objects as null, so world unload clears the set naturally.
+        static readonly HashSet<GameObject> modObjects = new HashSet<GameObject>();
         static readonly HashSet<GameObject> bridgeCopies = new HashSet<GameObject>();
         readonly Dictionary<GameObject, GameObject> mastControllers = new Dictionary<GameObject, GameObject>();
-        internal static bool IsModObject(GameObject go) => go != null && standing.Contains(go);
+        internal static bool IsModObject(GameObject go) => go != null && modObjects.Contains(go);
         internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && bridgeCopies.Contains(go);
         // The scene object each mod object was duplicated from, so it keeps its source's category and kind.
-        static readonly Dictionary<GameObject, GameObject> sources = new Dictionary<GameObject, GameObject>();
+        static readonly Dictionary<GameObject, GameObject> copiedFrom = new Dictionary<GameObject, GameObject>();
         internal static GameObject SourceOf(GameObject go) =>
-            go != null && sources.TryGetValue(go, out var source) && source != null ? source : null;
+            go != null && copiedFrom.TryGetValue(go, out var source) && source != null ? source : null;
         // True for a mod object or any descendant (e.g. a duplicated crossing's pad).
         internal static bool Within(GameObject go) {
-            for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (standing.Contains(t.gameObject)) return true;
+            for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (modObjects.Contains(t.gameObject)) return true;
             return false;
         }
         static readonly Dictionary<GameObject, string> pathNames = new Dictionary<GameObject, string>();
@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.World {
         // Game teleport reads GameObject.name; keep path lookup mapped to the original target name.
         public override void Name(object modObject, string name) {
             var made = modObject as GameObject;
-            if (made == null || !standing.Contains(made))
+            if (made == null || !modObjects.Contains(made))
                 throw new InvalidOperationException("The patcher can only rename a mod object it built.");
             foreach (var gone in pathNames.Keys.Where(go => go == null).ToList()) pathNames.Remove(gone);
             if (!pathNames.TryGetValue(made, out var pathName)) pathName = made.name;
@@ -232,11 +232,11 @@ namespace RailroaderScenePatcher.World {
             if (SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
         }
         static void Stand(GameObject made, GameObject from) {
-            standing.RemoveWhere(go => go == null);
-            standing.Add(made);
-            foreach (var gone in sources.Keys.Where(go => go == null).ToArray()) sources.Remove(gone);
+            modObjects.RemoveWhere(go => go == null);
+            modObjects.Add(made);
+            foreach (var gone in copiedFrom.Keys.Where(go => go == null).ToArray()) copiedFrom.Remove(gone);
             // A copy of a mod object records that mod object's own source, so removing the first copy keeps the chain.
-            sources[made] = SourceOf(from) ?? from;
+            copiedFrom[made] = SourceOf(from) ?? from;
         }
         // Instantiate beneath an inactive holder so Awake/OnEnable do not run before renaming and placement.
         static GameObject holder;
@@ -257,13 +257,13 @@ namespace RailroaderScenePatcher.World {
             : throw new InvalidOperationException("A coordinate exceeds the game's numeric precision.");
         public override void Remove(object modObject) {
             var made = modObject as GameObject;
-            standing.Remove(made);
+            modObjects.Remove(made);
             bridgeCopies.Remove(made);
             if (made != null) {
                 pathNames.Remove(made);
-                sources.Remove(made);
+                copiedFrom.Remove(made);
             }
-            standing.RemoveWhere(go => go == null);
+            modObjects.RemoveWhere(go => go == null);
             if (made == null) return;
             if (mastControllers.TryGetValue(made, out var controller)) {
                 CrossingMastBells.Unregister(made, controller);

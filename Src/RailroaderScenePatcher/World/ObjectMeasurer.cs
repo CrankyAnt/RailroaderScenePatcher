@@ -35,6 +35,8 @@ namespace RailroaderScenePatcher.World {
 
     // Measures the geometry of objects and keeps it between passes.
     internal sealed class ObjectMeasurer {
+        // Beyond this distance from the camera an object that is not measured yet counts by its position alone.
+        internal const float MeasureRange = 500f;
         // Kept by object and not by candidate, because each repaint and click makes new candidates.
         const int KeptObjects = 20000;
         const float EmptyBoxSize = .000001f;
@@ -168,7 +170,9 @@ namespace RailroaderScenePatcher.World {
                 if (hiddenKind == ObjectMarkingBoxKind.Mesh) measurement.Unseen++;
                 return true;
             }
-            var oriented = shows ? OrientedWhileShown(renderer, fitted) : box.ToArray();
+            // Only a mesh renderer has a fitted box that turns with the object.
+            var orientedWhileShown = renderer is MeshRenderer ? fitted : null;
+            var oriented = shows ? orientedWhileShown : box.ToArray();
             var bounds = shows ? shownBounds : WorldSpace.BoundsOf(oriented);
             if (bounds.size.sqrMagnitude < EmptyBoxSize) {
                 notes?.Skip(index, "its box is empty");
@@ -180,9 +184,6 @@ namespace RailroaderScenePatcher.World {
             measurement.Boxes.Add(new ObjectMarkingBox($"#{index}", centre, extents, oriented, kind, GroundUnder(measurement, renderer)));
             return true;
         }
-
-        // Only a mesh renderer has a fitted box that turns with the object.
-        static WorldPoint[] OrientedWhileShown(Renderer renderer, WorldPoint[] fitted) => renderer is MeshRenderer ? fitted : null;
 
         // Null for a part that keeps its whole shape below the ground.
         static Func<double, double, double?> GroundUnder(Measurement measurement, Renderer renderer) {

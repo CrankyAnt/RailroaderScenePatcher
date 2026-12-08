@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.World {
         // indices holds, for each object of the group, its index among the candidates; -1 when it is not offered.
         void Place(Pass pass, InventoryGroup group, int[] indices) {
             if (!OffersListedObject(group, indices)) return;
-            var members = Offered(indices);
+            var members = Array.FindAll(indices, index => index >= 0);
             var keepsOwn = Array.Exists(members, pass.KeepsOwn);
             if (!keepsOwn && OutOfSight(pass, group, members)) return;
             if (!TryPieceOf(pass, group, indices, out var piece, out var isCrossingBox)) return;
@@ -160,8 +160,6 @@ namespace RailroaderScenePatcher.World {
             return false;
         }
 
-        static int[] Offered(int[] indices) => Array.FindAll(indices, index => index >= 0);
-
         // A distant group whose root is off the screen can't appear, unless one of its members was projected.
         static bool OutOfSight(Pass pass, InventoryGroup group, int[] members) {
             var root = group.Root;
@@ -183,7 +181,7 @@ namespace RailroaderScenePatcher.World {
             var root = group.Root;
             if (group.PlacementTarget != null && root != null) {
                 if (!placements.TryOf(group.PlacementTarget, pacing.Budgeted, out var placed)) {
-                    pacing.Incomplete = true;
+                    pacing.MarkIncomplete();
                     pass.Layout.WaitingPieces.Add(group.PlacementTarget);
                     return false;
                 }
@@ -199,7 +197,7 @@ namespace RailroaderScenePatcher.World {
         bool TryPartsPiece(Pass pass, InventoryGroup group, int[] indices, out ObjectMarkingGroupPiece piece) {
             piece = group.PartsPiece;
             if (pacing.Postpones && piece == null) {
-                pacing.Incomplete = true;
+                pacing.MarkIncomplete();
                 pass.Layout.PostponedParts = true;
                 return false;
             }

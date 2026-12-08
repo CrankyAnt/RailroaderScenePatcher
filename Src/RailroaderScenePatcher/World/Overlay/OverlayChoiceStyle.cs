@@ -5,7 +5,6 @@ using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
-using RailroaderScenePatcher.Core.Scene;
 using TMPro;
 using UI.Builder;
 using UnityEngine.UI;

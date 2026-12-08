@@ -173,10 +173,7 @@ namespace RailroaderScenePatcher.World {
                 }
             });
             // Fail the build if game switches cannot be stripped; otherwise the copy is not standalone.
-            StandBuilt(from, made, source => {
-                var at = paired ? Array.IndexOf(sources, source.transform) : -1;
-                return at < 0 ? null : ((Transform)copies[at]).gameObject;
-            });
+            StandBuilt(from, made, source => Twin(source.transform)?.gameObject);
         }
         static void Step(string what, Action run) {
             try {

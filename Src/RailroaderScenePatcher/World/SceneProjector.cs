@@ -113,9 +113,8 @@ namespace RailroaderScenePatcher.World {
                 CatchUp(kept, view);
                 return kept;
             }
-            pacing.Incomplete = false;
             kept = Project(candidates, view, chosen, inspected);
-            reuse.Keep(viewKey, inputs, Time.frameCount, !pacing.Incomplete && !pacing.ReadsOverBudget);
+            reuse.Keep(viewKey, inputs, Time.frameCount, pacing.Complete);
             return kept;
         }
 

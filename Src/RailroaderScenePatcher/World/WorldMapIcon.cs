@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.World {
 
         bool Place(GameObject icon, Vector3 scene) {
             var camera = Camera.main;
-            var source = Image(icon);
+            var source = SourceImage(icon);
             if (camera == null || source == null) return false;
             var sprite = source.sprite;
             var area = sprite.textureRect;
@@ -56,7 +56,7 @@ namespace RailroaderScenePatcher.World {
             return true;
         }
 
-        static Image Image(GameObject icon) =>
+        static Image SourceImage(GameObject icon) =>
             icon == null ? null : icon.GetComponentsInChildren<Image>(true).FirstOrDefault(i => i != null && i.sprite != null);
     }
 }

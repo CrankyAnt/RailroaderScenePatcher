@@ -52,7 +52,7 @@ namespace RailroaderScenePatcher.World {
         // under holds the candidates the pointer is over in the world.
         internal void AddCandidates(ProjectedScene scene, PendingSelection pending, IReadOnlyList<int> under) {
             var listOpen = pending?.ListOpen == true;
-            var offerLabels = listOpen ? OfferLabels(pending) : null;
+            var offerLabels = listOpen ? pending.Offers.Select(offer => offer.Label).ToArray() : null;
             for (var index = 0; index < scene.Candidates.Length; index++) {
                 var candidate = scene.Candidates[index];
                 var choice = candidate.Choice;
@@ -75,7 +75,8 @@ namespace RailroaderScenePatcher.World {
                 shape.Listed = listed;
                 shape.Strong = rowHovered;
                 if (listed) {
-                    shape.Text = $"{pending.Number(choice)}  {RowText(candidate, offerLabels)}";
+                    var row = CommandBand.ChoiceLabel(choice.Label, offerLabels, length: null, observation: candidate.Observation);
+                    shape.Text = $"{pending.Number(choice)}  {row}";
                 } else if (inOffers && chosen) {
                     shape.Text = $"Candidate: {NameAndKind(candidate)}";
                 }
@@ -169,14 +170,6 @@ namespace RailroaderScenePatcher.World {
             var c = CommandBand.WorldColor(mark);
             return new Color(c[0], c[1], c[2]);
         }
-
-        static string[] OfferLabels(PendingSelection pending) =>
-            pending.Offers
-                .Select(offer => offer.Label)
-                .ToArray();
-
-        static string RowText(SpatialCandidate candidate, IEnumerable<string> offerLabels) =>
-            CommandBand.ChoiceLabel(candidate.Choice.Label, offerLabels, length: null, observation: candidate.Observation);
 
         static string NameOf(SpatialCandidate candidate) => Short(candidate.Observation?.DisplayName ?? candidate.Choice.Label);
 

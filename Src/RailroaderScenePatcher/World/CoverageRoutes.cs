@@ -58,9 +58,8 @@ namespace RailroaderScenePatcher.World {
             if (poses == null) return null;
             try {
                 var pose = poses.TrackPose(FollowAnchor.At(at));
-                var center = new Vector3((float)pose.Position[0], (float)pose.Position[1], (float)pose.Position[2]);
-                var across = new Quaternion((float)pose.Rotation[0], (float)pose.Rotation[1], (float)pose.Rotation[2],
-                    (float)pose.Rotation[3]) * Vector3.right * EndMarkHalfWidth;
+                var center = WorldSpace.Vector(pose.Position);
+                var across = WorldSpace.Rotation(pose.Rotation) * Vector3.right * EndMarkHalfWidth;
                 return new[] { center - across, center + across };
             } catch (Exception e) {
                 PatcherLog.Debug("Couldn't mark a picked end of the circuit route: " + PatcherLog.Reason(e, useBaseException: true));

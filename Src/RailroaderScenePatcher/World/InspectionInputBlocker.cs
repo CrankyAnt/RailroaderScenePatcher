@@ -109,11 +109,7 @@ namespace RailroaderScenePatcher.World {
             if (manager == null) return;
             if (nativeWindow != null && nativeWindow.transform.parent == manager.transform) return;
             if (ReferenceEquals(failedManager, manager)) return;
-            if (nativeWindow != null) {
-                var old = nativeWindow.gameObject;
-                old.transform.SetParent(null, false);
-                old.SetActive(false); Destroy(old);
-            }
+            if (nativeWindow != null) Discard(nativeWindow.gameObject);
             nativeWindow = null; nativeWindowBounds = null;
             try { InitializeNativeWindow(); failedManager = null; RenewProblem = null; }
             catch (Exception e) {
@@ -262,11 +258,17 @@ namespace RailroaderScenePatcher.World {
             if (nativeWindow != null) {
                 var root = nativeWindow.gameObject;
                 if (root.activeInHierarchy) nativeWindow.CloseWindow();
-                root.transform.SetParent(null, false);
-                root.SetActive(false); Destroy(root); nativeWindow = null; nativeWindowBounds = null;
+                Discard(root);
+                nativeWindow = null; nativeWindowBounds = null;
             }
             if (canvasRoot != null) { canvasRoot.SetActive(false); Destroy(canvasRoot); canvasRoot = null; }
         }
         void OnDestroy() { Release(); }
+
+        static void Discard(GameObject window) {
+            window.transform.SetParent(null, false);
+            window.SetActive(false);
+            Destroy(window);
+        }
     }
 }

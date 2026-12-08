@@ -38,7 +38,6 @@ namespace RailroaderScenePatcher.World {
                 return null;
             }
         }
-        // Excludes mod objects and their descendants; ordered by path then sibling index.
         internal static IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) {
             if (source == null || build == null || !build.StartsWith(Version, StringComparison.Ordinal))
                 return Array.Empty<SourceInstance>();
@@ -49,6 +48,7 @@ namespace RailroaderScenePatcher.World {
         }
         internal static IReadOnlyList<SourceInstance> Instances(TargetIdentity source) =>
             source == null ? Array.Empty<SourceInstance>() : Loaded(source, (go, objects) => true);
+        // Excludes mod objects and their descendants; ordered by path then sibling index.
         static IReadOnlyList<SourceInstance> Loaded(TargetIdentity source, Func<GameObject, int, bool> keep) {
             var found = new List<SourceInstance>();
             var component = SceneryAccess.ResolveComponentType(source.Component);

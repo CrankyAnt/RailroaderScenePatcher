@@ -32,9 +32,6 @@ namespace RailroaderScenePatcher.World {
     // The frame of a grade crossing holds every part the outliner lists for it, in one box along its crossing pad.
     // The crossing's own frame and the frame of its group are this same box, so both keep one shape at any distance.
     internal sealed class CrossingFrames {
-        // A part farther than this from the camera counts by its position alone, unless the crossing is measured in full.
-        const float MeasureRange = 500f;
-
         readonly ReadPacing pacing;
         readonly ObjectMeasurer measurer;
 
@@ -92,15 +89,16 @@ namespace RailroaderScenePatcher.World {
             if (part.Observation == null || part.Points.Length == 0 || !(part.Choice.Handle is GameObject go) || go == null) return null;
             if (!measurer.TryKept(part, go, origin, out var geometry)) {
                 var position = SceneCoordinates.ToScene(part.Position, origin);
-                if (eye.HasValue && (eye.Value - position).sqrMagnitude > MeasureRange * MeasureRange) return null;
+                var range = ObjectMeasurer.MeasureRange;
+                if (eye.HasValue && (eye.Value - position).sqrMagnitude > range * range) return null;
                 if (budgeted && pacing.Exhausted) {
-                    pacing.Incomplete = true;
+                    pacing.MarkIncomplete();
                     return null;
                 }
                 geometry = measurer.MeasureAndKeep(part, go, origin);
             }
             if (geometry.Waits) {
-                pacing.Incomplete = true;
+                pacing.MarkIncomplete();
                 return null;
             }
             var boxes = geometry.Piece.Boxes;

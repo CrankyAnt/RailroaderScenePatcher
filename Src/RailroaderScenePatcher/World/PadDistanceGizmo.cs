@@ -3,7 +3,6 @@
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
-using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
 using UI.Gizmos;
@@ -32,7 +31,6 @@ namespace RailroaderScenePatcher.World {
         internal bool HandleUnderPointer =>
             Shown && visual.IsInteracting && WorldInputHooks.PlacementVisible && !NativeGizmoInput.BoxOwnsPointer(controller);
         internal override bool Active => Shown && dragging;
-        internal string Segment => start?.Segment;
         internal TrackLocation Location => live ?? start;
 
         internal void Initialize(MapEditorAttachment attachment, NativeTrackPoses track, TargetIdentity identity, TrackLocation start,
@@ -143,7 +141,7 @@ namespace RailroaderScenePatcher.World {
 
         Vector3 Map(TrackLocation location) {
             var pose = track.TrackPose(FollowAnchor.At(location));
-            return new Vector3((float)pose.Position[0], (float)pose.Position[1], (float)pose.Position[2]);
+            return WorldSpace.Vector(pose.Position);
         }
     }
 }
