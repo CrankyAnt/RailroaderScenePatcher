@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Non-registered objects do not shift with the floating origin, so subtracting originOffset would drift their map position.

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene {

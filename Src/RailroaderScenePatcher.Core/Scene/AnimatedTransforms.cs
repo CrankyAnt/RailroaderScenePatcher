@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // The transforms the game moves while running, which are no parts (Railroader 0.6.3, matches GroupWorld.AddDriven).
@@ -18,5 +18,16 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         public static bool Animates(IEnumerable<string> components) =>
             components != null && components.Any(type => type != null && Animators.Contains(type));
+    }
+
+    // A component field that references a transform the game drives every frame.
+    public sealed class DrivenField {
+        internal DrivenField(string component, string field) {
+            Component = component;
+            Field = field;
+        }
+
+        public string Component { get; }
+        public string Field { get; }
     }
 }

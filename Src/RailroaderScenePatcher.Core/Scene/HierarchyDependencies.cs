@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Crossing pad generated meshes rebuild/cull at runtime, so one summary line replaces per-component output in the fingerprint.
@@ -39,5 +39,20 @@ namespace RailroaderScenePatcher.Core.Scene {
             var enabled = component.Enabled.Value ? "True" : "False";
             return $"Component {component.Label}; enabled={enabled}";
         }
+    }
+
+    // One component of an inspected object, with the references other objects hold to it.
+    internal sealed class HierarchyComponent {
+        internal HierarchyComponent(string label, bool? enabled, bool generated, IEnumerable<string> incoming = null) {
+            Label = label;
+            Enabled = enabled;
+            Generated = generated;
+            Incoming = incoming ?? new string[0];
+        }
+
+        internal string Label { get; }
+        internal bool? Enabled { get; }
+        internal bool Generated { get; }
+        internal IEnumerable<string> Incoming { get; }
     }
 }

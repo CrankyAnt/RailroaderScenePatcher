@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
+    public enum GroupShows { Objects, MarkerAndFrame, MarkerOnly }
+
     // How a complex shows at a camera distance: its objects up close, one marker and frame farther out, one marker beyond.
     public static class ComplexDisplay {
         // Metres from camera to group bounds; beyond this, show one marker/frame instead of individual objects.

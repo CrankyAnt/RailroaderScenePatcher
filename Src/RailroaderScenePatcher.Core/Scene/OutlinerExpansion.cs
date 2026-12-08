@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Search expands the current results without recording those branches as manually open.

@@ -1,12 +1,28 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System;
 using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Scene {
+    // Ordered by naming trust; spatial point precedence uses PositionOrder.
+    public enum PlaceSourceKind { MapDataArea, MapDataPassengerStop, StationMapIcon, SceneFolder, RoadsFolder, MapLabel, LocBoard }
+
+    // A name the world gives a place, with the map position it stands at when known.
+    public sealed class PlaceSource {
+        public PlaceSource(PlaceSourceKind kind, string name, double[] at = null) {
+            Kind = kind;
+            Name = name;
+            At = at;
+        }
+
+        public PlaceSourceKind Kind { get; }
+        public string Name { get; }
+        public double[] At { get; }
+    }
+
     // Merges place aliases across different trust tiers when one token set contains the other (never within one tier,
     // e.g., Alarka vs Alarka Jct). Callers pass map positions in the unpatched state for movable sources so edits never
     // shift place origins.

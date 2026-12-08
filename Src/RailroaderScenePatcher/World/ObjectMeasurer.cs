@@ -104,7 +104,7 @@ namespace RailroaderScenePatcher.World {
             }
             var t = go.transform;
             var anchor = WorldSpace.Point(SceneCoordinates.ToScene(candidate.Position, origin));
-            var framesWhole = WholeFraming.FramesWhole(observation.Family);
+            var framesWhole = SceneFamilies.FramesWhole(observation.Family);
             return new ObjectGeometry {
                 Piece = ObjectMarkingGeometry.PieceOf(anchor, measurement.Boxes, WorldSpace.Basis(t), framesWhole),
                 Waits = waits,

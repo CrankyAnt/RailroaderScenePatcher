@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // The categories and bridge kinds of scene objects, as the window names them.

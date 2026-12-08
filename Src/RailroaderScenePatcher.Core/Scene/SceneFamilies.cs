@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
-using RailroaderScenePatcher.Core.Families.Crossings;
+using System.Collections.Generic;
+using System.Linq;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Families.Crossings;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Technical object families governing edit behavior.
@@ -13,7 +14,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public const string TrackMarker = "Generic track marker";
         public const string Milepost = "Milepost";
         public const string LocationSign = "Location sign";
-        public const string CrossingController = WholeFraming.ControllerFamily;
+        public const string CrossingController = "Grade crossing controller";
         public const string CrossingPad = "Crossing pad marker";
         public const string CrossingMast = ExistingEquipmentScene.MastFamily;
         public const string CrossingBell = ExistingEquipmentScene.BellFamily;
@@ -33,6 +34,22 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static string OfMarker(string markerType, bool crossingPad) {
             if (crossingPad) return CrossingPad;
             return markerType == null || markerType == "Generic" ? TrackMarker : null;
+        }
+
+        // Whole-framed roots (scene-object groups, crossing controllers, controllerless crossings) aggregate descendant renderers.
+        public static bool FramesWhole(string family) => FamilyDescriptors.ByName(family)?.FramesWhole == true;
+
+        // Crossing controllers and crossing objects exclude TrackMarker (whistle signs) and TrackSpan (invisible spans) from whole framing.
+        public static bool WholeCounts(string family, IEnumerable<string> families) {
+            var id = Parse(family);
+            var crossing = id == FamilyId.CrossingController || id == FamilyId.CrossingObject;
+            if (!crossing || families == null) return true;
+            return !families.Any(LeftOutOfWhole);
+        }
+
+        static bool LeftOutOfWhole(string family) {
+            var member = Parse(family);
+            return member == FamilyId.TrackMarker || member == FamilyId.TrackSpan;
         }
     }
 }

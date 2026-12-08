@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Linq;
 using System;
+using System.Linq;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // What the outliner search matches beside the inventory's own search: the folders a row is listed in and the name

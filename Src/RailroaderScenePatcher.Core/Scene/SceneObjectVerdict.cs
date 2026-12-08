@@ -3,6 +3,8 @@
 using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Scene {
+    public enum GroupDisposition { Group, InspectionOnly, ExistingFamily, NotListed, GroupHolder }
+
     // What the scene object rules decided for one candidate group.
     public sealed class SceneObjectVerdict {
         internal SceneObjectVerdict(

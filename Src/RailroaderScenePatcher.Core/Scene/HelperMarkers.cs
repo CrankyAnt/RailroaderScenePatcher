@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Helper markers for invisible objects: whether one shows, which colliders frame it, and its marking for one camera.
@@ -106,5 +106,42 @@ namespace RailroaderScenePatcher.Core.Scene {
             var screen = ClipSpace.Screen(p, view);
             return PlacementMath.IsFinite(screen.X) && PlacementMath.IsFinite(screen.Y) ? screen : (ScreenPoint?)null;
         }
+    }
+
+    // One collider of an invisible object, as helper framing sees it.
+    public readonly struct HelperCollider {
+        public HelperCollider(bool enabled, bool trigger, bool terrain, IReadOnlyList<MarkingLink> chain) {
+            Enabled = enabled;
+            Trigger = trigger;
+            Terrain = terrain;
+            Chain = chain;
+        }
+
+        public bool Enabled { get; }
+        public bool Trigger { get; }
+        public bool Terrain { get; }
+        public IReadOnlyList<MarkingLink> Chain { get; }
+    }
+
+    // Presentation-only marker at pivot plus collider frame for invisible objects (never serialized to scene/patch).
+    public sealed class HelperMarking {
+        internal HelperMarking(WorldPoint pivot, ScreenPoint? marker, ScreenRect? frame, IReadOnlyList<ScreenPoint> outline,
+            double distance, bool colliderFrame) {
+            Pivot = pivot;
+            Marker = marker;
+            Frame = frame;
+            Outline = outline;
+            Distance = distance;
+            ColliderFrame = colliderFrame;
+        }
+
+        public WorldPoint Pivot { get; }
+        // Top-left pixel center; null when behind camera or non-finite.
+        public ScreenPoint? Marker { get; }
+        // Null beyond frame distance or when neither colliders nor marker are in view.
+        public ScreenRect? Frame { get; }
+        public IReadOnlyList<ScreenPoint> Outline { get; }
+        public bool ColliderFrame { get; }
+        public double Distance { get; }
     }
 }

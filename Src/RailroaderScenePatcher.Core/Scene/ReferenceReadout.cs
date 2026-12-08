@@ -1,14 +1,19 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene {
+    // Stored: a value the scene patch file holds, named as it is without a check; the tab that edits it shows the check.
+    public enum ReferenceStatus { Unverified, Observed, Missing, Ambiguous, Stored }
+
+    public enum ReferenceKind { Node, Segment, Span, Marker }
+
     // The shown text of a reference to a track node, segment, span, marker, location or object, with its status.
     public static class ReferenceReadout {
         public static string Id(ReferenceKind kind, string id, ReferenceStatus status, bool captionNamesKind = false) {

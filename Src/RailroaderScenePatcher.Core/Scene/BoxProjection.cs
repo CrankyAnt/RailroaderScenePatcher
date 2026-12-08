@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Projects kept boxes to screen points, and turns those points into a frame and its outline.
     internal static class BoxProjection {
+        // Screen pixels a frame and its outline stand off the projected points.
+        internal const double Margin = 4;
         // Corner indices of each box face, as corner index bits 0/1/2 map to the box axes.
         static readonly int[][] Faces = {
             new[] { 0, 2, 6, 4 }, new[] { 1, 3, 7, 5 }, new[] { 0, 1, 5, 4 },
@@ -32,7 +34,7 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         // The screen rectangle around the points, grown by the frame margin.
         internal static ScreenRect FrameRect(List<ScreenPoint> points) {
-            var margin = ObjectMarkingGeometry.Margin;
+            var margin = Margin;
             var left = points.Min(q => q.X) - margin;
             var top = points.Min(q => q.Y) - margin;
             var right = points.Max(q => q.X) + margin;
@@ -42,7 +44,7 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         // Convex hull after expanding each projected point by the frame margin on all sides.
         internal static IReadOnlyList<ScreenPoint> FrameOutline(IEnumerable<ScreenPoint> points) {
-            var margin = ObjectMarkingGeometry.Margin;
+            var margin = Margin;
             var grown = new List<ScreenPoint>();
             foreach (var q in points) {
                 grown.Add(new ScreenPoint(q.X - margin, q.Y - margin));

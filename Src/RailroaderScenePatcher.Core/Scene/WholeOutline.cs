@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 
@@ -120,5 +120,15 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (node.Row != null && !index.ContainsKey(node.Row)) index[node.Row] = line;
             foreach (var child in node.Children) AddListedLines(index, child, line);
         }
+    }
+
+    // The crossing a part is listed under: Row is its controller or its crossing object. A crossing without a
+    // controller and without a row of its own is opened through its outliner node instead.
+    internal sealed class CrossingHolder {
+        internal string Label;
+        internal string Path;
+        internal string NodeKey;
+        internal SceneObservation Row;
+        internal OutlinerGrouping.GroupNode Node;
     }
 }

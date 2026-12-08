@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // One outliner build: the rows to list, the snapshot they come from, and the units and diagnostics built so far.

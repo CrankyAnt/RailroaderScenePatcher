@@ -312,7 +312,7 @@ static class ComplexTests {
 
         var raised = At(800, out _, null, (x, z) => 1).Frame.Value;
         var level = Screen(new WorldPoint(0, 1, 1001), eye800);
-        Check(Math.Abs(raised.Y - g.Y) < 1e-6 && Math.Abs(raised.X - g.X) < 1e-6 && Math.Abs(raised.Right - g.Right) < 1e-6 && raised.Bottom < g.Bottom - 2 && Math.Abs(raised.Bottom - (level.Y + ObjectMarkingGeometry.Margin)) < 1e-3,
+        Check(Math.Abs(raised.Y - g.Y) < 1e-6 && Math.Abs(raised.X - g.X) < 1e-6 && Math.Abs(raised.Right - g.Right) < 1e-6 && raised.Bottom < g.Bottom - 2 && Math.Abs(raised.Bottom - (level.Y + BoxProjection.Margin)) < 1e-3,
             "Group box cut off at ground");
         var under = At(800, out _, null, (x, z) => 50).Frame.Value;
         Check(Math.Abs(under.Y - g.Y) < 1e-6 && Math.Abs(under.Bottom - g.Bottom) < 1e-6, "Group wholly under surface framed whole");
@@ -341,7 +341,7 @@ static class ComplexTests {
         Check(frames[0].Distance > 500 && !frames[0].Frame.HasValue && frames[0].Outline == null && frames[0].Bounds.HasValue && !frames[1].Frame.HasValue, "Object beyond 500m has bounds and no outline");
         Check(Math.Abs(mixed.Distance - 499.95) < 1e-9 && mixed.Shows == GroupShows.MarkerAndFrame && mixed.Frame.HasValue, "Group frame uses bounds of objects");
         ScreenPoint left = Screen(new WorldPoint(-11, 6, 999), edge), right = Screen(new WorldPoint(11, 0, 999), edge);
-        Check(Math.Abs(mixed.Frame.Value.X - (left.X - ObjectMarkingGeometry.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Right - (right.X + ObjectMarkingGeometry.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Y - (left.Y - ObjectMarkingGeometry.Margin)) < 1e-3,
+        Check(Math.Abs(mixed.Frame.Value.X - (left.X - BoxProjection.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Right - (right.X + BoxProjection.Margin)) < 1e-3 && Math.Abs(mixed.Frame.Value.Y - (left.Y - BoxProjection.Margin)) < 1e-3,
             "Group box surrounds objects with and without own frame");
         var candidate = ObjectMarkingGeometry.Frame(west, edge, new[] { Box("west", -10, 3, 1000, 1, 3, 1) }, Camera(edge), View, null, ComplexDisplay.OwnFrameDistance(GroupShows.MarkerAndFrame));
         var withCandidate = GroupMarkingGeometry.GroupFrame(edge, anchors, new[] { candidate, frames[1], null }, null, null, Camera(edge), View);
@@ -349,7 +349,7 @@ static class ComplexTests {
             "Candidate frame does not alter group box");
 
         var bare = GroupMarkingGeometry.GroupFrame(eye800, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(eye800), View);
-        Check(Math.Abs(bare.Distance - 200) < 1e-9 && bare.Shows == GroupShows.MarkerAndFrame && bare.Frame.HasValue && bare.Frame.Value.Height <= 2 * ObjectMarkingGeometry.Margin + 1e-3 && Math.Abs(bare.Frame.Value.Width - (72 + 2 * ObjectMarkingGeometry.Margin)) < 1e-3,
+        Check(Math.Abs(bare.Distance - 200) < 1e-9 && bare.Shows == GroupShows.MarkerAndFrame && bare.Frame.HasValue && bare.Frame.Value.Height <= 2 * BoxProjection.Margin + 1e-3 && Math.Abs(bare.Frame.Value.Width - (72 + 2 * BoxProjection.Margin)) < 1e-3,
             "Partless group bounded by object positions");
         var behind = new WorldPoint(0, 0, 1200);
         var unseen = GroupMarkingGeometry.GroupFrame(behind, anchors, new ObjectMarkingFrame[] { null, null, null }, null, null, Camera(behind), View);

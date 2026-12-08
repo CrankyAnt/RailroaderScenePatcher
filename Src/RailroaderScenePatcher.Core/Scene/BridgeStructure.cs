@@ -4,6 +4,9 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace RailroaderScenePatcher.Core.Scene {
+    // Rail bridges can follow track and hold a construction controller; road bridges use fixed placement.
+    public enum BridgeKind { None, Rail, Road }
+
     // How the hierarchy shows a bridge. Edit rules read only this structural kind, never the category.
     public static class BridgeStructure {
         const string RectangleMask = "Map.Runtime.MaskComponents.RectangleMapMask";

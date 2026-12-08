@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // The ground rectangle that map points cover: X and Z only, height left out. Without points it is empty and not finite.

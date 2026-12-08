@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Which renderers outline their object, and which box a renderer outlines.
@@ -39,5 +39,16 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         static bool IsBeam(string component) => component != null && component.StartsWith("VLB.BeamGeometry", StringComparison.Ordinal);
+    }
+
+    // One object on the chain from a renderer or collider up to the scene root, as outlining sees it.
+    public readonly struct MarkingLink {
+        public MarkingLink(bool activeSelf, bool offThroughCuller) {
+            ActiveSelf = activeSelf;
+            OffThroughCuller = offThroughCuller;
+        }
+
+        public bool ActiveSelf { get; }
+        public bool OffThroughCuller { get; }
     }
 }

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // The camera-independent part of an object frame: which boxes frame the object and why the others do not.
@@ -46,5 +46,16 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (Boxes.Count == 1) return MarkingBoxes.CornersOf(Boxes[0]);
             return BoxFitting.BoxAlongPieces(Boxes.Select(MarkingBoxes.CornersOf), Axes);
         }
+    }
+
+    // Why a box is left out of its object's frame, for the frame decisions.
+    internal readonly struct BoxNote {
+        internal BoxNote(ObjectMarkingBox box, string reason) {
+            Box = box;
+            Reason = reason;
+        }
+
+        internal ObjectMarkingBox Box { get; }
+        internal string Reason { get; }
     }
 }

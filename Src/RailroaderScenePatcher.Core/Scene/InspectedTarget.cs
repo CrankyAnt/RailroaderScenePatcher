@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Linq;
 using System;
+using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -52,5 +52,20 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         static string Changed(string difference) => $"Inspected target changed ({difference}). {WindowGuidance.RefreshAndInspect}";
+    }
+
+    public enum InspectionProblemKind { Other, MarkerBinding, SpanBinding, ConstructionSegments, CrossingDetection }
+
+    public sealed class InspectionProblem {
+        public InspectionProblem(string text, InspectionProblemKind kind = InspectionProblemKind.Other, bool readsWhenDisabled = false) {
+            Text = text;
+            Kind = kind;
+            ReadsWhenDisabled = readsWhenDisabled;
+        }
+
+        public string Text { get; }
+        public InspectionProblemKind Kind { get; }
+        public bool ReadsWhenDisabled { get; }
+        public override string ToString() => Text;
     }
 }

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // The name fallback: it sets only a sign's kind, where the characteristics left it loose, and never a category or an edit.

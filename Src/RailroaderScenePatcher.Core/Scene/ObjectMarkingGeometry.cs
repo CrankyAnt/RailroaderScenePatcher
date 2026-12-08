@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
+using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // An object frame: the piece of an object's boxes that frames it, and that piece's frame for one camera.
@@ -13,7 +14,6 @@ namespace RailroaderScenePatcher.Core.Scene {
         public const double ExtentFactor = 4, ExtentMargin = 10;
         // Join boxes within JoinFraction of the seed's size (at least 1 m) into the growing piece.
         public const double JoinFraction = .25, MinimumJoin = 1;
-        public const double Margin = 4;
         const string LargerReason = "its box is much larger than the marker's box";
         const string ApartReason = "its box is too far from the marker";
         // > sqrt(3) so the AABB bounds any rotated box inside the circumsphere.
@@ -281,5 +281,79 @@ namespace RailroaderScenePatcher.Core.Scene {
             internal IReadOnlyList<WorldPoint> Enclosing { get; }
             internal WorldPoint? Marker { get; }
         }
+    }
+
+    // The frame decisions an object frame reports per box, for the diagnostic output.
+    internal static class FrameDecisions {
+        internal static string NotUsed(BoxNote note) => $"{note.Box.Name}: Not used for the frame because {note.Reason}.";
+
+        internal static string Invalid(string name) => $"{name}: Can't draw a frame because the object or camera position is invalid.";
+
+        internal static string Spread(string name) =>
+            $"{name}: Can't draw a frame because the gaps between sets of boxes exceed {ShownNumber.Text(BoxFitting.SpreadGap)} m.";
+
+        internal static string TooFar(string name, double distance) =>
+            $"{name}: Used for the marker, but too far away for a frame at {ShownNumber.Text(distance)} m.";
+
+        internal static string Buried(string name) => $"{name}: Part of the object, but below the surface and outside the frame.";
+
+        internal static string Projected(string name, bool hasPoints, bool finite) => $"{name}: {Outcome(hasPoints, finite)}";
+
+        static string Outcome(bool hasPoints, bool finite) {
+            if (hasPoints) return "used";
+            return finite ? "outside view" : "invalid screen position";
+        }
+    }
+
+    // A world-aligned box that grows to take in boxes and points; empty until it takes the first.
+    internal sealed class GrowingBox {
+        internal double MinX { get; private set; } = Double.PositiveInfinity;
+        internal double MinY { get; private set; } = Double.PositiveInfinity;
+        internal double MinZ { get; private set; } = Double.PositiveInfinity;
+        internal double MaxX { get; private set; } = Double.NegativeInfinity;
+        internal double MaxY { get; private set; } = Double.NegativeInfinity;
+        internal double MaxZ { get; private set; } = Double.NegativeInfinity;
+
+        internal bool IsEmpty => !(MinX <= MaxX) || !(MinY <= MaxY) || !(MinZ <= MaxZ);
+
+        // Distance along one axis from the span [min, max] to the span center +- extent; 0 when they overlap.
+        internal static double Gap(double min, double max, double center, double extent) =>
+            Math.Max(0, Math.Max(min - (center + extent), (center - extent) - max));
+
+        internal void Take(ObjectMarkingBox box) {
+            var center = box.Center;
+            var extents = box.Extents;
+            MinX = Math.Min(MinX, center.X - extents.X);
+            MaxX = Math.Max(MaxX, center.X + extents.X);
+            MinY = Math.Min(MinY, center.Y - extents.Y);
+            MaxY = Math.Max(MaxY, center.Y + extents.Y);
+            MinZ = Math.Min(MinZ, center.Z - extents.Z);
+            MaxZ = Math.Max(MaxZ, center.Z + extents.Z);
+        }
+
+        // Takes the finite points and skips the others.
+        internal void TakeFinite(IReadOnlyList<WorldPoint> points) {
+            foreach (var p in points) {
+                if (!p.IsFinite) continue;
+                MinX = Math.Min(MinX, p.X);
+                MinY = Math.Min(MinY, p.Y);
+                MinZ = Math.Min(MinZ, p.Z);
+                MaxX = Math.Max(MaxX, p.X);
+                MaxY = Math.Max(MaxY, p.Y);
+                MaxZ = Math.Max(MaxZ, p.Z);
+            }
+        }
+
+        // The largest per-axis gap between this box and the given box.
+        internal double GapTo(ObjectMarkingBox box) {
+            var center = box.Center;
+            var extents = box.Extents;
+            var x = Gap(MinX, MaxX, center.X, extents.X);
+            var y = Gap(MinY, MaxY, center.Y, extents.Y);
+            var z = Gap(MinZ, MaxZ, center.Z, extents.Z);
+            return Math.Max(x, Math.Max(y, z));
+        }
+
+        internal WorldBox ToBox() => new WorldBox(new WorldPoint(MinX, MinY, MinZ), new WorldPoint(MaxX, MaxY, MaxZ));
     }
 }

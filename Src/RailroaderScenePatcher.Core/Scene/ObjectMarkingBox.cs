@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // One renderer or collider box of a scene object, the unit an object frame is built from.
@@ -24,4 +24,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public IReadOnlyList<WorldPoint> Oriented { get; }
         public ObjectMarkingBoxKind Kind { get; }
     }
+
+    // Only Mesh outlines; Effect, ShadowsOnly, and LowerLod are excluded.
+    public enum ObjectMarkingBoxKind { Mesh, Effect, ShadowsOnly, LowerLod }
 }

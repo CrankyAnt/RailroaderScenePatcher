@@ -101,10 +101,10 @@ namespace RailroaderScenePatcher.World {
         Renderer[] OwnRenderers(GameObject go) {
             var own = go.GetComponentsInChildren<Renderer>(true);
             // A crossing controller frames its whole setup, except its whistle signs and detection spans.
-            var whole = FamiliesOf(go)?.FirstOrDefault(WholeFraming.FramesWhole);
+            var whole = FamiliesOf(go)?.FirstOrDefault(SceneFamilies.FramesWhole);
             if (whole == null) return own;
             return own
-                .Where(renderer => renderer != null && WholeFraming.WholeCounts(whole, FamiliesBetween(renderer, go)))
+                .Where(renderer => renderer != null && SceneFamilies.WholeCounts(whole, FamiliesBetween(renderer, go)))
                 .ToArray();
         }
 

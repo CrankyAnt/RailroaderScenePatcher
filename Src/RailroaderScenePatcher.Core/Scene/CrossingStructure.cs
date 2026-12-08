@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Linq;
 using System;
+using System.Linq;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // How the hierarchy shows a grade crossing: an object with a crossing controller (protected), or an object holding

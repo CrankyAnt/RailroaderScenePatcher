@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Group frames: one box around a group's members, a crossing's parts or a moving group's parts, and its frame for one camera.
@@ -128,5 +128,29 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Exclude invisible detection spans (listed == false) from group bounds and box.
         static IReadOnlyList<T> Listed<T>(IReadOnlyList<T> objects, IReadOnlyList<bool> listed) =>
             listed == null ? objects : objects.Where((item, k) => k < listed.Count && listed[k]).ToArray();
+    }
+
+    // A group's marking for one camera: distance, marker anchor and, when shown, its frame.
+    public sealed class GroupMarking {
+        internal GroupMarking(double distance, WorldPoint center, ScreenRect? frame, IReadOnlyList<ScreenPoint> outline,
+            WorldPoint? marker = null, bool spread = false) {
+            Distance = distance;
+            Center = center;
+            Frame = frame;
+            Outline = outline;
+            Shows = ComplexDisplay.Shows(distance);
+            Marker = marker ?? center;
+            Spread = spread;
+        }
+
+        public bool Spread { get; }
+        // Uncut box center so the group marker stays anchored as the camera zooms and turns.
+        public WorldPoint Marker { get; }
+        public double Distance { get; }
+        public GroupShows Shows { get; }
+        public WorldPoint Center { get; }
+        // Null unless MarkerAndFrame and box is in view (falls back to least frame about marker).
+        public ScreenRect? Frame { get; }
+        public IReadOnlyList<ScreenPoint> Outline { get; }
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Incrementally builds an upright minimum-area bounding box across frame-budgeted point reads.

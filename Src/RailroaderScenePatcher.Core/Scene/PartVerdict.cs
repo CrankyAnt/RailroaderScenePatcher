@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 namespace RailroaderScenePatcher.Core.Scene {
+    public enum PartDisposition { Part, ExistingFamily, NotListed }
+
     // What the part walk decided for one child object of a listed group.
     public sealed class PartVerdict {
         internal PartVerdict(IHierarchyNode node, string path, string groupPath, PartDisposition disposition, string reason) {

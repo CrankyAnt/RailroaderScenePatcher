@@ -163,7 +163,7 @@ static class ChildObjectTests {
         Assert(containers.SequenceEqual(new[] { House + "/Culled", House + "/Culled/Culled Ramp" }) && parts.Where(v => containers.Contains(v.Path)).All(v => v.Disposition == PartDisposition.NotListed && v.GroupPath == House), "Culler-only containers excluded at any depth");
         Assert(parts.Single(v => v.Path == House + "/Pad").Disposition == PartDisposition.ExistingFamily && parts.Single(v => v.Path == House + "/Shed/LOD0").Reason == SceneObjectParts.LodLevels, "ExistingFamily and LOD keep rules");
         Assert(SceneObjectParts.PartName(House, House + "/Culled/Wood Platform 2 x 2") == "Bryson House Track / Culled / Wood Platform 2 x 2", "Part name includes culler path");
-        Assert(SceneObjectRefusals.PartRefusal(parts.Single(v => v.Path == House + "/Culled")) == SceneObjectRefusals.CullerOnlyRefusal && SceneObjectRefusals.PartRefusal(parts.Single(v => v.Path == House + "/Lamp")) == null, "Culler-only child refused");
+        Assert(SceneObjectRefusals.PartRefusalDetail(parts.Single(v => v.Path == House + "/Culled"))?.Detail == SceneObjectRefusals.CullerOnlyRefusal && SceneObjectRefusals.PartRefusalDetail(parts.Single(v => v.Path == House + "/Lamp"))?.Detail == null, "Culler-only child refused");
     }
 
     static void GroupHolderAndTopObjectPathsFailBeforeMutation() {
@@ -174,8 +174,8 @@ static class ChildObjectTests {
             new Node("Tall Post Shade (1)", new Node("Bulb").Solid()).With(SceneObjectRules.RendererCuller))))));
         var yardVerdict = verdicts.Single(v => v.Path == Yard);
         var lamp = verdicts.Single(v => v.Path == Post);
-        Assert(yardVerdict.Disposition == GroupDisposition.GroupHolder && SceneObjectRefusals.GroupRefusal(yardVerdict) == SceneObjectRefusals.GroupHolderRefusal && SceneObjectRefusals.GroupRefusal(lamp) == null && SceneObjectRefusals.GroupRefusal(null) == null, "GroupHolder refusal");
-        Assert(SceneObjectRefusals.PartRefusal(null, lamp) == SceneObjectRefusals.TopObjectRefusal && SceneObjectRefusals.PartRefusal(null, null) == null, "TopObject refusal");
+        Assert(yardVerdict.Disposition == GroupDisposition.GroupHolder && SceneObjectRefusals.GroupRefusalDetail(yardVerdict)?.Detail == SceneObjectRefusals.GroupHolderRefusal && SceneObjectRefusals.GroupRefusalDetail(lamp)?.Detail == null && SceneObjectRefusals.GroupRefusalDetail(null)?.Detail == null, "GroupHolder refusal");
+        Assert(SceneObjectRefusals.PartRefusalDetail(null, lamp)?.Detail == SceneObjectRefusals.TopObjectRefusal && SceneObjectRefusals.PartRefusalDetail(null, null)?.Detail == null, "TopObject refusal");
         Assert(SceneObjectRefusals.ResolvesGroup(yardVerdict) && SceneObjectRefusals.ResolvesGroup(lamp) && !SceneObjectRefusals.ResolvesGroup(null), "Group resolution scope");
         f.World.GroupVerdicts = verdicts.ToDictionary(v => v.Path);
         f.World.GroupVerdicts[Mill] = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Saw Mill", new Node("Platform").Solid()))))).Single();

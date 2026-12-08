@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
     // Name-free traits of a scene object's serialized subtree.
@@ -11,23 +11,24 @@ namespace RailroaderScenePatcher.Core.Scene {
         const double SpanReach = 30;
         const double TrackStep = 2;
 
-        public SceneBox Box;
-        public int Renderers;
-        public int Lights;
-        public bool Collider;
-        public bool Clock;
-        public bool NameBoard;
-        public bool StationProp;
-        public bool SmallProp;
-        // Nearest distance from the box to a span of each kind, for spans within 30 m.
-        public readonly Dictionary<string, double> Near = new Dictionary<string, double>(StringComparer.Ordinal);
-        // Carried rail length over the box, and the nearest distance from the box to any rail, for rails within 30 m.
-        public double CarriedTrack;
-        public double Track = Double.PositiveInfinity;
-
+        readonly Dictionary<string, double> near = new Dictionary<string, double>(StringComparer.Ordinal);
         IHierarchyNode source;
         bool signKindRead;
         string signKind;
+
+        public SceneBox Box { get; private set; }
+        public int Renderers { get; private set; }
+        public int Lights { get; private set; }
+        public bool Collider { get; private set; }
+        public bool Clock { get; private set; }
+        public bool NameBoard { get; private set; }
+        public bool StationProp { get; private set; }
+        public bool SmallProp { get; private set; }
+        // Nearest distance from the box to a span of each kind, for spans within 30 m.
+        public IReadOnlyDictionary<string, double> Near => near;
+        // Carried rail length over the box, and the nearest distance from the box to any rail, for rails within 30 m.
+        public double CarriedTrack { get; private set; }
+        public double Track { get; private set; } = Double.PositiveInfinity;
 
         // The sign kind the boards' shown text or names give (the name fallback), or null; read only by the single-board
         // rule, so it is worked out on first read.
@@ -58,7 +59,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return traits;
         }
 
-        double NearestOf(string kind) => Near.TryGetValue(kind, out var distance) ? distance : Double.PositiveInfinity;
+        double NearestOf(string kind) => near.TryGetValue(kind, out var distance) ? distance : Double.PositiveInfinity;
 
         void Walk(IHierarchyNode node, ISceneEvidence evidence, List<SceneBox> boxes, bool underMarker) {
             if (!node.Serialized) return;
@@ -95,7 +96,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         void KeepNearest(string kind, double distance) {
-            if (!Near.TryGetValue(kind, out var known) || distance < known) Near[kind] = distance;
+            if (!near.TryGetValue(kind, out var known) || distance < known) near[kind] = distance;
         }
 
         // Track carried: rail points over a part whose top lies just under the rail (from 0.7 m below to 0.1 m above it).

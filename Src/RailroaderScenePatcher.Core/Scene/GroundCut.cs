@@ -1,10 +1,37 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 
 namespace RailroaderScenePatcher.Core.Scene {
+    // The surface a frame stands on: terrain, raised to ballasted track that lies on it.
+    public static class FrameGround {
+        // Track within 1 m of terrain is ballast; higher track is carried (e.g., bridges) and not ground.
+        public const double BallastDepth = 1;
+
+        // Ignore colliders of inventory objects on the terrain layer (e.g., coal heaps),
+        // which would raise the frame floor to the object's top.
+        public enum SurfaceHit { None, Terrain, Ballast }
+
+        public static SurfaceHit HitKind(bool terrainLayer, bool inventoryObject) {
+            if (inventoryObject) return SurfaceHit.None;
+            return terrainLayer ? SurfaceHit.Terrain : SurfaceHit.Ballast;
+        }
+
+        // Bridges carry track above terrain (> BallastDepth), so carried track and terrain-less track do not cut frames.
+        public static double? Surface(double? terrain, IEnumerable<double> track) {
+            if (!terrain.HasValue || !PlacementMath.IsFinite(terrain.Value)) return null;
+            var surface = terrain.Value;
+            if (track == null) return surface;
+            foreach (var height in track) {
+                var ballast = PlacementMath.IsFinite(height) && height > surface && height - terrain.Value <= BallastDepth;
+                if (ballast) surface = height;
+            }
+            return surface;
+        }
+    }
+
     // Cuts a box at the ground: slices it to sample sloped ground and keeps the part that stands above it.
     internal static class GroundCut {
         // Subdivide boxes along local axes (<= GroundPieces of GroundPiece m) to sample sloped ground per piece.
@@ -133,5 +160,18 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return upright;
         }
+    }
+
+    // One box, or one ground-sampled slice of it, as the frame cutter sees it.
+    internal sealed class CutPiece {
+        internal WorldPoint[] Corners;
+        // Ground height under the slice, or null where unknown.
+        internal double? Height;
+        // Whether the slice reaches above the ground.
+        internal bool Above;
+        // Whether this is the undivided box rather than a slice.
+        internal bool Whole;
+        // The slice's fractions along the box axes: low and high per axis.
+        internal double[] Range;
     }
 }
