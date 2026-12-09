@@ -56,8 +56,7 @@ internal static class SessionEdits {
     };
 }
 
-internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Func<SpatialSelection?> selection, Func<GizmoController?> gizmo, Func<SnapController?> snap,
-    Func<SnapRequest?> prepared, Func<SceneCapabilities?> capabilities, Func<NativeTrackPoses?> poses, Func<Func<Outcome>, Outcome> trackTerrain,
+internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, WorldChoice worldChoice, Func<SceneCapabilities?> capabilities, Func<NativeTrackPoses?> poses, Func<Func<Outcome>, Outcome> trackTerrain,
     Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<string[]?> currentPlacement, Func<string[]> currentBinding, Func<double[]> placementValues,
     Func<bool?> wreck, Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece, EditSubmit edit, SelectionStart beginSelection,
     (Action Refresh, Action RefreshSeveralModifications, Action Inspect, Action ConfirmSelection, Action CancelSelection, Action ClearInspection,
@@ -87,21 +86,21 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Fu
     internal string CopyIdText(SceneObservation entry) =>
         attachment() is { } current ? current.Session.CopyId(entry) : PatchEditingSession.CopyId(ModScenePatchFiles.MapIds(), entry);
     internal bool Changed(TargetIdentity target) => attachment()?.Session.IsChanged(target) == true;
-    internal SpatialCandidate? Find(SelectionCandidate? candidate) => selection()?.Find(candidate);
+    internal SpatialCandidate? Find(SelectionCandidate? candidate) => worldChoice.Selection?.Find(candidate);
     internal Outcome? RetryTerrain(TargetIdentity target) => attachment() is { } current ? trackTerrain(() => current.Session.RetryOutput(target)) : null;
     internal void CopyDiagnosis() { if (attachment() is { } current) GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.Session.ScenePatchFileDiagnostics, current.Session.VersionMessage); }
     internal void ReloadMapEditor() { if (attachment() is { } current) MapEditorReload.Request(current, MapEditorReload.ActiveMapId); }
-    internal void CancelGizmoDrag() => gizmo()?.Cancel();
+    internal void CancelGizmoDrag() => worldChoice.Gizmo?.Cancel();
     internal static ReferenceStatus FollowStatus(FollowAnchor anchor) => NativeTrackPoses.FollowAnchorStatus(anchor);
 
     internal void ApplySnap() {
-        if (snap() is not { } controller || prepared() is not { } request) return;
+        if (worldChoice.Snap is not { } controller || worldChoice.PreparedSnap is not { } request) return;
         Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => controller.Apply(request), true, kind: RequestKind.Snap, effect: PlacementEffect.Fixes);
     }
 
     internal bool TryGizmoPlacement(out Vector3 map, out Quaternion rotation) {
         map = default; rotation = default;
-        return gizmo() is { } controller && controller.TryPlacement(out map, out rotation);
+        return worldChoice.Gizmo is { } controller && controller.TryPlacement(out map, out rotation);
     }
 
     internal FollowAnchor AnchorFor(ConfirmedSelection picked, string[] maps, SceneObservation inspected) {
