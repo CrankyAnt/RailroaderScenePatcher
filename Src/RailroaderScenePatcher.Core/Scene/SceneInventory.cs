@@ -83,6 +83,8 @@ public static class DiscoveryWalk {
     }
 }
 public sealed class SceneObservationDetails {
+    public IEnumerable<string>? MarkerBindings { get; set; }
+    public IEnumerable<string>? SetupReaders { get; set; }
     public IEnumerable<string>? RuntimeState { get; set; }
     public bool? Enabled { get; set; }
     public IEnumerable<string>? Notes { get; set; }
@@ -134,6 +136,9 @@ public sealed class SceneObservation {
     public IReadOnlyList<double> Position { get; }
     public IReadOnlyList<double> Rotation { get; }
     public IReadOnlyList<string> Bindings { get; }
+    public IReadOnlyList<string> MarkerBindings { get; }
+    public IReadOnlyList<string> SetupReaders { get; }
+    public IReadOnlyList<string> OtherBindings { get; }
     internal InteractiveBindings Interactive { get; }
     internal IndustryStorage IndustryStorage { get; }
     internal GroundMaskHolders? GroundMask { get; }
@@ -257,7 +262,10 @@ public sealed class SceneObservation {
         DisplayName = d.DisplayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
         Position = Array.AsReadOnly(position.ToArray());
         Rotation = Array.AsReadOnly(rotation.ToArray());
-        Bindings = Array.AsReadOnly(bindings.ToArray());
+        MarkerBindings = Array.AsReadOnly((d.MarkerBindings ?? Array.Empty<string>()).ToArray());
+        SetupReaders = Array.AsReadOnly((d.SetupReaders ?? Array.Empty<string>()).ToArray());
+        OtherBindings = Array.AsReadOnly(bindings.ToArray());
+        Bindings = Array.AsReadOnly(MarkerBindings.Concat(SetupReaders).Concat(OtherBindings).ToArray());
         Interactive = d.Interactive ?? InteractiveBindings.None;
         IndustryStorage = d.IndustryStorage ?? IndustryStorage.None;
         GroundMask = d.GroundMask;

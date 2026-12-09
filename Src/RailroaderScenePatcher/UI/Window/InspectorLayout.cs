@@ -539,7 +539,6 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var switchedOff = selected.Handle is GameObject shown && GroupWorld.OffThroughProgression(shown);
         return own ? (switchedOff ? GameSwitchActivity.SwitchedOffByGame : selected.Active ? "Yes" : "Yes (a parent is inactive)") : "No";
     }
-    internal static bool IsReader(string line) => line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal);
 
     object? sharedOf; int sharedFrame = -100; Refusal? shared;
     Refusal? SharedTarget(SceneObservation selected) {
@@ -754,8 +753,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         }
         if (pad) DrawPadLength(builder);
         if (marker) markerIdPanel.Draw(builder);
-        var others = selected.Bindings.Where(line => !line.StartsWith("Marker", StringComparison.Ordinal) && !IsReader(line));
-        ui.ObservedBindings(builder, selected.ConnectionReferences, others, showNoneIfEmpty: true,
+        ui.ObservedBindings(builder, selected.ConnectionReferences, selected.OtherBindings, showNoneIfEmpty: true,
             beforeReferences: !HoldsBinding && selected.MarkerId != null ? (Action)(() => ui.CurrentMarkerBinding(builder, "Track binding")) : null,
             interactive: selected.Interactive);
     }
@@ -812,7 +810,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         ScenePatcherUi.PlainLabel(builder, ConstructionSegmentEditing.ConstructionSegmentsEffect);
         ui.ValueRow(builder, "Segments", null, IdsColumn, editFields.Segments, 0, block,
             "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.", column => false);
-        ui.ObservedBindings(builder, selected.ConnectionReferences, selected.Bindings.Where(line => !IsReader(line)), showNoneIfEmpty: true,
+        ui.ObservedBindings(builder, selected.ConnectionReferences, selected.MarkerBindings.Concat(selected.OtherBindings), showNoneIfEmpty: true,
             interactive: selected.Interactive);
     }
 
@@ -854,9 +852,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
 
     static void DrawUsedBy(UIPanelBuilder builder, SceneObservation selected) {
         ScenePatcherUi.Section(builder, "Used by");
-        var readers = selected.Bindings.Where(IsReader).ToArray();
-        if (readers.Length == 0) ScenePatcherUi.Line(builder, "No active setup", null, null);
-        foreach (var line in readers) ScenePatcherUi.PlainLabel(builder, line.Substring("Read by ".Length));
+        if (selected.SetupReaders.Count == 0) ScenePatcherUi.Line(builder, "No active setup", null, null);
+        foreach (var line in selected.SetupReaders) ScenePatcherUi.PlainLabel(builder, line.Substring("Read by ".Length));
     }
 
     void DrawChanges(UIPanelBuilder builder) {
@@ -951,7 +948,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
                 ? ScenePatcherUi.Tint(ScenePatcherUi.Blue, pending.OfferCountText + " ") + ScenePatcherUi.Literal(pending.OfferListInstruction)
                 : ScenePatcherUi.Literal(purpose + " in the world.");
             var paused = pending.InspectOnly ? "" : ScenePatcherUi.Literal(" Map Editor selection is paused. Click Cancel to resume it.");
-            var problem = pending.Problem == null || pending.Problem == PendingSelection.SeveralOffers ? ""
+            var problem = pending.Problem == null || pending.ListOpen ? ""
                 : " " + ScenePatcherUi.ToneMarkup(pending.Problem, pending.ProblemTone);
             var blocker = world.WorldInputProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, world.WorldInputProblem);
             var selectionError = world.SelectionProblem == null ? "" : " " + SelectionProblemMarkup;
@@ -974,7 +971,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
             state = intro + paused + problem + blocker + selectionError + candidateLine + details;
         } else if (guidedPanel.Enabled && !String.IsNullOrEmpty(guidedPanel.Recovery)) { source = "Guided task"; state = ScenePatcherUi.Literal(guidedPanel.Recovery); }
         else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)); }
-        else if (world.SelectionProblem != null) { source = world.SelectionProblem?.Text == WorldMarkingDiagnostics.DrawFailed ? null : "World choice"; state = SelectionProblemMarkup; }
+        else if (world.SelectionProblem != null) { source = world.SelectionProblem?.FromMarkings == true ? null : "World choice"; state = SelectionProblemMarkup; }
         else if (primary == EditFeedback.PrimaryMessage.Reported) { state = null; }
         else if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice && confirmation != null) { source = "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Green, "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)); }
         else if (!guidedPanel.Enabled && subject.Selected != null && requests.FooterEditBlock() is string block) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block)); }
@@ -1021,7 +1018,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
                 ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, world.CancelSelection),
                 ScenePatcherUi.Slot("Focus", "Move the camera to the candidate.", none, () => {
                     try { if (candidate != null) PatcherBehaviour.JumpTo(candidate.Position); }
-                    catch (Exception e) { world.SelectionProblem = ("Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
+                    catch (Exception e) { world.SelectionProblem = ("Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad, false); }
                 }),
                 ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", EditReasons.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
             };
@@ -1385,7 +1382,7 @@ internal interface IEditRequests {
 
 internal interface IWorldTools {
     SpatialSelection? Selection { get; }
-    (string Text, StatusTone Tone)? SelectionProblem { get; set; }
+    (string Text, StatusTone Tone, bool FromMarkings)? SelectionProblem { get; set; }
     string? WorldInputProblem { get; }
     GizmoController? Gizmo { get; }
     SnapController? Snap { get; }

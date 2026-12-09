@@ -321,6 +321,7 @@ namespace RailroaderScenePatcher.Session {
             double? markerSegmentLength = null;
             string markerId = null, markerType = null;
             var connectionReferences = new List<ObservedReference>();
+            List<string> markerBindings = new(), setupReaders = new();
             var dependencyReferences = new List<ObservedReference>();
             string markerIdNote = null;
             IReadOnlyList<MarkerRegistration> registrations = null;
@@ -328,7 +329,7 @@ namespace RailroaderScenePatcher.Session {
             if (marker != null) Read(() => {
                 var kind = markerType = Text(marker.type);
                 markerId = marker.id;
-                bindings.Add(SceneObservation.MarkerIdBinding(markerId, kind));
+                markerBindings.Add(SceneObservation.MarkerIdBinding(markerId, kind));
                 var isPad = modFamily?.IsCrossingPad == true;
                 // Starter setups determine whether inactive markers are still read by new-game car placements.
                 var reading = NativeSceneObjects.StarterReading(marker, kind, isPad);
@@ -338,8 +339,8 @@ namespace RailroaderScenePatcher.Session {
                 var follows = ownRelative != null && TrackMarkerAccess.FollowsTrackGroup(ownRelative);
                 var storedLocation = TrackMarkerAccess.SerializedLocation(marker);
                 markerLocation = StoredLocation(storedLocation);
-                markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, bindings, problems, notes, segmentIds, graphError, isPad);
-                bindings.AddRange(reading.Readers);
+                markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, markerBindings, problems, notes, segmentIds, graphError, isPad);
+                setupReaders.AddRange(reading.Readers);
                 registrations = TrackMarkerWorld.RegistrationsOf(marker);
                 // Lead dependencies with duplicate marker ID holders and registration owners.
                 if (markerIds != null) {
@@ -585,6 +586,8 @@ namespace RailroaderScenePatcher.Session {
                 Array.Empty<string>(),
                 operations,
                 new SceneObservationDetails {
+                    MarkerBindings = markerBindings,
+                    SetupReaders = setupReaders,
                     RuntimeState = runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal),
                     Enabled = enabled,
                     Notes = notes,

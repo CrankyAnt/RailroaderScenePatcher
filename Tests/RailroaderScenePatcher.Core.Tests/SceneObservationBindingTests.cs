@@ -18,12 +18,12 @@ static class SceneObservationBindingTests {
 
     static void InventoryOrderAndKindsAreKept() {
         var observed = new SceneObservation(new object(), new TargetIdentity("scene", "World/Marker", "Track.TrackMarker", "track-marker"), "Track marker", true,
-            new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new[] { MarkerId, MarkerSegment, MarkerNote, Reader, Relative, Milepost },
-            Array.Empty<string>(), Array.Empty<string>(), "ops");
+            new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new[] { Relative, Milepost }, Array.Empty<string>(), Array.Empty<string>(), "ops",
+            new SceneObservationDetails { MarkerBindings = new[] { MarkerId, MarkerSegment, MarkerNote }, SetupReaders = new[] { Reader } });
         Check(observed.Bindings.SequenceEqual(new[] { MarkerId, MarkerSegment, MarkerNote, Reader, Relative, Milepost }), "Bindings keep the inventory order");
         Check(observed.MarkerId == "M1", "Marker ID is read from its binding line");
-        Check(observed.Bindings.Where(line => line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)).SequenceEqual(new[] { Reader }), "Setup reader lines");
-        Check(observed.Bindings.Where(line => !line.StartsWith("Marker", StringComparison.Ordinal) && !line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal))
-            .SequenceEqual(new[] { Relative, Milepost }), "Observed binding lines leave out marker and reader lines");
+        Check(observed.MarkerBindings.SequenceEqual(new[] { MarkerId, MarkerSegment, MarkerNote }), "Marker binding lines");
+        Check(observed.SetupReaders.SequenceEqual(new[] { Reader }), "Setup reader lines");
+        Check(observed.OtherBindings.SequenceEqual(new[] { Relative, Milepost }), "Observed binding lines leave out marker and reader lines");
     }
 }

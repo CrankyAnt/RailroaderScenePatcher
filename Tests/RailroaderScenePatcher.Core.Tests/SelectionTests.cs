@@ -110,7 +110,7 @@ static class SelectionTests {
         several.CloseList(); Check(several.IsPending && !several.ListOpen && several.Offers.Count == 0 && several.Candidate == null && several.Problem == null, "Closing list keeps choice pending");
         several.CloseList(); Check(several.IsPending, "Closing closed list is a no-op");
         several.Offer(new[] { f.Candidate, f.OriginalCandidate }); several.Highlight = f.OriginalCandidate;
-        Check(several.Candidate == null && several.Problem == PendingSelection.SeveralOffers, "Hover chooses nothing");
+        Check(several.Candidate == null && several.Problem == PendingSelection.SeveralOffers && several.ListOpen, "Hover chooses nothing");
         several.Offer(new[] { f.Candidate, f.OriginalCandidate }); Check(several.Highlight == null, "Re-offering clears hover");
         several.Choose(f.OriginalCandidate); Check(ReferenceEquals(several.Candidate, f.OriginalCandidate) && several.Problem == null && several.Number(f.OriginalCandidate) == 2 && !several.ListOpen, "Choose selects numbered offer");
         several.CloseList(); Check(ReferenceEquals(several.Candidate, f.OriginalCandidate) && several.Offers.Count == 2, "CloseList after choice keeps choice");

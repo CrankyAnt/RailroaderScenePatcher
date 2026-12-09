@@ -185,7 +185,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             DrawLaunchers(builder, current, reason);
             host.Inspector.DrawCrossingBell(builder);
 
-            var bindings = host.Selected.Bindings.Where(line => !InspectorLayout.IsReader(line) && !IsCircuitBinding(line));
+            var bindings = host.Selected.MarkerBindings.Concat(host.Selected.OtherBindings).Where(line => !IsCircuitBinding(line));
             var references = host.Selected.ConnectionReferences.Where(r => !r.Caption.StartsWith("Circuit ", StringComparison.Ordinal));
             ui.ObservedBindings(builder, references, bindings);
         }

@@ -116,7 +116,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case GuidedTaskKind.Snap: return host.Inspector.EditUnavailable(SupportedEdits.Move) ?? (host.Snap == null ? "Snapping is unavailable." : null);
                 case GuidedTaskKind.Activity: return host.Inspector.EditUnavailable(SupportedEdits.Activity);
                 case GuidedTaskKind.StarterPlacement: return host.IsStarter ? null : "This object is not a starter placement marker.";
-                case GuidedTaskKind.Wreck: return StarterPlacements.WreckTaskReason(host.IsStarter, NativeSceneObjects.StartersError, selected.Bindings.Where(InspectorLayout.IsReader).ToArray());
+                case GuidedTaskKind.Wreck: return StarterPlacements.WreckTaskReason(host.IsStarter, NativeSceneObjects.StartersError, selected.SetupReaders.ToArray());
                 case GuidedTaskKind.MarkerId: return host.MarkerIds.MarkerIdBlock();
                 case GuidedTaskKind.DetachBinding:
                     if (host.IsPad) return "A crossing pad can't be detached. Disable it on the Object tab to hide it.";
