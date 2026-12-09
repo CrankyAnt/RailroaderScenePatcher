@@ -94,6 +94,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
     }
 
     internal string ActiveTab { get => inspectorTab.Value; set => inspectorTab.Value = value; }
+    bool IsStarter => subject.Selected?.Identity.Structure == StarterPlacementScene.Structure;
+    bool IsPad => subject.Selected?.Identity.Structure == CrossingPadScene.Structure;
     internal string HelpRegionOf(string tab) => tab == ScenePatcherUi.ConnectionsTab && crossingPanel.ActiveCircuit != null ? ScenePatcherUi.CircuitEditorHelp : tab;
     internal int PlacementMode { get => placementMode; set => placementMode = value; }
     internal global::UI.Gizmos.TransformGizmoMode GizmoTool => gizmoTool;
@@ -560,12 +562,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
             live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : selected.Identity.Structure == ExistingEquipmentScene.MastStructure || selected.Identity.Structure == ExistingEquipmentScene.BellStructure ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
             live.DisableProblem = GroupWorld.DisableProblemRefusal(target);
         }
-        if (target != null) {
-            if (ObjectOperations.EditsCoverage(selected.Identity))
-                live.WholeMoveReason = subject.CrossingCoverageScene?.MovesSetup == true ? null : new Refusal(RefusalCode.GameBuild);
-            else if (selected.Identity.Structure == CrossingObjectScene.Structure)
-                live.WholeMoveReason = subject.CrossingObjectScene?.MovesCrossing == true ? null : new Refusal(RefusalCode.GameBuild);
-        }
+        if (target != null && (ObjectOperations.EditsCoverage(selected.Identity) ? !subject.MovesCrossingSetup : selected.Identity.Structure == CrossingObjectScene.Structure && !subject.MovesCrossing))
+            live.WholeMoveReason = new Refusal(RefusalCode.GameBuild);
         if (ObjectOperations.EditsCoverage(selected.Identity) && subject.Attachment != null) {
             ReadCrossingBell(selected.Identity, out var bellProblem);
             live.BellSoundReason = bellProblem;
@@ -580,7 +578,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
     internal string? EditUnavailable(string edit) => SupportedEdits.ReasonOf(InspectedEdits(), edit);
 
     internal void DrawPlacement(UIPanelBuilder builder) {
-        if (subject.IsPad) {
+        if (IsPad) {
             ScenePatcherUi.PlainLabel(builder, "The track binding places this pad. Use the Connections tab to move it along the track.");
             return;
         }
@@ -719,7 +717,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
 
     void DrawConnections(UIPanelBuilder builder) {
         if (subject.Selected is not { } selected) return;
-        if (subject.IsStarter) { DrawStarterLocation(builder, selected); return; }
+        if (IsStarter) { DrawStarterLocation(builder, selected); return; }
         if (subject.HoldsConstructionSegments) { DrawConstructionSegments(builder, selected); return; }
         if (ObjectOperations.EditsCoverage(selected.Identity)) { crossingPanel.Draw(builder); return; }
         var pad = selected.Identity.Structure == CrossingPadScene.Structure;
@@ -770,7 +768,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
     internal UiAct[] ReplacementActs() {
         if (subject.Selected is not { } selected) return Array.Empty<UiAct>();
         var busy = requests.EditBlock() ?? (world.Selection == null ? "World selection is unavailable." : ChoiceBlock);
-        if (subject.IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields take the segment and the distance of the click from end a.", busy, () => world.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
+        if (IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields take the segment and the distance of the click from end a.", busy, () => world.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
         if (subject.HoldsConstructionSegments) return new[] { ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.", busy, () => world.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
         var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
         var reason = selected.FamilyId == FamilyId.StarterPlacement ? "Set this marker's track location with Set track location."
@@ -1075,7 +1073,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var identity = selected?.Identity;
         switch (id) {
             case ScenePatcherUi.PlacementTab:
-                if (subject.IsPad) return Array.Empty<UiAct>();
+                if (IsPad) return Array.Empty<UiAct>();
                 block = (selected == null ? null : EditUnavailable(SupportedEdits.Move)) ?? block;
                 if (selected != null && SupportedEdits.PlacementModes(selected).Count == 0) return Array.Empty<UiAct>();
                 if (placementMode == 0) {
@@ -1120,7 +1118,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
                 }
             case ScenePatcherUi.ConnectionsTab: {
                 if (ObjectOperations.EditsCoverage(identity)) return crossingPanel.EditorActs(ChoiceBlock ?? block);
-                if (!subject.IsStarter && !subject.HoldsConstructionSegments && !HoldsBinding) return Array.Empty<UiAct>();
+                if (!IsStarter && !subject.HoldsConstructionSegments && !HoldsBinding) return Array.Empty<UiAct>();
                 var row = TrackLocationActs(block);
                 return new[] { row.Set, row.Detach, row.Clear, row.Pick };
             }
@@ -1320,11 +1318,9 @@ internal interface IInspectedObject {
     bool DefinitionsStale { get; }
     MapEditorAttachment? Attachment { get; }
     SceneCapabilities? Capabilities { get; }
-    CrossingCoverageScene? CrossingCoverageScene { get; }
-    CrossingObjectScene? CrossingObjectScene { get; }
+    bool MovesCrossingSetup { get; }
+    bool MovesCrossing { get; }
     bool Editable { get; }
-    bool IsStarter { get; }
-    bool IsPad { get; }
     bool HoldsConstructionSegments { get; }
     string? SeveralModificationsText { get; }
     void RefreshSeveralModifications();

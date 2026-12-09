@@ -149,11 +149,9 @@ namespace RailroaderScenePatcher.Session {
         bool IInspectedObject.DefinitionsStale => definitions.Stale;
         MapEditorAttachment? IInspectedObject.Attachment => attachment;
         SceneCapabilities? IInspectedObject.Capabilities => capabilities;
-        CrossingCoverageScene? IInspectedObject.CrossingCoverageScene => crossingCoverageScene;
-        CrossingObjectScene? IInspectedObject.CrossingObjectScene => crossingObjectScene;
+        bool IInspectedObject.MovesCrossingSetup => crossingCoverageScene?.MovesSetup == true;
+        bool IInspectedObject.MovesCrossing => crossingObjectScene?.MovesCrossing == true;
         bool IInspectedObject.Editable => Editable;
-        bool IInspectedObject.IsStarter => IsStarter;
-        bool IInspectedObject.IsPad => IsPad;
         bool IInspectedObject.HoldsConstructionSegments => HoldsConstructionSegments;
         string? IInspectedObject.SeveralModificationsText => severalModifications;
         void IInspectedObject.RefreshSeveralModifications() { severalModifications = SeveralModifications(Selected?.Identity); }
