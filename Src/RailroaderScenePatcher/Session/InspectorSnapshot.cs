@@ -19,15 +19,15 @@ internal sealed class InspectorSnapshot(SaveState save, InspectedState inspected
     internal readonly WorldState World = world;
 }
 
-internal sealed class SaveState(MapEditorAttachment? attachment, string editingStatus, string? workingPlace, string? changeStamp,
+internal sealed class SaveState(MapEditorAttachment? attachment, string editingStatus, string? workingPlace, Func<string?> changeStamp,
     (string? Edit, string? Modification, string? Footer, string? WindowLock) blocks) {
     internal readonly string EditingStatus = editingStatus;
-    internal readonly string? WorkingPlace = workingPlace, ChangeStamp = changeStamp, EditBlock = blocks.Edit, ModificationBlock = blocks.Modification,
+    internal readonly string? WorkingPlace = workingPlace, EditBlock = blocks.Edit, ModificationBlock = blocks.Modification,
         FooterEditBlock = blocks.Footer, WindowLockReason = blocks.WindowLock, CopyIdRefusal = attachment?.Session.CopyIdRefusal,
         IncompleteOperation = attachment?.Session.IncompleteOperation, Fault = attachment?.Fault.Text;
     internal readonly bool Attached = attachment != null, SaveAvailable = attachment != null && attachment.Session.SaveRefusal == null,
         Repair = attachment?.Session.VersionState == FileVersionState.Repair;
-    internal readonly int ModificationCount = attachment?.Session.ModificationCount ?? 0;
+    internal readonly Lazy<(string Stamp, int Modifications)> Change = new(() => (changeStamp() ?? "", attachment?.Session.ModificationCount ?? 0));
     internal readonly FileVersionSnapshot? FileVersion = attachment?.Session.FileVersionSnapshot;
     internal readonly Lazy<string?> ModId = new(() => { try { return attachment?.Session.ModId; } catch { return null; } });
     internal readonly Lazy<string> Diagnosis = new(() => attachment == null ? "" : ScenePatchFileRecoveryPanel.FullDiagnosis(attachment.Session));

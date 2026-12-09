@@ -49,11 +49,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     UIPanel? leftBandSection, inspectorSection;
     bool builtCompact, builtLocked, builtDuplicate, builtByPlace;
     IReadOnlyList<SceneObservation>? builtEntries;
-    int builtCount, builtModifications;
-    string? builtEmptyReason, builtStamp;
+    int builtCount;
+    (string Stamp, int Modifications) builtChange;
     OutlinerFilter builtFilter;
     SceneObservation? builtOutlinerSelected;
-    string? builtOutlinerCrossingKey;
+    string? builtEmptyReason, builtOutlinerCrossingKey;
     int rowsDueFrame = -1, viewFrame = -1;
     InspectorSnapshot? view;
 
@@ -71,7 +71,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (!ReferenceEquals(builtEntries, entries) || builtCount != (entries?.Count ?? 0)) return false;
         if (builtEmptyReason != InventoryPresentationState.EmptyListReason(Inspected.Inventory)) return false;
         if (builtFilter != outlinerPanel.Filter || builtByPlace != OutlinerGrouping.ByPlace) return false;
-        if (builtStamp != (Save.ChangeStamp ?? "") || builtModifications != Save.ModificationCount) return false;
+        if (builtChange != Save.Change.Value) return false;
         if ((outlinerPanel.SearchText ?? "") != (outlinerPanel.DrawnSearch ?? "")) return false;
         var sameCrossing = builtOutlinerCrossingKey == outlinerPanel.CrossingNodeKey;
         var sameSelection = ReferenceEquals(builtOutlinerSelected, Inspected.Selected) && sameCrossing;
@@ -119,7 +119,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (ui.Presentation.Compact && !filePanel.Locked) { builtCompact = true; drawCompact(builder); return; }
         builtCompact = false; builtLocked = filePanel.Locked; builtDuplicate = duplicatePanel.Open;
         builtEntries = Inspected.Inventory?.Entries; builtCount = builtEntries?.Count ?? 0; builtEmptyReason = InventoryPresentationState.EmptyListReason(Inspected.Inventory);
-        builtFilter = outlinerPanel.Filter; builtByPlace = OutlinerGrouping.ByPlace; builtStamp = Save.ChangeStamp ?? ""; builtModifications = Save.ModificationCount;
+        builtFilter = outlinerPanel.Filter; builtByPlace = OutlinerGrouping.ByPlace; builtChange = Save.Change.Value;
         builtOutlinerSelected = Inspected.Selected;
         builtOutlinerCrossingKey = outlinerPanel.CrossingNodeKey;
         ui.ClearTyped();
