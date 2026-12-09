@@ -263,12 +263,14 @@ public sealed class SceneObservation {
         Position = Array.AsReadOnly(position.ToArray());
         Rotation = Array.AsReadOnly(rotation.ToArray());
         var flat = bindings.ToArray();
+        var markers = (d.MarkerBindings ?? Array.Empty<string>()).ToArray();
+        var readers = (d.SetupReaders ?? Array.Empty<string>()).ToArray();
         bool Marker(string line) => line.StartsWith("Marker", StringComparison.Ordinal);
         bool Reader(string line) => line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal);
-        MarkerBindings = Array.AsReadOnly((d.MarkerBindings ?? Array.Empty<string>()).Concat(flat.Where(Marker)).ToArray());
-        SetupReaders = Array.AsReadOnly((d.SetupReaders ?? Array.Empty<string>()).Concat(flat.Where(Reader)).ToArray());
+        MarkerBindings = Array.AsReadOnly(markers.Concat(flat.Where(Marker)).ToArray());
+        SetupReaders = Array.AsReadOnly(readers.Concat(flat.Where(Reader)).ToArray());
         OtherBindings = Array.AsReadOnly(flat.Where(line => !Marker(line) && !Reader(line)).ToArray());
-        Bindings = Array.AsReadOnly((d.MarkerBindings ?? Array.Empty<string>()).Concat(d.SetupReaders ?? Array.Empty<string>()).Concat(flat).ToArray());
+        Bindings = Array.AsReadOnly(markers.Concat(readers).Concat(flat).ToArray());
         Interactive = d.Interactive ?? InteractiveBindings.None;
         IndustryStorage = d.IndustryStorage ?? IndustryStorage.None;
         GroundMask = d.GroundMask;

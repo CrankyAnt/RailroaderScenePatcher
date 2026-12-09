@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
@@ -33,17 +35,37 @@ static class SceneObservationBindingTests {
         var identity = new TargetIdentity("scene", "World/Starter", "Track.TrackMarker", StarterPlacementScene.Structure);
         foreach (var (count, expected) in new[] { (0, RefusalCode.NoReader), (1, RefusalCode.None), (3, RefusalCode.SeveralReaders) }) {
             var readers = Enumerable.Range(1, count).Select(n => StarterPlacements.ReaderPrefix + "setup-" + n + ", car placement 1 of 1: cars rr/a; wreck: no").ToArray();
-            foreach (var (form, flat, details, order) in new[] {
-                ("flat", new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new SceneObservationDetails(), new[] { MarkerId }.Concat(readers).Concat(new[] { Relative })),
-                ("typed", new[] { Relative }, new SceneObservationDetails { MarkerBindings = new[] { MarkerId }, SetupReaders = readers }, new[] { MarkerId }.Concat(readers).Concat(new[] { Relative })) }) {
+            var interleaved = new[] { Relative }.Concat(readers.Take(1)).Concat(new[] { MarkerId }).Concat(readers.Skip(1).Take(1)).Concat(new[] { Milepost })
+                .Concat(readers.Skip(2)).ToArray();
+            foreach (var (form, flat, details, order, others) in new (string, IEnumerable<string>, SceneObservationDetails, string[], string[])[] {
+                ("flat", new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new SceneObservationDetails(),
+                    new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new[] { Relative }),
+                ("typed", new[] { Relative }, new SceneObservationDetails { MarkerBindings = new[] { MarkerId }, SetupReaders = readers },
+                    new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new[] { Relative }),
+                ("single-use interleaved flat", new SingleUse(interleaved), new SceneObservationDetails(), interleaved, new[] { Relative, Milepost }),
+                ("single-use typed", new SingleUse(new[] { Relative, Milepost }),
+                    new SceneObservationDetails { MarkerBindings = new SingleUse(new[] { MarkerId }), SetupReaders = new SingleUse(readers) },
+                    new[] { MarkerId }.Concat(readers).Concat(new[] { Relative, Milepost }).ToArray(), new[] { Relative, Milepost }) }) {
+                var row = count + " readers, " + form + " input";
                 var starter = new SceneObservation(new object(), identity, StarterPlacements.Family, true, new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, flat,
                     Array.Empty<string>(), Array.Empty<string>(), StarterPlacements.Operations, details);
-                var row = count + " readers, " + form + " input";
                 Check(starter.SetupReaders.SequenceEqual(readers), row + ": setup readers");
+                Check(starter.MarkerBindings.SequenceEqual(new[] { MarkerId }), row + ": marker binding lines");
+                Check(starter.OtherBindings.SequenceEqual(others), row + ": other binding lines");
                 Check(starter.Bindings.SequenceEqual(order), row + ": flattened order");
                 Check(SupportedEdits.Of(starter).Single(e => e.Key == SupportedEdits.Wreck).Code == expected, row + ": wreck eligibility");
                 Check(StarterPlacements.WreckRefusal(null, starter.SetupReaders)?.Code == (expected == RefusalCode.None ? null : expected), row + ": guided and readback reason");
             }
         }
+    }
+
+    sealed class SingleUse(IEnumerable<string> lines) : IEnumerable<string> {
+        bool used;
+        public IEnumerator<string> GetEnumerator() {
+            if (used) throw new InvalidOperationException("a single-use binding sequence was enumerated twice");
+            used = true;
+            return lines.GetEnumerator();
+        }
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }
