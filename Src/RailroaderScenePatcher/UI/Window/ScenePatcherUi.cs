@@ -163,8 +163,8 @@ internal sealed class ScenePatcherUi {
         return rect;
     }
 
-    internal void TwoSegmentSwitch(UIPanelBuilder builder, string firstLabel, bool firstActive, Action firstClick, string firstTip,
-        string secondLabel, bool secondActive, Action secondClick, string secondTip, bool compact = false) {
+    internal void TwoSegmentSwitch(UIPanelBuilder builder, string firstLabel, bool firstActive, Action firstClick, string? firstTip,
+        string secondLabel, bool secondActive, Action secondClick, string? secondTip, bool compact = false) {
         builder.AddSegmentedControlCompact(segments => {
             var a = segments.AddSegment(firstLabel, firstActive, Presentation.Action(firstClick));
             if (firstTip != null) a.Tooltip(firstLabel, firstTip);
@@ -313,8 +313,8 @@ internal sealed class ScenePatcherUi {
         return null;
     }
 
-    internal void IdRow(UIPanelBuilder builder, string caption, string value, Action<string> change, string block, string tip,
-        string generatorTitle, string generatorTip, Func<string> propose, bool expand = false) {
+    internal void IdRow(UIPanelBuilder builder, string caption, string value, Action<string> change, string? block, string tip,
+        string generatorTitle, string generatorTip, Func<string?> propose, bool expand = false) {
         const float width = 132, height = 30;
         value = value ?? "";
         void Update(string next) {

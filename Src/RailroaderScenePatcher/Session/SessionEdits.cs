@@ -16,7 +16,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Session;
 
 internal delegate void EditSubmit(string place, string action, SessionEdit change, bool consumes = false, bool guarded = true, string[]? submitted = null,
-    string? result = null, RequestKind kind = RequestKind.Other);
+    string? result = null, RequestKind kind = RequestKind.Other, Action<bool>? completed = null);
 
 internal delegate void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null,
     RequestKind kind = RequestKind.Other);
@@ -38,6 +38,7 @@ internal static class SessionEdits {
     internal static SessionEdit SetConstructionSegments(TargetIdentity target, IReadOnlyList<string>? ids) => (session, inspection) => session.SetConstructionSegments(target, ids, inspection);
     internal static SessionEdit SetPadLength(TargetIdentity target, double? length) => (session, inspection) => session.SetPadLength(target, length, inspection);
     internal static SessionEdit SetTeleportName(TargetIdentity target, string? name) => (session, inspection) => session.SetTeleportName(target, name, inspection);
+    internal static SessionEdit SetMarkerId(TargetIdentity target, string? id) => (session, inspection) => session.SetMarkerId(target, id, inspection);
     internal static SessionEdit SetCrossingBell(TargetIdentity target, string identifier) => (session, inspection) => session.SetCrossingBell(target, identifier, inspection);
     internal static SessionEdit Recheck(TargetIdentity target) => (session, inspection) => session.Recheck(target, inspection);
     internal static SessionEdit Follow(TargetIdentity target, Func<FollowAnchor> anchor) => (session, inspection) => session.Follow(target, anchor(), inspection);

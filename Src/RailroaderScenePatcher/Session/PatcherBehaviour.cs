@@ -137,9 +137,20 @@ namespace RailroaderScenePatcher.Session {
                     OwnChange(); fullRefresh = true; RefreshAfterEdit(drafts);
                 }));
             Duplicate = new DuplicatePanel(this, Ui);
-            Guided = new GuidedTaskPanel(this, Ui);
             CrossingConnections = new CrossingConnectionsPanel(this, Ui);
-            MarkerIds = new ReplacementMarkerIdPanel(this, Ui);
+            var blocks = (Edit: (Func<string>)EditBlock, Starter: (Func<string>)StarterEditBlock, Unavailable: (Func<string, string>)(edit => Inspector.EditUnavailable(edit)));
+            MarkerIds = new ReplacementMarkerIdPanel(Ui, () => Selected, () => inventory, () => attachment, feedback, SubmitEdit, blocks,
+                (Select: SelectEntry, ShowTab: tab => Inspector.ActiveTab = tab, ClearCircuit: () => CrossingConnections.ClearCircuitSelection(),
+                    GuidedBlock: kind => Guided.Block(kind), StartGuided: kind => Guided.Start(kind)));
+            Guided = new GuidedTaskPanel(Ui, () => Selected, () => inventory, () => attachment, () => capabilities, feedback, MarkerIds,
+                (Edit: SubmitEdit, Queue: QueueRun, Pending: () => Requests.Pending, CancelRequest: CancelRequest, EditBlock: blocks.Edit, StarterBlock: blocks.Starter,
+                    ReadPlacement: ReadPlacement, Reselect: entry => { Selected = InventoryPresentationState.CurrentSelection(inventory, entry); ReadPlacement(); }),
+                (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, FeedbackView: () => Inspector.FeedbackView(), ChoiceBlock: () => Inspector.ChoiceBlock,
+                    Unavailable: blocks.Unavailable, BindingUnavailable: () => Inspector.BindingUnavailable(), EnteredPlacement: (fields, own, observation) => Inspector.EnteredPlacement(fields, own, observation)),
+                (Selection: () => selection, BeginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose), CancelSelection: CancelSelection,
+                    BeginSnap: BeginSnap, Snap: () => snap, Prepared: () => preparedSnap, SetPrepared: request => preparedSnap = request, ClearSnap: ClearSnap, CancelGizmo: CancelGizmo,
+                    Picked: () => (pickedTrackLocation, pickedTrackSelection), ClearPicked: ClearPickedTrack),
+                (PlacementValues: PlacementValues, CurrentPlacement: CurrentPlacement, CurrentBinding: CurrentBinding, CurrentWreck: CurrentWreck, StoredBinding: location => PadBinding.StoredBinding(location)));
             PadBinding = new PadBindingController(this);
             Inspector = new InspectorLayout(Ui, Snapshot, Actions(), feedback, (placementFields, binding, segmentFields, padLengthFields), Outliner, FilePanel, Duplicate,
                 Guided, CrossingConnections, MarkerIds, PadBinding, EmptyFileCleanup, Recovery, builder => CompactRail.Draw(builder));
@@ -160,7 +171,7 @@ namespace RailroaderScenePatcher.Session {
             capabilities: () => capabilities, poses: () => trackPoses, trackTerrain: TrackEditTerrain,
             selected: () => Selected, inventory: () => inventory, currentPlacement: CurrentPlacement, currentBinding: CurrentBinding,
             placementValues: PlacementValues, wreck: InspectedWreck, groupPiece: InspectedGroupPiece,
-            edit: (place, action, change, consumes, guarded, submitted, result, kind) => Edit(place, action, change, consumes, guarded: guarded, submitted: submitted, result: result, kind: kind),
+            edit: SubmitEdit,
             beginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose),
             commands: (Refresh: () => { CheckFileVersion(); if (!FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); BeginInspectRefresh(); } },
                 RefreshSeveralModifications: () => severalModifications = SeveralModifications(Selected?.Identity), Inspect: () => Inspect(),
@@ -168,13 +179,15 @@ namespace RailroaderScenePatcher.Session {
                 ConsumeChoice: () => { selection?.Consume(); EndWorldEditAction(); }, CancelPickedBinding: () => CancelPickedBinding(),
                 DiscardSnap: () => DiscardSnap(), ReadNumericPlacement: () => ReadNumericPlacement()),
             inspectCandidate: observation => { CancelGizmo(); InspectObservation(observation); }, focus: Focus,
-            select: entry => {
-                CancelGizmo(); ClearSnap();
-                if (inventory != null) Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
-                ReadPlacement();
-            },
+            select: SelectEntry,
             beginSnap: BeginSnap, changePlacementMode: ChangePlacementMode, reportSelectionProblem: text => selectionProblem = (text, StatusTone.Bad, false),
             setGizmoTool: tool => { if (selection?.Pending != null) return false; gizmo?.SetMode(tool); WorldInputHooks.PlacementAction(); return true; });
+
+        void SelectEntry(SceneObservation? entry) {
+            CancelGizmo(); ClearSnap();
+            if (inventory != null) Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
+            ReadPlacement();
+        }
 
         internal bool Initialized { get; private set; }
         internal SceneObservation? Selected {
@@ -1327,6 +1340,9 @@ namespace RailroaderScenePatcher.Session {
 
         void BeginEdit() { EndWorldEditAction(); presentation?.ClearFocus(); }
         void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused, RequestKind kind) => Queue(place, action, run, refused, kind: kind);
+
+        void SubmitEdit(string place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind, Action<bool>? completed) =>
+            Edit(place, action, change, consumes, completed, guarded, submitted, result, kind);
 
         internal void Edit(string place, string action, SessionEdit change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null, RequestKind kind = RequestKind.Other) {
             BeginEdit();
