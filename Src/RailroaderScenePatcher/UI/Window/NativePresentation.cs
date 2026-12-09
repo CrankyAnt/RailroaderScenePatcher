@@ -6,7 +6,6 @@ using System;
 using Game.MapEditor;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
-using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.World;
 using TMPro;
 using UI.Builder;
@@ -47,20 +46,32 @@ public sealed class HelpWindow : PatcherWindowBase {
     protected override string Title { get; set; } = "Scene Patcher help";
 }
 
+internal sealed class NativeUiAccess(Func<Texture2D, byte[], bool, bool> loadImage, Func<global::UI.Tooltips.UITooltipController, CanvasGroup?> tooltipCallout,
+    Func<global::UI.Tooltips.UITooltipController, bool> tooltipVisible, Action<global::UI.Windows.Window> positioned, Action<Func<GameObject, bool>> ownClicks,
+    Action<Func<GameObject, bool>> releaseClicks) {
+    internal readonly Func<Texture2D, byte[], bool, bool> LoadImage = loadImage;
+    internal readonly Func<global::UI.Tooltips.UITooltipController, CanvasGroup?> TooltipCallout = tooltipCallout;
+    internal readonly Func<global::UI.Tooltips.UITooltipController, bool> TooltipVisible = tooltipVisible;
+    internal readonly Action<global::UI.Windows.Window> Positioned = positioned;
+    internal readonly Action<Func<GameObject, bool>> OwnClicks = ownClicks, ReleaseClicks = releaseClicks;
+}
+
 internal sealed class NativePresentation : IDisposable {
-    internal static float RestoredContent(float saved, float minimumWindow, float frame) => Math.Max(saved, minimumWindow - frame);
-    internal static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
+    static float RestoredContent(float saved, float minimumWindow, float frame) => Math.Max(saved, minimumWindow - frame);
+    static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
         "Scene Patcher window " + reason + ": " + (open ? "open" : "closed") + ", object " + (active ? "active" : "inactive")
         + ", at " + ShownNumber.Text(bounds[0]) + ", " + ShownNumber.Text(bounds[1]) + " size " + ShownNumber.Text(bounds[2]) + " x " + ShownNumber.Text(bounds[3])
         + " on a screen of " + ShownNumber.Text(bounds[4]) + " x " + ShownNumber.Text(bounds[5]) + ".";
     internal const int DefaultWidth = 734, DefaultHeight = 660, MinimumWidth = 704, MinimumHeight = 470;
     const float NativeIconFill = 118f / 128f, IconBottom = 1.4f / 32f;
-    internal const float DividerWidth = 6, DisclosureHitSize = 24, TitleGlyphSize = 13, TitleGlyphFont = 18;
+    internal const float DividerWidth = 6, DisclosureHitSize = 24;
+    const float TitleGlyphSize = 13, TitleGlyphFont = 18;
     internal const string WindowHelpRegion = "main";
     static readonly Color TitleGlyph = new Color32(0xC0, 0xAE, 0x89, 0xFF), TitleGlyphOpen = new Color32(0xFF, 0xF2, 0xD6, 0xFF);
 
     readonly ScenePatchWindow window;
     readonly CompactRailController compact;
+    readonly NativeUiAccess access;
     GameObject entry;
     UIPanel? entryPanel;
     bool stripEntry, hadSavedBounds, openOnTick, dirty = true, disposed, panelPlaced, detailsPlaced, helpClosed, editBusy, editCanCancel, tooltipHidden;
@@ -119,7 +130,6 @@ internal sealed class NativePresentation : IDisposable {
     internal bool Disposed => disposed;
     internal string? LockReason => lockReason;
     internal bool RepairMode => lockReason != null;
-    internal void MarkDirty() { dirty = true; }
     internal void InvalidateBounds() { boundsFrame = -1; }
     internal void ResetDetailsPlaced() { detailsPlaced = false; }
 
@@ -342,8 +352,13 @@ internal sealed class NativePresentation : IDisposable {
         if (!helpClosed) return;
         helpClosed = false;
         if (help == null || help.NativeWindow.IsShown) return;
-        try { help.Build = null; help.NativeWindow.OnShownDidChange -= HelpShown; help.gameObject.SetActive(false); UnityEngine.Object.Destroy(help.gameObject); } catch { }
+        try { DestroyHelp(help); } catch { }
         help = null;
+    }
+
+    void DestroyHelp(HelpWindow shown) {
+        shown.Build = null; shown.NativeWindow.OnShownDidChange -= HelpShown;
+        shown.gameObject.SetActive(false); UnityEngine.Object.Destroy(shown.gameObject);
     }
 
     internal void CloseHelp() {
@@ -439,8 +454,8 @@ internal sealed class NativePresentation : IDisposable {
         }
     }
 
-    internal NativePresentation(Action<UIPanelBuilder> build, Action onClosed) {
-        content = build; closed = onClosed;
+    internal NativePresentation(Action<UIPanelBuilder> build, Action onClosed, NativeUiAccess nativeUi) {
+        content = build; closed = onClosed; access = nativeUi;
         compact = new CompactRailController(this);
         var manager = WindowManager.Shared;
         if (manager == null || manager.windowPrefab == null || manager.builderAssets == null ||
@@ -475,7 +490,7 @@ internal sealed class NativePresentation : IDisposable {
             AddTitleHelp(manager);
             Layout(true);
             openOnTick = savedShown;
-            ClickedTooltips.Own(Owns);
+            access.OwnClicks(Owns);
         } catch { Dispose(); throw; }
     }
 
@@ -526,7 +541,7 @@ internal sealed class NativePresentation : IDisposable {
         if (template == null) throw new InvalidOperationException("the button bar has no icon button to copy");
         var bytes = System.IO.File.ReadAllBytes(IconPath);
         entryTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "CrankyAnt Scene Patcher icon", hideFlags = HideFlags.DontSave };
-        if (!UiAccess.LoadImage(entryTexture, bytes, false)) throw new InvalidOperationException("the patcher couldn't read the icon");
+        if (!access.LoadImage(entryTexture, bytes, false)) throw new InvalidOperationException("the patcher couldn't read the icon");
         entrySprite = Sprite.Create(entryTexture, IconFrame(entryTexture), new Vector2(0.5f, 0.5f), 100f);
         entrySprite.name = entryTexture.name; entrySprite.hideFlags = HideFlags.DontSave;
         var holder = new GameObject("CrankyAnt Scene Patcher entry holder"); holder.SetActive(false); holder.transform.SetParent(manager.transform, false);
@@ -662,9 +677,7 @@ internal sealed class NativePresentation : IDisposable {
         view.Ensure<Game.Settings.ScrollRectSettingsApplicator>();
         var scrollRect = view.GetComponent<ScrollRect>();
         if (scrollRect != null) {
-            scrollRect.scrollSensitivity = WindowInput.WheelStep(
-                Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor,
-                Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor);
+            scrollRect.scrollSensitivity = PlatformWheelStep;
             view.Ensure<WheelFallback>();
         }
         return view;
@@ -681,7 +694,7 @@ internal sealed class NativePresentation : IDisposable {
         try {
             var paused = PauseMenu.IsPaused;
             var controller = global::UI.Tooltips.UITooltipController.Shared;
-            var group = UiAccess.TooltipCalloutGroup(controller);
+            var group = access.TooltipCallout(controller);
             if (group == null) { tooltipHidden = false; return; }
             var callout = group.transform;
             if (IsOpen && group.alpha > 0f && callout.GetSiblingIndex() != callout.parent.childCount - 1)
@@ -689,7 +702,7 @@ internal sealed class NativePresentation : IDisposable {
             if (!WindowInput.HidesTooltip(paused, IsOpen, tooltipHidden) && !tooltipHidden) return;
             if (WindowInput.HidesTooltip(paused, IsOpen, tooltipHidden)) { if (group.alpha != 0f) group.alpha = 0f; tooltipHidden = true; return; }
             tooltipHidden = false;
-            if (UiAccess.IsTooltipVisible(controller)) group.alpha = 1f;
+            if (access.TooltipVisible(controller)) group.alpha = 1f;
         } catch { tooltipHidden = false; }
     }
 
@@ -712,18 +725,20 @@ internal sealed class NativePresentation : IDisposable {
                 if (rect.scrollSensitivity > 1) return nativeStep = rect.scrollSensitivity;
             }
         } catch { }
-        return nativeStep = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor ? 20 : Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? 2 : 1;
+        return nativeStep = PlatformWheelStep;
     }
 
-    // The native outline view's row height (UIOutlineViewController.RowHeight).
-    const float OutlinerRowHeight = 26;
+    static float PlatformWheelStep => WindowInput.WheelStep(Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor,
+        Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor);
+
+    const float NativeOutlineViewRowHeight = 26;
     void ApplyScrollStep() {
         var step = NativeStep();
         foreach (var root in new Component?[] { window, details, help }) {
             if (root == null) continue;
             foreach (var rect in root.GetComponentsInChildren<ScrollRect>(true)) {
                 if (rect == null) continue;
-                var wanted = rect == OutlinerView ? OutlinerRowHeight * WindowInput.WheelRows : step;
+                var wanted = rect == OutlinerView ? NativeOutlineViewRowHeight * WindowInput.WheelRows : step;
                 if (rect.scrollSensitivity != wanted) rect.scrollSensitivity = wanted;
             }
         }
@@ -807,11 +822,10 @@ internal sealed class NativePresentation : IDisposable {
         }
     }
 
-    void ClearFocus() {
+    internal void ClearFocus() {
         var events = EventSystem.current;
         if (events != null && Owns(events.currentSelectedGameObject)) events.SetSelectedGameObject(null);
     }
-    internal void ClearFocusForEdit() => ClearFocus();
     internal bool Owns(GameObject target) => target != null &&
         ((entry != null && target.transform.IsChildOf(entry.transform)) ||
          (window != null && target.transform.IsChildOf(window.transform)) ||
@@ -841,18 +855,16 @@ internal sealed class NativePresentation : IDisposable {
                 native.GetComponentsInParent<CanvasGroup>().Any(group => group.alpha == 0)) continue;
             WindowGeometry.AddBounds(bounds, WindowGeometry.Bounds((RectTransform)native.transform));
         }
-        // The native tooltip follows the pointer and takes no clicks, so it covers no world: counting it would move
-        // world labels and the choice list each time a tooltip shows or hides.
-        try { tooltipCallout = UiAccess.TooltipCalloutGroup(global::UI.Tooltips.UITooltipController.Shared)?.transform; } catch { tooltipCallout = null; }
+        try { pointerTooltip = access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared)?.transform; } catch { pointerTooltip = null; }
         foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
             if (canvas == null || !canvas.isActiveAndEnabled || !canvas.isRootCanvas) continue;
             CollectNonWindowGraphics(canvas.transform, canvas, bounds, includeOwned);
         }
     }
 
-    Transform? tooltipCallout;
+    Transform? pointerTooltip;
     void CollectNonWindowGraphics(Transform node, Canvas rootCanvas, List<Rect> bounds, bool includeOwned) {
-        if (!node.gameObject.activeSelf || node == tooltipCallout) return;
+        if (!node.gameObject.activeSelf || node == pointerTooltip) return;
         if (node.GetComponent<global::UI.Windows.Window>() != null || node.GetComponent<InspectionInputBlocker>() != null) return;
         if (!includeOwned && Owns(node.gameObject)) return;
         var graphic = node.GetComponent<Graphic>();
@@ -914,8 +926,8 @@ internal sealed class NativePresentation : IDisposable {
         SaveBounds(window.NativeWindow);
     }
 
-    static void SaveBounds(global::UI.Windows.Window native) {
-        try { UiAccess.TryNotifyWindowPositioned(native, out _); }
+    void SaveBounds(global::UI.Windows.Window shown) {
+        try { access.Positioned(shown); }
         catch { }
     }
 
@@ -929,11 +941,15 @@ internal sealed class NativePresentation : IDisposable {
         return WindowGeometry.FromArea(area);
     }
 
+    static global::UI.Windows.Window? ShownMapEditor() {
+        var mapEditor = UnityEngine.Object.FindAnyObjectByType<MapEditorWindow>();
+        var native = mapEditor == null ? null : mapEditor.GetComponent<global::UI.Windows.Window>();
+        return native != null && native.IsShown ? native : null;
+    }
+
     static PanelPlacement.Area? MapEditorTitleBar() {
         try {
-            var mapEditor = UnityEngine.Object.FindAnyObjectByType<MapEditorWindow>();
-            var native = mapEditor == null ? null : mapEditor.GetComponent<global::UI.Windows.Window>();
-            if (native == null || !native.IsShown) return null;
+            if (ShownMapEditor() is not { } native) return null;
             var whole = WindowGeometry.Bounds((RectTransform)native.transform);
             var titleBar = native.GetComponentsInChildren<RectTransform>(true).FirstOrDefault(r => r.name == "Title Bar");
             Rect bar;
@@ -948,19 +964,16 @@ internal sealed class NativePresentation : IDisposable {
     }
 
     static Rect MapEditorBounds() {
-        try {
-            var mapEditor = UnityEngine.Object.FindAnyObjectByType<MapEditorWindow>();
-            var native = mapEditor == null ? null : mapEditor.GetComponent<global::UI.Windows.Window>();
-            return native != null && native.IsShown ? WindowGeometry.Bounds((RectTransform)native.transform) : Rect.zero;
-        } catch { return Rect.zero; }
+        try { return ShownMapEditor() is { } native ? WindowGeometry.Bounds((RectTransform)native.transform) : Rect.zero; }
+        catch { return Rect.zero; }
     }
 
     bool Safe(Rect rect, float margin) => rect.width > 0 && rect.height > 0 && rect.xMin >= margin && rect.yMin >= margin &&
         rect.xMax <= Screen.width - margin && rect.yMax <= Screen.height - margin && !chrome.Any(r => r.Overlaps(rect));
 
-    static void HideTooltip() {
+    void HideTooltip() {
         try {
-            var group = UiAccess.TooltipCalloutGroup(global::UI.Tooltips.UITooltipController.Shared);
+            var group = access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared);
             if (group != null) group.alpha = 0;
         } catch { }
     }
@@ -969,7 +982,7 @@ internal sealed class NativePresentation : IDisposable {
         if (disposed) return;
         if (Compact) { try { compact.Exit(); CompactSwitched?.Invoke(compact.State() + "; reason=window removed (Map Editor left or reloaded)"); } catch { } }
         HideTooltip();
-        ClickedTooltips.Release(Owns);
+        access.ReleaseClicks(Owns);
         ClearFocus(); disposed = true;
         entryPanel?.Dispose();
         if (entry != null) { entry.SetActive(false); UnityEngine.Object.Destroy(entry); }
@@ -983,7 +996,7 @@ internal sealed class NativePresentation : IDisposable {
             window.gameObject.SetActive(false); UnityEngine.Object.Destroy(window.gameObject);
         }
         if (details != null) { details.Build = null; details.gameObject.SetActive(false); UnityEngine.Object.Destroy(details.gameObject); details = null; }
-        if (help != null) { help.Build = null; help.NativeWindow.OnShownDidChange -= HelpShown; help.gameObject.SetActive(false); UnityEngine.Object.Destroy(help.gameObject); help = null; }
+        if (help != null) { DestroyHelp(help); help = null; }
         HelpRegion = null;
     }
 }

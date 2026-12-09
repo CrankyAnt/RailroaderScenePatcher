@@ -401,7 +401,8 @@ namespace RailroaderScenePatcher.Session {
                 Report("inspection-input-renew", "The patcher couldn't set up world selection after the Map Editor reloaded: " + inputBlocker.RenewProblem + ". " + PatcherLog.ReportToAuthor);
             if (presentation != null || !inputBlocker.Available || presentationFailed) return;
             try {
-                presentation = new NativePresentation(Inspector.DrawWindow, WindowClosed);
+                presentation = new NativePresentation(Inspector.DrawWindow, WindowClosed, new NativeUiAccess(UiAccess.LoadImage, UiAccess.TooltipCalloutGroup,
+                    UiAccess.IsTooltipVisible, window => UiAccess.TryNotifyWindowPositioned(window, out _), ClickedTooltips.Own, ClickedTooltips.Release));
                 presentation.PartialRefresh = Inspector.TryPartialRefresh;
                 presentation.ResetRequested = ResetLayout;
                 presentation.CancelEdit = () => CancelRequest("you cancelled before the edit ran");
@@ -604,7 +605,7 @@ namespace RailroaderScenePatcher.Session {
                 selection?.Cancel();
                 CancelRequest(reason);
                 EndWorldEditAction();
-                presentation?.ClearFocusForEdit();
+                presentation?.ClearFocus();
                 ReadPlacement();
             }
             presentation?.SetFileLock(reason);
@@ -1232,7 +1233,7 @@ namespace RailroaderScenePatcher.Session {
                 else feedback.AddNotice(ModificationPlace, "Cleared unapplied values for " + draft.Label + " (" + String.Join(" / ", draft.Draft) + ").", StatusTone.Plain);
             }
         }
-        internal void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocusForEdit(); ReadPlacement(); }
+        internal void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocus(); ReadPlacement(); }
         internal void CancelPickedBinding() { ClearPickedTrack(); selection?.Consume(); ReadBinding(); EndWorldEditAction(); }
 
         internal string[] CurrentPlacement() {
@@ -1294,7 +1295,7 @@ namespace RailroaderScenePatcher.Session {
 
         internal void Edit(string place, string action, Func<PatchEditingSession, InspectedTarget, Outcome> change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null, RequestKind kind = RequestKind.Other) {
             EndWorldEditAction();
-            presentation?.ClearFocusForEdit();
+            presentation?.ClearFocus();
             Queue(place, action, pin => {
                 var fixedPlacement = place == PlacementPlace || place == SnapPlace || (place == FollowPlace && action == "Stop following");
                 var completion = PadBindingWindow.Completion(IsPad && (fixedPlacement || place == FollowPlace), action, result);

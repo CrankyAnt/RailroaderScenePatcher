@@ -89,12 +89,12 @@ namespace RailroaderScenePatcher.UI.Window {
             var anchorBottom = current.height <= 0 || current.yMax >= Screen.height * 0.5f;
             var y = Mathf.Clamp(anchorBottom ? current.yMax - targetHeight : current.y, 0, Mathf.Max(0, Screen.height - targetHeight));
             PlaceRect(new Rect(x, y, width, targetHeight));
-            host.MarkDirty();
+            host.RequestRefresh();
             Switched?.Invoke(State() + "; reason=" + (OutlinerShown ? "show outliner" : "hide outliner"));
         }
 
         void Enter() {
-            host.ClearFocusForEdit();
+            host.ClearFocus();
             fullCanvas = CompactRail.ToCanvas(WindowGeometry.ToArea(host.PanelBounds), host.Scale);
             string record;
             try { record = Game.GlobalPreferences.GetString("window." + ScenePatchWindow.WindowIdentifier); } catch { record = null; }
@@ -107,7 +107,7 @@ namespace RailroaderScenePatcher.UI.Window {
             host.CloseHelp();
             PlaceDefaultOrDragged();
             if (compactGlyph != null) compactGlyph.sprite = ModeGlyph(false);
-            host.MarkDirty();
+            host.RequestRefresh();
         }
 
         void NoticeDrag() {
@@ -119,7 +119,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         internal void Exit() {
             NoticeDrag();
-            host.ClearFocusForEdit();
+            host.ClearFocus();
             Compact = false;
             if (resizer != null) { try { resizer.minSize = fullResizerMinimum; } catch { } resizer = null; }
             if (fullCanvas.Width > 0 && fullCanvas.Height > 0) {
@@ -130,7 +130,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ResetSecondaryWindows();
             if (compactGlyph != null) compactGlyph.sprite = ModeGlyph(true);
             host.InvalidateBounds();
-            host.MarkDirty();
+            host.RequestRefresh();
         }
 
         internal void ForgetLayout() {
@@ -192,7 +192,7 @@ namespace RailroaderScenePatcher.UI.Window {
             var rows = CompactRail.OutlinerRowsFor(bounds.height, DefaultHeight(true, WindowGeometry.WindowFrame(host.MainWindow.NativeWindow).y), host.Scale);
             if (rows == OutlinerRows) return;
             OutlinerRows = rows;
-            host.MarkDirty();
+            host.RequestRefresh();
         }
 
         void TrimOutlinerToWholeRows() {

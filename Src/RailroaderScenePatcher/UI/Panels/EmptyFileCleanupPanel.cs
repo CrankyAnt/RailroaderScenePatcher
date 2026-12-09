@@ -122,7 +122,7 @@ namespace RailroaderScenePatcher.UI.Panels {
 
         void RemoveAllWithCleanup(EmptyFileChoice choice, Action validateReview) {
             host.EndWorldEditAction();
-            host.Presentation?.ClearFocusForEdit();
+            host.Presentation?.ClearFocus();
             host.Queue(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, _ => {
                 if (host.Inventory.IsStale) {
                     host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, new Refusal(RefusalCode.StaleInventory, SceneInventory.StaleRefusal + ". Click Refresh and try again."));
