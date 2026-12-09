@@ -85,7 +85,7 @@ namespace RailroaderScenePatcher.UI.Panels {
                 case FilePanelState.Kind.Repair: return new[] {
                     ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !session.VersionFileMissing && session.BackupPreview == null ? "The backup path is unavailable." : null, Current(() => host.Recovery.ChooseFileVersion(false))),
                     ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null, () => ui.Presentation.ToggleDetails()),
-                    ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => { GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(session); host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard.", StatusTone.Good); }) };
+                    ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => { GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(session.ScenePatchFileDiagnostics, session.VersionMessage); host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard.", StatusTone.Good); }) };
                 case FilePanelState.Kind.Import: return new[] {
                     ScenePatcherUi.Slot(FilePanelState.Import, "Import the listed changes and apply your choices for each conflict.", session.Import?.ApplyRefusal, Current(ApplyImport)),
                     ScenePatcherUi.Slot(FilePanelState.Cancel, "Discard your conflict choices and return to the version options.", null, Current(CancelImport)) };

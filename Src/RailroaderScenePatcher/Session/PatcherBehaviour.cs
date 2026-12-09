@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher.Session {
         readonly SuppliedDefinitions definitions = new SuppliedDefinitions();
         readonly System.Diagnostics.Stopwatch inventoryCheckClock = new System.Diagnostics.Stopwatch();
         readonly HashSet<string> reported = new HashSet<string>();
-        readonly List<string> diagnostics = new List<string>();
+        readonly List<string> diagnostics = new List<string>(), editedDiagnostics = new List<string>();
         readonly InventoryPresentationState inventoryPresentation = new InventoryPresentationState();
         readonly EditFeedback feedback = NewFeedback();
         readonly string[] placementFields = { "", "", "", "", "", "" };
@@ -133,7 +133,8 @@ namespace RailroaderScenePatcher.Session {
             Outliner = new OutlinerPanel(this, Ui);
             FilePanel = new FilePanel(this, Ui);
             EmptyFileCleanup = new EmptyFileCleanupPanel(this, Ui);
-            Recovery = new ScenePatchFileRecoveryPanel(this, Ui);
+            Recovery = new ScenePatchFileRecoveryPanel(Ui, () => attachment, feedback,
+                (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: () => editingStatus = ReadyStatus(), ReplaceDiagnostics: ReplaceEditedDiagnostics));
             Duplicate = new DuplicatePanel(this, Ui);
             Guided = new GuidedTaskPanel(this, Ui);
             CrossingConnections = new CrossingConnectionsPanel(this, Ui);
@@ -204,7 +205,6 @@ namespace RailroaderScenePatcher.Session {
         internal bool HasPickedBinding => pickedTrackSelection != null && ReferenceEquals(pickedTrackSelection, selection?.Confirmed);
         internal bool HasPendingRefreshOrReplay => refreshFrame != 0 || replayFrame != 0;
         internal string WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
-        internal static string GameFolder => System.IO.Path.GetDirectoryName(Application.dataPath);
         internal bool IsStarter => Selected != null && Selected.Identity.Structure == StarterPlacementScene.Structure;
         internal bool IsPad => Selected != null && Selected.Identity.Structure == CrossingPadScene.Structure;
         internal bool Editable => Selected != null && ObjectOperations.EditableStructure(Selected.Identity.Structure) && Selected.Handle is GameObject;
@@ -373,7 +373,17 @@ namespace RailroaderScenePatcher.Session {
         internal void AddMapEditorDiagnostic(string message) { if (inMapEditor && !diagnostics.Contains(message)) diagnostics.Add(message); }
         void EditedScenePatchFileDiagnostic(LoadedMod mod, string message) {
             AddMapEditorDiagnostic(message);
-            if (mod.EditTarget && inMapEditor) Recovery.AddEditedDiagnostic(message);
+            if (mod.EditTarget && inMapEditor) editedDiagnostics.Add(message);
+        }
+        void ReplaceEditedDiagnostics(ScenePatchFileResult? applied) {
+            foreach (var message in editedDiagnostics) diagnostics.Remove(message);
+            editedDiagnostics.Clear();
+            if (applied == null) return;
+            string mod;
+            try { mod = ModScenePatchFiles.EditedModId(); } catch { mod = "Edited mod"; }
+            var messages = applied.Error != null ? new[] { mod + " scene patch file not applied. " + EditReasons.Sentence(applied.Error) }
+                : applied.Outcomes.Where(o => !o.Value.Applied).Select(o => mod + "/" + o.Key + " not applied. " + EditReasons.Sentence(o.Value.Error));
+            foreach (var message in messages) { AddMapEditorDiagnostic(message); editedDiagnostics.Add(message); }
         }
         void Report(string key, string message, string originator = LoadedMod.PatcherId) {
             if (!reported.Add(key)) return;
@@ -407,10 +417,12 @@ namespace RailroaderScenePatcher.Session {
                 ModScenePatchFiles.Written = text => definitions.Written(ModScenePatchFiles.EditedModId(), text);
                 filled = false;
                 snap = new SnapController(attachment.Session, capabilities, new NativeSnapScene(native));
-                editingStatus = attachment.Session.Blocked ?? "Editing ready for " + FilePanelState.ShownPath(attachment.PatchPath, GameFolder);
+                editingStatus = attachment.Session.Blocked ?? ReadyStatus();
                 attachment.RefreshChrome();
             } catch (Exception e) { refusedMapEditor = found; editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
         }
+
+        string ReadyStatus() => "Editing ready for " + FilePanelState.ShownPath(attachment.PatchPath, System.IO.Path.GetDirectoryName(Application.dataPath));
 
         void Present() {
             if (inputBlocker == null || presentation != null || presentationFailed) return;
@@ -893,7 +905,7 @@ namespace RailroaderScenePatcher.Session {
             runtime = new PatchRuntime(engine, nativeDiagnostics, Version, Application.version);
             overlapNotices = null;
             rows?.Abandon(); rows = null;
-            reported.Clear(); diagnostics.Clear(); Recovery.ClearEditedDiagnostics();
+            reported.Clear(); diagnostics.Clear(); editedDiagnostics.Clear();
             loadId = Guid.NewGuid().ToString("N");
             if (inventory != null) { inventory = NewInventory(); staleLogged = true; }
             Selected = null; selectionProblem = null; scenePatchFileInspection = "";

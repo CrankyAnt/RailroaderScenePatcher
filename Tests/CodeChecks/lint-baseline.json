@@ -144,7 +144,6 @@
     "Src/RailroaderScenePatcher/UI/Panels/FilePanel.cs": ["CA1305", "CS8602", "CS8604", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Panels/GuidedTaskPanel.cs": ["CA1861", "CS8601", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Panels/ReplacementMarkerIdPanel.cs": ["CS8600", "CS8601", "CS8602", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/UI/Panels/ScenePatchFileRecoveryPanel.cs": ["CA1305", "CS8602", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/CompactRailController.cs": ["CS8600", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": ["CS8600", "CS8602", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/GuideLinks.cs": ["IDE0161"],
@@ -504,7 +503,6 @@
     "Src/RailroaderScenePatcher/UI/Panels/FilePanel.cs": 6,
     "Src/RailroaderScenePatcher/UI/Panels/GuidedTaskPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Panels/ReplacementMarkerIdPanel.cs": 2,
-    "Src/RailroaderScenePatcher/UI/Panels/ScenePatchFileRecoveryPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2,
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": 2
@@ -520,7 +518,6 @@
     "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["RailroaderScenePatcher.World"],
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": ["RailroaderScenePatcher.Railroader"],
     "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": ["RailroaderScenePatcher.Railroader"],
-    "Src/RailroaderScenePatcher/UI/Panels/ScenePatchFileRecoveryPanel.cs": ["RailroaderScenePatcher.Railroader"],
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": ["RailroaderScenePatcher.UI"]
   }
 }

@@ -30,7 +30,7 @@ internal sealed class SaveState(MapEditorAttachment? attachment, string editingS
     internal readonly Lazy<(string Stamp, int Modifications)> Change = new(() => (changeStamp() ?? "", attachment?.Session.ModificationCount ?? 0));
     internal readonly FileVersionSnapshot? FileVersion = attachment?.Session.FileVersionSnapshot;
     internal readonly Lazy<string?> ModId = new(() => { try { return attachment?.Session.ModId; } catch { return null; } });
-    internal readonly Lazy<string> Diagnosis = new(() => attachment == null ? "" : ScenePatchFileRecoveryPanel.FullDiagnosis(attachment.Session));
+    internal readonly Lazy<string> Diagnosis = new(() => attachment == null ? "" : ScenePatchFileRecoveryPanel.FullDiagnosis(attachment.Session.ScenePatchFileDiagnostics, attachment.Session.VersionMessage));
     internal readonly Lazy<string?> LastSaveFailure = new(() => SaveFailure(attachment?.Session.LastSave));
     internal readonly Lazy<(bool Unsaved, string Text)> Unsaved = new(() => {
         if (attachment == null) return (false, String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus);

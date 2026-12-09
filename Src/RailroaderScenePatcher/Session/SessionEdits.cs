@@ -77,7 +77,7 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Fu
     internal bool Changed(TargetIdentity target) => attachment()?.Session.IsChanged(target) == true;
     internal SpatialCandidate? Find(SelectionCandidate? candidate) => selection()?.Find(candidate);
     internal Outcome? RetryTerrain(TargetIdentity target) => attachment() is { } current ? trackTerrain(() => current.Session.RetryOutput(target)) : null;
-    internal void CopyDiagnosis() { if (attachment() is { } current) GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.Session); }
+    internal void CopyDiagnosis() { if (attachment() is { } current) GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.Session.ScenePatchFileDiagnostics, current.Session.VersionMessage); }
     internal void ReloadMapEditor() { if (attachment() is { } current) MapEditorReload.Request(current, MapEditorReload.ActiveMapId); }
     internal void DrawCleanup(UIPanelBuilder builder) { if (attachment() is { } current) cleanup.Draw(builder, current.Session); }
     internal void CancelGizmoDrag() => gizmo()?.Cancel();

@@ -1,160 +1,144 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
-using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
 using UI.Builder;
 using UnityEngine;
 
-namespace RailroaderScenePatcher.UI.Panels {
-    internal sealed class ScenePatchFileRecoveryPanel {
-        internal const string RecoveryPlace = "Scene patch file";
-        enum RecoveryStep { None, ReviewReread, ReviewFreshStart }
+namespace RailroaderScenePatcher.UI.Panels;
 
-        readonly PatcherBehaviour host;
-        readonly ScenePatcherUi ui;
-        RecoveryStep recoveryStep;
-        string freshStartMessage;
-        bool freshStartSeen;
-        readonly List<string> editedDiagnostics = new List<string>();
+internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEditorAttachment?> attachment, EditFeedback feedback,
+    (Action Inspect, Action ReadPlacement, Action VersionChanged, Action EditingReady, Action<ScenePatchFileResult?> ReplaceDiagnostics) session) {
+    internal const string RecoveryPlace = "Scene patch file";
+    enum RecoveryStep { None, ReviewReread, ReviewFreshStart }
 
-        internal ScenePatchFileRecoveryPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
+    RecoveryStep recoveryStep;
+    string? freshStartMessage;
+    bool freshStartSeen;
 
-        internal void AddEditedDiagnostic(string message) => editedDiagnostics.Add(message);
-        internal void ClearEditedDiagnostics() => editedDiagnostics.Clear();
+    internal static string FullDiagnosis(IReadOnlyList<ScenePatchFileDiagnostic> problems, string? versionMessage) => problems.Count == 0 ? (versionMessage ?? "") : String.Join("\n\n",
+        problems.Select(problem => {
+            var location = String.IsNullOrEmpty(problem.Path) ? "Scene patch file" : problem.Path;
+            if (problem.StartLine > 0)
+                location += problem.StartLine == problem.EndLine ? ", line " + problem.StartLine : ", lines " + problem.StartLine + " to " + problem.EndLine;
+            return location + ": " + EditReasons.Sentence(problem.Message)
+                + (String.IsNullOrEmpty(problem.Fragment) ? "" : "\nText there:\n" + problem.Fragment)
+                + (String.IsNullOrEmpty(problem.Expected) ? "" : "\nExpected: " + problem.Expected)
+                + (String.IsNullOrEmpty(problem.TechnicalDetail) ? "" : "\nTechnical detail: " + problem.TechnicalDetail);
+        }));
 
-        internal static string FullDiagnosis(PatchEditingSession session) => session.ScenePatchFileDiagnostics.Count == 0 ? (session.VersionMessage ?? "") : String.Join("\n\n",
-            session.ScenePatchFileDiagnostics.Select(problem => {
-                var location = String.IsNullOrEmpty(problem.Path) ? "Scene patch file" : problem.Path;
-                if (problem.StartLine > 0)
-                    location += problem.StartLine == problem.EndLine ? ", line " + problem.StartLine : ", lines " + problem.StartLine + " to " + problem.EndLine;
-                return location + ": " + EditReasons.Sentence(problem.Message)
-                    + (String.IsNullOrEmpty(problem.Fragment) ? "" : "\nText there:\n" + problem.Fragment)
-                    + (String.IsNullOrEmpty(problem.Expected) ? "" : "\nExpected: " + problem.Expected)
-                    + (String.IsNullOrEmpty(problem.TechnicalDetail) ? "" : "\nTechnical detail: " + problem.TechnicalDetail);
-            }));
+    internal static string Lines(ScenePatchFileDiagnostic problem) => problem.StartLine == problem.EndLine
+        ? problem.StartLine.ToString(CultureInfo.CurrentCulture) : problem.StartLine + " to " + problem.EndLine;
 
-        internal void ChooseFileVersion(bool useFile) {
-            var session = host.Attachment.Session;
-            var result = useFile ? session.UseFileVersion() : session.KeepEditorVersion();
-            host.Feedback.ObserveFileVersion(session.FileVersionSnapshot, RecoveryPlace);
-            if (!result.Applied) { host.Attachment.Fault.Refuse(result.Error); host.Feedback.Refuse(RecoveryPlace, useFile ? "Use file version" : "Keep editor version", result.Error); }
-            else {
-                host.Attachment.Fault.Clear();
-                if (useFile) { ReplaceDiagnostics(session.LastVersionApplication); host.Inspect(); }
-                host.ReadPlacement();
-                if (useFile) { var (applied, tone) = FilePanelState.FileVersionApplied(session.LastVersionApplication); host.Feedback.Report(RecoveryPlace, applied, tone); }
-                else host.Feedback.Report(RecoveryPlace, "Kept the editor version.", StatusTone.Plain);
-            }
-            host.VersionChanged();
-            host.Attachment.RefreshChrome();
+    internal void ChooseFileVersion(bool useFile) {
+        var editor = attachment()!;
+        var current = editor.Session;
+        var result = useFile ? current.UseFileVersion() : current.KeepEditorVersion();
+        feedback.ObserveFileVersion(current.FileVersionSnapshot, RecoveryPlace);
+        if (!result.Applied) { editor.Fault.Refuse(result.Error); feedback.Refuse(RecoveryPlace, useFile ? "Use file version" : "Keep editor version", result.Error); }
+        else {
+            editor.Fault.Clear();
+            if (useFile) { session.ReplaceDiagnostics(current.LastVersionApplication); session.Inspect(); }
+            session.ReadPlacement();
+            if (useFile) { var (applied, tone) = FilePanelState.FileVersionApplied(current.LastVersionApplication); feedback.Report(RecoveryPlace, applied, tone); }
+            else feedback.Report(RecoveryPlace, "Kept the editor version.", StatusTone.Plain);
         }
+        session.VersionChanged();
+        attachment()!.RefreshChrome();
+    }
 
-        internal void Track() {
-            var session = host.Attachment?.Session;
-            if (session == null) { freshStartSeen = false; return; }
-            if (session.FreshStartPending) { freshStartSeen = true; return; }
-            if (!freshStartSeen) return;
-            freshStartSeen = false;
-            if (freshStartMessage != null) { host.Feedback.Withdraw(RecoveryPlace, freshStartMessage); freshStartMessage = null; }
-            ReplaceDiagnostics(null);
-            host.Inspect();
-            host.Presentation?.RequestRefresh();
+    internal void Track() {
+        var current = attachment()?.Session;
+        if (current == null) { freshStartSeen = false; return; }
+        if (current.FreshStartPending) { freshStartSeen = true; return; }
+        if (!freshStartSeen) return;
+        freshStartSeen = false;
+        if (freshStartMessage != null) { feedback.Withdraw(RecoveryPlace, freshStartMessage); freshStartMessage = null; }
+        session.ReplaceDiagnostics(null);
+        session.Inspect();
+        ui.Presentation?.RequestRefresh();
+    }
+
+    internal string Snapshot() {
+        var current = attachment()?.Session;
+        if (current == null) return "";
+        return String.Join("|", recoveryStep, current.Blocked, current.LastBackup, current.FreshStartPending, current.CanStartFresh,
+            String.Join("\n", current.ScenePatchFileDiagnostics.Select(d => d.Path + d.StartLine + d.Message + d.TechnicalDetail)));
+    }
+
+    internal void Draw(UIPanelBuilder builder) {
+        var current = attachment()?.Session;
+        if (current == null) return;
+        var problems = current.ScenePatchFileDiagnostics;
+        if (current.Blocked == null && problems.Count == 0 && current.LastBackup == null) return;
+        ScenePatcherUi.Section(builder, "Scene patch file");
+        if (current.VersionMessage != null) ScenePatcherUi.PlainLabel(builder, current.VersionMessage);
+        if (current.Blocked != null) builder.AddLabel(ScenePatcherUi.PathBreaks(ScenePatcherUi.Tint(ScenePatcherUi.Amber, current.Blocked)));
+        foreach (var problem in problems) {
+            ScenePatcherUi.FieldLabel(builder, problem.Path.Length == 0 ? "Scene patch file" : problem.Path);
+            builder.AddLabel(ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(problem.Message)));
+            if (problem.StartLine > 0) ScenePatcherUi.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines", Lines(problem));
+            if (!String.IsNullOrEmpty(problem.Fragment)) ScenePatcherUi.Field(builder, "Text there", problem.Fragment);
+            if (!String.IsNullOrEmpty(problem.Expected)) ScenePatcherUi.Field(builder, "Expected", problem.Expected);
+            if (!String.IsNullOrEmpty(problem.TechnicalDetail)) ScenePatcherUi.Field(builder, "Technical detail", problem.TechnicalDetail);
         }
-
-        void ReplaceDiagnostics(ScenePatchFileResult applied) {
-            foreach (var message in editedDiagnostics) host.Diagnostics.Remove(message);
-            editedDiagnostics.Clear();
-            if (applied == null) return;
-            string mod;
-            try { mod = ModScenePatchFiles.EditedModId(); } catch { mod = "Edited mod"; }
-            var messages = applied.Error != null ? new[] { mod + " scene patch file not applied. " + EditReasons.Sentence(applied.Error) }
-                : applied.Outcomes.Where(o => !o.Value.Applied).Select(o => mod + "/" + o.Key + " not applied. " + EditReasons.Sentence(o.Value.Error));
-            foreach (var message in messages) { host.AddMapEditorDiagnostic(message); editedDiagnostics.Add(message); }
+        if (problems.Count != 0 || current.Blocked != null) DrawReferenceButtons(builder);
+        if (current.LastBackup != null)
+            ScenePatcherUi.FieldMarkup(builder, "Backup of the original", ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(current.LastBackup + (current.FreshStartPending ? " (Save replaces the original with the new empty scene patch file)" : ""))));
+        if (problems.Count != 0)
+            ui.Button(builder, "Copy to clipboard", () => GUIUtility.systemCopyBuffer = FullDiagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage))
+                .Tooltip("Copy to clipboard", "Copy the full diagnosis.");
+        if (current.Blocked == null) { recoveryStep = RecoveryStep.None; return; }
+        switch (recoveryStep) {
+            case RecoveryStep.ReviewReread:
+                ScenePatcherUi.PlainLabel(builder, "The patcher reads the current file and applies its modifications immediately. You can then edit the scene patch again. Read again leaves the file as it is, including any deletions of content the patcher doesn't recognize.");
+                DrawConfirmation(builder, "Read again", "Click after you finish correcting the file.", () => Recover("Read again", current.Reread(true, attachment()!.NativeDirty)));
+                break;
+            case RecoveryStep.ReviewFreshStart when current.CanStartFresh:
+                ScenePatcherUi.PlainLabel(builder, "Start fresh discards all content, including content the patcher doesn't recognize. The patcher makes a backup beside the original. The next Save replaces the original with an empty scene patch file.");
+                DrawConfirmation(builder, "Back up and start fresh", "Click only if you intend to replace the entire file.", () => Recover("Start fresh", current.FreshStart(true, attachment()!.NativeDirty)));
+                break;
+            default:
+                ScenePatcherUi.HRow(builder, row => {
+                    ui.Button(row, "Read again", () => recoveryStep = RecoveryStep.ReviewReread).Tooltip("Read again", "Review what happens when you read the file again after correcting it outside the Map Editor.");
+                    if (current.CanStartFresh)
+                        ui.Button(row, "Start fresh", () => recoveryStep = RecoveryStep.ReviewFreshStart).Tooltip("Start fresh", "Review the steps to back up the scene patch file and replace it with an empty one.");
+                }, spacer: true);
+                break;
         }
+    }
 
-        internal string Snapshot() {
-            var session = host.Attachment?.Session;
-            if (session == null) return "";
-            return String.Join("|", recoveryStep, session.Blocked, session.LastBackup, session.FreshStartPending, session.CanStartFresh,
-                String.Join("\n", session.ScenePatchFileDiagnostics.Select(d => d.Path + d.StartLine + d.Message + d.TechnicalDetail)));
+    internal void DrawReferenceButtons(UIPanelBuilder builder) => ScenePatcherUi.HRow(builder, row => {
+        ui.Button(row, "Format reference", () => GuideLinks.Open(GuideLinks.FormatReference)).Tooltip("Format reference", "Open the scene patch file reference in your browser to check fields and values.");
+        ui.Button(row, "Recovery guide", () => GuideLinks.Open(GuideLinks.Recovery)).Tooltip("Recovery guide", "Open the guide to correcting a protected scene patch file in your browser.");
+    }, spacer: true);
+
+    void DrawConfirmation(UIPanelBuilder builder, string label, string tooltip, Action confirm) => ScenePatcherUi.HRow(builder, row => {
+        ui.Button(row, label, confirm).Tooltip(label, tooltip);
+        ui.Button(row, "Cancel", () => recoveryStep = RecoveryStep.None).Tooltip("Cancel", "Close the confirmation and keep the file protected.");
+    }, spacer: true);
+
+    void Recover(string action, Outcome outcome) {
+        recoveryStep = RecoveryStep.None;
+        if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Error); return; }
+        var current = attachment()!.Session;
+        session.EditingReady();
+        if (current.FreshStartPending) {
+            freshStartMessage = "Start fresh completed. The original is backed up at " + current.LastBackup + ". Save replaces it with an empty scene patch file.";
+            feedback.Report(RecoveryPlace, freshStartMessage, StatusTone.Good);
+        } else {
+            var (reread, tone) = FilePanelState.RereadCompleted(current.LastReread);
+            feedback.Report(RecoveryPlace, reread, tone);
+            session.ReplaceDiagnostics(current.LastReread);
+            session.Inspect();
         }
-
-        internal void Draw(UIPanelBuilder builder) {
-            var session = host.Attachment?.Session;
-            if (session == null) return;
-            var problems = session.ScenePatchFileDiagnostics;
-            if (session.Blocked == null && problems.Count == 0 && session.LastBackup == null) return;
-            ScenePatcherUi.Section(builder, "Scene patch file");
-            if (session.VersionMessage != null) ScenePatcherUi.PlainLabel(builder, session.VersionMessage);
-            if (session.Blocked != null) builder.AddLabel(ScenePatcherUi.PathBreaks(ScenePatcherUi.Tint(ScenePatcherUi.Amber, session.Blocked)));
-            foreach (var problem in problems) {
-                ScenePatcherUi.FieldLabel(builder, problem.Path.Length == 0 ? "Scene patch file" : problem.Path);
-                builder.AddLabel(ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(problem.Message)));
-                if (problem.StartLine > 0)
-                    ScenePatcherUi.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines",
-                        problem.StartLine == problem.EndLine ? problem.StartLine.ToString() : problem.StartLine + " to " + problem.EndLine);
-                if (!String.IsNullOrEmpty(problem.Fragment)) ScenePatcherUi.Field(builder, "Text there", problem.Fragment);
-                if (!String.IsNullOrEmpty(problem.Expected)) ScenePatcherUi.Field(builder, "Expected", problem.Expected);
-                if (!String.IsNullOrEmpty(problem.TechnicalDetail)) ScenePatcherUi.Field(builder, "Technical detail", problem.TechnicalDetail);
-            }
-            if (problems.Count != 0 || session.Blocked != null) DrawReferenceButtons(builder);
-            if (session.LastBackup != null)
-                ScenePatcherUi.FieldMarkup(builder, "Backup of the original", ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(session.LastBackup + (session.FreshStartPending ? " (Save replaces the original with the new empty scene patch file)" : ""))));
-            if (problems.Count != 0)
-                ui.Button(builder, "Copy to clipboard", () => GUIUtility.systemCopyBuffer = FullDiagnosis(session))
-                    .Tooltip("Copy to clipboard", "Copy the full diagnosis.");
-            if (session.Blocked == null) { recoveryStep = RecoveryStep.None; return; }
-            switch (recoveryStep) {
-                case RecoveryStep.ReviewReread:
-                    ScenePatcherUi.PlainLabel(builder, "The patcher reads the current file and applies its modifications immediately. You can then edit the scene patch again. Read again leaves the file as it is, including any deletions of content the patcher doesn't recognize.");
-                    DrawConfirmation(builder, "Read again", "Click after you finish correcting the file.", () => Recover("Read again", session.Reread(true, host.Attachment.NativeDirty)));
-                    break;
-                case RecoveryStep.ReviewFreshStart when session.CanStartFresh:
-                    ScenePatcherUi.PlainLabel(builder, "Start fresh discards all content, including content the patcher doesn't recognize. The patcher makes a backup beside the original. The next Save replaces the original with an empty scene patch file.");
-                    DrawConfirmation(builder, "Back up and start fresh", "Click only if you intend to replace the entire file.", () => Recover("Start fresh", session.FreshStart(true, host.Attachment.NativeDirty)));
-                    break;
-                default:
-                    ScenePatcherUi.HRow(builder, row => {
-                        ui.Button(row, "Read again", () => recoveryStep = RecoveryStep.ReviewReread).Tooltip("Read again", "Review what happens when you read the file again after correcting it outside the Map Editor.");
-                        if (session.CanStartFresh)
-                            ui.Button(row, "Start fresh", () => recoveryStep = RecoveryStep.ReviewFreshStart).Tooltip("Start fresh", "Review the steps to back up the scene patch file and replace it with an empty one.");
-                    }, spacer: true);
-                    break;
-            }
-        }
-
-        internal void DrawReferenceButtons(UIPanelBuilder builder) => ScenePatcherUi.HRow(builder, row => {
-            ui.Button(row, "Format reference", () => GuideLinks.Open(GuideLinks.FormatReference)).Tooltip("Format reference", "Open the scene patch file reference in your browser to check fields and values.");
-            ui.Button(row, "Recovery guide", () => GuideLinks.Open(GuideLinks.Recovery)).Tooltip("Recovery guide", "Open the guide to correcting a protected scene patch file in your browser.");
-        }, spacer: true);
-
-        void DrawConfirmation(UIPanelBuilder builder, string label, string tooltip, Action confirm) => ScenePatcherUi.HRow(builder, row => {
-            ui.Button(row, label, confirm).Tooltip(label, tooltip);
-            ui.Button(row, "Cancel", () => recoveryStep = RecoveryStep.None).Tooltip("Cancel", "Close the confirmation and keep the file protected.");
-        }, spacer: true);
-
-        void Recover(string action, Outcome outcome) {
-            recoveryStep = RecoveryStep.None;
-            if (!outcome.Applied) { host.Feedback.Refuse(RecoveryPlace, action, outcome.Error); return; }
-            var session = host.Attachment.Session;
-            host.EditingStatus = "Editing ready for " + FilePanelState.ShownPath(host.Attachment.PatchPath, PatcherBehaviour.GameFolder);
-            if (session.FreshStartPending) {
-                freshStartMessage = "Start fresh completed. The original is backed up at " + session.LastBackup + ". Save replaces it with an empty scene patch file.";
-                host.Feedback.Report(RecoveryPlace, freshStartMessage, StatusTone.Good);
-            } else {
-                var (reread, tone) = FilePanelState.RereadCompleted(session.LastReread);
-                host.Feedback.Report(RecoveryPlace, reread, tone);
-                ReplaceDiagnostics(session.LastReread);
-                host.Inspect();
-            }
-            try { host.Attachment.RefreshChrome(); } catch { }
-        }
+        try { attachment()?.RefreshChrome(); } catch { }
     }
 }
