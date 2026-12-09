@@ -127,8 +127,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     void RemoveCrossing(TargetIdentity identity, EmptyFileChoice? choice) {
         string? refused = null; var tone = StatusTone.Plain;
         try {
-            var edit = attachment()!.Session;
-            var outcome = choice.HasValue ? edit.Remove(identity, null, choice.Value) : edit.Remove(identity, null);
+            var outcome = SessionEdits.RemoveModification(identity, choice)(attachment()!.Session, null!);
             if (outcome == null || !outcome.Applied) { refused = outcome?.Error; if (refused == null) { refused = "The crossing could not be removed."; tone = StatusTone.Bad; } }
         }
         catch (Exception e) { refused = PatcherLog.Reason(e); }

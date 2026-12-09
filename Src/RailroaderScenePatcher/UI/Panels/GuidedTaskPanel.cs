@@ -37,7 +37,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     InspectedTarget? guidedInspection;
     string[] guidedFields = Array.Empty<string>(), guidedBefore = Array.Empty<string>();
     double[]? guidedPlacement;
-    bool guidedFlag;
+    bool guidedFlag, guidedFlagBefore;
     SnapRequest? guidedSnap;
     string? guidedInspectorTab;
     ConfirmedSelection? choiceBeforeGuided;
@@ -159,7 +159,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 guided.Start(kind, current, guidedBefore);
                 feedback.View(FeedbackView());
                 guidedFields = guided.Draft;
-                guidedFlag = flag;
+                guidedFlag = guidedFlagBefore = flag;
                 guidedSnap = null;
             } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", e, useBaseException: true); }
             ui.Presentation?.RequestRefresh();
@@ -273,8 +273,8 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 : EnteredEditValues.FieldReason(null, guidedFields, guidedBefore, guided.Kind == GuidedTaskKind.StarterPlacement ? EnteredEditValues.SameLocation : EnteredEditValues.SameBinding, EnteredEditValues.BindingIds);
         }
         if (guided.Kind == GuidedTaskKind.DetachBinding) return String.IsNullOrWhiteSpace(guidedBefore[0]) ? EnteredEditValues.AlreadyDetached : null;
-        if (guided.Kind == GuidedTaskKind.Activity) return EnteredEditValues.FieldReason(null, guidedFields, guidedBefore, EnteredEditValues.SameActivity);
-        if (guided.Kind == GuidedTaskKind.Wreck) return EnteredEditValues.FieldReason(null, guidedFields, guidedBefore, StarterPlacements.SameWreck);
+        if (guided.Kind == GuidedTaskKind.Activity) return guidedFlag == guidedFlagBefore ? EnteredEditValues.SameActivity : null;
+        if (guided.Kind == GuidedTaskKind.Wreck) return guidedFlag == guidedFlagBefore ? StarterPlacements.SameWreck : null;
         if (guided.Kind == GuidedTaskKind.MarkerId) return ReplacementMarkerIdState.MarkerIdSetReason(null, guidedFields[0], guidedBefore[0]);
         return null;
     }
