@@ -24,7 +24,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Session {
     // Non-partial MonoBehaviour host for world runtime, editing session, selection, gizmos, and UI collaborators.
     // Preserves reflection-targeted members (engine, inventory, ApplyScenePatchFiles, PresentationSnapshot, TerrainSnapshot, Inspect, Step).
-    public sealed class PatcherBehaviour : MonoBehaviour, IInspectedObject, IEditRequests, IWorldTools {
+    public sealed class PatcherBehaviour : MonoBehaviour {
         internal const string Version = "0.5.0";
         internal const string BindingPlace = "Track binding", PlacementPlace = "Placement", GizmoPlace = EditFeedback.GizmoPlace, SnapPlace = "Snap",
             ActivityPlace = "Activity", ModificationPlace = "Modification", SavePlace = "Save", TerrainPlace = "Terrain output",
@@ -139,65 +139,40 @@ namespace RailroaderScenePatcher.Session {
             CrossingConnections = new CrossingConnectionsPanel(this, Ui);
             MarkerIds = new ReplacementMarkerIdPanel(this, Ui);
             PadBinding = new PadBindingController(this);
-            Inspector = new InspectorLayout(Ui, this, this, this, feedback, (placementFields, binding, segmentFields, padLengthFields), Outliner, FilePanel, Duplicate,
+            Inspector = new InspectorLayout(Ui, Snapshot, Actions(), feedback, (placementFields, binding, segmentFields, padLengthFields), Outliner, FilePanel, Duplicate,
                 Guided, CrossingConnections, MarkerIds, PadBinding, EmptyFileCleanup, Recovery, builder => CompactRail.Draw(builder));
             CompactRail = new CompactRailView(this, Ui, Inspector);
         }
 
-        SceneObservation? IInspectedObject.Selected { get => Selected; set => Selected = value; }
-        SceneInventory? IInspectedObject.Inventory => inventory;
-        bool IInspectedObject.DefinitionsStale => definitions.Stale;
-        MapEditorAttachment? IInspectedObject.Attachment => attachment;
-        SceneCapabilities? IInspectedObject.Capabilities => capabilities;
-        bool IInspectedObject.MovesCrossingSetup => crossingCoverageScene?.MovesSetup == true;
-        bool IInspectedObject.MovesCrossing => crossingObjectScene?.MovesCrossing == true;
-        bool IInspectedObject.Editable => Editable;
-        bool IInspectedObject.HoldsConstructionSegments => HoldsConstructionSegments;
-        string? IInspectedObject.SeveralModificationsText => severalModifications;
-        void IInspectedObject.RefreshSeveralModifications() { severalModifications = SeveralModifications(Selected?.Identity); }
-        ObjectMarkingGroupPiece? IInspectedObject.InspectedGroupPiece(SceneObservation? row) => InspectedGroupPiece(row);
-        double[]? IInspectedObject.InspectedTrackPoint() => InspectedTrackPoint();
-        string? IInspectedObject.FocusUnavailable() => FocusUnavailable();
-        string? IInspectedObject.ChangeStamp() => ChangeStamp();
-        string[] IInspectedObject.CurrentPlacement() => CurrentPlacement();
-        double[] IInspectedObject.PlacementValues() => PlacementValues();
-        string[] IInspectedObject.CurrentBinding() => CurrentBinding();
-        IReadOnlyList<string> IInspectedObject.CurrentSegments() => CurrentSegments();
-        void IInspectedObject.Refresh() { CheckFileVersion(); if (!FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); BeginInspectRefresh(); } }
+        InspectorSnapshot Snapshot() => new InspectorSnapshot(
+            new SaveState(attachment, editingStatus, Requests.Place, ChangeStamp(),
+                (Edit: EditBlock(), Modification: IsStarter ? StarterBlock() : ObjectEditBlock(), Footer: FooterEditBlock(), WindowLock: WindowLockReason)),
+            new InspectedState(Selected, inventory, attachment, capabilities, (DefinitionsStale: definitions.Stale, Editable: Editable, HoldsSegments: HoldsConstructionSegments,
+                MovesCrossingSetup: crossingCoverageScene?.MovesSetup == true, MovesCrossing: crossingObjectScene?.MovesCrossing == true), severalModifications,
+                (FocusUnavailable: FocusUnavailable, TrackPoint: InspectedTrackPoint, Segments: CurrentSegments, GroupPiece: InspectedGroupPiece)),
+            new WorldState(selection, Selected, gizmo, snap, preparedSnap, (ChoosingSnap: choosingSnap, PickedBinding: HasPickedBinding, FollowsTracks: trackPoses != null),
+                selectionProblem, inputBlocker?.WorldInputProblem));
 
-        string? IEditRequests.WorkingPlace => Requests.Place;
-        string IEditRequests.EditingStatus => editingStatus;
-        string? IEditRequests.EditBlock() => EditBlock();
-        string? IEditRequests.WindowLockReason => WindowLockReason;
-        string? IEditRequests.ModificationBlock() => IsStarter ? StarterBlock() : ObjectEditBlock();
-        void IEditRequests.Edit(string place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind) =>
-            Edit(place, action, change, consumes, guarded: guarded, submitted: submitted, result: result, kind: kind);
-        T IEditRequests.TrackEditTerrain<T>(Func<T> edit) => TrackEditTerrain(edit);
-        void IEditRequests.Inspect() => Inspect();
-
-        SpatialSelection? IWorldTools.Selection => selection;
-        (string Text, StatusTone Tone, bool FromMarkings)? IWorldTools.SelectionProblem { get => selectionProblem; set => selectionProblem = value; }
-        string? IWorldTools.WorldInputProblem => inputBlocker.WorldInputProblem;
-        GizmoController? IWorldTools.Gizmo => gizmo;
-        SnapController? IWorldTools.Snap => snap;
-        SnapRequest? IWorldTools.PreparedSnap => preparedSnap;
-        bool IWorldTools.ChoosingSnap => choosingSnap;
-        bool IWorldTools.HasPickedBinding => HasPickedBinding;
-        bool IWorldTools.FollowsTracks => trackPoses != null;
-        void IWorldTools.BeginSelection(SelectionKind kind, SceneObservation? origin, TrackPickPurpose trackPurpose) => BeginSelection(kind, origin, trackPurpose: trackPurpose);
-        void IWorldTools.CancelSelection() => CancelSelection();
-        void IWorldTools.ClearInspection() => ClearInspection();
-        void IWorldTools.InspectObservation(SceneObservation observation) => InspectObservation(observation);
-        void IWorldTools.Focus(SceneObservation entry) => Focus(entry);
-        void IWorldTools.EndWorldEditAction() => EndWorldEditAction();
-        void IWorldTools.BeginSnap(SelectionKind kind) => BeginSnap(kind);
-        void IWorldTools.ClearSnap() => ClearSnap();
-        void IWorldTools.DiscardSnap() => DiscardSnap();
-        void IWorldTools.CancelGizmo() => CancelGizmo();
-        void IWorldTools.SetGizmoTool(global::UI.Gizmos.TransformGizmoMode tool) { gizmo?.SetMode(tool); WorldInputHooks.PlacementAction(); }
-        void IWorldTools.ReadPlacement() => ReadPlacement();
-        TrackLocation IWorldTools.NearestTrack(string segment, Vector3 at) => trackPoses.Nearest(segment, at);
-        ReferenceStatus IWorldTools.FollowAnchorStatus(FollowAnchor anchor) => NativeTrackPoses.FollowAnchorStatus(anchor);
+        InspectorActions Actions() => new InspectorActions(
+            attachment: () => attachment, selection: () => selection, gizmo: () => gizmo, snap: () => snap, prepared: () => preparedSnap,
+            capabilities: () => capabilities, poses: () => trackPoses, trackTerrain: TrackEditTerrain, cleanup: EmptyFileCleanup,
+            selected: () => Selected, inventory: () => inventory, currentPlacement: CurrentPlacement, currentBinding: CurrentBinding,
+            placementValues: PlacementValues, wreck: InspectedWreck, groupPiece: InspectedGroupPiece,
+            edit: (place, action, change, consumes, guarded, submitted, result, kind) => Edit(place, action, change, consumes, guarded: guarded, submitted: submitted, result: result, kind: kind),
+            beginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose),
+            commands: (Refresh: () => { CheckFileVersion(); if (!FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); BeginInspectRefresh(); } },
+                RefreshSeveralModifications: () => severalModifications = SeveralModifications(Selected?.Identity), Inspect: () => Inspect(),
+                ConfirmSelection: () => ConfirmSelection(), CancelSelection: () => CancelSelection(), ClearInspection: () => ClearInspection(),
+                ConsumeChoice: () => { selection?.Consume(); EndWorldEditAction(); }, CancelPickedBinding: () => CancelPickedBinding(),
+                DiscardSnap: () => DiscardSnap(), ReadNumericPlacement: () => ReadNumericPlacement()),
+            inspectCandidate: observation => { CancelGizmo(); InspectObservation(observation); }, focus: Focus,
+            select: entry => {
+                CancelGizmo(); ClearSnap();
+                if (inventory != null) Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
+                ReadPlacement();
+            },
+            beginSnap: BeginSnap, changePlacementMode: ChangePlacementMode, reportSelectionProblem: text => selectionProblem = (text, StatusTone.Bad, false),
+            setGizmoTool: tool => { if (selection?.Pending != null) return false; gizmo?.SetMode(tool); WorldInputHooks.PlacementAction(); return true; });
 
         internal bool Initialized { get; private set; }
         internal SceneObservation? Selected {
@@ -817,7 +792,7 @@ namespace RailroaderScenePatcher.Session {
                     ArmGizmo();
                     PadBinding.Arm();
                     Inspector.ShowLivePlacement();
-                    Inspector.ShowLiveGizmoDrag();
+                    Inspector.ShowLiveGizmoDrag(gizmo?.Active == true);
                     LogChoiceProblem();
                     feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
                     if (presentation.HelpRegion is string help && help != Inspector.HelpRegionOf(Inspector.ActiveTab) && ScenePatcherUi.TabHelpRegions.Contains(help))
@@ -1152,7 +1127,7 @@ namespace RailroaderScenePatcher.Session {
         // A stepped scan builds the outliner of its entries before it shows them, so the first draw after the scan doesn't.
         SceneInventory NewInventory() => new SceneInventory(native, entries => OutlinerGrouping.Prepared(entries, Outliner.TrackPoint));
 
-        void IWorldTools.ConfirmSelection() {
+        void ConfirmSelection() {
             var snapping = choosingSnap;
             try {
                 var inspectOnly = selection.Pending?.InspectOnly == true;
@@ -1207,7 +1182,7 @@ namespace RailroaderScenePatcher.Session {
             feedback.Refuse(place, action, PatcherLog.Reason(exception, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
 
         internal string EditBlock() => ObjectEditBlock() ?? severalModifications;
-        string? IEditRequests.FooterEditBlock() => EditingBlock()
+        string FooterEditBlock() => EditingBlock()
             ?? (attachment.Session.Blocked != null ? attachment.Session.Blocked + " Open Session details for recovery options." : null)
             ?? (Alive(Selected) ? null : DuplicateState.Gone);
         internal string StarterEditBlock() => StarterBlock() ?? severalModifications;
@@ -1241,7 +1216,7 @@ namespace RailroaderScenePatcher.Session {
             ResetSnapState();
             EndWorldEditAction();
         }
-        void IWorldTools.ChangePlacementMode(int mode) {
+        void ChangePlacementMode(int mode) {
             if (Inspector.PlacementMode == mode) return;
             if (Inspector.PlacementMode == SupportedEdits.SnapMode && (choosingSnap || preparedSnap != null || Requests.Kind == RequestKind.Snap)) DiscardSnap();
             Inspector.PlacementMode = mode;
@@ -1278,8 +1253,8 @@ namespace RailroaderScenePatcher.Session {
                 else feedback.AddNotice(ModificationPlace, "Cleared unapplied values for " + draft.Label + " (" + String.Join(" / ", draft.Draft) + ").", StatusTone.Plain);
             }
         }
-        void IWorldTools.ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocus(); ReadPlacement(); }
-        void IWorldTools.CancelPickedBinding() { ClearPickedTrack(); selection?.Consume(); ReadBinding(); EndWorldEditAction(); }
+        void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocus(); ReadPlacement(); }
+        void CancelPickedBinding() { ClearPickedTrack(); selection?.Consume(); ReadBinding(); EndWorldEditAction(); }
 
         internal string[] CurrentPlacement() {
             var values = PlacementValues();
@@ -1295,7 +1270,7 @@ namespace RailroaderScenePatcher.Session {
             return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
         }
         ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation row) => GroupPlacement.Read(row?.Handle as GameObject, row?.Identity, trackPlaced);
-        internal ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation row) {
+        internal ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation? row) {
             if (!ReferenceEquals(groupPlacementRead, row)) {
                 var sameObject = row != null && groupPlacementRead != null && ReferenceEquals(row.Handle, groupPlacementRead.Handle)
                     && TargetIdentity.SameObject(row.Identity, groupPlacementRead.Identity);
@@ -1536,9 +1511,6 @@ namespace RailroaderScenePatcher.Session {
             presentation?.RequestRefresh();
         }
 
-        string IInspectedObject.CopyIdText(SceneObservation entry) =>
-            attachment != null ? attachment.Session.CopyId(entry) : PatchEditingSession.CopyId(ModScenePatchFiles.MapIds(), entry);
-
         internal void Focus(SceneObservation entry) {
             try {
                 if (!(entry.Handle is GameObject target) || target == null) throw new InvalidOperationException("The inspected object no longer exists. " + WindowGuidance.ClickRefreshAndInspect);
@@ -1566,7 +1538,7 @@ namespace RailroaderScenePatcher.Session {
             return cut;
         }
 
-        bool? IInspectedObject.InspectedWreck() {
+        bool? InspectedWreck() {
             if (!IsStarter || attachment == null) return null;
             if (Time.frameCount < wreckFrame + 10 && ReferenceEquals(wreckOf, Selected.Handle)) return wreck;
             wreckFrame = Time.frameCount; wreckOf = Selected.Handle;
