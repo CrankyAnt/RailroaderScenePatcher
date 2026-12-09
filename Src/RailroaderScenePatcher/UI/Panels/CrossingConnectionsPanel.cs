@@ -64,7 +64,6 @@ namespace RailroaderScenePatcher.UI.Panels {
         CrossingConnectionsState State => host.Selected == null ? null : states.GetValue(host.Selected.Handle, _ => new CrossingConnectionsState());
         internal string SelectedCircuit => State?.Circuit;
         internal string ActiveCircuit => coverageCircuit;
-        internal string ActiveAddition => coverageAddition;
         internal CoveragePick? Choosing { get => choosing; set => choosing = value; }
         internal string PreviewSnapshot => draft.Revision + (preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error);
 
@@ -185,13 +184,10 @@ namespace RailroaderScenePatcher.UI.Panels {
             DrawLaunchers(builder, current, reason);
             host.Inspector.DrawCrossingBell(builder);
 
-            var bindings = host.Selected.MarkerBindings.Concat(host.Selected.OtherBindings).Where(line => !IsCircuitBinding(line));
+            var bindings = host.Selected.MarkerBindings.Concat(host.Selected.OtherBindings);
             var references = host.Selected.ConnectionReferences.Where(r => !r.Caption.StartsWith("Circuit ", StringComparison.Ordinal));
             ui.ObservedBindings(builder, references, bindings);
         }
-
-        static bool IsCircuitBinding(string line) => line.StartsWith("Circuit ", StringComparison.Ordinal) &&
-            CircuitCoverage.Roles.Any(role => line.IndexOf(" " + role + "=", StringComparison.Ordinal) >= 0);
 
         void DrawCircuitSummary(UIPanelBuilder builder, CrossingConnectionsState state, string key, string name, CircuitCoverage value, bool detachPrepared = false) {
             var detached = detachPrepared || value.Kind == CircuitKind.Detached;

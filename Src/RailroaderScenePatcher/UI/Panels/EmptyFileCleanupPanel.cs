@@ -36,9 +36,6 @@ namespace RailroaderScenePatcher.UI.Panels {
                 session => session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
         }
 
-        internal static Outcome RemoveModification(PatchEditingSession session, TargetIdentity target, InspectedTarget inspected, EmptyFileChoice? choice) =>
-            choice.HasValue ? session.Remove(target, inspected, choice.Value) : session.Remove(target, inspected);
-
         void Review(string place, string action, string introduction,
             Func<PatchEditingSession, IReadOnlyList<string>> content, Func<bool> sameTarget, Action<EmptyFileChoice, Action> apply,
             Action proceedWithoutQuestion = null) {

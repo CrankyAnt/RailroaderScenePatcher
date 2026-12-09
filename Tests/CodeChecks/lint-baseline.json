@@ -500,7 +500,7 @@
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": 2,
     "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Panels/DuplicatePanel.cs": 2,
-    "Src/RailroaderScenePatcher/UI/Panels/EmptyFileCleanupPanel.cs": 4,
+    "Src/RailroaderScenePatcher/UI/Panels/EmptyFileCleanupPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Panels/FilePanel.cs": 6,
     "Src/RailroaderScenePatcher/UI/Panels/GuidedTaskPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Panels/ReplacementMarkerIdPanel.cs": 2,

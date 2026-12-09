@@ -35,7 +35,7 @@ internal static class SessionEdits {
     internal static SessionEdit Follow(TargetIdentity target, Func<FollowAnchor> anchor) => (session, inspection) => session.Follow(target, anchor(), inspection);
     internal static SessionEdit StopFollowing(TargetIdentity target) => (session, inspection) => session.StopFollowing(target, inspection);
     internal static SessionEdit RemoveModification(TargetIdentity target, EmptyFileChoice? choice) =>
-        (session, inspection) => EmptyFileCleanupPanel.RemoveModification(session, target, inspection, choice);
+        (session, inspection) => choice.HasValue ? session.Remove(target, inspection, choice.Value) : session.Remove(target, inspection);
     internal static SessionEdit RemoveTogether(IReadOnlyList<TargetIdentity> targets, EmptyFileChoice? choice) => (session, inspection) => session.RemoveTogether(targets, inspection, choice);
     internal static SessionEdit Around(SessionEdit edit, Action? before, Action<Outcome?> after) => (session, inspection) => {
         before?.Invoke();

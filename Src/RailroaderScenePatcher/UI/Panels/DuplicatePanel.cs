@@ -125,7 +125,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         void RemoveCrossing(TargetIdentity identity, EmptyFileChoice? choice) {
             string refused = null; var tone = StatusTone.Plain;
             try {
-                var outcome = EmptyFileCleanupPanel.RemoveModification(host.Attachment.Session, identity, null, choice);
+                var outcome = SessionEdits.RemoveModification(identity, choice)(host.Attachment.Session, null);
                 if (outcome == null || !outcome.Applied) { refused = outcome?.Error; if (refused == null) { refused = "The crossing could not be removed."; tone = StatusTone.Bad; } }
             }
             catch (Exception e) { refused = PatcherLog.Reason(e); }
