@@ -126,11 +126,16 @@ namespace RailroaderScenePatcher.Session {
             if (Ui != null) return;
             Ui = new ScenePatcherUi(this);
             Outliner = new OutlinerPanel(this, Ui);
-            EmptyFileCleanup = new EmptyFileCleanupPanel(this, Ui);
             Recovery = new ScenePatchFileRecoveryPanel(Ui, () => attachment, feedback,
                 (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: () => editingStatus = ReadyStatus(), ReplaceDiagnostics: ReplaceEditedDiagnostics));
             FilePanel = new FilePanel(Ui, () => attachment, feedback, Recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,
                 ReadDrafts: () => ReadEditDrafts(), RestoreDrafts: RestoreEditDrafts, TrackTerrain: TrackEditTerrain));
+            EmptyFileCleanup = new EmptyFileCleanupPanel(Ui, () => attachment, feedback, (WindowLock: () => WindowLockReason, EditingBlock: EditingBlock,
+                Busy: () => Requests.Busy, ChangeStamp: ChangeStamp, InventoryStale: () => inventory.IsStale, Queue: QueueRun, BeginEdit: BeginEdit,
+                ReadDrafts: () => ReadEditDrafts(), RemovedAll: drafts => {
+                    CrossingConnections.CloseForm(); Outliner.ClearCrossingNode();
+                    OwnChange(); fullRefresh = true; RefreshAfterEdit(drafts);
+                }));
             Duplicate = new DuplicatePanel(this, Ui);
             Guided = new GuidedTaskPanel(this, Ui);
             CrossingConnections = new CrossingConnectionsPanel(this, Ui);
@@ -152,7 +157,7 @@ namespace RailroaderScenePatcher.Session {
 
         InspectorActions Actions() => new InspectorActions(
             attachment: () => attachment, selection: () => selection, gizmo: () => gizmo, snap: () => snap, prepared: () => preparedSnap,
-            capabilities: () => capabilities, poses: () => trackPoses, trackTerrain: TrackEditTerrain, cleanup: EmptyFileCleanup,
+            capabilities: () => capabilities, poses: () => trackPoses, trackTerrain: TrackEditTerrain,
             selected: () => Selected, inventory: () => inventory, currentPlacement: CurrentPlacement, currentBinding: CurrentBinding,
             placementValues: PlacementValues, wreck: InspectedWreck, groupPiece: InspectedGroupPiece,
             edit: (place, action, change, consumes, guarded, submitted, result, kind) => Edit(place, action, change, consumes, guarded: guarded, submitted: submitted, result: result, kind: kind),
@@ -207,7 +212,6 @@ namespace RailroaderScenePatcher.Session {
         internal bool HoldsConstructionSegments => Selected != null && (Selected.Identity.Structure == ConstructionSceneryScene.Structure
             || (Selected.Identity.Structure == SceneObjects.Structure && Selected.Handle is GameObject root && ConstructionSegmentNative.On(root) != null));
         internal void MarkGizmoEnded() { gizmoEnded = Time.frameCount; }
-        internal void MarkFullRefresh() { fullRefresh = true; }
         internal void ClearPickedTrack() { pickedTrackLocation = null; pickedTrackSelection = null; }
 
         static EditFeedback NewFeedback() {
@@ -1321,9 +1325,11 @@ namespace RailroaderScenePatcher.Session {
             return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, ShownNumber.Text(at.Distance) };
         }
 
+        void BeginEdit() { EndWorldEditAction(); presentation?.ClearFocus(); }
+        void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused, RequestKind kind) => Queue(place, action, run, refused, kind: kind);
+
         internal void Edit(string place, string action, SessionEdit change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null, RequestKind kind = RequestKind.Other) {
-            EndWorldEditAction();
-            presentation?.ClearFocus();
+            BeginEdit();
             Queue(place, action, pin => {
                 var fixedPlacement = place == PlacementPlace || place == SnapPlace || (place == FollowPlace && action == "Stop following");
                 var completion = PadBindingWindow.Completion(IsPad && (fixedPlacement || place == FollowPlace), action, result);

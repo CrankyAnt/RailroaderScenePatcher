@@ -14,138 +14,133 @@ using UI.Builder;
 using UnityEngine.UI;
 using UnityEngine;
 
-namespace RailroaderScenePatcher.UI.Panels {
-    internal sealed class EmptyFileCleanupPanel {
-        const string RemoveAllModifications = "Remove all modifications";
-        const string RemoveEmptyFile = "Remove empty scene patch file";
-        const string CleanupPending = "Save will remove the empty scene patch file and the Scene Patcher dependency.";
+namespace RailroaderScenePatcher.UI.Panels;
 
-        readonly PatcherBehaviour host;
-        readonly ScenePatcherUi ui;
+internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAttachment?> attachment, EditFeedback feedback,
+    (Func<string?> WindowLock, Func<string?> EditingBlock, Func<bool> Busy, Func<string?> ChangeStamp, Func<bool> InventoryStale, QueueRun Queue, Action BeginEdit,
+        Func<EditDrafts?> ReadDrafts, Action<EditDrafts?> RemovedAll) session) {
+    const string RemoveAllModifications = "Remove all modifications";
+    const string RemoveEmptyFile = "Remove empty scene patch file";
+    const string CleanupPending = "Save will remove the empty scene patch file and the Scene Patcher dependency.";
+    const string RecoveryPlace = ScenePatchFileRecoveryPanel.RecoveryPlace;
 
-        internal EmptyFileCleanupPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
+    internal string? CleanupCommandBlock() => session.WindowLock() ?? session.EditingBlock()
+        ?? (attachment()?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
+        ?? (session.Busy() ? "Wait for the current edit to finish." : null);
 
-        internal string CleanupCommandBlock() => host.WindowLockReason ?? host.EditingBlock()
-            ?? (host.Attachment?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
-            ?? (host.Requests.Busy ? "Wait for the current edit to finish." : null);
+    internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) =>
+        RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
+    internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) {
+        Review(place, InspectorLayout.RemoveModification, "Removing this modification leaves the scene patch file empty.",
+            editor => editor.Session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
+    }
 
-        internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) =>
-            RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
-        internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) {
-            Review(place, InspectorLayout.RemoveModification, "Removing this modification leaves the scene patch file empty.",
-                session => session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
-        }
-
-        void Review(string place, string action, string introduction,
-            Func<PatchEditingSession, IReadOnlyList<string>> content, Func<bool> sameTarget, Action<EmptyFileChoice, Action> apply,
-            Action proceedWithoutQuestion = null) {
-            if (CleanupCommandBlock() is string reason) { host.Feedback.Refuse(place, action, reason); return; }
-            var editor = host.Attachment;
-            var session = editor.Session;
-            try {
-                var unknown = content(session);
-                if (unknown == null) { if (sameTarget()) proceedWithoutQuestion?.Invoke(); return; }
-                var history = session.HistoryState;
-                var stamp = host.ChangeStamp();
-                var fileVersion = session.VersionState;
-                var observedVersion = session.ObservedVersion;
-                var document = session.ScenePatchFileText;
-                void ValidateReview() {
-                    if (!ReferenceEquals(editor, host.Attachment) || host.Presentation?.IsOpen != true || !sameTarget()
-                        || session.HistoryState != history || host.ChangeStamp() != stamp
-                        || session.VersionState != fileVersion || session.ObservedVersion != observedVersion
-                        || session.ScenePatchFileText != document
-                        || !(content(session)?.SequenceEqual(unknown, StringComparer.Ordinal) ?? false))
-                        throw new InvalidOperationException("The editing session changed. " + WindowGuidance.SelectActionAgain);
-                }
-                var answered = false;
-                void Choose(EmptyFileChoice choice, Action dismiss) {
-                    if (answered) return;
-                    answered = true;
-                    dismiss();
-                    if (choice == EmptyFileChoice.Cancel || !ReferenceEquals(editor, host.Attachment) || host.Presentation?.IsOpen != true) return;
-                    try {
-                        if (CleanupCommandBlock() is string blocked) { host.Feedback.Refuse(place, action, blocked); return; }
-                        ValidateReview();
-                        apply(choice, ValidateReview);
-                    } catch (Exception e) { host.Feedback.Refuse(place, action, PatcherLog.Reason(e)); }
-                }
-                ConfirmDialog.Show(
-                    RemoveEmptyFile + "?",
-                    introduction + "\nRemove the empty scene patch file and the Scene Patcher dependency on the next Save?",
-                    600,
-                    (buttons, dismiss) => {
-                        buttons.AddButtonMedium("Cancel", () => Choose(EmptyFileChoice.Cancel, dismiss));
-                        buttons.AddButtonMedium("Keep", () => Choose(EmptyFileChoice.Keep, dismiss));
-                        buttons.AddButtonMedium("Remove on Save", () => Choose(EmptyFileChoice.Remove, dismiss));
-                    },
-                    onCancel: dismiss => Choose(EmptyFileChoice.Cancel, dismiss),
-                    extraContent: unknown.Count == 0 ? (Action<UIPanelBuilder>)null : builder => {
-                        ScenePatcherUi.PlainLabel(builder, "Deleting the file also discards these unrecognized fields.");
-                        var fields = String.Join("\n", unknown);
-                        if (unknown.Count == 1 && fields.Length <= 60) ScenePatcherUi.PlainLabel(builder, fields);
-                        else {
-                            var view = ui.Presentation.Scroll(builder, 0, body => ScenePatcherUi.PlainLabel(body, fields), keepPosition: false);
-                            var scroll = view.GetComponent<ScrollRect>();
-                            var label = scroll.content.GetComponentInChildren<TMP_Text>();
-                            var layout = view.GetComponent<LayoutElement>();
-                            layout.minHeight = layout.preferredHeight = Mathf.Min(100f, label.GetPreferredValues(fields, 480f, 0).y + 12f);
-                            layout.flexibleHeight = 0;
-                        }
-                    });
-            } catch (Exception e) { host.Feedback.Refuse(place, action, PatcherLog.Reason(e)); }
-        }
-
-        internal void Draw(UIPanelBuilder builder, PatchEditingSession session) {
-            if (session.HasPendingEmptyFileCleanup) { ScenePatcherUi.PlainLabel(builder, CleanupPending); return; }
-            if (session.Blocked != null || session.VersionState != FileVersionState.None) return;
-            var blocked = CleanupCommandBlock();
-            if (session.ModificationCount > 0) {
-                const string tip = "Remove every modification in the edited mod's scene patch file. Choose what to do with the empty file before removing anything.";
-                ui.Button(builder, RemoveAllModifications, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications,
-                    "Removing all modifications leaves the scene patch file empty.",
-                    current => current.ModificationCount > 0 ? current.CleanupUnknownContent : null, () => ui.Presentation.DetailsOpen,
-                    RemoveAllWithCleanup))
-                    .Disable(blocked != null).Tooltip(RemoveAllModifications, EditReasons.Tooltip(tip, blocked));
-            } else if (session.CanOfferEmptyFileCleanup) {
-                const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
-                ui.Button(builder, RemoveEmptyFile, () => Review(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile,
-                    "The scene patch file has no modifications.",
-                    current => current.CanOfferEmptyFileCleanup ? current.CleanupUnknownContent : null, () => ui.Presentation.DetailsOpen,
-                    (choice, _) => ChooseEmptyFileCleanup(choice)))
-                    .Disable(blocked != null).Tooltip(RemoveEmptyFile, EditReasons.Tooltip(tip, blocked));
+    void Review(string place, string action, string introduction,
+        Func<MapEditorAttachment, IReadOnlyList<string>?> content, Func<bool> sameTarget, Action<EmptyFileChoice, Action> apply,
+        Action? proceedWithoutQuestion = null) {
+        if (CleanupCommandBlock() is string reason) { feedback.Refuse(place, action, reason); return; }
+        var editor = attachment()!;
+        var current = editor.Session;
+        try {
+            var unknown = content(editor);
+            if (unknown == null) { if (sameTarget()) proceedWithoutQuestion?.Invoke(); return; }
+            var history = current.HistoryState;
+            var stamp = session.ChangeStamp();
+            var fileVersion = current.VersionState;
+            var observedVersion = current.ObservedVersion;
+            var document = current.ScenePatchFileText;
+            void ValidateReview() {
+                if (!ReferenceEquals(editor, attachment()) || ui.Presentation?.IsOpen != true || !sameTarget()
+                    || current.HistoryState != history || session.ChangeStamp() != stamp
+                    || current.VersionState != fileVersion || current.ObservedVersion != observedVersion
+                    || current.ScenePatchFileText != document
+                    || !(content(editor)?.SequenceEqual(unknown, StringComparer.Ordinal) ?? false))
+                    throw new InvalidOperationException("The editing session changed. " + WindowGuidance.SelectActionAgain);
             }
-        }
-
-        void RemoveAllWithCleanup(EmptyFileChoice choice, Action validateReview) {
-            host.EndWorldEditAction();
-            host.Presentation?.ClearFocus();
-            host.Queue(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, _ => {
-                if (host.Inventory.IsStale) {
-                    host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, new Refusal(RefusalCode.StaleInventory, SceneInventory.StaleRefusal + ". Click Refresh and try again."));
-                    return;
-                }
+            var answered = false;
+            void Choose(EmptyFileChoice choice, Action dismiss) {
+                if (answered) return;
+                answered = true;
+                dismiss();
+                if (choice == EmptyFileChoice.Cancel || !ReferenceEquals(editor, attachment()) || ui.Presentation?.IsOpen != true) return;
                 try {
-                    validateReview();
-                    var drafts = host.ReadEditDrafts();
-                    var outcome = host.Attachment.Session.RemoveAll(choice);
-                    if (!outcome.Applied) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, outcome.Error); return; }
-                    host.CrossingConnections.CloseForm();
-                    host.Outliner.ClearCrossingNode();
-                    host.OwnChange();
-                    host.MarkFullRefresh();
-                    host.RefreshAfterEdit(drafts);
-                    host.Feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "All modifications removed.", StatusTone.Plain);
-                    host.Attachment.RefreshChrome();
-                } catch (Exception e) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveAllModifications, PatcherLog.Reason(e)); }
-            });
-        }
+                    if (CleanupCommandBlock() is string blocked) { feedback.Refuse(place, action, blocked); return; }
+                    ValidateReview();
+                    apply(choice, ValidateReview);
+                } catch (Exception e) { feedback.Refuse(place, action, PatcherLog.Reason(e)!); }
+            }
+            ConfirmDialog.Show(
+                RemoveEmptyFile + "?",
+                introduction + "\nRemove the empty scene patch file and the Scene Patcher dependency on the next Save?",
+                600,
+                (buttons, dismiss) => {
+                    buttons.AddButtonMedium("Cancel", () => Choose(EmptyFileChoice.Cancel, dismiss));
+                    buttons.AddButtonMedium("Keep", () => Choose(EmptyFileChoice.Keep, dismiss));
+                    buttons.AddButtonMedium("Remove on Save", () => Choose(EmptyFileChoice.Remove, dismiss));
+                },
+                onCancel: dismiss => Choose(EmptyFileChoice.Cancel, dismiss),
+                extraContent: unknown.Count == 0 ? null : builder => {
+                    ScenePatcherUi.PlainLabel(builder, "Deleting the file also discards these unrecognized fields.");
+                    var fields = String.Join("\n", unknown);
+                    if (unknown.Count == 1 && fields.Length <= 60) ScenePatcherUi.PlainLabel(builder, fields);
+                    else {
+                        var view = ui.Presentation!.Scroll(builder, 0, body => ScenePatcherUi.PlainLabel(body, fields), keepPosition: false);
+                        var scroll = view.GetComponent<ScrollRect>();
+                        var label = scroll.content.GetComponentInChildren<TMP_Text>();
+                        var layout = view.GetComponent<LayoutElement>();
+                        layout.minHeight = layout.preferredHeight = Mathf.Min(100f, label.GetPreferredValues(fields, 480f, 0).y + 12f);
+                        layout.flexibleHeight = 0;
+                    }
+                });
+        } catch (Exception e) { feedback.Refuse(place, action, PatcherLog.Reason(e)!); }
+    }
 
-        void ChooseEmptyFileCleanup(EmptyFileChoice choice) {
-            var outcome = host.Attachment.Session.ChooseEmptyFileCleanup(choice);
-            if (!outcome.Applied) { host.Feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, RemoveEmptyFile, outcome.Error); return; }
-            host.Attachment.RefreshChrome();
-            host.Presentation?.RequestRefresh();
+    internal void Draw(UIPanelBuilder builder) {
+        if (attachment()?.Session is not { } current) return;
+        if (current.HasPendingEmptyFileCleanup) { ScenePatcherUi.PlainLabel(builder, CleanupPending); return; }
+        if (current.Blocked != null || current.VersionState != FileVersionState.None) return;
+        var blocked = CleanupCommandBlock();
+        if (current.ModificationCount > 0) {
+            const string tip = "Remove every modification in the edited mod's scene patch file. Choose what to do with the empty file before removing anything.";
+            ui.Button(builder, RemoveAllModifications, () => Review(RecoveryPlace, RemoveAllModifications,
+                "Removing all modifications leaves the scene patch file empty.",
+                editor => editor.Session.ModificationCount > 0 ? editor.Session.CleanupUnknownContent : null, () => ui.Presentation!.DetailsOpen,
+                RemoveAllWithCleanup))
+                .Disable(blocked != null).Tooltip(RemoveAllModifications, EditReasons.Tooltip(tip, blocked));
+        } else if (current.CanOfferEmptyFileCleanup) {
+            const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
+            ui.Button(builder, RemoveEmptyFile, () => Review(RecoveryPlace, RemoveEmptyFile,
+                "The scene patch file has no modifications.",
+                editor => editor.Session.CanOfferEmptyFileCleanup ? editor.Session.CleanupUnknownContent : null, () => ui.Presentation!.DetailsOpen,
+                (choice, _) => ChooseEmptyFileCleanup(choice)))
+                .Disable(blocked != null).Tooltip(RemoveEmptyFile, EditReasons.Tooltip(tip, blocked));
         }
+    }
+
+    void RemoveAllWithCleanup(EmptyFileChoice choice, Action validateReview) {
+        session.BeginEdit();
+        session.Queue(RecoveryPlace, RemoveAllModifications, _ => {
+            if (session.InventoryStale()) {
+                feedback.Refuse(RecoveryPlace, RemoveAllModifications, new Refusal(RefusalCode.StaleInventory, SceneInventory.StaleRefusal + ". Click Refresh and try again."));
+                return;
+            }
+            try {
+                validateReview();
+                var drafts = session.ReadDrafts();
+                var outcome = attachment()!.Session.RemoveAll(choice);
+                if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, RemoveAllModifications, outcome.Error!); return; }
+                session.RemovedAll(drafts);
+                feedback.Report(RecoveryPlace, "All modifications removed.", StatusTone.Plain);
+                attachment()!.RefreshChrome();
+            } catch (Exception e) { feedback.Refuse(RecoveryPlace, RemoveAllModifications, PatcherLog.Reason(e)!); }
+        });
+    }
+
+    void ChooseEmptyFileCleanup(EmptyFileChoice choice) {
+        var editor = attachment()!;
+        var outcome = editor.Session.ChooseEmptyFileCleanup(choice);
+        if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, RemoveEmptyFile, outcome.Error!); return; }
+        editor.RefreshChrome();
+        ui.Presentation?.RequestRefresh();
     }
 }

@@ -1215,7 +1215,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         ScenePatcherUi.Section(builder, "Editing");
         builder.AddLabel(ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(String.IsNullOrEmpty(Save.EditingStatus) ? "Editing is unavailable." : PatcherLog.WithoutAbsolutePaths(Save.EditingStatus))));
         if (Save.Attached) {
-            act.DrawCleanup(builder);
+            cleanupPanel.Draw(builder);
             if (status.Reload != null) ScenePatcherUi.PlainLabel(builder, "Reload required: " + status.Reload);
             DrawReloadButton(builder);
             if (Save.LastSaveFailure.Value is { } failure) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, failure));

@@ -18,6 +18,9 @@ namespace RailroaderScenePatcher.Session;
 internal delegate void EditSubmit(string place, string action, SessionEdit change, bool consumes = false, bool guarded = true, string[]? submitted = null,
     string? result = null, RequestKind kind = RequestKind.Other);
 
+internal delegate void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null,
+    RequestKind kind = RequestKind.Other);
+
 internal delegate void SelectionStart(SelectionKind kind, SceneObservation? origin, TrackPickPurpose trackPurpose = TrackPickPurpose.Other);
 
 internal sealed class EditDrafts(SceneObservation target, (string Label, string[] Fields, string[] Draft)[] groups) {
@@ -51,7 +54,7 @@ internal static class SessionEdits {
 }
 
 internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Func<SpatialSelection?> selection, Func<GizmoController?> gizmo, Func<SnapController?> snap,
-    Func<SnapRequest?> prepared, Func<SceneCapabilities?> capabilities, Func<NativeTrackPoses?> poses, Func<Func<Outcome>, Outcome> trackTerrain, EmptyFileCleanupPanel cleanup,
+    Func<SnapRequest?> prepared, Func<SceneCapabilities?> capabilities, Func<NativeTrackPoses?> poses, Func<Func<Outcome>, Outcome> trackTerrain,
     Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<string[]> currentPlacement, Func<string[]> currentBinding, Func<double[]> placementValues,
     Func<bool?> wreck, Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece, EditSubmit edit, SelectionStart beginSelection,
     (Action Refresh, Action RefreshSeveralModifications, Action Inspect, Action ConfirmSelection, Action CancelSelection, Action ClearInspection,
@@ -84,7 +87,6 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Fu
     internal Outcome? RetryTerrain(TargetIdentity target) => attachment() is { } current ? trackTerrain(() => current.Session.RetryOutput(target)) : null;
     internal void CopyDiagnosis() { if (attachment() is { } current) GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.Session.ScenePatchFileDiagnostics, current.Session.VersionMessage); }
     internal void ReloadMapEditor() { if (attachment() is { } current) MapEditorReload.Request(current, MapEditorReload.ActiveMapId); }
-    internal void DrawCleanup(UIPanelBuilder builder) { if (attachment() is { } current) cleanup.Draw(builder, current.Session); }
     internal void CancelGizmoDrag() => gizmo()?.Cancel();
     internal static ReferenceStatus FollowStatus(FollowAnchor anchor) => NativeTrackPoses.FollowAnchorStatus(anchor);
 
