@@ -131,8 +131,7 @@ namespace RailroaderScenePatcher.Session {
                     ClearInspection: ClearInspection, Select: observation => {
                         CancelGizmo(); ClearSnap();
                         Selected = InventoryPresentationState.CurrentSelection(inventory, observation);
-                        ReadPlacement();
-                    }, TrackPoints: TrackPoints),
+                    }, ReadPlacement: ReadPlacement, TrackPoints: TrackPoints),
                 (DrawLeftBand: builder => Inspector.DrawLeftBandSection(builder), IsChanged: entry => Inspector.IsChanged(entry), IsAdded: entry => Inspector.IsAdded(entry),
                     FailureOf: entry => Inspector.FailureOf(entry), EditedModId: () => Inspector.EditedModId));
             Recovery = new ScenePatchFileRecoveryPanel(Ui, () => attachment, feedback,
@@ -149,12 +148,17 @@ namespace RailroaderScenePatcher.Session {
                 (Edit: SubmitEdit, Queue: QueueRun, ChangeStamp: ChangeStamp, EditBlock: EditBlock, FileLocked: () => FilePanel.Locked, Guided: () => Guided.Enabled),
                 (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, ChoiceBlock: () => Inspector.ChoiceBlock, PickBlock: () => Inspector.CoveragePickBlock,
                     DrawBell: builder => Inspector.DrawCrossingBell(builder)),
-                (Selection: () => selection, BeginPick: pick => BeginSelection(SelectionKind.TrackSegment, Selected, pick), CancelSelection: CancelSelection, Locate: LocateClick),
+                (Selection: () => selection, BeginPick: pick => BeginSelection(SelectionKind.TrackSegment, Selected, pick), CancelSelection: CancelSelection, TrackGraph: () => trackPoses != null, Locate: LocateClick),
                 (EndMark: at => CoverageRoutes.EndMark(trackPoses, at), Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner, trackPoses),
                     Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route, ranges, owner, trackPoses)));
             var blocks = (Edit: (Func<string>)EditBlock, Starter: (Func<string>)StarterEditBlock, Unavailable: (Func<string, string>)(edit => Inspector.EditUnavailable(edit)));
             MarkerIds = new ReplacementMarkerIdPanel(Ui, () => Selected, () => inventory, () => attachment, feedback, SubmitEdit, blocks,
-                (Select: SelectEntry, ShowTab: tab => Inspector.ActiveTab = tab, ClearCircuit: () => CrossingConnections.ClearCircuitSelection(),
+                (Select: entry => {
+                        CancelGizmo(); ClearSnap();
+                        CrossingConnections.ClearCircuitSelection();
+                        Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
+                        ReadPlacement();
+                    }, ShowTab: tab => Inspector.ActiveTab = tab,
                     GuidedBlock: kind => Guided.Block(kind), StartGuided: kind => Guided.Start(kind)));
             Guided = new GuidedTaskPanel(Ui, () => Selected, () => inventory, () => attachment, () => capabilities, feedback, MarkerIds,
                 (Edit: SubmitEdit, Queue: QueueRun, Pending: () => Requests.Pending, CancelRequest: CancelRequest, EditBlock: blocks.Edit, StarterBlock: blocks.Starter,
@@ -227,17 +231,10 @@ namespace RailroaderScenePatcher.Session {
         internal NativePresentation Presentation => presentation;
         internal MapEditorAttachment Attachment => attachment;
         internal SpatialSelection Selection => selection;
-        SnapController Snap => snap;
-        SnapRequest PreparedSnap => preparedSnap;
-        GizmoController Gizmo => gizmo;
         internal EditFeedback Feedback => feedback;
         internal RequestQueue Requests => requests ?? (requests = new RequestQueue(feedback));
         internal SceneCapabilities Capabilities => capabilities;
         internal NativeTrackPoses TrackPoses => trackPoses;
-        CrossingCoverageScene CrossingCoverageScene => crossingCoverageScene;
-        CrossingObjectScene CrossingObjectScene => crossingObjectScene;
-        List<string> Diagnostics => diagnostics;
-        string ReloadRequirement => reloadRequirement;
         internal string[] PlacementFields => placementFields;
         internal string[] BindingFields => binding;
         bool HasPickedBinding => pickedTrackSelection != null && ReferenceEquals(pickedTrackSelection, selection?.Confirmed);
@@ -1219,19 +1216,17 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
-        (TrackLocation? At, TrackClick Problem) LocateClick(SpatialCandidate candidate, string segment) {
-            if (trackPoses == null) return (null, TrackClick.NoTrackGraph);
+        (TrackLocation? At, bool Found) LocateClick(SpatialCandidate candidate, string segment) {
             var point = selection.ClickedPoint(candidate);
-            if (point == null) return (null, TrackClick.NoPoint);
-            return (trackPoses.Nearest(segment, SceneCoordinates.ToScene(point.Value)), TrackClick.None);
+            return point == null ? (null, false) : (trackPoses.Nearest(segment, SceneCoordinates.ToScene(point.Value)), true);
         }
 
         void PlaceAtClick(SpatialCandidate candidate, ConfirmedSelection picked) {
             const string action = "Select track location";
+            if (trackPoses == null) { feedback.Refuse(BindingPlace, action, "the track graph is unavailable in this game build. " + WindowGuidance.EnterByHand); return; }
             try {
-                var (at, problem) = LocateClick(candidate, picked.Identity.Identifier);
-                if (problem == TrackClick.NoTrackGraph) { feedback.Refuse(BindingPlace, action, "the track graph is unavailable in this game build. " + WindowGuidance.EnterByHand); return; }
-                if (problem == TrackClick.NoPoint) { feedback.Refuse(BindingPlace, action, "the patcher couldn't find the clicked point on the track segment. " + WindowGuidance.EnterByHand); return; }
+                var (at, found) = LocateClick(candidate, picked.Identity.Identifier);
+                if (!found) { feedback.Refuse(BindingPlace, action, "the patcher couldn't find the clicked point on the track segment. " + WindowGuidance.EnterByHand); return; }
                 if (!EnteredEditValues.FillTrackLocation(binding, at)) { feedback.Refuse(BindingPlace, action, "The track location has an invalid segment ID, end, or distance. " + WindowGuidance.EnterTrackLocation); return; }
                 pickedTrackLocation = at;
             } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }

@@ -1082,8 +1082,9 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 var acts = new[] {
                     ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; EditTarget(identity, PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", target => SessionEdits.Edit(target, null, enable)); }, other: enabled ? "Enable" : "Disable"),
                     ScenePatcherUi.Slot(ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue),
-                        () => EditTarget(identity, PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", SessionEdits.ClearActivity)) };
-                return withDuplicate ? acts.Concat(new[] { duplicatePanel.DuplicateAct() }).ToArray() : acts;
+                        () => EditTarget(identity, PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", SessionEdits.ClearActivity)),
+                    duplicatePanel.DuplicateAct() };
+                return withDuplicate ? acts : acts.Take(acts.Length - 1).ToArray();
             }
         }
     }

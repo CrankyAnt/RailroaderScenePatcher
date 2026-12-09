@@ -20,8 +20,6 @@ internal delegate void EditSubmit(string place, string action, SessionEdit chang
 
 internal enum PlacementEffect { None, Fixes, Follows }
 
-internal enum TrackClick { None, NoTrackGraph, NoPoint }
-
 internal delegate void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null,
     RequestKind kind = RequestKind.Other);
 

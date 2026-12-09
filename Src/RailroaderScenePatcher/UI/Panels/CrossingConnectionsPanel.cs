@@ -29,7 +29,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     Func<CrossingCoverageScene?> coverageScene, EditFeedback feedback,
     (EditSubmit Edit, QueueRun Queue, Func<string?> ChangeStamp, Func<string?> EditBlock, Func<bool> FileLocked, Func<bool> Guided) session,
     (Func<string> ActiveTab, Action<string> ShowTab, Func<string?> ChoiceBlock, Func<string?> PickBlock, Action<UIPanelBuilder> DrawBell) inspector,
-    (Func<SpatialSelection?> Selection, Action<CoveragePick> BeginPick, Action CancelSelection, Func<SpatialCandidate, string, (TrackLocation? At, TrackClick Problem)> Locate) world,
+    (Func<SpatialSelection?> Selection, Action<CoveragePick> BeginPick, Action CancelSelection, Func<bool> TrackGraph,
+        Func<SpatialCandidate, string, (TrackLocation? At, bool Found)> Locate) world,
     (Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark, Func<CircuitRoute, GameObject?, IslandSpan?> Propose,
         Func<CircuitRoute?, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<string>> Warnings) track) {
     const string CoveragePlace = PatcherBehaviour.CoveragePlace;
@@ -388,10 +389,10 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     TrackLocation? ClickedLocation(SpatialCandidate candidate, ConfirmedSelection picked) {
         const string action = "Track location from the click";
         var segment = picked.Identity.Identifier!;
+        if (!world.TrackGraph()) { feedback.Refuse(CoveragePlace, action, "the track graph is unavailable in this game build, so the patcher can't locate the click on the track"); return null; }
         try {
-            var (at, problem) = world.Locate(candidate, segment);
-            if (problem == TrackClick.NoTrackGraph) { feedback.Refuse(CoveragePlace, action, "the track graph is unavailable in this game build, so the patcher can't locate the click on the track"); return null; }
-            if (problem == TrackClick.NoPoint) throw new InvalidOperationException("the patcher couldn't find the clicked point on the segment's curve");
+            var (at, found) = world.Locate(candidate, segment);
+            if (!found) throw new InvalidOperationException("the patcher couldn't find the clicked point on the segment's curve");
             if (at == null || at.Segment != segment) throw new InvalidOperationException("the patcher couldn't measure the distance along segment " + segment);
             return at;
         } catch (Exception e) {
