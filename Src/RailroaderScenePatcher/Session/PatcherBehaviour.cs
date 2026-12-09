@@ -126,7 +126,17 @@ namespace RailroaderScenePatcher.Session {
         void EnsureCollaborators() {
             if (Ui != null) return;
             Ui = new ScenePatcherUi(this);
-            Outliner = new OutlinerPanel(this, Ui);
+            Outliner = new OutlinerPanel(Ui, () => Selected, () => inventory, feedback,
+                () => UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared),
+                (FileLocked: () => FilePanel.Locked, LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
+                    AskBeforeSelecting: (target, name, select) => Duplicate.AskBeforeOutlinerSelection(target, name, select), GuidedSelect: observation => Guided.Select(observation),
+                    ClearInspection: ClearInspection, Select: observation => {
+                        CancelGizmo(); ClearSnap();
+                        Selected = InventoryPresentationState.CurrentSelection(inventory, observation);
+                        ReadPlacement();
+                    }, TrackPoints: TrackPoints),
+                (DrawLeftBand: builder => Inspector.DrawLeftBandSection(builder), IsChanged: entry => Inspector.IsChanged(entry), IsAdded: entry => Inspector.IsAdded(entry),
+                    FailureOf: entry => Inspector.FailureOf(entry), EditedModId: () => Inspector.EditedModId));
             Recovery = new ScenePatchFileRecoveryPanel(Ui, () => attachment, feedback,
                 (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: () => editingStatus = ReadyStatus(), ReplaceDiagnostics: ReplaceEditedDiagnostics));
             FilePanel = new FilePanel(Ui, () => attachment, feedback, Recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,

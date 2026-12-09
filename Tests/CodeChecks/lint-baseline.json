@@ -404,7 +404,6 @@
     "Src/RailroaderScenePatcher/Session/PreferencesModsTab.cs": 5,
     "Src/RailroaderScenePatcher/Session/SceneHierarchy.cs": 5,
     "Src/RailroaderScenePatcher/Session/TargetKeyCache.cs": 2,
-    "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": 2,
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerScene.cs": 14,
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerViewIcons.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailController.cs": 1,
@@ -488,7 +487,6 @@
   },
   "godLocators": {
     "Src/RailroaderScenePatcher/Session/PatcherBehaviour.cs": 2,
-    "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2,
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": 2
@@ -502,7 +500,6 @@
     "Src/RailroaderScenePatcher/Railroader/NewGameStartHook.cs": ["RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/RendererBoxes.cs": ["RailroaderScenePatcher.Session", "RailroaderScenePatcher.World"],
     "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["RailroaderScenePatcher.World"],
-    "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": ["RailroaderScenePatcher.Railroader"],
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": ["RailroaderScenePatcher.UI"]
   }
 }

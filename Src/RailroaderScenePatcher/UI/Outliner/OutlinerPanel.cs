@@ -5,9 +5,9 @@ using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
-using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
 using TMPro;
@@ -42,6 +42,7 @@ internal sealed class OutlineTooltipDelay : MonoBehaviour {
     static float since, lastAsked;
     readonly HashSet<global::UI.Tooltips.UITooltipProvider> wrapped = new HashSet<global::UI.Tooltips.UITooltipProvider>();
     float nextScan;
+    internal Func<bool> ShowsAtOnce = () => false;
 
     void LateUpdate() {
         if (Time.unscaledTime < nextScan) return;
@@ -49,26 +50,24 @@ internal sealed class OutlineTooltipDelay : MonoBehaviour {
         foreach (var provider in GetComponentsInChildren<global::UI.Tooltips.UITooltipProvider>(true)) {
             if (provider == null || !wrapped.Add(provider)) continue;
             var row = provider;
-            row.DynamicTooltipInfo = () => Ask(row);
+            row.DynamicTooltipInfo = () => Ask(row, ShowsAtOnce);
         }
     }
 
-    static bool ShowsAtOnce() {
-        try { return UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared); }
+    static bool Reads(Func<bool> showsAtOnce) {
+        try { return showsAtOnce(); }
         catch (Exception) { return false; }
     }
 
-    static TooltipInfo Ask(global::UI.Tooltips.UITooltipProvider row) {
+    static TooltipInfo Ask(global::UI.Tooltips.UITooltipProvider row, Func<bool> showsAtOnce) {
         var title = row.Title;
         if (String.IsNullOrEmpty(title)) return TooltipInfo.Empty;
         var now = Time.realtimeSinceStartup;
         if (!ReferenceEquals(current, row) || currentTitle != title || now - lastAsked > Gap) { current = row; currentTitle = title; since = now; }
         lastAsked = now;
-        return !ShowsAtOnce() || now - since >= Wait ? Shown(title) : TooltipInfo.Empty;
+        return !Reads(showsAtOnce) || now - since >= Wait ? Shown(title) : TooltipInfo.Empty;
     }
 
-    // The game's tooltip box fits and wraps only its text, so a long line in the title runs past the box edge.
-    // The first line, the name, stays the title, and the other lines become the text.
     static TooltipInfo Shown(string tooltip) {
         var lineEnd = tooltip.IndexOf('\n');
         if (lineEnd < 0) return new TooltipInfo(tooltip, String.Empty);
@@ -76,15 +75,17 @@ internal sealed class OutlineTooltipDelay : MonoBehaviour {
     }
 }
 
-internal sealed class OutlinerPanel {
+internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, EditFeedback feedback, Func<bool> tooltipShowsAtOnce,
+    (Func<bool> FileLocked, Action<Action> LeaveCircuitEditor, Func<object, string, Action, bool> AskBeforeSelecting, Func<SceneObservation, bool> GuidedSelect,
+        Action ClearInspection, Action<SceneObservation> Select, Func<SceneObservation, double[][]> TrackPoints) session,
+    (Action<UIPanelBuilder> DrawLeftBand, Func<SceneObservation, bool> IsChanged, Func<SceneObservation, bool> IsAdded, Func<SceneObservation, FailureKind?> FailureOf,
+        Func<string?> EditedModId) inspector) {
     internal const float OutlinerWidth = 296, OutlinerLeastHeight = 120;
     internal const string SearchTitle = "Search objects",
         SearchTip = "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type.";
     internal const float DefaultWidth = OutlinerWidth, MinimumWidth = OutlinerWidth, RowDecoration = 80, OutlineIndent = 16f;
     const string OutlinerWidthKey = "window." + ScenePatchWindow.WindowIdentifier + ".outliner-width";
 
-    readonly PatcherBehaviour host;
-    readonly ScenePatcherUi ui;
     UIOutlineViewState state = new UIOutlineViewState();
     readonly OutlinerExpansion expansion = new OutlinerExpansion();
     OutlinerFilter outlinerFilter;
@@ -96,8 +97,6 @@ internal sealed class OutlinerPanel {
     SceneObservation? clickedSelection;
     string? clickedCrossingNodeKey;
     UIPanel? rows;
-
-    internal OutlinerPanel(PatcherBehaviour host, ScenePatcherUi ui) { this.host = host; this.ui = ui; }
 
     internal OutlinerFilter Filter => outlinerFilter;
     internal string SearchText => filter;
@@ -127,13 +126,13 @@ internal sealed class OutlinerPanel {
     static void ForgetWidth() { try { Game.GlobalPreferences.DeleteKey(OutlinerWidthKey); } catch { } }
 
     internal double[]? TrackPoint(SceneObservation entry) {
-        var point = FocusTarget.Point(entry.Family, null, host.TrackPoints(entry), out _);
+        var point = FocusTarget.Point(entry.Family, null, session.TrackPoints(entry), out _);
         return point != null && point.Length >= 3 ? new[] { point[0], point[2] } : null;
     }
 
-    internal void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) => host.CrossingConnections.LeaveCircuitEditor(() => {
-        if (host.Selected != null) host.ClearInspection();
-        if (host.Selected != null) return;
+    internal void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) => session.LeaveCircuitEditor(() => {
+        if (selected() != null) session.ClearInspection();
+        if (selected() != null) return;
         crossingNodeKey = key; crossingNode = node;
         clickedSelection = null; clickedCrossingNodeKey = key;
     });
@@ -142,12 +141,12 @@ internal sealed class OutlinerPanel {
         var point = crossingNode?.Point;
         if (point == null) return;
         try { PatcherBehaviour.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2])); }
-        catch (Exception e) { host.Feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
+        catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
     }
 
     internal void Draw(UIPanelBuilder builder) {
         builder.ConfigureLayout(4f);
-        host.Inspector.DrawLeftBandSection(builder);
+        inspector.DrawLeftBand(builder);
         UIPanel? results = null;
         builder.HStack(row => {
             var search = row.AddFilterField(filter, value => { filter = value ?? ""; results?.SetNeedsRebuild(); }, null, true);
@@ -196,13 +195,14 @@ internal sealed class OutlinerPanel {
         shown = Array.Empty<SceneObservation>();
         var narrowed = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
         try {
-            shown = OutlinerGrouping.Rows(host.Inventory, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(host.Inspector.IsChanged, host.Inspector.EditedModId), TrackPoint);
-            return OutlinerGrouping.Build(shown, host.Inventory?.Entries, filter, narrowed, TrackPoint);
+            var current = inventory();
+            shown = OutlinerGrouping.Rows(current, filter, outlinerFilter, InventoryPresentationState.ChangedOrMade(inspector.IsChanged, inspector.EditedModId()), TrackPoint);
+            return OutlinerGrouping.Build(shown, current?.Entries, filter, narrowed, TrackPoint);
         } catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Error("The patcher couldn't build the scene object outliner. " + PatcherLog.ReportToAuthor, e); return null; }
     }
 
     internal string Summary(OutlinerGrouping.Result? tree) =>
-        host.Inventory == null ? "Inspection is unavailable" : tree == null ? "The patcher couldn't build the outliner. Check the Player log for the cause." : OutlinerGrouping.Summary(tree, host.Inventory.Entries);
+        inventory() is not { } current ? "Inspection is unavailable" : tree == null ? "The patcher couldn't build the outliner. Check the Player log for the cause." : OutlinerGrouping.Summary(tree, current.Entries);
 
     internal UIPanel DrawRows(UIPanelBuilder builder, TMP_Text? countLine, Func<string, string> countMarkup) {
         return builder.AddRebuildableSection(items => {
@@ -214,18 +214,19 @@ internal sealed class OutlinerPanel {
             string? selectedKey = null;
             var selectedPath = Array.Empty<string>();
             var indices = new Dictionary<SceneObservation, int>();
-            if (host.Inventory != null) for (var i = 0; i < host.Inventory.Entries.Count; i++) indices[host.Inventory.Entries[i]] = i;
+            var listed = inventory();
+            if (listed != null) for (var i = 0; i < listed.Entries.Count; i++) indices[listed.Entries[i]] = i;
             var tree = BuildTree(out var shown);
             var summary = Summary(tree);
             if (countLine != null) countLine.text = countMarkup(summary);
-            if (tree != null && OutlinerGrouping.LogPending && host.Inventory != null && host.Inventory.Entries.Count > 0) {
+            if (tree != null && OutlinerGrouping.LogPending && inventory() is { } logged && logged.Entries.Count > 0) {
                 OutlinerGrouping.LogPending = false;
                 OutlinerGrouping.Log(tree, shown.Count, filter, outlinerFilter.ToString());
             }
             var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
             UIOutlineItem Row(OutlinerGrouping.Result built, string key, SceneObservation item, string label, bool dimmed) {
                 byKey[key] = item;
-                var changed = host.Inspector.IsChanged(item); var added = host.Inspector.IsAdded(item); var failure = ObjectLabels.ShownFailure(changed, changed ? host.Inspector.FailureOf(item) : null);
+                var changed = inspector.IsChanged(item); var added = inspector.IsAdded(item); var failure = ObjectLabels.ShownFailure(changed, changed ? inspector.FailureOf(item) : null);
                 var markers = ObjectLabels.RowMarkers(item.Problems.Count != 0, changed, added, failure);
                 var mark = InventoryPresentationState.RowMark(item);
                 var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";
@@ -242,7 +243,7 @@ internal sealed class OutlinerPanel {
                     made = new UIOutlineItem(key, "<alpha=#99>(" + node.Count.ToString(CultureInfo.InvariantCulture) + ")<alpha=#FF> " + ScenePatcherUi.Literal(node.Label)) { Tooltip = OutlinerGrouping.FolderTooltip(node) };
                     if (node.Key is string folderKey && built.GroupNodes.ContainsKey(folderKey)) {
                         crossingKeys[key] = folderKey;
-                        if (host.Selected == null && crossingNodeKey == folderKey) {
+                        if (selected() == null && crossingNodeKey == folderKey) {
                             selectedKey = key; selectedPath = above; crossingNode = built.GroupNodes[folderKey];
                         }
                     }
@@ -253,7 +254,7 @@ internal sealed class OutlinerPanel {
                         ? "row/" + handle.GetInstanceID().ToString(CultureInfo.InvariantCulture) + "/" + item.Identity.Component + "/" + item.Family
                         : "index/" + index;
                     if (byKey.ContainsKey(key)) key += "/" + index;
-                    if (ReferenceEquals(host.Selected, item)) { selectedKey = key; selectedPath = above; }
+                    if (ReferenceEquals(selected(), item)) { selectedKey = key; selectedPath = above; }
                     made = Row(built, key, item, distinct.TryGetValue(node, out var shownLabel) ? shownLabel : node.Label, node.Context);
                 }
                 if (holder == null) rows.Add(made); else holder.AddChild(made);
@@ -264,7 +265,7 @@ internal sealed class OutlinerPanel {
                 var named = InventoryPresentationState.DistinctLabels(node.Children);
                 foreach (var child in node.Children) Nest(built, made, child, below, named);
             }
-            var emptyReason = InventoryPresentationState.EmptyListReason(host.Inventory);
+            var emptyReason = InventoryPresentationState.EmptyListReason(inventory());
             if (emptyReason != null) {
                 var reasonLine = items.AddLabel(ScenePatcherUi.Literal(emptyReason)).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
                 var reasonLayout = reasonLine.Ensure<LayoutElement>();
@@ -279,13 +280,13 @@ internal sealed class OutlinerPanel {
             foreach (var ancestor in next.OpenPath) state.SetExpanded(ancestor, true);
             var outlineSelection = new UIState<string?>(next.ScrollToSelection ? selectedKey : null);
             var outline = items.AddOutlineView(rows, state, outlineSelection, key => {
-                if (host.FilePanel.Locked) return;
+                if (session.FileLocked()) return;
                 if (!byKey.TryGetValue(key, out var observation)) {
                     if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node))
-                        ui.Presentation.Action(() => { if (!host.Duplicate.AskBeforeOutlinerSelection(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
+                        ui.Presentation.Action(() => { if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
                     return;
                 }
-                ui.Presentation.Action(() => { if (!host.Duplicate.AskBeforeOutlinerSelection(observation, observation.DisplayName, () => SelectRow(observation, true))) SelectRow(observation, false); })();
+                ui.Presentation.Action(() => { if (!session.AskBeforeSelecting(observation, observation.DisplayName, () => SelectRow(observation, true))) SelectRow(observation, false); })();
             });
             outline.ForceExpand = next.ForceExpand;
             var scrollRect = outline.GetComponent<ScrollRect>();
@@ -298,7 +299,7 @@ internal sealed class OutlinerPanel {
                 };
                 outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, afterReveal);
             }
-            outline.Ensure<OutlineTooltipDelay>();
+            outline.Ensure<OutlineTooltipDelay>().ShowsAtOnce = tooltipShowsAtOnce;
             var listLayout = outline.GetComponent<LayoutElement>();
             listLayout.minHeight = OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
             ui.Presentation.OutlinerView = scrollRect;
@@ -306,24 +307,22 @@ internal sealed class OutlinerPanel {
     }
 
     void SelectRow(SceneObservation observation, bool afterDuplicate) {
-        if (!host.Guided.Select(observation)) return;
-        if (!InventoryPresentationState.CanSelect(host.Inventory, observation)) return;
-        host.CrossingConnections.LeaveCircuitEditor(() => {
+        if (!session.GuidedSelect(observation)) return;
+        if (!InventoryPresentationState.CanSelect(inventory(), observation)) return;
+        session.LeaveCircuitEditor(() => {
             ClearCrossingNode();
-            if (WindowInput.ClearsInspection(host.Selected, observation)) { if (!afterDuplicate) host.ClearInspection(); return; }
-            host.CancelGizmo(); host.ClearSnap();
-            host.Selected = InventoryPresentationState.CurrentSelection(host.Inventory, observation);
-            clickedSelection = host.Selected; clickedCrossingNodeKey = null;
-            host.ReadPlacement();
+            if (WindowInput.ClearsInspection(selected(), observation)) { if (!afterDuplicate) session.ClearInspection(); return; }
+            session.Select(observation);
+            clickedSelection = selected(); clickedCrossingNodeKey = null;
         });
     }
 
     void Fit(TMP_Text? measure) {
-        if (measure == null || host.Inventory == null) return;
+        if (measure == null || inventory() == null) return;
         var widths = OutlinerGrouping.FitLabels().Select(label => measure.GetPreferredValues(label.Key).x + Math.Max(0, label.Value - 1) * OutlineIndent).ToArray();
         var divider = NativePresentation.DividerWidth + 26;
         Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
         var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-        if (wanted > width + 0.5f) host.Feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
+        if (wanted > width + 0.5f) feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
     }
 }
