@@ -33,10 +33,8 @@ namespace RailroaderScenePatcher.Session {
         const double InventoryCheckBudgetMs = 2, EditCheckBudgetMs = 8;
         const float ComparedSeconds = 120;
 
-        sealed class NativeOverlapNotices : IOverlapNotices {
-            readonly PatcherBehaviour owner;
-            internal NativeOverlapNotices(PatcherBehaviour owner) { this.owner = owner; }
-            public void Notice(OverlapNotice notice) => owner.Rows.Notice(notice.Key, notice.Target.Scene + "/" + notice.Target.Path, notice.Message);
+        sealed class NativeOverlapNotices(Func<NativeRows> rows) : IOverlapNotices {
+            public void Notice(OverlapNotice notice) => rows().Notice(notice.Key, notice.Target.Scene + "/" + notice.Target.Path, notice.Message);
         }
 
         // Reflection-targeted private fields (read by Tools/NativeObservation).
@@ -109,17 +107,17 @@ namespace RailroaderScenePatcher.Session {
         readonly List<object> moved = new List<object>();
 
         // Explicit collaborators (zero partials, zero extra interfaces).
-        internal ScenePatcherUi Ui { get; private set; }
-        internal OutlinerPanel Outliner { get; private set; }
+        ScenePatcherUi Ui { get; set; }
+        OutlinerPanel Outliner { get; set; }
         internal InspectorLayout Inspector { get; private set; }
-        internal CompactRailView CompactRail { get; private set; }
-        internal FilePanel FilePanel { get; private set; }
-        internal EmptyFileCleanupPanel EmptyFileCleanup { get; private set; }
-        internal ScenePatchFileRecoveryPanel Recovery { get; private set; }
-        internal DuplicatePanel Duplicate { get; private set; }
+        CompactRailView CompactRail { get; set; }
+        FilePanel FilePanel { get; set; }
+        EmptyFileCleanupPanel EmptyFileCleanup { get; set; }
+        ScenePatchFileRecoveryPanel Recovery { get; set; }
+        DuplicatePanel Duplicate { get; set; }
         internal GuidedTaskPanel Guided { get; private set; }
-        internal CrossingConnectionsPanel CrossingConnections { get; private set; }
-        internal ReplacementMarkerIdPanel MarkerIds { get; private set; }
+        CrossingConnectionsPanel CrossingConnections { get; set; }
+        ReplacementMarkerIdPanel MarkerIds { get; set; }
         internal PadBindingController PadBinding { get; private set; }
 
         void Awake() => EnsureCollaborators();
@@ -229,34 +227,29 @@ namespace RailroaderScenePatcher.Session {
         internal NativePresentation Presentation => presentation;
         internal MapEditorAttachment Attachment => attachment;
         internal SpatialSelection Selection => selection;
-        internal InspectionInputBlocker InputBlocker => inputBlocker;
-        internal SnapController Snap => snap;
-        internal SnapRequest PreparedSnap => preparedSnap;
-        internal void SetPreparedSnap(SnapRequest request) => preparedSnap = request;
-        internal GizmoController Gizmo => gizmo;
+        SnapController Snap => snap;
+        SnapRequest PreparedSnap => preparedSnap;
+        GizmoController Gizmo => gizmo;
         internal EditFeedback Feedback => feedback;
         internal RequestQueue Requests => requests ?? (requests = new RequestQueue(feedback));
         internal SceneCapabilities Capabilities => capabilities;
         internal NativeTrackPoses TrackPoses => trackPoses;
-        internal CrossingCoverageScene CrossingCoverageScene => crossingCoverageScene;
-        internal CrossingObjectScene CrossingObjectScene => crossingObjectScene;
-        internal List<string> Diagnostics => diagnostics;
-        internal string EditingStatus { get => editingStatus; set => editingStatus = value; }
-        internal string ReloadRequirement => reloadRequirement;
+        CrossingCoverageScene CrossingCoverageScene => crossingCoverageScene;
+        CrossingObjectScene CrossingObjectScene => crossingObjectScene;
+        List<string> Diagnostics => diagnostics;
+        string ReloadRequirement => reloadRequirement;
         internal string[] PlacementFields => placementFields;
         internal string[] BindingFields => binding;
-        internal TrackLocation PickedTrackLocation => pickedTrackLocation;
-        internal ConfirmedSelection PickedTrackSelection => pickedTrackSelection;
-        internal bool HasPickedBinding => pickedTrackSelection != null && ReferenceEquals(pickedTrackSelection, selection?.Confirmed);
+        bool HasPickedBinding => pickedTrackSelection != null && ReferenceEquals(pickedTrackSelection, selection?.Confirmed);
         internal bool HasPendingRefreshOrReplay => refreshFrame != 0 || replayFrame != 0;
-        internal string WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
-        internal bool IsStarter => Selected != null && Selected.Identity.Structure == StarterPlacementScene.Structure;
+        string WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
+        bool IsStarter => Selected != null && Selected.Identity.Structure == StarterPlacementScene.Structure;
         internal bool IsPad => Selected != null && Selected.Identity.Structure == CrossingPadScene.Structure;
-        internal bool Editable => Selected != null && ObjectOperations.EditableStructure(Selected.Identity.Structure) && Selected.Handle is GameObject;
-        internal bool HoldsConstructionSegments => Selected != null && (Selected.Identity.Structure == ConstructionSceneryScene.Structure
+        bool Editable => Selected != null && ObjectOperations.EditableStructure(Selected.Identity.Structure) && Selected.Handle is GameObject;
+        bool HoldsConstructionSegments => Selected != null && (Selected.Identity.Structure == ConstructionSceneryScene.Structure
             || (Selected.Identity.Structure == SceneObjects.Structure && Selected.Handle is GameObject root && ConstructionSegmentNative.On(root) != null));
         internal void MarkGizmoEnded() { gizmoEnded = Time.frameCount; }
-        internal void ClearPickedTrack() { pickedTrackLocation = null; pickedTrackSelection = null; }
+        void ClearPickedTrack() { pickedTrackLocation = null; pickedTrackSelection = null; }
 
         static EditFeedback NewFeedback() {
             var created = new EditFeedback();
@@ -371,7 +364,7 @@ namespace RailroaderScenePatcher.Session {
                 catch (Exception e) { Report("terrain-rebind", "The patcher couldn't reconnect location signs to the loaded terrain: " + PatcherLog.Reason(e, useBaseException: true) + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); }
             }
             IReadOnlyList<LoadedScenePatchFile> scenePatchFiles;
-            try { scenePatchFiles = runtime.ApplyLoaded(ModScenePatchFiles.Discover(), overlapNotices ?? (overlapNotices = new NativeOverlapNotices(this))); }
+            try { scenePatchFiles = runtime.ApplyLoaded(ModScenePatchFiles.Discover(), overlapNotices ?? (overlapNotices = new NativeOverlapNotices(() => Rows))); }
             catch (Exception e) { Report("discovery", "The patcher couldn't finish reading or applying the loaded mods' scene patch files: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMap + " " + PatcherLog.ReportToAuthor); return; }
             string[] maps = null;
             try { maps = ModScenePatchFiles.MapIds(); } catch { }
@@ -414,7 +407,7 @@ namespace RailroaderScenePatcher.Session {
 
         static string Describe(LoadedMod loaded, string message, bool toMaintainer = false) => ScenePatchFileReport.Line(loaded.Source, message, Version, toMaintainer);
         internal void ReportWorld(string message) => Report("world", message);
-        internal void AddMapEditorDiagnostic(string message) { if (inMapEditor && !diagnostics.Contains(message)) diagnostics.Add(message); }
+        void AddMapEditorDiagnostic(string message) { if (inMapEditor && !diagnostics.Contains(message)) diagnostics.Add(message); }
         void EditedScenePatchFileDiagnostic(LoadedMod mod, string message) {
             AddMapEditorDiagnostic(message);
             if (mod.EditTarget && inMapEditor) editedDiagnostics.Add(message);
@@ -564,7 +557,7 @@ namespace RailroaderScenePatcher.Session {
             worldEditActionMode = Inspector.PlacementMode;
             worldEditActionTarget = Selected?.Handle;
         }
-        internal void EndWorldEditAction() {
+        void EndWorldEditAction() {
             worldEditActionOpen = false; worldEditActionTab = null; worldEditActionTarget = null; numericEditField = null;
         }
         internal void BeginNumericWorldEdit(TMP_InputField field) {
@@ -579,12 +572,12 @@ namespace RailroaderScenePatcher.Session {
             if (!focused) numericEditField = null;
         }
 
-        internal void ModObjectsChanged() {
+        void ModObjectsChanged() {
             OwnChange();
             fullRefresh = true; refreshTarget = null; refreshFrame = Time.frameCount + 2;
             inventory?.CancelFreshnessCheck();
         }
-        internal void RefreshAfterEdit(EditDrafts drafts, string placementPlace = null) {
+        void RefreshAfterEdit(EditDrafts drafts, string placementPlace = null) {
             refreshFrame = Time.frameCount + 2; refreshTarget = Selected; pendingEditDrafts = drafts;
             placementFeedbackPlace = placementPlace;
             Requests.WaitForRefresh();
@@ -605,7 +598,7 @@ namespace RailroaderScenePatcher.Session {
 
         ReferenceScan KnownReferrers() => inMapEditor && inventory != null && !inventory.IsStale && (running || Compared()) ? NativeInventory.LastReferrers : null;
 
-        internal void InspectObservation(SceneObservation observation) {
+        void InspectObservation(SceneObservation observation) {
             if (!Guided.Select(observation)) return;
             var entry = inventory == null ? null : inventory.Entries.Any(e => ReferenceEquals(e, observation)) ? observation : InventoryPresentationState.CurrentSelection(inventory, observation);
             void InspectIt() {
@@ -630,7 +623,7 @@ namespace RailroaderScenePatcher.Session {
             if (inventory.CompletedPasses != before) { comparedKey = passKey; comparedAt = Time.unscaledTime; }
         }
 
-        internal void OwnChange() {
+        void OwnChange() {
             var now = ChangeStamp();
             if (comparedKey != null && comparedKey == idleKey) comparedKey = now;
             idleKey = now;
@@ -661,7 +654,7 @@ namespace RailroaderScenePatcher.Session {
             if (focused) fileCheckAfterFocus = true;
         }
 
-        internal void CheckFileVersion() {
+        void CheckFileVersion() {
             if (attachment == null) return;
             try {
                 var session = attachment.Session;
@@ -672,7 +665,7 @@ namespace RailroaderScenePatcher.Session {
             } catch (Exception e) { attachment.Fault.Fail(EditingFailure.FileCheck, PatcherLog.Reason(e, useBaseException: true), attachment.FileLabel); }
         }
 
-        internal void VersionChanged() {
+        void VersionChanged() {
             if (attachment != null) feedback.ObserveFileVersion(attachment.Session.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
             var reason = FilePanel.LockReason;
             if (reason != null) {
@@ -1068,7 +1061,7 @@ namespace RailroaderScenePatcher.Session {
             if (detail != lastWorldMarkingException) { lastWorldMarkingException = detail; PatcherLog.Debug(WorldMarkingDiagnostics.DrawFailed + " " + detail); }
         }
 
-        internal void BeginSelection(SelectionKind kind, SceneObservation origin, CoveragePick? coveragePick = null, TrackPickPurpose trackPurpose = TrackPickPurpose.Other) {
+        void BeginSelection(SelectionKind kind, SceneObservation origin, CoveragePick? coveragePick = null, TrackPickPurpose trackPurpose = TrackPickPurpose.Other) {
             CompleteSteppedRefresh();
             if (selection?.Pending != null) return;
             CancelGizmo(); ClearSnap();
@@ -1095,7 +1088,7 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
-        internal void CancelSelection() => CancelSelection(windowClosed: false);
+        void CancelSelection() => CancelSelection(windowClosed: false);
         void CancelSelection(bool windowClosed) { selection?.Cancel(windowClosed); selectionProblem = null; ClearSnap(); }
 
         bool EscapeGizmo() => PointerOverPanel() && (gizmo?.Shown == true || Requests.Kind == RequestKind.Gizmo);
@@ -1106,7 +1099,7 @@ namespace RailroaderScenePatcher.Session {
             return presentation.PanelBounds.Contains(new Vector2(pointer.x, Screen.height - pointer.y));
         }
 
-        internal void ClearInspection() {
+        void ClearInspection() {
             if (Guided.Enabled && (Guided.Step == GuidedTaskStep.Values || Guided.Step == GuidedTaskStep.Review) && selection?.Pending != null) {
                 CancelSelection(); presentation?.RequestRefresh(); return;
             }
@@ -1240,19 +1233,19 @@ namespace RailroaderScenePatcher.Session {
             } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }
         }
 
-        internal void RefuseClickLocation(string place, string action, Exception exception) =>
+        void RefuseClickLocation(string place, string action, Exception exception) =>
             feedback.Refuse(place, action, PatcherLog.Reason(exception, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
 
         internal string EditBlock() => ObjectEditBlock() ?? severalModifications;
         string FooterEditBlock() => EditingBlock()
             ?? (attachment.Session.Blocked != null ? attachment.Session.Blocked + " Open Session details for recovery options." : null)
             ?? (Alive(Selected) ? null : DuplicateState.Gone);
-        internal string StarterEditBlock() => StarterBlock() ?? severalModifications;
+        string StarterEditBlock() => StarterBlock() ?? severalModifications;
         string SeveralModifications(TargetIdentity identity) {
             if (attachment == null || identity == null) return null;
             try { return attachment.Session.SeveralModificationsBlock(identity); } catch (InvalidOperationException) { return null; }
         }
-        internal string ObjectEditBlock() =>
+        string ObjectEditBlock() =>
             attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
             : FilePanel.LockReason != null ? FilePanel.LockReason
             : attachment.Session.Blocked != null ? attachment.Session.Blocked + " Open Session details for recovery options."
@@ -1261,8 +1254,8 @@ namespace RailroaderScenePatcher.Session {
             : ObjectOperations.InspectorEditBlock(Editable, Selected)
             ?? (gizmo?.Active == true || PadBinding.Dragging ? "Release the gizmo to apply, or press Escape to cancel."
             : (GameObject)Selected.Handle == null ? "The inspected object no longer exists. Refresh the inventory." : null);
-        internal string StarterBlock() => EditingBlock() ?? (Alive(Selected) ? null : DuplicateState.Gone);
-        internal string EditingBlock() =>
+        string StarterBlock() => EditingBlock() ?? (Alive(Selected) ? null : DuplicateState.Gone);
+        string EditingBlock() =>
             attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
             : FilePanel.LockReason != null ? FilePanel.LockReason
             : selection?.Pending != null ? "Confirm or cancel the world selection to edit."
@@ -1270,8 +1263,8 @@ namespace RailroaderScenePatcher.Session {
         internal static bool Alive(SceneObservation entry) => entry?.Handle is GameObject live && live != null;
 
         void ResetSnapState() { preparedSnap = null; choosingSnap = false; }
-        internal void ClearSnap() { ResetSnapState(); CrossingConnections.ResetPreview(); EndWorldEditAction(); }
-        internal void DiscardSnap() {
+        void ClearSnap() { ResetSnapState(); CrossingConnections.ResetPreview(); EndWorldEditAction(); }
+        void DiscardSnap() {
             if (Requests.Kind == RequestKind.Snap) CancelRequest("you cancelled the snap before the action could run");
             if (choosingSnap) { selection?.Cancel(); selectionProblem = null; }
             selection?.Consume();
@@ -1283,18 +1276,18 @@ namespace RailroaderScenePatcher.Session {
             if (Inspector.PlacementMode == SupportedEdits.SnapMode && (choosingSnap || preparedSnap != null || Requests.Kind == RequestKind.Snap)) DiscardSnap();
             Inspector.PlacementMode = mode;
         }
-        internal void BeginSnap(SelectionKind kind) {
+        void BeginSnap(SelectionKind kind) {
             BeginSelection(kind, Selected, trackPurpose: TrackPickPurpose.Snap);
             choosingSnap = selection?.Pending != null;
         }
 
-        internal void ReadPlacement() {
+        void ReadPlacement() {
             var current = CurrentPlacement();
             if (current == null) return;
             for (var i = 0; i < 6; i++) placementFields[i] = current[i];
             ReadBinding();
         }
-        internal EditDrafts ReadEditDrafts(string[] submitted = null) {
+        EditDrafts ReadEditDrafts(string[] submitted = null) {
             if (Selected == null) return null;
             var groups = new[] {
                 (Label: "Placement", Fields: placementFields, Observed: CurrentPlacement()),
@@ -1306,7 +1299,7 @@ namespace RailroaderScenePatcher.Session {
                 .Select(group => (group.Label, group.Fields, (string[])group.Fields.Clone())).ToArray();
             return new EditDrafts(Selected, groups);
         }
-        internal void RestoreEditDrafts(EditDrafts? drafts) {
+        void RestoreEditDrafts(EditDrafts? drafts) {
             if (drafts == null) return;
             var sameTarget = Selected != null && ReferenceEquals(drafts.Target.Handle, Selected.Handle) && TargetIdentity.SameObject(drafts.Target.Identity, Selected.Identity);
             feedback.Inspecting(Selected?.Handle, preserve: true);
@@ -1318,11 +1311,11 @@ namespace RailroaderScenePatcher.Session {
         void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocus(); ReadPlacement(); }
         void CancelPickedBinding() { ClearPickedTrack(); selection?.Consume(); ReadBinding(); EndWorldEditAction(); }
 
-        internal string[] CurrentPlacement() {
+        string[] CurrentPlacement() {
             var values = PlacementValues();
             return values == null ? null : values.Select(ShownNumber.Text).ToArray();
         }
-        internal double[] PlacementValues() {
+        double[] PlacementValues() {
             if (Selected == null || Selected.Position.Count != 3 || Selected.Rotation.Count != 4) return null;
             var angles = new Quaternion((float)Selected.Rotation[0], (float)Selected.Rotation[1], (float)Selected.Rotation[2], (float)Selected.Rotation[3]).eulerAngles;
             var middle = InspectedGroupPiece(Selected)?.Center;
@@ -1332,7 +1325,7 @@ namespace RailroaderScenePatcher.Session {
             return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
         }
         ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation row) => GroupPlacement.Read(row?.Handle as GameObject, row?.Identity, trackPlaced);
-        internal ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation? row) {
+        ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation? row) {
             if (!ReferenceEquals(groupPlacementRead, row)) {
                 var sameObject = row != null && groupPlacementRead != null && ReferenceEquals(row.Handle, groupPlacementRead.Handle)
                     && TargetIdentity.SameObject(row.Identity, groupPlacementRead.Identity);
@@ -1366,11 +1359,11 @@ namespace RailroaderScenePatcher.Session {
             padLengthFields[0] = PadLengthText();
         }
         string PadLengthText() => Selected?.PadLength is double length ? CrossingPadScene.DisplayLength(length) : "";
-        internal IReadOnlyList<string> CurrentSegments() {
+        IReadOnlyList<string> CurrentSegments() {
             if (!HoldsConstructionSegments || attachment == null) return Array.Empty<string>();
             try { return attachment.Session.ConstructionSegmentsOf(Selected.Identity)?.Ids ?? (IReadOnlyList<string>)Array.Empty<string>(); } catch { return Array.Empty<string>(); }
         }
-        internal string[] CurrentBinding() {
+        string[] CurrentBinding() {
             var at = Selected?.MarkerLocation;
             return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, ShownNumber.Text(at.Distance) };
         }
@@ -1381,7 +1374,7 @@ namespace RailroaderScenePatcher.Session {
         void SubmitEdit(string place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind, Action<bool>? completed) =>
             Edit(place, action, change, consumes, completed, guarded, submitted, result, kind);
 
-        internal void Edit(string place, string action, SessionEdit change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null, RequestKind kind = RequestKind.Other) {
+        void Edit(string place, string action, SessionEdit change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null, RequestKind kind = RequestKind.Other) {
             BeginEdit();
             Queue(place, action, pin => {
                 var fixedPlacement = place == PlacementPlace || place == SnapPlace || (place == FollowPlace && action == "Stop following");
@@ -1398,7 +1391,7 @@ namespace RailroaderScenePatcher.Session {
             }, () => completed?.Invoke(false), kind: kind);
         }
 
-        internal void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, bool retryOnHistoryChange = false, RequestKind kind = RequestKind.Other) {
+        void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action refused = null, bool retryOnHistoryChange = false, RequestKind kind = RequestKind.Other) {
             CompleteSteppedRefresh();
             void Refuse(string reason) { feedback.Refuse(place, action, reason, RequestQueue.FeedbackKindFor(kind)); refused?.Invoke(); }
             if (Requests.RefuseBusyInput(place, action)) { refused?.Invoke(); return; }
@@ -1434,9 +1427,9 @@ namespace RailroaderScenePatcher.Session {
             ShowEditBusy();
         }
         void TrackEditTerrain(Action edit) { var revision = TerrainRevision(); try { edit(); } finally { WaitForEditTerrain(revision); } }
-        internal T TrackEditTerrain<T>(Func<T> edit) { var revision = TerrainRevision(); try { return edit(); } finally { WaitForEditTerrain(revision); } }
+        T TrackEditTerrain<T>(Func<T> edit) { var revision = TerrainRevision(); try { return edit(); } finally { WaitForEditTerrain(revision); } }
         void ShowEditBusy() { Requests.ShowBusyRefusals(); presentation?.SetEditBusy(Requests.Busy, Requests.WaitingForTerrain, Requests.Pending); }
-        internal void CancelRequest(string reason) {
+        void CancelRequest(string reason) {
             var snapPending = Requests.Kind == RequestKind.Snap;
             if (!Requests.Cancel(reason)) return;
             if (snapPending) EndWorldEditAction();
@@ -1445,7 +1438,7 @@ namespace RailroaderScenePatcher.Session {
             presentation?.RequestRefresh();
         }
 
-        internal void CancelGizmo() { CancelPlacementGizmo(); PadBinding.Cancel(); }
+        void CancelGizmo() { CancelPlacementGizmo(); PadBinding.Cancel(); }
         void CancelPlacementGizmo() { var pending = gizmo; gizmo = null; pending?.Close(); }
 
         void BeginGizmo(global::UI.Gizmos.TransformGizmoMode mode) {
@@ -1495,7 +1488,7 @@ namespace RailroaderScenePatcher.Session {
             catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
-        internal void BeginInspectRefresh(bool preserveFeedback = false, Action after = null, bool initial = false) {
+        void BeginInspectRefresh(bool preserveFeedback = false, Action after = null, bool initial = false) {
             if (!preserveFeedback) feedback.Refreshed();
             ClearSnap();
             if (inventory == null) { AddMapEditorDiagnostic("Inspection is unavailable"); return; }
@@ -1558,7 +1551,7 @@ namespace RailroaderScenePatcher.Session {
             status = InventoryPresentationState.InventoryRead(inspectedBefore && Selected == null);
         }
 
-        internal void Inspect(bool preserveFeedback = false) {
+        void Inspect(bool preserveFeedback = false) {
             CancelSteppedRefresh();
             if (!preserveFeedback) feedback.Refreshed();
             ClearSnap();
@@ -1578,7 +1571,7 @@ namespace RailroaderScenePatcher.Session {
             presentation?.RequestRefresh();
         }
 
-        internal void Focus(SceneObservation entry) {
+        void Focus(SceneObservation entry) {
             try {
                 if (!(entry.Handle is GameObject target) || target == null) throw new InvalidOperationException("The inspected object no longer exists. " + WindowGuidance.ClickRefreshAndInspect);
                 // Focus on the middle of what the frame shows; a pivot can lie hundreds of metres from it.
@@ -1589,14 +1582,14 @@ namespace RailroaderScenePatcher.Session {
             } catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
         }
 
-        internal double[][] TrackPoints(SceneObservation entry) {
+        double[][] TrackPoints(SceneObservation entry) {
             if (trackPoses == null || !(entry?.Handle is GameObject target) || target == null) return null;
             if (entry.Family != StarterPlacements.Family) return null;
             var point = trackPoses.MarkerPoint(target);
             return point == null ? Array.Empty<double[]>() : new[] { point };
         }
 
-        internal IReadOnlyList<double[]> InspectedCut() {
+        IReadOnlyList<double[]> InspectedCut() {
             if (!IsStarter || attachment == null) return null;
             if (Time.frameCount < cutFrame + 15 && ReferenceEquals(cutOf, Selected.Handle)) return cut;
             cutFrame = Time.frameCount; cutOf = Selected.Handle;
@@ -1613,13 +1606,13 @@ namespace RailroaderScenePatcher.Session {
             return wreck;
         }
 
-        internal string CurrentWreck() {
+        string CurrentWreck() {
             var effective = attachment?.Session.StarterWreck(Selected.Identity);
             if (effective == null) throw new InvalidOperationException(StarterPlacements.WreckReason(NativeSceneObjects.StartersError, Selected.SetupReaders.ToArray()) ?? "The patcher couldn't read the wreck setting.");
             return effective.Value ? "Yes" : "No";
         }
 
-        internal double[] InspectedTrackPoint() {
+        double[] InspectedTrackPoint() {
             if (Selected == null || Selected.Family != StarterPlacements.Family) return null;
             if (trackPointFrame != Time.frameCount || !ReferenceEquals(trackPointOf, Selected.Handle)) {
                 trackPointFrame = Time.frameCount; trackPointOf = Selected.Handle;
@@ -1634,7 +1627,7 @@ namespace RailroaderScenePatcher.Session {
             return trackPoint;
         }
 
-        internal string FocusUnavailable() {
+        string FocusUnavailable() {
             if (Selected == null || Selected.Family != StarterPlacements.Family) return null;
             return InspectedTrackPoint() == null ? trackPointMissing : null;
         }

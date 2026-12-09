@@ -484,7 +484,6 @@
     "Tests/RailroaderScenePatcher.Core.Tests/TestSupport.cs": 1
   },
   "godLocators": {
-    "Src/RailroaderScenePatcher/Session/PatcherBehaviour.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2,
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": 2
   },
