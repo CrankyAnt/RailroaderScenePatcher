@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -13,6 +14,7 @@ static class SceneObservationBindingTests {
 
     internal static void Run() {
         InventoryOrderAndKindsAreKept();
+        WreckEligibilityReadsTheClassifiedReaders();
         Console.WriteLine("PASS: scene observation binding lines");
     }
 
@@ -25,5 +27,23 @@ static class SceneObservationBindingTests {
         Check(observed.MarkerBindings.SequenceEqual(new[] { MarkerId, MarkerSegment, MarkerNote }), "Marker binding lines");
         Check(observed.SetupReaders.SequenceEqual(new[] { Reader }), "Setup reader lines");
         Check(observed.OtherBindings.SequenceEqual(new[] { Relative, Milepost }), "Observed binding lines leave out marker and reader lines");
+    }
+
+    static void WreckEligibilityReadsTheClassifiedReaders() {
+        var identity = new TargetIdentity("scene", "World/Starter", "Track.TrackMarker", StarterPlacementScene.Structure);
+        foreach (var (count, expected) in new[] { (0, RefusalCode.NoReader), (1, RefusalCode.None), (3, RefusalCode.SeveralReaders) }) {
+            var readers = Enumerable.Range(1, count).Select(n => StarterPlacements.ReaderPrefix + "setup-" + n + ", car placement 1 of 1: cars rr/a; wreck: no").ToArray();
+            foreach (var (form, flat, details, order) in new[] {
+                ("flat", new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new SceneObservationDetails(), new[] { MarkerId }.Concat(readers).Concat(new[] { Relative })),
+                ("typed", new[] { Relative }, new SceneObservationDetails { MarkerBindings = new[] { MarkerId }, SetupReaders = readers }, new[] { MarkerId }.Concat(readers).Concat(new[] { Relative })) }) {
+                var starter = new SceneObservation(new object(), identity, StarterPlacements.Family, true, new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, flat,
+                    Array.Empty<string>(), Array.Empty<string>(), StarterPlacements.Operations, details);
+                var row = count + " readers, " + form + " input";
+                Check(starter.SetupReaders.SequenceEqual(readers), row + ": setup readers");
+                Check(starter.Bindings.SequenceEqual(order), row + ": flattened order");
+                Check(SupportedEdits.Of(starter).Single(e => e.Key == SupportedEdits.Wreck).Code == expected, row + ": wreck eligibility");
+                Check(StarterPlacements.WreckRefusal(null, starter.SetupReaders)?.Code == (expected == RefusalCode.None ? null : expected), row + ": guided and readback reason");
+            }
+        }
     }
 }

@@ -82,7 +82,7 @@ internal static class SupportedEdits {
         if (starter) {
             edits.Add(new Edit(TrackLocation, TrackLocation, RefusalCode.None));
             edits.Add(new Edit(MarkerId, MarkerId, live?.MarkerIdReason));
-            edits.Add(new Edit(Wreck, Wreck, StarterPlacements.WreckRefusal(live?.StartersError, entry.Bindings.Where(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)).ToArray())));
+            edits.Add(new Edit(Wreck, Wreck, StarterPlacements.WreckRefusal(live?.StartersError, entry.SetupReaders)));
             return InScene(WithDuplicate(edits, entry, live), live);
         }
         if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, RefusalCode.None)); return InScene(WithDuplicate(edits, entry, live), live); }
