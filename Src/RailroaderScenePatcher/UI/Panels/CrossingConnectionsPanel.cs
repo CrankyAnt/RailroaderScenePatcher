@@ -580,7 +580,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             ui.Presentation.RequestRefresh();
         }
 
-        internal UiAct[] EditorActs(string block) {
+        internal UiAct[] EditorActs(string? block) {
             if (coverageCircuit == null || host.Attachment == null) return Array.Empty<UiAct>();
             var circuit = coverageCircuit;
             var identity = host.Selected.Identity;

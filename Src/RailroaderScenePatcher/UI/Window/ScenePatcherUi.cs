@@ -51,7 +51,7 @@ internal sealed class ScenePatcherUi {
     internal const string CircuitEditorHelp = "circuit-editor";
     internal static readonly string[] TabHelpRegions = { ObjectTab, PlacementTab, ConnectionsTab, ChangesTab, CircuitEditorHelp };
     internal const float InspectorMinimumWidth = 350, TabBodyMinimumHeight = 100, RowHeight = 24, LineHeight = 20, TabStripHeight = 30,
-        InspectorMessageHeight = 124, FilePanelMessageHeight = 84, LampRaise = 4;
+        InspectorMessageHeight = 124, FilePanelMessageHeight = 84, LampRaise = 4, LampDot = 10;
     internal const float MessageAreaMaximumScale = 2f;
     internal const string Red = "#FF8080", Amber = "#E8A33D", Green = "#7FB86B", Blue = "#4DCCFF";
     internal const float ButtonPadding = 6, ActionRowBudget = 340, ActionRowSpacing = 4;
@@ -277,7 +277,7 @@ internal sealed class ScenePatcherUi {
         foreach (var line in selected.Bindings.Where(line => line.StartsWith("Marker binding note:", StringComparison.Ordinal))) BindingFields(builder, line);
     }
 
-    internal TMP_Text? ValueRow(UIPanelBuilder builder, string caption, string unit, string[] labels, string[] values, int first, string? block, string tip, Func<int, bool> numeric,
+    internal TMP_Text? ValueRow(UIPanelBuilder builder, string caption, string? unit, string[] labels, string[] values, int first, string? block, string? tip, Func<int, bool> numeric,
         Action<UIPanelBuilder>? accessory = null, float fieldWidth = 0, UiAct[]? valueActions = null) {
         if (accessory == null) FieldLabel(builder, EnteredEditValues.GroupCaption(caption, unit, block == null));
         else builder.HStack(row => {
@@ -402,7 +402,7 @@ internal sealed class ScenePatcherUi {
 
     internal const int FullLabelRowLimit = 3;
 
-    internal RectTransform ActionRow(UIPanelBuilder builder, UiAct[] acts, string blocked, bool allowDuringRepair = false, bool fitFullLabels = false) {
+    internal RectTransform ActionRow(UIPanelBuilder builder, UiAct[] acts, string? blocked, bool allowDuringRepair = false, bool fitFullLabels = false) {
         var shown = acts.Where(act => act.Label != null).ToArray();
         var wrap = fitFullLabels && shown.Length > FullLabelRowLimit;
         var actionRow = wrap ? WrappedActionRows(builder, shown, blocked) : ActionLine(builder, shown, blocked);
@@ -410,7 +410,7 @@ internal sealed class ScenePatcherUi {
         return actionRow;
     }
 
-    RectTransform WrappedActionRows(UIPanelBuilder builder, UiAct[] shown, string blocked) =>
+    RectTransform WrappedActionRows(UIPanelBuilder builder, UiAct[] shown, string? blocked) =>
         builder.VStack(column => {
             column.ConfigureLayout(ActionRowSpacing);
             for (var first = 0; first < shown.Length; first += FullLabelRowLimit) {
@@ -419,7 +419,7 @@ internal sealed class ScenePatcherUi {
             }
         });
 
-    RectTransform ActionLine(UIPanelBuilder builder, UiAct[] shown, string blocked) {
+    RectTransform ActionLine(UIPanelBuilder builder, UiAct[] shown, string? blocked) {
         var line = builder.HStack(row => {
             row.ConfigureLayout(ActionRowSpacing);
             var buttons = new List<IConfigurableElement>();
@@ -461,7 +461,7 @@ internal sealed class ScenePatcherUi {
     internal static RectTransform AddLampDot(RectTransform lamp, string color) {
         if (lampSprite == null) {
             const int size = 32;
-            var height = Mathf.RoundToInt(size * (StatusLamps.Dot + LampRaise) / StatusLamps.Dot);
+            var height = Mathf.RoundToInt(size * (LampDot + LampRaise) / LampDot);
             var texture = new Texture2D(size, height, TextureFormat.RGBA32, false) { name = "CrankyAnt Scene Patcher lamp", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
             var pixels = new Color32[size * height];
             for (var y = 0; y < height; y++)
@@ -481,11 +481,11 @@ internal sealed class ScenePatcherUi {
         image.sprite = lampSprite; image.preserveAspect = true; image.raycastTarget = true;
         image.color = ColorUtility.TryParseHtmlString(color, out var parsed) ? parsed : Color.white;
         var layout = dot.AddComponent<LayoutElement>();
-        layout.minWidth = layout.preferredWidth = StatusLamps.Dot; layout.minHeight = layout.preferredHeight = StatusLamps.Dot + LampRaise; layout.flexibleWidth = 0; layout.flexibleHeight = 0;
+        layout.minWidth = layout.preferredWidth = LampDot; layout.minHeight = layout.preferredHeight = LampDot + LampRaise; layout.flexibleWidth = 0; layout.flexibleHeight = 0;
         return (RectTransform)dot.transform;
     }
 
-    internal void DrawBindingProposal(UIPanelBuilder builder, string[] fields, string block) {
+    internal void DrawBindingProposal(UIPanelBuilder builder, string[] fields, string? block) {
         var selected = host.Selected;
         if (selected?.MarkerLocation is not { } marker || String.IsNullOrWhiteSpace(marker.Segment) || !(selected.Handle is GameObject source) || source == null) return;
         var graph = Graph.Shared;

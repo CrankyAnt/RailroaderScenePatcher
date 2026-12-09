@@ -200,7 +200,7 @@ namespace RailroaderScenePatcher.World {
         internal WorldPickShield WorldInput => session.WorldInput;
         // Suppress earlier confirmation after Cancel so cleared fields do not show a stale confirmed target.
         bool withdrawn;
-        internal ConfirmedSelection Confirmed => withdrawn ? null : session.Confirmed;
+        internal ConfirmedSelection? Confirmed => withdrawn ? null : session.Confirmed;
 
         internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null,
             Func<SceneObservation, ObjectMarkingGroupPiece> groupPlacement = null) {
@@ -327,7 +327,7 @@ namespace RailroaderScenePatcher.World {
             return best;
         }
 
-        internal SpatialCandidate Find(SelectionCandidate candidate) => candidates.FirstOrDefault(c => ReferenceEquals(c.Choice, candidate));
+        internal SpatialCandidate? Find(SelectionCandidate? candidate) => candidates.FirstOrDefault(c => ReferenceEquals(c.Choice, candidate));
 
         internal SpatialCandidate Confirm() {
             var selected = Find(Pending?.Candidate);

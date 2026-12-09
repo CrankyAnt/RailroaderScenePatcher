@@ -140,8 +140,8 @@ namespace RailroaderScenePatcher.UI.Panels {
             catch { return "Unavailable"; }
         }
 
-        internal void LockControls(RectTransform rect, params RectTransform[] except) => LockControls(rect, false, except);
-        internal void LockControls(RectTransform rect, bool keepRows, params RectTransform[] except) {
+        internal void LockControls(RectTransform rect, params RectTransform?[] except) => LockControls(rect, false, except);
+        internal void LockControls(RectTransform rect, bool keepRows, params RectTransform?[] except) {
             var reason = host.WindowLockReason;
             if (reason == null || rect == null) return;
             var exempt = except.Where(e => e != null).ToArray();

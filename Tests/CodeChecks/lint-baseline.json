@@ -149,7 +149,6 @@
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": ["CS8600", "CS8602", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/GuideLinks.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/HelpCatalog.cs": ["CS8618", "IDE0161"],
-    "Src/RailroaderScenePatcher/UI/Window/InspectorLayout.cs": ["CA1861", "CS8600", "CS8601", "CS8602", "CS8603", "CS8604", "CS8618", "CS8619", "CS8625", "CS8634", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/MessageAreaFit.cs": ["CS8618", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/ProblemBadgeFit.cs": ["CS8618", "IDE0161"],
     "Src/RailroaderScenePatcher/World/CoverageRoutes.cs": ["CS8603", "CS8604", "CS8625", "IDE0161"],
@@ -420,7 +419,6 @@
     "Src/RailroaderScenePatcher/UI/Window/CompactRailController.cs": 1,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": 4,
     "Src/RailroaderScenePatcher/UI/Window/GuideLinks.cs": 1,
-    "Src/RailroaderScenePatcher/UI/Window/InspectorLayout.cs": 29,
     "Src/RailroaderScenePatcher/UI/Window/MessageAreaFit.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/ProblemBadgeFit.cs": 2,
     "Src/RailroaderScenePatcher/World/CoverageRoutes.cs": 5,
@@ -498,7 +496,7 @@
     "Tests/RailroaderScenePatcher.Core.Tests/TestSupport.cs": 1
   },
   "godLocators": {
-    "Src/RailroaderScenePatcher/Session/PatcherBehaviour.cs": 3,
+    "Src/RailroaderScenePatcher/Session/PatcherBehaviour.cs": 2,
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": 2,
     "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Panels/DuplicatePanel.cs": 2,
@@ -508,7 +506,6 @@
     "Src/RailroaderScenePatcher/UI/Panels/ReplacementMarkerIdPanel.cs": 2,
     "Src/RailroaderScenePatcher/UI/Panels/ScenePatchFileRecoveryPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": 2,
-    "Src/RailroaderScenePatcher/UI/Window/InspectorLayout.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2,
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": 2
   },
@@ -524,7 +521,6 @@
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": ["RailroaderScenePatcher.Railroader"],
     "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": ["RailroaderScenePatcher.Railroader"],
     "Src/RailroaderScenePatcher/UI/Panels/ScenePatchFileRecoveryPanel.cs": ["RailroaderScenePatcher.Railroader"],
-    "Src/RailroaderScenePatcher/UI/Window/InspectorLayout.cs": ["RailroaderScenePatcher.Railroader"],
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": ["RailroaderScenePatcher.UI"]
   }
 }

@@ -7,9 +7,12 @@ using Core;
 using Game.MapEditor;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
 
 namespace RailroaderScenePatcher.Session {
+    internal delegate Outcome? SessionEdit(PatchEditingSession session, InspectedTarget inspection);
+
     internal sealed class NativeHistory : INativeHistory, INativeHistoryActions {
         readonly UndoManager manager;
         internal NativeHistory(UndoManager manager) {

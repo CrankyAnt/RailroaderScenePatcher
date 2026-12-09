@@ -29,7 +29,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
         public static int? Priority(IEnumerable<string> bindings) =>
             Int32.TryParse(After(bindings, PriorityPrefix).FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : (int?)null;
-        public static SpawnRank Rank(SceneObservation selected, IEnumerable<SceneObservation> entries) {
+        public static SpawnRank Rank(SceneObservation selected, IEnumerable<SceneObservation>? entries) {
             if (selected == null) throw new ArgumentNullException(nameof(selected));
             if (!selected.Active) return SpawnRank.Inactive;
             var priority = Priority(selected.Bindings);

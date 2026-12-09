@@ -106,7 +106,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             : InventoryPresentationState.SharedPathNames.TryGetValue(row, out var numbered) ? numbered : Last(row.Identity.Path);
 
         static IReadOnlyDictionary<SceneObservation, string> modObjectNames = new Dictionary<SceneObservation, string>();
-        internal static string InspectorName(SceneObservation entry, SceneInventory inventory, Func<SceneObservation, double[]?> trackPoint) {
+        internal static string InspectorName(SceneObservation entry, SceneInventory? inventory, Func<SceneObservation, double[]?> trackPoint) {
             var path = entry.Identity.Path;
             if (ModObjects.IsPath(path)) {
                 Prepare(inventory?.Entries, trackPoint);
@@ -115,7 +115,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (IsCrossbuck(entry) && ModObjects.IsPath(Parent(path))) return Last(path);
             return entry.DisplayName;
         }
-        internal static string InspectorPath(SceneObservation entry, SceneInventory inventory, Func<SceneObservation, double[]?> trackPoint) {
+        internal static string InspectorPath(SceneObservation entry, SceneInventory? inventory, Func<SceneObservation, double[]?> trackPoint) {
             var path = entry.Identity.Path;
             var parent = Parent(path);
             if (!IsCrossbuck(entry) || !ModObjects.IsPath(parent)) return path;
@@ -278,7 +278,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             entries == null || row == null ? row?.GroupPath : GroupPathOf(SignGroupsFor(entries), row);
         // A separate part shows its group only when it was split from a listed group that still stands;
         // crossing equipment splits from a holder or controller, which is no group.
-        internal static bool ShowsSeparateGroup(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
+        internal static bool ShowsSeparateGroup(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) {
             if (entries == null || row?.SeparateFrom == null) return false;
             var groups = SignGroupsFor(entries); var at = new ScenePath(row.Identity.Scene, row.SeparateFrom);
             return groups.Tops.ContainsKey(at) && !groups.DissolvedAt.ContainsKey(at);
@@ -287,7 +287,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static bool SplitFromDissolved(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
             entries != null && row?.SeparateFrom != null && SignGroupsFor(entries).DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.SeparateFrom));
         // A part of a dissolved group, or a part split from one, is an object of its own and reads like one everywhere.
-        internal static bool StandsAlone(IReadOnlyList<SceneObservation> entries, SceneObservation row) =>
+        internal static bool StandsAlone(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
             row != null && (row.SeparatePart ? SplitFromDissolved(entries, row) : DissolvedGroupOf(entries, row) != null);
         // The paths of dissolved groups, for diagnostics that must agree with the outliner.
         internal static bool IsDissolvedPath(IReadOnlyList<SceneObservation> entries, string scene, string path) =>
@@ -532,7 +532,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         static Dictionary<SceneObservation, CrossingHolder> wholeCrossings;
         // Reads the outliner of the whole inventory, so a search or filter never hides a part's crossing.
         // Detection spans have no row and so no way back of their own.
-        internal static CrossingHolder CrossingOf(IReadOnlyList<SceneObservation> entries, SceneObservation part) {
+        internal static CrossingHolder? CrossingOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? part) {
             if (entries == null || part == null || part.GroupPath != null) return null;
             if (!ReferenceEquals(wholeFrom, entries) || wholeContext == null) {
                 if (wholeTrackPoint == null) return null;
@@ -553,7 +553,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         // The category and kind under which the outliner of the whole inventory lists a row, as its tree shows them: a part
         // under its group's, a crossing's parts under Grade crossing, a kind only where the category has kind folders.
         // The units take ListedClass, so separate parts and copies agree with the tree. Null for a row the outliner doesn't list.
-        internal static string ListedLine(IReadOnlyList<SceneObservation> entries, SceneObservation row) {
+        internal static string? ListedLine(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) {
             if (entries == null || row == null) return null;
             if (!ReferenceEquals(wholeFrom, entries) || wholeContext == null) {
                 if (wholeTrackPoint == null) return null;

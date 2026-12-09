@@ -59,8 +59,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void DrawHeading(UIPanelBuilder builder, CompactView view) {
             ScenePatcherUi.HRow(builder, row => {
-                if (host.Selected == null) host.Duplicate.EmptyHeading(row).EqualFlexibleWidth(0);
-                else inspector.ObjectHeading(row).EqualFlexibleWidth(0);
+                inspector.ObjectHeading(row).EqualFlexibleWidth(0);
                 DrawModeLabel(row, view);
             }, spacing: 0f);
             if (host.Selected == null) {
@@ -172,7 +171,7 @@ namespace RailroaderScenePatcher.UI.Window {
             ScenePatcherUi.Line(builder, "<style=FieldLabel>THIS MOD</style> " + inspector.ChangesBadge(changed, shownFailure), "Object state", InspectorLayout.ChangesStateTip, ScenePatcherUi.LineHeight);
             if (!(host.Attachment != null && ChangedSettings(builder))) HonestPlacement(builder);
             if (!inspector.HasTerrain) return;
-            var terrain = inspector.TerrainLine(out var failed);
+            var terrain = inspector.TerrainLine(host.Selected, out var failed);
             ScenePatcherUi.Line(builder, failed ? ScenePatcherUi.Tint(ScenePatcherUi.Red, terrain) : ScenePatcherUi.Literal(terrain), "Terrain", terrain, ScenePatcherUi.LineHeight);
         }
 
@@ -252,7 +251,7 @@ namespace RailroaderScenePatcher.UI.Window {
         }
 
         void EnabledLine(UIPanelBuilder builder) {
-            var text = inspector.EnabledText();
+            var text = InspectorLayout.EnabledText(host.Selected);
             ScenePatcherUi.Line(builder, "<style=FieldLabel>ENABLED</style> " + ScenePatcherUi.Literal(text), "Enabled", "Whether this object is active in the scene: " + text + ".", ScenePatcherUi.LineHeight);
         }
 

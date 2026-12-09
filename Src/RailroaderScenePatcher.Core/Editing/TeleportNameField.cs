@@ -15,6 +15,6 @@ namespace RailroaderScenePatcher.Core.Editing {
             selected != null && selected.Family == SceneFamilies.SpawnPoint && ModObjects.IsPath(selected.Identity.Path);
         internal static string Value(SceneObservation selected) => SpawnPoints.TeleportName(selected) ?? "";
         internal static string Note(SceneObservation selected) => Shows(selected) && SpawnPoints.TeleportName(selected) == null ? EmptyNote : null;
-        internal static string Refusal(string entered) => ModObjects.TeleportNameProblem(entered?.Trim());
+        internal static string? Refusal(string? entered) => ModObjects.TeleportNameProblem(entered?.Trim());
     }
 }
