@@ -67,7 +67,7 @@ namespace RailroaderScenePatcher.Session {
         Action afterSteppedRefresh;
         (string Text, StatusTone Tone, bool FromMarkings)? selectionProblem;
         string worldEditActionTab, scenePatchFileInspection = "", status = "Initializing", presentationSnapshot, reloadRequirement, editingStatus = "", severalModifications;
-        string loadId = Guid.NewGuid().ToString("N"), idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, terrainState, lastWorldMarkingException, gizmoArmKey, boundKey, loggedChoiceProblem, queuedKey, loggedVerdicts;
+        string loadId = Guid.NewGuid().ToString("N"), idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, lastWorldMarkingException, gizmoArmKey, boundKey, loggedChoiceProblem, queuedKey, loggedVerdicts;
         int worldEditActionMode, numericEditFocusFrame, refreshFrame, replayFrame, queuedPasses, gizmoEnded = -10, trackPointFrame = -1, cutFrame = -100, wreckFrame = -100;
         float nextInventoryCheck, nextDefinitionCheck, nextReloadCheck, nextTrackUpdate, comparedAt, nextFileVersionCheck, outstandingUntil;
         object worldEditActionTarget, attachedMapEditor, refusedMapEditor, outstandingOwner, terrainFor, followedOf, modeOf, gizmoHandle, trackPointOf, cutOf, wreckOf;
@@ -904,30 +904,34 @@ namespace RailroaderScenePatcher.Session {
             return outstandingText;
         }
 
+        enum TerrainFollow { Unknown, Stopped, Outstanding, Complete, None }
+
         const int TerrainOverdueSeconds = 5;
         float? terrainOverdueAt;
         string terrainChangeKey;
+        TerrainFollow? terrainState;
 
         string TerrainSnapshot() {
             if (attachment == null || Selected == null || !Editable) { terrainFor = null; return ""; }
             var output = attachment.Session.InspectedOutput(Selected, out var problem);
-            var state = problem != null ? "unknown" : output.Error != null ? "stopped" : output.Outstanding.Count != 0 ? "outstanding" : output.Completed.Count != 0 ? "complete" : "none";
+            var state = problem != null ? TerrainFollow.Unknown : output.Error != null ? TerrainFollow.Stopped : output.Outstanding.Count != 0 ? TerrainFollow.Outstanding
+                : output.Completed.Count != 0 ? TerrainFollow.Complete : TerrainFollow.None;
             // Read only while outstanding: the key is built from strings and this runs every frame.
-            var changeKey = state == "outstanding" ? attachment.ChangeKey : null;
+            var changeKey = state == TerrainFollow.Outstanding ? attachment.ChangeKey : null;
             if (!ReferenceEquals(terrainFor, Selected.Handle)) { terrainFor = Selected.Handle; terrainState = state; terrainOverdueAt = null; }
             else if (state != terrainState) {
                 var was = terrainState;
                 terrainState = state; terrainOverdueAt = null;
-                if (state == "outstanding") { feedback.Follow(TerrainPlace, "Updating terrain…", StatusTone.Plain); terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds; }
-                else if (state == "none" && was == "outstanding") feedback.Follow(TerrainPlace, "Terrain unchanged.", StatusTone.Plain);
-                else if (state == "complete") { feedback.Follow(TerrainPlace, "Terrain updated.", StatusTone.Good); selection?.ClearSurface(); }
-                else if (state == "stopped") feedback.Follow(TerrainPlace, "Terrain update stopped: " + (output.Error ?? "").TrimEnd('.') + ". " + WindowGuidance.RetryOnChanges, StatusTone.Bad);
+                if (state == TerrainFollow.Outstanding) { feedback.Follow(TerrainPlace, "Updating terrain…", StatusTone.Plain); terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds; }
+                else if (state == TerrainFollow.None && was == TerrainFollow.Outstanding) feedback.Follow(TerrainPlace, "Terrain unchanged.", StatusTone.Plain);
+                else if (state == TerrainFollow.Complete) { feedback.Follow(TerrainPlace, "Terrain updated.", StatusTone.Good); selection?.ClearSurface(); }
+                else if (state == TerrainFollow.Stopped) feedback.Follow(TerrainPlace, "Terrain update stopped: " + (output.Error ?? "").TrimEnd('.') + ". " + WindowGuidance.RetryOnChanges, StatusTone.Bad);
             }
             // A new edit or Undo while still outstanding starts a new regeneration, so the wait starts again.
-            else if (state == "outstanding" && changeKey != terrainChangeKey) terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
+            else if (state == TerrainFollow.Outstanding && changeKey != terrainChangeKey) terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
             terrainChangeKey = changeKey;
             // Regeneration normally settles within about a second; advise Retry only once it clearly lingers.
-            if (state == "outstanding" && terrainOverdueAt is float due && Time.unscaledTime >= due) {
+            if (state == TerrainFollow.Outstanding && terrainOverdueAt is float due && Time.unscaledTime >= due) {
                 terrainOverdueAt = null;
                 feedback.Follow(TerrainPlace, "The terrain update is taking longer than " + TerrainOverdueSeconds + " seconds. " + WindowGuidance.RetryOnChanges, StatusTone.Warning);
             }

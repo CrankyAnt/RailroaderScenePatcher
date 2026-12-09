@@ -23,6 +23,8 @@ namespace RailroaderScenePatcher.UI.Panels;
 
 internal enum CoveragePick { Start, End, Island }
 
+internal enum CircuitEditing { Native, Addition, NewAddition }
+
 internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
     Func<CrossingCoverageScene?> coverageScene, EditFeedback feedback,
     (EditSubmit Edit, QueueRun Queue, Func<string?> ChangeStamp, Func<string?> EditBlock, Func<bool> FileLocked, Func<bool> Guided) session,
@@ -52,7 +54,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     readonly ConditionalWeakTable<object, CrossingConnectionsState> states = new ConditionalWeakTable<object, CrossingConnectionsState>();
     readonly CircuitDraft draft = new CircuitDraft();
 
-    string? coverageCircuit, coverageAddition;
+    string? coverageCircuit, additionId;
+    CircuitEditing editing;
     string newAddition = "";
     CoveragePick? choosing;
     bool discardOpen, editorDetached;
@@ -76,7 +79,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         preparedCoverage.Stamp == session.ChangeStamp();
     SceneObservation Selected => selected()!;
 
-    internal void ClearCircuitSelection() { coverageCircuit = coverageAddition = null; }
+    internal void ClearCircuitSelection() { coverageCircuit = additionId = null; editing = CircuitEditing.Native; }
     internal void ResetPreview() { choosing = null; preparedCoverage = null; appliedRoutes = null; }
 
     void ShowAppliedRoutes(object target, string circuit) =>
@@ -155,8 +158,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         return names;
     }
 
-    internal string? ActiveCircuitName() => coverageCircuit == null ? null : coverageAddition == "" ? "Add detection"
-        : coverageAddition != null ? "Detection addition " + coverageAddition : CoverageName(coverageCircuit, ReadCoverage(out _));
+    internal string? ActiveCircuitName() => coverageCircuit == null ? null : editing == CircuitEditing.NewAddition ? "Add detection"
+        : editing == CircuitEditing.Addition ? "Detection addition " + additionId : CoverageName(coverageCircuit, ReadCoverage(out _));
 
     string CoverageName(string key, CrossingCoverage? current) => CoverageNames(current).TryGetValue(key, out var name)
         ? name : ReferenceReadout.Circuit(key, RefStatus(ReferenceKind.Span, key));
@@ -302,7 +305,9 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         ClearPick();
         editorOwner = Selected.Handle;
         coverageCircuit = key ?? "";
-        coverageAddition = key == null ? "" : DetectionAddition.Id(key);
+        var id = key == null ? "" : DetectionAddition.Id(key);
+        editing = id == "" ? CircuitEditing.NewAddition : id == null ? CircuitEditing.Native : CircuitEditing.Addition;
+        additionId = editing == CircuitEditing.Addition ? id : null;
         newAddition = "";
         preparedCoverage = null;
         appliedRoutes = null;
@@ -314,7 +319,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     internal void CloseForm() {
         ClearPick();
         if (choosing.HasValue && world.Selection()?.Pending != null) world.Selection()!.Cancel();
-        coverageCircuit = coverageAddition = null;
+        coverageCircuit = additionId = null;
+        editing = CircuitEditing.Native;
         editorOwner = null;
         preparedCoverage = null; appliedRoutes = null; draftRoutes = null; draftRoutesStamp = null;
         newAddition = "";
@@ -395,7 +401,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     }
 
     internal void ReadOpenAfterReplay() {
-        if (coverageCircuit == null || coverageAddition == "" || attachment() is not { } editor || selected()?.Identity.Structure != CrossingCoverageScene.Structure) return;
+        if (coverageCircuit == null || editing == CircuitEditing.NewAddition || attachment() is not { } editor || selected()?.Identity.Structure != CrossingCoverageScene.Structure) return;
         preparedCoverage = null;
         if (DraftDirty) return;
         try {
@@ -457,8 +463,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     void DrawCircuitEditor(UIPanelBuilder builder, CrossingCoverage? current) {
         var circuitKey = coverageCircuit!;
-        var creating = coverageAddition == "";
-        ScenePatcherUi.Section(builder, creating ? "Add detection" : coverageAddition == null ? "Edit circuit" : "Edit detection addition", false);
+        var creating = editing == CircuitEditing.NewAddition;
+        ScenePatcherUi.Section(builder, creating ? "Add detection" : editing == CircuitEditing.Native ? "Edit circuit" : "Edit detection addition", false);
         if (DetachPrepared && current?[circuitKey] is CircuitCoverage circuit) {
             DrawCircuitSummary(builder, State!, circuitKey, CoverageName(circuitKey, current), circuit, detachPrepared: true);
             return;
@@ -573,12 +579,12 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         if (coverageCircuit == null || attachment() is not { } editor) return Array.Empty<UiAct>();
         var circuit = coverageCircuit;
         var identity = Selected.Identity;
-        var creating = coverageAddition == "";
+        var creating = editing == CircuitEditing.NewAddition;
         var current = ReadCoverage(out var reason);
         var last = CrossingCoverage.LastCovered(current!, circuit);
         var preview = ScenePatcherUi.Slot("Preview", "Check the circuit route and see the spans that Apply would write. Preview changes nothing.", block ?? reason ??
             (DetachPrepared ? "The detach preview is ready. Click Close editor to return without applying it." : null), () => {
-            var id = creating ? (newAddition ?? "").Trim() : coverageAddition;
+            var id = creating ? (newAddition ?? "").Trim() : additionId;
             if (id == "") { RefuseDraft(CircuitDraft.MissingAdditionId); return; }
             if (creating && current?.Circuits.Any(c => OwnDetection(c.Key) && DetectionAddition.Id(c.Key) == id) == true) {
                 RefuseDraft(CircuitDraft.AdditionExists); return;
@@ -603,11 +609,11 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             ReturnToSummary();
         }));
         if (creating) return new[] { preview, apply, close };
-        if (coverageAddition != null)
+        if (editing == CircuitEditing.Addition)
             return new[] { preview, apply, ScenePatcherUi.Slot("Delete", "Preview the removal. Click Apply to delete this detection addition.",
                 block ?? reason ?? (current?[circuit] == null ? "This addition isn't in the scene patch file yet."
                     : last ? "This is the crossing's last detection. Restore a native circuit's coverage first." : null),
-                () => Prepare(editor, identity, circuit, null, coverageAddition)), close };
+                () => Prepare(editor, identity, circuit, null, additionId)), close };
         return new[] { preview, apply,
             ScenePatcherUi.Slot("Detach", "Preview detaching this circuit. Click Apply to stop detection and keep its map spans.",
                 block ?? reason ?? (last ? "This is the last covered circuit. Detaching it would leave the crossing without detection."
