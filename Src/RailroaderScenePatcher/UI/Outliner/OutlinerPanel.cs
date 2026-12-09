@@ -77,7 +77,7 @@ internal sealed class OutlineTooltipDelay : MonoBehaviour {
 
 internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, EditFeedback feedback, Func<bool> tooltipShowsAtOnce,
     (Func<bool> FileLocked, Action<Action> LeaveCircuitEditor, Func<object, string, Action, bool> AskBeforeSelecting, Func<SceneObservation, bool> GuidedSelect,
-        Action ClearInspection, Action<SceneObservation> Select, Action ReadPlacement, Func<SceneObservation, double[][]> TrackPoints) session,
+        Action ClearInspection, Action<SceneObservation> Select, Action ReadPlacement, Func<SceneObservation, double[][]?> TrackPoints) session,
     (Action<UIPanelBuilder> DrawLeftBand, Func<SceneObservation, bool> IsChanged, Func<SceneObservation, bool> IsAdded, Func<SceneObservation, FailureKind?> FailureOf,
         Func<string?> EditedModId) inspector) {
     internal const float OutlinerWidth = 296, OutlinerLeastHeight = 120;
