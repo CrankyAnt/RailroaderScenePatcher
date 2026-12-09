@@ -174,7 +174,10 @@ namespace RailroaderScenePatcher.Session {
             PadBinding = new PadBindingController(this);
             Inspector = new InspectorLayout(Ui, Snapshot, Actions(), feedback, (placementFields, binding, segmentFields, padLengthFields), Outliner, FilePanel, Duplicate,
                 Guided, CrossingConnections, MarkerIds, PadBinding, EmptyFileCleanup, Recovery, builder => CompactRail.Draw(builder));
-            CompactRail = new CompactRailView(this, Ui, Inspector);
+            CompactRail = new CompactRailView(Ui, Inspector, Outliner, Guided, CrossingConnections, () => Duplicate.CrossingNodeLabel(), () => Selected, () => inventory, () => attachment,
+                (Selection: () => selection, GizmoActive: () => gizmo?.Active == true, PreparedSnap: () => preparedSnap, HasPickedBinding: () => HasPickedBinding, BindingFields: () => binding),
+                (CurrentPlacement: CurrentPlacement, HoldsConstructionSegments: () => HoldsConstructionSegments, GroupCenter: () => InspectedGroupPiece(Selected) != null,
+                    TrackPoint: InspectedTrackPoint, FocusUnavailable: FocusUnavailable, Pending: () => Requests.Pending, EditBlock: EditBlock));
         }
 
         InspectorSnapshot Snapshot() => new InspectorSnapshot(
