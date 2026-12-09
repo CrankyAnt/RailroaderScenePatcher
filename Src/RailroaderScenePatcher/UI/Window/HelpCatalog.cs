@@ -75,8 +75,7 @@ namespace RailroaderScenePatcher.UI.Window {
             builder.AddLabel(help.Intro);
             foreach (var term in help.Terms) { builder.Spacer(2f); ScenePatcherUi.FieldLabel(builder, term[0]); builder.AddLabel(term[1]); }
             ScenePatcherUi.Section(builder, "Guide");
-            var topic = help.GuideTopic;
-            ui.Button(builder, help.GuideLabel, () => GuideLinks.Open(topic)).Tooltip(help.GuideLabel, "Open this guide in the browser.");
+            ui.Button(builder, help.GuideLabel, () => GuideLinks.Open(help.GuideTopic)).Tooltip(help.GuideLabel, "Open this guide in the browser.");
         }
     }
 }

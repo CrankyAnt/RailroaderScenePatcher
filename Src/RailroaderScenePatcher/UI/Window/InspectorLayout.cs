@@ -19,7 +19,6 @@ using TMPro;
 using UI.Builder;
 using UnityEngine.UI;
 using UnityEngine;
-using RailroaderScenePatcher.World.Overlay;
 
 namespace RailroaderScenePatcher.UI.Window;
 
@@ -143,7 +142,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var saveAvailable = subject.Attachment != null && subject.Attachment.Session.SaveRefusal == null;
         builder.HStack(row => {
             row.ConfigureLayout(4f);
-            var refresh = ui.Button(row, "Refresh", () => { subject.CheckFileVersion(); if (!filePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); subject.BeginInspectRefresh(); } });
+            var refresh = ui.Button(row, "Refresh", subject.Refresh);
             refreshButton = refresh.RectTransform;
             if (filePanel.Locked) ScenePatcherUi.AllowDuringRepair(refresh.RectTransform);
             refresh.Tooltip("Refresh", "Read the scene and the scene patch files of the enabled mods again, without applying changes.");
@@ -308,13 +307,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
     internal sealed class HeadingState(string kind, string fixedParts, string shortFixed, string rest, string plain) {
         internal const string Gap = "  ";
 
-        internal string Kind => kind;
-        internal string Fixed => fixedParts;
-        internal string Plain => plain;
+        internal readonly string Kind = kind, Fixed = fixedParts, Plain = plain;
 
-        internal string RestWith(bool withKind) => Joined(withKind ? kind : null, rest);
+        internal string RestWith(bool withKind) => Joined(withKind ? Kind : null, rest);
 
-        internal string Badges(bool shortProblems) => Joined(shortProblems ? shortFixed : fixedParts, rest);
+        internal string Badges(bool shortProblems) => Joined(shortProblems ? shortFixed : Fixed, rest);
 
         static string Joined(params string?[] parts) => String.Join(Gap, parts.Where(part => !String.IsNullOrEmpty(part)));
     }
@@ -353,12 +350,10 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
 
     static string? ProblemCount(int problems) => problems == 0 ? null : problems == 1 ? "1 problem" : $"{problems} problems";
 
-    internal static RectTransform StateRow(UIPanelBuilder builder, HeadingState state, bool kind, float height,
-        Action<UIPanelBuilder>? trailing = null) {
+    internal static RectTransform StateRow(UIPanelBuilder builder, HeadingState state, bool kind, float height) {
         return ScenePatcherUi.HRow(builder, row => {
             if (state.Fixed.Length != 0) ScenePatcherUi.FittedLine(row, state.Fixed, "State", state.Plain, height);
             ScenePatcherUi.Line(row, state.RestWith(kind), "State", state.Plain, height).EqualFlexibleWidth(0);
-            trailing?.Invoke(row);
         }, height, spacing: 12f);
     }
 
@@ -419,8 +414,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
             }
             var set = ui.Button(row, TeleportNameField.SetLabel, () => {
                 var entered = teleportNameEntry;
-                var refusal = TeleportNameField.Refusal(entered);
-                if (refusal != null) { feedback.Refuse(TeleportNamePlace, SetTeleportNameAction, refusal); return; }
+                if (TeleportNameField.Refusal(entered) is { } refusal) { feedback.Refuse(TeleportNamePlace, SetTeleportNameAction, refusal); return; }
                 requests.Edit(TeleportNamePlace, SetTeleportNameAction, (session, inspection) => session.SetTeleportName(identity, entered, inspection));
             });
             ScenePatcherUi.FitButton(set, TeleportNameField.SetLabel);
@@ -430,8 +424,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
     }
 
     internal (string? PartOf, string? GroupPath) PartLine() {
-        var selected = subject.Selected;
-        if (selected == null) return (null, null);
+        if (subject.Selected is not { } selected) return (null, null);
         var groupPath = OutlinerGrouping.GroupPathOf(subject.Inventory?.Entries, selected);
         var partOf = groupPath != null || selected.SeparatePart && OutlinerGrouping.ShowsSeparateGroup(subject.Inventory?.Entries, selected) ? InventoryPresentationState.PartOf(selected, groupPath) : null;
         var crossing = partOf == null ? CrossingOfSelected() : null;
@@ -452,10 +445,9 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         if (selected.InspectionOnly != null) { ScenePatcherUi.Section(builder, "Inspection only"); ScenePatcherUi.PlainLabel(builder, selected.InspectionOnly); }
         ScenePatcherUi.Section(builder, "Detected problems");
         if (subject.Inventory == null || subject.Inventory.IsStale || subject.DefinitionsStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
-        if (selected.Problems.Count == 0) {
-            var offersRepair = ReplacementMarkerIdState.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId);
-            if (offersRepair) ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.NoDetectedProblems(true)); else ScenePatcherUi.Line(builder, ReplacementMarkerIdState.NoDetectedProblems(false), null, null);
-        }
+        if (selected.Problems.Count == 0 && ReplacementMarkerIdState.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId))
+            ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.NoDetectedProblems(true));
+        else if (selected.Problems.Count == 0) ScenePatcherUi.Line(builder, ReplacementMarkerIdState.NoDetectedProblems(false), null, null);
         var repaired = selected.Problems.Count != 0 ? markerIdPanel.RepairedMarkerId() : null;
         foreach (var problem in selected.ProblemDetails)
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, ReplacementMarkerIdState.ProblemText(problem, repaired, selected.MarkerLocation?.Segment)));
@@ -484,7 +476,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         if (FollowsGroup) ScenePatcherUi.Field(builder, "Track group", ObjectOperations.TrackGroup(subject.Editable));
         ScenePatcherUi.FieldLabel(builder, "Supported edits");
         foreach (var line in SupportedEdits.Lines(InspectedEdits())) ScenePatcherUi.PlainLabel(builder, line);
-        if (subject.IsRefusedEquipment)
+        if (ObjectOperations.RefusedEquipment(selected.Family, selected.Refusal))
             ui.ActionRow(builder, new[] { ScenePatcherUi.Slot("Why this equipment cannot be edited", "Open the guide's refusal reasons in your browser.", null, () => GuideLinks.Open(GuideLinks.EquipmentRefusal)) }, null);
         if (selected.Family == StarterPlacements.Family) DrawUsedBy(builder, selected);
         ScenePatcherUi.Section(builder, "Identity");
@@ -555,15 +547,13 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var selected = subject.Selected;
         if (selected == null) return Array.Empty<SupportedEdits.Edit>();
         var target = selected.Handle as GameObject;
-        var editable = subject.Editable;
         var live = new SupportedEdits.Live {
             Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), HoldsConstructionSegments = subject.HoldsConstructionSegments,
-            StartersError = NativeSceneObjects.StartersError,
+            StartersError = NativeSceneObjects.StartersError, DuplicateReason = DuplicatePanel.RuleRefusal(selected),
         };
-        live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
-        if (editable && target != null) live.SharedTarget = SharedTarget(selected);
-        if (editable && target != null) {
-            live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : subject.IsEquipment ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
+        if (subject.Editable && target != null) {
+            live.SharedTarget = SharedTarget(selected);
+            live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : selected.Identity.Structure == ExistingEquipmentScene.MastStructure || selected.Identity.Structure == ExistingEquipmentScene.BellStructure ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
             live.DisableProblem = GroupWorld.DisableProblemRefusal(target);
         }
         if (target != null) {
@@ -602,32 +592,32 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var groupCenter = subject.InspectedGroupPiece(selected) != null;
         string Caption(int group) => group == 0 ? EnteredEditValues.PositionCaption(groupCenter) : EnteredEditValues.PlacementGroups[group];
         string ValueTip(int group) => group != 0 ? "Rotation in degrees" : groupCenter ? EnteredEditValues.GroupCenterTip : "Map coordinates";
+        TMP_Text?[] PlacementRows(string? block, Func<int, string?> tip, bool spaceFirst = false) {
+            var rows = new TMP_Text?[2];
+            for (var group = 0; group < 2; group++) {
+                if (group != 0 || spaceFirst) builder.Spacer(6f);
+                rows[group] = ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, editFields.Placement, group * 3, block, tip(group), column => true);
+            }
+            return rows;
+        }
         var refusal = SupportedEdits.WholeMoveRefusal(selected);
         if (refusal != null) {
             ScenePatcherUi.PlainLabel(builder, refusal);
-            for (var group = 0; group < 2; group++) {
-                builder.Spacer(6f);
-                ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, editFields.Placement, group * 3, moveBlock, null, column => true);
-            }
+            PlacementRows(moveBlock, _ => null, spaceFirst: true);
             return;
         }
         var tips = new[] { "Enter a position in map coordinates and a rotation in degrees.", "Drag the native map editor's Move or Rotate gizmo in the world.",
             "Move the object once onto a chosen track or endpoint.", "Keep the object's placement relative to a chosen track or endpoint." };
         builder.AddSegmentedControlCompact(segments => {
             foreach (var i in SupportedEdits.PlacementModes(selected)) {
-                var mode = i;
-                var modeBlock = SupportedEdits.ModeBlock(edits, i, !subject.IsRefusedEquipment);
-                segments.AddSegment(PlacementModes[i], placementMode == i, ui.Presentation.Action(() => { if (modeBlock == null) world.ChangePlacementMode(mode); }))
+                var modeBlock = SupportedEdits.ModeBlock(edits, i, !ObjectOperations.RefusedEquipment(selected.Family, selected.Refusal));
+                segments.AddSegment(PlacementModes[i], placementMode == i, ui.Presentation.Action(() => { if (modeBlock == null) world.ChangePlacementMode(i); }))
                     .Inactive(modeBlock != null).Tooltip(PlacementModes[i], SupportedEdits.ModeTip(i, tips[i], modeBlock, moveBlock ?? requests.EditBlock()));
             }
         }, true);
         var block = moveBlock ?? requests.EditBlock();
-        if (placementMode == 0) {
-            for (var group = 0; group < 2; group++) {
-                if (group != 0) builder.Spacer(6f);
-                ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, editFields.Placement, group * 3, block, ValueTip(group), column => true);
-            }
-        } else if (placementMode == 1) {
+        if (placementMode == 0) PlacementRows(block, ValueTip);
+        else if (placementMode == 1) {
             builder.AddSegmentedControlCompact(tools => {
                 foreach (var tool in new[] { global::UI.Gizmos.TransformGizmoMode.Move, global::UI.Gizmos.TransformGizmoMode.Rotate }) {
                     var chosen = tool; var name = tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Move" : "Rotate";
@@ -638,12 +628,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
                     })).Inactive(toolBlock != null).Tooltip(name, EditReasons.Tooltip(tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
                 }
             }, true);
-            var live = new TMP_Text?[2];
-            for (var group = 0; group < 2; group++) {
-                if (group != 0) builder.Spacer(6f);
-                live[group] = ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, editFields.Placement, group * 3, "The current placement updates as you drag the gizmo.", null, column => true);
-            }
-            gizmoPlacement = live;
+            gizmoPlacement = PlacementRows("The current placement updates as you drag the gizmo.", _ => null);
             ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(block ?? ChoiceBlock ?? (world.Gizmo?.Shown == true ? world.Gizmo.State : "The gizmo appears on the object in the world.")) + "</style>");
         } else if (placementMode == 2) {
             var offered = world.ChoosingSnap && world.Selection is { Pending: { } offer } snapping ? snapping.Find(offer.Candidate) : null;
@@ -781,14 +766,9 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
 
     internal UiAct[] ReplacementActs() {
         if (subject.Selected is not { } selected) return Array.Empty<UiAct>();
-        if (subject.IsStarter) {
-            var busy = requests.EditBlock() ?? (world.Selection == null ? "World selection is unavailable." : ChoiceBlock);
-            return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields take the segment and the distance of the click from end a.", busy, () => world.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
-        }
-        if (subject.HoldsConstructionSegments) {
-            var busy = requests.EditBlock() ?? (world.Selection == null ? "World selection is unavailable." : ChoiceBlock);
-            return new[] { ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.", busy, () => world.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
-        }
+        var busy = requests.EditBlock() ?? (world.Selection == null ? "World selection is unavailable." : ChoiceBlock);
+        if (subject.IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields take the segment and the distance of the click from end a.", busy, () => world.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
+        if (subject.HoldsConstructionSegments) return new[] { ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.", busy, () => world.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
         var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
         var reason = selected.FamilyId == FamilyId.StarterPlacement ? "Set this marker's track location with Set track location."
             : !marker ? (HoldsBinding ? BindingUnavailable() : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts.") : world.Selection == null ? "World selection is unavailable." : ChoiceBlock;
@@ -862,15 +842,16 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var changed = IsChanged(selected);
         var shownFailure = FailureOf(selected);
         ScenePatcherUi.FieldMarkup(builder, "Object", ChangesBadge(changed, shownFailure)).Tooltip("Object state", ChangesStateTip);
-        if (subject.Attachment != null) {
-            IReadOnlyList<string>? lines = null;
-            try { lines = InventoryPresentationState.ChangeLines(subject.Attachment.Session, subject.Inventory?.Entries, selected, subject.InspectedGroupPiece(selected) != null); } catch { }
-            if (lines != null) foreach (var line in lines) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(line));
-        }
+        foreach (var line in ChangeLines(selected)) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(line));
         if (!HasTerrain) return;
         ScenePatcherUi.Section(builder, "Terrain");
         var text = TerrainLine(selected, out var failed);
         if (failed) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, text)); else ScenePatcherUi.PlainLabel(builder, text);
+    }
+
+    internal IReadOnlyList<string> ChangeLines(SceneObservation? selected) {
+        try { return subject.Attachment == null ? Array.Empty<string>() : InventoryPresentationState.ChangeLines(subject.Attachment.Session, subject.Inventory?.Entries, selected, subject.InspectedGroupPiece(selected) != null); }
+        catch { return Array.Empty<string>(); }
     }
 
     internal string TerrainLine(SceneObservation selected, out bool failed) {
@@ -1027,7 +1008,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         return new[] { RemoveModificationAct(), RecheckAct(), GuideAct() };
     }
 
-    string? ModificationBlock() => filePanel.Locked ? filePanel.LockReason : subject.Selected == null ? "Inspect an object first." : subject.IsStarter ? requests.StarterBlock() : requests.ObjectEditBlock();
+    string? ModificationBlock() => filePanel.Locked ? filePanel.LockReason : subject.Selected == null ? "Inspect an object first." : requests.ModificationBlock();
 
     UiAct RemoveModificationAct() {
         const string UnderlyingTip = "Remove this mod's modification. The object returns to its underlying state.";
@@ -1040,29 +1021,25 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var removeTip = modObject ? DuplicateState.RemoveTip : identity.Structure != CrossingCoverageScene.Structure ? UnderlyingTip
             : "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted.";
         if (targets.Count > 1) return ScenePatcherUi.Slot(RemoveModification, removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
-        return ScenePatcherUi.Slot(RemoveModification, removeTip, unchanged,
-            () => crossingPanel.ConfirmDiscard(() => cleanupPanel.RemoveWithCleanup(identity, PatcherBehaviour.ModificationPlace, () => ReferenceEquals(inspected, subject.Selected),
-                (choice, validateReview) => requests.Edit(PatcherBehaviour.ModificationPlace, "Removal", (current, inspection) => {
-                    validateReview?.Invoke();
-                    var removed = EmptyFileCleanupPanel.RemoveModification(current, identity, inspection, choice);
-                    if (removed?.Applied == true) crossingPanel.CloseForm();
-                    return removed;
-                }))));
+        return ScenePatcherUi.Slot(RemoveModification, removeTip, unchanged, () => Remove(inspected, new[] { identity },
+            choice => (current, inspection) => EmptyFileCleanupPanel.RemoveModification(current, identity, inspection, choice)));
     }
 
     void RemoveWithDissolvedGroup(SceneObservation inspected, IReadOnlyList<TargetIdentity> targets) {
         var session = subject.Attachment?.Session;
         var own = false; var group = false;
         try { own = session != null && session.IsChanged(targets[0]); group = session != null && session.IsChanged(targets[1]); } catch { }
-        var result = InventoryPresentationState.RemovalResult(own, group, targets[1]);
+        Remove(inspected, targets, choice => (current, inspection) => current.RemoveTogether(targets, inspection, choice), InventoryPresentationState.RemovalResult(own, group, targets[1]));
+    }
+
+    void Remove(SceneObservation inspected, IReadOnlyList<TargetIdentity> targets, Func<EmptyFileChoice?, SessionEdit> removal, string? result = null) =>
         crossingPanel.ConfirmDiscard(() => cleanupPanel.RemoveWithCleanup(targets, PatcherBehaviour.ModificationPlace, () => ReferenceEquals(inspected, subject.Selected),
             (choice, validateReview) => requests.Edit(PatcherBehaviour.ModificationPlace, "Removal", (current, inspection) => {
                 validateReview?.Invoke();
-                var removed = current.RemoveTogether(targets, inspection, choice);
+                var removed = removal(choice)(current, inspection);
                 if (removed?.Applied == true) crossingPanel.CloseForm();
                 return removed;
             }, result: result)));
-    }
 
     internal UiAct RecheckAct() {
         var identity = subject.Selected?.Identity;
@@ -1084,9 +1061,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
     }
 
     internal UiAct GuideAct() {
-        var recovery = feedback.Recovery;
         return ScenePatcherUi.Slot("Guide", "Open the guide for the failed action.",
-            recovery == null ? "No failed action to show here." : null, () => { if (feedback.Recovery != null) GuideLinks.Open(GuideLinks.FailedAction); }, "Guide for the failed action");
+            feedback.Recovery == null ? "No failed action to show here." : null, () => { if (feedback.Recovery != null) GuideLinks.Open(GuideLinks.FailedAction); }, "Guide for the failed action");
     }
 
     internal UiAct[] TabActs(string id) {
@@ -1099,11 +1075,10 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
                 block = (selected == null ? null : EditUnavailable(SupportedEdits.Move)) ?? block;
                 if (selected != null && SupportedEdits.PlacementModes(selected).Count == 0) return Array.Empty<UiAct>();
                 if (placementMode == 0) {
-                    var placementBlock = block;
                     return new[] {
                         ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the entered position and rotation. Placement does not change a track binding.", null, ApplyPlacement),
-                            () => EnteredEditValues.NumericActionReasons(placementBlock, placementBlock == null ? EnteredEditValues.FieldReason(null, editFields.Placement, subject.CurrentPlacement(), EnteredEditValues.SamePlacement) : null).Apply),
-                        ScenePatcherUi.Slot("Read", "Fill the fields with the object's current placement.", EnteredEditValues.NumericActionReasons(placementBlock, null).Read, world.ReadNumericPlacement), default(UiAct), default(UiAct) };
+                            () => EnteredEditValues.NumericActionReasons(block, block == null ? EnteredEditValues.FieldReason(null, editFields.Placement, subject.CurrentPlacement(), EnteredEditValues.SamePlacement) : null).Apply),
+                        ScenePatcherUi.Slot("Read", "Fill the fields with the object's current placement.", EnteredEditValues.NumericActionReasons(block, null).Read, world.ReadNumericPlacement), default(UiAct), default(UiAct) };
                 }
                 if (placementMode == 1) return Array.Empty<UiAct>();
                 if (placementMode == 2) {
@@ -1217,8 +1192,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
             ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { if (confirmed?.Identifier is not { } id) return; editFields.Binding[0] = id; padBinding.UseFields(); }, "Picked segment"));
     }
 
-    bool IsController => subject.Selected?.Identity.Structure == ConstructionSceneryScene.Structure;
-    string? ControllerClearActivity => IsController ? EditReasons.ControllerNoClearActivity : ObjectOperations.EditsCoverage(subject.Selected?.Identity) ? EditReasons.CrossingNoClearActivity : null;
+    string? ControllerClearActivity => subject.Selected?.Identity.Structure == ConstructionSceneryScene.Structure ? EditReasons.ControllerNoClearActivity : ObjectOperations.EditsCoverage(subject.Selected?.Identity) ? EditReasons.CrossingNoClearActivity : null;
 
     internal static bool OwnActivity(SceneObservation? observation) {
         return observation?.Handle is GameObject target && target != null && (SceneObjectRules.InFamilies(observation.Family) || observation.Family == ExistingEquipmentScene.MastFamily ? observation.Enabled : GroupWorld.ProgressionEnabled(target) ?? target.activeSelf);
@@ -1347,8 +1321,6 @@ internal interface IInspectedObject {
     bool Editable { get; }
     bool IsStarter { get; }
     bool IsPad { get; }
-    bool IsEquipment { get; }
-    bool IsRefusedEquipment { get; }
     bool HoldsConstructionSegments { get; }
     string? SeveralModificationsText { get; }
     void RefreshSeveralModifications();
@@ -1362,17 +1334,15 @@ internal interface IInspectedObject {
     double[] PlacementValues();
     string[] CurrentBinding();
     IReadOnlyList<string> CurrentSegments();
-    void CheckFileVersion();
-    void BeginInspectRefresh();
+    void Refresh();
 }
 
 internal interface IEditRequests {
     string? WorkingPlace { get; }
-    string? WindowLockReason { get; }
     string EditingStatus { get; }
     string? EditBlock();
-    string? ObjectEditBlock();
-    string? StarterBlock();
+    string? WindowLockReason { get; }
+    string? ModificationBlock();
     string? FooterEditBlock();
     void Edit(string place, string action, SessionEdit change, bool consumes = false, bool guarded = true, string[]? submitted = null, string? result = null,
         RequestKind kind = RequestKind.Other);

@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using TMPro;
 using UI.Builder;
 using UI.Common;
-using UI.Windows;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine;
@@ -33,14 +32,13 @@ internal static class GlyphRenderer {
     internal static Sprite Draw(string name, int width, int height, int samples, Func<Vector2, bool> covers, out Texture2D texture) {
         texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = name, hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
         var pixels = new Color32[width * height];
-        var total = samples * samples;
         for (var y = 0; y < height; y++)
             for (var x = 0; x < width; x++) {
                 var covered = 0;
                 for (var sy = 0; sy < samples; sy++)
                     for (var sx = 0; sx < samples; sx++)
                         if (covers(new Vector2(x + (sx + 0.5f) / samples, y + (sy + 0.5f) / samples))) covered++;
-                pixels[y * width + x] = new Color32(255, 255, 255, (byte)(255 * covered / total));
+                pixels[y * width + x] = new Color32(255, 255, 255, (byte)(255 * covered / (samples * samples)));
             }
         texture.SetPixels32(pixels); texture.Apply();
         var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);

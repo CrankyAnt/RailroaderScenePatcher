@@ -3,7 +3,6 @@
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
-using UI.Tooltips;
 using UI.Windows;
 using UnityEngine.UI;
 using UnityEngine;
@@ -73,10 +72,7 @@ namespace RailroaderScenePatcher.UI.Window {
         internal void ToggleOutliner() {
             if (host.Disposed || !Compact || !host.IsOpen) return;
             var current = host.PanelBounds;
-            if (current.height > 0) {
-                if (OutlinerShown) expandedHeight = current.height;
-                else collapsedHeight = current.height;
-            }
+            if (current.height > 0) Remember(current.height);
             OutlinerShown = !OutlinerShown;
             if (resizer != null) { try { resizer.minSize = MinimumSize(); } catch { } }
             var frame = WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
@@ -113,9 +109,10 @@ namespace RailroaderScenePatcher.UI.Window {
         void NoticeDrag() {
             var bounds = host.PanelBounds;
             if (!railPlace.Observe(WindowGeometry.ToArea(bounds), host.Scale, Input.GetMouseButton(0))) return;
-            if (OutlinerShown) expandedHeight = bounds.height;
-            else collapsedHeight = bounds.height;
+            Remember(bounds.height);
         }
+
+        void Remember(float height) { if (OutlinerShown) expandedHeight = height; else collapsedHeight = height; }
 
         internal void Exit() {
             NoticeDrag();
@@ -152,9 +149,7 @@ namespace RailroaderScenePatcher.UI.Window {
             }
             var current = host.PanelBounds;
             if (current.width <= 0 || current.height <= 0) return;
-            var within = PanelPlacement.Within(WindowGeometry.ToArea(current), Screen.width, Screen.height);
-            if (within == null) { PlaceDefaultOrDragged(); return; }
-            var inside = within.Value;
+            if (PanelPlacement.Within(WindowGeometry.ToArea(current), Screen.width, Screen.height) is not { } inside) { PlaceDefaultOrDragged(); return; }
             if (Mathf.Abs(inside.X - current.x) <= 0.5f && Mathf.Abs(inside.Y - current.y) <= 0.5f &&
                 Mathf.Abs(inside.Width - current.width) <= 0.5f && Mathf.Abs(inside.Height - current.height) <= 0.5f) return;
             PlaceRect(WindowGeometry.FromArea(inside));

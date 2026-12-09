@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using RailroaderScenePatcher.Core.Families;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -92,15 +91,11 @@ internal static class EditReasons {
             foreach (var label in ReasonLabels)
                 if (text.StartsWith(label, StringComparison.Ordinal)) { text = text.Substring(label.Length).TrimStart(); stripped = true; }
         }
-        if (text.Length == 0) return text;
-        return FullStop(Char.ToUpperInvariant(text[0]) + text.Substring(1));
+        return text.Length == 0 ? text : FullStop(Char.ToUpperInvariant(text[0]) + text.Substring(1));
     }
     static string FullStop(string text) =>
         text.EndsWith(".", StringComparison.Ordinal) || text.EndsWith("?", StringComparison.Ordinal) || text.EndsWith("!", StringComparison.Ordinal) ? text : text + ".";
-    internal static string EditingLine(string? block) {
-        var text = (block ?? "").Trim();
-        return text.Length == 0 ? text : FullStop(text);
-    }
+    internal static string EditingLine(string? block) => (block ?? "").Trim() is { Length: > 0 } text ? FullStop(text) : "";
     internal static string? Tooltip(string? description, string? reason) => String.IsNullOrEmpty(reason) ? description : Sentence(reason);
     internal static string? BlockedValueTip(string? block) => Tooltip(null, block);
 

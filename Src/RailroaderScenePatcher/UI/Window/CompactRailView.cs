@@ -91,8 +91,7 @@ namespace RailroaderScenePatcher.UI.Window {
 
         void PlacementContext(UIPanelBuilder builder) {
             var collapsed = !ui.Presentation.CompactOutlinerShown;
-            var minHeight = collapsed ? CompactRail.PlacementCollapsedBody : CompactRail.PlacementBody;
-            var body = ui.ScrollBody(builder, minHeight, inspector.DrawPlacement,
+            var body = ui.ScrollBody(builder, collapsed ? CompactRail.PlacementCollapsedBody : CompactRail.PlacementBody, inspector.DrawPlacement,
                 preferredHeight: CompactRail.PlacementBody, flexibleHeight: collapsed ? 10000 : 0);
             CompactWrapLines(body);
         }
@@ -159,16 +158,11 @@ namespace RailroaderScenePatcher.UI.Window {
                 ScenePatcherUi.Line(builder, "<style=FieldLabel>PICKED</style> " + ScenePatcherUi.Tint(ScenePatcherUi.Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", ScenePatcherUi.LineHeight);
             } else if (host.IsPad) EnabledLine(builder);
             else PositionOnlyLine(builder);
-            if (host.IsPad) {
-                var length = host.Selected.PadLength;
-                ScenePatcherUi.Field(builder, "Pad length", length.HasValue ? CrossingPadScene.DisplayLength(length) + " m" : "Unknown");
-            }
+            if (host.IsPad) ScenePatcherUi.Field(builder, "Pad length", host.Selected.PadLength.HasValue ? CrossingPadScene.DisplayLength(host.Selected.PadLength) + " m" : "Unknown");
         }
 
         void ChangesContext(UIPanelBuilder builder) {
-            var changed = inspector.IsChanged(host.Selected);
-            var shownFailure = inspector.FailureOf(host.Selected);
-            ScenePatcherUi.Line(builder, "<style=FieldLabel>THIS MOD</style> " + inspector.ChangesBadge(changed, shownFailure), "Object state", InspectorLayout.ChangesStateTip, ScenePatcherUi.LineHeight);
+            ScenePatcherUi.Line(builder, "<style=FieldLabel>THIS MOD</style> " + inspector.ChangesBadge(inspector.IsChanged(host.Selected), inspector.FailureOf(host.Selected)), "Object state", InspectorLayout.ChangesStateTip, ScenePatcherUi.LineHeight);
             if (!(host.Attachment != null && ChangedSettings(builder))) HonestPlacement(builder);
             if (!inspector.HasTerrain) return;
             var terrain = inspector.TerrainLine(host.Selected, out var failed);
@@ -177,15 +171,12 @@ namespace RailroaderScenePatcher.UI.Window {
 
         // The changed settings, including the modification of the group an unchanged part moves with; false when there are none.
         bool ChangedSettings(UIPanelBuilder builder) {
-            IReadOnlyList<string> lines = null;
-            try { lines = InventoryPresentationState.ChangeLines(host.Attachment.Session, host.Inventory?.Entries, host.Selected, host.InspectedGroupPiece(host.Selected) != null); } catch { }
-            if (lines == null || lines.Count == 0) return false;
+            var lines = inspector.ChangeLines(host.Selected);
+            if (lines.Count == 0) return false;
             var full = String.Join("\n", lines);
             // Wrapped, so a long line such as a group's modification still shows its from and to values.
             ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(lines[0])).Tooltip("Changed settings", full);
-            if (lines.Count == 1) return true;
-            var second = lines.Count == 2 ? lines[1] : lines[1] + " (+" + (lines.Count - 2) + " more)";
-            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(second)).Tooltip("Changed settings", full);
+            if (lines.Count > 1) ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(lines.Count == 2 ? lines[1] : lines[1] + " (+" + (lines.Count - 2) + " more)")).Tooltip("Changed settings", full);
             return true;
         }
 
@@ -267,11 +258,8 @@ namespace RailroaderScenePatcher.UI.Window {
 
         UiAct[] GuidedActs() => host.Guided.WorldActsInPlace(host.Requests.Pending ? "Wait for the scene check to finish." : null);
 
-        UiAct[] ObjectActs() {
-            var acts = new List<UiAct>(inspector.TabActs(ScenePatcherUi.ObjectTab).Where(act => act.Label != DuplicateState.Label));
-            if (inspector.SelectedHasGroup) acts.Add(inspector.SelectGroupAct());
-            return acts.ToArray();
-        }
+        UiAct[] ObjectActs() => inspector.TabActs(ScenePatcherUi.ObjectTab).Where(act => act.Label != DuplicateState.Label)
+            .Concat(inspector.SelectedHasGroup ? new[] { inspector.SelectGroupAct() } : Array.Empty<UiAct>()).ToArray();
 
         UiAct[] ConnectionsActs() {
             var coverage = ObjectOperations.EditsCoverage(host.Selected.Identity);

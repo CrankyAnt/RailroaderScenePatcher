@@ -18,12 +18,8 @@ using UnityEngine;
 namespace RailroaderScenePatcher.UI.Window;
 
 internal sealed class ProblemButtonText : MonoBehaviour {
-    (RectTransform Frame, TMP_Text Text, string Label)? shown;
+    internal (RectTransform Frame, TMP_Text Text, string Label)? shown;
     float lastWidth;
-
-    internal void Set(RectTransform button, TMP_Text caption, string fullLabel) {
-        shown = (button, caption, fullLabel);
-    }
 
     void LateUpdate() {
         if (shown is not { } set) return;
@@ -70,13 +66,9 @@ internal sealed class ScenePatcherUi {
         foreach (var width in labelWidths ?? Array.Empty<float>()) if (width > widest) widest = width;
         return (float)Math.Ceiling(widest + 2 * ButtonPadding);
     }
-    internal static bool RowFits(IEnumerable<float> buttonWidths) {
-        float total = 0; var count = 0;
-        foreach (var width in buttonWidths) { total += width; count++; }
-        return total + Math.Max(0, count - 1) * ActionRowSpacing <= ActionRowBudget;
-    }
+    internal static bool RowFits(IReadOnlyCollection<float> widths) =>
+        widths.Aggregate(0f, (total, width) => total + width) + Math.Max(0, widths.Count - 1) * ActionRowSpacing <= ActionRowBudget;
     internal static string ShortLabel(string label) => label == InspectorLayout.RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
-    internal static string DisclosureTip(bool longForm) => longForm ? "Show short relative paths." : "Show full scene paths.";
 
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
     static Sprite? lampSprite;
@@ -223,7 +215,7 @@ internal sealed class ScenePatcherUi {
             heading.Ensure<LayoutElement>().flexibleWidth = 0;
             foreach (var text in heading.GetComponentsInChildren<TMP_Text>(true)) text.textWrappingMode = TextWrappingModes.NoWrap;
             var headingText = heading.GetComponentInChildren<TMP_Text>(true);
-            Presentation.DisclosureTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, toggle, heading, new TooltipInfo(title, DisclosureTip(longForm)));
+            Presentation.DisclosureTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, toggle, heading, new TooltipInfo(title, longForm ? "Show short relative paths." : "Show full scene paths."));
             row.Spacer();
         }).Height(NativePresentation.DisclosureHitSize);
     }
@@ -388,7 +380,7 @@ internal sealed class ScenePatcherUi {
         button.Height(RowHeight);
         frame.GetComponent<LayoutElement>().minWidth = 0;
         text.textWrappingMode = TextWrappingModes.NoWrap;
-        frame.gameObject.AddComponent<ProblemButtonText>().Set(frame, text, label);
+        frame.gameObject.AddComponent<ProblemButtonText>().shown = (frame, text, label);
         return button;
     }
 
@@ -402,11 +394,10 @@ internal sealed class ScenePatcherUi {
 
     internal const int FullLabelRowLimit = 3;
 
-    internal RectTransform ActionRow(UIPanelBuilder builder, UiAct[] acts, string? blocked, bool allowDuringRepair = false, bool fitFullLabels = false) {
+    internal RectTransform ActionRow(UIPanelBuilder builder, UiAct[] acts, string? blocked, bool fitFullLabels = false) {
         var shown = acts.Where(act => act.Label != null).ToArray();
         var wrap = fitFullLabels && shown.Length > FullLabelRowLimit;
         var actionRow = wrap ? WrappedActionRows(builder, shown, blocked) : ActionLine(builder, shown, blocked);
-        if (allowDuringRepair) AllowDuringRepair(actionRow);
         return actionRow;
     }
 

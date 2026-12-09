@@ -154,8 +154,6 @@ namespace RailroaderScenePatcher.Session {
         bool IInspectedObject.Editable => Editable;
         bool IInspectedObject.IsStarter => IsStarter;
         bool IInspectedObject.IsPad => IsPad;
-        bool IInspectedObject.IsEquipment => Selected != null && (Selected.Identity.Structure == ExistingEquipmentScene.MastStructure || Selected.Identity.Structure == ExistingEquipmentScene.BellStructure);
-        bool IInspectedObject.IsRefusedEquipment => Selected != null && ObjectOperations.RefusedEquipment(Selected.Family, Selected.Refusal);
         bool IInspectedObject.HoldsConstructionSegments => HoldsConstructionSegments;
         string? IInspectedObject.SeveralModificationsText => severalModifications;
         void IInspectedObject.RefreshSeveralModifications() { severalModifications = SeveralModifications(Selected?.Identity); }
@@ -167,15 +165,13 @@ namespace RailroaderScenePatcher.Session {
         double[] IInspectedObject.PlacementValues() => PlacementValues();
         string[] IInspectedObject.CurrentBinding() => CurrentBinding();
         IReadOnlyList<string> IInspectedObject.CurrentSegments() => CurrentSegments();
-        void IInspectedObject.CheckFileVersion() => CheckFileVersion();
-        void IInspectedObject.BeginInspectRefresh() => BeginInspectRefresh();
+        void IInspectedObject.Refresh() { CheckFileVersion(); if (!FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); BeginInspectRefresh(); } }
 
         string? IEditRequests.WorkingPlace => Requests.Place;
-        string? IEditRequests.WindowLockReason => WindowLockReason;
         string IEditRequests.EditingStatus => editingStatus;
         string? IEditRequests.EditBlock() => EditBlock();
-        string? IEditRequests.ObjectEditBlock() => ObjectEditBlock();
-        string? IEditRequests.StarterBlock() => StarterBlock();
+        string? IEditRequests.WindowLockReason => WindowLockReason;
+        string? IEditRequests.ModificationBlock() => IsStarter ? StarterBlock() : ObjectEditBlock();
         void IEditRequests.Edit(string place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind) =>
             Edit(place, action, change, consumes, guarded: guarded, submitted: submitted, result: result, kind: kind);
         T IEditRequests.TrackEditTerrain<T>(Func<T> edit) => TrackEditTerrain(edit);

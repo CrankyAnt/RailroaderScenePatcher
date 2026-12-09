@@ -58,10 +58,6 @@ internal sealed class NativeUiAccess(Func<Texture2D, byte[], bool, bool> loadIma
 
 internal sealed class NativePresentation : IDisposable {
     static float RestoredContent(float saved, float minimumWindow, float frame) => Math.Max(saved, minimumWindow - frame);
-    static string WindowLog(string reason, bool open, bool active, float[] bounds) =>
-        "Scene Patcher window " + reason + ": " + (open ? "open" : "closed") + ", object " + (active ? "active" : "inactive")
-        + ", at " + ShownNumber.Text(bounds[0]) + ", " + ShownNumber.Text(bounds[1]) + " size " + ShownNumber.Text(bounds[2]) + " x " + ShownNumber.Text(bounds[3])
-        + " on a screen of " + ShownNumber.Text(bounds[4]) + " x " + ShownNumber.Text(bounds[5]) + ".";
     internal const int DefaultWidth = 734, DefaultHeight = 660, MinimumWidth = 704, MinimumHeight = 470;
     const float NativeIconFill = 118f / 128f, IconBottom = 1.4f / 32f;
     internal const float DividerWidth = 6, DisclosureHitSize = 24;
@@ -227,7 +223,6 @@ internal sealed class NativePresentation : IDisposable {
 
     internal RectTransform? TryAddTitleIcon(WindowManager manager, Transform parent, string problemLabel, string name, Sprite sprite, Action click, Func<TooltipInfo> tip, out Image? glyphImage) {
         RectTransform? created = null;
-        glyphImage = null;
         try { return created = TitleIcon(manager, parent, name, sprite, click, tip, out glyphImage); }
         catch (Exception e) {
             if (created != null) UnityEngine.Object.Destroy(created.gameObject);
@@ -748,8 +743,9 @@ internal sealed class NativePresentation : IDisposable {
 
     string WindowState(string reason) {
         var bounds = window == null ? Rect.zero : WindowGeometry.Bounds((RectTransform)window.transform);
-        return WindowLog(reason, IsOpen, window != null && window.gameObject.activeInHierarchy,
-            new[] { bounds.x, bounds.y, bounds.width, bounds.height, Screen.width, Screen.height });
+        return "Scene Patcher window " + reason + ": " + (IsOpen ? "open" : "closed") + ", object " + (window != null && window.gameObject.activeInHierarchy ? "active" : "inactive")
+            + ", at " + ShownNumber.Text(bounds.x) + ", " + ShownNumber.Text(bounds.y) + " size " + ShownNumber.Text(bounds.width) + " x " + ShownNumber.Text(bounds.height)
+            + " on a screen of " + ShownNumber.Text(Screen.width) + " x " + ShownNumber.Text(Screen.height) + ".";
     }
 
     void EntryClicked() {
@@ -971,17 +967,10 @@ internal sealed class NativePresentation : IDisposable {
     bool Safe(Rect rect, float margin) => rect.width > 0 && rect.height > 0 && rect.xMin >= margin && rect.yMin >= margin &&
         rect.xMax <= Screen.width - margin && rect.yMax <= Screen.height - margin && !chrome.Any(r => r.Overlaps(rect));
 
-    void HideTooltip() {
-        try {
-            var group = access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared);
-            if (group != null) group.alpha = 0;
-        } catch { }
-    }
-
     public void Dispose() {
         if (disposed) return;
         if (Compact) { try { compact.Exit(); CompactSwitched?.Invoke(compact.State() + "; reason=window removed (Map Editor left or reloaded)"); } catch { } }
-        HideTooltip();
+        try { if (access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared) is { } group) group.alpha = 0; } catch { }
         access.ReleaseClicks(Owns);
         ClearFocus(); disposed = true;
         entryPanel?.Dispose();
