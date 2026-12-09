@@ -23,11 +23,11 @@ static class CommandBandTests {
     }
 
     static void CommandEnablementAndEscape() {
-        Check(InspectorActions.SelectInWorld(true, false) == null && InspectorActions.SelectInWorld(true, true) != null && InspectorActions.SelectInWorld(false, false) != null, "SelectInWorld");
-        Check(InspectorActions.Focus(true) == null && InspectorActions.CopyId(true) == null && InspectorActions.Focus(false) != null && InspectorActions.CopyId(false) != null, "Focus/CopyId");
-        Check(InspectorActions.CopyId(true, "protected") == "protected" && InspectorActions.CopyId(false, "protected") != "protected", "CopyId refusal");
-        Check(InspectorActions.Clear(true, false) == null && InspectorActions.Clear(false, true) == null && InspectorActions.Clear(true, true) == null && InspectorActions.Clear(false, false) != null, "Clear");
-        Check(InspectorActions.ClearActivityReason(true) == null && InspectorActions.ClearActivityReason(false) != null, "ClearActivity");
+        Check(EditReasons.SelectInWorld(true, false) == null && EditReasons.SelectInWorld(true, true) != null && EditReasons.SelectInWorld(false, false) != null, "SelectInWorld");
+        Check(EditReasons.Focus(true) == null && EditReasons.CopyId(true) == null && EditReasons.Focus(false) != null && EditReasons.CopyId(false) != null, "Focus/CopyId");
+        Check(EditReasons.CopyId(true, "protected") == "protected" && EditReasons.CopyId(false, "protected") != "protected", "CopyId refusal");
+        Check(EditReasons.Clear(true, false) == null && EditReasons.Clear(false, true) == null && EditReasons.Clear(true, true) == null && EditReasons.Clear(false, false) != null, "Clear");
+        Check(EditReasons.ClearActivityReason(true) == null && EditReasons.ClearActivityReason(false) != null, "ClearActivity");
         Check(CircuitDraft.ApplyBlock(false, false) != null && CircuitDraft.ApplyBlock(false, true) != null
             && CircuitDraft.ApplyBlock(true, false) == null && CircuitDraft.ApplyBlock(true, true) != null, "CoverageApply");
         Check(!RequestQueue.ClearsConnectionsPreviewOnQueue(RequestKind.Gizmo) && RequestQueue.ClearsConnectionsPreviewOnQueue(RequestKind.Other) && RequestQueue.ClearsConnectionsPreviewOnQueue(RequestKind.Snap), "ClearsConnectionsPreviewOnQueue");
@@ -98,7 +98,7 @@ static class CommandBandTests {
     }
 
     static void CoreEditingRulesAndGatesHold() {
-        Check(InspectorActions.CandidateDetailsReason(0) != null && InspectorActions.CandidateDetailsReason(1) == null && InspectorActions.CandidateDetailsReason(3) == null, "CandidateDetailsReason");
+        Check(EditReasons.CandidateDetailsReason(0) != null && EditReasons.CandidateDetailsReason(1) == null && EditReasons.CandidateDetailsReason(3) == null, "CandidateDetailsReason");
         foreach (var (full, root, expected) in new (string, string, string)[] {
             (@"D:\Games\Railroader\Mods\MyMap\Data\scene-patches.json", @"D:\Games\Railroader", "Mods/MyMap/Data/scene-patches.json"),
             (@"C:\Work\ModDev\MyMap\Data\scene-patches.json", @"D:\Games\Railroader", "MyMap/Data/scene-patches.json"),

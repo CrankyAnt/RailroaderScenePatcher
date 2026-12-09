@@ -1014,7 +1014,7 @@ namespace RailroaderScenePatcher.Session {
                 if (selection.Pending != null) feedback.ChoiceStarted();
             } catch (Exception e) {
                 selectionProblem = kind == SelectionKind.SceneObject && origin == null && InventoryPresentationState.EmptyListReason(inventory) != null
-                    ? (InspectorActions.NothingToSelect, StatusTone.Plain)
+                    ? (EditReasons.NothingToSelect, StatusTone.Plain)
                     : ("Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".", StatusTone.Bad);
             }
         }

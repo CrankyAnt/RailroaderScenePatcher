@@ -75,7 +75,7 @@ internal sealed class ScenePatcherUi {
         foreach (var width in buttonWidths) { total += width; count++; }
         return total + Math.Max(0, count - 1) * ActionRowSpacing <= ActionRowBudget;
     }
-    internal static string ShortLabel(string label) => label == InspectorActions.RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
+    internal static string ShortLabel(string label) => label == InspectorLayout.RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
     internal static string DisclosureTip(bool longForm) => longForm ? "Show short relative paths." : "Show full scene paths.";
 
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");

@@ -118,7 +118,7 @@ namespace RailroaderScenePatcher.UI.Panels {
             var made = false;
             try { made = host.Attachment != null && host.Attachment.Session.IsModObject(identity); } catch { }
             var remove = !made ? DuplicateState.NotThisMods : host.EmptyFileCleanup.CleanupCommandBlock();
-            ui.ActionRow(builder, new[] { DuplicateAct(), ScenePatcherUi.Slot(InspectorActions.RemoveModification, DuplicateState.RemoveTip, remove,
+            ui.ActionRow(builder, new[] { DuplicateAct(), ScenePatcherUi.Slot(InspectorLayout.RemoveModification, DuplicateState.RemoveTip, remove,
                 () => host.EmptyFileCleanup.RemoveWithCleanup(identity, DuplicatePlace, () => key == host.Outliner.CrossingNodeKey, (choice, _) => RemoveCrossing(identity, choice))) }, null);
         }
 

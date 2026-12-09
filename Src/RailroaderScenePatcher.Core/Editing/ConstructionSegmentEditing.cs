@@ -59,5 +59,5 @@ internal static class ConstructionSegmentEditing {
             ? "The field already lists the current construction segments." : null;
     }
 
-    internal static string? ClearSegmentsReason(bool hasValue) => InspectorActions.NothingToClear(hasValue, "construction segments for this object");
+    internal static string? ClearSegmentsReason(bool hasValue) => EditReasons.NothingToClear(hasValue, "construction segments for this object");
 }

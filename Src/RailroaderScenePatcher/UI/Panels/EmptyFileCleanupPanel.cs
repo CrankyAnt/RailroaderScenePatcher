@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.UI.Panels {
         internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) =>
             RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
         internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action> remove) {
-            Review(place, InspectorActions.RemoveModification, "Removing this modification leaves the scene patch file empty.",
+            Review(place, InspectorLayout.RemoveModification, "Removing this modification leaves the scene patch file empty.",
                 session => session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
         }
 

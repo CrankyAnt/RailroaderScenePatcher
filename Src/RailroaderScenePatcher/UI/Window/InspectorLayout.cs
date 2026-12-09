@@ -26,6 +26,8 @@ namespace RailroaderScenePatcher.UI.Window {
     // Full-window layout, command bands, four inspector tabs, footer messages/actions, and session details.
     internal sealed class InspectorLayout {
         internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
+        internal const string RemoveModification = "Remove modification";
+        const string ClearActivity = "Clear activity", DiscardPrepared = "Discard", ClearBinding = "Clear binding", ClearLocation = "Clear location";
         const string PendingChoice = "Confirm or cancel the pending world choice first.";
         const string TeleportNamePlace = "Teleport name", SetTeleportNameAction = "Set teleport name";
         const string BellSound = "Bell sound", BellSoundTip = "Choose the crossing's bell sound. Choose None to silence the bell.";
@@ -196,19 +198,19 @@ namespace RailroaderScenePatcher.UI.Window {
             row.ConfigureLayout(4f);
             var selected = host.Selected;
             var pending = host.Selection?.Pending != null;
-            var select = InspectorActions.SelectInWorld(host.Selection != null, pending);
+            var select = EditReasons.SelectInWorld(host.Selection != null, pending);
             ui.Button(row, "Select in world", () => host.BeginSelection(SelectionKind.SceneObject, null)).Inactive(select != null)
                 .Tooltip("Select in world", EditReasons.Tooltip("Click a marker in the world to inspect its object.", select));
             var groupNode = selected == null ? host.Outliner.CrossingNode : null;
-            var focus = groupNode != null ? (groupNode.Point == null ? "This crossing has no position." : null) : InspectorActions.Focus(selected != null, host.FocusUnavailable());
+            var focus = groupNode != null ? (groupNode.Point == null ? "This crossing has no position." : null) : EditReasons.Focus(selected != null, host.FocusUnavailable());
             var starter = selected != null && selected.Family == StarterPlacements.Family;
             ui.Button(row, "Focus", () => { if (selected != null) host.Focus(selected); else host.Outliner.FocusCrossingNode(); }).Inactive(focus != null)
                 .Tooltip("Focus", EditReasons.Tooltip(groupNode != null ? "Move the camera to the selected crossing." : starter ? "Move the camera to the marker's track point, where the start setup places its cars." : "Move the camera to the inspected object.", focus));
             var keepDraft = host.Guided.Enabled && (host.Guided.Step == GuidedTaskStep.Values || host.Guided.Step == GuidedTaskStep.Review);
-            var clear = keepDraft && !pending ? "No world choice is pending." : InspectorActions.Clear(selected != null, pending);
+            var clear = keepDraft && !pending ? "No world choice is pending." : EditReasons.Clear(selected != null, pending);
             ui.Button(row, "Clear", host.ClearInspection).Inactive(clear != null)
                 .Tooltip("Clear", EditReasons.Tooltip(keepDraft ? "Cancel the world choice and keep the object and draft." : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.", clear));
-            var copy = InspectorActions.CopyId(selected != null, host.Attachment?.Session.CopyIdRefusal);
+            var copy = EditReasons.CopyId(selected != null, host.Attachment?.Session.CopyIdRefusal);
             ui.Button(row, "Copy ID", CopyIdentity).Inactive(copy != null)
                 .Tooltip("Copy ID", EditReasons.Tooltip("Copy the object's ID, placement, and the map ID needed by the scene patch file.", copy));
             row.Spacer();
@@ -1072,7 +1074,7 @@ namespace RailroaderScenePatcher.UI.Window {
                         try { if (candidate != null) PatcherBehaviour.JumpTo(candidate.Position); }
                         catch (Exception e) { host.SelectionProblem = ("Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
                     }),
-                    ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", InspectorActions.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
+                    ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", EditReasons.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
                 };
             }
             if (host.Gizmo?.Active == true) return new[] { ScenePatcherUi.Slot("Cancel", "Cancel the drag and restore the placement.", null, () => host.Gizmo?.Cancel(), "Cancel gizmo drag") };
@@ -1093,8 +1095,8 @@ namespace RailroaderScenePatcher.UI.Window {
                 : inspected != null && inspected.Identity.Structure == CrossingCoverageScene.Structure
                     ? "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted."
                     : "Remove this mod's modification. The object returns to its underlying state.";
-            if (targets.Count > 1) return ScenePatcherUi.Slot(InspectorActions.RemoveModification, removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
-            return ScenePatcherUi.Slot(InspectorActions.RemoveModification, removeTip, unchanged,
+            if (targets.Count > 1) return ScenePatcherUi.Slot(RemoveModification, removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
+            return ScenePatcherUi.Slot(RemoveModification, removeTip, unchanged,
                 () => host.CrossingConnections.ConfirmDiscard(() => host.EmptyFileCleanup.RemoveWithCleanup(identity, PatcherBehaviour.ModificationPlace, () => ReferenceEquals(inspected, host.Selected),
                     (choice, validateReview) => host.Edit(PatcherBehaviour.ModificationPlace, "Removal", (current, inspection) => {
                         validateReview?.Invoke();
@@ -1169,7 +1171,7 @@ namespace RailroaderScenePatcher.UI.Window {
                                 var request = host.PreparedSnap;
                                 host.Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => host.Snap.Apply(request), true, kind: RequestKind.Snap);
                             }),
-                            ScenePatcherUi.Slot(InspectorActions.DiscardPrepared, "Discard the prepared snap. The object stays where it is.", unprepared, host.DiscardSnap, "Discard prepared snap") };
+                            ScenePatcherUi.Slot(DiscardPrepared, "Discard the prepared snap. The object stays where it is.", unprepared, host.DiscardSnap, "Discard prepared snap") };
                     } else {
                         var unavailable = block ?? (host.TrackPoses == null ? "Follow is unavailable in this game build." : null);
                         var picked = FollowTarget();
@@ -1219,7 +1221,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     var activity = selected == null ? null : EditUnavailable(SupportedEdits.Activity);
                     return new[] {
                         ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; host.Edit(PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", (current, inspection) => current.Edit(identity, null, enable, inspection)); }, other: enabled ? "Enable" : "Disable"),
-                        ScenePatcherUi.Slot(InspectorActions.ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerClearActivity ?? InspectorActions.ClearActivityReason(HasActivityValue(identity)),
+                        ScenePatcherUi.Slot(ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(HasActivityValue(identity)),
                             () => host.Edit(PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", (current, inspection) => current.ClearActivity(identity, inspection))),
                         host.Duplicate.DuplicateAct() };
                 }
@@ -1236,7 +1238,7 @@ namespace RailroaderScenePatcher.UI.Window {
                     ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Set where the front of the car cut starts. The patcher checks the whole cut first. The marker object stays in place.", null, ApplyStarterLocation, "Set track location"),
                         () => EnteredEditValues.FieldReason(block, host.BindingFields, host.CurrentBinding(), EnteredEditValues.SameLocation, EnteredEditValues.BindingIds)),
                     ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", block ?? StarterPlacements.NoDetach, () => { }, "Detach track location"),
-                    ScenePatcherUi.Slot(InspectorActions.ClearLocation, "Clear this mod's track location to restore the marker's location without it.", block ?? InspectorActions.ClearLocationReason(HasStarterTrack(identity)),
+                    ScenePatcherUi.Slot(ClearLocation, "Clear this mod's track location to restore the marker's location without it.", block ?? EditReasons.ClearLocationReason(HasStarterTrack(identity)),
                         () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the track location's mod value", (current, inspection) => current.ClearStarterTrack(identity, inspection))),
                     host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current track location in the fields.", null, host.CancelPickedBinding) :
                     ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", block ?? (picked ? null : "Choose a segment with Segment and confirm it first."), () => { host.BindingFields[0] = confirmedTrack.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
@@ -1263,14 +1265,14 @@ namespace RailroaderScenePatcher.UI.Window {
                     () => EnteredEditValues.FieldReason(unavailable, host.BindingFields, host.CurrentBinding(), EnteredEditValues.SameBinding, EnteredEditValues.BindingIds)),
                 ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", unavailable ?? (pad ? "A crossing pad can't be detached. To hide it, disable it on the Object tab." : host.CurrentBinding()[0].Length == 0 ? EnteredEditValues.AlreadyDetached : null),
                     () => host.Edit(PatcherBehaviour.BindingPlace, "Track detachment", (current, inspection) => current.Bind(identity, MarkerBinding.Detached, inspection)), "Detach binding"),
-                ScenePatcherUi.Slot(InspectorActions.ClearBinding, "Clear this mod's binding to restore the marker's binding without this setting.", unavailable ?? InspectorActions.ClearBindingReason(HasBindingValue(identity)),
+                ScenePatcherUi.Slot(ClearBinding, "Clear this mod's binding to restore the marker's binding without this setting.", unavailable ?? EditReasons.ClearBindingReason(HasBindingValue(identity)),
                     () => host.Edit(PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", (current, inspection) => current.Bind(identity, null, inspection))),
                 host.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current binding in the fields.", null, host.CancelPickedBinding) :
                 ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { host.BindingFields[0] = confirmed.Identifier; host.PadBinding.UseFields(); }, "Picked segment"));
         }
 
         bool IsController => host.Selected?.Identity.Structure == ConstructionSceneryScene.Structure;
-        string ControllerClearActivity => IsController ? InspectorActions.ControllerNoClearActivity : ObjectOperations.EditsCoverage(host.Selected?.Identity) ? InspectorActions.CrossingNoClearActivity : null;
+        string ControllerClearActivity => IsController ? EditReasons.ControllerNoClearActivity : ObjectOperations.EditsCoverage(host.Selected?.Identity) ? EditReasons.CrossingNoClearActivity : null;
 
         internal static bool OwnActivity(SceneObservation observation) {
             var target = observation?.Handle as GameObject;

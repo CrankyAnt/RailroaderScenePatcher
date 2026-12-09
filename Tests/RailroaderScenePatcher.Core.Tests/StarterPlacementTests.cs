@@ -114,8 +114,8 @@ static class StarterPlacementTests {
             && FocusTarget.Point(StarterPlacements.Family, objectPos, new double[0][], out refusal) == null && refusal == StarterPlacements.NoTrackPoint
             && FocusTarget.Point(StarterPlacements.Family, objectPos, null, out refusal) == null && refusal == StarterPlacements.NoTrackPoint
             && FocusTarget.Point("Generic track marker", objectPos, new[] { trackPoint }, out refusal).SequenceEqual(objectPos) && refusal == null
-            && InspectorActions.Focus(true, StarterPlacements.NoTrackPoint) == StarterPlacements.NoTrackPoint
-            && InspectorActions.Focus(true, null) == null && InspectorActions.Focus(false, null) != null,
+            && EditReasons.Focus(true, StarterPlacements.NoTrackPoint) == StarterPlacements.NoTrackPoint
+            && EditReasons.Focus(true, null) == null && EditReasons.Focus(false, null) != null,
             "Focus targets track point for starter markers, object position otherwise, and disables without target");
     }
 

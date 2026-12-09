@@ -109,7 +109,7 @@ internal static class ReplacementMarkerIdState {
         return text == current ? "The field already contains the marker's current ID." : null;
     }
 
-    internal static string? ClearMarkerIdReason(bool hasValue) => InspectorActions.NothingToClear(hasValue, "replacement ID for this marker");
+    internal static string? ClearMarkerIdReason(bool hasValue) => EditReasons.NothingToClear(hasValue, "replacement ID for this marker");
     internal static string? ClearMarkerIdReason(string? block, bool hasValue) => block ?? ClearMarkerIdReason(hasValue);
 
     internal static string SharersCaption(string underlying, string? current) =>
