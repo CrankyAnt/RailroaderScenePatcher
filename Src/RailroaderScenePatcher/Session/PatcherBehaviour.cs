@@ -137,7 +137,6 @@ namespace RailroaderScenePatcher.Session {
                     CrossingConnections.CloseForm(); Outliner.ClearCrossingNode();
                     OwnChange(); fullRefresh = true; RefreshAfterEdit(drafts);
                 }));
-            Duplicate = new DuplicatePanel(this, Ui);
             CrossingConnections = new CrossingConnectionsPanel(Ui, () => Selected, () => inventory, () => attachment, () => crossingCoverageScene, feedback,
                 (Edit: SubmitEdit, Queue: QueueRun, ChangeStamp: ChangeStamp, EditBlock: EditBlock, FileLocked: () => FilePanel.Locked, Guided: () => Guided.Enabled),
                 (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, ChoiceBlock: () => Inspector.ChoiceBlock, PickBlock: () => Inspector.CoveragePickBlock,
@@ -158,6 +157,10 @@ namespace RailroaderScenePatcher.Session {
                     BeginSnap: BeginSnap, Snap: () => snap, Prepared: () => preparedSnap, SetPrepared: request => preparedSnap = request, ClearSnap: ClearSnap, CancelGizmo: CancelGizmo,
                     Picked: () => (pickedTrackLocation, pickedTrackSelection), ClearPicked: ClearPickedTrack),
                 (PlacementValues: PlacementValues, CurrentPlacement: CurrentPlacement, CurrentBinding: CurrentBinding, CurrentWreck: CurrentWreck, StoredBinding: location => PadBinding.StoredBinding(location)));
+            Duplicate = new DuplicatePanel(Ui, () => Selected, () => inventory, () => attachment, feedback, Outliner, EmptyFileCleanup, MarkerIds.Random.Next,
+                (InspectOn: InspectOn, EditingBlock: EditingBlock, Pending: () => Requests.Pending, Busy: () => Requests.Busy, FileLocked: () => FilePanel.Locked,
+                    EndEdits: () => { CancelGizmo(); ClearSnap(); CrossingConnections.CloseForm(); EndWorldEditAction(); }, TrackTerrain: TrackEditTerrain,
+                    ModObjectsChanged: ModObjectsChanged, WorldClick: () => inputBlocker?.WorldClick));
             PadBinding = new PadBindingController(this);
             Inspector = new InspectorLayout(Ui, Snapshot, Actions(), feedback, (placementFields, binding, segmentFields, padLengthFields), Outliner, FilePanel, Duplicate,
                 Guided, CrossingConnections, MarkerIds, PadBinding, EmptyFileCleanup, Recovery, builder => CompactRail.Draw(builder));
@@ -189,6 +192,14 @@ namespace RailroaderScenePatcher.Session {
             select: SelectEntry,
             beginSnap: BeginSnap, changePlacementMode: ChangePlacementMode, reportSelectionProblem: text => selectionProblem = (text, StatusTone.Bad, false),
             setGizmoTool: tool => { if (selection?.Pending != null) return false; gizmo?.SetMode(tool); WorldInputHooks.PlacementAction(); return true; });
+
+        void InspectOn(SceneObservation entry, string tab) {
+            ClearSnap();
+            Selected = entry;
+            Inspector.ActiveTab = tab;
+            feedback.Inspecting(entry.Handle);
+            feedback.View(Inspector.FeedbackView());
+        }
 
         void SelectEntry(SceneObservation? entry) {
             CancelGizmo(); ClearSnap();
