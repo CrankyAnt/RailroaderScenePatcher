@@ -222,10 +222,8 @@ internal sealed class NativePresentation : IDisposable {
     }
 
     internal RectTransform? TryAddTitleIcon(WindowManager manager, Transform parent, string problemLabel, string name, Sprite sprite, Action click, Func<TooltipInfo> tip, out Image? glyphImage) {
-        RectTransform? created = null;
-        try { return created = TitleIcon(manager, parent, name, sprite, click, tip, out glyphImage); }
+        try { return TitleIcon(manager, parent, name, sprite, click, tip, out glyphImage); }
         catch (Exception e) {
-            if (created != null) UnityEngine.Object.Destroy(created.gameObject);
             glyphImage = null;
             TitleIconProblem = (TitleIconProblem == null ? "" : TitleIconProblem + "; ") + problemLabel + ": " + PatcherLog.Reason(e, useBaseException: true);
             return null;
@@ -970,7 +968,7 @@ internal sealed class NativePresentation : IDisposable {
     public void Dispose() {
         if (disposed) return;
         if (Compact) { try { compact.Exit(); CompactSwitched?.Invoke(compact.State() + "; reason=window removed (Map Editor left or reloaded)"); } catch { } }
-        try { if (access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared) is { } group) group.alpha = 0; } catch { }
+        try { var group = access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared); if (group != null) group.alpha = 0; } catch { }
         access.ReleaseClicks(Owns);
         ClearFocus(); disposed = true;
         entryPanel?.Dispose();

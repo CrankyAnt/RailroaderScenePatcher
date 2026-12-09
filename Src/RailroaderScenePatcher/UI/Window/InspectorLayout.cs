@@ -47,21 +47,23 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
     TMP_Text?[]? gizmoPlacement;
     GameObject? gizmoDragMessage, padDragMessage;
     UIPanel? leftBandSection, inspectorSection;
-    (bool Compact, bool Locked, bool Duplicate, IReadOnlyList<SceneObservation>?, int, string?, OutlinerFilter, bool, string) built;
+    bool builtCompact, builtLocked, builtDuplicate, builtByPlace;
+    IReadOnlyList<SceneObservation>? builtEntries;
+    int builtCount, builtModifications;
+    string? builtEmptyReason, builtStamp;
+    OutlinerFilter builtFilter;
     SceneObservation? builtOutlinerSelected;
     string? builtOutlinerCrossingKey;
     int rowsDueFrame = -1;
 
-    (bool Compact, bool Locked, bool Duplicate, IReadOnlyList<SceneObservation>?, int, string?, OutlinerFilter, bool, string) BuildInputs() {
-        var entries = subject.Inventory?.Entries;
-        return (ui.Presentation.Compact && !filePanel.Locked, filePanel.Locked, duplicatePanel.Open, entries, entries?.Count ?? 0,
-            InventoryPresentationState.EmptyListReason(subject.Inventory), outlinerPanel.Filter, OutlinerGrouping.ByPlace,
-            (subject.ChangeStamp() ?? "") + "|" + (subject.Attachment?.Session.ModificationCount ?? 0));
-    }
-
     internal bool TryPartialRefresh() {
-        var inputs = BuildInputs();
-        if (inputs.Compact || inputs.Locked || inputs.Duplicate || leftBandSection == null || inspectorSection == null || built != inputs) return false;
+        var compact = ui.Presentation.Compact && !filePanel.Locked;
+        if (compact || builtCompact || filePanel.Locked || builtLocked || duplicatePanel.Open || builtDuplicate || leftBandSection == null || inspectorSection == null) return false;
+        var entries = subject.Inventory?.Entries;
+        if (!ReferenceEquals(builtEntries, entries) || builtCount != (entries?.Count ?? 0)) return false;
+        if (builtEmptyReason != InventoryPresentationState.EmptyListReason(subject.Inventory)) return false;
+        if (builtFilter != outlinerPanel.Filter || builtByPlace != OutlinerGrouping.ByPlace) return false;
+        if (builtStamp != (subject.ChangeStamp() ?? "") || builtModifications != (subject.Attachment?.Session.ModificationCount ?? 0)) return false;
         if ((outlinerPanel.SearchText ?? "") != (outlinerPanel.DrawnSearch ?? "")) return false;
         var sameCrossing = builtOutlinerCrossingKey == outlinerPanel.CrossingNodeKey;
         var sameSelection = ReferenceEquals(builtOutlinerSelected, subject.Selected) && sameCrossing;
@@ -102,8 +104,10 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
 
     internal void DrawWindow(UIPanelBuilder builder) {
         leftBandSection = null; inspectorSection = null; rowsDueFrame = -1;
-        built = BuildInputs();
-        if (built.Compact) { drawCompact(builder); return; }
+        if (ui.Presentation.Compact && !filePanel.Locked) { builtCompact = true; drawCompact(builder); return; }
+        builtCompact = false; builtLocked = filePanel.Locked; builtDuplicate = duplicatePanel.Open;
+        builtEntries = subject.Inventory?.Entries; builtCount = builtEntries?.Count ?? 0; builtEmptyReason = InventoryPresentationState.EmptyListReason(subject.Inventory);
+        builtFilter = outlinerPanel.Filter; builtByPlace = OutlinerGrouping.ByPlace; builtStamp = subject.ChangeStamp() ?? ""; builtModifications = subject.Attachment?.Session.ModificationCount ?? 0;
         builtOutlinerSelected = subject.Selected;
         builtOutlinerCrossingKey = outlinerPanel.CrossingNodeKey;
         ui.ClearTyped();
@@ -592,13 +596,12 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         var groupCenter = subject.InspectedGroupPiece(selected) != null;
         string Caption(int group) => group == 0 ? EnteredEditValues.PositionCaption(groupCenter) : EnteredEditValues.PlacementGroups[group];
         string ValueTip(int group) => group != 0 ? "Rotation in degrees" : groupCenter ? EnteredEditValues.GroupCenterTip : "Map coordinates";
-        TMP_Text?[] PlacementRows(string? block, Func<int, string?> tip, bool spaceFirst = false) {
-            var rows = new TMP_Text?[2];
+        void PlacementRows(string? block, Func<int, string?> tip, TMP_Text?[]? live = null, bool spaceFirst = false) {
             for (var group = 0; group < 2; group++) {
                 if (group != 0 || spaceFirst) builder.Spacer(6f);
-                rows[group] = ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, editFields.Placement, group * 3, block, tip(group), column => true);
+                var row = ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, editFields.Placement, group * 3, block, tip(group), column => true);
+                if (live != null) live[group] = row;
             }
-            return rows;
         }
         var refusal = SupportedEdits.WholeMoveRefusal(selected);
         if (refusal != null) {
@@ -628,7 +631,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
                     })).Inactive(toolBlock != null).Tooltip(name, EditReasons.Tooltip(tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
                 }
             }, true);
-            gizmoPlacement = PlacementRows("The current placement updates as you drag the gizmo.", _ => null);
+            PlacementRows("The current placement updates as you drag the gizmo.", _ => null, gizmoPlacement = new TMP_Text?[2]);
             ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(block ?? ChoiceBlock ?? (world.Gizmo?.Shown == true ? world.Gizmo.State : "The gizmo appears on the object in the world.")) + "</style>");
         } else if (placementMode == 2) {
             var offered = world.ChoosingSnap && world.Selection is { Pending: { } offer } snapping ? snapping.Find(offer.Candidate) : null;
@@ -890,7 +893,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, IInspectedObject subjec
         if (values == null) return;
         for (var i = 0; i < gizmoPlacement.Length && i < 2; i++) {
             var text = EnteredEditValues.RunningLine(EnteredEditValues.Axes, values.Skip(i * 3).Take(3).ToArray(), EnteredEditValues.PlacementUnits[i]);
-            if (gizmoPlacement[i] is { } live && live.text != text) live.text = text;
+            var label = gizmoPlacement[i];
+            if (label != null && label.text != text) label.text = text;
         }
     }
 
