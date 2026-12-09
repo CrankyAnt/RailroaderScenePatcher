@@ -138,7 +138,6 @@
     "Src/RailroaderScenePatcher/Session/TargetKeyCache.cs": ["CS8600", "CS8603", "CS8604", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerScene.cs": ["CA1305", "CS8600", "CS8602", "CS8603", "CS8604", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerViewIcons.cs": ["CS8618", "IDE0161"],
-    "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": ["CS8600", "CS8601", "CS8602", "CS8603", "CS8604", "CS8618", "CS8619", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Panels/DuplicatePanel.cs": ["CA1859", "CS8600", "CS8603", "CS8604", "CS8618", "CS8619", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/CompactRailController.cs": ["CS8600", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": ["CS8600", "CS8602", "CS8604", "CS8618", "CS8625", "IDE0161"],
@@ -409,7 +408,6 @@
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": 2,
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerScene.cs": 14,
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerViewIcons.cs": 2,
-    "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": 14,
     "Src/RailroaderScenePatcher/UI/Panels/DuplicatePanel.cs": 4,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailController.cs": 1,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": 4,
@@ -493,7 +491,6 @@
   "godLocators": {
     "Src/RailroaderScenePatcher/Session/PatcherBehaviour.cs": 2,
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": 2,
-    "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": 3,
     "Src/RailroaderScenePatcher/UI/Panels/DuplicatePanel.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/CompactRailView.cs": 2,
     "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2,
@@ -509,7 +506,6 @@
     "Src/RailroaderScenePatcher/Railroader/RendererBoxes.cs": ["RailroaderScenePatcher.Session", "RailroaderScenePatcher.World"],
     "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["RailroaderScenePatcher.World"],
     "Src/RailroaderScenePatcher/UI/Outliner/OutlinerPanel.cs": ["RailroaderScenePatcher.Railroader"],
-    "Src/RailroaderScenePatcher/UI/Panels/CrossingConnectionsPanel.cs": ["RailroaderScenePatcher.Railroader"],
     "Src/RailroaderScenePatcher/World/PadBindingController.cs": ["RailroaderScenePatcher.UI"]
   }
 }

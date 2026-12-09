@@ -18,6 +18,8 @@ namespace RailroaderScenePatcher.Session;
 internal delegate void EditSubmit(string place, string action, SessionEdit change, bool consumes = false, bool guarded = true, string[]? submitted = null,
     string? result = null, RequestKind kind = RequestKind.Other, Action<bool>? completed = null);
 
+internal enum TrackClick { None, NoTrackGraph, NoPoint }
+
 internal delegate void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null,
     RequestKind kind = RequestKind.Other);
 

@@ -11,6 +11,7 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.UI.Outliner;
@@ -137,7 +138,13 @@ namespace RailroaderScenePatcher.Session {
                     OwnChange(); fullRefresh = true; RefreshAfterEdit(drafts);
                 }));
             Duplicate = new DuplicatePanel(this, Ui);
-            CrossingConnections = new CrossingConnectionsPanel(this, Ui);
+            CrossingConnections = new CrossingConnectionsPanel(Ui, () => Selected, () => inventory, () => attachment, () => crossingCoverageScene, feedback,
+                (Edit: SubmitEdit, Queue: QueueRun, ChangeStamp: ChangeStamp, EditBlock: EditBlock, FileLocked: () => FilePanel.Locked, Guided: () => Guided.Enabled),
+                (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, ChoiceBlock: () => Inspector.ChoiceBlock, PickBlock: () => Inspector.CoveragePickBlock,
+                    DrawBell: builder => Inspector.DrawCrossingBell(builder)),
+                (Selection: () => selection, BeginPick: pick => BeginSelection(SelectionKind.TrackSegment, Selected, pick), CancelSelection: CancelSelection, Locate: LocateClick),
+                (EndMark: at => CoverageRoutes.EndMark(trackPoses, at), Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner, trackPoses),
+                    Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route, ranges, owner, trackPoses)));
             var blocks = (Edit: (Func<string>)EditBlock, Starter: (Func<string>)StarterEditBlock, Unavailable: (Func<string, string>)(edit => Inspector.EditUnavailable(edit)));
             MarkerIds = new ReplacementMarkerIdPanel(Ui, () => Selected, () => inventory, () => attachment, feedback, SubmitEdit, blocks,
                 (Select: SelectEntry, ShowTab: tab => Inspector.ActiveTab = tab, ClearCircuit: () => CrossingConnections.ClearCircuitSelection(),
@@ -1191,13 +1198,19 @@ namespace RailroaderScenePatcher.Session {
             }
         }
 
+        (TrackLocation? At, TrackClick Problem) LocateClick(SpatialCandidate candidate, string segment) {
+            if (trackPoses == null) return (null, TrackClick.NoTrackGraph);
+            var point = selection.ClickedPoint(candidate);
+            if (point == null) return (null, TrackClick.NoPoint);
+            return (trackPoses.Nearest(segment, SceneCoordinates.ToScene(point.Value)), TrackClick.None);
+        }
+
         void PlaceAtClick(SpatialCandidate candidate, ConfirmedSelection picked) {
             const string action = "Select track location";
-            if (trackPoses == null) { feedback.Refuse(BindingPlace, action, "the track graph is unavailable in this game build. " + WindowGuidance.EnterByHand); return; }
             try {
-                var point = selection.ClickedPoint(candidate);
-                if (point == null) { feedback.Refuse(BindingPlace, action, "the patcher couldn't find the clicked point on the track segment. " + WindowGuidance.EnterByHand); return; }
-                var at = trackPoses.Nearest(picked.Identity.Identifier, SceneCoordinates.ToScene(point.Value));
+                var (at, problem) = LocateClick(candidate, picked.Identity.Identifier);
+                if (problem == TrackClick.NoTrackGraph) { feedback.Refuse(BindingPlace, action, "the track graph is unavailable in this game build. " + WindowGuidance.EnterByHand); return; }
+                if (problem == TrackClick.NoPoint) { feedback.Refuse(BindingPlace, action, "the patcher couldn't find the clicked point on the track segment. " + WindowGuidance.EnterByHand); return; }
                 if (!EnteredEditValues.FillTrackLocation(binding, at)) { feedback.Refuse(BindingPlace, action, "The track location has an invalid segment ID, end, or distance. " + WindowGuidance.EnterTrackLocation); return; }
                 pickedTrackLocation = at;
             } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }
