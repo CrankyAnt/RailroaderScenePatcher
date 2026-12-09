@@ -14,160 +14,163 @@ using RailroaderScenePatcher.World;
 
 namespace RailroaderScenePatcher.Session;
 
-internal struct Deferred<T> {
-    bool done;
-    T value;
-    ExceptionDispatchInfo? error;
-
-    internal T Get<TOwner>(TOwner owner, Func<TOwner, T> read) {
-        if (!done) {
-            try { value = read(owner); }
-            catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
-            done = true;
-        }
-        error?.Throw();
-        return value;
-    }
-}
-
-internal sealed class InspectorSnapshot(SaveState save, InspectedState inspected, WorldState world) {
+internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, InspectorSnapshot.InspectedState inspected, WorldState world) {
     internal readonly SaveState Save = save;
     internal readonly InspectedState Inspected = inspected;
     internal readonly WorldState World = world;
-}
 
-internal sealed class SaveState(MapEditorAttachment? attachment, string editingStatus, string? workingPlace, Func<string?> changeStamp,
-    (string? Edit, string? Modification, string? Footer, string? WindowLock) blocks) {
-    readonly MapEditorAttachment? attachment = attachment;
-    readonly Func<string?> changeStamp = changeStamp;
-    Deferred<(string Stamp, int Modifications)> change;
-    Deferred<string?> modId, lastSaveFailure;
-    Deferred<string> diagnosis;
-    Deferred<(bool Unsaved, string Text)> unsaved;
-    internal readonly string EditingStatus = editingStatus;
-    internal readonly string? WorkingPlace = workingPlace, EditBlock = blocks.Edit, ModificationBlock = blocks.Modification,
-        FooterEditBlock = blocks.Footer, WindowLockReason = blocks.WindowLock, CopyIdRefusal = attachment?.Session.CopyIdRefusal,
-        IncompleteOperation = attachment?.Session.IncompleteOperation, Fault = attachment?.Fault.Text;
-    internal readonly bool Attached = attachment != null, SaveAvailable = attachment != null && attachment.Session.SaveRefusal == null,
-        Repair = attachment?.Session.VersionState == FileVersionState.Repair;
-    internal readonly FileVersionSnapshot? FileVersion = attachment?.Session.FileVersionSnapshot;
-    internal (string Stamp, int Modifications) Change => change.Get(this, static s => (s.changeStamp() ?? "", s.attachment?.Session.ModificationCount ?? 0));
-    internal string? ModId => modId.Get(this, static s => { try { return s.attachment?.Session.ModId; } catch { return null; } });
-    internal string Diagnosis => diagnosis.Get(this, static s => s.attachment == null ? ""
-        : ScenePatchFileRecoveryPanel.FullDiagnosis(s.attachment.Session.ScenePatchFileDiagnostics, s.attachment.Session.VersionMessage));
-    internal string? LastSaveFailure => lastSaveFailure.Get(this, static s => SaveFailure(s.attachment?.Session.LastSave));
-    internal (bool Unsaved, string Text) Unsaved => unsaved.Get(this, static s => s.ReadUnsaved());
+    private struct Deferred<T> {
+        bool done, reading;
+        T value;
+        ExceptionDispatchInfo? error;
 
-    (bool Unsaved, string Text) ReadUnsaved() {
-        if (attachment == null) return (false, String.IsNullOrEmpty(EditingStatus) ? "Editing is unavailable." : EditingStatus);
-        try {
-            var outstanding = attachment.Session.Outstanding(attachment.NativeDirty);
-            return (outstanding.Count != 0, SaveNotice(outstanding, attachment.Session.VersionState, attachment.Session.VersionFileMissing));
-        } catch (Exception e) { return (true, "Couldn't check for outstanding work: " + PatcherLog.Reason(e, useBaseException: true)); }
+        internal T Get<TOwner>(TOwner owner, Func<TOwner, T> read) {
+            if (!done) {
+                if (reading) throw new InvalidOperationException("A deferred inspector read reached itself.");
+                reading = true;
+                try { value = read(owner); }
+                catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
+                finally { reading = false; }
+                done = true;
+            }
+            error?.Throw();
+            return value;
+        }
     }
 
-    static string SaveNotice(IReadOnlyList<string> outstanding, FileVersionState version, bool fileMissing) {
-        var reason = version == FileVersionState.Changed ? "Choose a file version before saving."
-            : version != FileVersionState.Repair ? null
-            : fileMissing ? "Restore the scene patch file or click Keep editor version before saving."
-            : "Resolve the scene patch file issue before saving.";
-        if (outstanding.Count == 0) return reason ?? "No changes to save.";
-        var writes = PatchEditingSession.OutstandingWriteList(outstanding);
-        return reason == null ? "Click Save to write " + writes + "." : "Unsaved " + writes + ". " + reason;
+    internal sealed class SaveState(MapEditorAttachment? attachment, string editingStatus, string? workingPlace, Func<string?> changeStamp,
+        (string? Edit, string? Modification, string? Footer, string? WindowLock) blocks) {
+        readonly MapEditorAttachment? attachment = attachment;
+        readonly Func<string?> changeStamp = changeStamp;
+        Deferred<(string Stamp, int Modifications)> change;
+        Deferred<string?> modId, lastSaveFailure;
+        Deferred<string> diagnosis;
+        Deferred<(bool Unsaved, string Text)> unsaved;
+        internal readonly string EditingStatus = editingStatus;
+        internal readonly string? WorkingPlace = workingPlace, EditBlock = blocks.Edit, ModificationBlock = blocks.Modification,
+            FooterEditBlock = blocks.Footer, WindowLockReason = blocks.WindowLock, CopyIdRefusal = attachment?.Session.CopyIdRefusal,
+            IncompleteOperation = attachment?.Session.IncompleteOperation, Fault = attachment?.Fault.Text;
+        internal readonly bool Attached = attachment != null, SaveAvailable = attachment != null && attachment.Session.SaveRefusal == null,
+            Repair = attachment?.Session.VersionState == FileVersionState.Repair;
+        internal readonly FileVersionSnapshot? FileVersion = attachment?.Session.FileVersionSnapshot;
+        internal (string Stamp, int Modifications) Change => change.Get(this, static s => (s.changeStamp() ?? "", s.attachment?.Session.ModificationCount ?? 0));
+        internal string? ModId => modId.Get(this, static s => { try { return s.attachment?.Session.ModId; } catch { return null; } });
+        internal string Diagnosis => diagnosis.Get(this, static s => s.attachment == null ? ""
+            : ScenePatchFileRecoveryPanel.FullDiagnosis(s.attachment.Session.ScenePatchFileDiagnostics, s.attachment.Session.VersionMessage));
+        internal string? LastSaveFailure => lastSaveFailure.Get(this, static s => SaveFailure(s.attachment?.Session.LastSave));
+        internal (bool Unsaved, string Text) Unsaved => unsaved.Get(this, static s => s.ReadUnsaved());
+
+        (bool Unsaved, string Text) ReadUnsaved() {
+            if (attachment == null) return (false, String.IsNullOrEmpty(EditingStatus) ? "Editing is unavailable." : EditingStatus);
+            try {
+                var outstanding = attachment.Session.Outstanding(attachment.NativeDirty);
+                return (outstanding.Count != 0, SaveNotice(outstanding, attachment.Session.VersionState, attachment.Session.VersionFileMissing));
+            } catch (Exception e) { return (true, "Couldn't check for outstanding work: " + PatcherLog.Reason(e, useBaseException: true)); }
+        }
+
+        static string SaveNotice(IReadOnlyList<string> outstanding, FileVersionState version, bool fileMissing) {
+            var reason = version == FileVersionState.Changed ? "Choose a file version before saving."
+                : version != FileVersionState.Repair ? null
+                : fileMissing ? "Restore the scene patch file or click Keep editor version before saving."
+                : "Resolve the scene patch file issue before saving.";
+            if (outstanding.Count == 0) return reason ?? "No changes to save.";
+            var writes = PatchEditingSession.OutstandingWriteList(outstanding);
+            return reason == null ? "Click Save to write " + writes + "." : "Unsaved " + writes + ". " + reason;
+        }
+
+        static string? SaveFailure(SaveReport? save) {
+            if (save?.Error == null) return null;
+            var completed = save.Completed.Count == 0 ? "none" : String.Join(", ", save.Completed.Select(PatchEditingSession.DisplayItem));
+            var outstanding = String.Join(", ", save.Outstanding.Select(PatchEditingSession.DisplayItem));
+            return "Last Save failed: " + save.Error + " Completed: " + completed + ". Outstanding: " + outstanding
+                + ". Your edits are still in the editor. Correct the cause and click Save again.";
+        }
     }
 
-    static string? SaveFailure(SaveReport? save) {
-        if (save?.Error == null) return null;
-        var completed = save.Completed.Count == 0 ? "none" : String.Join(", ", save.Completed.Select(PatchEditingSession.DisplayItem));
-        var outstanding = String.Join(", ", save.Outstanding.Select(PatchEditingSession.DisplayItem));
-        return "Last Save failed: " + save.Error + " Completed: " + completed + ". Outstanding: " + outstanding
-            + ". Your edits are still in the editor. Correct the cause and click Save again.";
-    }
-}
+    internal sealed class InspectedState(SceneObservation? selected, SceneInventory? inventory, MapEditorAttachment? attachment, SceneCapabilities? capabilities,
+        (bool DefinitionsStale, bool Editable, bool HoldsSegments, bool MovesCrossingSetup, bool MovesCrossing) facts, string? severalModifications,
+        (Func<string?> FocusUnavailable, Func<double[]?> TrackPoint, Func<IReadOnlyList<string>> Segments, Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece) reads) {
+        readonly MapEditorAttachment? attachment = attachment;
+        readonly SceneCapabilities? capabilities = capabilities;
+        readonly Func<string?> focusUnavailable = reads.FocusUnavailable;
+        readonly Func<double[]?> trackPoint = reads.TrackPoint;
+        readonly Func<IReadOnlyList<string>> segments = reads.Segments;
+        readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece = reads.GroupPiece;
+        Deferred<string?> focus, recordedBell, cleanupState;
+        Deferred<double[]?> point;
+        Deferred<IReadOnlyList<string>> currentSegments;
+        Deferred<ObjectMarkingGroupPiece?> piece;
+        Deferred<int> matching;
+        Deferred<bool?> modObject;
+        Deferred<FollowingPlacement?> following;
+        Deferred<(string? Sound, Refusal? Problem)> bell;
+        Deferred<IReadOnlyList<CrossingBellOption>> bellOptions;
+        Deferred<bool> hasPadLength, hasActivityValue, hasStarterTrack, hasConstructionSegments, hasTrackBinding, cleanupNeedsReload;
+        internal readonly SceneObservation? Selected = selected;
+        internal readonly SceneInventory? Inventory = inventory;
+        internal readonly bool DefinitionsStale = facts.DefinitionsStale, Editable = facts.Editable, HoldsConstructionSegments = facts.HoldsSegments,
+            MovesCrossingSetup = facts.MovesCrossingSetup, MovesCrossing = facts.MovesCrossing;
+        internal readonly string? SeveralModificationsText = severalModifications;
+        internal string? FocusUnavailable => focus.Get(this, static s => s.focusUnavailable());
+        internal double[]? TrackPoint => point.Get(this, static s => s.trackPoint());
+        internal IReadOnlyList<string> CurrentSegments => currentSegments.Get(this, static s => s.segments());
+        internal ObjectMarkingGroupPiece? GroupPiece => piece.Get(this, static s => s.groupPiece(s.Selected));
+        internal int Matching => matching.Get(this, static s => s.Selected == null ? 1 : s.capabilities?.Matching(s.Selected.Identity).Count ?? 1);
+        internal bool? ModObject => modObject.Get(this, static s => s.attachment == null || s.Selected == null ? null : s.attachment.Session.IsModObject(s.Selected.Identity));
+        internal FollowingPlacement? Following => following.Get(this, static s => {
+            try { return s.Selected == null ? null : s.attachment?.Session.FollowingOf(s.Selected.Identity); } catch { return null; }
+        });
+        internal (string? Sound, Refusal? Problem) Bell => bell.Get(this, static s => BellOf(s.attachment, s.Selected?.Identity));
+        internal IReadOnlyList<CrossingBellOption> BellOptions => bellOptions.Get(this, static s =>
+            s.Selected == null || s.attachment == null ? Array.Empty<CrossingBellOption>() : s.attachment.Session.CrossingBellOptions(s.Selected.Identity));
+        internal string? RecordedBell => recordedBell.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.RecordedCrossingBell(s.Selected.Identity));
+        internal bool HasPadLength => hasPadLength.Get(this, static s => s.Has(static (current, id) => current.Session.HasPadLength(id)));
+        internal bool HasActivityValue => hasActivityValue.Get(this, static s => s.Has(static (current, id) => current.Session.HasActivityValue(id)));
+        internal bool HasStarterTrack => hasStarterTrack.Get(this, static s => s.Has(static (current, id) => current.Session.HasStarterTrack(id)));
+        internal bool HasConstructionSegments => hasConstructionSegments.Get(this, static s => s.Has(static (current, id) => current.Session.HasConstructionSegments(id)));
+        internal bool HasTrackBinding => hasTrackBinding.Get(this, static s => s.Has(static (current, id) => current.Session.HasTrackBinding(id)));
+        internal bool CleanupNeedsReload => cleanupNeedsReload.Get(this, static s => s.Selected != null && s.attachment?.Session.CleanupNeedsReload(s.Selected.Identity) == true);
+        internal string? CleanupState => cleanupState.Get(this, static s => s.ReadCleanupState());
 
-internal sealed class InspectedState(SceneObservation? selected, SceneInventory? inventory, MapEditorAttachment? attachment, SceneCapabilities? capabilities,
-    (bool DefinitionsStale, bool Editable, bool HoldsSegments, bool MovesCrossingSetup, bool MovesCrossing) facts, string? severalModifications,
-    (Func<string?> FocusUnavailable, Func<double[]?> TrackPoint, Func<IReadOnlyList<string>> Segments, Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece) reads) {
-    readonly MapEditorAttachment? attachment = attachment;
-    readonly SceneCapabilities? capabilities = capabilities;
-    readonly Func<string?> focusUnavailable = reads.FocusUnavailable;
-    readonly Func<double[]?> trackPoint = reads.TrackPoint;
-    readonly Func<IReadOnlyList<string>> segments = reads.Segments;
-    readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece = reads.GroupPiece;
-    Deferred<string?> focus, recordedBell, cleanupState;
-    Deferred<double[]?> point;
-    Deferred<IReadOnlyList<string>> currentSegments;
-    Deferred<ObjectMarkingGroupPiece?> piece;
-    Deferred<int> matching;
-    Deferred<bool?> modObject;
-    Deferred<FollowingPlacement?> following;
-    Deferred<(string? Sound, Refusal? Problem)> bell;
-    Deferred<IReadOnlyList<CrossingBellOption>> bellOptions;
-    Deferred<bool> hasPadLength, hasActivityValue, hasStarterTrack, hasConstructionSegments, hasTrackBinding, cleanupNeedsReload;
-    internal readonly SceneObservation? Selected = selected;
-    internal readonly SceneInventory? Inventory = inventory;
-    internal readonly bool DefinitionsStale = facts.DefinitionsStale, Editable = facts.Editable, HoldsConstructionSegments = facts.HoldsSegments,
-        MovesCrossingSetup = facts.MovesCrossingSetup, MovesCrossing = facts.MovesCrossing;
-    internal readonly string? SeveralModificationsText = severalModifications;
-    internal string? FocusUnavailable => focus.Get(this, static s => s.focusUnavailable());
-    internal double[]? TrackPoint => point.Get(this, static s => s.trackPoint());
-    internal IReadOnlyList<string> CurrentSegments => currentSegments.Get(this, static s => s.segments());
-    internal ObjectMarkingGroupPiece? GroupPiece => piece.Get(this, static s => s.groupPiece(s.Selected));
-    internal int Matching => matching.Get(this, static s => s.Selected == null ? 1 : s.capabilities?.Matching(s.Selected.Identity).Count ?? 1);
-    internal bool? ModObject => modObject.Get(this, static s => s.attachment == null || s.Selected == null ? null : s.attachment.Session.IsModObject(s.Selected.Identity));
-    internal FollowingPlacement? Following => following.Get(this, static s => {
-        try { return s.Selected == null ? null : s.attachment?.Session.FollowingOf(s.Selected.Identity); } catch { return null; }
-    });
-    internal (string? Sound, Refusal? Problem) Bell => bell.Get(this, static s => BellOf(s.attachment, s.Selected?.Identity));
-    internal IReadOnlyList<CrossingBellOption> BellOptions => bellOptions.Get(this, static s =>
-        s.Selected == null || s.attachment == null ? Array.Empty<CrossingBellOption>() : s.attachment.Session.CrossingBellOptions(s.Selected.Identity));
-    internal string? RecordedBell => recordedBell.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.RecordedCrossingBell(s.Selected.Identity));
-    internal bool HasPadLength => hasPadLength.Get(this, static s => s.Has(static (current, id) => current.Session.HasPadLength(id)));
-    internal bool HasActivityValue => hasActivityValue.Get(this, static s => s.Has(static (current, id) => current.Session.HasActivityValue(id)));
-    internal bool HasStarterTrack => hasStarterTrack.Get(this, static s => s.Has(static (current, id) => current.Session.HasStarterTrack(id)));
-    internal bool HasConstructionSegments => hasConstructionSegments.Get(this, static s => s.Has(static (current, id) => current.Session.HasConstructionSegments(id)));
-    internal bool HasTrackBinding => hasTrackBinding.Get(this, static s => s.Has(static (current, id) => current.Session.HasTrackBinding(id)));
-    internal bool CleanupNeedsReload => cleanupNeedsReload.Get(this, static s => s.Selected != null && s.attachment?.Session.CleanupNeedsReload(s.Selected.Identity) == true);
-    internal string? CleanupState => cleanupState.Get(this, static s => s.ReadCleanupState());
+        string? ReadCleanupState() {
+            if (attachment == null || Selected == null || !attachment.Session.CleanupUnverified(Selected.Identity)) return null;
+            var left = attachment.Session.RemainingState(Selected.Identity);
+            var guidance = attachment.Session.CleanupNeedsReload(Selected.Identity) ? WindowGuidance.ReloadMapEditor : WindowGuidance.Recheck;
+            return "Cleanup after a failed edit is incomplete. " + (left.Count == 0 ? "" : "What remains: " + String.Join("; ", left) + ". ") + guidance;
+        }
 
-    string? ReadCleanupState() {
-        if (attachment == null || Selected == null || !attachment.Session.CleanupUnverified(Selected.Identity)) return null;
-        var left = attachment.Session.RemainingState(Selected.Identity);
-        var guidance = attachment.Session.CleanupNeedsReload(Selected.Identity) ? WindowGuidance.ReloadMapEditor : WindowGuidance.Recheck;
-        return "Cleanup after a failed edit is incomplete. " + (left.Count == 0 ? "" : "What remains: " + String.Join("; ", left) + ". ") + guidance;
-    }
+        internal bool Changed(SceneObservation? entry) { try { return attachment != null && InventoryPresentationState.IsChanged(attachment.Session, Inventory?.Entries, entry); } catch { return false; } }
 
-    internal bool Changed(SceneObservation? entry) { try { return attachment != null && InventoryPresentationState.IsChanged(attachment.Session, Inventory?.Entries, entry); } catch { return false; } }
+        internal FailureKind? Failure(SceneObservation? entry) {
+            try {
+                if (attachment == null || entry == null) return null;
+                var session = attachment.Session;
+                return ObjectLabels.ShownFailure(InventoryPresentationState.IsChanged(session, Inventory?.Entries, entry), InventoryPresentationState.NotApplied(session, Inventory?.Entries, entry)?.Kind);
+            } catch { return null; }
+        }
 
-    internal FailureKind? Failure(SceneObservation? entry) {
-        try {
-            if (attachment == null || entry == null) return null;
-            var session = attachment.Session;
-            return ObjectLabels.ShownFailure(InventoryPresentationState.IsChanged(session, Inventory?.Entries, entry), InventoryPresentationState.NotApplied(session, Inventory?.Entries, entry)?.Kind);
-        } catch { return null; }
-    }
+        internal IReadOnlyList<string> ChangeLines(SceneObservation? row) {
+            try { return attachment == null ? Array.Empty<string>() : InventoryPresentationState.ChangeLines(attachment.Session, Inventory?.Entries, row, groupPiece(row) != null); }
+            catch { return Array.Empty<string>(); }
+        }
 
-    internal IReadOnlyList<string> ChangeLines(SceneObservation? row) {
-        try { return attachment == null ? Array.Empty<string>() : InventoryPresentationState.ChangeLines(attachment.Session, Inventory?.Entries, row, groupPiece(row) != null); }
-        catch { return Array.Empty<string>(); }
-    }
+        internal DependentOutput? Output(SceneObservation row, out string? problem, bool group = false) {
+            problem = null;
+            return attachment?.Session.InspectedOutput(row, out problem, group);
+        }
 
-    internal DependentOutput? Output(SceneObservation row, out string? problem, bool group = false) {
-        problem = null;
-        return attachment?.Session.InspectedOutput(row, out problem, group);
-    }
+        bool Has(Func<MapEditorAttachment, TargetIdentity, bool> has) {
+            try { return Selected != null && attachment != null && has(attachment, Selected.Identity); } catch { return false; }
+        }
 
-    bool Has(Func<MapEditorAttachment, TargetIdentity, bool> has) {
-        try { return Selected != null && attachment != null && has(attachment, Selected.Identity); } catch { return false; }
-    }
-
-    static (string?, Refusal?) BellOf(MapEditorAttachment? attachment, TargetIdentity? identity) {
-        try {
-            var sound = identity == null ? null : attachment?.Session.CrossingBell(identity);
-            return (sound, sound == null ? new Refusal(RefusalCode.GameBuild) : null);
-        } catch (Exception e) {
-            var code = Refusal.CodeOf(e);
-            return (null, new Refusal(code != RefusalCode.None ? code : RefusalCode.State, PatcherLog.Reason(e, useBaseException: true)));
+        static (string?, Refusal?) BellOf(MapEditorAttachment? attachment, TargetIdentity? identity) {
+            try {
+                var sound = identity == null ? null : attachment?.Session.CrossingBell(identity);
+                return (sound, sound == null ? new Refusal(RefusalCode.GameBuild) : null);
+            } catch (Exception e) {
+                var code = Refusal.CodeOf(e);
+                return (null, new Refusal(code != RefusalCode.None ? code : RefusalCode.State, PatcherLog.Reason(e, useBaseException: true)));
+            }
         }
     }
 }

@@ -59,8 +59,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
 
     InspectorSnapshot Fresh() { view = snapshots(); viewFrame = Time.frameCount; return view; }
     InspectorSnapshot View => view != null && viewFrame == Time.frameCount ? view : Fresh();
-    SaveState Save => View.Save;
-    InspectedState Inspected => View.Inspected;
+    InspectorSnapshot.SaveState Save => View.Save;
+    InspectorSnapshot.InspectedState Inspected => View.Inspected;
     WorldState World => View.World;
 
     internal bool TryPartialRefresh() {

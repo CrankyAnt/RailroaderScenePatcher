@@ -179,9 +179,9 @@ namespace RailroaderScenePatcher.Session {
         }
 
         InspectorSnapshot Snapshot() => new InspectorSnapshot(
-            new SaveState(attachment, editingStatus, Requests.Place, ChangeStamp,
+            new InspectorSnapshot.SaveState(attachment, editingStatus, Requests.Place, ChangeStamp,
                 (Edit: EditBlock(), Modification: IsStarter ? StarterBlock() : ObjectEditBlock(), Footer: FooterEditBlock(), WindowLock: WindowLockReason)),
-            new InspectedState(Selected, inventory, attachment, capabilities, (DefinitionsStale: definitions.Stale, Editable: Editable, HoldsSegments: HoldsConstructionSegments,
+            new InspectorSnapshot.InspectedState(Selected, inventory, attachment, capabilities, (DefinitionsStale: definitions.Stale, Editable: Editable, HoldsSegments: HoldsConstructionSegments,
                 MovesCrossingSetup: crossingCoverageScene?.MovesSetup == true, MovesCrossing: crossingObjectScene?.MovesCrossing == true), severalModifications,
                 (FocusUnavailable: FocusUnavailable, TrackPoint: InspectedTrackPoint, Segments: CurrentSegments, GroupPiece: InspectedGroupPiece)),
             new WorldState(selection, Selected, gizmo, snap, preparedSnap, (ChoosingSnap: choosingSnap, PickedBinding: HasPickedBinding, FollowsTracks: trackPoses != null),
