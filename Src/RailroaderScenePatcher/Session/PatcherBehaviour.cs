@@ -1371,14 +1371,16 @@ namespace RailroaderScenePatcher.Session {
         void BeginEdit() { EndWorldEditAction(); presentation?.ClearFocus(); }
         void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused, RequestKind kind) => Queue(place, action, run, refused, kind: kind);
 
-        void SubmitEdit(string place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind, Action<bool>? completed) =>
-            Edit(place, action, change, consumes, completed, guarded, submitted, result, kind);
+        void SubmitEdit(string place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind, Action<bool>? completed,
+            PlacementEffect effect) =>
+            Edit(place, action, change, consumes, completed, guarded, submitted, result, kind, effect);
 
-        void Edit(string place, string action, SessionEdit change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null, RequestKind kind = RequestKind.Other) {
+        void Edit(string place, string action, SessionEdit change, bool consumes = false, Action<bool> completed = null, bool guarded = true, string[] submitted = null, string result = null, RequestKind kind = RequestKind.Other,
+            PlacementEffect effect = PlacementEffect.None) {
             BeginEdit();
             Queue(place, action, pin => {
-                var fixedPlacement = place == PlacementPlace || place == SnapPlace || (place == FollowPlace && action == "Stop following");
-                var completion = PadBindingWindow.Completion(IsPad && (fixedPlacement || place == FollowPlace), action, result);
+                var fixedPlacement = effect == PlacementEffect.Fixes;
+                var completion = PadBindingWindow.Completion(IsPad && effect != PlacementEffect.None, action, result);
                 var target = Selected?.Identity;
                 Func<Outcome> guard = guarded && target != null ? () => attachment.Session.GuardOutcome(target) : (Func<Outcome>)null;
                 var drafts = ReadEditDrafts(submitted);
@@ -1606,10 +1608,10 @@ namespace RailroaderScenePatcher.Session {
             return wreck;
         }
 
-        string CurrentWreck() {
+        bool CurrentWreck() {
             var effective = attachment?.Session.StarterWreck(Selected.Identity);
             if (effective == null) throw new InvalidOperationException(StarterPlacements.WreckReason(NativeSceneObjects.StartersError, Selected.SetupReaders.ToArray()) ?? "The patcher couldn't read the wreck setting.");
-            return effective.Value ? "Yes" : "No";
+            return effective.Value;
         }
 
         double[] InspectedTrackPoint() {

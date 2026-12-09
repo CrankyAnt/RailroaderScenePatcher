@@ -16,7 +16,9 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Session;
 
 internal delegate void EditSubmit(string place, string action, SessionEdit change, bool consumes = false, bool guarded = true, string[]? submitted = null,
-    string? result = null, RequestKind kind = RequestKind.Other, Action<bool>? completed = null);
+    string? result = null, RequestKind kind = RequestKind.Other, Action<bool>? completed = null, PlacementEffect effect = PlacementEffect.None);
+
+internal enum PlacementEffect { None, Fixes, Follows }
 
 internal enum TrackClick { None, NoTrackGraph, NoPoint }
 
@@ -95,7 +97,7 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Fu
 
     internal void ApplySnap() {
         if (snap() is not { } controller || prepared() is not { } request) return;
-        Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => controller.Apply(request), true, kind: RequestKind.Snap);
+        Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => controller.Apply(request), true, kind: RequestKind.Snap, effect: PlacementEffect.Fixes);
     }
 
     internal bool TryGizmoPlacement(out Vector3 map, out Quaternion rotation) {

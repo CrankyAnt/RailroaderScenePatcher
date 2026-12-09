@@ -770,8 +770,9 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         act.Edit(PatcherBehaviour.SegmentsPlace, "Construction segments", SessionEdits.SetConstructionSegments(identity, ids), true, submitted: editFields.Segments);
     }
 
-    void EditTarget(TargetIdentity? identity, string place, string action, Func<TargetIdentity, SessionEdit> change, bool consumes = false, bool guarded = true) {
-        if (identity != null) act.Edit(place, action, change(identity), consumes, guarded);
+    void EditTarget(TargetIdentity? identity, string place, string action, Func<TargetIdentity, SessionEdit> change, bool consumes = false, bool guarded = true,
+        PlacementEffect effect = PlacementEffect.None) {
+        if (identity != null) act.Edit(place, action, change(identity), consumes, guarded, effect: effect);
     }
 
     void DrawStarterLocation(UIPanelBuilder builder, SceneObservation selected) {
@@ -1014,7 +1015,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             feedback.Recovery == null ? "No failed action to show here." : null, () => { if (feedback.Recovery != null) GuideLinks.Open(GuideLinks.FailedAction); }, "Guide for the failed action");
     }
 
-    internal UiAct[] TabActs(string id) {
+    internal UiAct[] TabActs(string id, bool withDuplicate = true) {
         var selected = Inspected.Selected;
         var block = selected == null ? "Inspect an object first." : Save.EditBlock;
         var identity = selected?.Identity;
@@ -1048,11 +1049,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                         ScenePatcherUi.Slot("Start", "Keep the current placement relative to the selected track or endpoint.", unavailable ?? (picked == null ? "Choose a track or endpoint and confirm it first." : null), () => {
                             if (picked == null || selected == null) return;
                             var maps = picked.MapIds.ToArray();
-                            EditTarget(identity, PatcherBehaviour.FollowPlace, "Follow", target => SessionEdits.Follow(target, () => act.AnchorFor(picked, maps, selected)), consumes: true);
+                            EditTarget(identity, PatcherBehaviour.FollowPlace, "Follow", target => SessionEdits.Follow(target, () => act.AnchorFor(picked, maps, selected)), consumes: true, effect: PlacementEffect.Follows);
                         }, "Start following"),
                         picked != null ? ScenePatcherUi.Slot("Cancel", "Cancel the confirmed track or endpoint.", null, act.ConsumeChoice) :
                         ScenePatcherUi.Slot("Stop", "Stop following and keep the current placement.", unavailable ?? (following == null ? "This object does not follow a track." : null),
-                            () => EditTarget(identity, PatcherBehaviour.FollowPlace, "Stop following", SessionEdits.StopFollowing), "Stop following") };
+                            () => EditTarget(identity, PatcherBehaviour.FollowPlace, "Stop following", SessionEdits.StopFollowing, effect: PlacementEffect.Fixes), "Stop following") };
                 }
             case ScenePatcherUi.ConnectionsTab: {
                 if (ObjectOperations.EditsCoverage(identity)) return crossingPanel.EditorActs(ChoiceBlock ?? block);
@@ -1078,11 +1079,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             default: {
                 var enabled = OwnActivity(selected);
                 var activity = selected == null ? null : Unavailable(SupportedEdits.Activity);
-                return new[] {
+                var acts = new[] {
                     ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; EditTarget(identity, PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", target => SessionEdits.Edit(target, null, enable)); }, other: enabled ? "Enable" : "Disable"),
                     ScenePatcherUi.Slot(ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue.Value),
-                        () => EditTarget(identity, PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", SessionEdits.ClearActivity)),
-                    duplicatePanel.DuplicateAct() };
+                        () => EditTarget(identity, PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", SessionEdits.ClearActivity)) };
+                return withDuplicate ? acts.Concat(new[] { duplicatePanel.DuplicateAct() }).ToArray() : acts;
             }
         }
     }
@@ -1158,7 +1159,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (act.Selected() is not { } selected) return;
         var placement = EnteredPlacement(editFields.Placement, act.PlacementValues(), selected);
         if (placement == null) { feedback.Refuse(PatcherBehaviour.PlacementPlace, "Placement", "one or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement); return; }
-        act.Edit(PatcherBehaviour.PlacementPlace, "Placement", SessionEdits.Edit(selected.Identity, placement, null), submitted: editFields.Placement);
+        act.Edit(PatcherBehaviour.PlacementPlace, "Placement", SessionEdits.Edit(selected.Identity, placement, null), submitted: editFields.Placement, effect: PlacementEffect.Fixes);
     }
 
     internal void ApplyBinding() {

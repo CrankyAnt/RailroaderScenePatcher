@@ -257,7 +257,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
 
     UiAct[] GuidedActs() => guided.WorldActsInPlace(reads.Pending() ? "Wait for the scene check to finish." : null);
 
-    UiAct[] ObjectActs() => inspector.TabActs(ScenePatcherUi.ObjectTab).Where(act => act.Label != DuplicateState.Label)
+    UiAct[] ObjectActs() => inspector.TabActs(ScenePatcherUi.ObjectTab, withDuplicate: false)
         .Concat(inspector.SelectedHasGroup ? new[] { inspector.SelectGroupAct() } : Array.Empty<UiAct>()).ToArray();
 
     UiAct[] ConnectionsActs() {

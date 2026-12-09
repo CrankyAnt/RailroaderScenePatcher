@@ -25,7 +25,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     (Func<SpatialSelection?> Selection, SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Func<SnapController?> Snap,
         Func<SnapRequest?> Prepared, Action<SnapRequest?> SetPrepared, Action ClearSnap, Action CancelGizmo, Func<(TrackLocation? At, ConfirmedSelection? Choice)> Picked,
         Action ClearPicked) world,
-    (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<string> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
+    (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
     internal const string GuidedPlace = "Guided task";
     const string GuidedRecovery = "Click Target to discard the draft. Click Refresh, then inspect the object and start again.";
     const string GuidedValuesRecovery = "Click Back to correct the values or click Target to start again.";
@@ -37,6 +37,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     InspectedTarget? guidedInspection;
     string[] guidedFields = Array.Empty<string>(), guidedBefore = Array.Empty<string>();
     double[]? guidedPlacement;
+    bool guidedFlag;
     SnapRequest? guidedSnap;
     string? guidedInspectorTab;
     ConfirmedSelection? choiceBeforeGuided;
@@ -150,14 +151,15 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 guidedInspection.Validate(capabilities()!, current.Identity, current.Handle);
                 guidedPlacement = reads.PlacementValues();
                 if (guidedPlacement == null) throw new InvalidOperationException("This object has no placement.");
+                var flag = kind == GuidedTaskKind.Activity ? InspectorLayout.OwnActivity(current) : kind == GuidedTaskKind.Wreck && reads.CurrentWreck();
                 guidedBefore = kind == GuidedTaskKind.Placement || kind == GuidedTaskKind.Snap ? reads.CurrentPlacement()!
-                    : kind == GuidedTaskKind.Activity ? new[] { InspectorLayout.OwnActivity(current) ? "Yes" : "No" }
-                    : kind == GuidedTaskKind.MarkerId ? new[] { markerIds.CurrentMarkerId() }
-                    : kind == GuidedTaskKind.Wreck ? new[] { reads.CurrentWreck() } : reads.CurrentBinding();
+                    : kind == GuidedTaskKind.Activity || kind == GuidedTaskKind.Wreck ? new[] { YesNo(flag) }
+                    : kind == GuidedTaskKind.MarkerId ? new[] { markerIds.CurrentMarkerId() } : reads.CurrentBinding();
                 if (fromInspector) KeepInspectorReturn();
                 guided.Start(kind, current, guidedBefore);
                 feedback.View(FeedbackView());
                 guidedFields = guided.Draft;
+                guidedFlag = flag;
                 guidedSnap = null;
             } catch (Exception e) { feedback.Refuse(GuidedPlace, "Target", e, useBaseException: true); }
             ui.Presentation?.RequestRefresh();
@@ -222,13 +224,11 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 if (prepared != null) ScenePatcherUi.Field(builder, "Position", String.Join(", ", prepared.Placement.Position.Select(ShownNumber.Text)));
                 break;
             case GuidedTaskKind.Activity:
-                ui.TwoSegmentSwitch(builder, "Enabled", guidedFields[0] == "Yes", () => guidedFields[0] = "Yes", null,
-                    "Disabled", guidedFields[0] == "No", () => guidedFields[0] = "No", null, compact: true);
+                ui.TwoSegmentSwitch(builder, "Enabled", guidedFlag, () => SetFlag(true), null, "Disabled", !guidedFlag, () => SetFlag(false), null, compact: true);
                 break;
             case GuidedTaskKind.Wreck:
                 ScenePatcherUi.FieldLabel(builder, "Start derailed");
-                ui.TwoSegmentSwitch(builder, "Yes", guidedFields[0] == "Yes", () => guidedFields[0] = "Yes", null,
-                    "No", guidedFields[0] == "No", () => guidedFields[0] = "No", null, compact: true);
+                ui.TwoSegmentSwitch(builder, YesNo(true), guidedFlag, () => SetFlag(true), null, YesNo(false), !guidedFlag, () => SetFlag(false), null, compact: true);
                 ScenePatcherUi.PlainLabel(builder, StarterPlacements.WreckValuesHelp);
                 break;
             case GuidedTaskKind.DetachBinding:
@@ -244,6 +244,10 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 break;
         }
     }
+
+    static string YesNo(bool value) => value ? "Yes" : "No";
+
+    void SetFlag(bool value) { guidedFlag = value; guidedFields[0] = YesNo(value); }
 
     void UsePicked() {
         if (PickedTarget() == null) return;
@@ -385,10 +389,10 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         var identity = guided.TaskTarget.Identity;
         switch (guided.Kind) {
             case GuidedTaskKind.Snap: return (_, _) => world.Snap()!.Apply(guidedSnap!);
-            case GuidedTaskKind.Activity: return SessionEdits.Edit(identity, null, guidedFields[0] == "Yes");
+            case GuidedTaskKind.Activity: return SessionEdits.Edit(identity, null, guidedFlag);
             case GuidedTaskKind.DetachBinding: return SessionEdits.Bind(identity, MarkerBinding.Detached);
             case GuidedTaskKind.MarkerId: return SessionEdits.SetMarkerId(identity, guidedFields[0]);
-            case GuidedTaskKind.Wreck: return SessionEdits.SetStarterWreck(identity, guidedFields[0] == "Yes");
+            case GuidedTaskKind.Wreck: return SessionEdits.SetStarterWreck(identity, guidedFlag);
             case GuidedTaskKind.Binding:
             case GuidedTaskKind.StarterPlacement:
                 var location = EnteredEditValues.TrackLocation(guidedFields)
@@ -402,18 +406,18 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     }
 
     void Apply() {
-        string place, action; bool consumes; var requestKind = RequestKind.Other;
+        string place, action; bool consumes; var requestKind = RequestKind.Other; var effect = PlacementEffect.None;
         var location = EnteredEditValues.TrackLocation(guidedFields);
         var markerId = guided.Kind == GuidedTaskKind.MarkerId ? guidedFields[0] : null;
         switch (guided.Kind) {
-            case GuidedTaskKind.Snap: place = PatcherBehaviour.SnapPlace; action = "Physical snap"; consumes = true; requestKind = RequestKind.Snap; break;
-            case GuidedTaskKind.Activity: place = PatcherBehaviour.ActivityPlace; action = guidedFields[0] == "Yes" ? "Enable" : "Disable"; consumes = false; break;
+            case GuidedTaskKind.Snap: place = PatcherBehaviour.SnapPlace; action = "Physical snap"; consumes = true; requestKind = RequestKind.Snap; effect = PlacementEffect.Fixes; break;
+            case GuidedTaskKind.Activity: place = PatcherBehaviour.ActivityPlace; action = guidedFlag ? "Enable" : "Disable"; consumes = false; break;
             case GuidedTaskKind.DetachBinding: place = PatcherBehaviour.BindingPlace; action = "Track detachment"; consumes = false; break;
             case GuidedTaskKind.MarkerId: place = ReplacementMarkerIdPanel.MarkerIdPlace; action = "Set marker ID " + markerId; consumes = false; break;
-            case GuidedTaskKind.Wreck: place = PatcherBehaviour.WreckPlace; action = StarterPlacements.WreckAction(guidedFields[0] == "Yes"); consumes = false; break;
+            case GuidedTaskKind.Wreck: place = PatcherBehaviour.WreckPlace; action = StarterPlacements.WreckAction(guidedFlag); consumes = false; break;
             case GuidedTaskKind.Binding: place = PatcherBehaviour.BindingPlace; location = reads.StoredBinding(location); action = location == null ? "Track binding" : EnteredEditValues.BindingAction(location.Segment, location.End, location.Distance); consumes = true; break;
             case GuidedTaskKind.StarterPlacement: place = PatcherBehaviour.BindingPlace; action = location == null ? "Track location" : EnteredEditValues.StarterAction(location.Segment, location.End, location.Distance); consumes = true; break;
-            default: place = PatcherBehaviour.PlacementPlace; action = "Placement"; consumes = false; break;
+            default: place = PatcherBehaviour.PlacementPlace; action = "Placement"; consumes = false; effect = PlacementEffect.Fixes; break;
         }
         var block = ValuesBlock();
         if (block != null) {
@@ -427,7 +431,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             guidedInspection!.Validate(capabilities()!, guided.TaskTarget.Identity, guided.TaskTarget.Handle);
             checkedTarget = true;
             return Operation()(current, guidedInspection!);
-        }, consumes, kind: requestKind, completed: applied => {
+        }, consumes, kind: requestKind, effect: effect, completed: applied => {
             var cleanup = !applied && guided.Target != null && attachment()?.Session.CleanupUnverified(guided.TaskTarget.Identity) == true;
             var step = applied ? HistoryState() : null;
             guided.Complete(applied, null, applied ? null : cleanup ? "Return to Inspector and click Recheck before trying again." : checkedTarget ? GuidedValuesRecovery : GuidedRecovery, step);
