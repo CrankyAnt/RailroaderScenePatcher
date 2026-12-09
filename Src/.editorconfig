@@ -887,13 +887,6 @@ dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher/UI/Panels/FilePanel.cs]
-dotnet_diagnostic.CA1305.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
 [RailroaderScenePatcher/UI/Panels/GuidedTaskPanel.cs]
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8601.severity = none

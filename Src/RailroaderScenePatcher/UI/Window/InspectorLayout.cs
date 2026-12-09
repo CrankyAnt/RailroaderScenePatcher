@@ -128,8 +128,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (ui.Presentation.FirstOpen && !firstOpenDone) { firstOpenDone = true; outlinerPanel.ResetWidth(); }
             var width = Mathf.Clamp(outlinerPanel.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum());
             var outlinerRect = row.VStack(col => { currentBandWidth = width; outlinerPanel.Draw(col); });
-            if (filePanel.Locked) filePanel.LockControls(outlinerRect, refreshButton);
-            else if (duplicatePanel.Open) filePanel.LockControls(outlinerRect, true);
+            if (filePanel.Locked) FilePanel.LockControls(Save.WindowLockReason, outlinerRect, refreshButton);
+            else if (duplicatePanel.Open) FilePanel.LockControls(Save.WindowLockReason, outlinerRect, true);
             var outliner = outlinerRect.gameObject.AddComponent<LayoutElement>();
             outliner.minWidth = width; outliner.preferredWidth = width; outliner.flexibleWidth = 0; outliner.flexibleHeight = 10000;
             ui.Presentation.Divider(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => outlinerPanel.Width, w => outlinerPanel.Width = w);
@@ -228,11 +228,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         builder.ConfigureLayout(4f);
         act.RefreshSeveralModifications();
         Fresh();
-        filePanel.LockControls(DrawRightBand(builder), windowHelpButton);
+        FilePanel.LockControls(Save.WindowLockReason, DrawRightBand(builder), windowHelpButton);
         if (duplicatePanel.Open && !filePanel.Locked) { duplicatePanel.Draw(builder); DrawFooter(builder); return; }
         if (filePanel.Locked && Inspected.Selected == null) { filePanel.Draw(builder); DrawFooter(builder); return; }
         var headingRow = ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
-        filePanel.LockControls(headingRow);
+        FilePanel.LockControls(Save.WindowLockReason, headingRow);
         if (Inspected.Selected == null) {
             var crossingLabel = duplicatePanel.CrossingNodeLabel();
             var subtitle = DuplicateState.EmptyInstruction(crossingLabel) ?? DuplicateState.CrossingField;
@@ -281,7 +281,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     }
 
     void DrawSwitchRow(UIPanelBuilder builder, Func<UIPanelBuilder, RectTransform> drawLeft) {
-        filePanel.LockControls(ScenePatcherUi.HRow(builder, row => {
+        FilePanel.LockControls(Save.WindowLockReason, ScenePatcherUi.HRow(builder, row => {
             drawLeft(row).EqualFlexibleWidth(0);
             DrawModeSwitch(row);
         }, spacing: 12f));

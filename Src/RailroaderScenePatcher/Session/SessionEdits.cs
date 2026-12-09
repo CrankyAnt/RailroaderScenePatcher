@@ -20,6 +20,11 @@ internal delegate void EditSubmit(string place, string action, SessionEdit chang
 
 internal delegate void SelectionStart(SelectionKind kind, SceneObservation? origin, TrackPickPurpose trackPurpose = TrackPickPurpose.Other);
 
+internal sealed class EditDrafts(SceneObservation target, (string Label, string[] Fields, string[] Draft)[] groups) {
+    internal readonly SceneObservation Target = target;
+    internal readonly (string Label, string[] Fields, string[] Draft)[] Groups = groups;
+}
+
 internal static class SessionEdits {
     internal static SessionEdit Edit(TargetIdentity target, Placement? placement, bool? active) => (session, inspection) => session.Edit(target, placement, active, inspection);
     internal static SessionEdit ClearActivity(TargetIdentity target) => (session, inspection) => session.ClearActivity(target, inspection);

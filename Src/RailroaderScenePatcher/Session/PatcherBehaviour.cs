@@ -38,11 +38,6 @@ namespace RailroaderScenePatcher.Session {
             public void Notice(OverlapNotice notice) => owner.Rows.Notice(notice.Key, notice.Target.Scene + "/" + notice.Target.Path, notice.Message);
         }
 
-        internal sealed class EditDrafts {
-            internal SceneObservation Target;
-            internal (string Label, string[] Fields, string[] Draft)[] Groups;
-        }
-
         // Reflection-targeted private fields (read by Tools/NativeObservation).
         PatchEngine engine;
         SceneInventory inventory;
@@ -131,10 +126,11 @@ namespace RailroaderScenePatcher.Session {
             if (Ui != null) return;
             Ui = new ScenePatcherUi(this);
             Outliner = new OutlinerPanel(this, Ui);
-            FilePanel = new FilePanel(this, Ui);
             EmptyFileCleanup = new EmptyFileCleanupPanel(this, Ui);
             Recovery = new ScenePatchFileRecoveryPanel(Ui, () => attachment, feedback,
                 (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: () => editingStatus = ReadyStatus(), ReplaceDiagnostics: ReplaceEditedDiagnostics));
+            FilePanel = new FilePanel(Ui, () => attachment, feedback, Recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,
+                ReadDrafts: () => ReadEditDrafts(), RestoreDrafts: RestoreEditDrafts, TrackTerrain: TrackEditTerrain));
             Duplicate = new DuplicatePanel(this, Ui);
             Guided = new GuidedTaskPanel(this, Ui);
             CrossingConnections = new CrossingConnectionsPanel(this, Ui);
@@ -1254,9 +1250,9 @@ namespace RailroaderScenePatcher.Session {
                 (Label: "Pad length", Fields: padLengthFields, Observed: new[] { PadLengthText() })
             }.Where(group => EnteredEditValues.IsDraft(group.Fields, group.Observed, submitted))
                 .Select(group => (group.Label, group.Fields, (string[])group.Fields.Clone())).ToArray();
-            return new EditDrafts { Target = Selected, Groups = groups };
+            return new EditDrafts(Selected, groups);
         }
-        internal void RestoreEditDrafts(EditDrafts drafts) {
+        internal void RestoreEditDrafts(EditDrafts? drafts) {
             if (drafts == null) return;
             var sameTarget = Selected != null && ReferenceEquals(drafts.Target.Handle, Selected.Handle) && TargetIdentity.SameObject(drafts.Target.Identity, Selected.Identity);
             feedback.Inspecting(Selected?.Handle, preserve: true);
