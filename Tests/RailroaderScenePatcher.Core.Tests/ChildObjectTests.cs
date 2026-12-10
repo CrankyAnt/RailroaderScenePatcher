@@ -108,6 +108,7 @@ static class ChildObjectTests {
         CullingFollowsAPartMove();
         FailureAfterMutationRestoresThePart();
         ActivityOfACullerSwitchedPartIsRefused();
+        RefusalWithoutDetailStopsEditsAndReleaseRefresh();
         NestedPartKeepsItsPlaceInItsParent();
         CullerSwitchedPartKeepsTheCullersState();
         EditOfAPartWithAChildLeavesTheInventoryCurrent();
@@ -460,6 +461,23 @@ remove    | yes";
         var outcome = f.Engine.Apply(Doc(Part("hide-lamp", "Lamp", active: false))).Outcomes["hide-lamp"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Lamp.Active, "Culler-switched part refuses activity");
         Assert(f.Engine.Apply(Doc(Part("move-lamp", "Lamp", new[] { 1095.0, 12, 20 }))).Outcomes["move-lamp"].Applied, "Placement still edits");
+    }
+
+    static void RefusalWithoutDetailStopsEditsAndReleaseRefresh() {
+        foreach (var (name, group, part, edit) in new (string, Refusal?, Refusal?, string)[] {
+            ("group refused by scene", new Refusal(RefusalCode.Scene), null, Group("move-mill", GroupTarget, GroupTurn)),
+            ("group holder refused", new Refusal(RefusalCode.Groups), null, Group("move-mill", GroupTarget, GroupTurn)),
+            ("part refused", null, new Refusal(RefusalCode.Parts), Part("move-lamp", "Lamp", new[] { 1095.0, 12, 20 })),
+        }) {
+            var f = new Fixture(); f.World.Refused = group; f.World.PartRefused = part;
+            var outcome = f.Engine.Apply(Doc(edit)).Outcomes.Values.Single();
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0, name + ": refusal without detail stops the edit before any mutation");
+            f.World.Refused = null; f.World.PartRefused = null;
+            Assert(f.Engine.Apply(Doc(Part("move-jetty", "Jetty", JettyTarget, JettyTurn))).Outcomes["move-jetty"].Applied, name + ": setup part edit applies");
+            f.World.Refused = group; f.World.PartRefused = part; f.World.Plan = null;
+            f.Parts.Release(f.Jetty);
+            Assert((f.World.Plan == null) == (group != null), name + ": part release refreshes culling only when the group is not refused");
+        }
     }
 
     static void NestedPartKeepsItsPlaceInItsParent() {
