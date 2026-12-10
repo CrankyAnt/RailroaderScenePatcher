@@ -54,15 +54,36 @@ internal sealed class ProbeTarget {
 
 internal static class ProductTargets {
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static IReadOnlyList<ProbeTarget> All() {
+    internal static IReadOnlyList<ProbeTarget> All() => [
+        .. Product(),
+        ProbeTarget.Game("UI.Builder.UIPanelBuilder", "AddOutlineView", 6),
+        ProbeTarget.Game("UnityEngine.UI.CanvasUpdateRegistry", "PerformUpdate", 0, ui: true),
+    ];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static (int Checked, IReadOnlyList<string> Problems) Check() {
+        var targets = Product();
+        var problems = new List<string>();
+        var timed = new Dictionary<RuntimeMethodHandle, string>();
+        foreach (var target in targets) {
+            TimedMethod method;
+            try {
+                method = target.Resolve();
+            } catch (Exception e) when (e is MemberAccessException or TypeLoadException or InvalidOperationException or IOException or BadImageFormatException) {
+                problems.Add($"{target.Label ?? "typed target"}: {e.Message}");
+                continue;
+            }
+            var label = target.Label ?? $"{method.Method.DeclaringType?.FullName}.{method.Method.Name}";
+            if (timed.TryGetValue(method.Method.MethodHandle, out var first)) problems.Add($"{label} times the same method as {first}");
+            else timed.Add(method.Method.MethodHandle, label);
+        }
+        return (targets.Length, problems);
+    }
+
+    static ProbeTarget[] Product() {
         var mod = typeof(PatcherBehaviour).Assembly;
         var core = typeof(SceneInventory).Assembly;
-        return [
-            .. NamedTargets.All.Select(t => ProbeTarget.Named(t, t.Assembly == ProductAssembly.Mod ? mod : core)),
-            .. Typed(),
-            ProbeTarget.Game("UI.Builder.UIPanelBuilder", "AddOutlineView", 6),
-            ProbeTarget.Game("UnityEngine.UI.CanvasUpdateRegistry", "PerformUpdate", 0, ui: true),
-        ];
+        return [.. NamedTargets.All.Select(t => ProbeTarget.Named(t, t.Assembly == ProductAssembly.Mod ? mod : core)), .. Typed()];
     }
 
     static ProbeTarget[] Typed() => [
@@ -105,8 +126,10 @@ internal static class ProductTargets {
     ];
 
     static MethodInfo Instance<T>(Expression<Action<T>> call) {
-        var called = ((MethodCallExpression)call.Body).Method.GetBaseDefinition().MethodHandle;
-        return typeof(T).GetMethods(MethodSignature.Declared).Single(m => m.GetBaseDefinition().MethodHandle == called);
+        var called = ((MethodCallExpression)call.Body).Method;
+        var handle = called.GetBaseDefinition().MethodHandle;
+        return typeof(T).GetMethods(MethodSignature.Declared).FirstOrDefault(m => m.GetBaseDefinition().MethodHandle == handle)
+            ?? throw new MissingMethodException($"{typeof(T).FullName} does not declare {called.Name}; the selector reaches {called.DeclaringType?.FullName}.{called.Name}");
     }
 
     static MethodInfo Static(Expression<Action> call) => ((MethodCallExpression)call.Body).Method;

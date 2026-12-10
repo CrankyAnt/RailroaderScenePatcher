@@ -23,15 +23,14 @@
   <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.dll') Or !Exists('$(GameManaged)/Railroader.Modding.dll')">
     <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory." />
   </Target>
-  <Target Name="CheckNamedTargets" BeforeTargets="CoreCompile" DependsOnTargets="ResolveAssemblyReferences;LocateNamedTargetCheck" Inputs="@(ProductAssemblyPath);$(NamedTargetCheckPath)" Outputs="$(IntermediateOutputPath)NamedTargets.checked">
+  <Target Name="CheckProbeTargets" AfterTargets="CoreCompile" DependsOnTargets="LocateProbeTargetCheck">
     <Error Condition="'@(ProductAssemblyPath->Count())' != '2'" Text="Expected the patcher and core assemblies among the probe references, found: @(ProductAssemblyPath)" />
-    <PropertyGroup><NamedTargetCheckHost>$(DOTNET_HOST_PATH)</NamedTargetCheckHost><NamedTargetCheckHost Condition="'$(NamedTargetCheckHost)' == ''">dotnet</NamedTargetCheckHost></PropertyGroup>
-    <Exec Command="&quot;$(NamedTargetCheckHost)&quot; &quot;$(NamedTargetCheckPath)&quot; &quot;@(ProductAssemblyPath->WithMetadataValue('Filename', 'RailroaderScenePatcher'))&quot; &quot;@(ProductAssemblyPath->WithMetadataValue('Filename', 'RailroaderScenePatcher.Core'))&quot; &quot;$(GameManaged)&quot;" />
-    <Touch Files="$(IntermediateOutputPath)NamedTargets.checked" AlwaysCreate="true" />
+    <PropertyGroup><ProbeTargetCheckHost>$(DOTNET_HOST_PATH)</ProbeTargetCheckHost><ProbeTargetCheckHost Condition="'$(ProbeTargetCheckHost)' == ''">dotnet</ProbeTargetCheckHost></PropertyGroup>
+    <Exec Command="&quot;$(ProbeTargetCheckHost)&quot; &quot;$(ProbeTargetCheckPath)&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; &quot;@(ProductAssemblyPath->WithMetadataValue('Filename', 'RailroaderScenePatcher'))&quot; &quot;@(ProductAssemblyPath->WithMetadataValue('Filename', 'RailroaderScenePatcher.Core'))&quot; &quot;$(GameManaged)&quot;" />
   </Target>
-  <Target Name="LocateNamedTargetCheck" DependsOnTargets="ResolveAssemblyReferences">
+  <Target Name="LocateProbeTargetCheck" DependsOnTargets="ResolveAssemblyReferences">
     <MSBuild Projects="../ProbeTargetCheck/ProbeTargetCheck.csproj" Targets="GetTargetPath">
-      <Output TaskParameter="TargetOutputs" PropertyName="NamedTargetCheckPath" />
+      <Output TaskParameter="TargetOutputs" PropertyName="ProbeTargetCheckPath" />
     </MSBuild>
     <ItemGroup>
       <ProductAssemblyPath Include="@(ReferencePath)" Condition="'%(Filename)' == 'RailroaderScenePatcher' Or '%(Filename)' == 'RailroaderScenePatcher.Core'" />
