@@ -96,7 +96,7 @@
     "Src/RailroaderScenePatcher/Families/MilepostFamily.cs": ["CS8603", "CS8604", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/ModFamily.cs": ["CS8603", "CS8618", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/ModFamilyRegistry.cs": ["CA1859", "CS8604", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Families/NativeSceneObjects.cs": ["CA1825", "CA1859", "CS8600", "CS8603", "CS8604", "CS8618", "CS8619", "CS8625", "IDE0161"],
+    "Src/RailroaderScenePatcher/Families/NativeSceneObjects.cs": ["CA1825", "CA1859", "CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/SpawnPointFamily.cs": ["CS8603", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/StarterPlacementFamily.cs": ["CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/StationMapIconFamily.cs": ["CS8603", "CS8604", "IDE0161"],
