@@ -37,8 +37,7 @@ internal static class WorldInputHooks {
     }
     internal static bool OverlayShielded { get; set; }
     internal static bool GizmoEditOpen { get; set; }
-    static TransformGizmo? PlacementVisual => gizmos().Visual;
-    static bool EditingGizmos { get { var shown = gizmos(); return GizmoEditOpen || shown.MoveDragging || shown.PadDragging; } }
+    static bool Editing(PlacementGizmos shown) => GizmoEditOpen || shown.MoveDragging || shown.PadDragging;
 
     internal static void Connect(Func<PlacementGizmos> placementGizmos) => gizmos = placementGizmos;
 
@@ -106,7 +105,7 @@ internal static class WorldInputHooks {
         return editor;
     }
 
-    internal static bool PlacementVisible => IsVisible(PlacementVisual);
+    internal static bool PlacementVisible { get { var shown = gizmos(); return IsVisible(shown.Visual, shown); } }
 
     static bool NativeToolOwnsPointer(PlacementGizmos shown) {
         if (!shown.MoveShown || shown.MoveDragging) return false;
@@ -116,25 +115,25 @@ internal static class WorldInputHooks {
         catch { return false; }
     }
 
-    static bool GizmoBlocksWorld() {
-        var shown = gizmos();
-        return WindowInput.GizmoBlocksWorld(shown.MoveShown && PlacementVisible, shown.PadBlocking, NativeToolOwnsPointer(shown));
-    }
+    static bool GizmoBlocksWorld(PlacementGizmos shown) =>
+        WindowInput.GizmoBlocksWorld(shown.MoveShown && IsVisible(shown.Visual, shown), shown.PadBlocking, NativeToolOwnsPointer(shown));
 
     static bool BlockEditorClick(ref bool __result) {
-        if (!EditOpen && !EditingGizmos && !gizmos().PadBlocking) return true;
+        var shown = gizmos();
+        if (!EditOpen && !Editing(shown) && !shown.PadBlocking) return true;
         __result = false;
         return false;
     }
 
     static bool AllowEditorPick(MapEditorController __instance, Vector2 __0, ref bool __result) {
-        var placement = PlacementVisual;
-        if (placement != null && IsVisible(placement) && !NativeToolOwnsPointer(gizmos()) && !NativeGizmoInput.BoxOwnsPointer(__instance)
+        var shown = gizmos();
+        var placement = shown.Visual;
+        if (placement != null && IsVisible(placement, shown) && !NativeToolOwnsPointer(shown) && !NativeGizmoInput.BoxOwnsPointer(__instance)
             && HitsHandle(placement, __0)) {
             __result = true;
             return false;
         }
-        if (!GizmoBlocksWorld()) return true;
+        if (!GizmoBlocksWorld(shown)) return true;
         if (MapEditorAccess.PicksNodeOnly(__instance, __0)) return true;
         __result = false;
         return false;
@@ -146,24 +145,24 @@ internal static class WorldInputHooks {
 
     static void AfterSelection(MapEditorTransformGizmo __instance) {
         var editor = TrackEditor();
-        if (!EditingGizmos && editor != null && ReferenceEquals(editor.TransformGizmo, __instance))
+        if (!Editing(gizmos()) && editor != null && ReferenceEquals(editor.TransformGizmo, __instance))
             visibility.NativeAction(cleared: !editor.MapEditor.Selection.HasSelection);
     }
 
     static void AfterNativeAction(MapEditorTransformGizmo __instance) {
         var editor = TrackEditor();
-        if (!EditingGizmos && editor != null && ReferenceEquals(editor.TransformGizmo, __instance)
+        if (!Editing(gizmos()) && editor != null && ReferenceEquals(editor.TransformGizmo, __instance)
             && editor.MapEditor.Selection.HasSelection) visibility.NativeAction();
     }
 
     static bool BlockWorldClick(ref bool __result) {
-        if (!EditOpen && !GizmoBlocksWorld()) return true;
+        if (!EditOpen && !GizmoBlocksWorld(gizmos())) return true;
         __result = false;
         return false;
     }
 
     static bool FindPickable(PickableActivation? __1, ref IPickable? __2, ref float __3, ref bool __result) {
-        if (!WindowInput.BlocksPickable(GizmoBlocksWorld(), __1.HasValue, EditOpen, OverlayShielded)) return true;
+        if (!WindowInput.BlocksPickable(GizmoBlocksWorld(gizmos()), __1.HasValue, EditOpen, OverlayShielded)) return true;
         __2 = null;
         __3 = float.MaxValue;
         __result = false;
@@ -197,12 +196,12 @@ internal static class WorldInputHooks {
     static TransformGizmo? Usable(TransformGizmo? visual) =>
         visual != null && visual.isActiveAndEnabled && visual.Visible && visual.Mode != TransformGizmoMode.None ? visual : null;
 
-    static GizmoPair Shown(TransformGizmo? native, TransformGizmo? placement) {
+    static GizmoPair Shown(TransformGizmo? native, TransformGizmo? placement, bool editing) {
         var usableNative = Usable(native);
         var usablePlacement = Usable(placement);
         var available = (usableNative != null ? GizmoPair.Native : GizmoPair.None) |
             (usablePlacement != null ? GizmoPair.Placement : GizmoPair.None);
-        if (usableNative == null || usablePlacement == null || EditingGizmos) return visibility.Shown(available, EditingGizmos, 0, 0);
+        if (usableNative == null || usablePlacement == null || editing) return visibility.Shown(available, editing, 0, 0);
         var camera = Camera.main;
         if (camera == null) return available;
         var a = Controller(usableNative);
@@ -211,14 +210,17 @@ internal static class WorldInputHooks {
         return visibility.Shown(available, false, Vector3.Distance(a.Position, b.Position), size);
     }
 
-    static bool IsVisible(TransformGizmo? visual) => visual != null && RenderGizmo(visual);
+    static bool IsVisible(TransformGizmo? visual, PlacementGizmos shown) => visual != null && Renders(visual, shown);
 
-    static bool RenderGizmo(TransformGizmo __instance) {
-        var placement = PlacementVisual;
-        if (__instance == null || (placement == null && !EditingGizmos)) return true;
+    static bool RenderGizmo(TransformGizmo __instance) => Renders(__instance, gizmos());
+
+    static bool Renders(TransformGizmo instance, PlacementGizmos shown) {
+        var placement = shown.Visual;
+        var editing = Editing(shown);
+        if (instance == null || (placement == null && !editing)) return true;
         var native = NativeVisual(TrackEditor());
-        if (ReferenceEquals(__instance, placement)) return (Shown(native, placement) & GizmoPair.Placement) != 0;
-        if (ReferenceEquals(__instance, native)) return (Shown(native, placement) & GizmoPair.Native) != 0;
+        if (ReferenceEquals(instance, placement)) return (Shown(native, placement, editing) & GizmoPair.Placement) != 0;
+        if (ReferenceEquals(instance, native)) return (Shown(native, placement, editing) & GizmoPair.Native) != 0;
         return true;
     }
 
@@ -234,7 +236,7 @@ internal static class WorldInputHooks {
     internal static bool NativeHandleTakesPress() {
         var mouse = Mouse.current;
         var native = Usable(NativeVisual(TrackEditor()));
-        return mouse != null && native != null && IsVisible(native) &&
+        return mouse != null && native != null && IsVisible(native, gizmos()) &&
             (native.CanStartDrag?.Invoke() ?? true) && HitsHandle(native, mouse.position.ReadValue());
     }
 
