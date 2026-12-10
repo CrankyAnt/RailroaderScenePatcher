@@ -380,7 +380,7 @@ remove    | yes";
             return new SceneObservation(part, PartId(name), SceneObjectRules.ChildFamily, true, placed.Position, placed.Rotation, new string[0], new string[0], new string[0], "part",
                 new SceneObservationDetails { GroupPath = separate ? null : Mill, SeparatePart = separate, SeparateFrom = separate ? Mill : null });
         }
-        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
         foreach (var line in DissolveSteps.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
             switch (cells[0]) {

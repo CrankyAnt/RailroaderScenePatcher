@@ -302,7 +302,7 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
     }
     static void OutlinerDissolvesGroupsWithOnePartAndNoGeometryOfTheirOwn() {
         const string Group = "World/Large Scenery/Ela/Signs";
-        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
         foreach (var line in DissolveTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
             var markers = cells[1] == "marker"; int inRange = Int32.Parse(cells[2]), splitOff = Int32.Parse(cells[3]);
@@ -321,7 +321,7 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
             try {
                 var tops = OutlinerGrouping.Build(rows, rows, "", false, null).Tops;
                 // A row stands on the group's level when no other row holds it; folders above it hold no row.
-                var holders = new Dictionary<SceneObservation, InventoryPresentationState.OutlineNode>();
+                var holders = new Dictionary<SceneObservation, OutlineNode>();
                 foreach (var node in All(tops)) foreach (var child in node.Children) if (child.Row != null) holders[child.Row] = node;
                 bool AtTop(SceneObservation r) => All(tops).Any(n => ReferenceEquals(n.Row, r)) && (!holders.TryGetValue(r, out var holder) || holder.Row == null);
                 var groupNode = All(tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
@@ -353,7 +353,7 @@ back in its group        | Bridge / Rail bridges  | Unclassified             | B
 back in its group        | Signs / Other signs    | Signs / Yard limit signs | Signs / Other signs      | Signs / Other signs   | Signs / Yard limit signs";
     static void SeparatePartsKeepTheirComplexsCategory() {
         const string Group = "World/Large Scenery/Whittier/Whittier Saw Mill", Holder = "World/Large Scenery/Whittier/Crossing Unprotected";
-        IEnumerable<InventoryPresentationState.OutlineNode> All(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
+        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
         (string, string) Class(string text) { var at = text.IndexOf(" / ", StringComparison.Ordinal); return at < 0 ? (text, null) : (text.Substring(0, at), text.Substring(at + 3)); }
         foreach (var line in SeparatePartTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();

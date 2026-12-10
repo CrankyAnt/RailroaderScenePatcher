@@ -263,7 +263,7 @@ static class SceneClassificationTests {
         Check(rows.Length < entries.Count, "The fixture holds track spans");
         string Describe(OutlinerGrouping.Result result) {
             var lines = new List<string>();
-            void Walk(InventoryPresentationState.OutlineNode node, int depth) {
+            void Walk(OutlineNode node, int depth) {
                 lines.Add(depth + "|" + node.Key + "|" + node.Label + "|" + node.Count + "|" + node.Context + "|" + node.Row?.Identity.Path
                     + (node.Row != null && result.Shown.TryGetValue(node.Row, out var shown) ? "|" + String.Join("/", shown) : ""));
                 foreach (var child in node.Children) Walk(child, depth + 1);
@@ -271,7 +271,7 @@ static class SceneClassificationTests {
             foreach (var top in result.Tops) Walk(top, 0);
             lines.AddRange(result.GroupNodes.OrderBy(n => n.Key, StringComparer.Ordinal).Select(n => "node|" + n.Key + "|" + n.Value.Label));
             lines.Add("listed|" + result.Listed + "|" + result.Unplaced);
-            foreach (var (name, list) in new[] { ("hidden", result.Hidden), ("crossings", result.Crossings), ("inspection", result.InspectionOnlyRows), ("catch-all", result.CatchAll), ("violations", result.Violations) })
+            foreach (var (name, list) in new[] { ("hidden", result.Hidden.Select(row => row.ToString()).ToList()), ("crossings", result.Crossings), ("inspection", result.InspectionOnlyRows), ("catch-all", result.CatchAll), ("violations", result.Violations) })
                 lines.AddRange(list.Select(line => name + "|" + line));
             return String.Join("\n", lines);
         }

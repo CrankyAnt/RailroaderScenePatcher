@@ -483,7 +483,7 @@ static class ModObjectTests {
 
     static string OutlineLabel(SceneObservation entry, IReadOnlyList<SceneObservation> all) {
         var tree = OutlinerGrouping.Build(all, all, "", false, null);
-        IEnumerable<InventoryPresentationState.OutlineNode> Nodes(IEnumerable<InventoryPresentationState.OutlineNode> nodes) =>
+        IEnumerable<OutlineNode> Nodes(IEnumerable<OutlineNode> nodes) =>
             nodes.SelectMany(node => new[] { node }.Concat(Nodes(node.Children)));
         return Nodes(tree.Tops).Single(node => node.Row == entry).Label;
     }

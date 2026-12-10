@@ -236,7 +236,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
                 var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
                 return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerGrouping.Tooltip(built, item, changed, failure) };
             }
-            void Nest(OutlinerGrouping.Result built, UIOutlineItem? holder, InventoryPresentationState.OutlineNode node, string[] above, IReadOnlyDictionary<InventoryPresentationState.OutlineNode, string> distinct) {
+            void Nest(OutlinerGrouping.Result built, UIOutlineItem? holder, OutlineNode node, string[] above, IReadOnlyDictionary<OutlineNode, string> distinct) {
                 UIOutlineItem made; string key;
                 if (node.Row == null) {
                     key = view + node.Key;

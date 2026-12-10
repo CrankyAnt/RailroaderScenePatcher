@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
-using OutlineNode = RailroaderScenePatcher.Core.Scene.InventoryPresentationState.OutlineNode;
 
 namespace RailroaderScenePatcher.Core.Scene {
     internal interface IOutlinerScene {
@@ -55,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             internal IReadOnlyList<OutlineNode> Tops;
             internal SignGroups Signs;
             internal int Listed, Unplaced;
-            internal List<string> Hidden = new List<string>();
+            internal List<HiddenRow> Hidden = new List<HiddenRow>();
             internal List<string> CatchAll = new List<string>();
             internal List<string> Violations = new List<string>();
             internal List<string> InspectionOnlyRows = new List<string>();
@@ -595,7 +594,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 result = new Result();
                 if (diagnostics) {
                     // Rows that leave out the track spans never held them, so their hidden list has no span lines.
-                    result.Hidden.AddRange(withoutSpans ? wholeContext.Result.Hidden.Where(line => !line.StartsWith(HiddenSpan, StringComparison.Ordinal)) : wholeContext.Result.Hidden);
+                    result.Hidden.AddRange(withoutSpans ? wholeContext.Result.Hidden.Where(row => row.Reason != HiddenReason.TrackSpan) : wholeContext.Result.Hidden);
                     result.Crossings.AddRange(wholeContext.Result.Crossings);
                     result.InspectionOnlyRows.AddRange(wholeContext.Result.InspectionOnlyRows);
                 }
@@ -613,7 +612,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             result.Tops = lastTops = tops;
             result.Signs = signGroups;
             result.Listed = tops.Sum(t => t.Count);
-            result.Unplaced = tops.Where(t => t.Label == OutlineTree.NoPlace || t.Label == SceneObjectCategories.Unclassified).Sum(t => t.Count);
+            result.Unplaced = tops.Where(t => t.Placeless || (t.Level == OutlineLevel.Category && t.Label == SceneObjectCategories.Unclassified)).Sum(t => t.Count);
             if (diagnostics) {
                 result.CatchAll.AddRange(units.Where(u => u.Place == null || u.Category == SceneObjectCategories.Unclassified).Select(Describe));
                 result.Violations.AddRange(OutlineTree.Violations(tops, placeView, places.All.Select(p => p.Name)));
@@ -629,7 +628,13 @@ namespace RailroaderScenePatcher.Core.Scene {
             for (var i = 0; i < rows.Count; i++) if (SceneObjectRules.SpanWithoutRow(rows[i])) return false;
             return true;
         }
-        const string HiddenSpan = "track span ";
+        internal enum HiddenReason { SignHolder, OnePartGroup, TrackSpan }
+        internal readonly struct HiddenRow {
+            internal HiddenRow(HiddenReason reason, string path) { Reason = reason; Path = path; }
+            internal HiddenReason Reason { get; }
+            internal string Path { get; }
+            public override string ToString() => (Reason == HiddenReason.SignHolder ? "sign holder " : Reason == HiddenReason.OnePartGroup ? "group with one part " : "track span ") + Path;
+        }
         // Pipeline: hide containers/track spans -> build units -> group protected -> group unprotected -> assign places.
         static BuildContext Shape(BuildContext b, IReadOnlyDictionary<string, string> numberedCrossings = null) {
             HideContainersAndSpans(b);
@@ -639,7 +644,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             PlaceUnits(b, numberedCrossings);
             return b;
         }
-        static OutlineEntry Entry(Unit u) => new OutlineEntry { Node = u.Node, Category = u.Category, Kind = u.Kind, Place = u.Place };
+        static OutlineEntry Entry(Unit u) => new OutlineEntry(u.Node, u.Category, u.Kind, u.Place);
         static void Remember(Result result, OutlineNode node, Unit unit) {
             // Omit Kind when the category suppresses kind subfolders in the tree.
             if (node.Row != null) result.Shown[node.Row] = new[] { unit.Category, kindCategories.Contains(unit.Category) ? unit.Kind : null, unit.Place };
@@ -657,7 +662,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var dissolved = b.Signs.Dissolved;
             foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || dissolved.Contains(r) || SceneObjectRules.SpanWithoutRow(r))) {
                 b.Hidden.Add(r);
-                if (b.Diagnostics) b.Result.Hidden.Add((signContainers.Contains(r) ? "sign holder " : dissolved.Contains(r) ? "group with one part " : HiddenSpan) + r.Identity.Path);
+                if (b.Diagnostics) b.Result.Hidden.Add(new HiddenRow(signContainers.Contains(r) ? HiddenReason.SignHolder : dissolved.Contains(r) ? HiddenReason.OnePartGroup : HiddenReason.TrackSpan, r.Identity.Path));
             }
             foreach (var e in b.Entries) {
                 var at = new ScenePath(e.Identity.Scene, e.Identity.Path);

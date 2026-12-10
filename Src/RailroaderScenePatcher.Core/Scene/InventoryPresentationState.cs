@@ -157,14 +157,6 @@ internal sealed class InventoryPresentationState {
         return ("Origin", fromMod ? "Mod" : "Map");
     }
 
-    internal sealed class OutlineNode {
-        internal string? Key;
-        internal string Label = "";
-        internal SceneObservation? Row;
-        internal bool Context;
-        internal int Count;
-        internal readonly List<OutlineNode> Children = new List<OutlineNode>();
-    }
     internal static string PartLabel(SceneObservation part) {
         var path = part.Identity.Path; var group = part.GroupPath;
         return group != null && path.StartsWith(group + "/", StringComparison.Ordinal) ? path.Substring(group.Length + 1).Replace("/", " / ") : part.DisplayName;

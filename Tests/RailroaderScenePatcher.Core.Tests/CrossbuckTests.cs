@@ -302,7 +302,7 @@ static class CrossbuckTests {
         foreach (var crossing in new[] { original, original + " (1)", copy }) AddCrossing(crossing);
         var inventory = new SceneInventory(listed); inventory.Refresh(); var copiedBuck = inventory.Entries.Single(e => e.Identity.Path == copy + sign);
         Check(OutlinerGrouping.InspectorName(copiedBuck, inventory, null) == "Sign-Crossing0 (1)", "Heading uses crossbuck name");
-        IEnumerable<InventoryPresentationState.OutlineNode> Walk(IEnumerable<InventoryPresentationState.OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Walk(node.Children)));
+        IEnumerable<OutlineNode> Walk(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Walk(node.Children)));
         var copiedRows = inventory.Entries.Where(e => e.Identity.Path.StartsWith(copy, StringComparison.Ordinal)).ToArray();
         var copyLabel = Walk(OutlinerGrouping.Build(copiedRows, inventory.Entries, "", true, null).Tops).Single(node => node.Row?.Identity.Path == copy).Label;
         Check(CopyNumber(copyLabel) == 3, "Filtered build preserves copy number: " + copyLabel);
