@@ -77,7 +77,7 @@ sealed class RendererBoxes {
         PatcherLog.Debug("Combined scenery frame uses world-aligned bounds; unreadable mesh " + mesh.name + " of " + SceneHierarchy.PathOf(renderer.transform) + ".");
     }
 
-    static bool Expected(Exception e) => e is UnityException || e is MissingReferenceException || e is System.Reflection.TargetInvocationException || e is ArgumentException || e is InvalidCastException;
+    static bool Expected(Exception e) => e is UnityException || e is MissingReferenceException || e is ArgumentException || e is InvalidCastException;
 
     public bool Own(Renderer renderer, out WorldPoint[]? corners, out OwnBoxSource source) {
         corners = null; source = OwnBoxSource.None;
@@ -134,8 +134,8 @@ sealed class RendererBoxes {
 
     FittedBox? StartPart(MeshRenderer renderer, Mesh combined) {
         var part = new FittedBox();
-        if (!RendererAccess.HasStaticBatchRoot) {
-            Unavailable(renderer, "Renderer.staticBatchRootTransform is missing");
+        if (!RendererAccess.CanReadStaticBatchRoot(out var missing)) {
+            Unavailable(renderer, missing);
             part.Source = OwnBoxSource.BatchUnavailable;
             return part;
         }
@@ -148,7 +148,11 @@ sealed class RendererBoxes {
                 LetGoOfOldBatches();
             }
             var first = renderer.subMeshStartIndex;
-            var root = RendererAccess.StaticBatchRoot(renderer);
+            if (!RendererAccess.TryStaticBatchRoot(renderer, out var root, out var failure)) {
+                Unavailable(renderer, failure);
+                part.Source = OwnBoxSource.BatchUnavailable;
+                return part;
+            }
             var ranges = new List<KeyValuePair<int, int>>();
             for (int sub = first; sub < first + renderer.sharedMaterials.Length && sub < combined.subMeshCount; sub++) {
                 var range = combined.GetSubMesh(sub);
@@ -157,9 +161,6 @@ sealed class RendererBoxes {
             part.Source = OwnBoxSource.BatchPoints;
             part.Pending = new PointsRead(points, ranges, root != null ? root.localToWorldMatrix : Matrix4x4.identity,
                 new BoxAlongBuilder(WorldSelectionOverlay.Basis(renderer.transform)));
-        } catch (Exception e) when (e is System.Reflection.TargetInvocationException || e is InvalidCastException) {
-            Unavailable(renderer, PatcherLog.Reason(e, useBaseException: true) ?? "");
-            part.Source = OwnBoxSource.BatchUnavailable; part.Pending = null;
         } catch (Exception e) when (Expected(e)) { part.Source = OwnBoxSource.BatchUnavailable; part.Pending = null; }
         return part;
     }
