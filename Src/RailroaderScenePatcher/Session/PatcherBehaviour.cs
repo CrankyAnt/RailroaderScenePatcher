@@ -1282,7 +1282,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             : Selected.Position;
         return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
     }
-    ObjectMarkingGroupPiece? ReadGroupPiece(SceneObservation? row) => GroupPlacement.Read(row?.Handle as GameObject, row?.Identity!, trackPlaced);
+    ObjectMarkingGroupPiece? ReadGroupPiece(SceneObservation? row) => row == null ? null : GroupPlacement.Read(row.Handle as GameObject, row.Identity, trackPlaced);
     ObjectMarkingGroupPiece? InspectedGroupPiece(SceneObservation? row) {
         if (!ReferenceEquals(groupPlacementRead, row)) {
             var sameObject = row != null && groupPlacementRead != null && ReferenceEquals(row.Handle, groupPlacementRead.Handle)
