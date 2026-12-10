@@ -31,7 +31,7 @@ internal sealed class OutlineEntry {
 
 internal static class OutlineTree {
     internal const string NoPlaceLabel = "No place";
-    const string CategoryKey = "c:", KindKey = "k:", PlaceKey = "p:";
+    const string CategoryKey = "c:", KindKey = "k:", PlaceKey = "p:", PlacelessKey = "n:";
 
     internal sealed class NaturalComparer : IComparer<string?> {
         internal static readonly NaturalComparer Instance = new();
@@ -83,8 +83,7 @@ internal static class OutlineTree {
         entries.GroupBy(e => e.Place, StringComparer.OrdinalIgnoreCase);
 
     static OutlineNode PlaceFolder(string parentKey, IGrouping<string?, OutlineEntry> place, Func<string, IEnumerable<OutlineNode>> children) {
-        var name = place.Key ?? NoPlaceLabel;
-        var key = parentKey + PlaceKey + name;
+        var key = parentKey + (place.Key == null ? PlacelessKey : PlaceKey + place.Key);
         return Folder(key, place.First().Place ?? NoPlaceLabel, OutlineLevel.Place, children(key), place.Key == null);
     }
 

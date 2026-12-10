@@ -21,6 +21,7 @@ static class SceneClassificationTests {
         NothingLandsInACatchAll(map);
         NamesGiveNoClassAndTownsGivePlaces(map);
         PlacesFallTogether(map);
+        APlaceNamedNoPlaceKeepsItsOwnFolder();
         RowsWithoutTrackSpansReadTheWholeOutliner(map);
         TheEvidenceGridReadsWhatAWalkReads();
         FictionalObjects();
@@ -236,6 +237,17 @@ static class SceneClassificationTests {
             .Where(x => x.Parts.Length == 4 && towns.Contains(x.Parts[2]) && !towns.Any(t => t != x.Parts[2] && x.Parts[3].Contains(t.Split(' ')[0])) && map.Places.Distance(map.Places.Named(x.Parts[2]), x.o.At) <= ScenePlaces.Close)
             .Where(x => map.Places.Of(x.o.Path, x.o.At)?.Name != x.Parts[2]).Select(x => x.o.Path + " @ " + map.Places.Of(x.o.Path, x.o.At)?.Name).ToArray();
         Check(misplaced.Length == 0, "Town folder objects misplaced: " + String.Join(" | ", misplaced.Take(10)));
+    }
+
+    static void APlaceNamedNoPlaceKeepsItsOwnFolder() {
+        OutlineEntry Row(string key, string? place) => new(new OutlineNode { Key = key, Label = key, Count = 1 }, SceneObjectCategories.Signs, null, place);
+        var entries = new[] { Row("named", OutlineTree.NoPlaceLabel), Row("placeless", null) };
+        foreach (var (view, tops) in new[] { ("place", OutlineTree.ByPlace(entries, new HashSet<string>())), ("category", OutlineTree.ByCategory(entries, new HashSet<string>())) }) {
+            IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(All(node.Children)));
+            var folders = All(tops).Where(node => node.Level == OutlineLevel.Place).ToArray();
+            Check(folders.Length == 2 && folders.Select(node => node.Key).Distinct().Count() == 2 && folders.Count(node => node.Placeless) == 1,
+                "A place named No place and the placeless rows get separate folders with distinct keys in the " + view + " view");
+        }
     }
 
     static void PlacesFallTogether(BaseMapFixture map) {
