@@ -23,9 +23,9 @@ static class SceneObservationBindingTests {
     static void InventoryOrderAndKindsAreKept() {
         var observed = new SceneObservation(new object(), new TargetIdentity("scene", "World/Marker", "Track.TrackMarker", "track-marker"), "Track marker", true,
             new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new[] { Relative, Milepost }, Array.Empty<string>(), Array.Empty<string>(), "ops",
-            new SceneObservationDetails { MarkerBindings = new[] { MarkerId, MarkerSegment, MarkerNote }, SetupReaders = new[] { Reader } });
+            new SceneObservationDetails { MarkerBindings = new[] { MarkerId, MarkerSegment, MarkerNote }, SetupReaders = new[] { Reader }, MarkerId = "M1" });
         Check(observed.Bindings.SequenceEqual(new[] { MarkerId, MarkerSegment, MarkerNote, Reader, Relative, Milepost }), "Bindings keep the inventory order");
-        Check(observed.MarkerId == "M1", "Marker ID is read from its binding line");
+        Check(observed.MarkerId == "M1", "Marker ID is the observed one");
         Check(observed.MarkerBindings.SequenceEqual(new[] { MarkerId, MarkerSegment, MarkerNote }), "Marker binding lines");
         Check(observed.SetupReaders.SequenceEqual(new[] { Reader }), "Setup reader lines");
         Check(observed.OtherBindings.SequenceEqual(new[] { Relative, Milepost }), "Observed binding lines leave out marker and reader lines");
@@ -35,14 +35,9 @@ static class SceneObservationBindingTests {
         var identity = new TargetIdentity("scene", "World/Starter", "Track.TrackMarker", StarterPlacementScene.Structure);
         foreach (var (count, expected) in new[] { (0, RefusalCode.NoReader), (1, RefusalCode.None), (3, RefusalCode.SeveralReaders) }) {
             var readers = Enumerable.Range(1, count).Select(n => StarterPlacements.ReaderPrefix + "setup-" + n + ", car placement 1 of 1: cars rr/a; wreck: no").ToArray();
-            var interleaved = new[] { Relative }.Concat(readers.Take(1)).Concat(new[] { MarkerId }).Concat(readers.Skip(1).Take(1)).Concat(new[] { Milepost })
-                .Concat(readers.Skip(2)).ToArray();
             foreach (var (form, flat, details, order, others) in new (string, IEnumerable<string>, SceneObservationDetails, string[], string[])[] {
-                ("flat", new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new SceneObservationDetails(),
-                    new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new[] { Relative }),
                 ("typed", new[] { Relative }, new SceneObservationDetails { MarkerBindings = new[] { MarkerId }, SetupReaders = readers },
                     new[] { MarkerId }.Concat(readers).Concat(new[] { Relative }).ToArray(), new[] { Relative }),
-                ("single-use interleaved flat", new SingleUse(interleaved), new SceneObservationDetails(), interleaved, new[] { Relative, Milepost }),
                 ("single-use typed", new SingleUse(new[] { Relative, Milepost }),
                     new SceneObservationDetails { MarkerBindings = new SingleUse(new[] { MarkerId }), SetupReaders = new SingleUse(readers) },
                     new[] { MarkerId }.Concat(readers).Concat(new[] { Relative, Milepost }).ToArray(), new[] { Relative, Milepost }) }) {

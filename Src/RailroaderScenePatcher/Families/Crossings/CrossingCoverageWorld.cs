@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
         public override bool MovesGroundMasks => false;
 
         public bool IsModObject(object target) => ModObjectWorld.IsModObject(target as GameObject);
-        internal const string RootName = InventoryPresentationState.CoverageRoot;
+        internal const string RootName = SceneObjectRules.CrossingCoverageRoot;
         static readonly ConditionalWeakTable<object, string> additions = new ConditionalWeakTable<object, string>();
         static readonly Dictionary<Scene, GameObject> roots = new Dictionary<Scene, GameObject>();
         internal static GameObject OwnedRoot(Scene scene) => roots.TryGetValue(scene, out var root) && root != null ? root : null;

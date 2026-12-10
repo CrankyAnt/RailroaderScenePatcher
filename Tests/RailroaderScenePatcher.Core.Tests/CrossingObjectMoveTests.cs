@@ -150,7 +150,8 @@ static class CrossingObjectMoveTests {
             if (n.Crossbuck) return new SceneObservation(n, new TargetIdentity(Scene, n.Path, SceneObjects.ComponentType, SceneObjects.Structure, Shared(n.Parent)), SceneFamilies.SceneObject, n.Active, at.Position, at.Rotation,
                 new string[0], new string[0], new string[0], ObjectOperations.CrossbuckOperations, new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
             return new SceneObservation(n, new TargetIdentity(Scene, n.Path, "Track.TrackMarker", CrossingPadScene.Structure), SceneFamilies.CrossingPad, n.Active, at.Position, at.Rotation,
-                new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), "Marker segment=" + n.Binding }, new string[0], new string[0], ObjectOperations.PadOperations);
+                new string[0], new string[0], new string[0], ObjectOperations.PadOperations,
+                new SceneObservationDetails { MarkerBindings = new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), "Marker segment=" + n.Binding }, MarkerId = n.PadId });
         }
         public override IEnumerable<SceneObservation> Discover() => tree.All.Where(n => n.IsCrossing || n.Crossbuck || n.Pad).Select(Of).ToList();
         public override SceneObservation Observe(object handle, TargetIdentity identity) => handle is Node n && tree.All.Contains(n) ? Of(n) : null;

@@ -204,12 +204,13 @@ static class ReplacementMarkerIdTests {
     }
 
     static void AnIdEditReobservesTheHoldersOfBothIds() {
-        SceneObservation Entry(object handle, string path, params string[] bindings) =>
-            new SceneObservation(handle, Marker(path), "Generic track marker", true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings, new string[0], new string[0], "");
+        SceneObservation Entry(object handle, string path, string? markerId, params string[] bindings) =>
+            new SceneObservation(handle, Marker(path), "Generic track marker", true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings, new string[0], new string[0], "",
+                new SceneObservationDetails { MarkerId = markerId, MarkerBindings = markerId == null ? null : new[] { SceneObservation.MarkerIdBinding(markerId, "Generic") } });
         object yard = new object(), speed = new object(), other = new object(), sign = new object();
-        var before = Entry(yard, YardPath, "Marker ID=Mg6m; type=Generic", "Marker segment=z5w8si; end=b; distance=78.7");
-        var after = Entry(yard, YardPath, "Marker ID=Mg6m-yard; type=Generic", "Marker segment=z5w8si; end=b; distance=78.7");
-        var entries = new[] { after, Entry(speed, SpeedPath, "Marker ID=Mg6m; type=Generic"), Entry(other, UnrelatedPath, "Marker ID=Mown; type=Generic"), Entry(sign, "World/Sign", "Board") };
+        var before = Entry(yard, YardPath, "Mg6m", "Marker segment=z5w8si; end=b; distance=78.7");
+        var after = Entry(yard, YardPath, "Mg6m-yard", "Marker segment=z5w8si; end=b; distance=78.7");
+        var entries = new[] { after, Entry(speed, SpeedPath, "Mg6m"), Entry(other, UnrelatedPath, "Mown"), Entry(sign, "World/Sign", null, "Board") };
         Assert(InventoryPresentationState.MarkerIdOf(before) == "Mg6m" && InventoryPresentationState.MarkerIdOf(entries[3]) == null, "MarkerIdOf reads ID");
         var parsed = InventoryPresentationState.BindingValues("Circuit 0 lower=Sa; upper=Sb; note=a; b");
         Assert(parsed?.Group == "Circuit 0" && String.Join("|", parsed.Value.Values.Select(v => v.Key + "=" + v.Value)) == "lower=Sa|upper=Sb|note=a; b" && InventoryPresentationState.BindingValues("Graph registration: none") == null, "BindingValues parses group and fields");

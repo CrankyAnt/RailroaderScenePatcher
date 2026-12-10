@@ -22,7 +22,7 @@ public interface IInspectionScene {
     IEnumerable<string?> CheckedObjects();
     object? HolderOf(object handle);
 }
-// Non-registered objects do not shift with the floating origin, so subtracting originOffset would drift their map position.
+/// <summary>Converts between scene and map positions. Objects that do not move with the floating origin keep their scene position as their map position.</summary>
 public static class MapOrigin {
     public static double ConvertCoordinate(double coordinate, double offset, bool toScene) =>
         toScene ? coordinate + offset : coordinate - offset;
@@ -39,11 +39,11 @@ public static class MapOrigin {
         if (originOffset == null || originOffset.Count != mapPosition.Count) throw new ArgumentException("The origin offset does not fit the position", nameof(originOffset));
         return mapPosition.Select((value, index) => ConvertCoordinate(value, originOffset[index], toScene: true)).ToArray();
     }
-    // Gizmos and world markings always use the origin-shifted map position, even for objects that do not move with the origin.
+    /// <summary>The origin-shifted position gizmos and world markings use, also for objects that do not move with the origin.</summary>
     public static double[] MarkPosition(IReadOnlyList<double> mapPosition, IReadOnlyList<double> originOffset) =>
         ScenePosition(mapPosition, originOffset, true);
 }
-// Starter placements focus on their resolved track location because their transforms can sit at origin.
+/// <summary>The point the camera focuses on. Starter placements focus on their resolved track location because their transforms can sit at the origin.</summary>
 public static class FocusTarget {
     public static double[]? Point(string family, IReadOnlyList<double>? mapPosition, IReadOnlyList<double[]>? trackPositions, out string? refusal) {
         refusal = null;
@@ -170,7 +170,7 @@ public sealed class SceneObservation {
     public string? Operations { get; }
     public Refusal? Refusal { get; }
     public IReadOnlyList<string> RuntimeState { get; }
-    // Serialized activeSelf; excluded from staleness fingerprint because culler-listed objects toggle with camera distance.
+    /// <summary>The serialized activeSelf. It stays out of the staleness fingerprint because culler-listed objects toggle with camera distance.</summary>
     public bool Enabled { get; }
     public IReadOnlyList<string> Notes { get; }
     public IReadOnlyList<string> Information { get; }
@@ -186,22 +186,11 @@ public sealed class SceneObservation {
     public string? HolderPath { get; }
     public bool PatcherOwnedSpan { get; }
     public bool Crossbuck { get; }
-    // Excluded from fingerprint because industry/load names resolve lazily after ops data loads.
+    /// <summary>The storage name. It stays out of the fingerprint because industry and load names resolve after ops data loads.</summary>
     public string? Storage { get; }
     public IReadOnlyList<double>? GamePosition { get; }
-    public const string MarkerIdLine = "Marker ID=";
-    public static string MarkerIdBinding(string id, string type) => MarkerIdLine + id + "; type=" + type;
-    readonly string? markerId;
-    public string? MarkerId {
-        get {
-            if (markerId != null) return markerId.Length == 0 ? null : markerId;
-            var line = Bindings.FirstOrDefault(b => b.StartsWith(MarkerIdLine, StringComparison.Ordinal));
-            if (line == null) return null;
-            var end = line.IndexOf(';');
-            var id = (end < 0 ? line.Substring(MarkerIdLine.Length) : line.Substring(MarkerIdLine.Length, end - MarkerIdLine.Length)).Trim();
-            return id.Length == 0 ? null : id;
-        }
-    }
+    public static string MarkerIdBinding(string? id, string? type) => "Marker ID=" + id + "; type=" + type;
+    public string? MarkerId { get; }
     public SceneObservation(
         object handle,
         TargetIdentity identity,
@@ -229,7 +218,7 @@ public sealed class SceneObservation {
         MarkerIdNote = d.MarkerIdNote;
         DuplicateMarkerId = d.DuplicateMarkerId;
         MarkerIdStatus = d.DuplicateMarkerId ? ReferenceStatus.Ambiguous : d.MarkerIdStatus;
-        markerId = d.MarkerId;
+        MarkerId = d.MarkerId is { Length: > 0 } id ? id : null;
         GamePosition = d.GamePosition == null ? null : Array.AsReadOnly(d.GamePosition.ToArray());
         Enabled = d.Enabled ?? active;
         HolderPath = d.HolderPath;
@@ -262,15 +251,10 @@ public sealed class SceneObservation {
         DisplayName = d.DisplayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
         Position = Array.AsReadOnly(position.ToArray());
         Rotation = Array.AsReadOnly(rotation.ToArray());
-        var flat = bindings.ToArray();
-        var markers = (d.MarkerBindings ?? Array.Empty<string>()).ToArray();
-        var readers = (d.SetupReaders ?? Array.Empty<string>()).ToArray();
-        bool Marker(string line) => line.StartsWith("Marker", StringComparison.Ordinal);
-        bool Reader(string line) => line.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal);
-        MarkerBindings = Array.AsReadOnly(markers.Concat(flat.Where(Marker)).ToArray());
-        SetupReaders = Array.AsReadOnly(readers.Concat(flat.Where(Reader)).ToArray());
-        OtherBindings = Array.AsReadOnly(flat.Where(line => !Marker(line) && !Reader(line)).ToArray());
-        Bindings = Array.AsReadOnly(markers.Concat(readers).Concat(flat).ToArray());
+        MarkerBindings = Array.AsReadOnly((d.MarkerBindings ?? Array.Empty<string>()).ToArray());
+        SetupReaders = Array.AsReadOnly((d.SetupReaders ?? Array.Empty<string>()).ToArray());
+        OtherBindings = Array.AsReadOnly(bindings.ToArray());
+        Bindings = Array.AsReadOnly(MarkerBindings.Concat(SetupReaders).Concat(OtherBindings).ToArray());
         Interactive = d.Interactive ?? InteractiveBindings.None;
         IndustryStorage = d.IndustryStorage ?? IndustryStorage.None;
         GroundMask = d.GroundMask;
@@ -281,7 +265,7 @@ public sealed class SceneObservation {
         Refusal = d.Refusal;
         RuntimeState = Array.AsReadOnly((d.RuntimeState ?? Array.Empty<string>()).ToArray());
     }
-    // Floating origin stores positions in single precision, causing a few mm drift across tile shifts.
+    /// <summary>Position drift two observations of one object may show: the floating origin stores positions in single precision.</summary>
     public const double PositionTolerance = 0.02;
     bool SamePosition(SceneObservation other) {
         if (Position.Count != other.Position.Count) return false;
@@ -300,7 +284,7 @@ public sealed class SceneObservation {
         if (InspectionOnly != other.InspectionOnly) return "inspection only";
         if (MarkerLocation?.ToString() != other.MarkerLocation?.ToString())
             return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus);
-        if (MarkerId != other.MarkerId && (markerId != null || other.markerId != null))
+        if (MarkerId != other.MarkerId)
             return "marker ID: " + ReferenceReadout.Id(ReferenceKind.Marker, MarkerId, MarkerIdStatus, captionNamesKind: true);
         if (MarkerSegmentLength != other.MarkerSegmentLength)
             return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus) + ". Segment length "

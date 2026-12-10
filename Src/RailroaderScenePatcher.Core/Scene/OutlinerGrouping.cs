@@ -102,7 +102,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         internal static string RowName(SceneObservation row) => NamedAsPart(row) && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
 
         static string OwnName(SceneObservation row) => modObjectNames.TryGetValue(row, out var modName) ? modName
-            : NamedAsPart(row) || row.GroupPath == null && row.Identity.Path.StartsWith(InventoryPresentationState.CoverageRoot, StringComparison.Ordinal) ? InventoryPresentationState.Name(row)
+            : NamedAsPart(row) || row.GroupPath == null && row.PatcherOwnedSpan ? InventoryPresentationState.Name(row)
             : InventoryPresentationState.SharedPathNames.TryGetValue(row, out var numbered) ? numbered : Last(row.Identity.Path);
 
         static IReadOnlyDictionary<SceneObservation, string> modObjectNames = new Dictionary<SceneObservation, string>();

@@ -336,7 +336,6 @@
     "Src/RailroaderScenePatcher.Core/Scene/ReferenceReadout.cs": 2,
     "Src/RailroaderScenePatcher.Core/Scene/SceneClassification.cs": 3,
     "Src/RailroaderScenePatcher.Core/Scene/SceneEvidence.cs": 27,
-    "Src/RailroaderScenePatcher.Core/Scene/SceneInventory.cs": 6,
     "Src/RailroaderScenePatcher.Core/Scene/SceneObjectRules.cs": 69,
     "Src/RailroaderScenePatcher.Core/Scene/ScenePlaces.cs": 14,
     "Src/RailroaderScenePatcher.Core/Scene/SharedPathSequence.cs": 3,

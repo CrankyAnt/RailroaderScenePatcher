@@ -110,10 +110,6 @@ internal sealed class InventoryPresentationState {
         if (inventory.Entries.Count - OutlinerGrouping.HiddenCount(inventory.Entries) > 0) return null;
         return inventory.UnlistedReasons.All(reason => reason == SceneObjectRules.RuntimeObject) ? NoEditableObjects : null;
     }
-    internal const string CoverageRoot = SceneObjectRules.CrossingCoverageRoot;
-
-    internal const string MarkerIdLine = SceneObservation.MarkerIdLine;
-
     internal static (string Group, IReadOnlyList<KeyValuePair<string, string>> Values)? BindingValues(string? line) {
         if (line == null) return null;
         var first = line.IndexOf('=');
@@ -157,9 +153,7 @@ internal sealed class InventoryPresentationState {
     static string Last(string path) => path.Substring(path.LastIndexOf('/') + 1);
 
     internal static (string Label, string Value) ObjectOrigin(SceneObservation entry) {
-        var path = entry.Identity.Path;
-        var fromMod = ModObjects.Within(path)
-            || path.StartsWith(CoverageRoot + "/", StringComparison.Ordinal);
+        var fromMod = ModObjects.Within(entry.Identity.Path) || entry.PatcherOwnedSpan;
         return ("Origin", fromMod ? "Mod" : "Map");
     }
 

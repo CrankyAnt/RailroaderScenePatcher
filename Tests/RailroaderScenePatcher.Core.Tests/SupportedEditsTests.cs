@@ -14,12 +14,12 @@ static class SupportedEditsTests {
         string component = "UnityEngine.Transform", IEnumerable<string> bindings = null, IEnumerable<string> dependencies = null,
         string groupPath = null, string holderPath = null, BridgeKind bridge = BridgeKind.None, bool active = true,
         string only = null, object handle = null, IEnumerable<ObservedReference> references = null, Refusal refusal = null, GroundMaskHolders groundMask = null,
-        string groupMove = null) =>
+        string groupMove = null, IEnumerable<string> readers = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, component, structure), family, active,
             new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings ?? Array.Empty<string>(), dependencies ?? Array.Empty<string>(),
             Array.Empty<string>(), only ?? operations, new SceneObservationDetails {
                 InspectionOnly = only, GroupPath = groupPath, HolderPath = holderPath, Bridge = bridge, ConnectionReferences = references, Refusal = refusal,
-                GroundMask = groundMask, GroupMoveRefusal = groupMove
+                GroundMask = groundMask, GroupMoveRefusal = groupMove, SetupReaders = readers
             });
 
     static string Signature(SceneObservation entry, SupportedEdits.Live live = null) {
@@ -45,7 +45,7 @@ static class SupportedEditsTests {
 
     // Edits that were refused without a real risk (#241): the shared rule set now offers them.
     static void EditsWithoutARealRiskAreOffered() {
-        var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations, bindings: new[] { StarterPlacements.ReaderPrefix + "Kitchen: 3 cars" });
+        var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations, readers: new[] { StarterPlacements.ReaderPrefix + "Kitchen: 3 cars" });
         foreach (var (name, entry, live, key) in new (string, SceneObservation, SupportedEdits.Live, string)[] {
             ("road bridge", Entry(SceneObjectRules.Family, SceneObjects.Structure, ObjectOperations.GroupOperations, bridge: BridgeKind.Road), null, SupportedEdits.Follow),
             ("road bridge part", Entry(SceneObjectRules.ChildFamily, ChildObjects.Structure, ObjectOperations.PartOperations, groupPath: "World/G", bridge: BridgeKind.Road), null, SupportedEdits.Follow),
@@ -127,7 +127,7 @@ static class SupportedEditsTests {
         Check(SupportedEdits.Of(marker, new SupportedEdits.Live { MarkerIdReason = ReplacementMarkerIdState.MarkerIdUnavailableRefusal("Generic track marker", true, null, 0, false) })
             .Single(e => e.Key == SupportedEdits.MarkerId).Code == RefusalCode.CurrentId, "Unreadable marker ID");
         var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations,
-            bindings: new[] { StarterPlacements.ReaderPrefix + "a", StarterPlacements.ReaderPrefix + "b" });
+            readers: new[] { StarterPlacements.ReaderPrefix + "a", StarterPlacements.ReaderPrefix + "b" });
         Check(SupportedEdits.Of(starter).Single(e => e.Key == SupportedEdits.Wreck).Code == RefusalCode.SeveralReaders, "Several readers block wreck");
     }
 
@@ -168,7 +168,7 @@ static class SupportedEditsTests {
 
     static void WhatTheWorldAddsChangesTheList() {
         var board = Entry("Location sign", LocationSigns.Structure, "Edits of this family");
-        var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations, bindings: new[] { StarterPlacements.ReaderPrefix + "Kitchen: 3 cars" });
+        var starter = Entry(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations, readers: new[] { StarterPlacements.ReaderPrefix + "Kitchen: 3 cars" });
         var marker = Entry("Generic track marker", TrackMarkerScene.Structure, ObjectOperations.MarkerOperations);
         foreach (var (entry, live, key, code) in new (SceneObservation, SupportedEdits.Live, string, RefusalCode)[] {
             (board, new SupportedEdits.Live { Enabled = false }, SupportedEdits.Activity, RefusalCode.None),
@@ -299,7 +299,7 @@ static class SupportedEditsTests {
             var o = fiction.First(f => f.Path == path);
             var (entry, live, expected, cls) = Listed(map, o, verdicts);
             var mask = new GroundMaskHolders(true, new[] { o.Name }, true, o.TopSceneObject || o.ChildObject, o.TopSceneObject);
-            var masked = Entry(entry.Family, entry.Identity.Structure, entry.Operations, entry.Identity.Path, bindings: entry.Bindings, groupPath: entry.GroupPath, holderPath: entry.HolderPath, bridge: entry.Bridge,
+            var masked = Entry(entry.Family, entry.Identity.Structure, entry.Operations, entry.Identity.Path, bindings: entry.OtherBindings, readers: entry.SetupReaders, groupPath: entry.GroupPath, holderPath: entry.HolderPath, bridge: entry.Bridge,
                 dependencies: new[] { mask.Dependency }, groundMask: mask);
             Check(masked.GroundMask != null && Signature(masked, live) == expected, path + " (" + cls + ")");
         }

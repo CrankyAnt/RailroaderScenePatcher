@@ -519,7 +519,8 @@ static class ModObjectCrossingTests {
         SceneObjectRules.Family, true, new double[] { 0, 0, 0 }, Upright, new string[0], new string[0], new string[0], "Fixed placement",
         new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
     static SceneObservation PadRow(string path, string markerId) => new SceneObservation(new object(), PadId(path), SceneFamilies.CrossingPad, true,
-        new double[] { 0, 0, 0 }, Upright, new[] { SceneObservation.MarkerIdLine + markerId + "; type=Generic" }, new string[0], new string[0], "Fixed placement");
+        new double[] { 0, 0, 0 }, Upright, new string[0], new string[0], new string[0], "Fixed placement",
+        new SceneObservationDetails { MarkerBindings = new[] { SceneObservation.MarkerIdBinding(markerId, "Generic") }, MarkerId = markerId });
     // Puts one crossing object at the path into the inventory and, unless inWorld is false, into the world Resolve
     // reads: its crossbucks, each with the pad marker ID the native rule gives it, and a pad in it for each marker ID.
     static void Stand(FakeInspectionScene listed, Standing world, string path, string[] padIds, int crossbucks = 2, string crossbuckPadId = null, bool inWorld = true) {
@@ -587,7 +588,7 @@ static class ModObjectCrossingTests {
             (unnamed, unnamedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold2"), 1, "Pad ID at shared path without crossbuck IDs"),
         })
             Agrees(inv, w, target, expected, label);
-        Assert(InventoryPresentationState.MarkerIdLine == SceneObservation.MarkerIdLine && PadRow("p", "Mx").MarkerId == "Mx", "A pad's marker ID is read from the binding line the inventory writes");
+        Assert(PadRow("p", "Mx").MarkerId == "Mx", "A pad's marker ID is the one the inventory observed");
     }
 
     static void TheCrossingNodeNamesItsCrossingObject() {
@@ -604,8 +605,9 @@ static class ModObjectCrossingTests {
                     new double[] { 5350, 10, 5747 }, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement",
                     new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true }));
             listed.Add(new SceneObservation(new object(), PadId(OldRiverPath + "/Crossing Pad"), SceneFamilies.CrossingPad, true, new double[] { 5350, 10, 5747 }, Upright,
-                new[] { SceneObservation.MarkerIdBinding(id == "Mold2" ? "Mreplacement" : id, "Generic"), "Marker segment=Nnew; end=a; distance=20" }, Array.Empty<string>(), Array.Empty<string>(), "binding",
-                new SceneObservationDetails { OriginalPadMarkerId = id }));
+                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "binding",
+                new SceneObservationDetails { OriginalPadMarkerId = id, MarkerId = id == "Mold2" ? "Mreplacement" : id,
+                    MarkerBindings = new[] { SceneObservation.MarkerIdBinding(id == "Mold2" ? "Mreplacement" : id, "Generic"), "Marker segment=Nnew; end=a; distance=20" } }));
         }
         var logPending = OutlinerGrouping.LogPending;
         OutlinerGrouping.Result built;
