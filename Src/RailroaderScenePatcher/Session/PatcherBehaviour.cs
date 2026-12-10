@@ -117,7 +117,12 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void Awake() => EnsureCollaborators();
     void EnsureCollaborators() {
         if (Ui != null) return;
-        worldChoice = new WorldChoice(() => trackPoses, () => { CrossingConnections.ResetPreview(); EndWorldEditAction(); });
+        worldChoice = new WorldChoice(() => trackPoses, () => { CrossingConnections.ResetPreview(); EndWorldEditAction(); },
+            (Wanted: () => !Guided.Enabled && Selected != null && Inspector.ActiveTab == ScenePatcherUi.PlacementTab && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad
+                    && worldChoice.Selection?.Pending == null && Editable && attachment != null && (GameObject)Selected.Handle != null,
+                Key: () => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + (inventory?.IsStale),
+                Handle: () => Selected!.Handle, Pending: () => Requests.Pending,
+                Busy: () => Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true));
         Ui = new ScenePatcherUi(this);
         Outliner = new OutlinerPanel(Ui, () => Selected, () => inventory, feedback,
             () => UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared),
@@ -823,7 +828,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 feedback.Inspecting(Selected?.Handle);
                 MarkFollowed();
                 MarkBound();
-                ArmGizmo();
+                if (worldChoice.Arm()) BeginGizmo(Inspector.GizmoTool);
                 PadBinding.Arm();
                 Inspector.ShowLivePlacement();
                 Inspector.ShowLiveGizmoDrag(worldChoice.Gizmo?.Active == true);
@@ -1129,15 +1134,6 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         worldChoice.Selection.Binds((shown ? Selected!.Handle : null)!, shown ? BoundIdentities(Selected!) : Array.Empty<SelectionIdentity>());
     }
 
-    void ArmGizmo() {
-        if (worldChoice.Arm(
-            () => !Guided.Enabled && Selected != null && Inspector.ActiveTab == ScenePatcherUi.PlacementTab && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad
-                && worldChoice.Selection?.Pending == null && Editable && attachment != null && (GameObject)Selected.Handle != null,
-            () => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + (inventory?.IsStale),
-            () => Selected!.Handle, () => Requests.Pending,
-            () => Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true)) BeginGizmo(Inspector.GizmoTool);
-    }
-
     void LogChoiceProblem() {
         var pending = worldChoice.Selection?.Pending;
         var problem = pending?.Problem ?? (selectionProblem?.FromMarkings == true ? null : selectionProblem?.Text);
@@ -1166,9 +1162,9 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             selectionProblem = null;
             if (snapping) {
                 var identity = Selected!.Identity; var confirmed = worldChoice.Selection.Confirmed; var choice = candidate.Choice;
-                worldChoice.ChoosingSnap = false;
+                worldChoice.EndSnapChoice();
                 Queue(SnapPlace, "Snap target", pin => {
-                    try { worldChoice.PreparedSnap = worldChoice.Snap!.Prepare(identity, pin(Selected), confirmed, choice); }
+                    try { worldChoice.PrepareSnap(identity, pin(Selected), confirmed, choice); }
                     catch (Exception e) { EndWorldEditAction(); feedback.Refuse(SnapPlace, "Snap target", e, useBaseException: true); }
                 }, EndWorldEditAction, kind: RequestKind.Snap);
             }
@@ -1235,9 +1231,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void DiscardSnap() {
         if (Requests.Kind == RequestKind.Snap) CancelRequest("you cancelled the snap before the action could run");
-        if (worldChoice.ChoosingSnap) { worldChoice.Selection?.Cancel(); selectionProblem = null; }
-        worldChoice.Selection?.Consume();
-        worldChoice.ResetSnap();
+        if (worldChoice.DiscardSnap()) selectionProblem = null;
         EndWorldEditAction();
     }
     void ChangePlacementMode(int mode) {
@@ -1247,7 +1241,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
     void BeginSnap(SelectionKind kind) {
         BeginSelection(kind, Selected, trackPurpose: TrackPickPurpose.Snap);
-        worldChoice.ChoosingSnap = worldChoice.Selection?.Pending != null;
+        worldChoice.ChooseSnap();
     }
 
     void ReadPlacement() {

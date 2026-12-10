@@ -2,21 +2,24 @@
 // SPDX-License-Identifier: MIT
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.World;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session;
 
-internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapCleared) {
+internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapCleared,
+    (Func<bool> Wanted, Func<string> Key, Func<object> Handle, Func<bool> Pending, Func<bool> Busy) gizmoReads) {
     int gizmoEnded = -10;
     string? gizmoArmKey;
     object? gizmoHandle;
 
     internal SpatialSelection? Selection { get; private set; }
     internal SnapController? Snap { get; private set; }
-    internal SnapRequest? PreparedSnap { get; set; }
-    internal bool ChoosingSnap { get; set; }
+    internal SnapRequest? PreparedSnap { get; private set; }
+    internal bool ChoosingSnap { get; private set; }
     internal GizmoController? Gizmo { get; private set; }
     internal TrackLocation? PickedTrackLocation { get; private set; }
     internal ConfirmedSelection? PickedTrackSelection { get; private set; }
@@ -38,6 +41,23 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
     }
 
     internal void ResetSnap() { PreparedSnap = null; ChoosingSnap = false; }
+
+    internal void ChooseSnap() => ChoosingSnap = Selection?.Pending != null;
+
+    internal void EndSnapChoice() => ChoosingSnap = false;
+
+    internal void PrepareSnap(TargetIdentity identity, InspectedTarget pinned, ConfirmedSelection? confirmed, SelectionCandidate choice) =>
+        PreparedSnap = Snap!.Prepare(identity, pinned, confirmed, choice);
+
+    internal void RestoreSnap(SnapRequest? request) => PreparedSnap = request;
+
+    internal bool DiscardSnap() {
+        var choosing = ChoosingSnap;
+        if (choosing) Selection?.Cancel();
+        Selection?.Consume();
+        ResetSnap();
+        return choosing;
+    }
 
     internal void ClearSnap() { ResetSnap(); snapCleared(); }
 
@@ -62,17 +82,17 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
 
     internal void MarkGizmoEnded() => gizmoEnded = Time.frameCount;
 
-    internal bool Arm(Func<bool> wanted, Func<string> key, Func<object> handle, Func<bool> pending, Func<bool> busy) {
+    internal bool Arm() {
         if (Gizmo != null && Gizmo.Closed) Gizmo = null;
-        if (!wanted()) { if (Gizmo != null && !Gizmo.Active) CloseGizmo(); gizmoArmKey = null; return false; }
-        var armKey = key();
+        if (!gizmoReads.Wanted()) { if (Gizmo != null && !Gizmo.Active) CloseGizmo(); gizmoArmKey = null; return false; }
+        var armKey = gizmoReads.Key();
         if (Gizmo != null) {
             if (Gizmo.Active) return false;
-            if (armKey == gizmoArmKey) { if (Gizmo.Holding && !pending()) CloseGizmo(); return false; }
-            if (ReferenceEquals(gizmoHandle, handle())) Gizmo.Hold(); else CloseGizmo();
+            if (armKey == gizmoArmKey) { if (Gizmo.Holding && !gizmoReads.Pending()) CloseGizmo(); return false; }
+            if (ReferenceEquals(gizmoHandle, gizmoReads.Handle())) Gizmo.Hold(); else CloseGizmo();
         } else if (armKey == gizmoArmKey) return false;
-        if (busy()) return false;
-        gizmoArmKey = armKey; gizmoHandle = handle();
+        if (gizmoReads.Busy()) return false;
+        gizmoArmKey = armKey; gizmoHandle = gizmoReads.Handle();
         return true;
     }
 }

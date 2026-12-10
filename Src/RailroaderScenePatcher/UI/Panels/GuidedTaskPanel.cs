@@ -363,7 +363,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             return new[] { back }.Concat(WorldActs(wait, () => inspector.ShowTab(ScenePatcherUi.ConnectionsTab))).Concat(new[] { next }).ToArray();
         }
         return new[] {
-            ScenePatcherUi.Slot("Back", "Return to Values and keep the draft.", wait, () => { guided.Back(); feedback.View(FeedbackView()); guidedFields = guided.Draft; if (guided.Kind == GuidedTaskKind.Snap) worldChoice.PreparedSnap = guidedSnap; }),
+            ScenePatcherUi.Slot("Back", "Return to Values and keep the draft.", wait, () => { guided.Back(); feedback.View(FeedbackView()); guidedFields = guided.Draft; if (guided.Kind == GuidedTaskKind.Snap) worldChoice.RestoreSnap(guidedSnap); }),
             ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the reviewed changes.", wait, Apply), () => Wait() ?? guided.ApplyBlock ?? ValuesBlock()),
             ScenePatcherUi.Slot("Target", "Discard the entered values and return to Target.", wait, ResetTarget) };
     }
