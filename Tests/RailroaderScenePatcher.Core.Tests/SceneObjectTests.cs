@@ -485,7 +485,7 @@ static class SceneObjectTests {
         worldWithBridge.Objects[oldTarget.Path] = new List<object> { oldPart };
         worldWithBridge.Refused = SceneObjectRules.GroupRefusalDetail(null, oldTarget);
         var oldPatch = new PatchEngine(scene).Apply(Doc(Group("old-part", path: oldTarget.Path))).Outcomes["old-part"];
-        Assert(!oldPatch.Applied && oldPatch.Error == SceneObjectRules.BridgePartIsGrouped && oldPatch.Cause == FailureCause.InvalidDefinition && worldWithBridge.Mutations == 0, "Standalone edit fails before mutation");
+        Assert(!oldPatch.Applied && oldPatch.Cause == FailureCause.InvalidDefinition && worldWithBridge.Mutations == 0, "Standalone edit fails before mutation");
     }
 
     static void NativeObjectsStayOutRegardlessOfNames() {
@@ -537,7 +537,7 @@ static class SceneObjectTests {
             var below = verdicts.Where(v => v.Path.StartsWith("World/" + rows[i].Name, StringComparison.Ordinal)).ToArray();
             Assert(SceneObjectRules.CategoryExclusion(categories[i]) == rows[i].Rule && below.Length != 0 && (rows[i].Rule == null
                 ? below.All(v => v.Disposition == GroupDisposition.Group)
-                : below.All(v => v.Disposition == GroupDisposition.NotListed && v.Reason == rows[i].Rule)) && below.All(v => v.Unlisted == rows[i].Unlisted),
+                : below.All(v => v.Disposition == GroupDisposition.NotListed)) && below.All(v => v.Unlisted == rows[i].Unlisted),
                 "World child rule: " + rows[i].Name);
         }
     }

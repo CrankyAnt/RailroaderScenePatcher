@@ -131,16 +131,16 @@ static class ChildObjectTests {
         Assert(parts.Where(v => v.Disposition == PartDisposition.Part).Select(v => v.Path.Substring(Mill.Length + 1)).OrderBy(p => p, StringComparer.Ordinal)
             .SequenceEqual(new[] { "Jetty", "Jetty/Piece", "Jetty/Piece (1)", "Lamp", "Platform" }), "Listed parts mismatch");
         Assert(parts.All(v => v.GroupPath == Mill), "Parts belong to Mill");
-        Assert(parts.Count(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)) == 4 && parts.Where(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)).All(v => v.Disposition == PartDisposition.NotListed && v.Reason == SceneObjectRules.AmbiguousParts), "Ambiguous siblings excluded");
-        foreach (var (name, disp, reason, unlisted) in new[] {
-            ("Lamp/LOD0", PartDisposition.NotListed, SceneObjectRules.LodLevels, (UnlistedRule?)UnlistedRule.Other),
-            ("Lamp/LOD1", PartDisposition.NotListed, SceneObjectRules.LodLevels, UnlistedRule.Other),
-            ("Anchor", PartDisposition.NotListed, SceneObjectRules.NoPhysicalPresence, UnlistedRule.Other),
-            ("Spawned Sawdust", PartDisposition.NotListed, SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
-            ("Pole Manager", PartDisposition.NotListed, SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
-            ("Platform", PartDisposition.Part, (string)null, null),
-            ("Sign", PartDisposition.ExistingFamily, (string)null, null),
-        }) Assert(At(name)?.Disposition == disp && (reason == null || At(name).Reason == reason) && At(name).Unlisted == unlisted, name);
+        Assert(parts.Count(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)) == 4 && parts.Where(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)).All(v => v.Disposition == PartDisposition.NotListed && v.Rule == PartRule.Ambiguous), "Ambiguous siblings excluded");
+        foreach (var (name, disp, rule, unlisted) in new[] {
+            ("Lamp/LOD0", PartDisposition.NotListed, PartRule.LodLevel, (UnlistedRule?)UnlistedRule.Other),
+            ("Lamp/LOD1", PartDisposition.NotListed, PartRule.LodLevel, UnlistedRule.Other),
+            ("Anchor", PartDisposition.NotListed, PartRule.NoPresence, UnlistedRule.Other),
+            ("Spawned Sawdust", PartDisposition.NotListed, PartRule.RuntimeObject, UnlistedRule.RuntimeObject),
+            ("Pole Manager", PartDisposition.NotListed, PartRule.Scope, UnlistedRule.RuntimeObject),
+            ("Platform", PartDisposition.Part, PartRule.None, null),
+            ("Sign", PartDisposition.ExistingFamily, PartRule.None, null),
+        }) Assert(At(name)?.Disposition == disp && At(name).Rule == rule && At(name).Unlisted == unlisted, name);
         Assert(!parts.Any(v => v.Path.StartsWith("World/Large Scenery/Bryson/", StringComparison.Ordinal)), "Inspection-only group has no parts");
     }
 
