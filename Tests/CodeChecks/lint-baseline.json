@@ -383,7 +383,6 @@
     "Src/RailroaderScenePatcher/Session/Editing.cs": 4,
     "Src/RailroaderScenePatcher/Session/LogOutputs.cs": 5,
     "Src/RailroaderScenePatcher/Session/MapEditorReload.cs": 7,
-    "Src/RailroaderScenePatcher/Session/NativeInventory.cs": 49,
     "Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs": 6,
     "Src/RailroaderScenePatcher/Session/PreferencesModsTab.cs": 5,
     "Src/RailroaderScenePatcher/Session/SceneHierarchy.cs": 5,
