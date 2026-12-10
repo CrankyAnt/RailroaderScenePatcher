@@ -488,7 +488,6 @@ public sealed class Observation : MonoBehaviour {
         try { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BuildCommit")) { if (s == null) return "unknown"; using (var r = new StreamReader(s)) return r.ReadToEnd().Trim(); } }
         catch { return "unknown"; }
     }
-    static JToken Tok(object value) => value == null ? (JToken)JValue.CreateNull() : JToken.FromObject(value);
     static Transform TransformOf(object handle) { var c = handle as Component; if (c != null) return c.transform; var g = handle as GameObject; return g != null ? g.transform : null; }
     static JObject InventoryRow(object handle, Transform t) {
         var go = t.gameObject; var components = new JArray(); var parents = new JArray();
