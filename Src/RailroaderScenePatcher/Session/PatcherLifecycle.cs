@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.Session {
             PreferencesModsTab.Install(context.ModDirectory);
             IdPrefix.Install(SettingsFile.In(context.ModDirectory));
             CrossingMastBells.Install();
-            Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(this); DeferredRestores.Install(); NewGameStartHook.Install(this); ClickedTooltips.Install();
+            Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(BeforeMarkerCheck); DeferredRestores.Install(); NewGameStartHook.Install(BeforeNewGameStart); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
             if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
             if (DeferredRestores.Error != null) PatcherLog.Warning(DeferredRestores.Error + ". The game finishes restoring objects before scene patch files are applied. " + PatcherLog.ReportToAuthor);
@@ -91,7 +91,7 @@ namespace RailroaderScenePatcher.Session {
             state.ReportWorld(message);
         }
 
-        internal string BeforeMarkerCheck(Track.TrackMarker marker) {
+        string BeforeMarkerCheck(Track.TrackMarker marker) {
             try {
                 var binding = Binding();
                 var state = binding.Prepare(MapContext());
@@ -100,7 +100,7 @@ namespace RailroaderScenePatcher.Session {
             } catch (Exception e) { return "The patcher couldn't prepare to apply changes before the world finished loading: " + PatcherLog.Reason(e, useBaseException: true); }
         }
 
-        internal void BeforeNewGameStart() {
+        void BeforeNewGameStart() {
             try {
                 var binding = Binding();
                 var state = binding.Prepare(MapContext());

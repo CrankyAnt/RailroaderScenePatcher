@@ -623,12 +623,6 @@ dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher/Railroader/NativeDiagnostics.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
 [RailroaderScenePatcher/Railroader/NativeGizmoInput.cs]
 dotnet_diagnostic.IDE0161.severity = none
 
@@ -639,11 +633,6 @@ dotnet_diagnostic.IDE0161.severity = none
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher/Railroader/NewGameStartHook.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher/Railroader/RendererBoxes.cs]

@@ -14,6 +14,7 @@
 - The editor opens `rr/editor-default-map` with `Patch` layers. Gameplay omits them. Clicking **Save** writes terrain before `MapEditor.Save`.
 - `MapEditor.Save` omits `DontSave` objects, runtime spans, and `circuitSets`. Game saves omit mask terrain.
 - `UndoManager` keeps 50 levels and stalls if an operation throws. `IntegerLoopingPlayer.OnDisable` destroys clips the player owns.
+- An exception from a Harmony prefix skips the game's method and reaches its caller. The patcher's hooks catch their own failures so the game's code still runs.
 
 ## Scene, track, and UI behavior
 
@@ -21,6 +22,7 @@
 - `Graph.RemoveNamedLocation` and `RemoveSpan` delete globally by ID. `TrackConstructionScenery.UpdateVisibility` throws if a segment is missing.
 - `TrackSpan` caches routes until invalidated. `FindRoute` accepts at least two steps. Active setups read inactive markers.
 - `MilePost.Origin` caches the first `FindObjectsByType` hit per prefix.
+- A track marker warning uses the marker ID as its deduplication key, so markers that share an ID share one warning.
 - `GameInput` tooltips hit only the `UI` layer. Native builders leave rows and disclosures on `Default`.
 - `IsMouseOverUI` blocks clicks, pan, and rotation. Strategy zoom checks `IsMouseOverGameWindow` instead.
 - `MapEditorController` and `ObjectPicker` call `ClaimPrimaryPress` in `Update`; earlier hooks resolve in `LateUpdate`.
