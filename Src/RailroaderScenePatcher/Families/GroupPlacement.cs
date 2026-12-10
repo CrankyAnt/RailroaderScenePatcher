@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher.Families {
                 || identity.Structure == CrossingObjectScene.Structure);
 
         // Measured in root rigid frame using serialized bounds/transforms so culled parts are still included.
-        internal static ObjectMarkingGroupPiece Read(GameObject root, TargetIdentity identity, TrackPlacedObjects trackPlaced) {
+        internal static ObjectMarkingGroupPiece? Read(GameObject? root, TargetIdentity identity, TrackPlacedObjects trackPlaced) {
             if (root == null || !Supports(identity)) return null;
             var ordinary = identity.Structure == SceneObjects.Structure;
             var crossing = identity.Structure == CrossingCoverageScene.Structure;
@@ -94,12 +94,12 @@ namespace RailroaderScenePatcher.Families {
         internal sealed class KeptPiece {
             readonly PropInstance[] props;
             readonly int models;
-            internal KeptPiece(GameObject root, Func<ObjectMarkingGroupPiece> read) {
+            internal KeptPiece(GameObject? root, Func<ObjectMarkingGroupPiece?> read) {
                 props = root == null ? Array.Empty<PropInstance>() : root.GetComponentsInChildren<PropInstance>(true);
                 Piece = read();
                 models = SceneryAccess.LoadedPropModels(props);
             }
-            internal ObjectMarkingGroupPiece Piece { get; }
+            internal ObjectMarkingGroupPiece? Piece { get; }
             internal bool Current => models == SceneryAccess.LoadedPropModels(props);
         }
 

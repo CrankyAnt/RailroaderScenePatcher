@@ -21,13 +21,13 @@ namespace RailroaderScenePatcher.Core.Scene {
     }
 
     public readonly struct HelperCollider {
-        public HelperCollider(bool enabled, bool trigger, bool terrain, IReadOnlyList<MarkingLink> chain) {
+        public HelperCollider(bool enabled, bool trigger, bool terrain, IReadOnlyList<MarkingLink>? chain) {
             Enabled = enabled; Trigger = trigger; Terrain = terrain; Chain = chain;
         }
         public bool Enabled { get; }
         public bool Trigger { get; }
         public bool Terrain { get; }
-        public IReadOnlyList<MarkingLink> Chain { get; }
+        public IReadOnlyList<MarkingLink>? Chain { get; }
     }
 
     public static class HelperMarkers {
@@ -46,11 +46,11 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         // Skip individual colliders whose corners fail to read instead of failing the whole object.
-        public static IReadOnlyList<ObjectMarkingBox> ColliderBoxes(IReadOnlyList<int> framing, Func<int, IReadOnlyList<WorldPoint>> corners) {
+        public static IReadOnlyList<ObjectMarkingBox> ColliderBoxes(IReadOnlyList<int> framing, Func<int, IReadOnlyList<WorldPoint>?> corners) {
             if (corners == null) throw new ArgumentNullException(nameof(corners));
             var boxes = new List<ObjectMarkingBox>();
             foreach (var index in framing ?? Array.Empty<int>()) {
-                IReadOnlyList<WorldPoint> box;
+                IReadOnlyList<WorldPoint>? box;
                 try { box = corners(index); } catch { continue; }
                 if (box == null || box.Count != 8) continue;
                 double minX = box.Min(c => c.X), maxX = box.Max(c => c.X), minY = box.Min(c => c.Y), maxY = box.Max(c => c.Y), minZ = box.Min(c => c.Z), maxZ = box.Max(c => c.Z);

@@ -9,7 +9,7 @@ namespace RailroaderScenePatcher.Core.Scene {
     public sealed class MarkingReuse {
         readonly int maxAge, incompleteAge;
         double[] view = Array.Empty<double>();
-        object[] inputs = Array.Empty<object>();
+        object?[] inputs = Array.Empty<object?>();
         int frame, age;
         bool kept;
         public const double Tolerance = 1e-6;
@@ -17,20 +17,20 @@ namespace RailroaderScenePatcher.Core.Scene {
             this.maxAge = maxAge > 0 ? maxAge : throw new ArgumentOutOfRangeException(nameof(maxAge));
             this.incompleteAge = incompleteAge >= 0 && incompleteAge <= maxAge ? incompleteAge : throw new ArgumentOutOfRangeException(nameof(incompleteAge));
         }
-        public bool Reuses(IReadOnlyList<double> currentView, IReadOnlyList<object> currentInputs, int currentFrame) {
+        public bool Reuses(IReadOnlyList<double> currentView, IReadOnlyList<object?> currentInputs, int currentFrame) {
             if (!kept || currentFrame - frame >= age || currentFrame < frame) return false;
             if (currentView == null || currentView.Count != view.Length || currentInputs == null || currentInputs.Count != inputs.Length) return false;
             for (var i = 0; i < view.Length; i++) if (!(Math.Abs(currentView[i] - view[i]) <= Tolerance * (1 + Math.Abs(view[i])))) return false;
             for (var i = 0; i < inputs.Length; i++) if (!ReferenceEquals(currentInputs[i], inputs[i])) return false;
             return true;
         }
-        public void Keep(IReadOnlyList<double> currentView, IReadOnlyList<object> currentInputs, int currentFrame, bool complete) {
+        public void Keep(IReadOnlyList<double> currentView, IReadOnlyList<object?> currentInputs, int currentFrame, bool complete) {
             age = complete ? maxAge : incompleteAge;
             kept = age > 0;
             if (!kept) return;
             if (view.Length != currentView.Count) view = new double[currentView.Count];
             for (var i = 0; i < view.Length; i++) view[i] = currentView[i];
-            if (inputs.Length != currentInputs.Count) inputs = new object[currentInputs.Count];
+            if (inputs.Length != currentInputs.Count) inputs = new object?[currentInputs.Count];
             for (var i = 0; i < inputs.Length; i++) inputs[i] = currentInputs[i];
             frame = currentFrame;
         }
@@ -71,8 +71,8 @@ namespace RailroaderScenePatcher.Core.Scene {
 
     // Keyed by object handle, part references, uncut references, and family for geometry cache lookups.
     public readonly struct MarkingKey : IEquatable<MarkingKey> {
-        readonly object handle; readonly IReadOnlyList<object> parts, uncut; readonly string family;
-        public MarkingKey(object handle, IReadOnlyList<object> parts, IReadOnlyList<object> uncut, string family) {
+        readonly object handle; readonly IReadOnlyList<object>? parts, uncut; readonly string family;
+        public MarkingKey(object handle, IReadOnlyList<object>? parts, IReadOnlyList<object>? uncut, string family) {
             this.handle = handle; this.parts = parts; this.uncut = uncut; this.family = family;
         }
         public bool Equals(MarkingKey other) =>
@@ -87,7 +87,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
         }
         public object Handle => handle;
-        static bool Same(IReadOnlyList<object> a, IReadOnlyList<object> b) {
+        static bool Same(IReadOnlyList<object>? a, IReadOnlyList<object>? b) {
             if (a == null || b == null) return a == null && b == null;
             if (a.Count != b.Count) return false;
             for (var i = 0; i < a.Count; i++) if (!ReferenceEquals(a[i], b[i])) return false;

@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.World {
         bool holding;
         SceneTargetHandler scene;
         object target;
-        ObjectMarkingGroupPiece groupPiece;
+        ObjectMarkingGroupPiece? groupPiece;
         TrackPlacedObjects trackPlaced;
         WorldPoint? turnMiddle;
         Placement shown, live;

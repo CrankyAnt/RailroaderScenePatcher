@@ -123,7 +123,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (logged.Add(line)) log(line);
         }
         // Computes root lazily only when a read fails so normal frames pay no path-building cost.
-        public T Read<T>(Func<string> root, Func<T> read) where T : class {
+        public T? Read<T>(Func<string> root, Func<T?> read) where T : class {
             if (root == null) throw new ArgumentNullException(nameof(root));
             if (read == null) throw new ArgumentNullException(nameof(read));
             try {

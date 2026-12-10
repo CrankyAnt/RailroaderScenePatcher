@@ -18,17 +18,17 @@ using UnityEngine;
 namespace RailroaderScenePatcher.World {
     internal sealed class SpatialCandidate {
         internal SelectionCandidate Choice { get; }
-        internal SceneObservation Observation { get; }
+        internal SceneObservation? Observation { get; }
         internal Vector3[] Points { get; }
-        internal Vector3[] ControlPoints { get; }
-        internal Vector3[] Path { get; }
+        internal Vector3[]? ControlPoints { get; }
+        internal Vector3[]? Path { get; }
         internal string Details { get; }
         internal Vector3 Position => Points[Points.Length / 2];
-        internal IReadOnlyList<GameObject> Parts { get; }
+        internal IReadOnlyList<GameObject>? Parts { get; }
         // Parts lying on track (e.g. crossing pads) whose boxes are not clipped at the ground.
-        internal IReadOnlyList<GameObject> UncutParts { get; }
+        internal IReadOnlyList<GameObject>? UncutParts { get; }
 
-        internal SpatialCandidate(SelectionCandidate choice, Vector3[] points, string details, SceneObservation observation = null, Vector3[] controlPoints = null, Vector3[] path = null, IReadOnlyList<GameObject> parts = null, IReadOnlyList<GameObject> uncutParts = null) {
+        internal SpatialCandidate(SelectionCandidate choice, Vector3[] points, string details, SceneObservation? observation = null, Vector3[]? controlPoints = null, Vector3[]? path = null, IReadOnlyList<GameObject>? parts = null, IReadOnlyList<GameObject>? uncutParts = null) {
             Parts = parts; UncutParts = uncutParts;
             Choice = choice;
             Points = points;
@@ -151,7 +151,7 @@ namespace RailroaderScenePatcher.World {
     }
 
     internal sealed class SpatialSelection {
-        readonly WorldSelectionOverlay overlay = new WorldSelectionOverlay();
+        readonly WorldSelectionOverlay overlay;
         readonly SpatialSelectionScene scene;
         readonly SelectionSession session;
         SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
@@ -203,19 +203,10 @@ namespace RailroaderScenePatcher.World {
         internal ConfirmedSelection? Confirmed => withdrawn ? null : session.Confirmed;
 
         internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null,
-            Func<SceneObservation, ObjectMarkingGroupPiece> groupPlacement = null) {
+            Func<SceneObservation, ObjectMarkingGroupPiece?>? groupPlacement = null) {
             scene = new SpatialSelectionScene(inventory, entries);
             session = new SelectionSession(scene);
-            overlay.Inventory = entries;
-            overlay.GroupPlacementPiece = groupPlacement;
-            IReadOnlyList<SceneObservation> known = null; HashSet<object> handles = null; var counted = -1;
-            overlay.IsInventory = go => {
-                var now = entries?.Invoke();
-                if (now == null) return false;
-                // Rebuild handle set when the snapshot instance or count changes (multiple entries can share one GameObject).
-                if (!ReferenceEquals(now, known) || handles == null || counted != now.Count) { known = now; counted = now.Count; handles = new HashSet<object>(now.Select(e => e.Handle)); }
-                return handles.Contains(go);
-            };
+            overlay = new WorldSelectionOverlay(entries, groupPlacement);
         }
 
         SpatialCandidate[] Offered(SelectionKind kind, bool inspectOnly) {

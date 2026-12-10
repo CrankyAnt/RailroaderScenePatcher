@@ -1293,13 +1293,13 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             : Selected.Position;
         return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
     }
-    ObjectMarkingGroupPiece ReadGroupPiece(SceneObservation? row) => GroupPlacement.Read((row?.Handle as GameObject)!, row?.Identity!, trackPlaced);
-    ObjectMarkingGroupPiece InspectedGroupPiece(SceneObservation? row) {
+    ObjectMarkingGroupPiece? ReadGroupPiece(SceneObservation? row) => GroupPlacement.Read(row?.Handle as GameObject, row?.Identity!, trackPlaced);
+    ObjectMarkingGroupPiece? InspectedGroupPiece(SceneObservation? row) {
         if (!ReferenceEquals(groupPlacementRead, row)) {
             var sameObject = row != null && groupPlacementRead != null && ReferenceEquals(row.Handle, groupPlacementRead.Handle)
                 && TargetIdentity.SameObject(row.Identity, groupPlacementRead.Identity);
             if (!EnteredEditValues.CarriesGroupPiece(sameObject, groupPlacementPiece?.Current != false))
-                groupPlacementPiece = new GroupPlacement.KeptPiece((row?.Handle as GameObject)!, () => ReadGroupPiece(row));
+                groupPlacementPiece = new GroupPlacement.KeptPiece(row?.Handle as GameObject, () => ReadGroupPiece(row));
             groupPlacementRead = row;
         }
         return groupPlacementPiece!.Piece;
@@ -1310,7 +1310,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         if (editing || shown || guided || pending) return;
         if (!EnteredEditValues.MayFollowGroupMiddle(placementFields, CurrentPlacement(), editing, shown, guided, pending)) return;
         var row = Selected;
-        groupPlacementPiece = new GroupPlacement.KeptPiece((row.Handle as GameObject)!, () => ReadGroupPiece(row));
+        groupPlacementPiece = new GroupPlacement.KeptPiece(row.Handle as GameObject, () => ReadGroupPiece(row));
         worldChoice.Selection?.ForgetGroupPiece(row.Handle);
         var current = CurrentPlacement();
         if (current != null) for (var i = 0; i < 6; i++) placementFields[i] = current[i];

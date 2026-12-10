@@ -11,16 +11,16 @@ namespace RailroaderScenePatcher.Core.Scene {
     public enum ObjectMarkingBoxKind { Mesh, Effect, ShadowsOnly, LowerLod }
 
     public sealed class ObjectMarkingBox {
-        public ObjectMarkingBox(string name, WorldPoint center, WorldPoint extents, IReadOnlyList<WorldPoint> oriented = null,
-            ObjectMarkingBoxKind kind = ObjectMarkingBoxKind.Mesh, Func<double, double, double?> ground = null) {
+        public ObjectMarkingBox(string name, WorldPoint center, WorldPoint extents, IReadOnlyList<WorldPoint>? oriented = null,
+            ObjectMarkingBoxKind kind = ObjectMarkingBoxKind.Mesh, Func<double, double, double?>? ground = null) {
             Name = name ?? ""; Center = center; Extents = extents; Oriented = oriented; Kind = kind; Ground = ground;
         }
         // World ground/ballast height at (x, z), or null where unknown.
-        public Func<double, double, double?> Ground { get; }
+        public Func<double, double, double?>? Ground { get; }
         public string Name { get; }
         public WorldPoint Center { get; }
         public WorldPoint Extents { get; }
-        public IReadOnlyList<WorldPoint> Oriented { get; }
+        public IReadOnlyList<WorldPoint>? Oriented { get; }
         public ObjectMarkingBoxKind Kind { get; }
     }
 
@@ -117,7 +117,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             new ObjectMarkingGroupPiece(Box?.Select(toWorld).ToArray(), toWorld(Center), Spread, sources, orientation, listed);
         readonly object[] sources; readonly WorldBasis? orientation; readonly bool[] listed;
         // Validates that kept member boxes, boxless anchors, anchor orientation, and listed flags still match.
-        public bool Holds(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames, WorldBasis? currentOrientation, IReadOnlyList<bool> currentListed) {
+        public bool Holds(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame?>? frames, WorldBasis? currentOrientation, IReadOnlyList<bool> currentListed) {
             if (sources == null || anchors == null || anchors.Count != sources.Length || !SameBasis(orientation, currentOrientation)) return false;
             if ((listed == null) != (currentListed == null)) return false;
             if (listed != null) {
@@ -153,7 +153,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public enum SurfaceHit { None, Terrain, Ballast }
         public static SurfaceHit HitKind(bool terrainLayer, bool inventoryObject) => inventoryObject ? SurfaceHit.None : terrainLayer ? SurfaceHit.Terrain : SurfaceHit.Ballast;
         // Bridges carry track above terrain (> BallastDepth), so carried track and terrain-less track do not cut frames.
-        public static double? Surface(double? terrain, IEnumerable<double> track) {
+        public static double? Surface(double? terrain, IEnumerable<double>? track) {
             if (!terrain.HasValue || !Finite(terrain.Value)) return null;
             var surface = terrain.Value;
             if (track != null) foreach (var height in track)
@@ -162,14 +162,14 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         // Outlines follow serialized visibility, ignoring runtime distance culling; static-batched renderers lose their mesh when culled, so transform last-shown local bounds to current world space.
-        public static IReadOnlyList<WorldPoint> RendererBox(bool shows, IReadOnlyList<WorldPoint> visible, IReadOnlyList<WorldPoint> own, IReadOnlyList<WorldPoint> kept, Func<WorldPoint, WorldPoint> toWorld) {
+        public static IReadOnlyList<WorldPoint>? RendererBox(bool shows, IReadOnlyList<WorldPoint>? visible, IReadOnlyList<WorldPoint>? own, IReadOnlyList<WorldPoint>? kept, Func<WorldPoint, WorldPoint> toWorld) {
             if (shows) return visible;
             if (own != null) return own;
             if (kept == null || toWorld == null) return null;
             return kept.Select(toWorld).ToArray();
         }
         // chain runs from the renderer's object up to the scene root.
-        public static bool Outlines(bool rendererEnabled, bool heldByCuller, IEnumerable<MarkingLink> chain) =>
+        public static bool Outlines(bool rendererEnabled, bool heldByCuller, IEnumerable<MarkingLink>? chain) =>
             (rendererEnabled || heldByCuller) && (chain == null || chain.All(link => link.ActiveSelf || link.OffThroughCuller));
         // Effects (particles, VFX, lines, trails, billboards, volumetric light beams) extend past the object and are excluded.
         public static ObjectMarkingBoxKind KindOf(string rendererType, IReadOnlyList<string> componentTypes, bool shadowsOnly, int lodLevel) {
@@ -286,7 +286,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return minX <= maxX && WorldRibbonGeometry.OutsideBox(minX, minY, minZ, maxX, maxY, maxZ, project);
         }
         // Skips ground rays and projection when outside view unless diagnostic decisions are requested.
-        public static ObjectMarkingFrame Frame(ObjectMarkingPiece kept, WorldPoint camera, Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string> decisions,
+        public static ObjectMarkingFrame Frame(ObjectMarkingPiece kept, WorldPoint camera, Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string>? decisions,
             double frameDistance = FrameDistance) {
             if (kept == null) throw new ArgumentNullException(nameof(kept));
             if (project == null) throw new ArgumentNullException(nameof(project));
@@ -495,7 +495,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (project == null) throw new ArgumentNullException(nameof(project));
             return GroupFrame(GroupPieceOf(anchors, frames, orientation, listed), camera, ground, project, view);
         }
-        public static ObjectMarkingGroupPiece GroupPieceOf(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames, WorldBasis? orientation, IReadOnlyList<bool> listed = null) {
+        public static ObjectMarkingGroupPiece GroupPieceOf(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame?>? frames, WorldBasis? orientation, IReadOnlyList<bool> listed = null) {
             if (anchors == null) throw new ArgumentNullException(nameof(anchors));
             var counted = Listed(anchors, listed); var countedFrames = frames == null ? null : Listed(frames, listed);
             // Use object anchor only when it has no boxes so an offset group pivot does not stretch the frame.
@@ -533,7 +533,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             var center = box == null ? default : CenterOf(box) ?? default;
             return new ObjectMarkingGroupPiece(box, center, held.Count > 1 && Spread(held), null, null, null);
         }
-        internal static object[] Sources(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame> frames) {
+        internal static object[] Sources(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame?>? frames) {
             var sources = new object[anchors.Count];
             for (var k = 0; k < anchors.Count; k++) {
                 var lent = frames != null && k < frames.Count ? frames[k]?.Lent : null;
@@ -541,7 +541,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             }
             return sources;
         }
-        public static GroupMarking GroupFrame(ObjectMarkingGroupPiece kept, WorldPoint camera, Func<double, double, double?> ground, Func<WorldPoint, ClipPoint> project, ScreenRect view, bool showDetails = false) {
+        public static GroupMarking GroupFrame(ObjectMarkingGroupPiece kept, WorldPoint camera, Func<double, double, double?>? ground, Func<WorldPoint, ClipPoint> project, ScreenRect view, bool showDetails = false) {
             if (kept == null) throw new ArgumentNullException(nameof(kept));
             if (project == null) throw new ArgumentNullException(nameof(project));
             var box = kept.Box;

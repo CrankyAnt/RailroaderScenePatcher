@@ -139,7 +139,7 @@ namespace RailroaderScenePatcher.Families {
         static bool IsListedCrossing(GameObject go) => IsCrossingObject(go) && CrossingObjectWorld.PadMarkers(go).Any() && TransformGroupFamily(go) == null;
 
         // Unprotected crossing roots are only offered via their complex.
-        internal static bool OfferedOnlyByGroup(SceneObservation row) => row?.Family == CrossingObjectScene.Family;
+        internal static bool OfferedOnlyByGroup(SceneObservation? row) => row?.Family == CrossingObjectScene.Family;
 
         internal sealed class SceneComplex {
             internal GameObject Anchor { get; }
@@ -277,7 +277,7 @@ namespace RailroaderScenePatcher.Families {
         static readonly GroupSkips groupSkips = new GroupSkips(PatcherLog.Debug);
         static string GroupPath(GameObject root) => root == null ? null : root.scene.name + "/" + SceneHierarchy.PathOf(root.transform);
         internal static void SkipGroup(GameObject root, string reason) => groupSkips.Skip(GroupPath(root), reason);
-        internal static T ReadGroup<T>(GameObject root, Func<T> read) where T : class => groupSkips.Read(() => GroupPath(root), read);
+        internal static T? ReadGroup<T>(GameObject root, Func<T?> read) where T : class => groupSkips.Read(() => GroupPath(root), read);
 
         internal static IEnumerable<Component> ListedTransforms() =>
             Verdicts().Where(pair => pair.Key != null && TransformGroupFamily(pair.Key) != null).Select(pair => (Component)pair.Key.transform)
