@@ -137,7 +137,7 @@ namespace RailroaderScenePatcher.Families {
                     && InScope(g) && belongs(g)).Cast<object>().ToArray();
         }
 
-        internal Func<ReferenceScan> KnownReferrers;
+        internal Func<ReferenceScan?>? KnownReferrers;
 
         public virtual string PatternProblem(object target) =>
             MarkerCheckReadiness(target as GameObject) ??

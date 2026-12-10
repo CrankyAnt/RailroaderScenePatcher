@@ -14,9 +14,9 @@ namespace RailroaderScenePatcher.Core.Families {
     public abstract class PartTargetHandler : SceneTargetHandler {
         protected readonly IGroupWorld World;
         protected readonly PartHolds Holds;
-        readonly GroundMasks masks;
+        readonly GroundMasks? masks;
 
-        protected PartTargetHandler(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks masks = null) {
+        protected PartTargetHandler(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks? masks = null) {
             World = world ?? throw new ArgumentNullException(nameof(world));
             Holds = holds ?? throw new ArgumentNullException(nameof(holds));
             Capability = capability;

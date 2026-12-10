@@ -360,7 +360,7 @@ namespace RailroaderScenePatcher.Core.Families {
         readonly GroundMasks masks;
         // Markers below the group whose track sets their place stay fixed during group moves.
         readonly TrackPlacedObjects placed;
-        public SceneObjects(IGroupWorld world, Capability capability = Capability.Unchecked, PartHolds holds = null, GroundMasks masks = null, TrackPlacedObjects placed = null) {
+        public SceneObjects(IGroupWorld world, Capability capability = Capability.Unchecked, PartHolds holds = null, GroundMasks? masks = null, TrackPlacedObjects placed = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.holds = holds ?? new PartHolds(); this.masks = masks; this.placed = placed;
         }
         public override bool SupportsSeparatePart => true;
@@ -518,7 +518,7 @@ namespace RailroaderScenePatcher.Core.Families {
     }
     public sealed class ChildObjects : PartTargetHandler {
         public const string Structure = "child-object-v1", ComponentType = SceneObjects.ComponentType, RequiredVersion = "0.5.0";
-        public ChildObjects(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks masks = null)
+        public ChildObjects(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked, GroundMasks? masks = null)
             : base(world, holds, capability, masks) { }
         public override FamilyId FamilyId => FamilyId.ChildObject;
         protected override string PartNoun => "part";

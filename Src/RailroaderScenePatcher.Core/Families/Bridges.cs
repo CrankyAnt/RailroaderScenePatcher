@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher.Core.Families {
         // First-observed collider layout in this load; every edit must preserve it.
         readonly Dictionary<object, BridgeObservation> reference = new Dictionary<object, BridgeObservation>();
 
-        public BridgeScene(ITargetWorld<BridgeObservation> world, Capability capability, GroundMasks masks = null)
+        public BridgeScene(ITargetWorld<BridgeObservation> world, Capability capability, GroundMasks? masks = null)
             : base(world, capability, masks) { }
 
         public override FamilyId FamilyId => FamilyId.Bridge;

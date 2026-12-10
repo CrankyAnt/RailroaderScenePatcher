@@ -200,7 +200,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         attachment: () => attachment, worldChoice: worldChoice,
         capabilities: () => capabilities, poses: () => trackPoses, trackTerrain: TrackEditTerrain,
         selected: () => Selected, inventory: () => inventory, currentPlacement: CurrentPlacement, currentBinding: CurrentBinding,
-        placementValues: () => PlacementValues()!, wreck: InspectedWreck, groupPiece: InspectedGroupPiece,
+        placementValues: PlacementValues, wreck: InspectedWreck, groupPiece: InspectedGroupPiece,
         edit: SubmitEdit,
         beginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose),
         commands: (Refresh: () => { CheckFileVersion(); if (!FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); BeginInspectRefresh(); } },
@@ -285,7 +285,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             capabilities!.Live = (target, identity) => target is GameObject live && live != null && live.scene.IsValid() && live.scene.isLoaded &&
                 live.scene.name == identity.Scene && SceneHierarchy.PathOf(live.transform) == identity.Path;
             var registration = new FamilyRegistrationContext {
-                Capabilities = capabilities, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced, MarkerScene = markerScene!,
+                Capabilities = capabilities, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced, MarkerScene = markerScene,
                 MaskHandlers = maskHandlers, Report = (key, message) => Report(key, message),
                 SetStatus = message => status = message,
             };
@@ -311,7 +311,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         native = new NativeInventory(() => scene != null);
         OutlinerGrouping.Scene = new OutlinerScene();
         capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
-        var early = new FamilyRegistrationContext { Capabilities = capabilities, GroundMasks = groundMasks!, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced };
+        var early = new FamilyRegistrationContext { Capabilities = capabilities, GroundMasks = groundMasks, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced };
         maskHandlers.AddRange(ModFamilyRegistry.RegisterEarlyCapabilities(early));
         markerWorld = early.MarkerWorld; markerScene = early.MarkerScene;
         engine = new PatchEngine(capabilities);
@@ -378,9 +378,9 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void ReconcileMarkerWarning(LoadedMod mod, string operation, Outcome outcome) {
         if (markerWorld == null || !(outcome.ResolvedTarget is GameObject target) || target == null) return;
         var scenePatchFile = JObject.Parse(mod.Json);
-        var entry = (JObject)scenePatchFile!["modifications"]![operation]!;
-        var bindingToken = entry!["relationships"]?["trackMarker"] as JObject;
-        if (bindingToken == null || bindingToken["segment"]?.Type != JTokenType.String) return;
+        var entry = scenePatchFile["modifications"]?[operation] as JObject ?? throw new InvalidOperationException("The scene patch file has no modification " + operation);
+        if (entry["relationships"]?["trackMarker"] is not JObject bindingToken || bindingToken["segment"]?.Type != JTokenType.String) return;
+        var mapId = (string?)scenePatchFile["sourceMap"]?["mapId"];
         foreach (var attribution in NativeRepairHooks.Warnings.Where(w => ReferenceEquals(w.Target, target))) {
             if (runtime!.Reconcile(mod.Source, operation, attribution, nativeDiagnostics!, () => {
                 if (target == null) return false;
@@ -388,7 +388,9 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 if (matches.Count != 1 || !ReferenceEquals(matches[0], target)) return false;
                 capabilities!.Preflight(target);
                 var actual = markerWorld.Location(target);
-                return ModScenePatchFiles.MapIds().Contains((string)scenePatchFile!["sourceMap"]!["mapId"]!, StringComparer.Ordinal) && actual != null && actual.Segment == (string)bindingToken!["segment"]! && actual.End == (string)bindingToken!["end"]! && Math.Abs(actual.Distance - (double)bindingToken!["distance"]!) <= 0.001 && markerWorld.DependentProblem(target) == null;
+                return mapId != null && ModScenePatchFiles.MapIds().Contains(mapId, StringComparer.Ordinal) && actual != null && actual.Segment == (string?)bindingToken["segment"]
+                    && actual.End == (string?)bindingToken["end"] && bindingToken["distance"] is { } distance && Math.Abs(actual.Distance - (double)distance) <= 0.001
+                    && markerWorld.DependentProblem(target) == null;
             })) PatcherLog.Debug("Removed the verified track marker warning for " + outcome.Target?.Path + "; early repair unavailable: " + attribution.EarlyRouteUnavailable);
         }
     }
@@ -582,7 +584,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             : "This part is within its group's range again. It now belongs to the group.", StatusTone.Plain);
     }
 
-    ReferenceScan KnownReferrers() => inMapEditor && inventory != null && !inventory.IsStale && (running || Compared()) ? NativeInventory.LastReferrers : null!;
+    ReferenceScan? KnownReferrers() => inMapEditor && inventory != null && !inventory.IsStale && (running || Compared()) ? NativeInventory.LastReferrers : null;
 
     void InspectObservation(SceneObservation observation) {
         if (!Guided.Select(observation)) return;
@@ -1291,7 +1293,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 groupPlacementPiece = new GroupPlacement.KeptPiece(row?.Handle as GameObject, () => ReadGroupPiece(row));
             groupPlacementRead = row;
         }
-        return groupPlacementPiece!.Piece;
+        return groupPlacementPiece?.Piece;
     }
     void FollowGroupModels() {
         if (Selected == null || groupPlacementPiece == null || !ReferenceEquals(groupPlacementRead, Selected) || groupPlacementPiece.Current) return;
@@ -1336,7 +1338,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             var fixedPlacement = effect == PlacementEffect.Fixes;
             var completion = PadBindingWindow.Completion(IsPad && effect != PlacementEffect.None, action, result);
             var target = Selected?.Identity;
-            Func<Outcome>? guard = guarded && target != null ? () => attachment!.Session.GuardOutcome(target!)! : (Func<Outcome>?)null;
+            Func<Outcome?>? guard = guarded && target != null ? () => attachment!.Session.GuardOutcome(target!) : null;
             var drafts = ReadEditDrafts(submitted);
             var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attachment!.Session, inspection), pin, completion.Text, guard, completion.Tone);
             if (applied) {

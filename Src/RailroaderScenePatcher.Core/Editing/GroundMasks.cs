@@ -106,8 +106,8 @@ namespace RailroaderScenePatcher.Core.Editing {
         public void Dispose() => output.Dispose();
     }
     internal sealed class MaskFollowing {
-        GroundMasks masks;
-        internal MaskFollowing(GroundMasks masks) { this.masks = masks; }
+        GroundMasks? masks;
+        internal MaskFollowing(GroundMasks? masks) { this.masks = masks; }
         internal void Use(GroundMasks value) { if (masks == null) masks = value; }
         internal void Write(object target, Action change) { var before = masks?.Observe(target); change(); masks?.Follow(target, target, before); }
         internal bool Restore(object target, Func<bool> restore) {

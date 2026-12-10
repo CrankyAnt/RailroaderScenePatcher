@@ -15,7 +15,7 @@ namespace RailroaderScenePatcher.Core.Families {
     /// the optional capability hooks supported by their family.
     /// </summary>
     public abstract class SceneTargetHandler {
-        protected SceneTargetHandler(GroundMasks masks = null) {
+        protected SceneTargetHandler(GroundMasks? masks = null) {
             Masks = new MaskFollowing(masks);
         }
 

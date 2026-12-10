@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher.Core.Families {
     }
 
     public sealed class StationMapIconScene : PlacementTargetHandler<MapIconObservation> {
-        public StationMapIconScene(ITargetWorld<MapIconObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null)
+        public StationMapIconScene(ITargetWorld<MapIconObservation> world, Capability capability = Capability.Unchecked, GroundMasks? masks = null)
             : base(world, capability, masks) { }
 
         public override FamilyId FamilyId => FamilyId.StationMapIcon;

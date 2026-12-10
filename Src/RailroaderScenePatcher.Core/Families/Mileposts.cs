@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
         readonly Func<object, MilepostState> readMilepost;
 
-        public MilepostScene(ITrackMarkerWorld world, Func<object, MilepostState> readMilepost, Capability capability, GroundMasks masks = null)
+        public MilepostScene(ITrackMarkerWorld world, Func<object, MilepostState> readMilepost, Capability capability, GroundMasks? masks = null)
             : base(world, Structure, new Preserved(readMilepost ?? throw new ArgumentNullException(nameof(readMilepost))), capability, masks) {
             this.readMilepost = readMilepost;
         }

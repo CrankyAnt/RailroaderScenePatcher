@@ -14,7 +14,7 @@ namespace RailroaderScenePatcher.Core.Families {
     /// with ground-mask tracking, verifies post-mutation invariants, and restores captured snapshots.
     /// </summary>
     public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler {
-        protected PlacementTargetHandler(ITargetWorld<TObservation> world, Capability capability = Capability.Unchecked, GroundMasks masks = null) : base(masks) {
+        protected PlacementTargetHandler(ITargetWorld<TObservation> world, Capability capability = Capability.Unchecked, GroundMasks? masks = null) : base(masks) {
             World = world ?? throw new ArgumentNullException(nameof(world));
             Capability = capability;
         }

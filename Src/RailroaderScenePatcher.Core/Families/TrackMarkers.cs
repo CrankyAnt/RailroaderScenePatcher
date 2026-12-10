@@ -15,7 +15,7 @@ namespace RailroaderScenePatcher.Core.Families {
         IGroupWorld groups;
         PartHolds holds;
 
-        public TrackMarkerScene(ITrackMarkerWorld world, Capability capability, GroundMasks masks = null, TrackPlacedObjects placed = null)
+        public TrackMarkerScene(ITrackMarkerWorld world, Capability capability, GroundMasks? masks = null, TrackPlacedObjects placed = null)
             : base(world, Structure, null, capability, masks) {
             this.placed = placed;
         }

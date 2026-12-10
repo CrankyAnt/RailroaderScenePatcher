@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         readonly ICrossingPadWorld padWorld;
         // Tracks curve hashes across checks so live track drags only regenerate once curves settle.
         readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string> unsettled = new System.Runtime.CompilerServices.ConditionalWeakTable<object, string>();
-        public CrossingPadScene(ICrossingPadWorld world, Capability capability, GroundMasks masks = null)
+        public CrossingPadScene(ICrossingPadWorld world, Capability capability, GroundMasks? masks = null)
             : base(world, Structure, new GeneratedGeometry(world), capability, masks) {
             padWorld = world;
         }

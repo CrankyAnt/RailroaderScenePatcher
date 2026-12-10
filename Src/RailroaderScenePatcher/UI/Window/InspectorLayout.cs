@@ -1172,7 +1172,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         return new double[] { rotation.x, rotation.y, rotation.z, rotation.w };
     }
 
-    internal Placement? EnteredPlacement(string[] fields, double[] own, SceneObservation? observation) {
+    internal Placement? EnteredPlacement(string[] fields, double[]? own, SceneObservation? observation) {
         var entered = EnteredEditValues.Placement(fields, own, observation?.Rotation, EnteredRotation);
         var middle = act.GroupPiece(observation)?.Center;
         return entered != null && middle.HasValue ? GizmoDrag.AtRoot(entered, middle.Value) : entered;

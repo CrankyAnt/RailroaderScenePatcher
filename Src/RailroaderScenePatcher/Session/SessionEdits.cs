@@ -57,7 +57,7 @@ internal static class SessionEdits {
 }
 
 internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, WorldChoice worldChoice, Func<SceneCapabilities?> capabilities, Func<NativeTrackPoses?> poses, Func<Func<Outcome>, Outcome> trackTerrain,
-    Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<string[]?> currentPlacement, Func<string[]> currentBinding, Func<double[]> placementValues,
+    Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<string[]?> currentPlacement, Func<string[]> currentBinding, Func<double[]?> placementValues,
     Func<bool?> wreck, Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece, EditSubmit edit, SelectionStart beginSelection,
     (Action Refresh, Action RefreshSeveralModifications, Action Inspect, Action ConfirmSelection, Action CancelSelection, Action ClearInspection,
         Action ConsumeChoice, Action CancelPickedBinding, Action DiscardSnap, Action ReadNumericPlacement) commands,
@@ -67,7 +67,7 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Wo
     internal readonly Func<SceneInventory?> Inventory = inventory;
     internal readonly Func<string[]?> CurrentPlacement = currentPlacement;
     internal readonly Func<string[]> CurrentBinding = currentBinding;
-    internal readonly Func<double[]> PlacementValues = placementValues;
+    internal readonly Func<double[]?> PlacementValues = placementValues;
     internal readonly Func<bool?> Wreck = wreck;
     internal readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece = groupPiece;
     internal readonly EditSubmit Edit = edit;

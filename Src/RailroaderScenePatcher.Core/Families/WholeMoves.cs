@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Core.Families {
         readonly IGroupWorld world;
         readonly PartHolds holds;
         readonly MaskFollowing masks;
-        public WholeMove(IGroupWorld world, PartHolds holds, GroundMasks masks = null) {
+        public WholeMove(IGroupWorld world, PartHolds holds, GroundMasks? masks = null) {
             this.world = world ?? throw new ArgumentNullException(nameof(world)); this.holds = holds ?? throw new ArgumentNullException(nameof(holds)); this.masks = new MaskFollowing(masks);
         }
         internal DependentOutput Output(object group) => masks.Output(group);

@@ -104,7 +104,7 @@ namespace RailroaderScenePatcher.Core.Families {
 
     // Game reads spawn transform on demand, so no collider or culling updates are needed.
     public sealed class SpawnPointScene : PlacementTargetHandler<ObjectState> {
-        public SpawnPointScene(ITargetWorld<ObjectState> world, Capability capability, GroundMasks masks = null)
+        public SpawnPointScene(ITargetWorld<ObjectState> world, Capability capability, GroundMasks? masks = null)
             : base(world, capability, masks) { }
 
         public override FamilyId FamilyId => FamilyId.SpawnPoint;

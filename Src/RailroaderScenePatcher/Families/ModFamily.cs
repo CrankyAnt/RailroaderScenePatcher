@@ -50,15 +50,15 @@ namespace RailroaderScenePatcher.Families {
         internal SceneCapabilities Capabilities { get; set; }
         internal NativeTerrainWorld TerrainWorld { get; set; }
         internal GroundMaskWorld GroundMaskWorld { get; set; }
-        internal GroundMasks GroundMasks { get; set; }
+        internal GroundMasks? GroundMasks { get; set; }
         internal List<SceneTargetHandler> MaskHandlers { get; set; }
-        internal Func<ReferenceScan> KnownReferrers { get; set; }
+        internal Func<ReferenceScan?>? KnownReferrers { get; set; }
         internal TrackPlacedObjects TrackPlaced { get; set; }
         internal Action<string, string> Report { get; set; }
         internal Action<string> SetStatus { get; set; }
         internal LocationSigns LocationSigns { get; set; }
         internal TrackMarkerWorld MarkerWorld { get; set; }
-        internal TrackMarkerScene MarkerScene { get; set; }
+        internal TrackMarkerScene? MarkerScene { get; set; }
         internal GroupWorld GroupWorld { get; set; }
         internal PartHolds GroupHolds { get; set; }
         internal SceneObjects SceneObjects { get; set; }
