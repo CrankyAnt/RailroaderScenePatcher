@@ -251,6 +251,15 @@ namespace RailroaderScenePatcher.Families {
             !SceneryAccess.HasProgressionLists ? "The patcher can't read which objects the game's progression controllers switch on or off. " + PatcherLog.ReportToAuthor : null;
         // Cache scene switch components until loaded scenes change.
         static readonly Dictionary<Type, Component[]> loadedSwitches = new Dictionary<Type, Component[]>();
+        internal static ulong LoadedScenesSignature() {
+            ulong hash = 14695981039346656037UL;
+            for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
+                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                hash = (hash ^ (uint)scene.handle) * 1099511628211UL;
+                hash = (hash ^ (scene.isLoaded ? 1U : 0U)) * 1099511628211UL;
+            }
+            return hash;
+        }
         static string switchScenes;
         static int switchScenesFrame = -1;
         static IEnumerable<T> LoadedOf<T>() where T : Component {
@@ -784,10 +793,10 @@ namespace RailroaderScenePatcher.Families {
         public virtual void SetPlacement(object group, Placement placement) => Groups.SetPlacement(group, placement);
         public virtual IReadOnlyList<object> FindParts(string scene, string path) => Array.Empty<object>();
         public virtual Refusal? PartRefusal(object part) => Groups.PartRefusal(part);
-        public virtual string ActivityRefusal(object part) => Groups.ActivityRefusal(part);
-        public virtual string DisableRefusal(object target) => Groups.DisableRefusal(target);
-        public virtual string FollowingRefusal(object target) => null;
-        public virtual string PlacementRefusal(object target) => Groups.PlacementRefusal(target);
+        public virtual string? ActivityRefusal(object part) => Groups.ActivityRefusal(part);
+        public virtual string? DisableRefusal(object target) => Groups.DisableRefusal(target);
+        public virtual string? FollowingRefusal(object target) => null;
+        public virtual string? PlacementRefusal(object target) => Groups.PlacementRefusal(target);
         public virtual PartObservation ObservePart(object part) => Groups.ObservePart(part);
         public virtual void SetPartActive(object part, bool active) => Groups.SetPartActive(part, active);
         public virtual void SetPartPlacement(object part, Placement placement) => Groups.SetPartPlacement(part, placement);
@@ -796,8 +805,8 @@ namespace RailroaderScenePatcher.Families {
         public IReadOnlyList<double> Anchor(object part) => Groups.Anchor(part);
         public bool Below(object part, object above) => Groups.Below(part, above);
         public bool Alive(object handle) => Groups.Alive(handle);
-        public virtual object FrameAbove(object handle) => Groups.FrameAbove(handle);
-        public virtual object ModObjectOf(object handle) => Groups.ModObjectOf(handle);
+        public virtual object? FrameAbove(object handle) => Groups.FrameAbove(handle);
+        public virtual object? ModObjectOf(object handle) => Groups.ModObjectOf(handle);
         public Placement PlacementOf(object handle) => Groups.PlacementOf(handle);
         public object PartGroup(object part) => Groups.PartGroup(part);
         public bool IsSeparatePart(object part) => Groups.IsSeparatePart(part);

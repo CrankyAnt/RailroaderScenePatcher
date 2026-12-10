@@ -97,7 +97,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return Library().LoadAssetAsync<AudioClip>(new AssetLocator(asset, source.Identifier), token);
         }
         // Reconfigures an inactive bell player (which destroyed split clips on disable) before re-enabling; skips if controller audio is still loading.
-        internal void ReconfigureNative(GameObject controllerObject) {
+        internal void ReconfigureNative(GameObject? controllerObject) {
             if (controllerObject == null || controllerObject.GetComponent<GradeCrossingController>() == null) throw new InvalidOperationException("This bell's crossing controller no longer exists");
             var native = NativeBell(controllerObject);
             var reference = DefaultReference(controllerObject);
