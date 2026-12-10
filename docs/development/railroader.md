@@ -8,6 +8,7 @@
 - If `TrainController.CanPlaceAt` fails in `CompanyModeSetup.Setup`, the game skips remaining car placements, track conditions, and industry storage.
 - `RestoreNotifier` calls `OnEnableWithProperties` before `OnWorldLoad`. `_ReturnToMainMenu` destroys map objects before `OnWorldUnload`.
 - During a map change, Unity can call `OnDestroy` after the next host constructs.
+- `Object.Destroy` takes effect at the end of the frame, so the destroyed object still compares unequal to `null` until then.
 - A repeated load of the same map can keep its scene objects.
 - `ModAssemblyManager` creates entry points again in the same `AppDomain` and reuses cached assemblies. Restart Railroader after replacing a DLL.
 - Each peer applies its own scene patch files and evaluates `GradeCrossingController.circuitSets` locally. The patcher sends no network data.
@@ -22,7 +23,7 @@
 ## Scene, track, and UI behavior
 
 - The game shifts origin targets with float precision. Other objects keep their scene coordinates.
-- `Graph.RemoveNamedLocation` and `RemoveSpan` delete globally by ID. `TrackConstructionScenery.UpdateVisibility` throws if a segment is missing.
+- `Graph.RemoveNamedLocation` and `RemoveSpan` delete globally by ID. `TrackConstructionScenery.UpdateVisibility` throws if a segment is missing, and `OnEnableWithProperties` reads `segmentIds` at once. `TrackConstructionScenery.OnDisable` doesn't call `GameBehaviour.OnDisable`.
 - `TrackSpan` caches routes until invalidated. `TrackSpan.GetPoints` returns map coordinates from the lower to the upper end. `FindRoute` accepts at least two steps. Active setups read inactive markers.
 - `MilePost.Origin` caches the first `FindObjectsByType` hit per prefix.
 - A track marker warning uses the marker ID as its deduplication key, so markers that share an ID share one warning.

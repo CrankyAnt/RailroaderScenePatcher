@@ -9,6 +9,7 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using Track;
 using UnityEngine;
 
@@ -32,6 +33,16 @@ namespace RailroaderScenePatcher.Families {
         internal static int Matches(string id) {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable.");
             return shared.GetSegment(id) != null ? 1 : 0;
+        }
+
+        internal static bool DefersRestore(Component controller, RestoreTargets loaded) {
+            var go = controller.gameObject;
+            if (!go.scene.IsValid()) return false;
+            var settings = loaded.ConstructionSegments(go.scene.name, SceneHierarchy.PathOf(go.transform), new[] { SceneObjects.ComponentType, ConstructionSceneryScene.ComponentType });
+            if (settings.Count == 0) return false;
+            var graph = Graph.Shared;
+            if (graph == null) return false;
+            return DeferredRestoreRule.DeferConstruction(settings, Segments(controller), id => graph.GetSegment(id) != null);
         }
 
         internal static void Write(TrackConstructionScenery? c, IReadOnlyList<string> values) {
