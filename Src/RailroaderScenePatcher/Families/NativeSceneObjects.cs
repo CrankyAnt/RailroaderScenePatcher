@@ -645,7 +645,7 @@ internal static class NativeSceneObjects {
         }
         T? First<T>() where T : Component {
             var all = Raw();
-            for (var i = 0; i < all.Length; i++) if (all[i] is T found) return found;
+            for (var i = 0; i < all.Length; i++) if (all[i] is T found && found != null) return found;
             return null;
         }
         public IReadOnlyList<string> Components { get { Raw(); return components; } }
