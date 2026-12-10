@@ -380,8 +380,8 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
     }
     /// <summary>Refuses a target the group world refuses; a group holder or a grouped rail bridge part fails as an invalid definition.</summary>
     public override void Preflight(object target) {
-        if (world.Refusal(target) is { Detail: string detail } refusal)
-            throw refusal.Code is RefusalCode.Groups or RefusalCode.BridgePart ? new InvalidPatchDefinitionException(detail) : new InvalidOperationException(detail);
+        if (world.Refusal(target) is { HasValue: true } refusal)
+            throw refusal.Code is RefusalCode.Groups or RefusalCode.BridgePart ? new InvalidPatchDefinitionException(refusal.ToString()) : new InvalidOperationException(refusal.ToString());
         if (!GroupChecks.Finite(world.Observe(target).Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
     }
     /// <summary>Checks membership, construction segments and the group's activity, placement and disable refusals before any change.</summary>
@@ -517,7 +517,7 @@ public sealed class ChildObjects : PartTargetHandler {
     protected override string PartNoun => "part";
     protected override string GroupNoun => "group";
     protected override bool VerifyColliders => true;
-    protected override bool CanRefreshOnRelease(object group) => World.Refusal(group)?.Detail == null;
+    protected override bool CanRefreshOnRelease(object group) => World.Refusal(group)?.HasValue != true;
     /// <summary>Resolves parts; a target without a structure that names a group or a grouped rail bridge part stays with <see cref="SceneObjects"/>.</summary>
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();

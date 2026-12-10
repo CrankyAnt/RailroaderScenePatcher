@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public override Capability Capability { get; }
 
         public override void Preflight(object target) {
-            if (World.PartRefusal(target)?.Detail is string refusal) throw new InvalidOperationException(refusal);
+            if (World.PartRefusal(target) is { HasValue: true } refusal) throw new InvalidOperationException(refusal.ToString());
             var observed = World.ObservePart(target);
             if (!GroupChecks.Finite(observed.Part.Placement) || !GroupChecks.Finite(observed.GroupState.Root.Placement))
                 throw new InvalidOperationException("Map coordinates are unavailable for the " + PartNoun + " or its " + GroupNoun);
