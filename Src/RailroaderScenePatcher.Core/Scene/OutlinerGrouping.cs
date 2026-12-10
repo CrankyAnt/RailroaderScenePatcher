@@ -37,35 +37,27 @@ internal static class OutlinerGrouping {
         public override int GetHashCode() => (Scene.GetHashCode() * 397) ^ Path.GetHashCode();
         public override string ToString() => Scene + "\n" + Path;
     }
-    sealed class Unit {
-        internal Unit(string key, string label, SceneObservation? row, bool context, string category, string? kind) {
-            Key = key; Row = row; Category = category; Kind = kind;
-            Node = new OutlineNode { Key = key, Label = label, Row = row, Context = context };
-        }
-        internal readonly string Key;
-        internal readonly OutlineNode Node;
-        internal readonly SceneObservation? Row;
-        internal readonly string Category;
-        internal string? Kind, Place;
+    sealed class Unit(string key, string label, SceneObservation? row, bool context, string category, string? kind) {
+        internal readonly string Key = key;
+        internal readonly OutlineNode Node = new() { Key = key, Label = label, Row = row, Context = context };
+        internal readonly SceneObservation? Row = row;
+        internal readonly string Category = category;
+        internal string? Kind = kind, Place;
         internal IReadOnlyList<Unit> Members = Array.Empty<Unit>();
         internal ScenePath? Crossing;
         internal string? CrossingPadMarkerId;
     }
-    internal sealed class GroupNode {
-        internal GroupNode(string label, double[]? point, TargetIdentity identity, IReadOnlyList<SceneObservation> members) {
-            Label = label; Point = point; Identity = identity; Members = members;
-        }
-        internal string Label { get; }
-        internal double[]? Point { get; }
-        internal TargetIdentity Identity { get; }
-        internal IReadOnlyList<SceneObservation> Members { get; }
+    internal sealed class GroupNode(string label, double[]? point, TargetIdentity identity, IReadOnlyList<SceneObservation> members) {
+        internal string Label { get; } = label;
+        internal double[]? Point { get; } = point;
+        internal TargetIdentity Identity { get; } = identity;
+        internal IReadOnlyList<SceneObservation> Members { get; } = members;
         internal SceneObservation? Member => Members.Count == 0 ? null : Members[0];
     }
-    internal readonly struct ShownGrouping {
-        internal ShownGrouping(string category, string? kind, string? place) { Category = category; Kind = kind; Place = place; }
-        internal string Category { get; }
-        internal string? Kind { get; }
-        internal string? Place { get; }
+    internal readonly struct ShownGrouping(string category, string? kind, string? place) {
+        internal string Category { get; } = category;
+        internal string? Kind { get; } = kind;
+        internal string? Place { get; } = place;
     }
     internal sealed class Result {
         internal IReadOnlyList<OutlineNode> Tops = Array.Empty<OutlineNode>();
@@ -79,17 +71,13 @@ internal static class OutlinerGrouping {
         internal readonly Dictionary<string, GroupNode> GroupNodes = new(StringComparer.Ordinal);
         internal readonly Dictionary<SceneObservation, ShownGrouping> Shown = new();
     }
-    sealed class BuildContext {
-        internal BuildContext(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> entries, SignGroups signs, string search,
-            Func<SceneObservation, double[]?>? trackPoint, bool narrowed, bool placeView, bool diagnostics) {
-            Rows = rows; Entries = entries; Signs = signs; Search = search; TrackPoint = trackPoint;
-            Narrowed = narrowed; PlaceView = placeView; Diagnostics = diagnostics;
-        }
-        internal readonly IReadOnlyList<SceneObservation> Rows, Entries;
-        internal readonly SignGroups Signs;
-        internal readonly string Search;
-        internal readonly bool Narrowed, PlaceView, Diagnostics;
-        internal readonly Func<SceneObservation, double[]?>? TrackPoint;
+    sealed class BuildContext(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> entries, SignGroups signs, string search,
+        Func<SceneObservation, double[]?>? trackPoint, bool narrowed, bool placeView, bool diagnostics) {
+        internal readonly IReadOnlyList<SceneObservation> Rows = rows, Entries = entries;
+        internal readonly SignGroups Signs = signs;
+        internal readonly string Search = search;
+        internal readonly bool Narrowed = narrowed, PlaceView = placeView, Diagnostics = diagnostics;
+        internal readonly Func<SceneObservation, double[]?>? TrackPoint = trackPoint;
         internal readonly Result Result = new();
         internal readonly List<Unit> Units = new();
         internal readonly Dictionary<ScenePath, Unit> ByPath = new();
@@ -501,15 +489,12 @@ internal static class OutlinerGrouping {
         catch (Exception e) when (e is not OutOfMemoryException) { InvalidatePlaces(); return false; }
     }
 
-    internal sealed class CrossingHolder {
-        internal CrossingHolder(string label, string path, string nodeKey, SceneObservation? row, GroupNode? node) {
-            Label = label; Path = path; NodeKey = nodeKey; Row = row; Node = node;
-        }
-        internal string Label { get; }
-        internal string Path { get; }
-        internal string NodeKey { get; }
-        internal SceneObservation? Row { get; }
-        internal GroupNode? Node { get; }
+    internal sealed class CrossingHolder(string label, string path, string nodeKey, SceneObservation? row, GroupNode? node) {
+        internal string Label { get; } = label;
+        internal string Path { get; } = path;
+        internal string NodeKey { get; } = nodeKey;
+        internal SceneObservation? Row { get; } = row;
+        internal GroupNode? Node { get; } = node;
     }
     static Func<SceneObservation, double[]?>? wholeTrackPoint;
     static Dictionary<SceneObservation, CrossingHolder>? wholeCrossings;
@@ -751,10 +736,9 @@ internal static class OutlinerGrouping {
         PatcherLog.Debug("Outliner exclusions, native containers and track spans: " + result.Hidden.Count + " {" + String.Join(" | ", result.Hidden) + "}");
     }
 
-    sealed class UnprotectedCrossing {
-        internal UnprotectedCrossing(ScenePath crossing, string? padMarkerId) { Crossing = crossing; PadMarkerId = padMarkerId; }
-        internal readonly ScenePath Crossing;
-        internal readonly string? PadMarkerId;
+    sealed class UnprotectedCrossing(ScenePath crossing, string? padMarkerId) {
+        internal readonly ScenePath Crossing = crossing;
+        internal readonly string? PadMarkerId = padMarkerId;
         internal readonly List<Unit> Members = new();
     }
 
