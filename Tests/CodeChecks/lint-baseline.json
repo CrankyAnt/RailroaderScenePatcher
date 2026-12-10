@@ -94,7 +94,6 @@
     "Src/RailroaderScenePatcher/Families/StationMapIconFamily.cs": ["CS8603", "CS8604", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/TrackMarkerFamily.cs": ["CA1305", "CA1822", "CS8600", "CS8601", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/UnityTargetWorld.cs": ["CS8600", "CS8601", "CS8603", "CS8604", "IDE0161"],
-    "Src/RailroaderScenePatcher/Railroader/ClassificationEvidence.cs": ["CS8600", "CS8601", "CS8602", "CS8603", "CS8604", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/ClickedTooltips.cs": ["CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/CrossingAccess.cs": ["CS8603", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/CrossingMastBells.cs": ["CA1859", "CS8600", "CS8618", "CS8625", "IDE0161"],
@@ -347,7 +346,6 @@
     "Src/RailroaderScenePatcher/Families/StationMapIconFamily.cs": 2,
     "Src/RailroaderScenePatcher/Families/TrackMarkerFamily.cs": 4,
     "Src/RailroaderScenePatcher/Families/UnityTargetWorld.cs": 1,
-    "Src/RailroaderScenePatcher/Railroader/ClassificationEvidence.cs": 13,
     "Src/RailroaderScenePatcher/Railroader/ClickedTooltips.cs": 3,
     "Src/RailroaderScenePatcher/Railroader/CrossingAccess.cs": 1,
     "Src/RailroaderScenePatcher/Railroader/CrossingMastBells.cs": 3,
@@ -457,7 +455,6 @@
   },
   "godLocators": {},
   "layerDependencies": {
-    "Src/RailroaderScenePatcher/Railroader/ClassificationEvidence.cs": ["RailroaderScenePatcher.Families"],
     "Src/RailroaderScenePatcher/Railroader/CrossingMastBells.cs": ["RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/DeferredRestores.cs": ["RailroaderScenePatcher.Families", "RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": ["RailroaderScenePatcher.Session"],

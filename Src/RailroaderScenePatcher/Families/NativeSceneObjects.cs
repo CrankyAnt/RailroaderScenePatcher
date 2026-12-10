@@ -323,7 +323,7 @@ internal static class NativeSceneObjects {
     static readonly Func<IHierarchyNode, Transform?> evidenceTransform = node => (UnpatchedState.Live(node) as HierarchyNode)?.Transform;
     internal static IEnumerable<object?> PrepareEvidence() {
         if (evidence != null && evidence.Current) yield break;
-        var reading = new ClassificationEvidence(evidenceTransform, inSteps: true);
+        var reading = new ClassificationEvidence(evidenceTransform, UnpatchedMatrix, inSteps: true);
         using (var steps = reading.Steps().GetEnumerator()) {
             while (true) {
                 try { if (!steps.MoveNext()) break; }
@@ -395,7 +395,7 @@ internal static class NativeSceneObjects {
         foreach (var world in worlds) SceneryAccess.AddDrivenTransforms(world.transform, drivenNow);
         foreach (var world in worlds) {
             var worldNode = HierarchyNode.Get(world.transform, drivenNow, nodeCache);
-            if (evidence == null || !evidence.Current) evidence = new ClassificationEvidence(evidenceTransform);
+            if (evidence == null || !evidence.Current) evidence = new ClassificationEvidence(evidenceTransform, UnpatchedMatrix);
             var classified = SceneObjectRules.Classify(worldNode, evidence);
             foreach (var verdict in classified) found[((HierarchyNode)verdict.Node).Transform.gameObject] = verdict;
             foreach (var group in classified.Where(v => v.Disposition == GroupDisposition.Group)) {
