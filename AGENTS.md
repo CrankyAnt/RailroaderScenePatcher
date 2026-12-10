@@ -111,7 +111,7 @@ Keep `README.md` user-facing: describe the product, its audience, and establishe
 | Mod layer seams (`Railroader`, `Families`, `World`, `UI`) and reflection/Harmony containment | `Tests/CodeChecks/Test-CodeHygiene.ps1` + `lint-baseline.json` |
 | Logging via `PatcherLog`, no `ISSUE<N>_*` flags, TMP button text safety, no source-scraping tests | `Tests/CodeChecks/Test-CodeHygiene.ps1` |
 | Shrink-only baseline and generated `.editorconfig` parity | `Tests/CodeChecks/Test-CodeHygiene.ps1` |
-| Deep-module design, no broad `IHost` mirror interfaces, full analyzer-baseline exit on rewritten files | `CODING_STANDARDS.md` + `review-change` |
+| No broad `IHost` mirror interfaces, `!` and Unity `!= null` discipline, full baseline exit on rewritten files | `CODING_STANDARDS.md` + `review-change` |
 
 ## Writing style
 
