@@ -43,6 +43,7 @@ dependabot:
     - /Tools/CameraHelper
     - /Tools/NativeObservation
     - /Tools/PerformanceProbe
+    - /Tools/ProbeTargetCheck
     - /Tools/SceneFactsDump
     - /Tools/SceneFaultSwitch
     - /Tools/TerrainHeightReadout
