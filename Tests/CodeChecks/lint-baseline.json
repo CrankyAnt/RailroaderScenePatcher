@@ -112,7 +112,6 @@
     "Src/RailroaderScenePatcher/Railroader/TrackGraphAccess.cs": ["CA1859", "CS8602", "CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/TrackMarkerAccess.cs": ["CS8602", "CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/UiAccess.cs": ["CS8601", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Session/Editing.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Session/LogOutputs.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Session/MapEditorReload.cs": ["IDE0161"],
@@ -360,7 +359,6 @@
     "Src/RailroaderScenePatcher/Railroader/TrackGraphAccess.cs": 1,
     "Src/RailroaderScenePatcher/Railroader/TrackMarkerAccess.cs": 2,
     "Src/RailroaderScenePatcher/Railroader/UiAccess.cs": 3,
-    "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": 5,
     "Src/RailroaderScenePatcher/Session/Editing.cs": 4,
     "Src/RailroaderScenePatcher/Session/LogOutputs.cs": 5,
     "Src/RailroaderScenePatcher/Session/MapEditorReload.cs": 7,
@@ -449,7 +447,6 @@
   },
   "godLocators": {},
   "layerDependencies": {
-    "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": ["RailroaderScenePatcher.Session"],
-    "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["RailroaderScenePatcher.World"]
+    "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": ["RailroaderScenePatcher.Session"]
   }
 }

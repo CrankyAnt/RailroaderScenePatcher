@@ -35,12 +35,14 @@ namespace RailroaderScenePatcher.World {
         internal override bool Active => !stopping && gesture?.Active == true;
         internal static bool IsDragging => current?.Active == true;
         internal static bool IsShown => current?.Shown == true;
-        internal static bool NativeToolOwnsPointer() {
-            if (!IsShown || IsDragging) return false;
-            try { return NativeGizmoInput.WorldToolOwnsPointer(current.controller); }
-            catch { return false; }
-        }
         internal static TransformGizmo Visual => IsShown ? current.visual : null;
+        internal static PlacementGizmos InputState {
+            get {
+                var visual = Visual;
+                return new PlacementGizmos(visual != null ? visual : PadDistanceGizmo.Visual, IsShown ? current.controller : null,
+                    IsShown, IsDragging, PadDistanceGizmo.IsDragging, PadDistanceGizmo.Blocking);
+            }
+        }
         internal static ObjectMarkingGroupPiece GroupPieceFor(SceneObservation row) =>
             IsShown && row != null && ReferenceEquals(current.target, row.Handle) && TargetIdentity.SameObject(current.identity, row.Identity)
                 ? current.groupPiece : null;

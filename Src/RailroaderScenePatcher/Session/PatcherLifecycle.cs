@@ -7,6 +7,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.World;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
@@ -31,6 +32,7 @@ namespace RailroaderScenePatcher.Session {
             PreferencesModsTab.Install(context.ModDirectory);
             IdPrefix.Install(SettingsFile.In(context.ModDirectory));
             CrossingMastBells.Install(SceneHierarchy.PathOf);
+            WorldInputHooks.Connect(() => GizmoController.InputState);
             Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(BeforeMarkerCheck); DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf); NewGameStartHook.Install(BeforeNewGameStart); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
             if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
