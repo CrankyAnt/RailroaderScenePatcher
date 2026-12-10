@@ -153,7 +153,7 @@ internal static class OutlinerGrouping {
                     var teleport = SpawnPoints.TeleportName(entry);
                     if (teleport != null) { names[entry] = teleport; continue; }
                     var source = ModObjects.NameOf(ModObjects.Plain(entry.Identity.Path));
-                    names[entry] = InventoryPresentationState.Numbered(NameAt(source, group.Key), ++number);
+                    names[entry] = InventoryPresentationState.Numbered(places.NameAt(source, group.Key), ++number);
                 }
             }
         }
@@ -401,8 +401,7 @@ internal static class OutlinerGrouping {
         if (placeCache.TryGetValue(e, out var cached)) return cached;
         return placeCache[e] = PlaceAt(e.Identity.Path, Measure(e, trackPoint), PlacedBeforePatches(e, trackPoint));
     }
-    static ScenePlace? PlaceAt(string path, double[]? at, double[]? placedAt) => places.Of(path, at!, placedAt!);
-    static string NameAt(string name, ScenePlace? place) => place == null ? name : places.NameAt(name, place);
+    static ScenePlace? PlaceAt(string path, double[]? at, double[]? placedAt) => places.Of(path, at, placedAt);
     static void Prepare(IReadOnlyList<SceneObservation>? entries, Func<SceneObservation, double[]?>? trackPoint) {
         entries ??= Array.Empty<SceneObservation>();
         if (placesBuilt && ReferenceEquals(preparedEntries, entries)) return;
@@ -426,7 +425,7 @@ internal static class OutlinerGrouping {
         }
         var tops = entries.Where(e => e.GroupPath == null && e.HolderPath == null && !SceneObjectRules.SpanWithoutRow(e)).ToArray();
         var topPaths = new HashSet<string>(tops.Select(e => e.Identity.Path), StringComparer.Ordinal);
-        foreach (var e in tops) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, PlacedBeforePatches(e, trackPoint)!, topPaths));
+        foreach (var e in tops) sources.AddRange(ScenePlaces.SourcesOf(e.Identity.Path, PlacedBeforePatches(e, trackPoint), topPaths));
         places = ScenePlaces.From(sources);
         placesBuilt = true;
         NameRows(entries, trackPoint);
@@ -672,7 +671,7 @@ internal static class OutlinerGrouping {
             var number = group.Count(pair => !ModObjects.Within(pair.Value.Crossing.Path));
             foreach (var pair in group.Where(pair => ModObjects.IsPath(pair.Value.Crossing.Path))
                 .OrderBy(pair => pair.Value.Crossing.Scene, StringComparer.Ordinal).ThenBy(pair => pair.Value.Crossing.Path, ModObjects.PlacementOrder))
-                pair.Key.Node.Label = InventoryPresentationState.Numbered(NameAt(ModObjects.NameOf(ModObjects.Plain(pair.Value.Crossing.Path)), pair.Value.Place), ++number);
+                pair.Key.Node.Label = InventoryPresentationState.Numbered(places.NameAt(ModObjects.NameOf(ModObjects.Plain(pair.Value.Crossing.Path)), pair.Value.Place), ++number);
         }
     }
     static ScenePlace? MembersPlace(Unit u, string path, Func<SceneObservation, double[]?>? trackPoint) {

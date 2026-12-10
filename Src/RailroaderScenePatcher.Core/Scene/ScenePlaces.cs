@@ -11,10 +11,10 @@ namespace RailroaderScenePatcher.Core.Scene {
     public enum PlaceSourceKind { MapDataArea, MapDataPassengerStop, StationMapIcon, SceneFolder, RoadsFolder, MapLabel, LocBoard }
 
     public sealed class PlaceSource {
-        public PlaceSource(PlaceSourceKind kind, string name, double[] at = null) { Kind = kind; Name = name; At = at; }
+        public PlaceSource(PlaceSourceKind kind, string name, double[]? at = null) { Kind = kind; Name = name; At = at; }
         public PlaceSourceKind Kind { get; }
         public string Name { get; }
-        public double[] At { get; }
+        public double[]? At { get; }
     }
 
     public sealed class ScenePlace {
@@ -66,13 +66,13 @@ namespace RailroaderScenePatcher.Core.Scene {
         // Strip apostrophes so "Barker's" and "Barkers" normalize to the same token.
         public static string[] Tokens(string text) =>
             text == null ? new string[0] : Word.Matches(text.Replace("'", "").Replace("’", "")).Cast<Match>().Select(m => m.Value.ToLowerInvariant()).ToArray();
-        static bool Finite(double[] at) => at != null && at.Length >= 2 && !Double.IsNaN(at[0]) && !Double.IsNaN(at[1]) && !Double.IsInfinity(at[0]) && !Double.IsInfinity(at[1]);
+        static bool Finite(double[]? at) => at != null && at.Length >= 2 && !Double.IsNaN(at[0]) && !Double.IsNaN(at[1]) && !Double.IsInfinity(at[0]) && !Double.IsInfinity(at[1]);
 
         public static ScenePlaces From(IEnumerable<PlaceSource> sources) {
             var found = new ScenePlaces();
             var named = (sources ?? Enumerable.Empty<PlaceSource>()).Where(s => s != null && Tokens(s.Name).Length != 0)
                 .GroupBy(s => new { s.Kind, Key = String.Join(" ", Tokens(s.Name)) })
-                .Select(g => new { g.Key.Kind, Name = Whitespace.Replace(g.First().Name, " ").Trim(), Points = g.Where(s => Finite(s.At)).Select(s => s.At).ToArray() })
+                .Select(g => new { g.Key.Kind, Name = Whitespace.Replace(g.First().Name, " ").Trim(), Points = g.Select(s => s.At).OfType<double[]>().Where(Finite).ToArray() })
                 .OrderBy(g => NameTier(g.Kind)).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Kind).ToArray();
             foreach (var source in named) {
                 var tokens = Tokens(source.Name);
@@ -114,7 +114,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 }
             return best;
         }
-        public string NameAt(string name, ScenePlace place) {
+        public string NameAt(string name, ScenePlace? place) {
             if (place == null) return name;
             var words = NameWord.Matches(name).Cast<Match>().ToArray();
             var tokens = words.Select(w => w.Value.Replace("'", "").Replace("’", "").ToLowerInvariant()).ToArray();
@@ -126,13 +126,13 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         static double Between(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
-        public double Distance(ScenePlace place, double[] at) =>
-            place == null || !Finite(at) || place.Points.Count == 0 ? Double.PositiveInfinity : place.Points.Min(p => Between(p, at));
-        public static bool IsMoved(double[] at, double[] placedAt) => Finite(at) && Finite(placedAt) && Between(at, placedAt) > Moved;
-        public ScenePlace Nearest(double[] at) {
-            if (!Finite(at)) return null;
+        public double Distance(ScenePlace place, double[]? at) =>
+            place == null || at is not { } point || !Finite(point) || place.Points.Count == 0 ? Double.PositiveInfinity : place.Points.Min(p => Between(p, point));
+        public static bool IsMoved(double[]? at, double[]? placedAt) => at is { } now && placedAt is { } before && Finite(now) && Finite(before) && Between(now, before) > Moved;
+        public ScenePlace Nearest(double[]? at) {
+            if (at is not { } point || !Finite(point)) return null;
             ScenePlace best = null; var distance = Double.PositiveInfinity;
-            foreach (var place in places) { var d = Distance(place, at); if (d < distance) { distance = d; best = place; } }
+            foreach (var place in places) { var d = Distance(place, point); if (d < distance) { distance = d; best = place; } }
             return best;
         }
         // Returns places named along path from most specific (object name) upward.
@@ -143,7 +143,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             for (var i = segments.Length - 1; i >= 0; i--) { var place = Named(segments[i]); if (place != null && !found.Contains(place)) found.Add(place); }
             return found;
         }
-        public ScenePlace Of(string path, double[] at, double[] placedAt = null) {
+        public ScenePlace Of(string path, double[]? at, double[]? placedAt = null) {
             if (IsMoved(at, placedAt) && Nearest(at) is ScenePlace now) return now;
             // Mod objects sit beside their source in hierarchy, so ignore source place names in their path.
             var named = ModObjects.Within(path) ? new List<ScenePlace>() : NamedInPath(path);
@@ -153,7 +153,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
 
         // A folder that is itself a listed object (tops) is a structure, not a place.
-        public static IEnumerable<PlaceSource> SourcesOf(string path, double[] at, ISet<string> tops = null) {
+        public static IEnumerable<PlaceSource> SourcesOf(string? path, double[]? at, ISet<string>? tops = null) {
             // Ignore mod-duplicated station icons and location signs.
             if (path == null || ModObjects.Within(path)) yield break;
             var name = path.Substring(path.LastIndexOf('/') + 1);
