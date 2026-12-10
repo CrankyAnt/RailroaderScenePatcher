@@ -19,7 +19,7 @@
 - `UndoManager` keeps 50 levels and stalls if an operation throws. `IntegerLoopingPlayer.OnDisable` destroys clips the player owns.
 - `IntegerLoopingPlayer.PrepareSources` sets a minimum distance of 5 and a maximum distance of 200. `IAudioSource` has setters only for these distances.
 - `GradeCrossingController` culls mast models by distance, which also silences an audio source under a mast model.
-- An exception from a Harmony prefix skips the game's method and reaches its caller. The patcher's hooks catch their own failures so the game's code still runs.
+- An exception from a Harmony prefix skips the game's method and reaches its caller. The prefixes of `NewGameStartHook`, `NativeRepairHooks` and `DeferredRestores` catch their own failures so the game's method still runs. The Map Editor save prefix doesn't: an exception from `BeginSave` stops the native write.
 
 ## Scene, track, and UI behavior
 
@@ -32,7 +32,7 @@
 - `IsMouseOverUI` blocks clicks, pan, and rotation. Strategy zoom checks `IsMouseOverGameWindow` instead.
 - `MapEditorController` and `ObjectPicker` call `ClaimPrimaryPress` in `Update`; earlier hooks resolve in `LateUpdate`.
 - `MapEditorController.HandleMouseInput` routes reserved tools and visible gizmo handles; `PickAt` handles ordinary selection. `ObjectPicker` can activate a world object before it falls back to the track context menu.
-- `EventSystem` hover state includes only canvases with a raycaster. A `TransformGizmo` clears hover and pointer ownership in its own `Update` while `Visible` is false, and its handle length scales with camera depth.
+- `EventSystem` hover state includes only canvases with a raycaster. The patcher's world label overlay has no raycaster, so the game's hover check misses it from the first frame; `WorldInputHooks` adds it to `GameInput.IsMouseOverUI`. A `TransformGizmo` clears hover and pointer ownership in its own `Update` while `Visible` is false, and its handle length scales with camera depth.
 - `Window` requires `windowPrefab` fields and stays in `WindowManager` after closing. `ScrollRectSettingsApplicator` runs only in `Start`.
 - Keep editor window bounds out of `PlayerPrefs` because normal play uses the same preferences.
 - Static batches hide per-part bounds: a batched renderer's `MeshFilter.sharedMesh` is the whole combined mesh. The batch root is the internal `Renderer.staticBatchRootTransform`. Cullers hide and show objects by distance.
