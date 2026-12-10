@@ -185,17 +185,16 @@ internal sealed class NativeInventory : IInspectionScene {
         new TrackLocation(location.segmentId ?? "", Text(location.end).ToLowerInvariant(), location.distance);
 
     sealed class Discovery {
-        Component? lastOwner;
-        TargetIdentity? lastOwnerIdentity;
+        Component? lastOwner; TargetIdentity? lastOwnerIdentity;
         internal Discovery(Func<bool>? locationSignAvailable) { LocationSignAvailable = locationSignAvailable; }
         internal Func<bool>? LocationSignAvailable { get; }
-        internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; } = new Dictionary<UnityEngine.Object, List<HierarchyReference>>();
-        internal Dictionary<UnityEngine.Object, List<HierarchyReference>> RuntimeHeld { get; } = new Dictionary<UnityEngine.Object, List<HierarchyReference>>();
-        internal Dictionary<GameObject, string> Culled { get; } = new Dictionary<GameObject, string>();
-        internal HashSet<GameObject> Hidden { get; } = new HashSet<GameObject>();
+        internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; } = new();
+        internal Dictionary<UnityEngine.Object, List<HierarchyReference>> RuntimeHeld { get; } = new();
+        internal Dictionary<GameObject, string> Culled { get; } = new();
+        internal HashSet<GameObject> Hidden { get; } = new();
         internal int ScanErrors { get; private set; }
         internal string? ReferrerError { get; private set; }
-        internal bool FieldWalkComplete => ReferrerError == null;
+        internal bool FieldWalkComplete { get; private set; } = true;
         internal ReferenceScan? MarkerReferrers { get; private set; }
         internal HolderIndex? Setups { get; private set; }
         internal MarkerIdIndex? MarkerIds { get; private set; }
@@ -230,6 +229,7 @@ internal sealed class NativeInventory : IInspectionScene {
             return lastOwnerIdentity;
         }
         internal void AbortFieldWalk(Exception e) {
+            FieldWalkComplete = false;
             ReferrerError = PatcherLog.Reason(e, useBaseException: true);
             ScanErrors++;
         }
@@ -251,9 +251,7 @@ internal sealed class NativeInventory : IInspectionScene {
     }
 
     sealed class MarkerIdIndex {
-        Dictionary<string, List<Component>>? ids;
-        InvalidOperationException? failure;
-        int readAt = -1;
+        Dictionary<string, List<Component>>? ids; InvalidOperationException? failure; int readAt = -1;
         internal Dictionary<string, List<Component>> Current() {
             if (ids != null && readAt == TrackMarkerWorld.IdWrites) return ids;
             if (failure == null) {
@@ -268,8 +266,8 @@ internal sealed class NativeInventory : IInspectionScene {
     }
 
     sealed class WalkLookups {
-        readonly Dictionary<GameObject, Refusal> groupRefusals = new Dictionary<GameObject, Refusal>();
-        internal Dictionary<Transform, GradeCrossingController> CrossingControllers { get; } = new Dictionary<Transform, GradeCrossingController>();
+        readonly Dictionary<GameObject, Refusal> groupRefusals = new();
+        internal Dictionary<Transform, GradeCrossingController> CrossingControllers { get; } = new();
         internal void Note(Component owner) {
             if (owner is GradeCrossingController controller) CrossingControllers[controller.transform] = controller;
         }
@@ -318,9 +316,7 @@ internal sealed class NativeInventory : IInspectionScene {
     }
 
     sealed class Editability {
-        Editability(Refusal? inspectionOnly, string? structure, string? operations, Refusal? refusal) {
-            InspectionOnly = inspectionOnly; Structure = structure; Operations = operations; Refusal = refusal;
-        }
+        Editability(Refusal? inspectionOnly, string? structure, string? operations, Refusal? refusal) { InspectionOnly = inspectionOnly; Structure = structure; Operations = operations; Refusal = refusal; }
         internal Refusal? InspectionOnly { get; }
         internal string? Structure { get; private set; }
         internal string? Operations { get; private set; }
@@ -350,23 +346,15 @@ internal sealed class NativeInventory : IInspectionScene {
         readonly WalkLookups? walk;
         readonly GameObject go;
         readonly Transform goTransform;
-        readonly string goScene;
-        readonly string goPath;
+        readonly string goScene, goPath;
         readonly ModFamily? modFamily;
         readonly Component[] components;
-        readonly List<InspectionProblem> problems = new List<InspectionProblem>();
-        readonly List<string> notes = new List<string>();
-        readonly List<ObservedBinding> bindings = new List<ObservedBinding>();
-        readonly List<string> dependencies = new List<string>();
-        readonly List<string> runtime = new List<string>();
-        readonly List<string> information = new List<string>();
-        readonly List<HierarchyReference> hierarchyDependencies = new List<HierarchyReference>();
-        readonly List<HierarchyReference> runtimeReferences = new List<HierarchyReference>();
-        readonly List<ObservedReference> connectionReferences = new List<ObservedReference>();
-        readonly List<ObservedReference> dependencyReferences = new List<ObservedReference>();
-        readonly List<ObservedBinding> markerBindings = new List<ObservedBinding>();
-        readonly List<string> setupReaders = new List<string>();
-        readonly List<DetectionCircuit> detection = new List<DetectionCircuit>();
+        readonly List<InspectionProblem> problems = new();
+        readonly List<string> notes = new(), dependencies = new(), runtime = new(), information = new(), setupReaders = new();
+        readonly List<ObservedBinding> bindings = new(), markerBindings = new();
+        readonly List<HierarchyReference> hierarchyDependencies = new(), runtimeReferences = new();
+        readonly List<ObservedReference> connectionReferences = new(), dependencyReferences = new();
+        readonly List<DetectionCircuit> detection = new();
         bool enabled;
         string[]? constructionIds;
         TrackLocation? markerLocation;
