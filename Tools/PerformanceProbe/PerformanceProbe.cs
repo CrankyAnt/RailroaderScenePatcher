@@ -130,7 +130,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Scene.WorldRibbonGeometry","ProjectCurve","5","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.WorldRibbonGeometry","ProjectPath","5","","optional"},
         new[]{"RailroaderScenePatcher.Railroader.MapEditorAccess","TrackClickSnapRadius","0","","optional"},
-        new[]{"RailroaderScenePatcher.Railroader.RendererBoxes","Own","3","","optional"},
+        new[]{"RailroaderScenePatcher.World.RendererBoxes","Own","3","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry","PieceOf","4","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry","GroupFrame","8","","optional"},
         new[]{"RailroaderScenePatcher.Core.Scene.WorldPick","Resolve","4","","optional"},

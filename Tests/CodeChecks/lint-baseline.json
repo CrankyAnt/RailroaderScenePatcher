@@ -106,7 +106,6 @@
     "Src/RailroaderScenePatcher/Railroader/NativeGizmoInput.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/NativeMarkerLocation.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/NativeTrackPoses.cs": ["CA1825", "CS8603", "CS8604", "IDE0161"],
-    "Src/RailroaderScenePatcher/Railroader/RendererBoxes.cs": ["CA1067", "CA1859", "CS8603", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/SceneCoordinates.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/SceneryAccess.cs": ["CS8603", "CS8619", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/TerrainMaskAccess.cs": ["CS8603", "CS8618", "IDE0161"],
@@ -356,7 +355,6 @@
     "Src/RailroaderScenePatcher/Railroader/NativeGizmoInput.cs": 1,
     "Src/RailroaderScenePatcher/Railroader/NativeMarkerLocation.cs": 2,
     "Src/RailroaderScenePatcher/Railroader/NativeTrackPoses.cs": 6,
-    "Src/RailroaderScenePatcher/Railroader/RendererBoxes.cs": 7,
     "Src/RailroaderScenePatcher/Railroader/SceneryAccess.cs": 4,
     "Src/RailroaderScenePatcher/Railroader/TerrainMaskAccess.cs": 2,
     "Src/RailroaderScenePatcher/Railroader/TrackGraphAccess.cs": 1,
@@ -452,7 +450,6 @@
   "godLocators": {},
   "layerDependencies": {
     "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": ["RailroaderScenePatcher.Session"],
-    "Src/RailroaderScenePatcher/Railroader/RendererBoxes.cs": ["RailroaderScenePatcher.Session", "RailroaderScenePatcher.World"],
     "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["RailroaderScenePatcher.World"]
   }
 }

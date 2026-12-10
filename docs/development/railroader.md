@@ -32,7 +32,7 @@
 - `MapEditorController` and `ObjectPicker` call `ClaimPrimaryPress` in `Update`; earlier hooks resolve in `LateUpdate`.
 - `Window` requires `windowPrefab` fields and stays in `WindowManager` after closing. `ScrollRectSettingsApplicator` runs only in `Start`.
 - Keep editor window bounds out of `PlayerPrefs` because normal play uses the same preferences.
-- Static batches hide per-part bounds: a batched renderer's `MeshFilter.sharedMesh` is the whole combined mesh. Cullers hide and show objects by distance.
+- Static batches hide per-part bounds: a batched renderer's `MeshFilter.sharedMesh` is the whole combined mesh. The batch root is the internal `Renderer.staticBatchRootTransform`. Cullers hide and show objects by distance.
 - `Renderer.bounds` is empty while a renderer is culled or disabled, and `Collider.bounds` is empty while its object is inactive. Both follow the patcher's moves; mesh bounds and collider shapes don't.
 - `SimpleCuller.Update` doesn't run while the object is culled, so a move doesn't reach its culling sphere. Notify the culler of the transform change directly.
 - `BulkScenery.Rebuild` on a pile builds a new collider mesh and doesn't destroy the old one. Destroy the replaced mesh after the rebuild.
