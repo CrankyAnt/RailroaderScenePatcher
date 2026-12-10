@@ -926,7 +926,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var listed = listOpen == null ? Array.Empty<Shape>() : shapes.Where(s => s.Listed).OrderBy(s => listOpen.Number(s.Candidate!.Choice)).ToArray();
         foreach (var shape in shapes) {
             if (shape.Text is not { } text || shape.Listed) continue;
-            shape.Label = PlaceLabel(canvas, shape, text, shapes, uiBounds, zones);
+            shape.Label = PlaceLabel(shape, text, shapes, (canvas, uiBounds, zones));
             if (shape.Label.width > 0) labels.Add(shape);
         }
         DrawTracks(shapes, canvas.Layer(OverlayLayerId.Ribbons), routes, origin);
@@ -1358,12 +1358,12 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         return zones;
     }
 
-    Rect PlaceLabel(OverlayCanvas canvas, Shape shape, string text, List<Shape> shapes, IReadOnlyList<Rect> panels, List<Rect> zones) {
-        if (zones.Count == 0) return default;
+    Rect PlaceLabel(Shape shape, string text, List<Shape> shapes, (OverlayCanvas Canvas, IReadOnlyList<Rect> Panels, List<Rect> Zones) layout) {
+        if (layout.Zones.Count == 0) return default;
         var marker = shape.Marker;
-        var size = OverlayLabel.Size(canvas, text, LabelMaximumWidth);
+        var size = OverlayLabel.Size(layout.Canvas, text, LabelMaximumWidth);
         var placed = labels.Select(s => ToScreenRect(s.Label)).ToArray();
-        var blocked = panels.Select(ToScreenRect).Concat(shapes.Where(s => !ReferenceEquals(s, shape) && s.Marker.width > 0 && (s.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot).Select(s => ToScreenRect(s.Marker)))
+        var blocked = layout.Panels.Select(ToScreenRect).Concat(shapes.Where(s => !ReferenceEquals(s, shape) && s.Marker.width > 0 && (s.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot).Select(s => ToScreenRect(s.Marker)))
             .Concat(shape.LabelClearsTrack && shape.Track != null ? WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, WholeScreen()).Select(TriangleBounds) : Enumerable.Empty<ScreenRect>()).ToArray();
         return ToUnityRect(ObjectMarkingGeometry.LabelUnder(ToScreenRect(marker), size.x, size.y, ScreenRect.FromEdges(0, 0, Screen.width, Screen.height), placed, blocked));
     }
