@@ -295,7 +295,7 @@ static class ComplexTests {
         ScreenRect a = frames[0].Frame.Value, b = frames[1].Frame.Value, g = near.Frame.Value;
         Check(Math.Abs(g.X - a.X) < 1e-6 && Math.Abs(g.Right - b.Right) < 1e-6 && Math.Abs(g.Y - a.Y) < 1e-6 && Math.Abs(g.Bottom - a.Bottom) < 1e-6, "Group frame surrounds objects");
         foreach (var frame in frames.Where(f => f != null))
-            foreach (var point in frame.Outline) Check(ObjectMarkingGeometry.Contains(near.Outline, point.X, point.Y), "Group frame holds object outline points");
+            foreach (var point in frame.Outline ?? throw new InvalidOperationException("Framed object has no outline")) Check(ObjectMarkingGeometry.Contains(near.Outline, point.X, point.Y), "Group frame holds object outline points");
         var span = new WorldPoint(200, 0, 1300);
         var spanned = ObjectMarkingGeometry.GroupFrame(eye800, anchors.Concat(new[] { span }).ToArray(), frames.Concat(new ObjectMarkingFrame[] { null }).ToArray(), null, null, Camera(eye800), View,
             new[] { true, true, true, false });

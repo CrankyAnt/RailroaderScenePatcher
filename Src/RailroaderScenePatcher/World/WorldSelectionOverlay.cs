@@ -742,7 +742,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     static Shape? GroupShape(GroupMarking marking, Camera camera, bool showDetails = false) {
         var shape = new Shape { Group = true };
         var anchor = ScreenPoint(camera, Vector(marking.Marker), Vector3.zero);
-        if (marking.Frame.HasValue) anchor = ApplyVisibleFrame(shape, marking.Frame.Value, marking.Outline, camera, marking.Marker);
+        if (marking.Frame is { } groupFrame && marking.Outline is { } groupOutline) anchor = ApplyVisibleFrame(shape, groupFrame, groupOutline, camera, marking.Marker);
         else if (!InFront(camera, anchor)) return null;
         else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame) ApplyMarkerFallback(shape, anchor);
         return FinalizeMarker(shape, anchor);
@@ -1165,8 +1165,8 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
                     if (helper.Frame.HasValue) anchor = ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, camera, Point(pivot), clipOutline: false);
                 }
-            } else if (result.Frame.HasValue) {
-                anchor = ApplyVisibleFrame(shape, result.Frame.Value, result.Outline, camera, result.Marker);
+            } else if (result.Frame is { } objectFrame && result.Outline is { } objectOutline) {
+                anchor = ApplyVisibleFrame(shape, objectFrame, objectOutline, camera, result.Marker);
             } else if (result.Marker.HasValue && InFront(camera, ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero))) {
                 anchor = ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero);
                 if (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))

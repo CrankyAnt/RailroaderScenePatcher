@@ -71,8 +71,8 @@ namespace RailroaderScenePatcher.Core.Scene {
             if (bounds.Length != 0) {
                 var framed = ObjectMarkingGeometry.Frame(pivot, camera, bounds, project, view, null, frameDistance, orientation);
                 if (framed.Bounds.HasValue) distance = framed.Distance;
-                if (framed.Frame.HasValue)
-                    return new HelperMarking(pivot, marker, framed.Frame, ObjectMarkingGeometry.VisibleOutline(framed.Outline), distance, true);
+                if (framed.Frame.HasValue && framed.Outline is { } framedOutline)
+                    return new HelperMarking(pivot, marker, framed.Frame, ObjectMarkingGeometry.VisibleOutline(framedOutline), distance, true);
             }
             if (marker.HasValue && distance <= frameDistance) {
                 var outline = ObjectMarkingGeometry.MarkerOutline(marker.Value.X, marker.Value.Y);
