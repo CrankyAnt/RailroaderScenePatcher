@@ -96,6 +96,6 @@ class FakeCrossingInspection : FakeInspectionScene {
         var c = (FakeCrossing)target;
         var bindings = c.Circuits.Select((circuit, i) => "Circuit " + i + " " + String.Join(",", circuit.Spans.Select(s => s.Id))).ToArray();
         return new SceneObservation(c, new TargetIdentity("BushnellWhittier", o.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure), "Grade crossing controller", true,
-            world.Position(c), world.Rotation(c), bindings, Array.Empty<string>(), Array.Empty<string>(), "coverage");
+            world.Position(c), world.Rotation(c), BindingLines.Of(bindings), Array.Empty<string>(), Array.Empty<string>(), "coverage");
     }));
 }

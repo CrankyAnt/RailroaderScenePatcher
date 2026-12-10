@@ -298,7 +298,7 @@ sealed class BaseMapFixture {
             var structure = root?.Disposition == GroupDisposition.Group ? SceneObjects.Structure : o.Structure;
             var row = new SceneObservation(new object(), new TargetIdentity("BushnellWhittier-MapManager", o.Path, "UnityEngine.Transform", structure),
                 o.Family, true, new[] { o.At[0], 0, o.At[1] }, new double[] { 0, 0, 0, 1 },
-                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", new SceneObservationDetails {
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", new SceneObservationDetails {
                     InspectionOnly = root?.Disposition == GroupDisposition.InspectionOnly ? root.Reason : null,
                     GroupPath = o.ChildObject ? Above(o.Path, roots.ContainsKey) : null, Category = root?.Category, Kind = root?.Kind,
                     HolderPath = o.Family == SceneFamilies.TrackSpan ? Above(o.Path, controllers.Contains) : null,

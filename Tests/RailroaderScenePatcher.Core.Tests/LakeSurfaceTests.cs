@@ -74,13 +74,13 @@ static class LakeSurfaceTests {
     static void ObjectTabNamesTheLogPondStorage() {
         var storage = InventoryPresentationState.StorageName("Whittier Saw Mill", "Logs", "whittier-sawmill.logs", "logs");
         var ids = new StorageLink("whittier-sawmill.logs", "logs");
-        var own = new IndustryStorage(ids, true, 0, 0).Lines;
-        Assert(own.SequenceEqual(new[] { "Log pond=this object", ids.Line }), "The log pond itself carries its own binding and its storage ids: " + String.Join(" | ", own));
-        Assert(new IndustryStorage(null, true, 0, 0).Lines.SequenceEqual(new[] { "Log pond=this object" }),
+        var own = new IndustryStorage(ids, true, 0, 0).Bindings.Select(binding => binding.Line).ToArray();
+        Assert(own.SequenceEqual(new[] { "Log pond=this object", "Industry storage=whittier-sawmill.logs, load logs" }), "The log pond itself carries its own binding and its storage ids: " + String.Join(" | ", own));
+        Assert(new IndustryStorage(null, true, 0, 0).Bindings.Select(binding => binding.Line).SequenceEqual(new[] { "Log pond=this object" }),
             "A log pond no synchronizer names carries no storage binding, as a pile does");
-        var holder = new IndustryStorage(null, false, 1, 0).Lines;
+        var holder = new IndustryStorage(null, false, 1, 0).Bindings.Select(binding => binding.Line).ToArray();
         Assert(holder.SequenceEqual(new[] { "Log ponds below=1" }), "A group or part above a log pond carries only the count below it: " + String.Join(" | ", holder));
-        Assert(IndustryStorage.None.Lines.Count == 0, "An object without a log pond carries no log pond binding");
+        Assert(IndustryStorage.None.Bindings.Count == 0, "An object without a log pond carries no log pond binding");
         Assert(InventoryPresentationState.UseInGame(false, SceneObjectCategories.Water, null, IndustryStorage.None) == InventoryPresentationState.Decorative, "A Fontana lake is decorative");
         // Piles keep the texts of #98, chosen from the same storage facts.
         Assert(InventoryPresentationState.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new IndustryStorage(null, false, 0, 2)) == InventoryPresentationState.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)

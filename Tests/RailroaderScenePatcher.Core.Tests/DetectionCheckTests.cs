@@ -125,7 +125,7 @@ static class DetectionCheckTests {
     static void InformationIsPartOfTheObservation() {
         var handle = new object();
         SceneObservation Entry(params string[] information) => new SceneObservation(handle, new TargetIdentity("s", "World/Crossing", CrossingCoverageScene.ComponentType),
-            "Grade crossing controller", true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "none",
+            "Grade crossing controller", true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "none",
             new SceneObservationDetails { Information = information });
         var before = Entry("Span PA upper end outside segment."); var after = Entry("Span PA has no track route.");
         Assert(before.Information.SequenceEqual(new[] { "Span PA upper end outside segment." }) && before.Problems.Count == 0

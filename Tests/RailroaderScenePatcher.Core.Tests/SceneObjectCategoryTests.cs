@@ -236,7 +236,7 @@ Wilmot | Wilmot Station | Group | Stations / Flag stops | flag stop";
 
     static SceneObservation Entry(string path, string category = null, string kind = null, string groupPath = null, string only = null, string family = SceneObjectRules.Family, string[] dependencies = null) =>
         new SceneObservation(new object(), new TargetIdentity("scene", path, "UnityEngine.Transform"), groupPath != null && family == SceneObjectRules.Family ? SceneObjectRules.ChildFamily : family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            new string[0], dependencies ?? new string[0], new string[0], only ?? "Placement",
+            Array.Empty<ObservedBinding>(), dependencies ?? new string[0], new string[0], only ?? "Placement",
             new SceneObservationDetails { InspectionOnly = only, GroupPath = groupPath, Category = category, Kind = kind });
 
     static void OutlinerNestsAndSelectsGroups() {
@@ -307,12 +307,12 @@ one part, unlisted model    | part   | 1 | 0 | no  | yes | yes";
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
             var markers = cells[1] == "marker"; int inRange = Int32.Parse(cells[2]), splitOff = Int32.Parse(cells[3]);
             var group = new SceneObservation(new object(), new TargetIdentity("scene", Group, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
-                new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement");
+                new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement");
             SceneObservation Part(int i, bool separate) => markers
                 ? new SceneObservation(new object(), new TargetIdentity("scene", Group + "/Station Sign (" + i + ")", TargetKeys.MarkerComponent, TrackMarkerScene.Structure), SceneFamilies.TrackMarker, true,
-                    new double[] { i, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement", new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null })
+                    new double[] { i, 0, 0 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement", new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null })
                 : new SceneObservation(new object(), new TargetIdentity("scene", Group + "/Shed (" + i + ")", "UnityEngine.Transform", ChildObjects.Structure), SceneObjectRules.ChildFamily, true,
-                    new double[] { i, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement", new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null, GroupPath = separate ? null : Group });
+                    new double[] { i, 0, 0 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement", new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null, GroupPath = separate ? null : Group });
             var kept = Enumerable.Range(0, inRange).Select(i => Part(i, false)).ToArray();
             var split = Enumerable.Range(inRange, splitOff).Select(i => Part(i, true)).ToArray();
             var rows = new[] { group }.Concat(kept).Concat(split).ToList();
@@ -361,11 +361,11 @@ back in its group        | Signs / Other signs    | Signs / Yard limit signs | S
             bool dissolved = cells[0].Contains("dissolved"), left = cells[0].StartsWith("left", StringComparison.Ordinal), back = cells[0].StartsWith("back", StringComparison.Ordinal);
             var from = cells[0].Contains("holder") ? Holder : Group;
             var group = new SceneObservation(new object(), new TargetIdentity("scene", Group, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
-                new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
+                new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement",
                 new SceneObservationDetails { Category = groupCategory, Kind = groupKind });
             SceneObservation Part(string name, bool separate, string category, string kind) =>
                 new SceneObservation(new object(), new TargetIdentity("scene", (separate ? from : Group) + "/" + name, "UnityEngine.Transform", ChildObjects.Structure), SceneObjectRules.ChildFamily, true,
-                    new double[] { separate ? 1600 : 1, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
+                    new double[] { separate ? 1600 : 1, 0, 0 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement",
                     new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? from : null, GroupPath = separate ? null : Group, Category = category, Kind = kind });
             // The part under test, and one other part of the group in range, which keeps the group when it stands.
             var part = Part("Jetty", !left && !back, ownCategory, ownKind);
@@ -374,7 +374,7 @@ back in its group        | Signs / Other signs    | Signs / Yard limit signs | S
             // A copy beside the group; on its own it has its source's own class, as the unpatched state gives it.
             var copyPath = ModObjects.Path(Group.Substring(0, Group.LastIndexOf('/')) + "/Jetty", "author/pack", "mod-object-jetty");
             var copy = new SceneObservation(new object(), new TargetIdentity("scene", copyPath, "UnityEngine.Transform", SceneObjects.Structure), SceneObjectRules.Family, true,
-                new double[] { 2, 0, 0 }, new double[] { 0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Placement",
+                new double[] { 2, 0, 0 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement",
                 new SceneObservationDetails { Category = ownCategory, Kind = ownKind });
             var source = new Node("Jetty");
             var hierarchy = new Node("World", new Node("Large Scenery", new Node("Whittier", new Node(from.Substring(from.LastIndexOf('/') + 1), source))));

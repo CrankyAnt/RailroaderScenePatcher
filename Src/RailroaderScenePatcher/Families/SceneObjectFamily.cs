@@ -116,7 +116,7 @@ internal sealed class SceneObjectFamily : ModFamily {
         if (hasLakeSurface)
             details.Dependencies.Add(InventoryPresentationState.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
         details.IndustryStorage = new IndustryStorage(link, logPond, logPondsBelow, hasPile ? 0 : pileCount);
-        details.Bindings.AddRange(details.IndustryStorage.Lines);
+        details.Bindings.AddRange(details.IndustryStorage.Bindings);
         context.Read(() => {
             var ids = GroupWorld.ConstructionSegmentsOf(go);
             if (ids == null) return;

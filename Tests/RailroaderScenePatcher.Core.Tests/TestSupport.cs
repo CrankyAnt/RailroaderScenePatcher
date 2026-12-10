@@ -7,6 +7,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using RailroaderScenePatcher.Core.Scene;
+
+static class BindingLines {
+    public static ObservedBinding[] Of(params string[] lines) => lines.Select(line => ObservedBinding.Sentence(line)).ToArray();
+    public static ObservedBinding[] Of(IEnumerable<string> lines) => lines.Select(line => ObservedBinding.Sentence(line)).ToArray();
+}
 
 static class TestAssert {
     public static void Assert(bool value, string message) { if (!value) throw new Exception(message); }

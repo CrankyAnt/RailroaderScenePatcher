@@ -40,7 +40,7 @@ static class SnapTests {
             Scene.Objects["p"] = new List<object> { Box };
             Scene.Observations = () => new[] { new SceneObservation(Box, ObjectId, "object", Box.Active,
                 new[] { Box.X + Scene.Origin, Box.Position[1], Box.Position[2] }, Box.Rotation,
-                new[] { "binding-to-other-track" }, Array.Empty<string>(), Array.Empty<string>(), "fixed placement") };
+                BindingLines.Of("binding-to-other-track"), Array.Empty<string>(), Array.Empty<string>(), "fixed placement") };
             Engine = new PatchEngine(Scene); Session = new PatchEditingSession(Engine, MapEditor, Store); MapEditor.Session = Session;
             Snap = new SnapController(Session, Scene, Tracks);
         }

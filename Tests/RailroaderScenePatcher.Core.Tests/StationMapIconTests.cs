@@ -140,14 +140,14 @@ static class StationMapIconTests {
     static SceneObservation Observed(Icons f, FakeIcon icon, string path) {
         var state = f.World.Observe(icon).Root;
         var placement = state.Placement ?? throw new InvalidOperationException("The fake has no placement");
-        return new SceneObservation(icon, Id(path), StationMapIconRules.Family, state.Active != false, placement.Position, placement.Rotation, new string[0], new string[0], new string[0], StationMapIconRules.Operations);
+        return new SceneObservation(icon, Id(path), StationMapIconRules.Family, state.Active != false, placement.Position, placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], StationMapIconRules.Operations);
     }
 
     static void TheMapIconShowsAtItsPlaceWhileSelected() {
         var f = new Icons();
         Assert(StationMapIconRules.ShowsMapIcon(Observed(f, f.BrysonIcon, Bryson)), "A selected station map icon shows the map's icon in the world");
         var group = new SceneObservation(new object(), new TargetIdentity(SceneName, "World/Large Scenery/Bryson", "UnityEngine.Transform", SceneObjects.Structure), SceneFamilies.SceneObject, true,
-            new[] { 1000.0, 80, 400 }, Upright, new string[0], new string[0], new string[0], "Placement");
+            new[] { 1000.0, 80, 400 }, Upright, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement");
         Assert(!StationMapIconRules.ShowsMapIcon(group) && !StationMapIconRules.ShowsMapIcon(null), "A scene object shows no map icon");
         var eye = CameraAt(1000, 80, 300);
         Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1), 1260, 700, 1300, 740), "Square icon centred on Bryson");

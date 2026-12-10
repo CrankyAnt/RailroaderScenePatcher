@@ -227,20 +227,18 @@ internal sealed class ScenePatcherUi {
         }).Height(NativePresentation.DisclosureHitSize);
     }
 
-    internal static void BindingFields(UIPanelBuilder builder, string line) {
-        var values = InventoryPresentationState.BindingValues(line);
-        if (values == null) {
-            var colon = line.IndexOf(": ", StringComparison.Ordinal);
-            if (colon > 0) Field(builder, line.Substring(0, colon), Breakable(line.Substring(colon + 2))); else PlainLabel(builder, Breakable(line));
+    internal static void BindingFields(UIPanelBuilder builder, ObservedBinding binding) {
+        if (binding.Text != null) {
+            if (binding.Caption != null) Field(builder, binding.Caption, Breakable(binding.Text)); else PlainLabel(builder, Breakable(binding.Text));
             return;
         }
-        foreach (var pair in values.Value.Values) Field(builder, (values.Value.Group + " " + pair.Key).Trim(), Breakable(EnteredEditValues.Shown(pair.Key, pair.Value)));
+        foreach (var pair in binding.Values) Field(builder, binding.FieldCaption(pair), Breakable(EnteredEditValues.Shown(pair.Key, pair.Value)));
     }
 
     internal void ReferenceField(UIPanelBuilder builder, ObservedReference reference) =>
         Field(builder, reference.Caption, Breakable(reference.Display(inventoryStale())));
 
-    internal void ObservedBindings(UIPanelBuilder builder, IEnumerable<ObservedReference> references, IEnumerable<string> lines, bool showNoneIfEmpty = false, Action? beforeReferences = null,
+    internal void ObservedBindings(UIPanelBuilder builder, IEnumerable<ObservedReference> references, IEnumerable<ObservedBinding> lines, bool showNoneIfEmpty = false, Action? beforeReferences = null,
         InteractiveBindings? interactive = null) {
         var refs = references.ToArray();
         var items = lines.ToArray();
@@ -273,7 +271,7 @@ internal sealed class ScenePatcherUi {
         else Field(builder, caption, binding);
         Field(builder, "Marker ID", Breakable(ReferenceReadout.Id(ReferenceKind.Marker, selected.MarkerId, MarkerIdReadoutStatus(), captionNamesKind: true)));
         if (selected.MarkerType != null) Field(builder, "Marker type", selected.MarkerType);
-        foreach (var line in selected.Bindings.Where(line => line.StartsWith("Marker binding note:", StringComparison.Ordinal))) BindingFields(builder, line);
+        if (selected.MarkerNote != null) Field(builder, ObservedBinding.MarkerNoteCaption, Breakable(selected.MarkerNote));
     }
 
     internal TMP_Text? ValueRow(UIPanelBuilder builder, string caption, string? unit, string[] labels, string[] values, int first, string? block, string? tip, Func<int, bool> numeric,

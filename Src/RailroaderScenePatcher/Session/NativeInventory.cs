@@ -245,7 +245,7 @@ namespace RailroaderScenePatcher.Session {
         static SceneObservation Observe(Component c, string family, Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming, Dictionary<UnityEngine.Object, List<HierarchyReference>> working, int scanErrors, HashSet<string> segmentIds, string graphError, Func<bool> locationSignAvailable,
             ReferenceScan markerReferrers, string referrerError, HolderIndex setups, Dictionary<GameObject, string> culled, HashSet<GameObject> hidden, Func<Dictionary<string, List<Component>>> markerIds) {
             var go = c.gameObject; var goTransform = go.transform; var goScene = go.scene.name; var goPath = SceneHierarchy.PathOf(goTransform);
-            var problems = new List<InspectionProblem>(); var notes = new List<string>(); var bindings = new List<string>(); var dependencies = new List<string>();
+            var problems = new List<InspectionProblem>(); var notes = new List<string>(); var bindings = new List<ObservedBinding>(); var dependencies = new List<string>();
             string[] constructionIds = null;
             ModFamilyRegistry.TryGet(SceneFamilies.Parse(family), out var modFamily);
             // Culler-hidden objects still count as enabled unless serialized or patched off.
@@ -320,7 +320,8 @@ namespace RailroaderScenePatcher.Session {
             double? markerSegmentLength = null;
             string markerId = null, markerType = null;
             var connectionReferences = new List<ObservedReference>();
-            List<string> markerBindings = new(), setupReaders = new();
+            var markerBindings = new List<ObservedBinding>(); var setupReaders = new List<string>();
+            string markerNote = null;
             var dependencyReferences = new List<ObservedReference>();
             string markerIdNote = null;
             IReadOnlyList<MarkerRegistration> registrations = null;
@@ -338,7 +339,7 @@ namespace RailroaderScenePatcher.Session {
                 var follows = ownRelative != null && TrackMarkerAccess.FollowsTrackGroup(ownRelative);
                 var storedLocation = TrackMarkerAccess.SerializedLocation(marker);
                 markerLocation = StoredLocation(storedLocation);
-                markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, markerBindings, problems, notes, segmentIds, graphError, isPad);
+                markerSegmentLength = MarkerLocation(storedLocation, need, enabled, follows, markerBindings, problems, notes, segmentIds, graphError, isPad, out markerNote);
                 setupReaders.AddRange(reading.Readers);
                 registrations = TrackMarkerWorld.RegistrationsOf(marker);
                 // Lead dependencies with duplicate marker ID holders and registration owners.
@@ -365,18 +366,18 @@ namespace RailroaderScenePatcher.Session {
             });
             var relative = ownRelative;
             if (relative != null) Read(() => {
-                bindings.Add("Track-relative targetTransform=" + Describe(TrackMarkerAccess.TargetTransform(relative)));
-                bindings.Add("Track-relative targetOffset=" + Describe(TrackMarkerAccess.TargetOffset(relative)));
-                bindings.Add("Track-relative targetAngle=" + Describe(TrackMarkerAccess.TargetAngle(relative)));
-                bindings.Add("Track-relative snapToTerrain=" + Describe(TrackMarkerAccess.SnapToTerrain(relative)));
-                bindings.Add("Track-relative targetActiveFollowsTrackGroup=" + Describe(TrackMarkerAccess.FollowsTrackGroup(relative)));
-                bindings.Add("Track-relative _observedGroupId=" + Describe(TrackMarkerAccess.ObservedGroupId(relative)));
+                bindings.Add(ObservedBinding.Of("Track-relative", ("targetTransform", Describe(TrackMarkerAccess.TargetTransform(relative)))));
+                bindings.Add(ObservedBinding.Of("Track-relative", ("targetOffset", Describe(TrackMarkerAccess.TargetOffset(relative)))));
+                bindings.Add(ObservedBinding.Of("Track-relative", ("targetAngle", Describe(TrackMarkerAccess.TargetAngle(relative)))));
+                bindings.Add(ObservedBinding.Of("Track-relative", ("snapToTerrain", Describe(TrackMarkerAccess.SnapToTerrain(relative)))));
+                bindings.Add(ObservedBinding.Of("Track-relative", ("targetActiveFollowsTrackGroup", Describe(TrackMarkerAccess.FollowsTrackGroup(relative)))));
+                bindings.Add(ObservedBinding.Of("Track-relative", ("_observedGroupId", Describe(TrackMarkerAccess.ObservedGroupId(relative)))));
                 dependencies.Add("Track-relative placement and track-group subscription.");
             });
             if (c is MilePost milepostComponent) Read(() => {
-                bindings.Add("Milepost prefix=" + Describe(milepostComponent.prefix));
-                bindings.Add("Milepost origin=" + Describe(milepostComponent.origin));
-                bindings.Add("Milepost mileage=" + Describe(milepostComponent.mileage));
+                bindings.Add(ObservedBinding.Of("Milepost", ("prefix", Describe(milepostComponent.prefix))));
+                bindings.Add(ObservedBinding.Of("Milepost", ("origin", Describe(milepostComponent.origin))));
+                bindings.Add(ObservedBinding.Of("Milepost", ("mileage", Describe(milepostComponent.mileage))));
                 dependencies.Add("Milepost origin cache and rendered display.");
             });
             if (c is TrackConstructionScenery constructionComponent) Read(() => {
@@ -586,6 +587,7 @@ namespace RailroaderScenePatcher.Session {
                 operations,
                 new SceneObservationDetails {
                     MarkerBindings = markerBindings,
+                    MarkerNote = markerNote,
                     SetupReaders = setupReaders,
                     RuntimeState = runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal),
                     Enabled = enabled,
@@ -645,18 +647,18 @@ namespace RailroaderScenePatcher.Session {
                 .Select(group => group.First());
         }
         // Crossing pads include bound segment length alongside distance.
-        static double? MarkerLocation(SerializableLocation location, BindingNeed need, bool enabled, bool followsGroup, List<string> bindings, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError, bool pad) {
+        static double? MarkerLocation(SerializableLocation location, BindingNeed need, bool enabled, bool followsGroup, List<ObservedBinding> bindings, List<InspectionProblem> problems, List<string> notes, HashSet<string> segmentIds, string graphError, bool pad, out string note) {
             var segment = location.segmentId ?? "";
             var resolves = String.IsNullOrWhiteSpace(segment) ? false : segmentIds == null ? (bool?)null : segmentIds.Contains(segment);
             var length = pad && resolves == true ? SegmentLength(segment) : null;
-            bindings.Add("Marker segment=" + segment + "; end=" + Text(location.end) + "; distance=" + Text(location.distance)
-                + (length == null ? "" : "; " + EnteredEditValues.SegmentLengthKey + "=" + Text(length.Value)));
+            var values = new List<(string, string)> { ("segment", segment), ("end", Text(location.end)), ("distance", Text(location.distance)) };
+            if (length != null) values.Add((EnteredEditValues.SegmentLengthKey, Text(length.Value)));
+            bindings.Add(ObservedBinding.Of("Marker", values.ToArray()));
             var problem = BindingRules.MarkerProblem(need, enabled, segment, resolves);
             if (problem != null) problems.Add(problem);
             var unavailable = BindingRules.Unknown(need, enabled, "Marker", segment, resolves, graphError);
             if (unavailable != null) notes.Add(unavailable);
-            var note = BindingRules.Note(need, enabled, segment, resolves, followsGroup);
-            if (note != null) bindings.Add("Marker binding note: " + note);
+            note = BindingRules.Note(need, enabled, segment, resolves, followsGroup);
             return length;
         }
         static double? SegmentLength(string id) {

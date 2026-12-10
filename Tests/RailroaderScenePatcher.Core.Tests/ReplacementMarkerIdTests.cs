@@ -205,15 +205,13 @@ static class ReplacementMarkerIdTests {
 
     static void AnIdEditReobservesTheHoldersOfBothIds() {
         SceneObservation Entry(object handle, string path, string? markerId, params string[] bindings) =>
-            new SceneObservation(handle, Marker(path), "Generic track marker", true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings, new string[0], new string[0], "",
+            new SceneObservation(handle, Marker(path), "Generic track marker", true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings), new string[0], new string[0], "",
                 new SceneObservationDetails { MarkerId = markerId, MarkerBindings = markerId == null ? null : new[] { SceneObservation.MarkerIdBinding(markerId, "Generic") } });
         object yard = new object(), speed = new object(), other = new object(), sign = new object();
         var before = Entry(yard, YardPath, "Mg6m", "Marker segment=z5w8si; end=b; distance=78.7");
         var after = Entry(yard, YardPath, "Mg6m-yard", "Marker segment=z5w8si; end=b; distance=78.7");
         var entries = new[] { after, Entry(speed, SpeedPath, "Mg6m"), Entry(other, UnrelatedPath, "Mown"), Entry(sign, "World/Sign", null, "Board") };
         Assert(InventoryPresentationState.MarkerIdOf(before) == "Mg6m" && InventoryPresentationState.MarkerIdOf(entries[3]) == null, "MarkerIdOf reads ID");
-        var parsed = InventoryPresentationState.BindingValues("Circuit 0 lower=Sa; upper=Sb; note=a; b");
-        Assert(parsed?.Group == "Circuit 0" && String.Join("|", parsed.Value.Values.Select(v => v.Key + "=" + v.Value)) == "lower=Sa|upper=Sb|note=a; b" && InventoryPresentationState.BindingValues("Graph registration: none") == null, "BindingValues parses group and fields");
         Assert(ReferenceEquals(InventoryPresentationState.OtherMarkerIdHolders(entries, before, after).Single().Handle, speed)
             && ReferenceEquals(InventoryPresentationState.OtherMarkerIdHolders(new[] { before, entries[1], entries[2] }, after, before).Single().Handle, speed)
             && InventoryPresentationState.OtherMarkerIdHolders(entries, entries[3], entries[3]).Count == 0 && InventoryPresentationState.OtherMarkerIdHolders(entries, null, null).Count == 0, "Reobservation matches changed ID holders");
@@ -318,7 +316,7 @@ static class ReplacementMarkerIdTests {
         Assert(w.Registrations() == before && w.Markers.Mutations == 0 && w.Yard.Id == "Mg6m", "Review mutates nothing");
 
         var guided = new GuidedTaskState();
-        var target = new SceneObservation(new object(), yard, "Generic track marker", false, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement");
+        var target = new SceneObservation(new object(), yard, "Generic track marker", false, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "placement");
         guided.Start(GuidedTaskKind.MarkerId, target, new[] { "Mg6m" }); guided.SetValues(new[] { "Mown" }); guided.Review();
         var refused = guided.CheckReview(w.Session.MarkerIdRefusal, "retry");
         Assert(refused != null && refused.Contains(UnrelatedPath) && guided.Step == GuidedTaskStep.Review && guided.Recovery == "retry" && guided.ApplyBlock == refused, "Guided review blocks Apply");

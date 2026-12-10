@@ -86,7 +86,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         return new SceneObservation(
             crossing, node.Identity, CrossingObjectScene.Family, crossing.activeInHierarchy,
             new double[] { at.x, at.y, at.z }, new double[] { turn.x, turn.y, turn.z, turn.w },
-            Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null!,
+            Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), null!,
             new SceneObservationDetails { DisplayName = node.Label });
     }
 

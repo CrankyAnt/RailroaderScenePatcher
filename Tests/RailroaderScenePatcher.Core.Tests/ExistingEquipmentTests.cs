@@ -64,7 +64,7 @@ static class ExistingEquipmentTests {
         SceneObservation Of(object handle) {
             var part = (FakePart)handle; var state = World.ObservePart(part).Part; var path = World.PartsAt.Single(p => p.Value.Contains(part)).Key; var bell = part == Bell;
             return new SceneObservation(part, new TargetIdentity(SceneName, path, bell ? ExistingEquipmentScene.BellComponent : ExistingEquipmentScene.MastComponent, bell ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure),
-                bell ? ExistingEquipmentScene.BellFamily : ExistingEquipmentScene.MastFamily, state.Active == true, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "equipment");
+                bell ? ExistingEquipmentScene.BellFamily : ExistingEquipmentScene.MastFamily, state.Active == true, state.Placement.Position, state.Placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "equipment");
         }
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => new[] { Of(handle) };
@@ -374,7 +374,7 @@ static class ExistingEquipmentTests {
     }
 
     static SceneObservation Entry(string path, string component, string family, string operations = "x", string inspectionOnly = null, string holder = null, string displayName = null, string structure = null, Refusal refusal = null) =>
-        new SceneObservation(new object(), new TargetIdentity(SceneName, path, component, structure), family, true, new double[] { 1, 2, 3 }, Identity, new string[0], new string[0], new string[0], operations,
+        new SceneObservation(new object(), new TargetIdentity(SceneName, path, component, structure), family, true, new double[] { 1, 2, 3 }, Identity, Array.Empty<ObservedBinding>(), new string[0], new string[0], operations,
             new SceneObservationDetails { InspectionOnly = inspectionOnly, DisplayName = displayName, HolderPath = holder, Refusal = refusal });
 
     static void SpanEditabilityFollowsItsHolder() =>
@@ -391,7 +391,7 @@ static class ExistingEquipmentTests {
 
     static void TrackBindingWithoutBindingShowsItsReason() {
         SceneObservation Row(string path, string family, string holder = null, string operations = "x", params string[] bindings) =>
-            new SceneObservation(new object(), new TargetIdentity(SceneName, path, "C", null), family, true, new double[] { 1, 2, 3 }, Identity, bindings, new string[0], new string[0], operations,
+            new SceneObservation(new object(), new TargetIdentity(SceneName, path, "C", null), family, true, new double[] { 1, 2, 3 }, Identity, BindingLines.Of(bindings), new string[0], new string[0], operations,
                 new SceneObservationDetails { HolderPath = holder });
         var span = Row(Crossing + "/Track 1 East", "Track span", Crossing, "x", "Span ID: Pcyi", "Lower segment: S8rj", "Upper segment: Sx88");
         var looseSpan = Row("World/Loose Span", "Track span");

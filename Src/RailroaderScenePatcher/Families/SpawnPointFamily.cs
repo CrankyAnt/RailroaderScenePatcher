@@ -62,23 +62,23 @@ namespace RailroaderScenePatcher.Families {
         public void SetPriority(object spawnPoint, int priority) { Point(spawnPoint).priority = priority; }
 
         // Cached once per discovery so each SpawnPoint does not re-scan all SetupDescriptors.
-        static Dictionary<Component, List<string>> setupBindings;
+        static Dictionary<Component, List<ObservedBinding>> setupBindings;
         internal static void InvalidateSetups() { setupBindings = null; }
 
-        internal static IEnumerable<string> Bindings(Component point) {
+        internal static IEnumerable<ObservedBinding> Bindings(Component point) {
             var spawnPoint = point as SpawnPoint;
-            var lines = new List<string> {
+            var lines = new List<ObservedBinding> {
                 SpawnPoints.NameBinding(point.gameObject.name),
                 SpawnPoints.PriorityBinding(spawnPoint != null ? spawnPoint.priority : 0)
             };
             if (setupBindings == null) {
-                var map = new Dictionary<Component, List<string>>();
+                var map = new Dictionary<Component, List<ObservedBinding>>();
                 foreach (var setup in Resources.FindObjectsOfTypeAll<SetupDescriptor>().Where(c => c != null && Loaded(c.gameObject) && c.gameObject.activeInHierarchy).OrderBy(c => c.GetInstanceID())) {
                     if (setup.spawnPoint == null) continue;
                     var name = setup.identifier;
                     var line = SpawnPoints.SetupBinding(String.IsNullOrWhiteSpace(name) ? setup.gameObject.name : name);
                     if (line == null) continue;
-                    if (!map.TryGetValue(setup.spawnPoint, out var list)) map[setup.spawnPoint] = list = new List<string>();
+                    if (!map.TryGetValue(setup.spawnPoint, out var list)) map[setup.spawnPoint] = list = new List<ObservedBinding>();
                     list.Add(line);
                 }
                 setupBindings = map;

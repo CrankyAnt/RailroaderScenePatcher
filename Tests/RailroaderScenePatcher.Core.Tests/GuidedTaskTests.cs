@@ -13,7 +13,7 @@ using RailroaderScenePatcher.Core.Scene;
 static class GuidedTaskTests {
     static SceneObservation Target(string path, object handle = null, string component = "Marker") =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, component), "Generic track marker", true,
-            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement");
+            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "placement");
 
     internal static void Run() {
         StarterPlacementMarkerOffersTheWreckSetting();

@@ -42,7 +42,7 @@ static class FailureRecoveryTests {
             Inventory = new SceneInventory(Scene); Inventory.Refresh();
         }
         static SceneObservation Observation(Box box, string path) => new SceneObservation(box, new TargetIdentity("s", path, "c"), "Board", box.Active,
-            box.Position.ToArray(), box.Rotation.ToArray(), new string[0], new string[0], new string[0], "Fixed placement");
+            box.Position.ToArray(), box.Rotation.ToArray(), Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement");
         public InspectedTarget Pin(TargetIdentity target) { Inventory.Refresh(); return Inventory.Pin(Inventory.Entries.Single(e => e.Identity.Path == target.Path)); }
         public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText);
     }
@@ -201,7 +201,7 @@ static class FailureRecoveryTests {
         foreach (var kind in new[] { FailureKind.Refused, FailureKind.DependencyFailed, FailureKind.Restored, FailureKind.IncompleteCleanup, FailureKind.Blocked, FailureKind.AlreadyFailed })
             Assert(!EditFeedback.RecoveryWarning(kind), kind + " uses failure colour");
         var scene = new OutputScene { Origin = 0 }; var p = NewBox(4); scene.Objects["p"] = new List<object> { p };
-        scene.Observations = () => new[] { new SceneObservation(p, P, "Board", p.Active, p.Position.ToArray(), p.Rotation.ToArray(), new string[0], new string[0], new string[0], "Fixed placement") };
+        scene.Observations = () => new[] { new SceneObservation(p, P, "Board", p.Active, p.Position.ToArray(), p.Rotation.ToArray(), Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement") };
         var session = new PatchEditingSession(new PatchEngine(scene), new NativeMapEditor(), new Store());
         var inventory = new SceneInventory(scene); inventory.Refresh(); var feedback = new EditFeedback();
         scene.FailNextApplies = 1; scene.Pending = true;

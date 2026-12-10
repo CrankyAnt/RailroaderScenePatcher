@@ -171,7 +171,7 @@ static class BoardTests {
     static void InspectedOutputResolvesOncePerInspection() {
         var (world, board, boards, session, _, _) = PatchEditing();
         Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board moves to another tile");
-        SceneObservation Observe() => new SceneObservation(board, Sylva, "Location sign", true, board.Position, board.Rotation, new string[0], new string[0], new string[0], "Fixed placement and activity");
+        SceneObservation Observe() => new SceneObservation(board, Sylva, "Location sign", true, board.Position, board.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement and activity");
         var inspected = Observe();
         var finds = world.Finds;
         for (var frame = 0; frame < 100; frame++) {

@@ -497,7 +497,7 @@ static class ModObjectTests {
         var otherStation = entries.Single(e => e.Identity.Path == destination.Path);
         SceneObservation ObserveModObject(Loaded loaded) {
             var entry = new SceneObservation(loaded.ModObject, Id(Made), source.Family, true, loaded.At(loaded.ModObject), Upright,
-                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement");
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement");
             facts[entry] = source;
             return entry;
         }
@@ -556,7 +556,7 @@ static class ModObjectTests {
             var key = ModObjects.NextKey(stem, used); used.Add(key);
             var path = ModObjects.Path(source.Path, "author/pack", key);
             var entry = new SceneObservation(path, Id(path), source.Family, true, new[] { destination.At[0] + n, 12, destination.At[1] }, Upright,
-                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement");
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement");
             facts[entry] = source;
             return entry;
         }
@@ -587,7 +587,7 @@ static class ModObjectTests {
                 var path = ModObjects.Path(crossing + "/Signal 1", "author/pack", key);
                 var identity = new TargetIdentity(masts[0].Identity.Scene, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
                 var copy = new SceneObservation(path, identity, SceneFamilies.CrossingMast, true, new[] { x, 529, 5371 }, Upright,
-                    Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", new SceneObservationDetails { HolderPath = crossing });
+                    Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", new SceneObservationDetails { HolderPath = crossing });
                 facts[copy] = facts[masts[0]];
                 return copy;
             }

@@ -15,11 +15,11 @@ namespace RailroaderScenePatcher.Core.Families {
         public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
         public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
         public const string Dependency = "Player start, rescue, and teleport use this spawn point's position when they run. The game offers active spawn points. A start setup can use this one even when it's disabled.";
-        const string NamePrefix = "Spawn point name=", PriorityPrefix = "Spawn point priority=", SetupPrefix = "Start setup=", SetupsUnreadPrefix = "Start setups unread=";
-        public static string NameBinding(string name) => NamePrefix + name;
-        public static string PriorityBinding(int priority) => PriorityPrefix + priority.ToString(CultureInfo.InvariantCulture);
-        public static string SetupBinding(string identifier) => String.IsNullOrWhiteSpace(identifier) ? null : SetupPrefix + identifier;
-        public static string SetupsUnreadBinding(string reason) => SetupsUnreadPrefix + reason;
+        const string Group = "Spawn point", NameKey = "name", PriorityKey = "priority", NamePrefix = Group + " " + NameKey + "=", PriorityPrefix = Group + " " + PriorityKey + "=",
+            SetupPrefix = "Start setup=", SetupsUnreadPrefix = "Start setups unread=";
+        public static ObservedBinding NameBinding(string name) => ObservedBinding.Of(Group, (NameKey, name));
+        public static ObservedBinding PriorityBinding(int priority) => ObservedBinding.Of(Group, (PriorityKey, priority.ToString(CultureInfo.InvariantCulture)));
+        public static ObservedBinding? SetupBinding(string identifier) => String.IsNullOrWhiteSpace(identifier) ? null : ObservedBinding.Of("Start", ("setup", identifier));
         static IEnumerable<string> After(IEnumerable<string> lines, string prefix) =>
             (lines ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(prefix, StringComparison.Ordinal)).Select(line => line.Substring(prefix.Length));
         public static string TeleportName(SceneObservation entry) {

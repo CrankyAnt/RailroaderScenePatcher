@@ -238,7 +238,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             context.Read(() => refusal = bells ? CrossingDeviceWorld.BellRefusal(go) : CrossingDeviceWorld.MastRefusal(go));
             if (!bells && refusal == null && target.GetType().FullName != ExistingEquipmentScene.MastComponent)
                 refusal = new Refusal(RefusalCode.Structure, "this gate isn't attached to a crossing light, so it isn't part of a mast");
-            if (!bells) context.Read(() => details.Bindings.AddRange(CrossingDeviceWorld.Describe(go)));
+            if (!bells) context.Read(() => details.Bindings.AddRange(CrossingDeviceWorld.Describe(go).Select(line => ObservedBinding.Sentence(line))));
             context.Read(() => details.RuntimeNotes.AddRange(CrossingDeviceWorld.CullingState(go)));
             for (var t = go.transform.parent; t != null; t = t.parent)
                 if (context.Incoming.TryGetValue(t.gameObject, out var above))

@@ -16,7 +16,7 @@ static class SupportedEditsTests {
         string only = null, object handle = null, IEnumerable<ObservedReference> references = null, Refusal refusal = null, GroundMaskHolders groundMask = null,
         string groupMove = null, IEnumerable<string> readers = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, component, structure), family, active,
-            new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, bindings ?? Array.Empty<string>(), dependencies ?? Array.Empty<string>(),
+            new[] { 0.0, 0, 0 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings ?? Array.Empty<string>()), dependencies ?? Array.Empty<string>(),
             Array.Empty<string>(), only ?? operations, new SceneObservationDetails {
                 InspectionOnly = only, GroupPath = groupPath, HolderPath = holderPath, Bridge = bridge, ConnectionReferences = references, Refusal = refusal,
                 GroundMask = groundMask, GroupMoveRefusal = groupMove, SetupReaders = readers
@@ -299,7 +299,7 @@ static class SupportedEditsTests {
             var o = fiction.First(f => f.Path == path);
             var (entry, live, expected, cls) = Listed(map, o, verdicts);
             var mask = new GroundMaskHolders(true, new[] { o.Name }, true, o.TopSceneObject || o.ChildObject, o.TopSceneObject);
-            var masked = Entry(entry.Family, entry.Identity.Structure, entry.Operations, entry.Identity.Path, bindings: entry.OtherBindings, readers: entry.SetupReaders, groupPath: entry.GroupPath, holderPath: entry.HolderPath, bridge: entry.Bridge,
+            var masked = Entry(entry.Family, entry.Identity.Structure, entry.Operations, entry.Identity.Path, bindings: entry.OtherBindings.Select(binding => binding.Line), readers: entry.SetupReaders, groupPath: entry.GroupPath, holderPath: entry.HolderPath, bridge: entry.Bridge,
                 dependencies: new[] { mask.Dependency }, groundMask: mask);
             Check(masked.GroundMask != null && Signature(masked, live) == expected, path + " (" + cls + ")");
         }
@@ -322,5 +322,5 @@ static class SupportedEditsTests {
 static class EditEntries {
     public static SceneObservation Of(string family, string? structure, string? operations, BridgeKind bridge = BridgeKind.None, Refusal refusal = null) =>
         new SceneObservation(new object(), new TargetIdentity("scene", "World/Edit", "UnityEngine.Transform", structure), family, true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 },
-            new string[0], new string[0], new string[0], operations, new SceneObservationDetails { Bridge = bridge, Refusal = refusal });
+            Array.Empty<ObservedBinding>(), new string[0], new string[0], operations, new SceneObservationDetails { Bridge = bridge, Refusal = refusal });
 }

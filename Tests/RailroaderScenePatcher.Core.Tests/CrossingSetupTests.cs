@@ -278,7 +278,7 @@ static class CrossingSetupTests {
     }
 
     static void ThePlacementTabOffersTheModesOfAWholeMove() {
-        var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, new string[0], new string[0], new string[0], ObjectOperations.CrossingControllerOperations);
+        var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, Array.Empty<ObservedBinding>(), new string[0], new string[0], ObjectOperations.CrossingControllerOperations);
         var edits = SupportedEdits.Of(entry);
         Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
             && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity)

@@ -135,7 +135,7 @@ static class PatchEditingTests {
     static void SessionDetailsFollowUnsavedRemovalAndUndo() {
         const string mod = "author/pack"; var json = Doc(Mod("move-p", "p", Fixed(112)));
         var w = NewWorld(json, scenePatchFileKey: mod); var none = Array.Empty<string>();
-        w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "Board", true, w.Box.Position, w.Box.Rotation, none, none, none, null) };
+        w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "Board", true, w.Box.Position, w.Box.Rotation, Array.Empty<ObservedBinding>(), none, none, null) };
         var inventory = new SceneInventory(w.Scene); inventory.Refresh();
         var definitions = new SuppliedDefinitions(); var disk = new LoadedMod(new PatchSource(mod, mod, "1.0"), json, null, true);
         definitions.Read(new[] { disk });
@@ -217,7 +217,7 @@ static class PatchEditingTests {
         Assert((string)NewWorld(maps: new[] { "other/upper-layer", "rr/bushnell-whittier" }).ScenePatchFile["sourceMap"]["mapId"] == "rr/bushnell-whittier", "Editing layer names bottom layer");
     }
     static void CopyIdNamesTheScenePatchFilesSceneTargetMap() {
-        var entry = new SceneObservation(new Box(), P, "Board", true, new[] { 112.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }, new string[0], new string[0], new string[0], "Fixed placement");
+        var entry = new SceneObservation(new Box(), P, "Board", true, new[] { 112.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement");
         foreach (var (maps, expected) in new[] { (NoLayers, "author/own-map"), (TwoLayers, "rr/bushnell-whittier") }) {
             var copied = JObject.Parse(NewWorld(maps: maps).Session.CopyId(entry));
             Assert((string)copied["sourceMap"]["mapId"] == expected && (string)copied["target"]["path"] == "p" && (double)copied["placement"]["position"][0] == 112, "Copy ID names " + expected);
@@ -637,7 +637,7 @@ static class PatchEditingTests {
     static void InspectedEditsBindToTheirObservation() {
         var w = NewWorld();
         w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "Board", w.Box.Active, new[] { w.Box.Position[0] + w.Scene.Origin, w.Box.Position[1], w.Box.Position[2] },
-            w.Box.Rotation, new string[0], new string[0], new string[0], "Fixed placement") };
+            w.Box.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement") };
         var inventory = new SceneInventory(w.Scene); inventory.Refresh(); var inspected = inventory.Pin(inventory.Entries.Single());
         Assert(w.Session.Edit(P, PlacementAt(112), null, inspected).Applied && w.Box.X == 12, "Bound edit applies");
         var mutations = w.Scene.MutationCalls; var outcome = w.Session.Edit(P, PlacementAt(130), null, inspected);
@@ -684,7 +684,7 @@ static class PatchEditingTests {
         var w = NewWorld();
         w.Box.Position = new[] { 7.0, 2.0, 3.0 };
         w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "board", w.Box.Active, w.Scene.Read(w.Box).Placement.Position,
-            w.Box.Rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement") };
+            w.Box.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "placement") };
         var inventory = new SceneInventory(w.Scene); inventory.Refresh();
         HelperMarking Mark() => HelperMarkers.Mark(new WorldPoint(w.Box.Position[0], w.Box.Position[1], w.Box.Position[2] + 50), eye, Array.Empty<ObjectMarkingBox>(), Camera, view);
         double ScreenX(double x) => 1280 * (1 + x * .5625 / 53);

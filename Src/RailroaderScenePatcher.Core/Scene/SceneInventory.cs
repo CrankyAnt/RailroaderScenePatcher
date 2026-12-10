@@ -83,7 +83,8 @@ public static class DiscoveryWalk {
     }
 }
 public sealed class SceneObservationDetails {
-    public IEnumerable<string>? MarkerBindings { get; set; }
+    public IEnumerable<ObservedBinding>? MarkerBindings { get; set; }
+    public string? MarkerNote { get; set; }
     public IEnumerable<string>? SetupReaders { get; set; }
     public IEnumerable<string>? RuntimeState { get; set; }
     public bool? Enabled { get; set; }
@@ -136,9 +137,10 @@ public sealed class SceneObservation {
     public IReadOnlyList<double> Position { get; }
     public IReadOnlyList<double> Rotation { get; }
     public IReadOnlyList<string> Bindings { get; }
-    public IReadOnlyList<string> MarkerBindings { get; }
+    public IReadOnlyList<ObservedBinding> MarkerBindings { get; }
+    public string? MarkerNote { get; }
     public IReadOnlyList<string> SetupReaders { get; }
-    public IReadOnlyList<string> OtherBindings { get; }
+    public IReadOnlyList<ObservedBinding> OtherBindings { get; }
     internal InteractiveBindings Interactive { get; }
     internal IndustryStorage IndustryStorage { get; }
     internal GroundMaskHolders? GroundMask { get; }
@@ -189,7 +191,7 @@ public sealed class SceneObservation {
     /// <summary>The storage name. It stays out of the fingerprint because industry and load names resolve after ops data loads.</summary>
     public string? Storage { get; }
     public IReadOnlyList<double>? GamePosition { get; }
-    public static string MarkerIdBinding(string? id, string? type) => "Marker ID=" + id + "; type=" + type;
+    public static ObservedBinding MarkerIdBinding(string? id, string? type) => ObservedBinding.Of("Marker", ("ID", id ?? ""), ("type", type ?? ""));
     public string? MarkerId { get; }
     public SceneObservation(
         object handle,
@@ -198,7 +200,7 @@ public sealed class SceneObservation {
         bool active,
         IEnumerable<double> position,
         IEnumerable<double> rotation,
-        IEnumerable<string> bindings,
+        IEnumerable<ObservedBinding> bindings,
         IEnumerable<string> dependencies,
         IEnumerable<string> problems,
         string? operations,
@@ -251,10 +253,12 @@ public sealed class SceneObservation {
         DisplayName = d.DisplayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
         Position = Array.AsReadOnly(position.ToArray());
         Rotation = Array.AsReadOnly(rotation.ToArray());
-        MarkerBindings = Array.AsReadOnly((d.MarkerBindings ?? Array.Empty<string>()).ToArray());
+        MarkerNote = d.MarkerNote;
+        var marker = d.MarkerBindings ?? Array.Empty<ObservedBinding>();
+        MarkerBindings = Array.AsReadOnly((MarkerNote == null ? marker : marker.Append(ObservedBinding.Sentence(MarkerNote, ObservedBinding.MarkerNoteCaption))).ToArray());
         SetupReaders = Array.AsReadOnly((d.SetupReaders ?? Array.Empty<string>()).ToArray());
         OtherBindings = Array.AsReadOnly(bindings.ToArray());
-        Bindings = Array.AsReadOnly(MarkerBindings.Concat(SetupReaders).Concat(OtherBindings).ToArray());
+        Bindings = Array.AsReadOnly(MarkerBindings.Select(binding => binding.Line).Concat(SetupReaders).Concat(OtherBindings.Select(binding => binding.Line)).ToArray());
         Interactive = d.Interactive ?? InteractiveBindings.None;
         IndustryStorage = d.IndustryStorage ?? IndustryStorage.None;
         GroundMask = d.GroundMask;

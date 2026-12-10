@@ -55,12 +55,12 @@ static class ChildObjectTests {
             var observed = World.Observe(Group);
             if (handle == Group) {
                 var root = observed.Root;
-                return new SceneObservation(Group, GroupId, SceneObjectRules.Family, root.Active == true, root.Placement.Position, root.Placement.Rotation, new string[0], new string[0], new string[0], "group");
+                return new SceneObservation(Group, GroupId, SceneObjectRules.Family, root.Active == true, root.Placement.Position, root.Placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "group");
             }
             var part = (FakePart)handle; var state = World.ObservePart(part).Part; var path = World.PartsAt.Single(p => p.Value.Contains(part)).Key;
             var active = observed.Root.Active == true; for (var p = part; p != null; p = p.Parent) active &= observed.Parts.Single(o => ReferenceEquals(o.Handle, p)).ActiveSelf;
             return new SceneObservation(part, new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure), SceneObjectRules.ChildFamily,
-                active, state.Placement.Position, state.Placement.Rotation, new string[0], new string[0], new string[0], "part", new SceneObservationDetails { GroupPath = Mill });
+                active, state.Placement.Position, state.Placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "part", new SceneObservationDetails { GroupPath = Mill });
         }
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
@@ -377,7 +377,7 @@ remove    | yes";
         var outside = new[] { 1600.0, 10, 20 };
         SceneObservation PartRow(string name, FakePart part) {
             var separate = f.World.IsSeparatePart(part); var placed = f.MapOf(part);
-            return new SceneObservation(part, PartId(name), SceneObjectRules.ChildFamily, true, placed.Position, placed.Rotation, new string[0], new string[0], new string[0], "part",
+            return new SceneObservation(part, PartId(name), SceneObjectRules.ChildFamily, true, placed.Position, placed.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "part",
                 new SceneObservationDetails { GroupPath = separate ? null : Mill, SeparatePart = separate, SeparateFrom = separate ? Mill : null });
         }
         IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
@@ -390,7 +390,7 @@ remove    | yes";
                 case "remove": Assert(session.Remove(PartId("Jetty")).Applied, line + ": Remove applies"); break;
             }
             var root = f.World.Observe(f.Group).Root;
-            var group = new SceneObservation(f.Group, GroupId, SceneObjectRules.Family, true, root.Placement.Position, root.Placement.Rotation, new string[0], new string[0], new string[0], "group");
+            var group = new SceneObservation(f.Group, GroupId, SceneObjectRules.Family, true, root.Placement.Position, root.Placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "group");
             SceneObservation platform = PartRow("Platform", f.Platform), jetty = PartRow("Jetty", f.Jetty);
             var rows = new List<SceneObservation> { group, platform, jetty };
             OutlinerGrouping.InvalidatePlaces();

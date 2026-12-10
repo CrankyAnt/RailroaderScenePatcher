@@ -21,7 +21,7 @@ static class RecoveryCoverageTests {
         Assert(session.AddDetection(Crossing, "siding", Extra()).Applied && OwnedAnywhere(f) == 3, "First addition applies");
         var kept = f.Crossing.Circuits[2]; var keptSpans = kept.Spans.ToArray();
         f.World.FailSetSpansOnce = true; f.World.StickyDestroy = true;
-        var panel = new Scene { Observations = () => new[] { new SceneObservation(f.Crossing, Crossing, "Crossing", true, new double[] { 5, 0, 7 }, new double[] { 0, 0, 0, 1 }, new string[0], new[] { "Owned spans " + OwnedAnywhere(f) }, new string[0], "Crossing coverage") } };
+        var panel = new Scene { Observations = () => new[] { new SceneObservation(f.Crossing, Crossing, "Crossing", true, new double[] { 5, 0, 7 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new[] { "Owned spans " + OwnedAnywhere(f) }, new string[0], "Crossing coverage") } };
         var inventory = new SceneInventory(panel); inventory.Refresh();
         var feedback = new EditFeedback();
         Outcome failed = null;

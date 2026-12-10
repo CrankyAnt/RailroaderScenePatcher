@@ -217,8 +217,8 @@ static class PatchEnginePinTests {
         var pId = new TargetIdentity("s", "p", "c");
         var qId = new TargetIdentity("s", "q", "c");
         scene.Observations = () => new[] {
-            new SceneObservation(p, pId, "Board", true, p.Position.ToArray(), p.Rotation.ToArray(), EmptyStrings, EmptyStrings, EmptyStrings, "Fixed"),
-            new SceneObservation(q, qId, "Board", true, q.Position.ToArray(), q.Rotation.ToArray(), EmptyStrings, EmptyStrings, EmptyStrings, "Fixed")
+            new SceneObservation(p, pId, "Board", true, p.Position.ToArray(), p.Rotation.ToArray(), Array.Empty<ObservedBinding>(), EmptyStrings, EmptyStrings, "Fixed"),
+            new SceneObservation(q, qId, "Board", true, q.Position.ToArray(), q.Rotation.ToArray(), Array.Empty<ObservedBinding>(), EmptyStrings, EmptyStrings, "Fixed")
         };
         var inventory = new SceneInventory(scene);
         inventory.Refresh();

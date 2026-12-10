@@ -110,25 +110,6 @@ internal sealed class InventoryPresentationState {
         if (inventory.Entries.Count - OutlinerGrouping.HiddenCount(inventory.Entries) > 0) return null;
         return inventory.UnlistedReasons.All(reason => reason == SceneObjectRules.RuntimeObject) ? NoEditableObjects : null;
     }
-    internal static (string Group, IReadOnlyList<KeyValuePair<string, string>> Values)? BindingValues(string? line) {
-        if (line == null) return null;
-        var first = line.IndexOf('=');
-        if (first < 0) return null;
-        var space = line.LastIndexOf(' ', first);
-        var group = space < 0 ? "" : line.Substring(0, space);
-        var values = new List<KeyValuePair<string, string>>();
-        string? key = null;
-        var value = "";
-        foreach (var part in line.Substring(space + 1).Split(ValueSeparator, StringSplitOptions.None)) {
-            var equals = part.IndexOf('=');
-            if (equals <= 0) { if (key != null) value += "; " + part; continue; }
-            if (key != null) values.Add(new KeyValuePair<string, string>(key, value));
-            key = part.Substring(0, equals); value = part.Substring(equals + 1);
-        }
-        if (key != null) values.Add(new KeyValuePair<string, string>(key, value));
-        return (group, values);
-    }
-    static readonly string[] ValueSeparator = { "; " };
     internal static string? MarkerIdOf(SceneObservation? entry) => entry?.MarkerId;
     internal static IReadOnlyList<SceneObservation> OtherMarkerIdHolders(IEnumerable<SceneObservation>? entries, SceneObservation? before, SceneObservation? after) {
         var ids = new HashSet<string>(new[] { MarkerIdOf(before), MarkerIdOf(after) }.OfType<string>(), StringComparer.Ordinal);

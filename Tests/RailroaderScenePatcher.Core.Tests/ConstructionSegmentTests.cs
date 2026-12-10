@@ -255,7 +255,7 @@ static class ConstructionSegmentTests {
         Assert(ConstructionSegmentEditing.SegmentText(new[] { "S-b", "S-a" }) == "S-a, S-b", "Field shows set in ordinal order");
         Assert(ConstructionSegmentEditing.AddSegment("S-a", "S-b") == "S-a, S-b" && ConstructionSegmentEditing.AddSegment("S-a, S-b", "S-a") == "S-a, S-b" && ConstructionSegmentEditing.AddSegment("", "S-a") == "S-a", "Picked adds segment once");
         SceneObservation ObserveSegments(string[] ids, ISet<string> known) => new SceneObservation(new object(), GroupId(Bryson),
-            "Scene object", true, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Construction segments",
+            "Scene object", true, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Construction segments",
             new SceneObservationDetails { ConnectionReferences = ids.Select(id => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, known), isBinding: true)) });
         var bridge = ObserveSegments(new[] { "cjwp8g", "S-a" }, new HashSet<string>(StringComparer.Ordinal) { "S-a" });
         Assert(bridge.MissingConstructionSegments.SequenceEqual(new[] { "cjwp8g" }), "Observation identifies missing segment");

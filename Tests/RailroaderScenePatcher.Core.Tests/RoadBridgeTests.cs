@@ -70,7 +70,7 @@ static class RoadBridgeTests {
     static void UseInGameReadsTheRoadBridgeSubgroup() {
         SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string kind = null, GroundMaskHolders mask = null) =>
             new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-                new string[0], dependencies, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails {
+                Array.Empty<ObservedBinding>(), dependencies, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails {
                     GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.Bridge : null, Kind = kind, Bridge = kind == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None,
                     GroundMask = mask
                 });
@@ -79,7 +79,7 @@ static class RoadBridgeTests {
         var bridge = Entry(GovBridge, new[] { "Culling", line }, kind: SceneObjectCategories.RoadBridges, mask: mask);
         Assert(InventoryPresentationState.UseInGame(Entry(GovBridge + "/Deck", new[] { "Culling" }, GovBridge), bridge) == InventoryPresentationState.PartDecorative, "A part of a road bridge keeps the part's text");
         var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            new string[0], new[] { "Culling", line }, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Kind = SceneObjectCategories.RoadBridges, GroundMask = mask });
+            Array.Empty<ObservedBinding>(), new[] { "Culling", line }, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Kind = SceneObjectCategories.RoadBridges, GroundMask = mask });
         Assert(!InventoryPresentationState.UseInGame(filedOnly, null).Contains("Map Editor"), "Filed-only road bridge has no road bridge text");
         var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, kind: SceneObjectCategories.RailBridges);
         Assert(InventoryPresentationState.UseInGame(rail, null) == InventoryPresentationState.Decorative, "A rail bridge without a controller keeps its text");

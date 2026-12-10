@@ -555,7 +555,7 @@ static class BindingTests {
         SceneObservation Scan(ISet<string> ids) {
             var rows = ObservedReference.MarkerRegistrations(new[] { reg }, ids).ToArray();
             return new SceneObservation(new object(), new TargetIdentity(scene, "World/Large Scenery/Bryson/Bryson Signs/Yard Limit", "Track.TrackMarker"),
-                "Generic track marker", false, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(),
+                "Generic track marker", false, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(),
                 "Track binding", new SceneObservationDetails {
                     MarkerId = "Mg6m", MarkerLocation = stored, DuplicateMarkerId = true, ConnectionReferences = rows,
                     DependencyReferences = new[] { ObservedReference.StoredMarkerBinding(stored, ids) }.Concat(rows)

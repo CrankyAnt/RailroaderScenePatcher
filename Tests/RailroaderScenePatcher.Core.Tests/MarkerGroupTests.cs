@@ -112,7 +112,7 @@ static class MarkerGroupTests {
     }
     // The group range dissolves Bryson Signs: Yard Limit stays in range, Yard Limit (1) and Speed Sign (2) split off.
     static SceneObservation SignRow(TargetIdentity id, string family, bool separate) => new SceneObservation(new object(), id, family, true,
-        new double[] { 0, 0, 0 }, Identity, new string[0], new string[0], new string[0], "Placement",
+        new double[] { 0, 0, 0 }, Identity, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement",
         new SceneObservationDetails { SeparatePart = separate, SeparateFrom = separate ? Group : null });
     static List<SceneObservation> SignRows(bool dissolved) => new List<SceneObservation> {
         SignRow(GroupId(), SceneObjectRules.Family, false), SignRow(MarkerId(YardPath), SceneFamilies.TrackMarker, false),

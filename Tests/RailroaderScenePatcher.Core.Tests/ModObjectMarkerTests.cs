@@ -251,7 +251,7 @@ static class ModObjectMarkerTests {
 
     static void SupportedEditsOfferSetReplacementMarkerIdOnAModObject() {
         SceneObservation Row(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, PostComponent, MilepostScene.Structure), SceneFamilies.Milepost, true,
-            new double[] { 0, 0, 0 }, Upright, new[] { "Marker segment=Sjdl; end=a; distance=10" }, Array.Empty<string>(), Array.Empty<string>(), "binding");
+            new double[] { 0, 0, 0 }, Upright, BindingLines.Of("Marker segment=Sjdl; end=a; distance=10"), Array.Empty<string>(), Array.Empty<string>(), "binding");
         var made = Row(ModObjects.Path(PostPath, "author/pack", "mod-object-post"));
         var live = new SupportedEdits.Live { Present = true, MarkerIdReason = ReplacementMarkerIdState.MarkerIdUnavailableRefusal(SceneFamilies.Milepost, true, ThirdDraw, 0, true) };
         Assert(SupportedEdits.ReasonOf(SupportedEdits.Of(made, live), SupportedEdits.MarkerId) == null

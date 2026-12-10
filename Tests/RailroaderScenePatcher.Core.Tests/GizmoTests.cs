@@ -40,7 +40,7 @@ static class GizmoTests {
         internal Fixture(string patch = null) {
             Store.Patch = patch; Scene.Objects["p"] = new List<object> { Box };
             Scene.Observations = () => new[] { new SceneObservation(Box, Target, "board", Box.Active,
-                Scene.Read(Box).Placement.Position, Box.Rotation, new[] { "unchanged-binding" }, Array.Empty<string>(), Array.Empty<string>(), "placement") };
+                Scene.Read(Box).Placement.Position, Box.Rotation, BindingLines.Of("unchanged-binding"), Array.Empty<string>(), Array.Empty<string>(), "placement") };
             Engine = new PatchEngine(Scene); Session = new PatchEditingSession(Engine, MapEditor, Store); MapEditor.Session = Session;
             Inventory = new SceneInventory(Scene); Inventory.Refresh();
         }

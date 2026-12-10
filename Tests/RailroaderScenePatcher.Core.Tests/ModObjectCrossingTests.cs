@@ -443,7 +443,7 @@ static class ModObjectCrossingTests {
         var pad = world.SourcePad(0);
         var state = new DuplicateState();
         state.Begin(new SceneObservation(pad, PadId(CrossingPath + "/" + PadNames[0]), SceneFamilies.CrossingPad, true,
-            pad.Position, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Placement"));
+            pad.Position, Upright, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement"));
         state.Place();
         var placed = state.Tick(new FakePlacingPointer(new double[] { 9000, 14, 9000 }, new double[] { 100, 200 }),
             (source, placement) => session.PlaceModObject(source.Identity, placement, null, source.GroupPath, Draws()));
@@ -516,10 +516,10 @@ static class ModObjectCrossingTests {
         public bool Active(object crossing) => true;
     }
     static SceneObservation Crossbuck(string path, string padMarkerId = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, SceneObjects.ComponentType, SceneObjects.Structure, padMarkerId),
-        SceneObjectRules.Family, true, new double[] { 0, 0, 0 }, Upright, new string[0], new string[0], new string[0], "Fixed placement",
+        SceneObjectRules.Family, true, new double[] { 0, 0, 0 }, Upright, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement",
         new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
     static SceneObservation PadRow(string path, string markerId) => new SceneObservation(new object(), PadId(path), SceneFamilies.CrossingPad, true,
-        new double[] { 0, 0, 0 }, Upright, new string[0], new string[0], new string[0], "Fixed placement",
+        new double[] { 0, 0, 0 }, Upright, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement",
         new SceneObservationDetails { MarkerBindings = new[] { SceneObservation.MarkerIdBinding(markerId, "Generic") }, MarkerId = markerId });
     // Puts one crossing object at the path into the inventory and, unless inWorld is false, into the world Resolve
     // reads: its crossbucks, each with the pad marker ID the native rule gives it, and a pad in it for each marker ID.
@@ -602,12 +602,12 @@ static class ModObjectCrossingTests {
         foreach (var id in new[] { "Mold1", "Mold2", "Mold3" }) {
             foreach (var sign in new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)" })
                 listed.Add(new SceneObservation(new object(), new TargetIdentity(Scene, OldRiverPath + "/" + sign, SceneObjects.ComponentType, SceneObjects.Structure, id), SceneFamilies.SceneObject, true,
-                    new double[] { 5350, 10, 5747 }, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "placement",
+                    new double[] { 5350, 10, 5747 }, Upright, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "placement",
                     new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true }));
             listed.Add(new SceneObservation(new object(), PadId(OldRiverPath + "/Crossing Pad"), SceneFamilies.CrossingPad, true, new double[] { 5350, 10, 5747 }, Upright,
-                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "binding",
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "binding",
                 new SceneObservationDetails { OriginalPadMarkerId = id, MarkerId = id == "Mold2" ? "Mreplacement" : id,
-                    MarkerBindings = new[] { SceneObservation.MarkerIdBinding(id == "Mold2" ? "Mreplacement" : id, "Generic"), "Marker segment=Nnew; end=a; distance=20" } }));
+                    MarkerBindings = new[] { SceneObservation.MarkerIdBinding(id == "Mold2" ? "Mreplacement" : id, "Generic"), ObservedBinding.Sentence("Marker segment=Nnew; end=a; distance=20") } }));
         }
         var logPending = OutlinerGrouping.LogPending;
         OutlinerGrouping.Result built;
@@ -621,7 +621,7 @@ static class ModObjectCrossingTests {
         Assert(!built.Crossings.Any(line => line.StartsWith("unmatched", StringComparison.Ordinal)) && unprotected.Length == 3
             && new[] { "Mold1", "Mold2", "Mold3" }.All(id => unprotected.Count(line => line.Contains("pad marker " + id) && line.Contains(SceneFamilies.CrossingPad + " ")) == 1),
             "Each pad joins its own crossing node");
-        var crossing = new SceneObservation(new object(), alarka[0].Identity, CrossingObjectScene.Family, true, new double[] { 0, 0, 0 }, Upright, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), null);
+        var crossing = new SceneObservation(new object(), alarka[0].Identity, CrossingObjectScene.Family, true, new double[] { 0, 0, 0 }, Upright, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), null);
         Assert(DuplicateState.Reason(crossing, new[] { SceneFamilies.SceneObject, SceneFamilies.ChildObject, SceneFamilies.CrossingPad, SceneFamilies.TrackMarker }) == null
             && DuplicateState.Reason(crossing, new[] { SceneFamilies.SceneObject, SceneFamilies.Milepost }) == DuplicateState.HoldsRisk(SceneFamilies.Milepost), "Duplicate eligibility follows held families");
     }
@@ -637,7 +637,7 @@ static class ModObjectCrossingTests {
             return new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)", "Crossing Pad" }.Select(name => {
                 var from = entries.Single(e => e.Identity.Path == AlarkaPath + "/" + name);
                 var row = new SceneObservation(new object(), new TargetIdentity(from.Identity.Scene, made + "/" + name, from.Identity.Component, from.Identity.Structure), from.Family, true, at, Upright,
-                    from.Bindings, Array.Empty<string>(), Array.Empty<string>(), from.Operations,
+                    BindingLines.Of(from.Bindings), Array.Empty<string>(), Array.Empty<string>(), from.Operations,
                     new SceneObservationDetails { Category = from.Category, Kind = from.Kind, Crossbuck = from.Crossbuck });
                 facts[row] = facts[from];
                 return row;

@@ -35,7 +35,7 @@ static class StarterPlacementTests {
                 var lines = new List<string>(); if (problem != null) lines.Add(problem); if (reading.Note != null) lines.Add(reading.Note);
                 var defects = BindingRules.Problems(enabled, lines.Where(l => !BindingRules.IsNote(l)), reading.Need == BindingNeed.ReadAnyway ? lines.Where(l => !BindingRules.IsNote(l)) : new string[0]);
                 yield return new SceneObservation(marker, new TargetIdentity("level4", "Setups/Starter Equipment Setup/" + marker.Name, "Track.TrackMarker", starter ? null : "track-marker-v1"), family, enabled,
-                    new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, bindings, new string[0], defects,
+                    new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings), new string[0], defects,
                     starter ? StarterPlacements.Operations : "Track binding", new SceneObservationDetails { Enabled = enabled, Notes = lines.Where(BindingRules.IsNote).ToArray() });
             }
         }

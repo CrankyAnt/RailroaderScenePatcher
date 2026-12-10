@@ -167,7 +167,7 @@ static class SharedPathTargetTests {
         var firstId = TargetKeys.For("s", Shared, "c", null, new[] { 2286.12, -1678.4 }, 2);
         var secondId = TargetKeys.For("s", Shared, "c", null, new[] { 1859.5, 775.25 }, 2);
         SceneObservation Observed(Box box, TargetIdentity identity) => new SceneObservation(box, identity, "object", box.Active,
-            new[] { box.X + scene.Origin, box.Position[1], box.Position[2] }, box.Rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "fixed placement");
+            new[] { box.X + scene.Origin, box.Position[1], box.Position[2] }, box.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "fixed placement");
         scene.Observations = () => new[] { Observed(first, firstId), Observed(second, secondId) };
         var engine = new PatchEngine(scene); var editor = new NativeMapEditor(); var session = new PatchEditingSession(engine, editor, new Store()); editor.Session = session;
         var tracks = new SnapTracks();
@@ -247,14 +247,14 @@ static class SharedPathTargetTests {
     }
     static SceneObservation Marker(string path, double x, double z, double[] game = null, string markerId = null) =>
         new SceneObservation(new object(), new TargetIdentity("s", path, TargetKeys.MarkerComponent, TrackMarkerScene.Structure) { MarkerId = markerId }, "Generic track marker", true, new[] { x, 600, z }, new double[] { 0, 0, 0, 1 },
-            new string[0], new string[0], new string[0], "Placement", new SceneObservationDetails { GamePosition = game ?? new[] { x, z } });
+            Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement", new SceneObservationDetails { GamePosition = game ?? new[] { x, z } });
     static void OutlinerNumbersObjectsThatShareAPath() {
         var listing = new FakeInspectionScene();
         // The Alarka end sign moved by this mod far north: its number stays where the game placed it.
         var alarkaEnd = Marker(Shared, 1800, 9000, new[] { 2286.0, -1678 }, "Mab1");
         var junction = Marker(Shared, 1859, 775, markerId: "Mab2");
         var wilmot = new SceneObservation(new object(), new TargetIdentity("s", Unique, "Helpers.Culling.RendererCuller"), "Location sign", true, new[] { 16377.0, 600, 2296 }, new double[] { 0, 0, 0, 1 },
-            new string[0], new string[0], new string[0], "Placement");
+            Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement");
         listing.Objects.AddRange(new[] { junction, alarkaEnd, wilmot });
         var inventory = new SceneInventory(listing); inventory.Refresh();
         OutlinerGrouping.InvalidatePlaces();

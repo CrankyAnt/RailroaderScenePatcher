@@ -148,7 +148,7 @@ static class SpawnPointTests {
     // The Use in the game lines are window text and are checked in the game; the bindings they read are checked here.
     static void BindingsReadBack() {
         var bindings = new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0) };
-        Assert(SpawnPoints.Priority(bindings) == 0 && SpawnPoints.Priority(new[] { SpawnPoints.NameBinding("x") }) == null, "Priority reads back from bindings");
+        Assert(SpawnPoints.Priority(bindings.Select(binding => binding.Line)) == 0 && SpawnPoints.Priority(new[] { SpawnPoints.NameBinding("x").Line }) == null, "Priority reads back from bindings");
         Assert(SpawnPoints.SetupBinding("  ") == null, "Blank setup identifier produces no binding");
     }
     static void RelationshipsAreRefusedBeforeMutation() {

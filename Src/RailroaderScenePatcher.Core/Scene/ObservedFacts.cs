@@ -11,7 +11,7 @@ internal sealed class StorageLink {
     internal StorageLink(string? industryComponentId, string? loadId) { IndustryComponentId = industryComponentId; LoadId = loadId; }
     internal string? IndustryComponentId { get; }
     internal string? LoadId { get; }
-    internal string Line => "Industry storage=" + IndustryComponentId + ", load " + LoadId;
+    internal ObservedBinding Binding => ObservedBinding.Of("", ("Industry storage", IndustryComponentId + ", load " + LoadId));
     internal static bool Same(StorageLink? a, StorageLink? b) =>
         a == null ? b == null : b != null && a.IndustryComponentId == b.IndustryComponentId && a.LoadId == b.LoadId;
 }
@@ -36,14 +36,14 @@ internal sealed class IndustryStorage {
         !StorageLink.Same(Link, other.Link) ? "industry storage" : LogPond != other.LogPond ? "log pond"
         : LogPondsBelow != other.LogPondsBelow ? "log ponds below" : Piles != other.Piles ? "storage piles" : null;
 
-    internal IReadOnlyList<string> Lines {
+    internal IReadOnlyList<ObservedBinding> Bindings {
         get {
-            var lines = new List<string>();
-            if (LogPond) lines.Add("Log pond=this object");
-            if (Link != null) lines.Add(Link.Line);
-            if (LogPondsBelow > 0) lines.Add("Log ponds below=" + Count(LogPondsBelow));
-            if (Piles > 0) lines.Add("Storage piles=" + Count(Piles));
-            return lines;
+            var bindings = new List<ObservedBinding>();
+            if (LogPond) bindings.Add(ObservedBinding.Of("", ("Log pond", "this object")));
+            if (Link != null) bindings.Add(Link.Binding);
+            if (LogPondsBelow > 0) bindings.Add(ObservedBinding.Of("", ("Log ponds below", Count(LogPondsBelow))));
+            if (Piles > 0) bindings.Add(ObservedBinding.Of("", ("Storage piles", Count(Piles))));
+            return bindings;
         }
     }
 

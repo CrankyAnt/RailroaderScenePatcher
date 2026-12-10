@@ -190,7 +190,7 @@ static class DuplicateTests {
         public int Clicks;
         public Window() {
             Session = ModObjectTests.Session(World, out _, out _);
-            Source = new SceneObservation(World.Building, ModObjectTests.Id(ModObjectTests.Station), SceneFamilies.SceneObject, true, new[] { 1733.0, 9, 1473 }, Turn.Yaw(90), new string[0], new string[0], new string[0], "Placement");
+            Source = new SceneObservation(World.Building, ModObjectTests.Id(ModObjectTests.Station), SceneFamilies.SceneObject, true, new[] { 1733.0, 9, 1473 }, Turn.Yaw(90), Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement");
         }
         public int Modifications => ((JObject)JObject.Parse(Session.ScenePatchFileText)["modifications"]).Count;
         // One frame of the window with the recorded input.
@@ -314,7 +314,7 @@ static class DuplicateTests {
         foreach (var (separate, name) in new[] { (false, "A part of its group"), (true, "A separate part") }) {
             var before = window.Modifications;
             var source = new SceneObservation(part, ModObjectTests.PartId(ModObjectTests.Part), SceneFamilies.ChildObject, true, new[] { 1733.0, 9, 1473 }, Turn.Yaw(90),
-                new string[0], new string[0], new string[0], "Placement",
+                Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement",
                 new SceneObservationDetails { GroupPath = separate ? null : ModObjectTests.Station, SeparatePart = separate, SeparateFrom = separate ? ModObjectTests.Station : null });
             window.State.Begin(source); window.State.Place();
             var placed = window.Play(new Frame { Button = 0, X = 320, Y = 470 });

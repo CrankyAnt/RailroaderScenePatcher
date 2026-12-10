@@ -225,7 +225,7 @@ static class SelectionTests {
     static void PatchEditingHistory() {
         var scene = new Scene(); var board = new Box { X = 7, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         var target = new TargetIdentity("s", "board", "c"); scene.Objects[target.Path] = new List<object> { board };
-        scene.Observations = () => new[] { new SceneObservation(board, target, "Board", board.Active, board.Position, board.Rotation, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), "Fixed placement") };
+        scene.Observations = () => new[] { new SceneObservation(board, target, "Board", board.Active, board.Position, board.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Fixed placement") };
         var inventory = new SceneInventory(scene); var store = new Store(); var mapEditor = new NativeMapEditor();
         var editing = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = editing;
         var candidates = new Candidates();

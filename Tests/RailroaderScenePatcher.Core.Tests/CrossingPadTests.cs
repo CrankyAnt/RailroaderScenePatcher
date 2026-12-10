@@ -70,7 +70,7 @@ class FakePadInspection : FakeInspectionScene {
         var components = new List<HierarchyComponent> { new HierarchyComponent(o.Key + " [Track.TrackMarker]", true, false), new HierarchyComponent(o.Key + " [Track.TrackCurveMeshBuilder]", true, false) };
         if (world.Geometry(m).Generated) components.Add(new HierarchyComponent(o.Key + "/Mesh/Curve Mesh [UnityEngine.MeshRenderer]", !world.Visible.TryGetValue(m, out var visible) || visible, true));
         return new SceneObservation(m, new TargetIdentity("BushnellWhittier", o.Key, "Track.TrackMarker", CrossingPadScene.Structure), "Crossing pad marker", m.Active,
-            world.Position(m), world.Rotation(m), new[] { $"Marker segment={m.Segment}; end={m.End}; distance={m.Distance}" },
+            world.Position(m), world.Rotation(m), BindingLines.Of($"Marker segment={m.Segment}; end={m.End}; distance={m.Distance}"),
             HierarchyDependencies.Describe(DescribeAsPad, components), Array.Empty<string>(), "pad binding");
     }));
 }
