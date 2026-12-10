@@ -478,9 +478,7 @@
     "Tests/RailroaderScenePatcher.Core.Tests/SupportedEditsTests.cs": 2,
     "Tests/RailroaderScenePatcher.Core.Tests/TestSupport.cs": 1
   },
-  "godLocators": {
-    "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2
-  },
+  "godLocators": {},
   "layerDependencies": {
     "Src/RailroaderScenePatcher/Railroader/ClassificationEvidence.cs": ["RailroaderScenePatcher.Families"],
     "Src/RailroaderScenePatcher/Railroader/CrossingMastBells.cs": ["RailroaderScenePatcher.Session"],

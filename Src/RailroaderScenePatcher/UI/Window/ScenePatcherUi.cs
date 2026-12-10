@@ -73,11 +73,17 @@ internal sealed class ScenePatcherUi {
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
     static Sprite? lampSprite;
 
-    readonly PatcherBehaviour host;
+    readonly Func<NativePresentation> presentation;
+    readonly Func<SceneObservation?> selectedRow;
+    readonly Func<bool> inventoryStale;
+    readonly (string[] Placement, string[] Binding, Action BindingChanged, Action<int, TMP_InputField> BindInput, Action<TMP_InputField> BeginNumericEdit) edits;
     readonly List<Action> typed = new List<Action>();
 
-    internal ScenePatcherUi(PatcherBehaviour host) { this.host = host; }
-    internal NativePresentation Presentation => host.Presentation;
+    internal ScenePatcherUi(Func<NativePresentation> presentation, Func<SceneObservation?> selected, Func<bool> inventoryStale,
+        (string[] Placement, string[] Binding, Action BindingChanged, Action<int, TMP_InputField> BindInput, Action<TMP_InputField> BeginNumericEdit) edits) {
+        this.presentation = presentation; selectedRow = selected; this.inventoryStale = inventoryStale; this.edits = edits;
+    }
+    internal NativePresentation Presentation => presentation();
 
     internal void ClearTyped() => typed.Clear();
     internal void AddTyped(Action update) => typed.Add(update);
@@ -231,7 +237,7 @@ internal sealed class ScenePatcherUi {
     }
 
     internal void ReferenceField(UIPanelBuilder builder, ObservedReference reference) =>
-        Field(builder, reference.Caption, Breakable(reference.Display(host.Inventory?.IsStale == true)));
+        Field(builder, reference.Caption, Breakable(reference.Display(inventoryStale())));
 
     internal void ObservedBindings(UIPanelBuilder builder, IEnumerable<ObservedReference> references, IEnumerable<string> lines, bool showNoneIfEmpty = false, Action? beforeReferences = null,
         InteractiveBindings? interactive = null) {
@@ -249,18 +255,18 @@ internal sealed class ScenePatcherUi {
     }
 
     internal string StoredBindingReadout() {
-        var selected = host.Selected;
+        var selected = selectedRow();
         var at = selected?.MarkerLocation;
         if (selected == null || at == null) return "Unknown";
         if (String.IsNullOrWhiteSpace(at.Segment)) return "Detached";
-        return ReferenceReadout.Location(at, ReferenceReadout.Current(selected.MarkerLocationStatus, host.Inventory?.IsStale == true));
+        return ReferenceReadout.Location(at, ReferenceReadout.Current(selected.MarkerLocationStatus, inventoryStale()));
     }
 
     internal ReferenceStatus MarkerIdReadoutStatus() =>
-        host.Selected is { } selected ? ReferenceReadout.Current(selected.MarkerIdStatus, host.Inventory?.IsStale == true) : ReferenceStatus.Unverified;
+        selectedRow() is { } selected ? ReferenceReadout.Current(selected.MarkerIdStatus, inventoryStale()) : ReferenceStatus.Unverified;
 
     internal void CurrentMarkerBinding(UIPanelBuilder builder, string? caption) {
-        if (host.Selected is not { } selected) return;
+        if (selectedRow() is not { } selected) return;
         var binding = Breakable(StoredBindingReadout());
         if (caption == null) builder.AddLabel(Literal(binding));
         else Field(builder, caption, binding);
@@ -297,11 +303,11 @@ internal sealed class ScenePatcherUi {
                 var field = input.GetComponent<TMP_InputField>();
                 field.onValueChanged.AddListener(value => {
                     values[index] = value;
-                    if (ReferenceEquals(values, host.BindingFields)) host.PadBinding.UseFields();
+                    if (ReferenceEquals(values, edits.Binding)) edits.BindingChanged();
                     FieldsChanged();
                 });
-                if (ReferenceEquals(values, host.PlacementFields)) field.onSelect.AddListener(_ => host.BeginNumericWorldEdit(field));
-                if (ReferenceEquals(values, host.BindingFields)) host.Inspector.BindInput(index, field);
+                if (ReferenceEquals(values, edits.Placement)) field.onSelect.AddListener(_ => edits.BeginNumericEdit(field));
+                if (ReferenceEquals(values, edits.Binding)) edits.BindInput(index, field);
                 if (numeric(column)) AlignNumeric(input);
                 input.Tooltip(EnteredEditValues.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
                 var layout = input.Ensure<LayoutElement>();
@@ -477,7 +483,7 @@ internal sealed class ScenePatcherUi {
     }
 
     internal void DrawBindingProposal(UIPanelBuilder builder, string[] fields, string? block) {
-        var selected = host.Selected;
+        var selected = selectedRow();
         if (selected?.MarkerLocation is not { } marker || String.IsNullOrWhiteSpace(marker.Segment) || !(selected.Handle is GameObject source) || source == null) return;
         var graph = Graph.Shared;
         if (graph != null) {

@@ -123,7 +123,9 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 Key: () => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + (inventory?.IsStale),
                 Handle: () => Selected!.Handle, Pending: () => Requests.Pending,
                 Busy: () => Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true));
-        Ui = new ScenePatcherUi(this);
+        Ui = new ScenePatcherUi(() => presentation!, () => Selected, () => inventory?.IsStale == true,
+            (Placement: placementFields, Binding: binding, BindingChanged: () => PadBinding.UseFields(), BindInput: (index, field) => Inspector.BindInput(index, field),
+                BeginNumericEdit: BeginNumericWorldEdit));
         Outliner = new OutlinerPanel(Ui, () => Selected, () => inventory, feedback,
             () => UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared),
             (FileLocked: () => FilePanel.Locked, LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
@@ -230,23 +232,13 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         get => inspected;
         set { inspected = value; worldChoice.Selection?.Inspect(value!); }
     }
-    internal SceneInventory Inventory => inventory!;
-    internal NativePresentation Presentation => presentation!;
-    internal MapEditorAttachment Attachment => attachment!;
-    internal SpatialSelection Selection => worldChoice.Selection!;
-    internal EditFeedback Feedback => feedback;
     internal RequestQueue Requests => requests ?? (requests = new RequestQueue(feedback));
-    internal SceneCapabilities Capabilities => capabilities!;
-    internal NativeTrackPoses TrackPoses => trackPoses!;
-    internal string[] PlacementFields => placementFields;
-    internal string[] BindingFields => binding;
     string? WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
     bool IsStarter => Selected != null && Selected.Identity.Structure == StarterPlacementScene.Structure;
     internal bool IsPad => Selected != null && Selected.Identity.Structure == CrossingPadScene.Structure;
     bool Editable => Selected != null && ObjectOperations.EditableStructure(Selected.Identity.Structure) && Selected.Handle is GameObject;
     bool HoldsConstructionSegments => Selected != null && (Selected.Identity.Structure == ConstructionSceneryScene.Structure
         || (Selected.Identity.Structure == SceneObjects.Structure && Selected.Handle is GameObject root && ConstructionSegmentNative.On(root) != null));
-    internal void MarkGizmoEnded() => worldChoice.MarkGizmoEnded();
 
     static EditFeedback NewFeedback() {
         var created = new EditFeedback();
