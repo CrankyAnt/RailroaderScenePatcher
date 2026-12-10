@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual void ApplyFollowUpdate(object target, ObjectState state) => Apply(target, state);
         public virtual string DerivedProblem(object target, ObjectState desired) => null;
 
-        public virtual Placement FramePlacement(object target) => null;
+        public virtual Placement? FramePlacement(object target) => null;
         public virtual Placement Recorded(object target, Placement inMap) => inMap;
         public virtual Placement InMap(object target, Placement recorded) => recorded;
 
@@ -78,7 +78,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual void Plan(IReadOnlyDictionary<object, ObjectState> desired) { }
 
         public virtual bool AcceptsPadMarkerId => false;
-        public virtual string PadMarkerRefusal(TargetIdentity identity) =>
+        public virtual string? PadMarkerRefusal(TargetIdentity identity) =>
             identity?.PadMarkerId == null ? null : TargetIdentity.PadMarkerNotAccepted;
         public virtual bool SupportsPadLength => false;
         internal virtual bool IsCrossingPad(object target) => false;

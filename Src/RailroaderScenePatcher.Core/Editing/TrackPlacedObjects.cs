@@ -25,12 +25,12 @@ namespace RailroaderScenePatcher.Core.Editing {
             foreach (var gone in held.Keys.Where(target => !groups.Alive(target)).ToList()) held.Remove(gone);
             return held.Where(pair => groups.Below(pair.Key, group)).Select(pair => new Kept(pair.Key, pair.Value)).ToArray();
         }
-        internal static void PutBack(IReadOnlyList<Kept> kept) {
+        internal static void PutBack(IReadOnlyList<Kept>? kept) {
             foreach (var one in kept ?? Array.Empty<Kept>())
                 if (PlacementChanged(one))
                     one.World.SetPlacement(one.Target, one.Position, one.Rotation);
         }
-        internal static string Moved(IReadOnlyList<Kept> kept) =>
+        internal static string? Moved(IReadOnlyList<Kept>? kept) =>
             (kept ?? Array.Empty<Kept>()).Any(PlacementChanged)
                 ? "a track marker moved or rotated away from its following placement" : null;
         static bool PlacementChanged(Kept one) =>

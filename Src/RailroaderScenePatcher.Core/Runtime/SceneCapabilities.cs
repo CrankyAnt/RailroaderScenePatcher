@@ -77,7 +77,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
 
     public override bool IsLive(object target, TargetIdentity identity) => Live != null && target != null && Live(target, identity);
     public override TargetKey KeyOf(object target) => target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null! : Keys(target)!;
-    public override Placement FramePlacement(object target) => TryOwner(target, out var owner) ? owner.FramePlacement(target) : null!;
+    public override Placement? FramePlacement(object target) => TryOwner(target, out var owner) ? owner.FramePlacement(target) : null;
     internal override object MarkerGroup(object target) => TryOwner(target, out var owner) ? owner.MarkerGroup(target) : null!;
     public override Placement Recorded(object target, Placement inMap) => TryOwner(target, out var owner) ? owner.Recorded(target, inMap) : inMap;
     public override Placement InMap(object target, Placement recorded) => TryOwner(target, out var owner) ? owner.InMap(target, recorded) : recorded;

@@ -42,7 +42,7 @@ namespace RailroaderScenePatcher.Core.Families {
         internal static string Ambiguous(string id) => "Construction segment " + id + " matches more than one segment on the loaded track. No other segment is used.";
 
         // Accepts native segment sets without graph checks so broken native maps can still be inspected and reverted.
-        public static void Check(IConstructionSegmentWorld world, object target, ConstructionSegments desired) {
+        public static void Check(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired) {
             if (desired == null) return;
             if (world?.ConstructionSegments(target) == null) throw new InvalidPatchDefinitionException(NoRelationship);
             if (desired.IsDetached) throw new InvalidPatchDefinitionException(NoDetach);
@@ -55,19 +55,19 @@ namespace RailroaderScenePatcher.Core.Families {
             }
         }
 
-        public static ConstructionSegments Read(IConstructionSegmentWorld world, object target) {
+        public static ConstructionSegments? Read(IConstructionSegmentWorld? world, object target) {
             var ids = world?.ConstructionSegments(target);
             return ids == null ? null : ConstructionSegments.Of(ids);
         }
 
-        public static void Apply(IConstructionSegmentWorld world, object target, ConstructionSegments desired) {
+        public static void Apply(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired) {
             if (desired == null || world == null) return;
             if (desired.IsDetached) throw new InvalidOperationException(NoDetach);
             if (ConstructionSegments.Same(Read(world, target), desired)) return;
             world.SetConstructionSegments(target, desired.Sorted);
         }
 
-        public static string Verify(IConstructionSegmentWorld world, object target, ConstructionSegments desired) {
+        public static string? Verify(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired) {
             if (desired == null || world == null) return null;
             var now = Read(world, target);
             return ConstructionSegments.Same(now, desired) ? null : "the construction segments read " + (now?.Display ?? "none") + " instead of " + desired.Display;

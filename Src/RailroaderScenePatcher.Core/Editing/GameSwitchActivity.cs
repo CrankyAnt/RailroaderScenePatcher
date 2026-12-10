@@ -25,7 +25,7 @@ public interface IGameSwitchHost {
 }
 
 public interface IDisableRefusal {
-    string DisableRefusal(object target);
+    string? DisableRefusal(object target);
 }
 
 public static class SwitchSlots {

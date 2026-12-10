@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static bool MovedByEdit(bool heldByTarget, IEnumerable<string> holderComponents) => !(heldByTarget && HeldByBoard(holderComponents));
         public GroundMasks(IGroundMaskWorld world) { this.world = world ?? throw new ArgumentNullException(nameof(world)); output = new TerrainOutput(world); }
         internal IReadOnlyList<GroundMaskState> Observe(object scope) => world.Masks(scope) ?? Array.Empty<GroundMaskState>();
-        internal void Follow(object target, object scope, IReadOnlyList<GroundMaskState> before) {
+        internal void Follow(object target, object scope, IReadOnlyList<GroundMaskState>? before) {
             var changed = new HashSet<string>(StringComparer.Ordinal);
             foreach (var mask in Observe(scope)) {
                 var was = before?.FirstOrDefault(b => b.Id == mask.Id);

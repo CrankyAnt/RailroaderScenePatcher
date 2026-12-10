@@ -48,11 +48,11 @@ namespace RailroaderScenePatcher.Core.Families {
             return new ObjectState(placement, World.ActivityRefusal(target) != null ? null : observed.Part.Active);
         }
 
-        public override Placement FramePlacement(object target) => OwnPlacement.Frame(World.ObservePart(target));
-        public override Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(World, Holds, target, inMap);
-        public override Placement InMap(object target, Placement recorded) => OwnPlacement.Current(World, Holds, target, recorded);
+        public override Placement? FramePlacement(object target) => World.ObservePart(target).ParentPlacement;
+        public override Placement Recorded(object target, Placement inMap) => OwnPlacement.Recorded(World, Holds, target, inMap) ?? inMap;
+        public override Placement InMap(object target, Placement recorded) => OwnPlacement.Current(World, Holds, target, recorded) ?? recorded;
 
-        sealed class Snapshot { internal PartObservation Observed; internal Placement Held, Scene; internal bool? Membership; }
+        sealed class Snapshot { internal PartObservation Observed; internal Placement? Held, Scene; internal bool? Membership; }
 
         public override object Capture(object target) => new Snapshot {
             Observed = World.ObservePart(target),
