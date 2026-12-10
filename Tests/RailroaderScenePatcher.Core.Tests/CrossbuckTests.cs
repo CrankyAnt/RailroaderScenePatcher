@@ -254,7 +254,7 @@ static class CrossbuckTests {
     }
 
     static void ObjectTabAndOutliner() {
-        Check(ObjectUse.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == ObjectUse.CrossbuckUse, "Grade crossing routes to crossbuck use");
+        Check(InventoryPresentationState.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == InventoryPresentationState.CrossbuckUse, "Grade crossing routes to crossbuck use");
         const string Andrews = "World/Roads Andrews/Crossing Unprotected - Robbinsville", Topton = "World/Roads Topton/Crossing Unprotected - Robbinsville";
         var paths = new[] { OldRiver + "/Sign-Crossing0 (1)", OldRiver + "/Sign-Crossing0 (1)", Own + "/Sign-Crossing0 (1)", Nantahala + "/Sign-Crossing0 (1)",
             Andrews + "/Sign-Crossing0 (1)", Andrews + "/Sign-Crossing0 (2)", Topton + "/Sign-Crossing0 (1)", Topton + "/Sign-Crossing0 (2)" };

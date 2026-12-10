@@ -145,7 +145,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
             try {
                 if (attachment == null || entry == null) return null;
                 var session = attachment.Session;
-                return ObjectLabels.ShownFailure(InventoryPresentationState.IsChanged(session, Inventory?.Entries, entry), InventoryPresentationState.NotApplied(session, Inventory?.Entries, entry)?.Kind);
+                return InventoryPresentationState.ShownFailure(InventoryPresentationState.IsChanged(session, Inventory?.Entries, entry), InventoryPresentationState.NotApplied(session, Inventory?.Entries, entry)?.Kind);
             } catch { return null; }
         }
 

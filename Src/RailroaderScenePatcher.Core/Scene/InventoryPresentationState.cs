@@ -251,4 +251,132 @@ internal sealed class InventoryPresentationState {
         if (matches.Length <= 1) return matches.Length == 1 ? matches[0] : null;
         return inventory.Entries.FirstOrDefault(item => ReferenceEquals(item, previous)) ?? inventory.Entries.FirstOrDefault(item => item.Matches(previous));
     }
+
+    internal const string Decorative = "Decorative. Moving or disabling this group has no effect on gameplay.";
+    internal const string CrossbuckUse = "Decorative. Moving or disabling this crossbuck has no effect on gameplay.";
+    internal const string PartDecorative = "Decorative. Moving or disabling this part has no effect on gameplay.";
+    internal const string ObjectDecorative = "Decorative. Moving or disabling this object has no effect on gameplay.";
+    internal const string RoadBridgeDecorative = "This bridge is decorative. Edit its road in the Map Editor.";
+    internal const string GroundMaskHolderUse =
+        "This object's ground mask shapes terrain and vegetation. Moving or disabling the object changes the terrain.";
+    internal const string ConstructionDependency =
+        "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
+    const string MarkerGroupUse = "Moving the group keeps its track marker bindings. Disabling it unregisters its markers.";
+
+    internal enum DecorativeUse { None, Group, Part, Object }
+
+    internal readonly struct InGameUse {
+        internal InGameUse(string text, DecorativeUse decorative = DecorativeUse.None) { Text = text; Decorative = decorative; }
+        internal string Text { get; }
+        internal DecorativeUse Decorative { get; }
+        internal static InGameUse Of(DecorativeUse decorative) => new(decorative switch {
+            DecorativeUse.Part => PartDecorative,
+            DecorativeUse.Object => ObjectDecorative,
+            _ => InventoryPresentationState.Decorative,
+        }, decorative);
+    }
+
+    internal static string UseInGame(SceneObservation selected, SceneObservation? group, bool stale = false, bool standsAlone = false,
+        string? listedCategory = null) {
+        var isPart = selected.GroupPath != null && !standsAlone;
+        var namedPart = !standsAlone && (isPart || selected.SeparatePart);
+        var segments = selected.ConnectionReferences.Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment).ToArray();
+        var use = segments.Length != 0 ? new InGameUse(ConstructionUse(segments, stale))
+            : selected.Interactive.Use is { } interactive ? new InGameUse(interactive)
+            : UseOf(namedPart, isPart ? group?.Category : listedCategory ?? selected.Category, selected.Storage, selected.IndustryStorage, standsAlone);
+        if (selected.HoldsTrackMarkers)
+            use = new InGameUse(use.Decorative == DecorativeUse.Group ? MarkerGroupUse : use.Text + " " + MarkerGroupUse);
+        return GroundMaskUse(use, isPart, selected.GroundMask != null, (isPart ? group?.Bridge : selected.Bridge) == BridgeKind.Road).Text;
+    }
+
+    internal static string UseInGame(bool part, string? category, string? storage, IndustryStorage facts, bool standsAlone = false) =>
+        UseOf(part, category, storage, facts, standsAlone).Text;
+
+    internal static string UseInGame(bool part, string? category, string? storage, bool holdsPiles, bool standsAlone = false) =>
+        UseOf(part, category, storage, holdsPiles, standsAlone).Text;
+
+    static InGameUse UseOf(bool part, string? category, string? storage, IndustryStorage facts, bool standsAlone) =>
+        facts.ShowsLogPond ? new InGameUse("Log pond displays " + (storage ?? "industry storage") + ". Moving or disabling does not change industry storage.")
+        : UseOf(part, category, facts.Link != null ? storage : null, facts.Piles > 0, standsAlone);
+
+    static InGameUse UseOf(bool part, string? category, string? storage, bool holdsPiles, bool standsAlone) {
+        if (storage != null) return new InGameUse("Displays " + storage + ". Moving or disabling it does not change industry storage.");
+        if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing) return new InGameUse(CrossbuckUse);
+        if (category != SceneObjectCategories.IndustryProps && category != SceneObjectCategories.LoadingDocks && category != SceneObjectCategories.StorageDisplay)
+            return InGameUse.Of(standsAlone ? DecorativeUse.Object : part ? DecorativeUse.Part : DecorativeUse.Group);
+        return new InGameUse("Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " Storage piles still display." : ""));
+    }
+
+    internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
+        "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of "
+        + Prose.Join(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
+
+    internal static InGameUse GroundMaskUse(InGameUse use, bool part, bool hasMask, bool roadBridge = false) {
+        if (roadBridge && !part && use.Decorative == DecorativeUse.Group)
+            return new InGameUse(hasMask ? RoadBridgeDecorative + " " + GroundMaskHolderUse : RoadBridgeDecorative);
+        if (!hasMask) return use;
+        return new InGameUse(use.Decorative != DecorativeUse.None ? GroundMaskHolderUse : use.Text + " " + GroundMaskHolderUse);
+    }
+
+    internal static string LakeSurfaceDependency(bool batched) => batched
+        ? "This lake surface is fixed in the scene. Edit its lake masks in the Map Editor."
+        : "Lake surface moves with this object. Edit native lake masks in the Map Editor.";
+
+    internal static string StorageName(string? industry, string? load, string? industryComponentId, string? loadId) =>
+        industry != null && load != null && !String.IsNullOrWhiteSpace(industry) && !String.IsNullOrWhiteSpace(load)
+            ? LowerFirst(load) + " storage of " + industry : "storage of load " + loadId + " at industry component " + industryComponentId;
+
+    static string LowerFirst(string word) => word.Length > 1 && Char.IsUpper(word[1]) ? word : Char.ToLowerInvariant(word[0]) + word.Substring(1);
+
+    internal const string PartFamily = "Part";
+    internal const string GroupFamily = "Group";
+    internal const string StandaloneFamily = "Scene object";
+    internal const string SelectGroupTip = "Inspect this part's group of scene objects.";
+
+    internal sealed class Badge {
+        internal Badge(string text, StatusTone tone) { Text = text; Tone = tone; }
+        internal string Text { get; }
+        internal StatusTone Tone { get; }
+
+        internal static readonly Badge Changed = new("* CHANGED", StatusTone.Warning), Added = new("+ ADDED", StatusTone.Good),
+            Refused = new("× REFUSED", StatusTone.Bad), NotApplied = new("× NOT APPLIED", StatusTone.Bad);
+    }
+
+    internal static string? ShownFamily(SceneObservation? entry, bool standsAlone = false) => entry?.FamilyId switch {
+        null => null,
+        FamilyId.ChildObject => standsAlone ? StandaloneFamily : PartFamily,
+        FamilyId.SceneObject => GroupFamily,
+        _ => entry.Family,
+    };
+
+    internal static bool TrackSide(ComplexKind kind, string? category, BridgeKind bridge) =>
+        kind == ComplexKind.GradeCrossingSetup || kind == ComplexKind.RailBridgeConstruction
+        || (kind == ComplexKind.SceneObject && (category == SceneObjectCategories.GradeCrossing || category == SceneObjectCategories.Stations
+            || (category == SceneObjectCategories.Bridge && bridge == BridgeKind.Rail)));
+
+    internal static string GroupLine(bool trackSide) => "Group of scene objects" + (trackSide ? ", not a track group" : "");
+    internal static string GroupMarkerText(string? name, bool trackSide) => (String.IsNullOrEmpty(name) ? "" : name + "\n") + GroupLine(trackSide);
+
+    internal static string InspectionOnlyLine(string? reason) => "Inspection only: " + EditReasons.Sentence(reason);
+
+    internal static string RowMarkers(bool problem, bool changed, bool added, FailureKind? failure = null) =>
+        (problem ? "!" : "") + (failure != null ? "×" : ShowsChanged(changed, added) ? "*" : "") + (added ? "+" : "");
+    static bool ShowsChanged(bool changed, bool added) => changed && !added;
+    internal static FailureKind? ShownFailure(bool changed, FailureKind? failure) => changed ? failure : null;
+    internal static string FailureTooltipLine(FailureKind failure) =>
+        "This mod's modification of this object is " + (failure == FailureKind.Refused ? "refused" : "not applied") + ". The Changes tab gives the reason.";
+
+    internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null) {
+        var badges = new List<Badge>();
+        if (failure != null) badges.Add(failure == FailureKind.Refused ? Badge.Refused : Badge.NotApplied);
+        else if (ShowsChanged(changed, added)) badges.Add(Badge.Changed);
+        if (added) badges.Add(Badge.Added);
+        return badges;
+    }
+
+    internal static List<T> StateParts<T>(T? family, T? inactive, IEnumerable<T>? badges, T? inspectionOnly, T? problems) where T : class {
+        var parts = new List<T>(badges ?? Enumerable.Empty<T>());
+        foreach (var part in new[] { problems, family, inactive, inspectionOnly }) if (part != null) parts.Add(part);
+        return parts;
+    }
 }

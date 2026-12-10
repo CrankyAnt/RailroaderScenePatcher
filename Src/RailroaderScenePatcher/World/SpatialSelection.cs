@@ -66,7 +66,7 @@ namespace RailroaderScenePatcher.World {
                 details.Insert(0, ReferenceReadout.Id(ReferenceKind.Marker, entry.MarkerId, entry.MarkerIdStatus));
             if (entry.MarkerLocation != null)
                 details.Insert(0, "Track binding: " + (String.IsNullOrWhiteSpace(entry.MarkerLocation.Segment) ? "Detached" : ReferenceReadout.Location(entry.MarkerLocation, entry.MarkerLocationStatus)));
-            return new SpatialCandidate(new SelectionCandidate(entry.Handle, SelectionIdentity.SceneObject(entry.Identity), ObjectLabels.ShownFamily(entry), entry.Active),
+            return new SpatialCandidate(new SelectionCandidate(entry.Handle, SelectionIdentity.SceneObject(entry.Identity), InventoryPresentationState.ShownFamily(entry), entry.Active),
                 position, String.Join("\n", details), entry);
         }
 

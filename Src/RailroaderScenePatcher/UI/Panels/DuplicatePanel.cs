@@ -213,7 +213,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     internal void Draw(UIPanelBuilder builder) {
         var source = duplicate.Source!;
         ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
-        ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
+        ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(InventoryPresentationState.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
         ScenePatcherUi.Heading(builder, "Object", null, null).Height(30);
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
             if (duplicate.Instruction != null) ScenePatcherUi.PlainLabel(content, duplicate.Instruction);
@@ -230,7 +230,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
                         .Tooltip("Crossing controller", reference);
             }
             DrawContents(content, source);
-            ScenePatcherUi.Field(content, "Family", ObjectLabels.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source)));
+            ScenePatcherUi.Field(content, "Family", InventoryPresentationState.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source)));
             ScenePatcherUi.Field(content, "Position", DuplicateState.NotPlaced);
         });
         ui.ActionRow(builder, new[] {

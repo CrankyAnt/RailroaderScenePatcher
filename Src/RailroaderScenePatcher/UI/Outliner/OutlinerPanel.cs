@@ -226,8 +226,8 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
             UIOutlineItem Row(OutlinerGrouping.Result built, string key, SceneObservation item, string label, bool dimmed) {
                 byKey[key] = item;
-                var changed = inspector.IsChanged(item); var added = inspector.IsAdded(item); var failure = ObjectLabels.ShownFailure(changed, changed ? inspector.FailureOf(item) : null);
-                var markers = ObjectLabels.RowMarkers(item.Problems.Count != 0, changed, added, failure);
+                var changed = inspector.IsChanged(item); var added = inspector.IsAdded(item); var failure = InventoryPresentationState.ShownFailure(changed, changed ? inspector.FailureOf(item) : null);
+                var markers = InventoryPresentationState.RowMarkers(item.Problems.Count != 0, changed, added, failure);
                 var mark = InventoryPresentationState.RowMark(item);
                 var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";
                 var prefix = markers.Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>").Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>").Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>").Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>") + (markers.Length == 0 ? "" : " ");

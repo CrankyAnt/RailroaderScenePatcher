@@ -727,7 +727,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             else if (item.FamilyId == FamilyId.SceneObject) {
                 // Groups under Rail bridges follow rail bridge edit rules.
                 var railBridge = item.Bridge == BridgeKind.Rail || (shown?[1] ?? item.Kind) == SceneObjectCategories.RailBridges;
-                lines.Add(ObjectLabels.GroupLine(ObjectLabels.TrackSide(ComplexKind.SceneObject, shown?[0] ?? item.Category, railBridge ? BridgeKind.Rail : item.Bridge)));
+                lines.Add(InventoryPresentationState.GroupLine(InventoryPresentationState.TrackSide(ComplexKind.SceneObject, shown?[0] ?? item.Category, railBridge ? BridgeKind.Rail : item.Bridge)));
             }
             // A crossbuck is a group of its own and a part of its crossing, so it gets both lines.
             if (groupPath == null && CrossingOf(wholeFrom, item) is CrossingHolder crossing) lines.Add(InventoryPresentationState.PartOf(item, crossing.Label));
@@ -736,8 +736,8 @@ namespace RailroaderScenePatcher.Core.Scene {
                 if (shown[2] != null) lines.Add("Place: " + shown[2]);
             }
             if (!item.Active) lines.Add("Inactive");
-            if (item.InspectionOnly != null) lines.Add(ObjectLabels.InspectionOnlyLine(item.InspectionOnly));
-            if (failure != null) lines.Add(ObjectLabels.FailureTooltipLine(failure.Value));
+            if (item.InspectionOnly != null) lines.Add(InventoryPresentationState.InspectionOnlyLine(item.InspectionOnly));
+            if (failure != null) lines.Add(InventoryPresentationState.FailureTooltipLine(failure.Value));
             else if (changed) lines.Add(ChangedLine);
             if (item.Problems.Count != 0) {
                 lines.AddRange(item.Problems.Select(problem => "Problem: " + problem));

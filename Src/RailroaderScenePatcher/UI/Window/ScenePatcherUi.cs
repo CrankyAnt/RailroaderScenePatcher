@@ -454,7 +454,7 @@ internal sealed class ScenePatcherUi {
         if (ToneColor(tone) is { } color) builder.AddLabel(Tint(color, text));
         else PlainLabel(builder, text);
     }
-    internal static string BadgeMarkup(ObjectLabels.Badge badge) => "<color=" + ToneColor(badge.Tone) + "><b><size=90%>" + badge.Text + "</size></b></color>";
+    internal static string BadgeMarkup(InventoryPresentationState.Badge badge) => "<color=" + ToneColor(badge.Tone) + "><b><size=90%>" + badge.Text + "</size></b></color>";
 
     internal static RectTransform AddLampDot(RectTransform lamp, string color) {
         if (lampSprite == null) {

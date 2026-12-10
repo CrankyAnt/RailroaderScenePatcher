@@ -114,13 +114,13 @@ internal sealed class SceneObjectFamily : ModFamily {
             if (self) details.Dependencies.Add("Moving the log pond updates where it lays out its logs.");
         });
         if (hasLakeSurface)
-            details.Dependencies.Add(ObjectUse.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
+            details.Dependencies.Add(InventoryPresentationState.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
         details.IndustryStorage = new IndustryStorage(link, logPond, logPondsBelow, hasPile ? 0 : pileCount);
         details.Bindings.AddRange(details.IndustryStorage.Lines);
         context.Read(() => {
             var ids = GroupWorld.ConstructionSegmentsOf(go);
             if (ids == null) return;
-            details.Dependencies.Add(ObjectUse.ConstructionDependency);
+            details.Dependencies.Add(InventoryPresentationState.ConstructionDependency);
             details.ConstructionIds = ids;
         });
         context.Read(() => InteractiveBindings(go, isTop ? go : NativeSceneObjects.TopObjectOf(go), details));
@@ -176,7 +176,7 @@ internal sealed class SceneObjectFamily : ModFamily {
                         } catch (Exception e) { PatcherLog.Debug("The industry of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
                         try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; }
                         catch (Exception e) { PatcherLog.Debug("The load " + loadId + " of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
-                        info = Tuple.Create(new StorageLink(componentId, loadId), ObjectUse.StorageName(industry, load, componentId, loadId));
+                        info = Tuple.Create(new StorageLink(componentId, loadId), InventoryPresentationState.StorageName(industry, load, componentId, loadId));
                     }
                     map[bulk] = info;
                 }

@@ -58,10 +58,10 @@ static class RailBridgeTests {
 
     static void ObjectTabNamesTheConstructionSegments() {
         ObservedReference Segment(string id, ReferenceStatus status) => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, status, isBinding: true);
-        var two = ObjectUse.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
+        var two = InventoryPresentationState.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
         Assert(two.Contains("seg-a") && two.Contains("seg-gone"), "Construction names its segments");
-        Assert(ObjectUse.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
-        Assert(ObjectUse.UseInGame(false, SceneObjectCategories.Bridge, null, IndustryStorage.None) == ObjectUse.Decorative, "Plate girder bridge without controller is decorative");
+        Assert(InventoryPresentationState.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
+        Assert(InventoryPresentationState.UseInGame(false, SceneObjectCategories.Bridge, null, IndustryStorage.None) == InventoryPresentationState.Decorative, "Plate girder bridge without controller is decorative");
     }
 
     static void MissingSegmentIsAProblemWithItsRepair() {
@@ -307,8 +307,8 @@ static class RailBridgeTests {
         Assert(session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Restored), StringComparison.Ordinal)
             && session.Changes(GroupId(Girder)).Single().StartsWith(FailureLabels.Of(FailureKind.DependencyFailed), StringComparison.Ordinal),
             "Changes tab names each failure kind");
-        Assert(ReferenceEquals(ObjectLabels.Badges(true, false, ObjectLabels.ShownFailure(true, bryson.Kind)).Single(), ObjectLabels.NotApplied)
-            && ObjectLabels.RowMarkers(false, true, false, ObjectLabels.ShownFailure(true, plate.Kind)) == "\u00d7", "Both show the not applied badge and marker");
+        Assert(ReferenceEquals(InventoryPresentationState.Badges(true, false, InventoryPresentationState.ShownFailure(true, bryson.Kind)).Single(), InventoryPresentationState.Badge.NotApplied)
+            && InventoryPresentationState.RowMarkers(false, true, false, InventoryPresentationState.ShownFailure(true, plate.Kind)) == "\u00d7", "Both show the not applied badge and marker");
     }
 
     static void ReadAgainShowsItsFailures() {

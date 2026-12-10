@@ -678,7 +678,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (own.Length != 0 && ownDistance > ObjectMarkingGeometry.FrameDistance) layout.OwnAtGroupDistance.AddRange(own);
             var choiceRoot = groups[g].ChoiceRoot < 0 ? -1 : indices[groups[g].ChoiceRoot];
             var top = groups[g].Stands < 0 ? null : objects[groups[g].Stands].Observation;
-            var text = ObjectLabels.GroupMarkerText(top?.DisplayName ?? (root != null ? root.name : null), ObjectLabels.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None));
+            var text = InventoryPresentationState.GroupMarkerText(top?.DisplayName ?? (root != null ? root.name : null), InventoryPresentationState.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None));
             shown.Add(new ShownGroup(members, own, choiceRoot, GroupShape(marking, camera), groups[g].Kind, text));
         }
         layout.Shown = shown.ToArray();
@@ -1216,7 +1216,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var observation = candidate.Observation;
         if (offers != null) return prefix + SelectionOffers.ChoiceLabel(candidate.Choice, offers, length: null, observation: observation);
         var name = Short(observation?.DisplayName ?? candidate.Choice.Label);
-        return prefix + (kind && observation != null ? name + " (" + ObjectLabels.ShownFamily(observation) + ")" : name);
+        return prefix + (kind && observation != null ? name + " (" + InventoryPresentationState.ShownFamily(observation) + ")" : name);
     }
     static Vector3 ScreenPoint(Camera camera, Vector3 point, Vector3 origin) {
         var projected = camera.WorldToScreenPoint(SceneCoordinates.ToScene(point, origin));

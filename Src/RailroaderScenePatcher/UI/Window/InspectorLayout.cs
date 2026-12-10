@@ -223,7 +223,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal string? EditedModId => Save.ModId;
     internal bool IsAdded(SceneObservation? entry) => InventoryPresentationState.IsAdded(entry, EditedModId);
     internal string ChangesBadge(bool changed, FailureKind? failure) =>
-        String.Join(" ", ObjectLabels.Badges(changed, IsAdded(Inspected.Selected), failure).Select(ScenePatcherUi.BadgeMarkup).DefaultIfEmpty("Unchanged"));
+        String.Join(" ", InventoryPresentationState.Badges(changed, IsAdded(Inspected.Selected), failure).Select(ScenePatcherUi.BadgeMarkup).DefaultIfEmpty("Unchanged"));
     internal bool IsChanged(SceneObservation? entry) => Inspected.Changed(entry);
     internal FailureKind? FailureOf(SceneObservation? entry) => Inspected.Failure(entry);
 
@@ -314,33 +314,33 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         var selected = Inspected.Selected;
         if (selected == null) return null;
         var standsAlone = OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, selected);
-        var family = ObjectLabels.ShownFamily(selected, standsAlone);
-        var badges = ObjectLabels.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
+        var family = InventoryPresentationState.ShownFamily(selected, standsAlone);
+        var badges = InventoryPresentationState.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
         var problemCount = selected.Problems.Count;
         var count = ProblemCount(problemCount);
         var inactive = selected.Active ? null : "Inactive";
         var inspectionOnly = selected.InspectionOnly == null ? null : "Inspection only";
-        var restParts = ObjectLabels.StateParts(null, inactive, null, inspectionOnly, null);
+        var restParts = InventoryPresentationState.StateParts(null, inactive, null, inspectionOnly, null);
         string FixedWith(string? problems) {
             var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
-            return String.Join(HeadingState.Gap, ObjectLabels.StateParts(null, null, badges.Select(ScenePatcherUi.BadgeMarkup), null, markup));
+            return String.Join(HeadingState.Gap, InventoryPresentationState.StateParts(null, null, badges.Select(ScenePatcherUi.BadgeMarkup), null, markup));
         }
         return new HeadingState($"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>", FixedWith(count), FixedWith(count == null ? null : $"{problemCount}"),
             String.Join(HeadingState.Gap, restParts), PlainState(selected, family, badges, count));
     }
 
-    string PlainState(SceneObservation selected, string? family, IEnumerable<ObjectLabels.Badge> badges, string? count) {
+    string PlainState(SceneObservation selected, string? family, IEnumerable<InventoryPresentationState.Badge> badges, string? count) {
         var text = new List<string?> { family };
         if (!selected.Active) text.Add("Inactive");
         text.AddRange(badges.Select(BadgeWords));
-        if (selected.InspectionOnly != null) text.Add(ObjectLabels.InspectionOnlyLine(selected.InspectionOnly));
+        if (selected.InspectionOnly != null) text.Add(InventoryPresentationState.InspectionOnlyLine(selected.InspectionOnly));
         if (count != null) text.Add(count);
         var current = ReferenceReadout.Current(ReferenceStatus.Observed, Inspected.Inventory?.IsStale == true);
         return $"{String.Join("; ", text)}\n{ReferenceReadout.Target(selected.Identity, current)}";
     }
 
-    static string BadgeWords(ObjectLabels.Badge badge) => ReferenceEquals(badge, ObjectLabels.Changed) ? "Changed by this mod"
-        : ReferenceEquals(badge, ObjectLabels.Refused) ? "Modification refused" : ReferenceEquals(badge, ObjectLabels.NotApplied) ? "Modification not applied" : "Added by this mod";
+    static string BadgeWords(InventoryPresentationState.Badge badge) => ReferenceEquals(badge, InventoryPresentationState.Badge.Changed) ? "Changed by this mod"
+        : ReferenceEquals(badge, InventoryPresentationState.Badge.Refused) ? "Modification refused" : ReferenceEquals(badge, InventoryPresentationState.Badge.NotApplied) ? "Modification not applied" : "Added by this mod";
 
     static string? ProblemCount(int problems) => problems == 0 ? null : problems == 1 ? "1 problem" : $"{problems} problems";
 
@@ -451,7 +451,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (selected.Notes.Count != 0) { ScenePatcherUi.Section(builder, "Inspection notes"); foreach (var note in selected.Notes) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(note)); }
         if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family)) {
             ScenePatcherUi.Section(builder, "Use in the game");
-            ScenePatcherUi.PlainLabel(builder, ObjectUse.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(Inspected.Inventory, selected) : null, Inspected.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, selected),
+            ScenePatcherUi.PlainLabel(builder, InventoryPresentationState.UseInGame(selected, selected.GroupPath != null ? InventoryPresentationState.GroupOf(Inspected.Inventory, selected) : null, Inspected.Inventory?.IsStale == true, OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, selected),
                 Inspected.Inventory == null ? null : OutlinerGrouping.ListedClass(Inspected.Inventory.Entries, selected).Category));
         }
         if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
@@ -502,12 +502,12 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal bool SelectedHasGroup => OutlinerGrouping.GroupPathOf(Inspected.Inventory?.Entries, Inspected.Selected) != null || SeparateFromGroup(Inspected.Inventory, Inspected.Selected) || CrossingOfSelected() != null;
     internal UiAct SelectGroupAct() {
         if (CrossingOfSelected() != null)
-            return ScenePatcherUi.Slot("Select group", ObjectLabels.SelectGroupTip, null, () => {
+            return ScenePatcherUi.Slot("Select group", InventoryPresentationState.SelectGroupTip, null, () => {
                 var crossing = CrossingOf(act.Inventory(), act.Selected());
                 if (crossing?.Row != null) InspectHolder(crossing.Row);
                 else if (crossing != null) outlinerPanel.SelectCrossingNode(crossing.NodeKey, crossing.Node);
             });
-        return ScenePatcherUi.Slot("Select group", ObjectLabels.SelectGroupTip,
+        return ScenePatcherUi.Slot("Select group", InventoryPresentationState.SelectGroupTip,
             InventoryPresentationState.SelectableGroupOf(Inspected.Inventory, Inspected.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
             () => InspectHolder(InventoryPresentationState.SelectableGroupOf(act.Inventory(), act.Selected())));
     }
@@ -937,7 +937,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             var details = "";
             if (candidate != null && candidateDetails) {
                 if (candidate.Observation != null)
-                    details += "\n" + ScenePatcherUi.Literal(ObjectLabels.ShownFamily(candidate.Observation, OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, candidate.Observation)) + (candidate.Observation.Active ? "" : " (inactive)"));
+                    details += "\n" + ScenePatcherUi.Literal(InventoryPresentationState.ShownFamily(candidate.Observation, OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, candidate.Observation)) + (candidate.Observation.Active ? "" : " (inactive)"));
                 if (!String.IsNullOrEmpty(candidate.Details))
                     details += "\n" + ScenePatcherUi.Literal(candidate.Details);
             }
