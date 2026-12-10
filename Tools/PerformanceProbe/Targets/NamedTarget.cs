@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -106,12 +107,25 @@ internal static class TypeIdentity {
         if (type.IsGenericType && !type.IsGenericTypeDefinition)
             return $"{Of(type.GetGenericTypeDefinition())}<{string.Join(", ", type.GetGenericArguments().Select(Of))}>";
         var name = type.FullName ?? type.Name;
-        var assembly = type.Assembly.GetName().Name ?? "";
-        return Framework(assembly) ? name : $"[{assembly}]{name}";
+        var assembly = type.Assembly.GetName();
+        return Framework(assembly) ? name : $"[{assembly.Name}]{name}";
     }
 
-    static bool Framework(string assembly) =>
-        assembly is "mscorlib" or "netstandard" or "System" || assembly.StartsWith("System.", StringComparison.Ordinal);
+    const string EcmaSigner = "b77a5c561934e089";
+    const string MicrosoftSigner = "b03f5f7f11d50a3a";
+    const string MicrosoftSharedSigner = "31bf3856ad364e35";
+    const string OpenSigner = "cc7b13ffcd2ddd51";
+    const string PlatformSigner = "7cec85d7bea7798e";
+
+    static readonly string[] FrameworkSigners = [EcmaSigner, MicrosoftSigner, MicrosoftSharedSigner, OpenSigner, PlatformSigner];
+
+    static bool Framework(AssemblyName assembly) => FrameworkName(assembly.Name ?? "") && FrameworkSigners.Contains(KeyToken(assembly));
+
+    static bool FrameworkName(string name) =>
+        name is "mscorlib" or "netstandard" or "System" || name.StartsWith("System.", StringComparison.Ordinal);
+
+    static string KeyToken(AssemblyName assembly) =>
+        string.Concat((assembly.GetPublicKeyToken() ?? []).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
 }
 
 internal sealed class TimedMethod {
