@@ -27,6 +27,8 @@
 - `Window` requires `windowPrefab` fields and stays in `WindowManager` after closing. `ScrollRectSettingsApplicator` runs only in `Start`.
 - Keep editor window bounds out of `PlayerPrefs` because normal play uses the same preferences.
 - Static batches hide per-part bounds. Cullers hide and show objects by distance.
+- `SimpleCuller.Update` doesn't run while the object is culled, so a move doesn't reach its culling sphere. Notify the culler of the transform change directly.
+- `BulkScenery.Rebuild` on a pile builds a new collider mesh and doesn't destroy the old one. Destroy the replaced mesh after the rebuild.
 - IMGUI and `GL` calls in `OnGUI` draw over every canvas. Railroader uses URP, which never calls `OnPostRender`.
 
 ## Logging and Preferences conventions
