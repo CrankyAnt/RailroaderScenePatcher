@@ -461,6 +461,7 @@ internal sealed class NativeInventory : IInspectionScene {
                     OriginalPadMarkerId = details?.OriginalPadMarkerId,
                     HoldsTrackMarkers = details?.HoldsTrackMarkers == true,
                     PatcherOwnedSpan = details?.PatcherOwnedSpan == true,
+                    MastParts = details?.MastParts ?? MastParts.None,
                     Crossbuck = details?.Crossbuck == true,
                     SeparatePart = separatePart,
                     SeparateFrom = separateFrom,

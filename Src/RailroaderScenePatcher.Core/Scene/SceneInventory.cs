@@ -83,6 +83,10 @@ public static class DiscoveryWalk {
         foreach (var candidate in candidates) if (loaded(candidate.Key)) yield return observe(candidate.Key, candidate.Value);
     }
 }
+/// <summary>The crossing equipment a crossing mast carries.</summary>
+[Flags]
+public enum MastParts { None = 0, Lights = 1, Gate = 2 }
+
 public sealed class SceneObservationDetails {
     public IEnumerable<ObservedBinding>? MarkerBindings { get; set; }
     public string? MarkerNote { get; set; }
@@ -123,6 +127,7 @@ public sealed class SceneObservationDetails {
     public bool HoldsTrackMarkers { get; set; }
     public bool PatcherOwnedSpan { get; set; }
     public bool Crossbuck { get; set; }
+    public MastParts MastParts { get; set; }
     public bool SeparatePart { get; set; }
     public string? SeparateFrom { get; set; }
     public Refusal? Refusal { get; set; }
@@ -189,6 +194,7 @@ public sealed class SceneObservation {
     public string? HolderPath { get; }
     public bool PatcherOwnedSpan { get; }
     public bool Crossbuck { get; }
+    public MastParts MastParts { get; }
     /// <summary>The storage name. It stays out of the fingerprint because industry and load names resolve after ops data loads.</summary>
     public string? Storage { get; }
     public IReadOnlyList<double>? GamePosition { get; }
@@ -232,6 +238,7 @@ public sealed class SceneObservation {
         Bridge = d.Bridge;
         HoldsTrackMarkers = d.HoldsTrackMarkers;
         PatcherOwnedSpan = d.PatcherOwnedSpan;
+        MastParts = d.MastParts;
         Crossbuck = d.Crossbuck;
         SeparatePart = d.SeparatePart;
         SeparateFrom = d.SeparatePart ? d.SeparateFrom : null;

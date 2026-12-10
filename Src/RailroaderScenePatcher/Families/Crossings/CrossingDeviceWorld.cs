@@ -102,14 +102,15 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         }
         return go.GetComponent<IntegerLoopingPlayer>() != null ? bellEnableRefusal : null;
     }
-    internal static List<string> Describe(GameObject? go) {
-        var lines = new List<string>();
-        if (missingMembers != null || go == null) return lines;
-        foreach (var l in All<KeyValueLampMaterialController>(go)) lines.Add("Mast light " + l.name + " uses key '" + l.key + "'");
-        foreach (var g in All<KeyValueBoolAnimator>(go)) lines.Add("Mast gate " + g.name + " uses key '" + g.key + "'");
+    internal static void DescribeMast(GameObject go, FamilyObservationDetails details) {
+        if (missingMembers != null) return;
+        var lights = All<KeyValueLampMaterialController>(go);
+        var gates = All<KeyValueBoolAnimator>(go);
+        var lines = lights.Select(l => "Mast light " + l.name + " uses key '" + l.key + "'").Concat(gates.Select(g => "Mast gate " + g.name + " uses key '" + g.key + "'")).ToList();
         var owner = ControllerOf(go);
         if (owner != null) lines.Add("Controlled by crossing controller " + SceneHierarchy.PathOf(owner.transform));
-        return lines;
+        details.Bindings.AddRange(lines.Select(line => ObservedBinding.Sentence(line)));
+        details.MastParts = (lights.Length == 0 ? MastParts.None : MastParts.Lights) | (gates.Length == 0 ? MastParts.None : MastParts.Gate);
     }
     internal static List<string> CullingState(GameObject go) {
         var lines = new List<string>();
@@ -215,7 +216,7 @@ internal sealed class CrossingEquipmentFamily : ModFamily {
         context.Read(() => refusal = bells ? CrossingDeviceWorld.BellRefusal(go) : CrossingDeviceWorld.MastRefusal(go));
         if (!bells && refusal == null && target.GetType() != typeof(KeyValueLampMaterialController))
             refusal = new Refusal(RefusalCode.Structure, "this gate isn't attached to a crossing light, so it isn't part of a mast");
-        if (!bells) context.Read(() => details.Bindings.AddRange(CrossingDeviceWorld.Describe(go).Select(line => ObservedBinding.Sentence(line))));
+        if (!bells) context.Read(() => CrossingDeviceWorld.DescribeMast(go, details));
         context.Read(() => details.RuntimeNotes.AddRange(CrossingDeviceWorld.CullingState(go)));
         for (var t = go.transform.parent; t != null; t = t.parent)
             if (context.Incoming.TryGetValue(t.gameObject, out var above))

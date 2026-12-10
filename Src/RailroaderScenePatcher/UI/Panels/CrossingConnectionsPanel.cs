@@ -274,8 +274,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         if (!state.EquipmentOpen) return;
         foreach (var entry in equipment) {
             var name = InventoryPresentationState.Name(entry);
-            var lights = entry.Bindings.Any(line => line.StartsWith("Mast light ", StringComparison.Ordinal));
-            var gate = entry.Bindings.Any(line => line.StartsWith("Mast gate ", StringComparison.Ordinal));
+            var lights = (entry.MastParts & MastParts.Lights) != 0;
+            var gate = (entry.MastParts & MastParts.Gate) != 0;
             var label = entry.Family == SceneFamilies.CrossingBell ? "Bell" : lights && gate ? "Lights and gate"
                 : lights ? "Lights" : gate ? "Gate" : null;
             ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(label == null ? name : name + " · " + label), name, "Select this part in the outliner to change its placement or activity.");

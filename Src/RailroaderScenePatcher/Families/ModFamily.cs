@@ -32,6 +32,7 @@ namespace RailroaderScenePatcher.Families {
         internal Refusal? Refusal, InspectionOnly;
         internal double? PadLength;
         internal BridgeKind Bridge;
+        internal MastParts MastParts;
         internal bool HoldsTrackMarkers, Crossbuck, PatcherOwnedSpan, SkipStandardSharedPathCheck;
         internal string[] ConstructionIds;
         internal List<ObservedBinding> Bindings { get; } = new List<ObservedBinding>();
