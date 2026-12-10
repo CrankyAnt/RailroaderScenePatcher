@@ -76,7 +76,6 @@ dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Editing/TrackPlacedObjects.cs]
-dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Editing/TrackSnapGeometry.cs]
@@ -89,7 +88,6 @@ dotnet_diagnostic.IDE0161.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/BridgeConstruction.cs]
-dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
@@ -444,7 +442,6 @@ dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher/Families/Crossings/CrossingBellChoiceWorld.cs]
-dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.IDE0161.severity = none
@@ -479,7 +476,6 @@ dotnet_diagnostic.IDE0161.severity = none
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher/Families/Crossings/CrossingPadWorld.cs]
