@@ -69,6 +69,7 @@ internal static class ProductTargets {
         var targets = Product();
         var problems = new List<string>();
         var timed = new Dictionary<RuntimeMethodHandle, string>();
+        var definitions = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var target in targets) {
             TimedMethod method;
             try {
@@ -79,6 +80,10 @@ internal static class ProductTargets {
             }
             var declared = $"{method.Declared.DeclaringType?.FullName}.{method.Declared.Name}/{method.Declared.GetParameters().Length}";
             if (declared != target.Label) problems.Add($"{target.Label} resolves to {declared}");
+            foreach (var name in TypeIdentity.Named(method.Declared).Select(TypeIdentity.Of)) {
+                if (!definitions.TryGetValue(name, out var count)) definitions.Add(name, count = Definitions(name));
+                if (count != 1) problems.Add($"{target.Label}: {count} loaded assemblies define {name}");
+            }
             if (timed.TryGetValue(method.Method.MethodHandle, out var first)) {
                 problems.Add($"{target.Label} times the same method as {first}");
                 continue;
@@ -87,6 +92,14 @@ internal static class ProductTargets {
         }
         return (targets.Length, problems);
     }
+
+    static int Definitions(string type) => AppDomain.CurrentDomain.GetAssemblies().Count(assembly => {
+        try {
+            return !assembly.IsDynamic && assembly.GetType(type, false) is { } found && found.Assembly == assembly;
+        } catch (Exception e) when (e is TypeLoadException or IOException or BadImageFormatException) {
+            return false;
+        }
+    });
 
     static ProbeTarget[] Product() {
         var mod = typeof(PatcherBehaviour).Assembly;
@@ -163,7 +176,7 @@ internal static class ProductTargets {
     static MethodInfo Instance<T>(Expression<Action<T>> call) {
         var called = ((MethodCallExpression)call.Body).Method;
         var handle = called.GetBaseDefinition().MethodHandle;
-        return typeof(T).GetMethods(MethodSignature.Declared).FirstOrDefault(m => m.GetBaseDefinition().MethodHandle == handle)
+        return typeof(T).GetMethods(MethodShape.Declared).FirstOrDefault(m => m.GetBaseDefinition().MethodHandle == handle)
             ?? throw new MissingMethodException($"{typeof(T).FullName} does not declare {called.Name}; "
                 + $"the selector reaches {called.DeclaringType?.FullName}.{called.Name}");
     }
