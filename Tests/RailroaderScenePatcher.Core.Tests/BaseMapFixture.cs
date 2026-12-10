@@ -278,7 +278,7 @@ sealed class BaseMapFixture {
         var crossingSpan = false;
         if (o.Family == SceneFamilies.TrackSpan)
             for (var parent = node.Parent; parent != null; parent = parent.Parent) crossingSpan |= parent.Components.Contains(SceneObjectRules.CrossingController);
-        return SceneObjectRules.ClassOf(node, o.Path, o.Family, crossingSpan, Evidence);
+        return SceneObjectRules.ClassOf(node, o.Family, crossingSpan, Evidence);
     }
     public string Outcome(BaseMapObject o) => ClassOf(o) + " @ " + (Places.Of(o.Path, o.At)?.Name ?? "no place");
 

@@ -477,8 +477,6 @@ static class ModObjectTests {
         Assert(map.Places.Of(Made, station.At)?.Name == "Alarka Jct", "Beside its source it is listed under the source's place, by where it stands");
         var icon = ModObjects.Path(StationMapIconRules.IconsPath + "/Bryson", "author/pack", "mod-object-bryson");
         Assert(ScenePlaces.SourcesOf(StationMapIconRules.IconsPath + "/Bryson", new[] { 1.0, 2 }).Count() == 1 && !ScenePlaces.SourcesOf(icon, new[] { 1.0, 2 }).Any(), "A duplicated station map icon names no place");
-        var kind = SceneObjectRules.ClassOf(station.Node, Station).ToString();
-        Assert(SceneObjectRules.ClassOf(station.Node, Made).ToString() == kind, "The mod object has its source's kind: " + SceneObjectRules.ClassOf(station.Node, Made));
     }
 
     static string OutlineLabel(SceneObservation entry, IReadOnlyList<SceneObservation> all) {

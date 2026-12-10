@@ -9,9 +9,9 @@ using RailroaderScenePatcher.Core.Families;
 
 namespace RailroaderScenePatcher.Core.Scene {
     public sealed class SceneClass {
-        internal SceneClass(string category, string kind, bool recognised = true) { Category = category; Kind = kind; Recognised = recognised; }
+        internal SceneClass(string category, string? kind, bool recognised = true) { Category = category; Kind = kind; Recognised = recognised; }
         public string Category { get; }
-        public string Kind { get; }
+        public string? Kind { get; }
         public bool Recognised { get; }
         public override string ToString() => Kind == null ? Category : Category + " / " + Kind;
     }
@@ -38,10 +38,10 @@ namespace RailroaderScenePatcher.Core.Scene {
         public const string LakeSurfaces = "Lake surfaces", StoragePiles = "Storage piles", LogPonds = "Log ponds";
         public const string LocPrefix = "Loc:";
 
-        public static SceneClass Class(string category, string kind) => new SceneClass(category, kind, category != SceneObjectCategories.Unclassified);
+        public static SceneClass Class(string category, string? kind) => new SceneClass(category, kind, category != SceneObjectCategories.Unclassified);
 
         // Name-free fallback: a visible generic track marker is a sign, a scene object goes through the trait rules.
-        internal static SceneClass Fallback(IHierarchyNode node, string family, SceneTraits traits) {
+        internal static SceneClass Fallback(IHierarchyNode? node, string family, SceneTraits? traits) {
             if (SceneFamilies.Parse(family) == FamilyId.TrackMarker) return (node == null ? null : SceneObjectRules.MarkerSign(node)) ?? Class(TrackMarker, null);
             return (traits == null ? null : TraitRules.Decide(traits).Class) ?? Class(SceneObjectCategories.Unclassified, null);
         }

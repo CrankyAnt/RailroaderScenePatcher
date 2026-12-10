@@ -418,9 +418,9 @@ back in its group        | Signs / Other signs    | Signs / Yard limit signs | S
         }
         var span = At(verdicts, "World/Large Scenery/Newtown/Plate Girder Bridge Span");
         Check(span?.Category == SceneObjectCategories.Unclassified && span.Bridge == BridgeKind.None, "A bridge name alone gives no class");
-        Check(SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Span", "Bridge", false).ToString() == "Bridge / Rail bridges"
-            && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Scenery", "Bridge construction scenery", false).ToString() == "Bridge / Rail bridges"
-            && SceneObjectRules.ClassOf(null, "World/Large Scenery/Ela/Marker", "Generic track marker", false).ToString() == "Track marker",
+        Check(SceneObjectRules.ClassOf(null, "Bridge", false).ToString() == "Bridge / Rail bridges"
+            && SceneObjectRules.ClassOf(null, "Bridge construction scenery", false).ToString() == "Bridge / Rail bridges"
+            && SceneObjectRules.ClassOf(null, "Generic track marker", false).ToString() == "Track marker",
             "Bridge families map to Bridge / Rail bridges regardless of name");
     }
 

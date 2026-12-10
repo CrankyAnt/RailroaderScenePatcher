@@ -37,7 +37,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
 
     public static class ExistingEquipmentPattern {
         // Derives display label from "Grade Crossing - " suffix or nearest non-generic ancestor without "Roads " or mod marks.
-        public static string CrossingPlace(string crossing, IReadOnlyList<string> ancestors) {
+        public static string CrossingPlace(string? crossing, IReadOnlyList<string> ancestors) {
             const string Lead = "Grade Crossing - ";
             crossing = ModObjects.Plain(crossing);
             if (crossing != null && crossing.StartsWith(Lead, StringComparison.Ordinal) && crossing.Length > Lead.Length) return crossing.Substring(Lead.Length);

@@ -197,7 +197,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         if (GroupVerdicts != null && !SceneObjectRules.ResolvesGroup(GroupVerdict(path))) return new List<object>();
         return Objects.TryGetValue(path, out var found) ? found : new List<object>();
     }
-    public string Refusal(object group) => (GroupVerdicts == null ? null : SceneObjectRules.GroupRefusal(GroupVerdict(PathOf(group)))) ?? Refused;
+    public string Refusal(object group) => (GroupVerdicts == null ? null : SceneObjectRules.GroupRefusalDetail(GroupVerdict(PathOf(group)))?.Detail) ?? Refused;
     static double[] Add(double[] a, double[] b) => a.Zip(b, (x, y) => x + y).ToArray();
     static double[] Sub(double[] a, double[] b) => a.Zip(b, (x, y) => x - y).ToArray();
     double[] Map(double[] scene) => new[] { scene[0] + Origin, scene[1], scene[2] };
@@ -293,10 +293,10 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         return PartsAt.TryGetValue(path, out var found) ? found : new List<object>();
     }
     public string PartRefusal(object part) {
-        if (part is FakeGroup) return SceneObjectRules.PartRefusal(null, GroupVerdict(PathOf(part))) ?? "This object is not listed as a part";
+        if (part is FakeGroup) return SceneObjectRules.PartRefusalDetail(null, GroupVerdict(PathOf(part)))?.Detail ?? "This object is not listed as a part";
         if (Verdicts != null) {
             var path = PartsAt.FirstOrDefault(pair => pair.Value.Contains(part)).Key;
-            if (path != null && Verdicts.TryGetValue(path, out var verdict) && SceneObjectRules.PartRefusal(verdict) != null) return SceneObjectRules.PartRefusal(verdict);
+            if (path != null && Verdicts.TryGetValue(path, out var verdict) && SceneObjectRules.PartRefusalDetail(verdict)?.Detail != null) return SceneObjectRules.PartRefusalDetail(verdict)?.Detail;
         }
         return PartRefused;
     }
@@ -470,7 +470,7 @@ static class SceneObjectTests {
         var bridgeParts = SceneObjectRules.Parts(deckVerdicts, n => new[] { 0.0, 0, deck.Kids.IndexOf((Node)n) * 2.0 });
         Assert(bridge.Category == SceneObjectCategories.Bridge && bridge.Kind == SceneObjectCategories.RailBridges && bridge.Disposition == GroupDisposition.Group
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids)
-            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusal(null, p) == SceneObjectRules.BridgePartIsGrouped), "Collider deck carrying track is one rail bridge with 7 parts");
+            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusalDetail(null, p)?.Detail == SceneObjectRules.BridgePartIsGrouped), "Collider deck carrying track is one rail bridge with 7 parts");
         // Two deck pieces with one name share a path: neither is listed, as for any part with a same-named sibling.
         var twin = new Node("Twin Deck", new[] { End("End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh(i < 2 ? "Panel" : "Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
             .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
@@ -483,7 +483,7 @@ static class SceneObjectTests {
         var oldTarget = bridgeParts.First(p => p.FormerBridgeGroup);
         var (worldWithBridge, oldPart, scene) = Setup();
         worldWithBridge.Objects[oldTarget.Path] = new List<object> { oldPart };
-        worldWithBridge.Refused = SceneObjectRules.GroupRefusal(null, oldTarget);
+        worldWithBridge.Refused = SceneObjectRules.GroupRefusalDetail(null, oldTarget)?.Detail;
         var oldPatch = new PatchEngine(scene).Apply(Doc(Group("old-part", path: oldTarget.Path))).Outcomes["old-part"];
         Assert(!oldPatch.Applied && oldPatch.Error == SceneObjectRules.BridgePartIsGrouped && worldWithBridge.Mutations == 0, "Standalone edit fails before mutation");
     }

@@ -169,7 +169,7 @@ namespace RailroaderScenePatcher.Core.Scene {
 
         public double Nearest(IEnumerable<string> kinds) => kinds.Select(kind => Near.TryGetValue(kind, out var d) ? d : Double.PositiveInfinity).DefaultIfEmpty(Double.PositiveInfinity).Min();
 
-        public static SceneTraits Of(IHierarchyNode node, ISceneEvidence evidence, bool relations = true) {
+        public static SceneTraits Of(IHierarchyNode node, ISceneEvidence? evidence, bool relations = true) {
             var t = new SceneTraits { source = node };
             var boxes = new List<SceneBox>();
             Walk(node, t, evidence, boxes, false);
