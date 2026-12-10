@@ -96,7 +96,6 @@
     "Src/RailroaderScenePatcher/Families/UnityTargetWorld.cs": ["CS8600", "CS8601", "CS8603", "CS8604", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/ClickedTooltips.cs": ["CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/CrossingAccess.cs": ["CS8603", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Railroader/CrossingMastBells.cs": ["CA1859", "CS8600", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/CullingAccess.cs": ["CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/DeferredRestores.cs": ["CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/HarmonyHost.cs": ["CS8603", "CS8625", "IDE0161"],
@@ -348,7 +347,6 @@
     "Src/RailroaderScenePatcher/Families/UnityTargetWorld.cs": 1,
     "Src/RailroaderScenePatcher/Railroader/ClickedTooltips.cs": 3,
     "Src/RailroaderScenePatcher/Railroader/CrossingAccess.cs": 1,
-    "Src/RailroaderScenePatcher/Railroader/CrossingMastBells.cs": 3,
     "Src/RailroaderScenePatcher/Railroader/CullingAccess.cs": 2,
     "Src/RailroaderScenePatcher/Railroader/DeferredRestores.cs": 11,
     "Src/RailroaderScenePatcher/Railroader/HarmonyHost.cs": 2,
@@ -455,7 +453,6 @@
   },
   "godLocators": {},
   "layerDependencies": {
-    "Src/RailroaderScenePatcher/Railroader/CrossingMastBells.cs": ["RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/DeferredRestores.cs": ["RailroaderScenePatcher.Families", "RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": ["RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/RendererBoxes.cs": ["RailroaderScenePatcher.Session", "RailroaderScenePatcher.World"],

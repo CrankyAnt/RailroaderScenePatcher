@@ -30,7 +30,7 @@ namespace RailroaderScenePatcher.Session {
             } catch { } // A folder the game can't name stays unhidden; the log isn't set up to report it yet.
             PreferencesModsTab.Install(context.ModDirectory);
             IdPrefix.Install(SettingsFile.In(context.ModDirectory));
-            CrossingMastBells.Install();
+            CrossingMastBells.Install(SceneHierarchy.PathOf);
             Hooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(BeforeMarkerCheck); DeferredRestores.Install(); NewGameStartHook.Install(BeforeNewGameStart); ClickedTooltips.Install();
             if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
             if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);

@@ -8,12 +8,15 @@
 - If `TrainController.CanPlaceAt` fails in `CompanyModeSetup.Setup`, the game skips remaining car placements, track conditions, and industry storage.
 - `RestoreNotifier` calls `OnEnableWithProperties` before `OnWorldLoad`. `_ReturnToMainMenu` destroys map objects before `OnWorldUnload`.
 - During a map change, Unity can call `OnDestroy` after the next host constructs.
+- A repeated load of the same map can keep its scene objects.
 - `ModAssemblyManager` creates entry points again in the same `AppDomain` and reuses cached assemblies. Restart Railroader after replacing a DLL.
 - Each peer applies its own scene patch files and evaluates `GradeCrossingController.circuitSets` locally. The patcher sends no network data.
 - `OpenServer` and `CloseServer` fire only `HostingStateDidChange`.
 - The editor opens `rr/editor-default-map` with `Patch` layers. Gameplay omits them. Clicking **Save** writes terrain before `MapEditor.Save`.
 - `MapEditor.Save` omits `DontSave` objects, runtime spans, and `circuitSets`. Game saves omit mask terrain.
 - `UndoManager` keeps 50 levels and stalls if an operation throws. `IntegerLoopingPlayer.OnDisable` destroys clips the player owns.
+- `IntegerLoopingPlayer.PrepareSources` sets a minimum distance of 5 and a maximum distance of 200. `IAudioSource` has setters only for these distances.
+- `GradeCrossingController` culls mast models by distance, which also silences an audio source under a mast model.
 - An exception from a Harmony prefix skips the game's method and reaches its caller. The patcher's hooks catch their own failures so the game's code still runs.
 
 ## Scene, track, and UI behavior
