@@ -380,7 +380,6 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var scenePatchFile = JObject.Parse(mod.Json);
         var entry = scenePatchFile["modifications"]?[operation] as JObject ?? throw new InvalidOperationException("The scene patch file has no modification " + operation);
         if (entry["relationships"]?["trackMarker"] is not JObject bindingToken || bindingToken["segment"]?.Type != JTokenType.String) return;
-        var mapId = (string?)scenePatchFile["sourceMap"]?["mapId"];
         foreach (var attribution in NativeRepairHooks.Warnings.Where(w => ReferenceEquals(w.Target, target))) {
             if (runtime!.Reconcile(mod.Source, operation, attribution, nativeDiagnostics!, () => {
                 if (target == null) return false;
@@ -388,6 +387,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 if (matches.Count != 1 || !ReferenceEquals(matches[0], target)) return false;
                 capabilities!.Preflight(target);
                 var actual = markerWorld.Location(target);
+                var mapId = (string?)scenePatchFile["sourceMap"]?["mapId"];
                 return mapId != null && ModScenePatchFiles.MapIds().Contains(mapId, StringComparer.Ordinal) && actual != null && actual.Segment == (string?)bindingToken["segment"]
                     && actual.End == (string?)bindingToken["end"] && bindingToken["distance"] is { } distance && Math.Abs(actual.Distance - (double)distance) <= 0.001
                     && markerWorld.DependentProblem(target) == null;
