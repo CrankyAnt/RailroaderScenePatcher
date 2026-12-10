@@ -77,12 +77,12 @@ namespace RailroaderScenePatcher.Core.Families {
     public interface IGroupWorld : IDisableRefusal {
         IEnumerable<string> MapIds { get; }
         IReadOnlyList<object> Find(string scene, string path);
-        string Refusal(object group);
+        Refusal? Refusal(object group);
         GroupObservation Observe(object group);
         void SetActive(object group, bool active);
         void SetPlacement(object group, Placement placement);
         IReadOnlyList<object> FindParts(string scene, string path);
-        string PartRefusal(object part);
+        Refusal? PartRefusal(object part);
         // Game-object cullers override active state by camera distance, so activity is refused there.
         string ActivityRefusal(object part);
         string FollowingRefusal(object target);
@@ -389,9 +389,8 @@ namespace RailroaderScenePatcher.Core.Families {
         }
         // Converts group-holder and grouped-bridge exclusions to InvalidPatchDefinitionException for definition-level reporting.
         public override void Preflight(object target) {
-            var refusal = world.Refusal(target);
-            if (refusal == SceneObjectRules.GroupHolderRefusal || refusal == SceneObjectRules.BridgePartIsGrouped) throw new InvalidPatchDefinitionException(refusal);
-            if (refusal != null) throw new InvalidOperationException(refusal);
+            if (world.Refusal(target) is { Detail: string detail } refusal)
+                throw refusal.Code is RefusalCode.Groups or RefusalCode.BridgePart ? new InvalidPatchDefinitionException(detail) : new InvalidOperationException(detail);
             if (!GroupChecks.Finite(world.Observe(target).Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
         }
         // Validates membership, construction segments, and group-level activity/placement/disable refusals before mutating.
@@ -524,13 +523,13 @@ namespace RailroaderScenePatcher.Core.Families {
         protected override string PartNoun => "part";
         protected override string GroupNoun => "group";
         protected override bool VerifyColliders => true;
-        protected override bool CanRefreshOnRelease(object group) => World.Refusal(group) == null;
+        protected override bool CanRefreshOnRelease(object group) => World.Refusal(group)?.Detail == null;
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
             if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
             var found = World.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
             // Unstructured targets matching top-object or grouped-bridge exclusions stay owned by SceneObjects.
-            return identity.Structure != null ? found : found.Where(part => World.PartRefusal(part) != SceneObjectRules.TopObjectRefusal
-                && World.Refusal(part) != SceneObjectRules.BridgePartIsGrouped).ToArray();
+            return identity.Structure != null ? found : found.Where(part => World.PartRefusal(part)?.Code != RefusalCode.WholeGroup
+                && World.Refusal(part)?.Code != RefusalCode.BridgePart).ToArray();
         }
         // Validates membership, unsupported relationships, and part activity/placement/disable refusals before mutating.
         public override void CheckRelationships(object target, ObjectState state) {

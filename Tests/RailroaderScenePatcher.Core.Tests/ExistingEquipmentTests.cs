@@ -276,7 +276,7 @@ static class ExistingEquipmentTests {
         follows.World.Controller(follows.Outer1, false); Assert(follows.Mast1.Active && !follows.Outer1.Active, "Unheld mast follows outer off");
         follows.World.Controller(follows.Outer1, true); Assert(follows.Outer1.Active && follows.Mast1.Active, "Unheld mast follows outer on");
         var group = new Fixture(); var (_, editor, session) = Session(group);
-        group.World.PartRefused = "This mast cannot be edited: " + ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights" } }, FollowsTrackGroup = true }, new[] { "lights", "gates" });
+        group.World.PartRefused = Refusal.Custom("This mast cannot be edited: " + ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights" } }, FollowsTrackGroup = true }, new[] { "lights", "gates" }));
         var refused = Apply(group, Mast("mast-off", active: false));
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && group.World.Mutations == 0 && group.Mast1.Active, "Track-group follower disable refused");
         var before = session.ScenePatchFileText;
@@ -291,7 +291,7 @@ static class ExistingEquipmentTests {
         var result = f.Engine.Apply(Doc(Mast("missing", Crossing + "/Signal 3/Signal 3", Near1), Mast("twin", Crossing + "/Twin/Twin", Near1),
             Mod("wrong-kind", Mast1Path, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.MastStructure, Near1), Mast("other", Mast2Path, new[] { 1108.0, 10, 16 })));
         Assert(!result.Outcomes["missing"].Applied && !result.Outcomes["twin"].Applied && !result.Outcomes["wrong-kind"].Applied && result.Outcomes["other"].Applied && f.World.Mutations == 1, "Invalid targets refused without blocking valid edit");
-        var g = new Fixture(); var (_, editor, session) = Session(g); g.World.PartRefused = "nonconforming"; var before = session.ScenePatchFileText;
+        var g = new Fixture(); var (_, editor, session) = Session(g); g.World.PartRefused = Refusal.Custom("nonconforming"); var before = session.ScenePatchFileText;
         var refused = session.Edit(MastId(), new Placement(Near1, Identity), null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && session.ScenePatchFileText == before && g.World.Mutations == 0 && !editor.CanUndo, "Nonconforming mast refused without mutation");
         Assert(!session.Edit(BellId, null, false).Applied && g.World.Mutations == 0, "Nonconforming bell refused without mutation");

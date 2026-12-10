@@ -344,7 +344,7 @@ static class RailBridgeTests {
     }
 
     static void FailuresRestoreColliderState() {
-        var refused = new Bridges(); refused.World.Refused = "The group's scene is not loaded";
+        var refused = new Bridges(); refused.World.Refused = Refusal.Custom("The group's scene is not loaded");
         var outcome = refused.Engine.Apply(Doc(GroupMod("move-bryson", Bryson, BridgeTarget))).Outcomes["move-bryson"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && refused.World.Mutations == 0 && Near(refused.At(refused.Bridge1), BridgeSerialized) && Near(refused.Culls(), BridgeSerialized),
             "Preflight refusal leaves bridge untouched");

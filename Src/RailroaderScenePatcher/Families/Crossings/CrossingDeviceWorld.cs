@@ -99,7 +99,6 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 SharedPath = SceneHierarchy.LoadedAt(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count(held => held != null && held.GetComponent<IntegerLoopingPlayer>() != null)
             });
         }
-        internal static string BellProblem(GameObject go) => BellRefusal(go)?.Detail;
         // Refuse Enabled edits when an ancestor GameObjectCuller would override it or bell reconfiguration is unavailable.
         internal static Refusal ActivityProblemRefusal(GameObject go) {
             if (go == null) return null;
@@ -185,10 +184,10 @@ namespace RailroaderScenePatcher.Families.Crossings {
         }
         public override IReadOnlyList<object> FindParts(string scene, string path) =>
             SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && (bells ? (Component)g.GetComponent<IntegerLoopingPlayer>() : g.GetComponent<KeyValueLampMaterialController>()) != null).Cast<object>().ToArray();
-        public override string PartRefusal(object part) {
+        public override Refusal? PartRefusal(object part) {
             var go = part as GameObject;
-            var problem = go == null ? "it no longer exists" : bells ? BellProblem(go) : MastProblem(go);
-            return problem == null ? null : "This " + (bells ? "bell" : "mast") + " cannot be edited: " + problem;
+            var problem = go == null ? new Refusal(RefusalCode.State, "it no longer exists") : bells ? BellRefusal(go) : MastRefusal(go);
+            return problem?.Detail is string detail ? new Refusal(problem.Code, "This " + (bells ? "bell" : "mast") + " cannot be edited: " + detail) : null;
         }
         public override string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
         // Crossing masts and bells never hold lake surfaces.

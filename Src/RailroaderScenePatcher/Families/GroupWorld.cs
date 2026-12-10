@@ -184,7 +184,7 @@ namespace RailroaderScenePatcher.Families {
         static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
         public IReadOnlyList<object> Find(string scene, string path) =>
             SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesGroup(g)).Cast<object>().ToArray();
-        public string Refusal(object group) => Problem(group as GameObject);
+        public Refusal? Refusal(object group) => ProblemRefusal(group as GameObject);
         // Construction segments apply only to rail bridge top objects carrying a TrackConstructionScenery.
         static TrackConstructionScenery OwnController(object group) => group is GameObject root && RailBridgeRoot(root) ? ConstructionSegmentNative.On(root) : null;
         public IReadOnlyList<string> ConstructionSegments(object group) => ConstructionSegmentNative.Segments(OwnController(group));
@@ -211,15 +211,13 @@ namespace RailroaderScenePatcher.Families {
             }
             return PileRefusal(components) ?? MaskRefusal(root);
         }
-        internal static string Problem(GameObject root) => ProblemRefusal(root)?.Detail;
         // Refuse edits on mask-holding groups when ground mask members are unavailable.
         internal static Refusal MaskRefusal(GameObject root) =>
             root != null && !GroundMaskWorld.Available && GroundMaskWorld.Holds(root) ? new Refusal(RefusalCode.Members, "The patcher can't update this group's ground masks in this game build. You can't move, enable, or disable the group or its parts.") : null;
-        internal static string MaskProblem(GameObject root) => MaskRefusal(root)?.Detail;
         // Resolve SimpleCuller-only children and top objects so they fail with PartRefusal.
         public IReadOnlyList<object> FindParts(string scene, string path) =>
             SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && NativeSceneObjects.ResolvesPart(g)).Cast<object>().ToArray();
-        public string PartRefusal(object part) => PartProblem(part as GameObject);
+        public Refusal? PartRefusal(object part) => PartProblemRefusal(part as GameObject);
         internal static Refusal PartProblemRefusal(GameObject part) => PartProblemRefusal(part, null);
         internal static Refusal PartProblemRefusal(GameObject part, Func<GameObject, Refusal> rootRefusal) {
             if (!Loaded(part)) return new Refusal(RefusalCode.Scene, "The part's scene is not loaded");
@@ -230,7 +228,6 @@ namespace RailroaderScenePatcher.Families {
             return root == null ? new Refusal(RefusalCode.Structure, "This part's group is no longer listed")
                 : (rootRefusal != null ? rootRefusal(root) : ProblemRefusal(root));
         }
-        internal static string PartProblem(GameObject part) => PartProblemRefusal(part)?.Detail;
         public string ActivityRefusal(object part) => ActivityProblem(part as GameObject);
         // Refuse Enabled edits on culler-switched or marker-holding parts (construction-switched objects allow explicit disables).
         internal static Refusal ActivityProblemRefusal(GameObject go) => go == null ? null : SwitchedPartRefusal(go) ?? MarkerActivityRefusal(go);
@@ -781,12 +778,12 @@ namespace RailroaderScenePatcher.Families {
         protected abstract GameObject RequireGroup(object group);
         public IEnumerable<string> MapIds => Groups.MapIds;
         public virtual IReadOnlyList<object> Find(string scene, string path) => Array.Empty<object>();
-        public virtual string Refusal(object group) => GroupWorld.MaskProblem(group as GameObject);
+        public virtual Refusal? Refusal(object group) => GroupWorld.MaskRefusal(group as GameObject);
         public abstract GroupObservation Observe(object group);
         public abstract void SetActive(object group, bool active);
         public virtual void SetPlacement(object group, Placement placement) => Groups.SetPlacement(group, placement);
         public virtual IReadOnlyList<object> FindParts(string scene, string path) => Array.Empty<object>();
-        public virtual string PartRefusal(object part) => Groups.PartRefusal(part);
+        public virtual Refusal? PartRefusal(object part) => Groups.PartRefusal(part);
         public virtual string ActivityRefusal(object part) => Groups.ActivityRefusal(part);
         public virtual string DisableRefusal(object target) => Groups.DisableRefusal(target);
         public virtual string FollowingRefusal(object target) => null;

@@ -219,7 +219,7 @@ static class CrossingSetupTests {
         Assert(!off.Applied && off.Failure == FailureKind.Refused && off.RefusalCode == RefusalCode.CrossingNoActivity && f.World.Mutations == 0 && f.Together(Home) && f.Controller.Active, "Controller activity refused with its code");
         var follows = ApplyOne(f, following);
         Assert(follows.Applied && f.Together(new[] { 1202.0, 10, 20 }) && f.Controller.Active, "Following placement moves the whole setup to its track");
-        var g = new Fixture(); g.World.Refused = "The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts.";
+        var g = new Fixture(); g.World.Refused = Refusal.Custom("The game's ground mask members are unavailable, so you can't move, enable, or disable this group or its parts.");
         var session = g.Session(out _, out var editor); var text = session.ScenePatchFileText;
         var refused = session.Edit(ControllerId(), new Placement(Shifted, Identity), null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && g.World.Mutations == 0 && session.ScenePatchFileText == text && !editor.CanUndo, "World-refused move changes neither scene nor file");

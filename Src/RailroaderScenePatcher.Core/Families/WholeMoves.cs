@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
         internal DependentOutput Output(object group) => masks.Output(group);
         internal void RetryOutput(object group) => masks.RetryOutput(group);
-        internal string Refusal(object group) => world.Refusal(group) ?? world.PlacementRefusal(group);
+        internal string Refusal(object group) => world.Refusal(group)?.Detail ?? world.PlacementRefusal(group);
         internal object Capture(object group) { holds.Remember(world, group); return world.Observe(group); }
         internal Placement PartInMap(object group, Placement recorded) => holds.InMap(world, group, recorded);
         internal Placement RecordPart(object group, Placement inMap) => holds.Recorded(world, group, inMap);

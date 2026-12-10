@@ -202,7 +202,7 @@ static class CrossbuckTests {
     }
 
     static void PreflightRefusalLeavesEverythingUnchanged() {
-        var fixture = new Fixture(); var before = fixture.State(); fixture.World.Refused = "The group's scene is not loaded";
+        var fixture = new Fixture(); var before = fixture.State(); fixture.World.Refused = Refusal.Custom("The group's scene is not loaded");
         var outcome = ApplyOne(fixture, Modification("move", Identity.Path, pad: "Mbkd"));
         Check(!outcome.Applied && outcome.Failure == FailureKind.Refused && fixture.World.Mutations == 0 && fixture.State() == before, "Refused crossbuck untouched");
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(fixture.Scene), mapEditor, new Store()); mapEditor.Session = session;

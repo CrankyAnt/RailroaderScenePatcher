@@ -251,7 +251,7 @@ static class RoadBridgeTests {
     static void FailuresRestorePlacementMaskAndCulling() {
         var refused = new Span(); var store = new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(refused.Engine, mapEditor, store); mapEditor.Session = session;
-        refused.World.Refused = "The group's scene is not loaded";
+        refused.World.Refused = Refusal.Custom("The group's scene is not loaded");
         var edit = session.Edit(BridgeId, new Placement(Far, Upright), null);
         Assert(!edit.Applied && edit.Failure == FailureKind.Refused && refused.World.Mutations == 0 && store.Patch == null && !mapEditor.IsDirty
             && refused.RegisteredOnceAt(Serialized, 90) && Close(refused.Culls(), Serialized) && refused.Terrain.Rebuilds == 0,

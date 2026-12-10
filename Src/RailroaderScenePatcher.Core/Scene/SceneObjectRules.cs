@@ -583,7 +583,7 @@ public static class SceneObjectRules {
     };
     public const string GroupHolderRefusal = "This object only holds other groups. Edit the groups inside it.";
     public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? new Refusal(RefusalCode.Groups, GroupHolderRefusal) : null;
-    public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict, PartVerdict? part) => part?.FormerBridgeGroup == true ? new Refusal(RefusalCode.Structure, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
+    public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict, PartVerdict? part) => part?.FormerBridgeGroup == true ? new Refusal(RefusalCode.BridgePart, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
     public static bool ResolvesGroup(SceneObjectVerdict? verdict) => verdict?.Disposition == GroupDisposition.Group || GroupRefusalDetail(verdict) != null;
     public const string TopObjectRefusal = "This path names a group, not a part. Edit it as a group.";
     public static Refusal? PartRefusalDetail(PartVerdict? verdict, SceneObjectVerdict? group) =>

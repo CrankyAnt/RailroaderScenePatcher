@@ -26,6 +26,7 @@ internal static class EditReasons {
     internal static string? Text(RefusalCode code) {
         switch (code) {
             case RefusalCode.Structure: return Structure;
+            case RefusalCode.BridgePart: return Structure;
             case RefusalCode.State: return State;
             case RefusalCode.Scene: return Scene;
             case RefusalCode.Members: return Members;
