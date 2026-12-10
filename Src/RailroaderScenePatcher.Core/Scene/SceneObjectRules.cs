@@ -652,15 +652,15 @@ public static class SceneObjectRules {
         var shared = SharedNames(parent);
         foreach (var child in parent.Children) {
             var path = parentPath + "/" + child.Name;
-            var rule = inherited != PartRule.None ? inherited : OwnPartRule(child, shared);
+            var scope = inherited != PartRule.None ? ScopeRule.None : ScopeOf(child);
+            var rule = inherited != PartRule.None ? inherited : scope != ScopeRule.None ? PartRule.Scope : OwnPartRule(child, shared);
             var disposition = rule != PartRule.None ? PartDisposition.NotListed : child.HasFamily ? PartDisposition.ExistingFamily : PartDisposition.Part;
-            found.Add(new PartVerdict(child, path, groupPath, disposition, rule, rule == PartRule.Scope ? ScopeExclusion(child) : null));
+            found.Add(new PartVerdict(child, path, groupPath, disposition, rule, ScopeText(scope)));
             if (HoldsForSubtree(rule)) Walk(child, path, groupPath, rule, found);
             else if (rule == PartRule.CullerOnly || disposition == PartDisposition.Part) Walk(child, path, groupPath, PartRule.None, found);
         }
     }
     static PartRule OwnPartRule(IHierarchyNode child, HashSet<string> sharedNames) {
-        if (ScopeOf(child) != ScopeRule.None) return PartRule.Scope;
         if (!child.Serialized) return PartRule.RuntimeObject;
         if (child.Animated || Animates(child.Components)) return PartRule.Animated;
         if (sharedNames.Contains(child.Name)) return PartRule.Ambiguous;
