@@ -10,8 +10,8 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Session {
     internal static class SceneHierarchy {
-        internal static bool Loaded(GameObject go) => go != null && go.scene.IsValid() && go.scene.isLoaded;
-        internal static bool Loaded(Component c) => c != null && Loaded(c.gameObject);
+        internal static bool Loaded(GameObject? go) => go != null && go.scene.IsValid() && go.scene.isLoaded;
+        internal static bool Loaded(Component? c) => c != null && Loaded(c.gameObject);
         internal static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
         internal static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
 

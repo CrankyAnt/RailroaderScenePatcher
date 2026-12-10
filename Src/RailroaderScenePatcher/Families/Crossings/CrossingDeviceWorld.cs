@@ -160,7 +160,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
     }
     public override GroupObservation Observe(object group) {
         var root = RequireGroup(group);
-        return Groups.Observe(root, root, part => AnimatedPart(part, root.transform));
+        return GroupWorld.Observe(root, root, part => AnimatedPart(part, root.transform));
     }
     public override IReadOnlyList<object> FindParts(string scene, string path) =>
         SceneHierarchy.LoadedAt(scene, path).Where(g => Loaded(g) && ControllerOf(g) != null && (bells ? (Component)g.GetComponent<IntegerLoopingPlayer>() : g.GetComponent<KeyValueLampMaterialController>()) != null).Cast<object>().ToArray();

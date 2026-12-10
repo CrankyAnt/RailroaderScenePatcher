@@ -26,8 +26,8 @@ namespace RailroaderScenePatcher.Core.Families {
     }
 
     public interface IConstructionSegmentWorld {
-        IReadOnlyList<string> ConstructionSegments(object target);
-        IReadOnlyList<string> NativeConstructionSegments(object target);
+        IReadOnlyList<string>? ConstructionSegments(object target);
+        IReadOnlyList<string>? NativeConstructionSegments(object target);
         int SegmentMatches(string id);
         void SetConstructionSegments(object target, IReadOnlyList<string> ids);
     }
