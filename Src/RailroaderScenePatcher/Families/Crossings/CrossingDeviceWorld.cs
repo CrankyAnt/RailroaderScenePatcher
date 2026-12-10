@@ -116,9 +116,9 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         var lines = new List<string>();
         var owner = ControllerOf(go);
         if (owner == null) return lines;
-        var handed = GroupWorld.HandedOver().ToList();
+        var handed = GroupWorld.HandedOver();
         for (var t = go.transform; t != null && t.gameObject != owner; t = t.parent) {
-            if (handed.Any(item => item.Item1 == t.gameObject)) lines.Add("Culling membership: " + SceneHierarchy.PathOf(t) + " was removed from the crossing culler's list and uses separate culling");
+            if (handed.Any(item => item.Listed == t.gameObject)) lines.Add("Culling membership: " + SceneHierarchy.PathOf(t) + " was removed from the crossing culler's list and uses separate culling");
             else if (GroupWorld.ListedOn(t.gameObject, owner)) lines.Add("Culling membership: " + SceneHierarchy.PathOf(t) + " is in the crossing culler's list");
         }
         foreach (var region in GroupWorld.OwnSpheres(owner)) {

@@ -106,8 +106,9 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     static readonly LogOnce tickFailures = new();
     internal static void WorldLoaded() => host?.WorldLoaded();
     internal static void ReportCulling() => culling?.Report();
-    internal static IEnumerable<Tuple<GameObject, Component, bool>> HandedOver() =>
-        culling == null ? Array.Empty<Tuple<GameObject, Component, bool>>() : culling.HandedOver().Where(item => item.Item1 as GameObject != null && item.Item2 as Component != null).Select(item => Tuple.Create((GameObject)item.Item1, (Component)item.Item2, item.Item3)).ToArray();
+    internal static IReadOnlyList<HandedOverObject> HandedOver() =>
+        culling == null ? Array.Empty<HandedOverObject>() : culling.HandedOver().Where(item => item.Item1 as GameObject != null && item.Item2 as Component != null)
+            .Select(item => new HandedOverObject((GameObject)item.Item1, (Component)item.Item2, item.Item3)).ToArray();
     internal static IReadOnlyList<ObservedRegion> OwnSpheres(GameObject? root) => culling == null || root == null ? Array.Empty<ObservedRegion>() : culling.Regions(root);
     internal static bool OwnActivity(GameObject go) => SharedEnabled(go) ?? CullingActivity.Desired(go.activeSelf, culling?.Desired(go));
     internal static bool Enabled(GameObject go) => !partialDisables.ContainsKey(go) && (SharedEnabled(go) ?? Serialized(go));
@@ -704,6 +705,12 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         return new Placement(new double[] { at.x, at.y, at.z }, new double[] { turn.x, turn.y, turn.z, turn.w });
     }
 }
+internal sealed class HandedOverObject(GameObject listed, Component culler, bool visible) {
+    internal GameObject Listed { get; } = listed;
+    internal Component Culler { get; } = culler;
+    internal bool Visible { get; } = visible;
+}
+
 internal abstract class GroupWorldAdapter : IGroupWorld {
     protected readonly GroupWorld Groups;
     protected GroupWorldAdapter(GroupWorld groups) { Groups = groups ?? throw new ArgumentNullException(nameof(groups)); }

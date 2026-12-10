@@ -235,7 +235,7 @@ internal sealed class NativeInventory : IInspectionScene {
         }
         internal void FinishFieldWalk(ReferenceScan.Walk walk) {
             if (FieldWalkComplete) MarkerReferrers = walk.Finish();
-            foreach (var (listed, culler, visible) in GroupWorld.HandedOver()) { Culled[listed] = Label(culler); if (!visible) Hidden.Add(listed); }
+            foreach (var item in GroupWorld.HandedOver()) { Culled[item.Listed] = Label(item.Culler); if (!item.Visible) Hidden.Add(item.Listed); }
         }
         internal void PrepareMarkerReads() {
             Setups = TrackMarkerWorld.SetupHolders();
