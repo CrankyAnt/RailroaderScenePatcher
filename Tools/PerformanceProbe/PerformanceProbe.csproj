@@ -5,6 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+    <ProjectReference Include="../../Src/RailroaderScenePatcher/RailroaderScenePatcher.csproj" Private="false" ExcludeAssets="all" />
+    <ProjectReference Include="../../Src/RailroaderScenePatcher.Core/RailroaderScenePatcher.Core.csproj" Private="false" ExcludeAssets="all" />
+    <ProjectReference Include="../ProbeTargetCheck/ProbeTargetCheck.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" />
     <Reference Include="Railroader.Modding"><HintPath>$(GameManaged)/Railroader.Modding.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AudioModule"><HintPath>$(GameManaged)/UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
@@ -19,5 +22,19 @@
   </ItemGroup>
   <Target Name="RequireGameAssemblies" BeforeTargets="ResolveReferences" Condition="!Exists('$(GameManaged)/Railroader.dll') Or !Exists('$(GameManaged)/Railroader.Modding.dll')">
     <Error Text="Set GameManaged to the installed Railroader_Data/Managed directory." />
+  </Target>
+  <Target Name="CheckNamedTargets" BeforeTargets="CoreCompile" DependsOnTargets="ResolveAssemblyReferences;LocateNamedTargetCheck" Inputs="@(ProductAssemblyPath);$(NamedTargetCheckPath)" Outputs="$(IntermediateOutputPath)NamedTargets.checked">
+    <Error Condition="'@(ProductAssemblyPath->Count())' != '2'" Text="Expected the patcher and core assemblies among the probe references, found: @(ProductAssemblyPath)" />
+    <PropertyGroup><NamedTargetCheckHost>$(DOTNET_HOST_PATH)</NamedTargetCheckHost><NamedTargetCheckHost Condition="'$(NamedTargetCheckHost)' == ''">dotnet</NamedTargetCheckHost></PropertyGroup>
+    <Exec Command="&quot;$(NamedTargetCheckHost)&quot; &quot;$(NamedTargetCheckPath)&quot; &quot;@(ProductAssemblyPath->WithMetadataValue('Filename', 'RailroaderScenePatcher'))&quot; &quot;@(ProductAssemblyPath->WithMetadataValue('Filename', 'RailroaderScenePatcher.Core'))&quot; &quot;$(GameManaged)&quot;" />
+    <Touch Files="$(IntermediateOutputPath)NamedTargets.checked" AlwaysCreate="true" />
+  </Target>
+  <Target Name="LocateNamedTargetCheck" DependsOnTargets="ResolveAssemblyReferences">
+    <MSBuild Projects="../ProbeTargetCheck/ProbeTargetCheck.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" PropertyName="NamedTargetCheckPath" />
+    </MSBuild>
+    <ItemGroup>
+      <ProductAssemblyPath Include="@(ReferencePath)" Condition="'%(Filename)' == 'RailroaderScenePatcher' Or '%(Filename)' == 'RailroaderScenePatcher.Core'" />
+    </ItemGroup>
   </Target>
 </Project>
