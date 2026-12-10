@@ -441,7 +441,7 @@ internal static class NativeSceneObjects {
     static ISet<string> sharedCrossingNames = new HashSet<string>();
     internal static ISet<string> SharedCrossingNames() { Verdicts(); return sharedCrossingNames; }
     static HashSet<GameObject> toggleRoots = new HashSet<GameObject>();
-    internal static bool HoldsToggles(GameObject root) { if (root == null) return false; Verdicts(); return toggleRoots.Contains(root); }
+    internal static bool HoldsToggles(GameObject? root) { if (root == null) return false; Verdicts(); return toggleRoots.Contains(root); }
     internal static PartVerdict? PartVerdictOf(GameObject? go) { if (go == null) return null; Verdicts(); return partVerdicts.TryGetValue(go, out var verdict) ? verdict : null; }
     internal static bool IsPart(GameObject go) => PartVerdictOf(go)?.Disposition == PartDisposition.Part;
     static GameObject[] Parts() { Verdicts(); return partVerdicts.Where(pair => pair.Key != null && pair.Value.Disposition == PartDisposition.Part).Select(pair => pair.Key).ToArray(); }
@@ -453,14 +453,14 @@ internal static class NativeSceneObjects {
         var crossing = go.transform.parent.gameObject;
         return IsCrossingObject(crossing) ? crossing : null;
     }
-    internal static GameObject TopObjectOf(GameObject? part) {
+    internal static GameObject? TopObjectOf(GameObject? part) {
         GameObject? top = null;
         if (part != null) {
             var current = Verdicts();
             for (var t = part.transform.parent; t != null && top == null; t = t.parent)
                 if (current.TryGetValue(t.gameObject, out var verdict) && verdict?.Disposition == GroupDisposition.Group) top = t.gameObject;
         }
-        return top!;
+        return top;
     }
     static ulong Mix(ulong hash, uint value) => (hash ^ value) * 1099511628211UL;
     static void Signature(Transform t, int depth, ref ulong hash) {
@@ -567,8 +567,8 @@ internal static class NativeSceneObjects {
                 found.Add(new KeyValuePair<object, string?>(go, verdict.PadMarkerId));
         return found;
     }
-    internal static string TargetPadMarkerId(GameObject go) =>
-        (VerdictOf(go) is { Crossbuck: true } verdict && Crossbucks(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count >= 2 ? verdict.PadMarkerId : null)!;
+    internal static string? TargetPadMarkerId(GameObject go) =>
+        VerdictOf(go) is { Crossbuck: true } verdict && Crossbucks(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count >= 2 ? verdict.PadMarkerId : null;
     sealed class HierarchyNode : IHierarchyNode {
         internal readonly Transform Transform;
         readonly HashSet<Transform> driven;

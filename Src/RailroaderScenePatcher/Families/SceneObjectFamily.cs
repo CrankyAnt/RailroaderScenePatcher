@@ -126,7 +126,7 @@ internal sealed class SceneObjectFamily : ModFamily {
         context.Read(() => InteractiveBindings(go, isTop ? go : NativeSceneObjects.TopObjectOf(go), details));
     }
 
-    static void InteractiveBindings(GameObject go, GameObject root, FamilyObservationDetails details) {
+    static void InteractiveBindings(GameObject go, GameObject? root, FamilyObservationDetails details) {
         if (!NativeSceneObjects.HoldsToggles(root)) return;
         var owned = new List<GameObject>();
         void Own(Transform t) {
