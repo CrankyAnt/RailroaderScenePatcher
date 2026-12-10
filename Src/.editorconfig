@@ -66,8 +66,6 @@ dotnet_diagnostic.CS8629.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Editing/Refusal.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Editing/TeleportNameField.cs]
@@ -94,7 +92,6 @@ dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/Bridges.cs]
 dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/Crossings/CircuitWarnings.cs]
@@ -123,7 +120,6 @@ dotnet_diagnostic.IDE0161.severity = none
 dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/Crossings/CrossingMastBell.cs]
@@ -190,13 +186,11 @@ dotnet_diagnostic.IDE0161.severity = none
 [RailroaderScenePatcher.Core/Families/PlacementTargetHandler.cs]
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/SceneTargetHandler.cs]
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/SpawnPoints.cs]
@@ -207,7 +201,6 @@ dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/StationMapIcons.cs]
 dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/TrackMarkers.cs]
@@ -222,7 +215,6 @@ dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Families/WholeMoves.cs]
 dotnet_diagnostic.CA1859.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/PatchFiles/LoadedMods.cs]
@@ -374,7 +366,6 @@ dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Scene/SceneClassification.cs]
 dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher.Core/Scene/SceneEvidence.cs]

@@ -6,7 +6,6 @@
 [RailroaderScenePatcher.Core.Tests/BaseMapFixture.cs]
 dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
@@ -53,7 +52,6 @@ dotnet_diagnostic.CA1001.severity = none
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8620.severity = none
@@ -221,7 +219,6 @@ dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.CA1305.severity = none
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
@@ -353,7 +350,6 @@ dotnet_diagnostic.CS8625.severity = none
 [RailroaderScenePatcher.Core.Tests/GuidedTaskTests.cs]
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CA2263.severity = none
-dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/IdPrefixTests.cs]
@@ -381,7 +377,6 @@ dotnet_diagnostic.CS8625.severity = none
 [RailroaderScenePatcher.Core.Tests/LakeSurfaceTests.cs]
 dotnet_diagnostic.CA1001.severity = none
 dotnet_diagnostic.CA1806.severity = none
-dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8603.severity = none
@@ -522,11 +517,9 @@ dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/RailBridgeTests.cs]
 dotnet_diagnostic.CA1001.severity = none
-dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/ReceiptFeedbackTests.cs]
@@ -541,7 +534,6 @@ dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/RecoveryTests.cs]
 dotnet_diagnostic.CA1861.severity = none
@@ -580,7 +572,6 @@ dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CA1001.severity = none
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8625.severity = none
@@ -592,7 +583,6 @@ dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/SceneObjectCategoryTests.cs]
 dotnet_diagnostic.CA1305.severity = none
@@ -675,9 +665,7 @@ dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/StarterTrackLocationTests.cs]
 dotnet_diagnostic.CA1852.severity = none
@@ -717,7 +705,6 @@ dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8619.severity = none
 dotnet_diagnostic.CS8625.severity = none
