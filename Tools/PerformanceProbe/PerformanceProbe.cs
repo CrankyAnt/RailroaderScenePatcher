@@ -178,7 +178,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Core.Editing.ReferenceScan+Walk","Finish","0","","optional"},
         new[]{"RailroaderScenePatcher.Families.GroupWorld","HandedOver","0","","optional"},
         new[]{"RailroaderScenePatcher.Railroader.TrackGraphAccess","SegmentsLookup","0","","optional"},
-        new[]{"RailroaderScenePatcher.Session.NativeInventory","Observe","14","","optional"},
+        new[]{"RailroaderScenePatcher.Session.NativeInventory","Observe","4","","optional"},
         new[]{"RailroaderScenePatcher.Session.NativeInventory","OrderedReferences","1","","optional"},
         new[]{"RailroaderScenePatcher.Session.SceneHierarchy","EnsureRootCounts","0","","optional"},
         new[]{"RailroaderScenePatcher.Families.SceneObjectFamily","Observe","3","","optional"},
