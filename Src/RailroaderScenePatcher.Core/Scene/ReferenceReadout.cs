@@ -118,7 +118,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             return prefix + String.Join("; ", roles);
         }
 
-        public static ReferenceStatus Membership(string id, ISet<string> observedIds) =>
+        public static ReferenceStatus Membership(string? id, ISet<string>? observedIds) =>
             observedIds == null || String.IsNullOrEmpty(id) ? ReferenceStatus.Unverified : observedIds.Contains(id) ? ReferenceStatus.Observed : ReferenceStatus.Missing;
 
         public static ReferenceStatus Current(ReferenceStatus status, bool stale) => stale ? ReferenceStatus.Unverified : status;
@@ -221,11 +221,11 @@ namespace RailroaderScenePatcher.Core.Scene {
         }
         internal string SearchText => Id ?? Location?.Segment ?? Target?.Path;
 
-        public static ObservedReference StoredMarkerBinding(TrackLocation location, ISet<string> loadedSegments) =>
+        public static ObservedReference StoredMarkerBinding(TrackLocation? location, ISet<string>? loadedSegments) =>
             ForLocation("Track binding", String.IsNullOrWhiteSpace(location?.Segment) ? null : location,
                 ReferenceReadout.Membership(location?.Segment, loadedSegments), location == null ? "Unknown" : "Detached");
 
-        public static IEnumerable<ObservedReference> MarkerRegistrations(IReadOnlyList<MarkerRegistration> registrations, ISet<string> loadedSegments) {
+        public static IEnumerable<ObservedReference> MarkerRegistrations(IReadOnlyList<MarkerRegistration>? registrations, ISet<string>? loadedSegments) {
             if (registrations == null || registrations.Count == 0) {
                 yield return ForLocation("Registered track location", null, registrations == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
                     registrations == null ? "Unknown" : "None");

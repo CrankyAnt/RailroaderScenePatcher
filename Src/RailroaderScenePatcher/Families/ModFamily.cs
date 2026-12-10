@@ -15,13 +15,13 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Families {
     internal sealed class FamilyObservationContext {
         internal Action<Action> Read { get; set; }
-        internal ReferenceScan MarkerReferrers { get; set; }
-        internal string ReferrerError { get; set; }
-        internal HolderIndex Setups { get; set; }
-        internal Func<bool> LocationSignAvailable { get; set; }
+        internal ReferenceScan? MarkerReferrers { get; set; }
+        internal string? ReferrerError { get; set; }
+        internal HolderIndex? Setups { get; set; }
+        internal Func<bool>? LocationSignAvailable { get; set; }
         internal Component[] Components { get; set; }
         internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; set; }
-        internal GradeCrossingController Controller { get; set; }
+        internal GradeCrossingController? Controller { get; set; }
         internal string Family { get; set; }
         internal Func<GameObject, Refusal> GroupRefusal { get; set; }
     }

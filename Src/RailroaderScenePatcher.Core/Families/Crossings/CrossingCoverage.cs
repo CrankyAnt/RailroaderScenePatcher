@@ -60,7 +60,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             return ReferenceReadout.Circuit(circuit, ReferenceStatus.Observed) + " " + CircuitCoverage.RoleCaption(role) + " "
                 + ReferenceReadout.Id(ReferenceKind.Span, span, ReferenceStatus.Observed);
         }
-        public static string Unknown(string graphError) => "Circuit span validity unknown. The patcher couldn't read the track: " + graphError;
+        public static string Unknown(string? graphError) => "Circuit span validity unknown. The patcher couldn't read the track: " + graphError;
     }
     // Length-prefixed key scopes detection additions per supplying file without collisions.
     public static class DetectionAddition {

@@ -274,7 +274,6 @@ internal sealed class NativeInventory : IInspectionScene {
             if (owner is GradeCrossingController controller) CrossingControllers[controller.transform] = controller;
         }
         internal Refusal GroupRefusal(GameObject root) {
-            if (root == null) return GroupWorld.ProblemRefusal(root);
             if (!groupRefusals.TryGetValue(root, out var refusal)) groupRefusals[root] = refusal = GroupWorld.ProblemRefusal(root);
             return refusal;
         }
@@ -626,8 +625,8 @@ internal sealed class NativeInventory : IInspectionScene {
             foreach (var set in sets) {
                 string? key = null;
                 if (own) try {
-                    var island = set?.island;
-                    key = island == null ? null : CircuitSpanProblems.CircuitKey(island.id, CrossingCoverageWorld.AdditionOf(set));
+                    var island = set == null ? null : set.island;
+                    key = set == null || island == null ? null : CircuitSpanProblems.CircuitKey(island.id, CrossingCoverageWorld.AdditionOf(set));
                 } catch (Exception e) { NoteUnavailable(e); }
                 var spans = new DetectionSpan?[CircuitCoverage.Roles.Length];
                 for (var role = 0; role < spans.Length; role++) {

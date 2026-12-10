@@ -125,7 +125,6 @@
     "Src/RailroaderScenePatcher/Session/Editing.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Session/LogOutputs.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Session/MapEditorReload.cs": ["IDE0161"],
-    "Src/RailroaderScenePatcher/Session/NativeInventory.cs": ["CS8600", "CS8601", "CS8602", "CS8603", "CS8604", "CS8618", "CS8620", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs": ["CA1001", "CA1859", "CS8603", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Session/PreferencesModsTab.cs": ["CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Session/SceneHierarchy.cs": ["CS8618", "IDE0161"],

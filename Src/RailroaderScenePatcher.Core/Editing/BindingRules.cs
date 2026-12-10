@@ -54,7 +54,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return text == null ? null : new InspectionProblem(text, InspectionProblemKind.MarkerBinding, need == BindingNeed.ReadAnyway);
         }
 
-        public static string Unknown(BindingNeed need, bool enabled, string role, string segment, bool? resolves, string graphError) =>
+        public static string Unknown(BindingNeed need, bool enabled, string role, string segment, bool? resolves, string? graphError) =>
             Read(need, enabled) && !Empty(segment) && resolves == null ? role + " binding validity unknown: " + graphError : null;
 
         public static string Note(BindingNeed need, bool enabled, string segment, bool? resolves, bool followsGroup) {

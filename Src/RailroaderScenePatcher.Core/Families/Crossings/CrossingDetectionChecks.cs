@@ -15,7 +15,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             Id = id; Lower = lower ?? throw new ArgumentNullException(nameof(lower)); Upper = upper ?? throw new ArgumentNullException(nameof(upper));
         }
         DetectionSpan(string id, string error) { Id = id; Error = error; }
-        public static DetectionSpan Unreadable(string id, string error) => new DetectionSpan(id, error ?? "the span could not be read");
+        public static DetectionSpan Unreadable(string? id, string? error) => new DetectionSpan(id, error ?? "the span could not be read");
         public string Id { get; }
         public TrackLocation Lower { get; }
         public TrackLocation Upper { get; }
@@ -55,7 +55,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         // Matches game's Location.IsValid boundary tolerance.
         const float EndTolerance = 0.0001f;
 
-        public static bool Judges(bool controllerItself, string structure, string coverageRefusal, string sharedPath, out string refusal) {
+        public static bool Judges(bool controllerItself, string? structure, string? coverageRefusal, string? sharedPath, out string? refusal) {
             refusal = null;
             if (!controllerItself) return false;
             if (structure != CrossingCoverageScene.Structure) refusal = coverageRefusal ?? sharedPath ?? NoCoverageEdit;
@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         }
         public const string NoCoverageEdit = "The patcher has no crossing coverage edit for this controller";
 
-        public static DetectionFindings Findings(int index, string circuit, IReadOnlyList<DetectionSpan> spans, ISet<string> segments, IDetectionTrack track, string refusal) {
+        public static DetectionFindings Findings(int index, string? circuit, IReadOnlyList<DetectionSpan?> spans, ISet<string>? segments, IDetectionTrack? track, string? refusal) {
             var missing = new List<string>();
             var existing = new List<string>();
             var faults = new List<string>();
