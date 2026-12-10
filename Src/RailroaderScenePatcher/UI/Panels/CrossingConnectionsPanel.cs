@@ -187,7 +187,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         inspector.DrawBell(builder);
 
         var bindings = Selected.MarkerBindings.Concat(Selected.OtherBindings);
-        var references = Selected.ConnectionReferences.Where(r => !r.Caption.StartsWith("Circuit ", StringComparison.Ordinal));
+        var references = Selected.ConnectionReferences.Where(r => r.Circuit == null);
         ui.ObservedBindings(builder, references, bindings);
     }
 
@@ -233,7 +233,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     static string? SpansSummary(IReadOnlyList<SpanRange>? ranges) {
         if (ranges == null || ranges.Count == 0) return null;
         var summary = ranges.Count + (ranges.Count == 1 ? " span" : " spans");
-        var island = Array.IndexOf(CircuitCoverage.Roles, "island");
+        var island = (int)CircuitRole.Island;
         var length = island < ranges.Count && ranges[island] != null ? CircuitSpans.Length(ranges[island], LiveRoutes()!) : null;
         return length == null ? summary : summary + ", island " + ReferenceReadout.Metres(Math.Round(length.Value, 2));
     }

@@ -186,9 +186,10 @@ namespace RailroaderScenePatcher.Core.Scene {
         public ReferenceKind Kind { get; private set; }
         public string Id { get; private set; }
         public TrackLocation Location { get; private set; }
-        public TargetIdentity Target { get; private set; }
+        public TargetIdentity? Target { get; private set; }
         public string Empty { get; private set; }
         public bool IsBinding { get; private set; }
+        public int? Circuit { get; private set; }
 
         public static ObservedReference ForId(string caption, ReferenceKind kind, string id, ReferenceStatus status, bool isBinding = false) =>
             new ObservedReference(caption, status) { Kind = kind, Id = id, Empty = "None", IsBinding = isBinding };
@@ -196,6 +197,9 @@ namespace RailroaderScenePatcher.Core.Scene {
             new ObservedReference(caption, status) { Location = location, Empty = empty, IsBinding = isBinding };
         public static ObservedReference ForTarget(string caption, TargetIdentity target, ReferenceStatus status, string empty = "None") =>
             new ObservedReference(caption, status) { Target = target, Empty = empty };
+        public static ObservedReference ForCircuitSpan(int circuit, CircuitRole role, TargetIdentity? span) =>
+            new ObservedReference("Circuit " + circuit + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[(int)role]), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed) {
+                Target = span, Empty = "None", Circuit = circuit };
 
         public string Display(bool stale = false) {
             var current = ReferenceReadout.Current(Status, stale);

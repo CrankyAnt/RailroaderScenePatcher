@@ -83,6 +83,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public static string Name(string key) => TryRead(key, out _, out var id) ? "Added detection " + id : "Circuit " + key;
         internal static string SpanStem(string key) { TryRead(key, out var owner, out var id); return "added." + (owner.Length == 0 ? "" : owner + ".") + id; }
     }
+    /// <summary>The spans of a crossing circuit, in the order of <see cref="CircuitCoverage.Roles"/>.</summary>
+    public enum CircuitRole { ApproachA, Island, ApproachB }
     public sealed class CircuitCoverage {
         public static readonly string[] Roles = { "approachA", "island", "approachB" };
         public static string RoleCaption(string role) => role == "approachA" ? "Approach A" : role == "approachB" ? "Approach B" : role == "island" ? "Island" : role;

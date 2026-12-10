@@ -417,12 +417,12 @@ namespace RailroaderScenePatcher.Session {
                     var read = new DetectionSpan[CircuitCoverage.Roles.Length];
                     for (var role = 0; role < read.Length; role++) {
                         var roleName = CircuitCoverage.Roles[role];
-                        TrackSpan span = set == null ? null
-                            : roleName == "approachA" ? set.approachA
-                            : roleName == "island" ? set.island
-                            : roleName == "approachB" ? set.approachB : null;
-                        connectionReferences.Add(ObservedReference.ForTarget("Circuit " + index + " " + CircuitCoverage.RoleCaption(roleName),
-                            ReferenceIdentity(span), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed, "None"));
+                        TrackSpan span = set == null ? null : (CircuitRole)role switch {
+                            CircuitRole.ApproachA => set.approachA,
+                            CircuitRole.Island => set.island,
+                            _ => set.approachB,
+                        };
+                        connectionReferences.Add(ObservedReference.ForCircuitSpan(index, (CircuitRole)role, ReferenceIdentity(span)));
                         if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing span for circuit " + index + ": " + CircuitCoverage.RoleCaption(roleName), InspectionProblemKind.CrossingDetection)); continue; }
                         if (span == null) continue;
                         // Keep listing remaining spans/circuits if one span fails to read.
