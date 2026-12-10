@@ -265,7 +265,7 @@ static class SceneClassificationTests {
             var lines = new List<string>();
             void Walk(OutlineNode node, int depth) {
                 lines.Add(depth + "|" + node.Key + "|" + node.Label + "|" + node.Count + "|" + node.Context + "|" + node.Row?.Identity.Path
-                    + (node.Row != null && result.Shown.TryGetValue(node.Row, out var shown) ? "|" + String.Join("/", shown) : ""));
+                    + (node.Row != null && result.Shown.TryGetValue(node.Row, out var shown) ? "|" + String.Join("/", shown.Category, shown.Kind, shown.Place) : ""));
                 foreach (var child in node.Children) Walk(child, depth + 1);
             }
             foreach (var top in result.Tops) Walk(top, 0);

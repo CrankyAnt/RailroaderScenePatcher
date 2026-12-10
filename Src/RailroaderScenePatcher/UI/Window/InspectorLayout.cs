@@ -505,7 +505,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             return ScenePatcherUi.Slot("Select group", InventoryPresentationState.SelectGroupTip, null, () => {
                 var crossing = CrossingOf(act.Inventory(), act.Selected());
                 if (crossing?.Row != null) InspectHolder(crossing.Row);
-                else if (crossing != null) outlinerPanel.SelectCrossingNode(crossing.NodeKey, crossing.Node);
+                else if (crossing?.Node is { } node) outlinerPanel.SelectCrossingNode(crossing.NodeKey, node);
             });
         return ScenePatcherUi.Slot("Select group", InventoryPresentationState.SelectGroupTip,
             InventoryPresentationState.SelectableGroupOf(Inspected.Inventory, Inspected.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,

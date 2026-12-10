@@ -389,18 +389,18 @@ back in its group        | Signs / Other signs    | Signs / Yard limit signs | S
                 var (category, kind) = Class(cells[3]);
                 // A part in its group is listed within the group's row; an object of its own is listed under its own class.
                 var listed = back ? OutlinerGrouping.ListedClass(rows, group) : OutlinerGrouping.ListedClass(rows, part);
-                Check(listed.Category == category && listed.Kind == kind && built.Shown[part][0] == category, line + ": the part is listed as " + cells[3] + ", got " + listed);
+                Check(listed.Category == category && listed.Kind == kind && built.Shown[part].Category == category, line + ": the part is listed as " + cells[3] + ", got " + listed);
                 var groupNode = All(built.Tops).FirstOrDefault(n => ReferenceEquals(n.Row, group));
                 Check((groupNode != null) == (cells[4] != "-"), line + ": the group row is listed only while the group stands");
                 if (groupNode != null) {
                     var (shownCategory, shownKind) = Class(cells[4]);
                     var groupClass = OutlinerGrouping.ListedClass(rows, group);
-                    Check(groupClass.Category == shownCategory && groupClass.Kind == shownKind && built.Shown[group][0] == shownCategory, line + ": the group keeps " + cells[4] + ", got " + groupClass);
+                    Check(groupClass.Category == shownCategory && groupClass.Kind == shownKind && built.Shown[group].Category == shownCategory, line + ": the group keeps " + cells[4] + ", got " + groupClass);
                 }
                 Check(!back || groupNode != null && groupNode.Children.Any(c => ReferenceEquals(c.Row, part)), line + ": the part back in range is listed in its group");
                 var (copyCategory, copyKind) = Class(cells[5]);
                 var copied = OutlinerGrouping.ListedClass(rows, copy);
-                Check(copied.Category == copyCategory && copied.Kind == copyKind && built.Shown[copy][0] == copyCategory, line + ": a copy of the part is listed as " + cells[5] + ", got " + copied);
+                Check(copied.Category == copyCategory && copied.Kind == copyKind && built.Shown[copy].Category == copyCategory, line + ": a copy of the part is listed as " + cells[5] + ", got " + copied);
             } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
         }
     }

@@ -285,7 +285,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         var placed = placedModObject; placedModObject = null;
         if (placed == null || inventory() is not { } current) return;
         var entry = current.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, placed) && (placed.Structure == null || e.Identity.Structure == placed.Structure));
-        if (entry == null && placed.Structure == CrossingObjectScene.Structure) outliner.CrossingNodeKey = OutlinerGrouping.CrossingNodeKey(placed.Scene, placed.Path, null!);
+        if (entry == null && placed.Structure == CrossingObjectScene.Structure) outliner.CrossingNodeKey = OutlinerGrouping.CrossingNodeKey(placed.Scene, placed.Path, null);
         if (entry != null) session.InspectOn(entry, TabWithoutFirstClickEdits);
         feedback.Report(DuplicatePlace, DuplicateState.Placed, StatusTone.Plain);
     }
