@@ -130,12 +130,12 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         return lines;
     }
     static Dictionary<Component, GameObject>? controllersBySpan;
-    static ulong controllersBySpanScenes;
+    static (int Handle, bool Loaded)[]? controllersBySpanScenes;
     internal static void InvalidateHolders() { controllersBySpan = null; }
     internal static GameObject? HolderOf(Component? heldSpan) {
         if (missingMembers != null || heldSpan == null) return null;
-        var scenes = GroupWorld.LoadedScenesSignature();
-        if (controllersBySpan == null || controllersBySpanScenes != scenes) {
+        var scenes = GroupWorld.LoadedScenes();
+        if (controllersBySpan == null || controllersBySpanScenes == null || !scenes.SequenceEqual(controllersBySpanScenes)) {
             var found = new Dictionary<Component, GameObject>();
             foreach (var owner in Resources.FindObjectsOfTypeAll<GradeCrossingController>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
                 if (owner.circuitSets == null) continue;

@@ -220,23 +220,22 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     static bool RailBridgeRoot(GameObject? go) => go != null && NativeSceneObjects.VerdictOf(go) is { Disposition: GroupDisposition.Group, Bridge: BridgeKind.Rail };
     const string ProgressionListsUnreadable = "The patcher can't read which objects the game's progression controllers switch on or off. " + PatcherLog.ReportToAuthor;
     static readonly Dictionary<Type, Component[]> loadedSwitches = new();
-    internal static ulong LoadedScenesSignature() {
-        ulong hash = 14695981039346656037UL;
-        for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) {
+    internal static (int Handle, bool Loaded)[] LoadedScenes() {
+        var scenes = new (int Handle, bool Loaded)[UnityEngine.SceneManagement.SceneManager.sceneCount];
+        for (var i = 0; i < scenes.Length; i++) {
             var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
-            hash = (hash ^ (uint)scene.handle) * 1099511628211UL;
-            hash = (hash ^ (scene.isLoaded ? 1U : 0U)) * 1099511628211UL;
+            scenes[i] = (scene.handle, scene.isLoaded);
         }
-        return hash;
+        return scenes;
     }
-    static ulong loadedSwitchesScenes;
+    static (int Handle, bool Loaded)[]? loadedSwitchesScenes;
     static int loadedSwitchesFrame = -1;
     static IEnumerable<T> LoadedOf<T>() where T : Component {
         var type = typeof(T);
         if (loadedSwitchesFrame != Time.frameCount) {
             loadedSwitchesFrame = Time.frameCount;
-            var scenes = LoadedScenesSignature();
-            if (scenes != loadedSwitchesScenes) { loadedSwitchesScenes = scenes; loadedSwitches.Clear(); }
+            var scenes = LoadedScenes();
+            if (loadedSwitchesScenes == null || !scenes.SequenceEqual(loadedSwitchesScenes)) { loadedSwitchesScenes = scenes; loadedSwitches.Clear(); }
         }
         if (!loadedSwitches.TryGetValue(type, out var found) || found.Any(c => c == null))
             loadedSwitches[type] = found = Resources.FindObjectsOfTypeAll<T>().Where(c => c != null && Loaded(c.gameObject)).Cast<Component>().ToArray();
@@ -325,7 +324,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     }
     internal static bool ListedOn(GameObject? go, GameObject? holder) =>
         go != null && holder != null && holder.GetComponents<GameObjectCuller>().Any(culler => culler != null && Switches(culler).Contains(go));
-    internal static bool SwitchesItself(GameObject go) { var group = GroupOf(go.GetComponent<SimpleCuller>()); return group != null && group.enabled; }
+    internal static bool SwitchesItself(GameObject go) { var group = CullingAccess.Group(go.GetComponent<SimpleCuller>()); return group != null && group.enabled; }
     internal static bool RegisterCrossingMast(GameObject controller, GameObject mast) {
         var cullers = controller.GetComponents<GameObjectCuller>();
         if (cullers.Length == 0) return true;
@@ -341,21 +340,20 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             culler.gameObjects?.Remove(mast);
     }
     static SimpleCuller OwnSimple(GameObject root) => root.GetComponent<SimpleCuller>();
-    static CullingGroup GroupOf(SimpleCuller? culler) => CullingAccess.Group(culler);
     internal static bool Serialized(GameObject go, GameObject? listingRoot = null) {
         var shared = switches?.Effective(go);
         if (shared != null) return shared.Value;
         var desired = culling?.Desired(go);
         if (desired != null) return desired.Value;
         if (go.activeSelf) return true;
-        var group = GroupOf(OwnSimple(go));
+        var group = CullingAccess.Group(OwnSimple(go));
         if (SerializedActivity.Enabled(false, group != null && group.enabled, group != null && group.enabled && group.IsVisible(0))) return true;
         var listingHolder = listingRoot != null ? listingRoot : NativeSceneObjects.TopObjectOf(go);
         var culler = ListingCuller(go, listingHolder != null ? listingHolder : go);
         return culler != null && SerializedActivity.Enabled(false, true, CullingAccess.IsVisible(culler));
     }
     internal static bool OffThroughCuller(GameObject go) {
-        var group = GroupOf(OwnSimple(go));
+        var group = CullingAccess.Group(OwnSimple(go));
         var listing = new List<KeyValuePair<bool, bool>>();
         var cullers = new List<GameObjectCuller>();
         for (var t = go.transform; t != null; t = t.parent) cullers.AddRange(t.GetComponents<GameObjectCuller>());
@@ -429,7 +427,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         string CullerId(Component culler) => (relPaths.TryGetValue(culler.transform, out var path) ? path : Relative(t, culler.transform)) + "|" + culler.GetType().FullName;
         for (var i = 0; i < simpleCullers.Count; i++) {
             var culler = simpleCullers[i];
-            var group = GroupOf(culler); var spheres = CullingAccess.Spheres(culler);
+            var group = CullingAccess.Group(culler); var spheres = CullingAccess.Spheres(culler);
             BoundingSphere? live = spheres != null && spheres.Length > 0 ? spheres[0] : null;
             var registered = live is BoundingSphere sphere && group != null && group.enabled && (culler.transform == t || culler.transform.parent.gameObject.activeInHierarchy) ? Map(sphere.position, culler.transform) : null;
             var serializedRadius = culler.radius;
@@ -448,7 +446,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             cullers.Add(new GroupCuller(CullerId(culler), Registered(token, culler.transform), Map(culler.transform.position, culler.transform), SphereRadius(token, culler.radius), culler.radius, culler.gameObject, goCullerSwitches[i],
                 CullerKind.GameObject, culler, RegionsOf(culler)));
         }
-        var ownGroup = GroupOf(ownSimple);
+        var ownGroup = CullingAccess.Group(ownSimple);
         var bridgeKind = NativeSceneObjects.VerdictOf(root) is { Disposition: GroupDisposition.Group } verdict ? verdict.Bridge : BridgeKind.None;
         var bridge = bridgeKind is BridgeKind.Rail or BridgeKind.Road;
         var rail = bridgeKind == BridgeKind.Rail;
@@ -609,7 +607,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     }
     public void SetPartActive(object target, bool active) => Switch(PartObject(target), active);
     void Switch(GameObject go, bool active) {
-        var group = GroupOf(OwnSimple(go));
+        var group = CullingAccess.Group(OwnSimple(go));
         if (!disposed && ownSwitches.Set(go, active)) { if (group != null) group.enabled = active; Physics.SyncTransforms(); return; }
         if (!disposed && own.SetDesired(go, active)) { if (group != null) group.enabled = active; Physics.SyncTransforms(); return; }
         if (active) { if (group != null) group.enabled = true; go.SetActive(group == null || group.IsVisible(0)); }

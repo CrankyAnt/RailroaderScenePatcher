@@ -82,8 +82,8 @@ namespace RailroaderScenePatcher.Railroader {
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool IsVisible(GameObjectCuller culler) => culler._cullingState == GameObjectCuller.CullingState.Visible;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static bool IsNotVisible(GameObjectCuller culler) => culler._cullingState == GameObjectCuller.CullingState.NotVisible;
 
-        internal static CullingGroup Group(SimpleCuller? culler) => culler != null && hasSimpleGroup ? ReadSimpleGroup(culler) : null;
-        [MethodImpl(MethodImplOptions.NoInlining)] static CullingGroup ReadSimpleGroup(SimpleCuller culler) => culler._cullingGroup;
+        internal static CullingGroup? Group(SimpleCuller? culler) => culler != null && hasSimpleGroup ? ReadSimpleGroup(culler) : null;
+        [MethodImpl(MethodImplOptions.NoInlining)] static CullingGroup? ReadSimpleGroup(SimpleCuller culler) => culler._cullingGroup;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static BoundingSphere[] Spheres(SimpleCuller culler) => culler?._cullingSpheres;
         [MethodImpl(MethodImplOptions.NoInlining)] internal static void NotifyTransformChanged(SimpleCuller culler) { if (culler != null) culler.OnTransformDidChange(); }
 

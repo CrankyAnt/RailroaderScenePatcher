@@ -31,7 +31,7 @@ namespace RailroaderScenePatcher.World {
         public bool Available => !unloading;
         public bool Alive(object target) => target is UnityEngine.Object native && native != null;
 
-        static CullingGroup GroupOf(object culler) => culler is SimpleCuller simple && simple != null ? CullingAccess.Group(simple) : null;
+        static CullingGroup? GroupOf(object culler) => culler is SimpleCuller simple && simple != null ? CullingAccess.Group(simple) : null;
         public bool Started(object culler) =>
             culler is SimpleCuller ? GroupOf(culler) != null : !(culler is RendererCuller renderer) || CullingAccess.Renderers(renderer) != null;
         public bool Visible(object simpleCuller) { var group = GroupOf(simpleCuller); return group == null || group.IsVisible(0); }
