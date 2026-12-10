@@ -140,7 +140,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","SyncInputRegions","0","","optional"},
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","CheckFileVersion","0","","optional"},
         new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","LogGroupVerdicts","0","","optional"},
-        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","BeginSelection","5","","optional"},
+        new[]{"RailroaderScenePatcher.Session.PatcherBehaviour","BeginSelection","4","","optional"},
         new[]{"RailroaderScenePatcher.World.InspectionInputBlocker","Update","0","","optional"},
         new[]{"RailroaderScenePatcher.World.InspectionInputBlocker","LateUpdate","0","","optional"},
         // Window open, layout, UI rebuilds, and outliner/inspector cost.
@@ -207,7 +207,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         // Inspector sub-phases of a full window build.
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawRightBand","1","","optional"},
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","ObjectHeading","1","","optional"},
-        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","StateLine","1","","optional"},
+        new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","StateOf","0","","optional"},
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawObject","1","","optional"},
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawPlacement","1","","optional"},
         new[]{"RailroaderScenePatcher.UI.Window.InspectorLayout","DrawConnections","1","","optional"},
@@ -229,7 +229,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","Relation","7","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","VisibleWorld","1","","optional"},
         new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","PlaceLabel","4","","optional"},
-        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceList","5","","optional"},
+        new[]{"RailroaderScenePatcher.World.WorldSelectionOverlay","DrawChoiceList","6","","optional"},
         // Overlay canvas text and choice list, for first-use cost on a cold first open, hover and choice list.
         new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","AddText","3","","optional"},
         new[]{"RailroaderScenePatcher.World.Overlay.OverlayCanvas","TextSize","3","","optional"},
@@ -253,7 +253,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         new[]{"RailroaderScenePatcher.Railroader.ModScenePatchFiles","Discover","0","","optional"},
         new[]{"RailroaderScenePatcher.Core.Editing.SuppliedDefinitions","Read","1","","optional"},
         new[]{"RailroaderScenePatcher.Core.Editing.SuppliedDefinitions","Compare","1","","optional"},
-        new[]{"RailroaderScenePatcher.Core.Editing.SuppliedDefinitions","SessionDetails","2","","optional"},
+        new[]{"RailroaderScenePatcher.Core.Editing.SuppliedDefinitions","SessionDetails","3","","optional"},
         new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","Commit","7","","optional"},
         new[]{"RailroaderScenePatcher.Core.Editing.PatchEditingSession","BeginSave","0","","optional"},
         new[]{"RailroaderScenePatcher.Core.Runtime.PatchEngine","Desired","3","","optional"},
