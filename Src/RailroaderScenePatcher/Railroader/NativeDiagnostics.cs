@@ -134,5 +134,5 @@ internal static class NativeRepairHooks {
         state.Collector.OnMessageAdded -= state.Observe; state.Collector.OnMessageUpdated -= state.Observe;
     }
 
-    static Exception Finish(Exception __exception, CheckState? __state) { Detach(__state); return __exception; }
+    static Exception? Finish(Exception? __exception, CheckState? __state) { Detach(__state); return __exception; }
 }
