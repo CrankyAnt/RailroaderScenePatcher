@@ -23,7 +23,7 @@ namespace RailroaderScenePatcher.Families {
         internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; set; }
         internal GradeCrossingController? Controller { get; set; }
         internal string Family { get; set; }
-        internal Func<GameObject, Refusal> GroupRefusal { get; set; }
+        internal Func<GameObject, Refusal?>? GroupRefusal { get; set; }
     }
 
     internal sealed class FamilyObservationDetails {

@@ -266,12 +266,12 @@ internal sealed class NativeInventory : IInspectionScene {
     }
 
     sealed class WalkLookups {
-        readonly Dictionary<GameObject, Refusal> groupRefusals = new();
+        readonly Dictionary<GameObject, Refusal?> groupRefusals = new();
         internal Dictionary<Transform, GradeCrossingController> CrossingControllers { get; } = new();
         internal void Note(Component owner) {
             if (owner is GradeCrossingController controller) CrossingControllers[controller.transform] = controller;
         }
-        internal Refusal GroupRefusal(GameObject root) {
+        internal Refusal? GroupRefusal(GameObject root) {
             if (!groupRefusals.TryGetValue(root, out var refusal)) groupRefusals[root] = refusal = GroupWorld.ProblemRefusal(root);
             return refusal;
         }
