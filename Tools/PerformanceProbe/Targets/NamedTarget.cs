@@ -79,11 +79,17 @@ internal sealed class MethodShape {
         return $"{(IsStatic ? "static " : "")}{Returns} {name}{generic}({string.Join(", ", Parameters)})";
     }
 
+    const string RequiresLocation = "System.Runtime.CompilerServices.RequiresLocationAttribute";
+
     static string Passed(ParameterInfo parameter) {
         var type = parameter.ParameterType;
         if (!type.IsByRef || type.GetElementType() is not { } element) return TypeIdentity.Of(type);
-        var mode = parameter.IsOut && !parameter.IsIn ? "out" : parameter.IsIn && !parameter.IsOut ? "in" : "ref";
-        return $"{mode} {TypeIdentity.Of(element)}";
+        return $"{Mode(parameter)} {TypeIdentity.Of(element)}";
+    }
+
+    static string Mode(ParameterInfo parameter) {
+        if (parameter.CustomAttributes.Any(a => a.AttributeType.FullName == RequiresLocation)) return "ref readonly";
+        return parameter.IsOut && !parameter.IsIn ? "out" : parameter.IsIn && !parameter.IsOut ? "in" : "ref";
     }
 }
 
@@ -99,19 +105,13 @@ internal static class TypeIdentity {
         }
         if (type.IsGenericType && !type.IsGenericTypeDefinition)
             return $"{Of(type.GetGenericTypeDefinition())}<{string.Join(", ", type.GetGenericArguments().Select(Of))}>";
-        return type.FullName ?? type.Name;
+        var name = type.FullName ?? type.Name;
+        var assembly = type.Assembly.GetName().Name ?? "";
+        return Framework(assembly) ? name : $"[{assembly}]{name}";
     }
 
-    internal static IEnumerable<Type> Named(MethodInfo method) =>
-        new[] { method.ReturnType }.Concat(method.GetParameters().Select(p => p.ParameterType)).SelectMany(Named).Distinct();
-
-    static IEnumerable<Type> Named(Type type) {
-        if (type.IsGenericParameter) return [];
-        if (type.HasElementType && type.GetElementType() is { } element) return Named(element);
-        if (type.IsGenericType && !type.IsGenericTypeDefinition)
-            return Named(type.GetGenericTypeDefinition()).Concat(type.GetGenericArguments().SelectMany(Named));
-        return [type];
-    }
+    static bool Framework(string assembly) =>
+        assembly is "mscorlib" or "netstandard" or "System" || assembly.StartsWith("System.", StringComparison.Ordinal);
 }
 
 internal sealed class TimedMethod {
