@@ -16,6 +16,7 @@ Repository-specific C# and Unity rules for `RailroaderScenePatcher`. Follow thes
 - `Src/RailroaderScenePatcher/World/`: world overlays and spatial interaction. Never depends on `UI`; coordinate UI updates through callbacks or narrow interfaces wired by `Session`.
 - `Src/RailroaderScenePatcher/UI/`: windows, panels, and outliner. Never depends directly on `Railroader/`; read and act through `Core` models or narrow `Session` capability interfaces.
 - `Src/RailroaderScenePatcher/Session/`: composition root that wires the layers together.
+- `Src/` has no code, hooks, or widened visibility solely for `Tools/` or `Tests/`; dependencies run only from `Tools/` and `Tests/` into `Src/`.
 
 ## Compiler, nullable, analyzers, and Unity safety
 

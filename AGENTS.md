@@ -62,7 +62,7 @@ One line per validation or test command and per CI workflow the repository runs.
 - `dotnet build Src/RailroaderScenePatcher --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds the DLL mod against the installed game assemblies
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release`: validates core and window-layer behaviour without game assemblies; append `-- --suite <test-class>` to run one test class
 - `dotnet run --project Tests/RailroaderScenePatcher.Core.Tests --configuration Release -p:SceneFaults=true`: validates the test-only fault injection points in a fault build of the core library
-- `dotnet build Tools/<tool> --configuration Release -p:GameManaged=<Railroader_Data/Managed>`: builds a development tool against the installed game assemblies
+- `dotnet build Tools/<tool> --configuration Release [-p:GameManaged=<Railroader_Data/Managed>]`: builds a development tool; `PerformanceProbe` builds also verify all product timing targets
 - `pwsh -NoProfile -File Tests/CodeChecks/Test-CodeHygiene.ps1`: checks logging, compile constants, native button text safety, source-scraping tests, reflection and Harmony seam, partial types, forbidden directives, comment hygiene, God-locator coupling, mod layer seams, and shrink-only baseline/child `.editorconfig` integrity
 - `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the one required check `ci / verdict`
 - `automation` (shared, `v1`): runs the configured parts that write, including Dependabot auto-merge, additions, full recording and issue-title normalisation
