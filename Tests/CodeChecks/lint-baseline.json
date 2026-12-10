@@ -455,7 +455,7 @@
     "Tests/RailroaderScenePatcher.Core.Tests/RailBridgeTests.cs": 11,
     "Tests/RailroaderScenePatcher.Core.Tests/ReplacementMarkerIdTests.cs": 2,
     "Tests/RailroaderScenePatcher.Core.Tests/RetainedWorldTests.cs": 6,
-    "Tests/RailroaderScenePatcher.Core.Tests/RoadBridgeTests.cs": 18,
+    "Tests/RailroaderScenePatcher.Core.Tests/RoadBridgeTests.cs": 15,
     "Tests/RailroaderScenePatcher.Core.Tests/SceneClassificationTests.cs": 14,
     "Tests/RailroaderScenePatcher.Core.Tests/SceneObjectCategoryTests.cs": 20,
     "Tests/RailroaderScenePatcher.Core.Tests/SceneObjectTests.cs": 5,

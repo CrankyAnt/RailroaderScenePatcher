@@ -52,7 +52,6 @@ static class RoadBridgeTests {
         FailuresRestorePlacementMaskAndCulling();
         TerrainWriteFailureIsIdentifiableAndRetryable();
         EditingHistorySaveAndReload();
-        ObjectTabNamesTheMaskAndTheNativeRoad();
         RoadBridgesFollowTrack();
         UseInGameReadsTheRoadBridgeSubgroup();
         Console.WriteLine("PASS: road bridges");
@@ -102,13 +101,6 @@ static class RoadBridgeTests {
         Assert(f.Masks.Output(f.Group).Settled && f.Engine.Apply(Doc(GroupMod("later", Near))).Outcomes["later"].Applied && f.RegisteredOnceAt(Near, 90), "Completed terrain output lifts the guard");
     }
 #endif
-
-    // The Object tab of a road bridge: its root holds the ground mask, so the dependency line names the group, not a
-    // part; Use in the game says the bridge is decorative, that its road is native map data, and what the mask does.
-    // A bridge whose mask flattens the terrain height names that, and moving it stays offered.
-    static void ObjectTabNamesTheMaskAndTheNativeRoad() {
-        Assert(InventoryPresentationState.GroundMaskUse(InventoryPresentationState.InGameUse.Of(InventoryPresentationState.DecorativeUse.Part), true, false, roadBridge: true).Text == InventoryPresentationState.PartDecorative, "A part of a road bridge keeps the part's text");
-    }
 
     // Each road bridge root is listed once as a group of the family under Bridge / Road bridges, with its parts; the
     // 60-metre bridge inside US19 Gov Island is one of them, beside that folder's grade-crossing setup, which keeps

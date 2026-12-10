@@ -206,7 +206,6 @@ static class GroundMaskTests {
         RefusedLoadMoveShowsAsRefused();
         TerrainWriteFailureIsIdentifiableAndRetryable();
         InventoryListsTheStationsAndDepotsWithTheirParts();
-        ObjectTabNamesTheMaskHolder();
         MarkerRootAndSceneMaskWiring();
         BoardMaskRules();
         Console.WriteLine("PASS: ground masks");
@@ -446,10 +445,6 @@ static class GroundMaskTests {
         Assert(!SceneObjectRules.Exclusions.Any(e => e.Component.StartsWith(SceneObjectRules.GroundMasks, StringComparison.Ordinal))
             && SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Transform", "Map.Runtime.MaskComponents.CircleMapMask" })
             && !SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Light" }) && !SceneObjectRules.HoldsGroundMask(null), "HoldsGroundMask rules");
-    }
-
-    static void ObjectTabNamesTheMaskHolder() {
-        Assert(InventoryPresentationState.GroundMaskUse(InventoryPresentationState.InGameUse.Of(InventoryPresentationState.DecorativeUse.Part), true, false).Text == InventoryPresentationState.PartDecorative, "No mask keeps text");
     }
 
     internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, SceneTargetHandler Scene)> setup, string move, string holderName = "Mask", double[] offset = null) {

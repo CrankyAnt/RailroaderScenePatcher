@@ -470,7 +470,7 @@ static class SceneObjectTests {
         var bridgeParts = SceneObjectRules.Parts(deckVerdicts, n => new[] { 0.0, 0, deck.Kids.IndexOf((Node)n) * 2.0 });
         Assert(bridge.Category == SceneObjectCategories.Bridge && bridge.Kind == SceneObjectCategories.RailBridges && bridge.Disposition == GroupDisposition.Group
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids)
-            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusalDetail(null, p)?.Detail == SceneObjectRules.BridgePartIsGrouped), "Collider deck carrying track is one rail bridge with 7 parts");
+            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusalDetail(null, p)?.Code == RefusalCode.Structure), "Collider deck carrying track is one rail bridge with 7 parts");
         // Two deck pieces with one name share a path: neither is listed, as for any part with a same-named sibling.
         var twin = new Node("Twin Deck", new[] { End("End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh(i < 2 ? "Panel" : "Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
             .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
