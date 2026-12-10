@@ -1250,11 +1250,9 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     ObjectMarkingBoxKind Kind(Renderer renderer, GameObject go, ref Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods) {
         if (kinds.TryGetValue(renderer, out var known)) return known;
         if (lods == null) lods = LodsOf(go);
-        var components = new List<string>();
-        foreach (var behaviour in renderer.GetComponents<MonoBehaviour>())
-            for (var type = behaviour == null ? null : behaviour.GetType(); type != null && type != typeof(MonoBehaviour); type = type.BaseType)
-                components.Add(type.FullName);
-        var kind = ObjectMarkingGeometry.KindOf(renderer.GetType().FullName, components, renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly,
+        var effect = renderer is ParticleSystemRenderer or UnityEngine.VFX.VFXRenderer or LineRenderer or TrailRenderer or BillboardRenderer
+            || renderer.GetComponent<VLB.BeamGeometryAbstractBase>() != null;
+        var kind = ObjectMarkingGeometry.KindOf(effect, renderer.shadowCastingMode == ShadowCastingMode.ShadowsOnly,
             lods.TryGetValue(renderer, out var lod) ? lod.Value : 0);
         kinds[renderer] = kind;
         return kind;

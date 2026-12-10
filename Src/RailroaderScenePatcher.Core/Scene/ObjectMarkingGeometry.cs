@@ -172,18 +172,10 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static bool Outlines(bool rendererEnabled, bool heldByCuller, IEnumerable<MarkingLink>? chain) =>
             (rendererEnabled || heldByCuller) && (chain == null || chain.All(link => link.ActiveSelf || link.OffThroughCuller));
         // Effects (particles, VFX, lines, trails, billboards, volumetric light beams) extend past the object and are excluded.
-        public static ObjectMarkingBoxKind KindOf(string rendererType, IReadOnlyList<string> componentTypes, bool shadowsOnly, int lodLevel) {
-            var type = rendererType ?? "";
-            if (Array.IndexOf(EffectRenderers, type) >= 0) return ObjectMarkingBoxKind.Effect;
-            if (componentTypes != null)
-                foreach (var component in componentTypes)
-                    if (component != null && component.StartsWith("VLB.BeamGeometry", StringComparison.Ordinal)) return ObjectMarkingBoxKind.Effect;
-            if (shadowsOnly) return ObjectMarkingBoxKind.ShadowsOnly;
-            return lodLevel > 0 ? ObjectMarkingBoxKind.LowerLod : ObjectMarkingBoxKind.Mesh;
-        }
-        static readonly string[] EffectRenderers = {
-            "UnityEngine.ParticleSystemRenderer", "UnityEngine.VFX.VFXRenderer", "UnityEngine.LineRenderer", "UnityEngine.TrailRenderer", "UnityEngine.BillboardRenderer"
-        };
+        public static ObjectMarkingBoxKind KindOf(bool effect, bool shadowsOnly, int lodLevel) =>
+            effect ? ObjectMarkingBoxKind.Effect
+            : shadowsOnly ? ObjectMarkingBoxKind.ShadowsOnly
+            : lodLevel > 0 ? ObjectMarkingBoxKind.LowerLod : ObjectMarkingBoxKind.Mesh;
 
         public static ObjectMarkingFrame Frame(WorldPoint anchor, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> boxes,
             Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string> decisions) =>
