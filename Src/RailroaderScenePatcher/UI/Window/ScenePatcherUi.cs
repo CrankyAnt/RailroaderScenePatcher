@@ -301,7 +301,7 @@ internal sealed class ScenePatcherUi {
                     FieldsChanged();
                 });
                 if (ReferenceEquals(values, host.PlacementFields)) field.onSelect.AddListener(_ => host.BeginNumericWorldEdit(field));
-                if (ReferenceEquals(values, host.BindingFields)) host.PadBinding.BindInput(index, field);
+                if (ReferenceEquals(values, host.BindingFields)) host.Inspector.BindInput(index, field);
                 if (numeric(column)) AlignNumeric(input);
                 input.Tooltip(EnteredEditValues.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
                 var layout = input.Ensure<LayoutElement>();

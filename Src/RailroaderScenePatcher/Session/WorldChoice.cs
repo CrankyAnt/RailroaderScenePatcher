@@ -26,6 +26,7 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
 
     internal bool HasPickedBinding => PickedTrackSelection != null && ReferenceEquals(PickedTrackSelection, Selection?.Confirmed);
     internal bool GizmoJustEnded => Time.frameCount <= gizmoEnded + 1;
+    internal NativeTrackPoses? Poses => poses();
     internal bool TrackGraph => poses() != null;
 
     internal void Start(SpatialSelection selection) => Selection = selection;

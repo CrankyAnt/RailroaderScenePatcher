@@ -38,6 +38,9 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     static readonly string[] PlacementModes = { "Numeric", "Gizmo", "Snap", "Follow" };
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.ObjectTab);
+    readonly TMP_InputField?[] bindingInputs = new TMP_InputField?[3];
+    TMP_Text? segmentLengthText;
+    TMP_Text? padEndNote;
     global::UI.Gizmos.TransformGizmoMode gizmoTool = global::UI.Gizmos.TransformGizmoMode.Move;
     int placementMode;
     bool candidateDetails, dependenciesLong, runtimeLong, firstOpenDone;
@@ -700,7 +703,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 : "The marker's registered track location. Enter a or b in End. Changing the binding leaves the object in place.";
             ui.ValueRow(builder, "Track location", "m", TrackLocationColumns, editFields.Binding, 0, block,
                 locationTip, column => column == 2, pad ? SegmentLengthLabel : null);
-            if (pad) padBinding.SetPadEndNote(ScenePatcherUi.Line(builder, "<style=Footnote>" + ScenePatcherUi.Literal(padBinding.PadEndNoteNow()) + "</style>", null, null).GetComponentInChildren<TMP_Text>(true));
+            if (pad) padEndNote = ScenePatcherUi.Line(builder, PadEndNoteMarkup(), null, null).GetComponentInChildren<TMP_Text>(true);
             if (pad && padBinding.Shown) ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(PadBindingWindow.PadGizmoState(false)) + "</style>");
             ui.DrawBindingProposal(builder, editFields.Binding, block);
             ui.CurrentMarkerBinding(builder, pad ? "Track binding" : null);
@@ -859,10 +862,36 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     }
 
     void SegmentLengthLabel(UIPanelBuilder row) {
-        var label = row.AddLabel("<style=FieldLabel>" + ScenePatcherUi.Literal(padBinding.SegmentLengthNow() ?? "") + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
+        var label = row.AddLabel(SegmentLengthMarkup(), text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
         label.Tooltip("Segment length", PadBindingWindow.SegmentLengthTip);
-        padBinding.SetSegmentLengthText(label.GetComponentInChildren<TMP_Text>(true));
-        ui.AddTyped(padBinding.ShowSegmentLength);
+        segmentLengthText = label.GetComponentInChildren<TMP_Text>(true);
+        ui.AddTyped(ShowSegmentLength);
+    }
+
+    string SegmentLengthMarkup() => "<style=FieldLabel>" + ScenePatcherUi.Literal(padBinding.SegmentLengthNow() ?? "") + "</style>";
+
+    string PadEndNoteMarkup() => "<style=Footnote>" + ScenePatcherUi.Literal(padBinding.PadEndNoteNow()) + "</style>";
+
+    internal bool FieldEdited => bindingInputs.Any(input => input != null && input.isFocused);
+
+    internal void BindInput(int index, TMP_InputField field) { if (index >= 0 && index < bindingInputs.Length) bindingInputs[index] = field; }
+
+    internal void ShowBindingFields() {
+        for (var i = 0; i < bindingInputs.Length; i++) {
+            var input = bindingInputs[i];
+            if (input != null && input.text != editFields.Binding[i]) input.SetTextWithoutNotify(editFields.Binding[i]);
+        }
+        ShowSegmentLength();
+    }
+
+    void ShowSegmentLength() {
+        if (padEndNote != null) {
+            var note = PadEndNoteMarkup();
+            if (padEndNote.text != note) padEndNote.text = note;
+        }
+        if (segmentLengthText == null) return;
+        var text = SegmentLengthMarkup();
+        if (segmentLengthText.text != text) segmentLengthText.text = text;
     }
 
     void DrawFooter(UIPanelBuilder builder) {

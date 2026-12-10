@@ -377,7 +377,7 @@ namespace RailroaderScenePatcher.World {
         internal static void HideMarks(OverlayCanvas canvas) => WorldSelectionOverlay.Hide(canvas);
 
         // Fills the overlay canvas for this frame. Call once the camera has moved.
-        internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, OverlayCanvas canvas, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds ends = null, CoverageRoutes routes = null) {
+        internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, OverlayCanvas canvas, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds? ends = null, CoverageRoutes routes = null) {
             if (Pending == null && inspected == null && node == null) return;
             var camera = Camera.main;
             if (camera == null) return;

@@ -151,7 +151,6 @@
     "Src/RailroaderScenePatcher/World/Overlay/OverlayLabel.cs": ["CS8618", "IDE0161"],
     "Src/RailroaderScenePatcher/World/Overlay/OverlayPool.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/World/Overlay/OverlayShapes.cs": ["IDE0161"],
-    "Src/RailroaderScenePatcher/World/PadBindingController.cs": ["CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/PadDistanceGizmo.cs": ["CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/PartCullingHost.cs": ["CS8603", "CS8618", "IDE0161"],
     "Src/RailroaderScenePatcher/World/PlacingGhost.cs": ["CA1825", "CS8602", "CS8618", "CS8625", "IDE0161"],
@@ -480,8 +479,7 @@
     "Tests/RailroaderScenePatcher.Core.Tests/TestSupport.cs": 1
   },
   "godLocators": {
-    "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2,
-    "Src/RailroaderScenePatcher/World/PadBindingController.cs": 2
+    "Src/RailroaderScenePatcher/UI/Window/ScenePatcherUi.cs": 2
   },
   "layerDependencies": {
     "Src/RailroaderScenePatcher/Railroader/ClassificationEvidence.cs": ["RailroaderScenePatcher.Families"],
@@ -491,7 +489,6 @@
     "Src/RailroaderScenePatcher/Railroader/NativeDiagnostics.cs": ["RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/NewGameStartHook.cs": ["RailroaderScenePatcher.Session"],
     "Src/RailroaderScenePatcher/Railroader/RendererBoxes.cs": ["RailroaderScenePatcher.Session", "RailroaderScenePatcher.World"],
-    "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["RailroaderScenePatcher.World"],
-    "Src/RailroaderScenePatcher/World/PadBindingController.cs": ["RailroaderScenePatcher.UI"]
+    "Src/RailroaderScenePatcher/Railroader/WorldInputHooks.cs": ["RailroaderScenePatcher.World"]
   }
 }

@@ -167,12 +167,16 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 Unavailable: blocks.Unavailable, BindingUnavailable: () => Inspector.BindingUnavailable(), EnteredPlacement: (fields, own, observation) => Inspector.EnteredPlacement(fields, own!, observation)),
             worldChoice, (BeginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose), CancelSelection: CancelSelection, BeginSnap: BeginSnap,
                 CancelGizmo: CancelGizmo),
-            (PlacementValues: PlacementValues, CurrentPlacement: CurrentPlacement, CurrentBinding: CurrentBinding, CurrentWreck: CurrentWreck, StoredBinding: location => PadBinding.StoredBinding(location!)));
+            (PlacementValues: PlacementValues, CurrentPlacement: CurrentPlacement, CurrentBinding: CurrentBinding, CurrentWreck: CurrentWreck, StoredBinding: location => location == null ? null : PadBinding.StoredBinding(location)));
         Duplicate = new DuplicatePanel(Ui, () => Selected, () => inventory, () => attachment, feedback, Outliner, EmptyFileCleanup, MarkerIds.Random.Next,
             (InspectOn: InspectOn, EditingBlock: EditingBlock, Pending: () => Requests.Pending, Busy: () => Requests.Busy, FileLocked: () => FilePanel.Locked,
                 EndEdits: () => { CancelGizmo(); worldChoice.ClearSnap(); CrossingConnections.CloseForm(); EndWorldEditAction(); }, TrackTerrain: TrackEditTerrain,
                 ModObjectsChanged: ModObjectsChanged, WorldClick: () => inputBlocker?.WorldClick));
-        PadBinding = new PadBindingController(this);
+        PadBinding = new PadBindingController(worldChoice, () => attachment, () => capabilities, () => Selected, binding, feedback, transform,
+            (ConnectionsOpen: () => Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab, EditBlock: EditBlock, Guided: () => Guided.Enabled, Busy: () => Requests.Busy,
+                Refreshing: () => refreshFrame != 0 || replayFrame != 0, ChangeStamp: ChangeStamp, FieldEdited: () => Inspector.FieldEdited),
+            (ApplyBinding: () => Inspector.ApplyBinding(), FieldsShown: () => Inspector.ShowBindingFields(), RequestRefresh: () => presentation?.RequestRefresh(),
+                GizmoUnavailable: GizmoUnavailable));
         Inspector = new InspectorLayout(Ui, Snapshot, Actions(), feedback, (placementFields, binding, segmentFields, padLengthFields), Outliner, FilePanel, Duplicate,
             Guided, CrossingConnections, MarkerIds, PadBinding, EmptyFileCleanup, Recovery, builder => CompactRail.Draw(builder));
         CompactRail = new CompactRailView(Ui, Inspector, Outliner, Guided, CrossingConnections, () => Duplicate.CrossingNodeLabel(), () => Selected, () => inventory, () => attachment,
@@ -236,7 +240,6 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     internal NativeTrackPoses TrackPoses => trackPoses!;
     internal string[] PlacementFields => placementFields;
     internal string[] BindingFields => binding;
-    internal bool HasPendingRefreshOrReplay => refreshFrame != 0 || replayFrame != 0;
     string? WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
     bool IsStarter => Selected != null && Selected.Identity.Structure == StarterPlacementScene.Structure;
     internal bool IsPad => Selected != null && Selected.Identity.Structure == CrossingPadScene.Structure;
@@ -536,7 +539,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var connections = Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab;
         var recheckingStandingGizmo = worldChoice.Gizmo?.Holding == true && Requests.Kind == RequestKind.Gizmo;
         WorldInputHooks.GizmoEditOpen = open && (placement || connections) &&
-            (pendingEdit || worldEditActionOpen || placing || Requests.Busy && !recheckingStandingGizmo || connections && PadBinding.FieldEdited);
+            (pendingEdit || worldEditActionOpen || placing || Requests.Busy && !recheckingStandingGizmo || connections && Inspector.FieldEdited);
         var gizmoContext = open && !Guided.Enabled && Selected != null &&
             (placement && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad || connections && IsPad);
         WorldInputHooks.PlacementContext((gizmoContext ? Selected!.Handle : null)!);
