@@ -83,10 +83,18 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public static string Name(string key) => TryRead(key, out _, out var id) ? "Added detection " + id : "Circuit " + key;
         internal static string SpanStem(string key) { TryRead(key, out var owner, out var id); return "added." + (owner.Length == 0 ? "" : owner + ".") + id; }
     }
-    /// <summary>The spans of a crossing circuit, in the order of <see cref="CircuitCoverage.Roles"/>.</summary>
+    /// <summary>The spans of a crossing circuit; <see cref="CircuitCoverage.Roles"/> holds their scene patch file keys in this order.</summary>
     public enum CircuitRole { ApproachA, Island, ApproachB }
     public sealed class CircuitCoverage {
-        public static readonly string[] Roles = { "approachA", "island", "approachB" };
+        /// <summary>The scene patch file key of each <see cref="CircuitRole"/>, indexed by the role.</summary>
+        public static readonly IReadOnlyList<string> Roles = Array.AsReadOnly(((CircuitRole[])Enum.GetValues(typeof(CircuitRole))).Select(Key).ToArray());
+        /// <summary>The scene patch file key of <paramref name="role"/>.</summary>
+        public static string Key(CircuitRole role) => role switch {
+            CircuitRole.ApproachA => "approachA",
+            CircuitRole.Island => "island",
+            CircuitRole.ApproachB => "approachB",
+            _ => throw new ArgumentOutOfRangeException(nameof(role)),
+        };
         public static string RoleCaption(string role) => role == "approachA" ? "Approach A" : role == "approachB" ? "Approach B" : role == "island" ? "Island" : role;
         public static readonly CircuitCoverage Detached = new CircuitCoverage(CircuitKind.Detached, null, null);
         CircuitCoverage(CircuitKind kind, SpanRange[] ranges, string[] spans) { Kind = kind; this.ranges = ranges; this.spans = spans; }

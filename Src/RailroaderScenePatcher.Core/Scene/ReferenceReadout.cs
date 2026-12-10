@@ -198,7 +198,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static ObservedReference ForTarget(string caption, TargetIdentity target, ReferenceStatus status, string empty = "None") =>
             new ObservedReference(caption, status) { Target = target, Empty = empty };
         public static ObservedReference ForCircuitSpan(int circuit, CircuitRole role, TargetIdentity? span) =>
-            new ObservedReference("Circuit " + circuit + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[(int)role]), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed) {
+            new ObservedReference("Circuit " + circuit + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Key(role)), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed) {
                 Target = span, Empty = "None", Circuit = circuit };
 
         public string Display(bool stale = false) {

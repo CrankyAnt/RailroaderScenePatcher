@@ -617,15 +617,16 @@ internal sealed class NativeInventory : IInspectionScene {
                     var island = set == null ? null : set.island;
                     key = set == null || island == null ? null : CircuitSpanProblems.CircuitKey(island.id, CrossingCoverageWorld.AdditionOf(set));
                 } catch (Exception e) { NoteUnavailable(e); }
-                var spans = new DetectionSpan?[CircuitCoverage.Roles.Length];
-                for (var role = 0; role < spans.Length; role++) {
-                    var roleName = CircuitCoverage.Roles[role];
-                    TrackSpan? span = set == null ? null : (CircuitRole)role switch {
+                var spans = new DetectionSpan?[CircuitCoverage.Roles.Count];
+                foreach (CircuitRole circuitRole in Enum.GetValues(typeof(CircuitRole))) {
+                    var role = (int)circuitRole;
+                    var roleName = CircuitCoverage.Key(circuitRole);
+                    TrackSpan? span = set == null ? null : circuitRole switch {
                         CircuitRole.ApproachA => set.approachA,
                         CircuitRole.Island => set.island,
                         _ => set.approachB,
                     };
-                    connectionReferences.Add(ObservedReference.ForCircuitSpan(index, (CircuitRole)role, span == null ? null : IdentityOf(span)));
+                    connectionReferences.Add(ObservedReference.ForCircuitSpan(index, circuitRole, span == null ? null : IdentityOf(span)));
                     if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing span for circuit " + index + ": " + CircuitCoverage.RoleCaption(roleName), InspectionProblemKind.CrossingDetection)); continue; }
                     if (span == null) continue;
                     try { spans[role] = new DetectionSpan(span.id, StoredLocation(TrackMarkerAccess.SpanLower(span)), StoredLocation(TrackMarkerAccess.SpanUpper(span))); }

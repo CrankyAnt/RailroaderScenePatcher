@@ -69,7 +69,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var faults = new List<string>();
             var notes = new List<string>();
             var named = !String.IsNullOrWhiteSpace(circuit);
-            for (var i = 0; i < spans.Count && i < CircuitCoverage.Roles.Length; i++) {
+            for (var i = 0; i < spans.Count && i < CircuitCoverage.Roles.Count; i++) {
                 var span = spans[i];
                 var role = CircuitCoverage.Roles[i];
                 if (span == null) { missing.Add("Missing circuit " + index.ToString(CultureInfo.InvariantCulture) + " " + role); continue; }

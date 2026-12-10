@@ -73,7 +73,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             foreach (var set in sets) {
                 if (set == null) return new Refusal(RefusalCode.Structure, "The crossing has an empty circuit entry");
                 var spans = new[] { set.approachA, set.island, set.approachB };
-                for (var i = 0; i < CircuitCoverage.Roles.Length; i++) {
+                for (var i = 0; i < CircuitCoverage.Roles.Count; i++) {
                     var value = spans[i];
                     if (value == null) return new Refusal(RefusalCode.Structure, "A circuit is missing its " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + " span");
                     if (String.IsNullOrWhiteSpace(value.id)) return new Refusal(RefusalCode.Structure, "The " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + " span of a circuit has no ID");

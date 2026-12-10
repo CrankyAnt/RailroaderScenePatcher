@@ -243,7 +243,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         var selectedSpans = value.Kind == CircuitKind.Added || value.Kind == CircuitKind.Tracks ? CoverageSpans(key, map: false) : null;
         var ranges = value.CurrentRanges ?? value.SpanRanges;
         var routes = ranges == null ? null : LiveRoutes();
-        for (var i = 0; i < CircuitCoverage.Roles.Length; i++) {
+        for (var i = 0; i < CircuitCoverage.Roles.Count; i++) {
             var span = spans.ElementAtOrDefault(i);
             var current = selectedSpans == null ? default : selectedSpans.ElementAtOrDefault(i);
             var role = ranges == null ? CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) : RoleWithLength(i, ranges.ElementAtOrDefault(i), routes);
@@ -501,7 +501,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         var ranges = prepared?.Value?.Ranges ?? (!draft.Changed ? draft.Stored : null);
         var routes = ranges == null ? null : LiveRoutes();
         if (ranges == null) ScenePatcherUi.PlainLabel(builder, "Click Preview to see the approach spans and the island span.");
-        else for (var role = 0; role < CircuitCoverage.Roles.Length; role++) {
+        else for (var role = 0; role < CircuitCoverage.Roles.Count; role++) {
             var range = ranges[role];
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(RoleWithLength(role, range, routes) + ": " + ReferenceReadout.Range(range.From, RefStatus(ReferenceKind.Segment, range.From.Segment),
                 range.To, RefStatus(ReferenceKind.Segment, range.To.Segment))));
