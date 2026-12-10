@@ -239,8 +239,8 @@ internal sealed class OverlayChoiceStyle {
 
     internal static OverlayChoiceStyle Read() {
         var style = new OverlayChoiceStyle();
-        var hover = WorldMarks.WorldColor(WorldMarks.WorldMark.CandidateHover);
-        style.RowHover = new Color(hover[0], hover[1], hover[2], OverlayChoiceList.RowFill);
+        var hover = WorldSelectionOverlay.Tone(WorldSelectionOverlay.WorldMark.CandidateHover);
+        style.RowHover = new Color(hover.r, hover.g, hover.b, OverlayChoiceList.RowFill);
         var native = new List<string>();
         try { style.ReadNative(native); }
         catch (Exception e) { PatcherLog.Debug("Couldn't read the game's dropdown style: " + PatcherLog.Reason(e, useBaseException: true)); }

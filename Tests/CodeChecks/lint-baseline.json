@@ -423,7 +423,7 @@
     "Src/RailroaderScenePatcher/World/PlacingMark.cs": 3,
     "Src/RailroaderScenePatcher/World/SpatialSelection.cs": 17,
     "Src/RailroaderScenePatcher/World/WorldMapIcon.cs": 4,
-    "Src/RailroaderScenePatcher/World/WorldSelectionOverlay.cs": 101,
+    "Src/RailroaderScenePatcher/World/WorldSelectionOverlay.cs": 100,
     "Tests/RailroaderScenePatcher.Core.Tests/BaseMapFixture.cs": 14,
     "Tests/RailroaderScenePatcher.Core.Tests/BoardTests.cs": 7,
     "Tests/RailroaderScenePatcher.Core.Tests/BridgeTests.cs": 5,

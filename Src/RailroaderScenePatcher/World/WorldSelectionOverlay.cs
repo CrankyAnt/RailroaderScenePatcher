@@ -786,17 +786,29 @@ namespace RailroaderScenePatcher.World {
         SpatialCandidate inspectedMark;
         // Tracks show '+' markers only within camera range so distant views stay uncluttered.
         static bool Marked(Shape shape, SpatialCandidate candidate, Camera camera, Vector3 origin) =>
-            WorldMarks.ShowsMarker(shape.Track != null, shape.Track == null ? 0 : (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude, false);
+            shape.Track == null || (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude <= TrackMarkerDistance;
 
-        // Shared world palette from WorldMarks.WorldColor (gold=inspected, blue=candidate, green=relation, red=broken; amber is panel-only).
-        static Color Tone(WorldMarks.WorldMark mark) { var c = WorldMarks.WorldColor(mark); return new Color(c[0], c[1], c[2]); }
-        internal static readonly Color Gold = Tone(WorldMarks.WorldMark.Inspected);
+        internal enum WorldMark { Inspected, Marker, CandidateHover, CandidateSelected, Relation, RelationHover }
+        const double TrackMarkerDistance = 500;
+        const float TrackFill = .22f;
+        internal static Color Tone(WorldMark mark) => mark switch {
+            WorldMark.Inspected => new Color(1f, .8f, 0f),
+            WorldMark.CandidateHover => new Color(.1f, .6f, 1f),
+            WorldMark.CandidateSelected => new Color(.3f, .8f, 1f),
+            WorldMark.Relation => new Color(.498f, .722f, .42f),
+            WorldMark.RelationHover => new Color(.3f, .78f, .2f),
+            _ => new Color(.8156863f, .7950737f, .746353f)
+        };
+        static WorldMark CandidateMark(bool clicked, bool hovered) =>
+            clicked ? WorldMark.CandidateSelected : hovered ? WorldMark.CandidateHover : WorldMark.Marker;
+        static int DrawRank(Shape shape) => shape.Strong ? 2 : shape.Detailed ? 1 : 0;
+        internal static readonly Color Gold = Tone(WorldMark.Inspected);
         void Relation(List<Shape> shapes, SpatialCandidate relation, string label, Camera camera, Vector3 origin, Vector2 pointer, bool quietLabel = false) {
             if (relation == null || relation.Points.Length == 0 || shapes.Any(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(relation.Choice))) return;
             var shape = Project(relation, camera, origin);
             if (shape == null) return;
             var hovered = shape.Contains(pointer);
-            shape.Color = Tone(WorldMarks.RelationMark(hovered));
+            shape.Color = Tone(hovered ? WorldMark.RelationHover : WorldMark.Relation);
             shape.Detailed = true;
             shape.Text = !quietLabel || hovered ? ObjectLabel(relation, label) : null;
             shapes.Add(shape);
@@ -914,7 +926,7 @@ namespace RailroaderScenePatcher.World {
                 if (shape == null && offered && several) shape = new Shape { Candidate = candidate };
                 if (shape == null) continue;
                 bool hovered = under.Contains(index) || rowHovered;
-                shape.Color = Tone(WorldMarks.CandidateMark(chosen, hovered));
+                shape.Color = Tone(CandidateMark(chosen, hovered));
                 shape.Detailed = chosen || hovered;
                 shape.Listed = offered && several;
                 shape.Strong = rowHovered;
@@ -929,7 +941,7 @@ namespace RailroaderScenePatcher.World {
                 if (group.Shape == null) continue;
                 bool hovered = pointed != null && pointed.Groups.Contains(index);
                 bool open = pending != null && several && group.Members.Any(m => groups.Hidden[m] && pending.Offers.Contains(candidates[m].Choice));
-                group.Shape.Color = Tone(WorldMarks.CandidateMark(open && !hovered, hovered));
+                group.Shape.Color = Tone(CandidateMark(open && !hovered, hovered));
                 group.Shape.Detailed = open || hovered;
                 group.Shape.Text = hovered && !open ? group.Text : null;
                 shapes.Add(group.Shape);
@@ -972,7 +984,7 @@ namespace RailroaderScenePatcher.World {
             var markers = canvas.Layer(OverlayLayerId.Markers);
             markers.Show();
             markers.Shapes.Clear();
-            for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (WorldMarks.DrawRank(shape.Detailed, shape.Strong) == rank) DrawShape(shape, markers.Shapes);
+            for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (DrawRank(shape) == rank) DrawShape(shape, markers.Shapes);
             markers.Shapes.Apply();
             var labelLayer = canvas.Layer(OverlayLayerId.Labels);
             if (!ReferenceEquals(labelViewsOn, canvas)) { labelViewsOn = canvas; labelViews = labelLayer.Pool((host, parent) => new OverlayLabel(host, parent)); }
@@ -1458,7 +1470,7 @@ namespace RailroaderScenePatcher.World {
             layer.Show();
             layer.Shapes.Clear();
             foreach (var shape in shapes.Where(s => s.Detailed && s.Track != null)) {
-                var fill = new Color(shape.Color.r, shape.Color.g, shape.Color.b, WorldMarks.WorldFill);
+                var fill = new Color(shape.Color.r, shape.Color.g, shape.Color.b, TrackFill);
                 foreach (var span in WorldStrokeGeometry.Coverage(WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, visible)))
                     layer.Shapes.Quad(ToUnityRect(span), fill);
                 DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(shape.Track.Centerline, visible), shape.Color);

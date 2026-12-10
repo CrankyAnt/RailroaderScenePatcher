@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Families.Crossings;
 using RailroaderScenePatcher.Railroader;
 using Track;
 using UnityEngine;
-using RailroaderScenePatcher.World.Overlay;
 
 namespace RailroaderScenePatcher.World {
     internal sealed class CoverageRoutes {
@@ -29,12 +28,11 @@ namespace RailroaderScenePatcher.World {
         bool? hadVisibleTriangles;
         internal bool Current => graph == Graph.Shared && revision == CrossingDetectionTrack.Revision;
 
-        internal CoverageRoutes(IReadOnlyList<Vector3>[] paths, WorldMarks.WorldMark mark, IReadOnlyList<Vector3>[] island = null) {
+        internal CoverageRoutes(IReadOnlyList<Vector3>[] paths, WorldSelectionOverlay.WorldMark mark, IReadOnlyList<Vector3>[] island = null) {
             Paths = paths;
             IslandPaths = island ?? Array.Empty<IReadOnlyList<Vector3>>();
-            stage = mark == WorldMarks.WorldMark.CandidateSelected ? "preview" : "applied";
-            var color = WorldMarks.WorldColor(mark);
-            Color = new Color(color[0], color[1], color[2]);
+            stage = mark == WorldSelectionOverlay.WorldMark.CandidateSelected ? "preview" : "applied";
+            Color = WorldSelectionOverlay.Tone(mark);
             PatcherLog.Debug("Detection route " + stage + " sampled points per span: " + String.Join(", ", paths.Select(path => path.Count)));
         }
 
@@ -49,7 +47,7 @@ namespace RailroaderScenePatcher.World {
             var paths = ranges.Select(range => range == null ? Array.Empty<Vector3>() : CrossingDetectionTrack.PreviewRoute(range)).ToArray();
             if (paths.Any(path => path.Count < 2))
                 throw new InvalidOperationException("The patcher couldn't draw a route for every detection span. Check the span ends.");
-            return new CoverageRoutes(paths, WorldMarks.WorldMark.CandidateSelected, paths.Length == 3 ? new[] { paths[1] } : null);
+            return new CoverageRoutes(paths, WorldSelectionOverlay.WorldMark.CandidateSelected, paths.Length == 3 ? new[] { paths[1] } : null);
         }
 
         // The bar for one picked end, in map coordinates; null where the track gives no place for it.
@@ -75,7 +73,7 @@ namespace RailroaderScenePatcher.World {
                 IReadOnlyList<Vector3>[] Drawn(IReadOnlyList<SpanRange> ranges) => (ranges ?? Array.Empty<SpanRange>())
                     .Select(range => CrossingDetectionTrack.PreviewRoute(range)).Where(path => path.Count >= 2).ToArray();
                 var paths = Drawn(route);
-                return paths.Length == 0 && ends.Count == 0 ? null : new CoverageRoutes(paths, WorldMarks.WorldMark.CandidateSelected,
+                return paths.Length == 0 && ends.Count == 0 ? null : new CoverageRoutes(paths, WorldSelectionOverlay.WorldMark.CandidateSelected,
                     Drawn(island)) { EndMarks = ends };
             } catch (Exception e) {
                 PatcherLog.Debug("Couldn't draw the selected circuit route: " + PatcherLog.Reason(e, useBaseException: true));
@@ -83,7 +81,7 @@ namespace RailroaderScenePatcher.World {
             }
         }
 
-        internal static CoverageRoutes Read(CrossingCoverageScene coverageScene, object target, string circuit, WorldMarks.WorldMark mark) {
+        internal static CoverageRoutes Read(CrossingCoverageScene coverageScene, object target, string circuit, WorldSelectionOverlay.WorldMark mark) {
             try {
                 var paths = coverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
                     .Select(span => (IReadOnlyList<Vector3>)span.GetPoints().ToArray()).ToArray();

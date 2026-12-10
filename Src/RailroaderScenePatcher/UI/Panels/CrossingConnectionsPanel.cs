@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families.Crossings;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
-using RailroaderScenePatcher.World.Overlay;
 using RailroaderScenePatcher.World;
 using UI.Builder;
 using UI.Common;
@@ -83,7 +82,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     internal void ResetPreview() { choosing = null; preparedCoverage = null; appliedRoutes = null; }
 
     void ShowAppliedRoutes(object target, string circuit) =>
-        appliedRoutes = CoverageRoutes.Read(coverageScene()!, target, circuit, WorldMarks.WorldMark.Relation);
+        appliedRoutes = CoverageRoutes.Read(coverageScene()!, target, circuit, WorldSelectionOverlay.WorldMark.Relation);
 
     internal CoverageRoutes? ShownRoutes() {
         if (inspector.ActiveTab() != ScenePatcherUi.ConnectionsTab || session.FileLocked() || session.Guided() || inventory()?.IsStale == true) return null;
@@ -646,7 +645,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             if (value?.Kind == CircuitKind.Detached && preview.Error == null && !preview.Unchanged) {
                 ClearPick();
                 ReadForm(current?[circuit]);
-                routes = CoverageRoutes.Read(coverageScene()!, Selected.Handle, circuit, WorldMarks.WorldMark.CandidateSelected);
+                routes = CoverageRoutes.Read(coverageScene()!, Selected.Handle, circuit, WorldSelectionOverlay.WorldMark.CandidateSelected);
             }
             if (value == null && addition == null && preview.Error == null) {
                 ClearPick();
