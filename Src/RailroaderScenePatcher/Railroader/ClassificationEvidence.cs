@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher.Railroader {
     // write (NativeSceneObjects.UnpatchedMatrix), so the rules see where the map put the object.
     sealed class ClassificationEvidence : ISceneEvidence {
         const float TrackStep = 2f;
-        readonly Func<IHierarchyNode, Transform> transformOf;
+        readonly Func<IHierarchyNode, Transform?> transformOf;
         readonly Dictionary<Transform, SceneBox> boxes = new Dictionary<Transform, SceneBox>();
         // Track segments read in one step of Reading.
         const int SegmentsPerStep = 250;
@@ -33,7 +33,7 @@ namespace RailroaderScenePatcher.Railroader {
         internal bool Current => ReferenceEquals(manager, Map.Runtime.MapManager.Instance) && ReferenceEquals(graph, Graph.Shared);
 
         // inSteps leaves the spans and track to Steps, so a stepped scan can read them over several frames.
-        public ClassificationEvidence(Func<IHierarchyNode, Transform> transformOf, bool inSteps = false) {
+        public ClassificationEvidence(Func<IHierarchyNode, Transform?> transformOf, bool inSteps = false) {
             this.transformOf = transformOf ?? throw new ArgumentNullException(nameof(transformOf));
             reading = Reading().GetEnumerator();
             if (!inSteps) Finish();

@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         public static string Name(FamilyId family) => family.ToFamilyName();
         public static FamilyId Parse(string family) => FamilyDescriptors.ByName(family)?.Id ?? FamilyId.None;
         // Keep unreadable markers (null type) as Generic track marker so the inventory exposes why they cannot be edited.
-        public static string OfMarker(string markerType, bool crossingPad) =>
+        public static string OfMarker(string? markerType, bool crossingPad) =>
             crossingPad ? CrossingPad : markerType == null || markerType == "Generic" ? TrackMarker : null;
     }
 

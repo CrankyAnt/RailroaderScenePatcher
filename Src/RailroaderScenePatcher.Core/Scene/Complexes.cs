@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher.Core.Scene {
 
     public sealed class GroupObject {
         public GroupObject(object node, IEnumerable<object> above, bool crossingController = false, bool trackMarker = false, bool topSceneObject = false,
-            bool childObject = false, bool constructionController = false, IEnumerable<object> targets = null, IEnumerable<IEnumerable<object>> targetsAbove = null, object crossing = null) {
+            bool childObject = false, bool constructionController = false, IEnumerable<object>? targets = null, IEnumerable<IEnumerable<object>>? targetsAbove = null, object? crossing = null) {
             Node = node ?? throw new ArgumentNullException(nameof(node));
             Above = above ?? Enumerable.Empty<object>();
             CrossingController = crossingController; TrackMarker = trackMarker; TopSceneObject = topSceneObject;
@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             Crossing = crossing;
         }
         // Crossing anchor for a crossbuck/pad without a controller (shared parents include pad marker ID); null otherwise.
-        public object Crossing { get; }
+        public object? Crossing { get; }
         public object Node { get; }
         public IEnumerable<object> Above { get; }
         public bool TopSceneObject { get; }
@@ -99,7 +99,7 @@ namespace RailroaderScenePatcher.Core.Scene {
             foreach (var node in nodes) if (node != null && set.Contains(node)) return true;
             return false;
         }
-        public static string SkippedLine(string root, string reason) => "The patcher couldn't finish preparing a group of scene objects at " + (root ?? "an unknown path") + ": " + (reason ?? "no reason given");
+        public static string SkippedLine(string? root, string reason) => "The patcher couldn't finish preparing a group of scene objects at " + (root ?? "an unknown path") + ": " + (reason ?? "no reason given");
 
         // Metres from camera to group bounds; beyond this, show one marker/frame instead of individual objects.
         public const double GroupDistance = 125;
@@ -118,7 +118,7 @@ namespace RailroaderScenePatcher.Core.Scene {
         readonly HashSet<string> logged = new HashSet<string>(StringComparer.Ordinal);
         readonly Action<string> log;
         public GroupSkips(Action<string> log) { this.log = log ?? throw new ArgumentNullException(nameof(log)); }
-        public void Skip(string root, string reason) {
+        public void Skip(string? root, string reason) {
             var line = Complexes.SkippedLine(root, reason);
             if (logged.Add(line)) log(line);
         }
