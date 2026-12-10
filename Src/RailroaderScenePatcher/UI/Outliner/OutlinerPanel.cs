@@ -168,7 +168,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             };
             foreach (var (kind, caption, tip) in filters) {
                 var target = kind;
-                segments.AddSegment(caption, outlinerFilter == target, ui.Presentation.Action(() => outlinerFilter = target)).Tooltip(caption, tip);
+                segments.AddSegment(caption, outlinerFilter == target, ui.LivePresentation.Action(() => outlinerFilter = target)).Tooltip(caption, tip);
             }
         });
         TMP_Text? measure = null;
@@ -271,7 +271,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
                 var reasonLayout = reasonLine.Ensure<LayoutElement>();
                 reasonLayout.minHeight = OutlinerLeastHeight; reasonLayout.flexibleHeight = 10000;
                 foreach (var text in reasonLine.GetComponentsInChildren<TMP_Text>(true)) text.verticalAlignment = VerticalAlignmentOptions.Top;
-                ui.Presentation.OutlinerView = null;
+                ui.LivePresentation.OutlinerView = null;
                 return;
             }
             if (tree != null) { var named = InventoryPresentationState.DistinctLabels(tree.Tops); foreach (var top in tree.Tops) Nest(tree, null, top, Array.Empty<string>(), named); }
@@ -283,17 +283,17 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
                 if (session.FileLocked()) return;
                 if (!byKey.TryGetValue(key, out var observation)) {
                     if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node))
-                        ui.Presentation.Action(() => { if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
+                        ui.LivePresentation.Action(() => { if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
                     return;
                 }
-                ui.Presentation.Action(() => { if (!session.AskBeforeSelecting(observation, observation.DisplayName, () => SelectRow(observation, true))) SelectRow(observation, false); })();
+                ui.LivePresentation.Action(() => { if (!session.AskBeforeSelecting(observation, observation.DisplayName, () => SelectRow(observation, true))) SelectRow(observation, false); })();
             });
             outline.ForceExpand = next.ForceExpand;
             var scrollRect = outline.GetComponent<ScrollRect>();
             if (selectedKey != null) {
                 Action? afterReveal = null;
                 if (next.ScrollToSelection) afterReveal = () => {
-                    if (ui.Presentation.OutlinerView != scrollRect) return;
+                    if (ui.LivePresentation.OutlinerView != scrollRect) return;
                     state.ScrollOffset = scrollRect.content.anchoredPosition.y;
                     expansion.FinishScroll();
                 };
@@ -302,7 +302,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             outline.Ensure<OutlineTooltipDelay>().ShowsAtOnce = tooltipShowsAtOnce;
             var listLayout = outline.GetComponent<LayoutElement>();
             listLayout.minHeight = OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
-            ui.Presentation.OutlinerView = scrollRect;
+            ui.LivePresentation.OutlinerView = scrollRect;
         });
     }
 
@@ -322,7 +322,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         if (measure == null || inventory() == null) return;
         var widths = OutlinerGrouping.FitLabels().Select(label => measure.GetPreferredValues(label.Key).x + Math.Max(0, label.Value - 1) * OutlineIndent).ToArray();
         var divider = NativePresentation.DividerWidth + 26;
-        Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.Presentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
+        Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.LivePresentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
         var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
         if (wanted > width + 0.5f) feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
     }

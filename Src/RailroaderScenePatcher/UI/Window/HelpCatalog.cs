@@ -65,13 +65,15 @@ namespace RailroaderScenePatcher.UI.Window {
         internal static void Draw(UIPanelBuilder builder, string region, ScenePatcherUi ui, System.Action resetLayout) {
             if (!Regions.TryGetValue(region, out var help)) return;
             builder.AddLabel("<style=H3>" + help.Title + "</style>");
-            var presentation = ui.Presentation;
-            if (region == NativePresentation.WindowHelpRegion && (!presentation.TitleReset || !presentation.TitleDetails || !presentation.TitleCompact))
-                ScenePatcherUi.HRow(builder, row => {
-                    if (!presentation.TitleReset) ui.Button(row, "Reset layout", resetLayout).Tooltip("Reset layout", "Restore the default window position and outliner width.");
-                    if (!presentation.TitleDetails) ui.Button(row, "Session details", () => presentation.ToggleDetails()).Tooltip("Session details", "Open or close the session details window.");
-                    if (!presentation.TitleCompact) ui.Button(row, "Compact window", () => presentation.ToggleCompact()).Tooltip("Compact window", "Switch to the narrow side rail.");
-                });
+            if (region == NativePresentation.WindowHelpRegion) {
+                var presentation = ui.LivePresentation;
+                if (!presentation.TitleReset || !presentation.TitleDetails || !presentation.TitleCompact)
+                    ScenePatcherUi.HRow(builder, row => {
+                        if (!presentation.TitleReset) ui.Button(row, "Reset layout", resetLayout).Tooltip("Reset layout", "Restore the default window position and outliner width.");
+                        if (!presentation.TitleDetails) ui.Button(row, "Session details", () => presentation.ToggleDetails()).Tooltip("Session details", "Open or close the session details window.");
+                        if (!presentation.TitleCompact) ui.Button(row, "Compact window", () => presentation.ToggleCompact()).Tooltip("Compact window", "Switch to the narrow side rail.");
+                    });
+            }
             builder.AddLabel(help.Intro);
             foreach (var term in help.Terms) { builder.Spacer(2f); ScenePatcherUi.FieldLabel(builder, term[0]); builder.AddLabel(term[1]); }
             ScenePatcherUi.Section(builder, "Guide");

@@ -84,7 +84,7 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
                     var fields = String.Join("\n", unknown);
                     if (unknown.Count == 1 && fields.Length <= 60) ScenePatcherUi.PlainLabel(builder, fields);
                     else {
-                        var view = ui.Presentation!.Scroll(builder, 0, body => ScenePatcherUi.PlainLabel(body, fields), keepPosition: false);
+                        var view = ui.LivePresentation.Scroll(builder, 0, body => ScenePatcherUi.PlainLabel(body, fields), keepPosition: false);
                         var scroll = view.GetComponent<ScrollRect>();
                         var label = scroll.content.GetComponentInChildren<TMP_Text>();
                         var layout = view.GetComponent<LayoutElement>();
@@ -104,14 +104,14 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
             const string tip = "Remove every modification in the edited mod's scene patch file. Choose what to do with the empty file before removing anything.";
             ui.Button(builder, RemoveAllModifications, () => Review(RecoveryPlace, RemoveAllModifications,
                 "Removing all modifications leaves the scene patch file empty.",
-                editor => editor.Session.ModificationCount > 0 ? editor.Session.CleanupUnknownContent : null, () => ui.Presentation!.DetailsOpen,
+                editor => editor.Session.ModificationCount > 0 ? editor.Session.CleanupUnknownContent : null, () => ui.LivePresentation.DetailsOpen,
                 RemoveAllWithCleanup))
                 .Disable(blocked != null).Tooltip(RemoveAllModifications, EditReasons.Tooltip(tip, blocked));
         } else if (current.CanOfferEmptyFileCleanup) {
             const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
             ui.Button(builder, RemoveEmptyFile, () => Review(RecoveryPlace, RemoveEmptyFile,
                 "The scene patch file has no modifications.",
-                editor => editor.Session.CanOfferEmptyFileCleanup ? editor.Session.CleanupUnknownContent : null, () => ui.Presentation!.DetailsOpen,
+                editor => editor.Session.CanOfferEmptyFileCleanup ? editor.Session.CleanupUnknownContent : null, () => ui.LivePresentation.DetailsOpen,
                 (choice, _) => ChooseEmptyFileCleanup(choice)))
                 .Disable(blocked != null).Tooltip(RemoveEmptyFile, EditReasons.Tooltip(tip, blocked));
         }

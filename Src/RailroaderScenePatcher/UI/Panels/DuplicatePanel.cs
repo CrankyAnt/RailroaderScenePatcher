@@ -246,11 +246,11 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     internal void Tick(bool open) {
         if (!Open) { placingGhost.Clear(); return; }
         var source = duplicate.Source?.Handle as GameObject;
-        if (!open || attachment() is not { } editor || session.FileLocked() || ui.Presentation!.Compact || source == null) { End(); placingGhost.Clear(); return; }
+        if (!open || attachment() is not { } editor || session.FileLocked() || ui.LivePresentation.Compact || source == null) { End(); placingGhost.Clear(); return; }
         if (!Placing || session.Busy()) { placingGhost.Hide(); return; }
         var mouse = Input.mousePosition;
         var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
-        placingPointer.At = ui.Presentation.PanelBounds.Contains(pointer) ? (Vector2?)null : pointer;
+        placingPointer.At = ui.LivePresentation.PanelBounds.Contains(pointer) ? (Vector2?)null : pointer;
         placingPointer.Click = session.WorldClick();
         var message = duplicate.Message;
         Run(() => duplicate.Tick(placingPointer, (from, placement) => Place(from, placement, null), editor.Session.MastControllersAt));

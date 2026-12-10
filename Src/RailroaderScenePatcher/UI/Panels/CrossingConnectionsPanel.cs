@@ -86,7 +86,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     internal CoverageRoutes? ShownRoutes() {
         if (inspector.ActiveTab() != ScenePatcherUi.ConnectionsTab || session.FileLocked() || session.Guided() || inventory()?.IsStale == true) return null;
-        var full = !ui.Presentation!.Compact;
+        var full = !ui.LivePresentation.Compact;
         if (full && preparedCoverage?.Matches(draft.Stamp) == true && preparedCoverage.Routes != null) {
             if (coverageCircuit != null) preparedCoverage.Routes.EndMarks = EndMarks();
             return preparedCoverage.Routes;
@@ -200,7 +200,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 state.Circuit = key;
                 appliedRoutes = null;
                 if (!detached) ShowAppliedRoutes(Selected.Handle, key);
-                ui.Presentation!.RequestRefresh();
+                ui.LivePresentation.RequestRefresh();
             }).Tooltip(name, tip);
             button.RectTransform.FlexibleWidth();
             var nativeButton = button.RectTransform.GetComponentInChildren<Button>();
@@ -312,7 +312,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         appliedRoutes = null;
         ReadForm(value);
         feedback.ClearPlace(CoveragePlace);
-        ui.Presentation!.ResetTabScroll();
+        ui.LivePresentation.ResetTabScroll();
     }
 
     internal void CloseForm() {
@@ -345,7 +345,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         if (coverageCircuit != null) {
             if (choosing.HasValue && worldChoice.Selection?.Pending != null) world.CancelSelection();
             CloseForm();
-            ui.Presentation!.ResetTabScroll();
+            ui.LivePresentation.ResetTabScroll();
         }
         next();
     });
@@ -355,7 +355,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         ClearPick();
         feedback.ClearPlace(CoveragePlace);
         world.BeginPick(pick);
-        ui.Presentation!.RequestRefresh();
+        ui.LivePresentation.RequestRefresh();
     }
 
     void PickEnd(bool start, TrackLocation at) {
@@ -538,7 +538,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         preparedCoverage = null;
         feedback.ClearPlace(CoveragePlace);
         ui.FieldsChanged();
-        ui.Presentation!.RequestRefresh();
+        ui.LivePresentation.RequestRefresh();
     }
 
     internal void ConfirmDiscard(Action action, bool apply = false) {
@@ -551,7 +551,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             discardOpen = false;
             dismiss();
             if (discard && ReferenceEquals(owner, selected()?.Handle) && circuit == coverageCircuit) action();
-            ui.Presentation!.RequestRefresh();
+            ui.LivePresentation.RequestRefresh();
         }
         try {
             ModalAlertController.Present((builder, dismiss) => {
@@ -570,8 +570,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     void ReturnToSummary() {
         CloseForm();
-        ui.Presentation!.ResetTabScroll();
-        ui.Presentation!.RequestRefresh();
+        ui.LivePresentation.ResetTabScroll();
+        ui.LivePresentation.RequestRefresh();
     }
 
     internal UiAct[] EditorActs(string? block) {
@@ -672,7 +672,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     void RefuseDraft(CircuitFault problem) {
         preparedCoverage = null; appliedRoutes = null;
         feedback.Report(CoveragePlace, problem.Text, problem.Tone);
-        ui.Presentation!.RequestRefresh();
+        ui.LivePresentation.RequestRefresh();
     }
 
     void Apply(TargetIdentity identity, PreparedCoverage prepared) {
@@ -690,7 +690,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 : edit.AddDetection(identity, prepared.Addition, prepared.Value!, inspection);
         }, true, completed: applied => {
             if (!ReferenceEquals(owner, selected()?.Handle)) return;
-            if (!applied) { preparedCoverage = null; ui.Presentation!.RequestRefresh(); return; }
+            if (!applied) { preparedCoverage = null; ui.LivePresentation.RequestRefresh(); return; }
             State!.Circuit = deleting ? null : key;
             ReturnToSummary();
             if (!deleting) ShowAppliedRoutes(owner, key);

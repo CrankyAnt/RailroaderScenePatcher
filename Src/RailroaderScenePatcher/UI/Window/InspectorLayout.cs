@@ -67,7 +67,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     WorldState World => View.World;
 
     internal bool TryPartialRefresh() {
-        var compact = ui.Presentation.Compact && !filePanel.Locked;
+        var compact = ui.LivePresentation.Compact && !filePanel.Locked;
         if (compact || builtCompact || filePanel.Locked || builtLocked || duplicatePanel.Open || builtDuplicate || leftBandSection == null || inspectorSection == null) return false;
         Fresh();
         var entries = Inspected.Inventory?.Entries;
@@ -85,7 +85,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }
         builtOutlinerSelected = Inspected.Selected;
         builtOutlinerCrossingKey = outlinerPanel.CrossingNodeKey;
-        ui.Presentation.ClearInspectorScroll();
+        ui.LivePresentation.ClearInspectorScroll();
         leftBandSection.SetNeedsRebuild();
         inspectorSection.SetNeedsRebuild();
         return true;
@@ -119,7 +119,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal void DrawWindow(UIPanelBuilder builder) {
         leftBandSection = null; inspectorSection = null; rowsDueFrame = -1;
         Fresh();
-        if (ui.Presentation.Compact && !filePanel.Locked) { builtCompact = true; drawCompact(builder); return; }
+        if (ui.LivePresentation.Compact && !filePanel.Locked) { builtCompact = true; drawCompact(builder); return; }
         builtCompact = false; builtLocked = filePanel.Locked; builtDuplicate = duplicatePanel.Open;
         builtEntries = Inspected.Inventory?.Entries; builtCount = builtEntries?.Count ?? 0; builtEmptyReason = InventoryPresentationState.EmptyListReason(Inspected.Inventory);
         builtFilter = outlinerPanel.Filter; builtByPlace = OutlinerGrouping.ByPlace; builtChange = Save.Change;
@@ -128,14 +128,14 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         ui.ClearTyped();
         builder.ConfigureLayout(4f);
         var columns = builder.HStack(row => {
-            if (ui.Presentation.FirstOpen && !firstOpenDone) { firstOpenDone = true; outlinerPanel.ResetWidth(); }
+            if (ui.LivePresentation.FirstOpen && !firstOpenDone) { firstOpenDone = true; outlinerPanel.ResetWidth(); }
             var width = Mathf.Clamp(outlinerPanel.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum());
             var outlinerRect = row.VStack(col => { currentBandWidth = width; outlinerPanel.Draw(col); });
             if (filePanel.Locked) FilePanel.LockControls(Save.WindowLockReason, outlinerRect, refreshButton);
             else if (duplicatePanel.Open) FilePanel.LockControls(Save.WindowLockReason, outlinerRect, true);
             var outliner = outlinerRect.gameObject.AddComponent<LayoutElement>();
             outliner.minWidth = width; outliner.preferredWidth = width; outliner.flexibleWidth = 0; outliner.flexibleHeight = 10000;
-            ui.Presentation.Divider(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => outlinerPanel.Width, w => outlinerPanel.Width = w);
+            ui.LivePresentation.Divider(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => outlinerPanel.Width, w => outlinerPanel.Width = w);
             var inspectorRect = row.VStack(col => {
                 col.ConfigureLayout(0f);
                 inspectorSection = col.AddRebuildableSection(section => {
@@ -152,7 +152,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
 
     float currentBandWidth = OutlinerPanel.DefaultWidth;
 
-    float OutlinerMaximum() => Mathf.Max(OutlinerPanel.MinimumWidth, ui.Presentation.ContentWidth - NativePresentation.DividerWidth - ScenePatcherUi.InspectorMinimumWidth - 26);
+    float OutlinerMaximum() => Mathf.Max(OutlinerPanel.MinimumWidth, ui.LivePresentation.ContentWidth - NativePresentation.DividerWidth - ScenePatcherUi.InspectorMinimumWidth - 26);
 
     internal void DrawLeftBand(UIPanelBuilder builder, float? overrideWidth = null) {
         var fit = LeftBandWidth <= (overrideWidth ?? currentBandWidth) + 0.5f;
@@ -209,7 +209,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         ui.Button(row, "Copy ID", CopyIdentity).Inactive(copy != null)
             .Tooltip("Copy ID", EditReasons.Tooltip("Copy the object's ID, placement, and the map ID needed by the scene patch file.", copy));
         row.Spacer();
-        windowHelpButton = ui.Presentation.TitleHelp ? null : ui.HelpButton(row, NativePresentation.WindowHelpRegion, "Window");
+        windowHelpButton = ui.LivePresentation.TitleHelp ? null : ui.HelpButton(row, NativePresentation.WindowHelpRegion, "Window");
     }).Height(ScenePatcherUi.RowHeight);
 
     void CopyIdentity() {
@@ -595,7 +595,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         builder.AddSegmentedControlCompact(segments => {
             foreach (var i in SupportedEdits.PlacementModes(selected)) {
                 var modeBlock = SupportedEdits.ModeBlock(edits, i, !ObjectOperations.RefusedEquipment(selected.Family, selected.Refusal));
-                segments.AddSegment(PlacementModes[i], placementMode == i, ui.Presentation.Action(() => { if (modeBlock == null) act.ChangePlacementMode(i); }))
+                segments.AddSegment(PlacementModes[i], placementMode == i, ui.LivePresentation.Action(() => { if (modeBlock == null) act.ChangePlacementMode(i); }))
                     .Inactive(modeBlock != null).Tooltip(PlacementModes[i], SupportedEdits.ModeTip(i, tips[i], modeBlock, moveBlock ?? Save.EditBlock));
             }
         }, true);
@@ -606,7 +606,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 foreach (var tool in new[] { global::UI.Gizmos.TransformGizmoMode.Move, global::UI.Gizmos.TransformGizmoMode.Rotate }) {
                     var chosen = tool; var name = tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Move" : "Rotate";
                     var toolBlock = ChoiceBlock;
-                    tools.AddSegment(name, gizmoTool == tool, ui.Presentation.Action(() => {
+                    tools.AddSegment(name, gizmoTool == tool, ui.LivePresentation.Action(() => {
                         if (toolBlock != null || !act.SetGizmoTool(chosen)) return;
                         gizmoTool = chosen;
                     })).Inactive(toolBlock != null).Tooltip(name, EditReasons.Tooltip(tool == global::UI.Gizmos.TransformGizmoMode.Move ? "Drag the native map editor's Move gizmo in the world." : "Drag the native map editor's Rotate gizmo in the world.", toolBlock));
@@ -669,7 +669,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         else if (currentIndex < 0) { currentIndex = labels.Count; labels.Add(current == CrossingBellChoice.None ? "None" : current == CrossingBellChoice.Default ? "Default" : current ?? "Unavailable"); }
         var picker = builder.AddDropdown(labels, currentIndex, index => {
             if (index >= options.Count || index == currentIndex) return;
-            ui.Presentation.Action(() => act.Edit(BellSound, SupportedEdits.BellSound, SessionEdits.SetCrossingBell(identity, options[index].Identifier)))();
+            ui.LivePresentation.Action(() => act.Edit(BellSound, SupportedEdits.BellSound, SessionEdits.SetCrossingBell(identity, options[index].Identifier)))();
         }).Tooltip(BellSound, EditReasons.Tooltip(BellSoundTip, block));
         var dropdown = picker.GetComponent<TMP_Dropdown>();
         dropdown.interactable = block == null;
@@ -952,7 +952,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         else if (!guidedPanel.Enabled && HoldWarning is string warning) { source = PatcherBehaviour.ActivityPlace; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning); }
 
         var messages = feedback.Messages;
-        var messageArea = ui.Presentation.Scroll(builder, messageHeight, lines => {
+        var messageArea = ui.LivePresentation.Scroll(builder, messageHeight, lines => {
             gizmoDragMessage = ScenePatcherUi.MessageSlot(lines, PatcherBehaviour.GizmoPlace, ScenePatcherUi.Literal(WorldState.GizmoDragging), false).gameObject;
             padDragMessage = ScenePatcherUi.MessageSlot(lines, PatcherBehaviour.BindingPlace, ScenePatcherUi.Literal(PadBindingWindow.PadGizmoDragging), false).gameObject;
             ShowLiveGizmoDrag(World.GizmoActive);
@@ -1258,8 +1258,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (String.IsNullOrEmpty(status.Definitions)) ScenePatcherUi.Line(builder, Inspected.DefinitionsStale ? "Not read yet. " + WindowGuidance.ClickRefresh : "None", null, null);
         else ScenePatcherUi.PlainLabel(builder, status.Definitions);
         ScenePatcherUi.Section(builder, "Diagnostics");
-        if (status.Diagnostics.Count == 0 && ui.Presentation.EntryProblem == null) ScenePatcherUi.Line(builder, "None", null, null);
-        if (ui.Presentation.EntryProblem != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, ui.Presentation.EntryProblem));
+        if (status.Diagnostics.Count == 0 && ui.LivePresentation.EntryProblem == null) ScenePatcherUi.Line(builder, "None", null, null);
+        if (ui.LivePresentation.EntryProblem != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, ui.LivePresentation.EntryProblem));
         foreach (var diagnostic in status.Diagnostics) ScenePatcherUi.PlainLabel(builder, diagnostic);
     }
 

@@ -123,7 +123,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 Key: () => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + (inventory?.IsStale),
                 Handle: () => Selected!.Handle, Pending: () => Requests.Pending,
                 Busy: () => Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true));
-        Ui = new ScenePatcherUi(() => presentation!, () => Selected, () => inventory?.IsStale == true,
+        Ui = new ScenePatcherUi(() => presentation, () => Selected, () => inventory?.IsStale == true,
             (Placement: placementFields, Binding: binding, BindingChanged: () => PadBinding.UseFields(), BindInput: (index, field) => Inspector.BindInput(index, field),
                 BeginNumericEdit: BeginNumericWorldEdit));
         Outliner = new OutlinerPanel(Ui, () => Selected, () => inventory, feedback,

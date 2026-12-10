@@ -93,7 +93,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
     }
 
     void PlacementContext(UIPanelBuilder builder) {
-        var collapsed = !ui.Presentation.CompactOutlinerShown;
+        var collapsed = !ui.LivePresentation.CompactOutlinerShown;
         var body = ui.ScrollBody(builder, collapsed ? CompactRail.PlacementCollapsedBody : CompactRail.PlacementBody, inspector.DrawPlacement,
             preferredHeight: CompactRail.PlacementBody, flexibleHeight: collapsed ? 10000 : 0);
         CompactWrapLines(body);
@@ -249,7 +249,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
 
     void DrawFooter(UIPanelBuilder builder, CompactView view) {
         var area = inspector.DrawMessages(builder, CompactRail.MessageHeight);
-        area.flexibleHeight = ui.Presentation.CompactOutlinerShown || !FillsRail(view) ? 10000 : 0;
+        area.flexibleHeight = ui.LivePresentation.CompactOutlinerShown || !FillsRail(view) ? 10000 : 0;
         var acts = worldChoice.Selection?.Pending != null || worldChoice.Gizmo?.Active == true ? inspector.FooterActs()
             : selected() == null && !guided.Enabled ? Array.Empty<UiAct>() : view.Acts();
         ui.ActionRow(builder, acts, null);
@@ -286,20 +286,20 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
         var labelTip = filtered
             ? "Active outliner filter: " + String.Join(", ", filterParts) + ". Switch to the full window to change or reset the filter."
             : "Inactive loaded objects are included.";
-        var open = ui.Presentation.CompactOutlinerShown;
+        var open = ui.LivePresentation.CompactOutlinerShown;
         var initial = open ? "" : countMarkup(outliner.Summary(outliner.BuildTree(out _)));
         TMP_Text? countLine = null;
         ScenePatcherUi.HRow(builder, row => {
             var countRect = ScenePatcherUi.Line(row, initial, "Objects", labelTip, ScenePatcherUi.RowHeight);
             countRect.EqualFlexibleWidth(0);
             countLine = countRect.GetComponent<TMP_Text>() ?? countRect.GetComponentInChildren<TMP_Text>(true);
-            var toggle = ui.Button(row, open ? "Hide outliner" : "Show outliner", () => ui.Presentation.ToggleCompactOutliner());
+            var toggle = ui.Button(row, open ? "Hide outliner" : "Show outliner", () => ui.LivePresentation.ToggleCompactOutliner());
             ScenePatcherUi.FitButton(toggle, "Hide outliner", "Show outliner");
             toggle.Tooltip(open ? "Hide outliner" : "Show outliner", open ? "Hide the outliner to leave more of the world in view." : "Show the outliner in the compact window.");
         });
         if (!open) return;
         var rows = builder.VStack(column => outliner.DrawRows(column, countLine, countMarkup)).gameObject.AddComponent<LayoutElement>();
-        rows.minHeight = rows.preferredHeight = ui.Presentation.CompactOutlinerHeight;
+        rows.minHeight = rows.preferredHeight = ui.LivePresentation.CompactOutlinerHeight;
         rows.flexibleHeight = 0; rows.flexibleWidth = 10000;
     }
 

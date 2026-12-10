@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher.UI.Outliner {
                 row.AddSegmentedControlCompact(segments => {
                     foreach (var (iconName, sprite, place, title, body) in items) {
                         var active = OutlinerGrouping.ByPlace == place;
-                        var action = active ? (Action)(() => { }) : ui.Presentation.Action(() => Switch(place));
+                        var action = active ? (Action)(() => { }) : ui.LivePresentation.Action(() => Switch(place));
                         var segment = segments.AddSegment("", active, action);
                         segment.Tooltip(title, body + (active ? " This is the current view." : ""));
                         AttachViewIcon(segment.RectTransform, sprite, iconName);

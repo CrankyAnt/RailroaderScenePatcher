@@ -73,17 +73,18 @@ internal sealed class ScenePatcherUi {
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
     static Sprite? lampSprite;
 
-    readonly Func<NativePresentation> presentation;
+    readonly Func<NativePresentation?> presentation;
     readonly Func<SceneObservation?> selectedRow;
     readonly Func<bool> inventoryStale;
     readonly (string[] Placement, string[] Binding, Action BindingChanged, Action<int, TMP_InputField> BindInput, Action<TMP_InputField> BeginNumericEdit) edits;
     readonly List<Action> typed = new List<Action>();
 
-    internal ScenePatcherUi(Func<NativePresentation> presentation, Func<SceneObservation?> selected, Func<bool> inventoryStale,
+    internal ScenePatcherUi(Func<NativePresentation?> presentation, Func<SceneObservation?> selected, Func<bool> inventoryStale,
         (string[] Placement, string[] Binding, Action BindingChanged, Action<int, TMP_InputField> BindInput, Action<TMP_InputField> BeginNumericEdit) edits) {
         this.presentation = presentation; selectedRow = selected; this.inventoryStale = inventoryStale; this.edits = edits;
     }
-    internal NativePresentation Presentation => presentation();
+    internal NativePresentation? Presentation => presentation();
+    internal NativePresentation LivePresentation => presentation() ?? throw new InvalidOperationException("The patcher window has no presentation.");
 
     internal void ClearTyped() => typed.Clear();
     internal void AddTyped(Action update) => typed.Add(update);
@@ -120,7 +121,7 @@ internal sealed class ScenePatcherUi {
     internal static void AllowDuringRepair(RectTransform rect) { rect.Ensure<CanvasGroup>().ignoreParentGroups = true; }
 
     internal IConfigurableElement Button(UIPanelBuilder builder, string label, Action action) {
-        var button = builder.AddButtonCompact(label, Presentation.Action(action));
+        var button = builder.AddButtonCompact(label, LivePresentation.Action(action));
         foreach (var text in button.RectTransform.GetComponentsInChildren<TMP_Text>(true)) text.richText = false;
         return button;
     }
@@ -172,16 +173,16 @@ internal sealed class ScenePatcherUi {
     internal void TwoSegmentSwitch(UIPanelBuilder builder, string firstLabel, bool firstActive, Action firstClick, string? firstTip,
         string secondLabel, bool secondActive, Action secondClick, string? secondTip, bool compact = false) {
         builder.AddSegmentedControlCompact(segments => {
-            var a = segments.AddSegment(firstLabel, firstActive, Presentation.Action(firstClick));
+            var a = segments.AddSegment(firstLabel, firstActive, LivePresentation.Action(firstClick));
             if (firstTip != null) a.Tooltip(firstLabel, firstTip);
-            var b = segments.AddSegment(secondLabel, secondActive, Presentation.Action(secondClick));
+            var b = segments.AddSegment(secondLabel, secondActive, LivePresentation.Action(secondClick));
             if (secondTip != null) b.Tooltip(secondLabel, secondTip);
         }, compact);
     }
 
     internal RectTransform ScrollBody(UIPanelBuilder builder, float minHeight, Action<UIPanelBuilder> body,
         float? preferredHeight = null, float flexibleHeight = 10000, bool addMask = true, bool reserveScrollbar = false, bool keepPosition = true) {
-        var view = Presentation.Scroll(builder, minHeight, content => {
+        var view = LivePresentation.Scroll(builder, minHeight, content => {
             content.ConfigureLayout(4f);
             body(content);
         }, keepPosition);
@@ -221,7 +222,7 @@ internal sealed class ScenePatcherUi {
             heading.Ensure<LayoutElement>().flexibleWidth = 0;
             foreach (var text in heading.GetComponentsInChildren<TMP_Text>(true)) text.textWrappingMode = TextWrappingModes.NoWrap;
             var headingText = heading.GetComponentInChildren<TMP_Text>(true);
-            Presentation.DisclosureTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, toggle, heading, new TooltipInfo(title, longForm ? "Show short relative paths." : "Show full scene paths."));
+            LivePresentation.DisclosureTriangle(heading.parent, longForm, headingText != null ? headingText.color : Color.white, toggle, heading, new TooltipInfo(title, longForm ? "Show short relative paths." : "Show full scene paths."));
             row.Spacer();
         }).Height(NativePresentation.DisclosureHitSize);
     }
@@ -391,8 +392,8 @@ internal sealed class ScenePatcherUi {
     }
 
     internal RectTransform HelpButton(UIPanelBuilder row, string region, string scope) {
-        var open = Presentation.HelpRegion == region;
-        var button = Button(row, "?", () => Presentation.ToggleHelp(region));
+        var open = LivePresentation.HelpRegion == region;
+        var button = Button(row, "?", () => LivePresentation.ToggleHelp(region));
         if (FitButton(button, "?") == 0) button.Width(28);
         button.Tooltip(scope + " help", open ? "Close the " + scope.ToLowerInvariant() + " help." : "Explain the " + scope.ToLowerInvariant() + ".");
         return button.RectTransform;
