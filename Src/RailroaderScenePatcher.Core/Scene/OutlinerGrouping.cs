@@ -72,11 +72,11 @@ internal static class OutlinerGrouping {
         internal readonly Dictionary<SceneObservation, ShownGrouping> Shown = new();
     }
     sealed class BuildContext(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> entries, SignGroups signs, string search,
-        Func<SceneObservation, double[]?>? trackPoint, bool narrowed, bool placeView, bool diagnostics) {
+        Func<SceneObservation, double[]?>? trackPoint, bool diagnostics) {
         internal readonly IReadOnlyList<SceneObservation> Rows = rows, Entries = entries;
         internal readonly SignGroups Signs = signs;
         internal readonly string Search = search;
-        internal readonly bool Narrowed = narrowed, PlaceView = placeView, Diagnostics = diagnostics;
+        internal readonly bool Diagnostics = diagnostics;
         internal readonly Func<SceneObservation, double[]?>? TrackPoint = trackPoint;
         internal readonly Result Result = new();
         internal readonly List<Unit> Units = new();
@@ -469,7 +469,7 @@ internal static class OutlinerGrouping {
         if (ReferenceEquals(wholeFrom, entries) && wholeContext != null && (!LogPending || wholeDiagnostics)) return;
         wholeTrackPoint = trackPoint; wholeCrossings = null; wholeListed = null;
         var diagnostics = LogPending;
-        var whole = Shape(new BuildContext(entries, entries, SignGroupsFor(entries), "", trackPoint, narrowed: false, placeView: false, diagnostics));
+        var whole = Shape(new BuildContext(entries, entries, SignGroupsFor(entries), "", trackPoint, diagnostics));
         kindCategories = OutlineTree.KindCategories(whole.Units.Select(Entry));
         crossingNames = whole.Units.Where(u => u.Crossing is { } crossing && ModObjects.IsPath(crossing.Path)).ToDictionary(u => u.Key, u => u.Node.Label, StringComparer.Ordinal);
         wholeContext = whole;
@@ -569,7 +569,7 @@ internal static class OutlinerGrouping {
                 result.InspectionOnlyRows.AddRange(whole.Result.InspectionOnlyRows);
             }
         } else {
-            var shaped = Shape(new BuildContext(rows ?? Array.Empty<SceneObservation>(), entries, signGroups, search, trackPoint, narrowed, placeView, diagnostics), crossingNames);
+            var shaped = Shape(new BuildContext(rows ?? Array.Empty<SceneObservation>(), entries, signGroups, search, trackPoint, diagnostics), crossingNames);
             units = shaped.Units;
             result = shaped.Result;
         }
