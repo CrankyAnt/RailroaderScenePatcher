@@ -18,17 +18,12 @@ namespace RailroaderScenePatcher.Session {
         static bool confirming, relaunching;
         static readonly ReloadReturn returns = new ReloadReturn();
         internal static string ActiveMapId => ActiveMapDefinition.Identifier;
-        internal static string Error => MapEditorReloadHook.Error;
-        internal static void Install() => MapEditorReloadHook.Install(BeforeRelaunch);
+        internal static string? Error => MapEditorReloadHook.Error;
+        internal static void Install() => MapEditorReloadHook.Install();
         internal static void Remove() {
             MapEditorReloadHook.Remove();
             // Teardown resets hooks and local flags without clearing the handoff needed by a replacement instance.
             confirming = relaunching = false;
-        }
-        static bool BeforeRelaunch(string mapIdentifier) {
-            if (Hooks.Current == null) return true;
-            Request(Hooks.Current, mapIdentifier);
-            return false;
         }
         internal static void Request(MapEditorAttachment current, string mapIdentifier) {
             if (Error != null) { current.Fault.Fail(EditingFailure.HookUnavailable, Error); return; }
@@ -41,10 +36,10 @@ namespace RailroaderScenePatcher.Session {
                 var message = current.Session.ReloadPrompt(current.NativeDirty);
                 Action<int> choose = value => {
                     confirming = false;
-                    if (value == 0 || !ReferenceEquals(Hooks.Current, current)) return;
+                    if (value == 0 || !MapEditorEditingHooks.IsAttached(current)) return;
                     var choice = value == 1 ? ReloadChoice.Save : value == 2 ? ReloadChoice.Discard : ReloadChoice.Cancel;
                     var problem = current.Session.Reload(choice, () => current.NativeDirty, () => Save(current), () => {
-                        if (!ModScenePatchFiles.IsMapEditor || !ReferenceEquals(Hooks.Current, current)) throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
+                        if (!ModScenePatchFiles.IsMapEditor || !MapEditorEditingHooks.IsAttached(current)) throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
                         CaptureLocation(current, mapIdentifier);
                         var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
                         relaunching = returns.Active(DateTime.UtcNow);

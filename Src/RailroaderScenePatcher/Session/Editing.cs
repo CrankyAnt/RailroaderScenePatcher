@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System;
 using Core;
@@ -9,6 +10,8 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
+using UI.CarEditor;
+using UI.Common;
 
 namespace RailroaderScenePatcher.Session {
     internal delegate Outcome? SessionEdit(PatchEditingSession session, InspectedTarget inspection);
@@ -26,7 +29,7 @@ namespace RailroaderScenePatcher.Session {
         public void Register(Action inverse, string name) { manager.RegisterUndo(inverse, name); }
     }
 
-    internal sealed class MapEditorAttachment : IDisposable {
+    internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
         internal readonly MapEditor MapEditor;
         internal readonly UndoManager Manager;
         internal readonly PatchEditingSession Session;
@@ -68,9 +71,6 @@ namespace RailroaderScenePatcher.Session {
                 return dirty;
             }
         }
-        internal void BeginHistoryExecution() { nativeDirty.BeginHistoryExecution(); Session.BeginHistoryExecution(); }
-        internal void EndHistoryExecution(Exception error) { try { Session.EndHistoryExecution(error); } finally { nativeDirty.EndHistoryExecution(); } }
-        internal void NativeSaved() => nativeDirty.Saved(ChangeCount);
         // Rebuild native title and Save button after dirty accounting changes.
         internal void RefreshChrome() {
             try {
@@ -79,6 +79,56 @@ namespace RailroaderScenePatcher.Session {
                 if (window != null) window.RefreshChrome();
             } catch (Exception e) { Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true) ?? ""); }
         }
+        bool IMapEditorEvents.AllowSaveClick() {
+            string? refusal;
+            try { refusal = Session.SaveRefusalBeforeWrite(); }
+            catch (Exception e) { refusal = "The patcher couldn't check the scene patch file before saving: " + PatcherLog.Reason(e, useBaseException: true); }
+            if (refusal == null) return true;
+            try { PatcherLog.Debug("Save refused for " + FileLabel + ": " + refusal); SaveRefused(refusal); }
+            finally { VersionChanged(); RefreshChrome(); }
+            return false;
+        }
+        void IMapEditorEvents.BeforeSave() {
+            try { var ignored = NativeDirty; Session.BeginSave(); }
+            finally { VersionChanged(); }
+        }
+        void IMapEditorEvents.AfterSave() {
+            Session.CompleteNativeSave();
+            nativeDirty.Saved(ChangeCount);
+            PatcherLog.Debug(() => "Save completed for " + FileLabel + ": " + String.Join(", ", Session.LastSave?.Completed.Select(PatchEditingSession.DisplayItem) ?? Enumerable.Empty<string>()) + "; still to save: " + Outstanding());
+        }
+        Exception IMapEditorEvents.SaveFailed(Exception error) {
+            try {
+                var failure = new IOException(Session.FailSave(error), error);
+                PatcherLog.Error("The Map Editor save of " + FileLabel + " failed. " + Session.LastSave?.WriteStatus + " " + PatcherLog.ReportToAuthor, error);
+                return failure;
+            } catch { return error; }
+        }
+        bool IMapEditorEvents.IsDirty() {
+            try { return Session.IsDirty(NativeDirty); }
+            catch (Exception e) { Fault.Fail(EditingFailure.OutstandingUnknown, PatcherLog.Reason(e, useBaseException: true) ?? "", FileLabel); return true; }
+        }
+        void IMapEditorEvents.BeforeHistory() { nativeDirty.BeginHistoryExecution(); Session.BeginHistoryExecution(); }
+        void IMapEditorEvents.AfterHistory(Exception? error) {
+            try { Session.EndHistoryExecution(error); } finally { nativeDirty.EndHistoryExecution(); }
+            RefreshChrome();
+            if (error != null) Fault.Fail(EditingFailure.HistoryError, PatcherLog.Reason(error, useBaseException: true) ?? "", FileLabel);
+            try { PatcherLog.Debug(() => "Map Editor Undo or Redo step for " + FileLabel + (error == null ? "" : " with error " + PatcherLog.Reason(error, useBaseException: true)) + "; still to save: " + Outstanding() + (Session.IncompleteOperation == null ? "" : "; incomplete: " + Session.IncompleteOperation)); }
+            catch (Exception e) { Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? ""); }
+        }
+        bool IMapEditorEvents.AllowExitConfirmation() {
+            try {
+                Session.CheckFileVersion();
+                var message = Session.ExitPrompt(NativeDirty);
+                if (message == null) return true;
+                Action<int> choose = choice => {
+                    if (choice == 1 && DefinitionEditorModeController.IsEditing) DefinitionEditorModeController.ExitEditorMode();
+                };
+                ModalAlertController.Present("Exit Map Editor", message, new[] { (0, "Cancel"), (1, "Exit") }, choose);
+                return false;
+            } catch (Exception e) { Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true) ?? ""); return false; }
+        }
+        bool IMapEditorEvents.AllowRelaunch(string mapIdentifier) { MapEditorReload.Request(this, mapIdentifier); return false; }
         public void Dispose() { Manager.DidChange -= handler; }
     }
 }

@@ -15,6 +15,7 @@
 - `OpenServer` and `CloseServer` fire only `HostingStateDidChange`.
 - The editor opens `rr/editor-default-map` with `Patch` layers. Gameplay omits them. Clicking **Save** writes terrain before `MapEditor.Save`.
 - `MapEditor.Save` omits `DontSave` objects, runtime spans, and `circuitSets`. Game saves omit mask terrain.
+- The Map Editor rebuilds its title and **Save** button before `UndoManager.DidChange` handlers run, also after Undo and Redo.
 - `UndoManager` keeps 50 levels and stalls if an operation throws. `IntegerLoopingPlayer.OnDisable` destroys clips the player owns.
 - `IntegerLoopingPlayer.PrepareSources` sets a minimum distance of 5 and a maximum distance of 200. `IAudioSource` has setters only for these distances.
 - `GradeCrossingController` culls mast models by distance, which also silences an audio source under a mast model.

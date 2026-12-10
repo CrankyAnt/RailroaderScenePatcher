@@ -428,9 +428,9 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         Detach(); attachedMapEditor = found; refusedMapEditor = null; presentationSnapshot = null; presentationFailed = false;
         if (found == null) return;
         Present();
-        if (Hooks.Error != null) { refusedMapEditor = found; editingStatus = Hooks.Error; return; }
+        if (MapEditorEditingHooks.Error != null) { refusedMapEditor = found; editingStatus = MapEditorEditingHooks.Error; return; }
         try {
-            attachment = new MapEditorAttachment(engine, found); Hooks.Current = attachment;
+            attachment = new MapEditorAttachment(engine, found); MapEditorEditingHooks.Attach(found, attachment.Manager, attachment);
             attachment.VersionChanged = VersionChanged;
             attachment.SaveRefused = reason => {
                 feedback.Refuse(SavePlace, "Save", reason);
@@ -507,7 +507,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         ShowEditBusy();
         ModScenePatchFiles.Written = null!;
         if (attachment == null) return;
-        if (ReferenceEquals(Hooks.Current, attachment)) Hooks.Current = null!;
+        MapEditorEditingHooks.Detach(attachment);
         attachment.Dispose(); attachment = null;
     }
 

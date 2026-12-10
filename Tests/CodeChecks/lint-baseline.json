@@ -99,7 +99,6 @@
     "Src/RailroaderScenePatcher/Railroader/CullingAccess.cs": ["CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/HarmonyHost.cs": ["CS8603", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/MapEditorAccess.cs": ["CA1859", "CS8603", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": ["CS8603", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/MemberCheck.cs": ["CS8603", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/MilepostAccess.cs": ["CS8604", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/ModScenePatchFiles.cs": ["CA1825", "CA1859", "CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
@@ -347,7 +346,6 @@
     "Src/RailroaderScenePatcher/Railroader/CullingAccess.cs": 2,
     "Src/RailroaderScenePatcher/Railroader/HarmonyHost.cs": 2,
     "Src/RailroaderScenePatcher/Railroader/MapEditorAccess.cs": 1,
-    "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": 5,
     "Src/RailroaderScenePatcher/Railroader/MemberCheck.cs": 1,
     "Src/RailroaderScenePatcher/Railroader/MilepostAccess.cs": 4,
     "Src/RailroaderScenePatcher/Railroader/ModScenePatchFiles.cs": 4,
@@ -446,7 +444,5 @@
     "Tests/RailroaderScenePatcher.Core.Tests/TestSupport.cs": 1
   },
   "godLocators": {},
-  "layerDependencies": {
-    "Src/RailroaderScenePatcher/Railroader/MapEditorEditingHooks.cs": ["RailroaderScenePatcher.Session"]
-  }
+  "layerDependencies": {}
 }
