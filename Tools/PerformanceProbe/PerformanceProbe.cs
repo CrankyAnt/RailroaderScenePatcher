@@ -135,7 +135,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             targets=ProductTargets.All(); resolvedTargets.Clear(); missingOptional.Clear(); var missing=new List<string>();
             foreach(var t in targets) {
                 try { resolvedTargets.Add(t.Resolve()); }
-                catch(Exception e) { resolvedTargets.Add(null); if(!t.Required) missingOptional.Add(t.Label ?? e.Message); else missing.Add((t.Label ?? "typed target")+" ("+e.Message+")"); }
+                catch(Exception e) { resolvedTargets.Add(null); if(!t.Required) missingOptional.Add(t.Label); else missing.Add(t.Label+" ("+e.Message+")"); }
             }
             if(missing.Count!=0) { Disable("Harmony target missing: " + string.Join("; ",missing)); return; }
             bindings=ObserveBindings();
@@ -220,10 +220,10 @@ public sealed class PerformanceObserver : MonoBehaviour {
         try {
             for(int i=0;i<targets.Count;i++) {
                 if(resolvedTargets[i] is not { } m) continue;
-                var t=targets[i]; var name=t.Label ?? m.Method.DeclaringType?.FullName + "." + m.Method.Name;
+                var t=targets[i];
                 try { ProbeHarmony.Patch(harmony,m.Method,m.Iterator); if(t.Ui) uiMethods.Add(m.Method); }
-                catch(Exception e) when(t.Ui || !t.Required) { errors.Add("Patch skipped for " + name + ": " + e.Message); }
-                catch(Exception e) { throw new InvalidOperationException("Patch failed for " + name + ": " + e.Message, e); }
+                catch(Exception e) when(t.Ui || !t.Required) { errors.Add("Patch skipped for " + t.Label + ": " + e.Message); }
+                catch(Exception e) { throw new InvalidOperationException("Patch failed for " + t.Label + ": " + e.Message, e); }
             }
             lock(Gate) active=this;
         } catch { StopPatches(); throw; }

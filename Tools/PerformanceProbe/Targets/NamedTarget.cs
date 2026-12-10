@@ -46,19 +46,21 @@ internal sealed class NamedTarget {
 }
 
 internal sealed class TimedMethod {
-    TimedMethod(MethodInfo method, bool iterator) {
+    TimedMethod(MethodInfo declared, MethodInfo method, bool iterator) {
+        Declared = declared;
         Method = method;
         Iterator = iterator;
     }
 
+    internal MethodInfo Declared { get; }
     internal MethodInfo Method { get; }
     internal bool Iterator { get; }
 
     internal static TimedMethod Of(MethodInfo declared) {
-        if (declared.GetCustomAttribute<IteratorStateMachineAttribute>() is not { } iterator) return new(declared, iterator: false);
+        if (declared.GetCustomAttribute<IteratorStateMachineAttribute>() is not { } iterator) return new(declared, declared, iterator: false);
         var step = iterator.StateMachineType.GetMethod(nameof(System.Collections.IEnumerator.MoveNext), MethodSignature.Declared)
             ?? throw new MissingMethodException($"{iterator.StateMachineType.FullName}.MoveNext");
-        return new(step, iterator: true);
+        return new(declared, step, iterator: true);
     }
 }
 

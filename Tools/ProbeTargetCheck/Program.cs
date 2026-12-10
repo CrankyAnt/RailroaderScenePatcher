@@ -14,7 +14,8 @@ internal static class Program {
 
     static int Main(string[] args) {
         if (args.Length != 4) {
-            Console.Error.WriteLine("Usage: ProbeTargetCheck <PerformanceProbe.dll> <RailroaderScenePatcher.dll> <RailroaderScenePatcher.Core.dll> <Railroader_Data/Managed>");
+            Console.Error.WriteLine("Usage: ProbeTargetCheck <PerformanceProbe.dll> <RailroaderScenePatcher.dll> "
+                + "<RailroaderScenePatcher.Core.dll> <Railroader_Data/Managed>");
             return 2;
         }
         string[] paths = [.. args.Select(Path.GetFullPath)];
