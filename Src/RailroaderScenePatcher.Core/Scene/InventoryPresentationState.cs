@@ -179,14 +179,8 @@ internal sealed class InventoryPresentationState {
         if (group != null) lines.AddRange(changes.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + EnteredEditValues.NamedPivot(line)));
         return lines;
     }
-    static SceneObservation? ListedGroupOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? part) {
-        if (entries == null || part == null || part.SeparatePart) return null;
-        var path = OutlinerGrouping.GroupPathOf(entries, part);
-        if (path == null) return null;
-        var found = entries.Where(e => e != null && e.GroupPath == null && !e.SeparatePart && SceneObjectRules.InFamilies(e.Family)
-            && e.Identity.Scene == part.Identity.Scene && e.Identity.Path == path).Take(2).ToArray();
-        return found.Length == 1 ? found[0] : null;
-    }
+    static SceneObservation? ListedGroupOf(IReadOnlyList<SceneObservation>? entries, SceneObservation part) =>
+        part.SeparatePart ? null : GroupAt(entries, part, OutlinerGrouping.GroupPathOf(entries, part));
 
     internal static string? RemovalResult(bool own, bool group, TargetIdentity dissolvedGroup) {
         var groupText = "the modification of the group " + Last(dissolvedGroup.Path);
@@ -194,14 +188,16 @@ internal sealed class InventoryPresentationState {
             : group ? "Removal completed: " + groupText + "." : null;
     }
 
-    internal static SceneObservation? GroupOf(SceneInventory? inventory, SceneObservation part) => GroupAt(inventory, part, OutlinerGrouping.GameGroupPathOf(inventory?.Entries, part));
+    internal static SceneObservation? GroupOf(SceneInventory? inventory, SceneObservation part) =>
+        GroupAt(inventory?.Entries, part, OutlinerGrouping.GameGroupPathOf(inventory?.Entries, part));
     internal static SceneObservation? SelectableGroupOf(SceneInventory? inventory, SceneObservation? part) =>
         part == null ? null
-        : part.SeparatePart ? (OutlinerGrouping.SplitFromDissolved(inventory?.Entries, part) ? null : GroupAt(inventory, part, part.SeparateFrom))
+        : part.SeparatePart ? (OutlinerGrouping.SplitFromDissolved(inventory?.Entries, part) ? null : GroupAt(inventory?.Entries, part, part.SeparateFrom))
         : OutlinerGrouping.GroupPathOf(inventory?.Entries, part) == null ? null : GroupOf(inventory, part);
-    static SceneObservation? GroupAt(SceneInventory? inventory, SceneObservation part, string? path) {
-        if (inventory == null || path == null) return null;
-        var found = inventory.Entries.Where(entry => entry.GroupPath == null && SceneObjectRules.InFamilies(entry.Family) && entry.Identity.Scene == part.Identity.Scene && entry.Identity.Path == path).Take(2).ToArray();
+    static SceneObservation? GroupAt(IReadOnlyList<SceneObservation>? entries, SceneObservation part, string? path) {
+        if (entries == null || path == null) return null;
+        var found = entries.Where(entry => entry.GroupPath == null && !entry.SeparatePart && SceneObjectRules.InFamilies(entry.Family)
+            && entry.Identity.Scene == part.Identity.Scene && entry.Identity.Path == path).Take(2).ToArray();
         return found.Length == 1 ? found[0] : null;
     }
     internal const string InspectionOnlyMark = "inspection only";
@@ -209,7 +205,7 @@ internal sealed class InventoryPresentationState {
     internal static string? PartOf(SceneObservation? entry, string? groupPath = null) {
         if (entry?.SeparatePart == true) return "Separate part";
         groupPath = groupPath ?? entry?.GroupPath;
-        return groupPath == null ? null : "Part of: " + groupPath.Substring(groupPath.LastIndexOf('/') + 1);
+        return groupPath == null ? null : "Part of: " + Last(groupPath);
     }
 
     internal static float FitWidth(IEnumerable<float>? nameWidths, float decoration, float windowWidth, float minimum, float inspectorMinimum, float divider) {
