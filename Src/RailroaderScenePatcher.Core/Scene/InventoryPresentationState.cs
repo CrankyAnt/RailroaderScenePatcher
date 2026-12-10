@@ -108,7 +108,7 @@ internal sealed class InventoryPresentationState {
     internal static string? EmptyListReason(SceneInventory? inventory) {
         if (inventory == null || inventory.CheckedCount == 0 || inventory.UnlistedReasons.Count != inventory.CheckedCount) return null;
         if (inventory.Entries.Count - OutlinerGrouping.HiddenCount(inventory.Entries) > 0) return null;
-        return inventory.UnlistedReasons.All(reason => reason == SceneObjectRules.RuntimeObject) ? NoEditableObjects : null;
+        return inventory.UnlistedReasons.All(reason => reason == UnlistedRule.RuntimeObject) ? NoEditableObjects : null;
     }
     internal static string? MarkerIdOf(SceneObservation? entry) => entry?.MarkerId;
     internal static IReadOnlyList<SceneObservation> OtherMarkerIdHolders(IEnumerable<SceneObservation>? entries, SceneObservation? before, SceneObservation? after) {

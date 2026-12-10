@@ -72,7 +72,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public SceneObservation? Observe(object handle, TargetIdentity identity) => inspection?.Observe(handle, identity);
     public IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity) => inspection?.ObserveRelated(handle, identity);
     public bool Present(object handle) => inspection?.Present(handle) == true;
-    public IEnumerable<string?> CheckedObjects() => inspection?.CheckedObjects() ?? Array.Empty<string?>();
+    public IEnumerable<UnlistedRule?> CheckedObjects() => inspection?.CheckedObjects() ?? Array.Empty<UnlistedRule?>();
     public object? HolderOf(object handle) => inspection?.HolderOf(handle);
 
     public override bool IsLive(object target, TargetIdentity identity) => Live != null && target != null && Live(target, identity);

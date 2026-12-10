@@ -23,7 +23,7 @@ class Scene : TestSceneBase, IInspectionScene {
         Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
     public virtual IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
     public virtual bool Present(object handle) => false;
-    public virtual IEnumerable<string?> CheckedObjects() => Array.Empty<string?>();
+    public virtual IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
     public virtual object? HolderOf(object handle) => null;
     public override IEnumerable<string> MapIds => Maps;
     public string[] Maps = { "map", "layer" };

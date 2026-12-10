@@ -24,9 +24,9 @@ namespace RailroaderScenePatcher.Session {
     // Reads serialized bindings and direct references, never runtime getters or TryApply.
     internal sealed class NativeInventory : IInspectionScene {
         // Swallow failures here so the window keeps its list on maps with unreadable scene checks.
-        public IEnumerable<string?> CheckedObjects() {
+        public IEnumerable<UnlistedRule?> CheckedObjects() {
             try { return NativeSceneObjects.Checks(); }
-            catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Debug("The patcher couldn't read the scene object checks for the inventory: " + PatcherLog.Reason(e, useBaseException: true)); return Array.Empty<string>(); }
+            catch (Exception e) when (!(e is OutOfMemoryException)) { PatcherLog.Debug("The patcher couldn't read the scene object checks for the inventory: " + PatcherLog.Reason(e, useBaseException: true)); return Array.Empty<UnlistedRule?>(); }
         }
         // Set when a full discovery finishes with referrer, segment, and setup-holder knowledge.
         static Func<Component, string, SceneObservation> observer;

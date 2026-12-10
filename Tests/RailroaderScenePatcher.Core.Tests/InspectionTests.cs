@@ -376,12 +376,12 @@ static class InspectionTests {
             && flags.Entries[0].Enabled && !flags.Entries[1].Enabled && flags.Entries[2].Enabled && !flags.Entries[2].Active
             && Obs(null, "World/X", "Component", "Generic track marker", false, null, enabled: true).Difference(Obs(null, "World/X", "Component", "Generic track marker", false, null, enabled: false)) == "identity", "Disabled filter");
 
-        var checkedScene = Fixture(); checkedScene.Checks = new List<string?> { SceneObjectRules.RuntimeObject, SceneObjectRules.RuntimeObject, SceneObjectRules.MapLabel };
+        var checkedScene = Fixture(); checkedScene.Checks = new List<UnlistedRule?> { UnlistedRule.RuntimeObject, UnlistedRule.RuntimeObject, UnlistedRule.Other };
         var checkedInv = new SceneInventory(checkedScene); checkedInv.Refresh();
-        Check(checkedInv.CheckedCount == 3 && checkedInv.UnlistedReasons.Count == 3 && checkedInv.UnlistedReasons.Count(r => r == SceneObjectRules.RuntimeObject) == 2 && checkedInv.UnlistedReasons.Contains(SceneObjectRules.MapLabel), "UnlistedReasons");
-        var listedScene = Fixture(); listedScene.Checks = new List<string?> { SceneObjectRules.RuntimeObject, null };
+        Check(checkedInv.CheckedCount == 3 && checkedInv.UnlistedReasons.Count == 3 && checkedInv.UnlistedReasons.Count(r => r == UnlistedRule.RuntimeObject) == 2 && checkedInv.UnlistedReasons.Contains(UnlistedRule.Other), "UnlistedReasons");
+        var listedScene = Fixture(); listedScene.Checks = new List<UnlistedRule?> { UnlistedRule.RuntimeObject, null };
         var listedInv = new SceneInventory(listedScene); listedInv.Refresh();
-        Check(listedInv.CheckedCount == 2 && listedInv.UnlistedReasons.SequenceEqual(new[] { SceneObjectRules.RuntimeObject })
+        Check(listedInv.CheckedCount == 2 && listedInv.UnlistedReasons.SequenceEqual(new[] { UnlistedRule.RuntimeObject })
             && InventoryPresentationState.EmptyListReason(listedInv) == null, "A listed row counts as checked but gives no exclusion reason");
 
         var every = new[] { "Marker broken binding: Track segment Sgone (missing)", "Missing script in inspected hierarchy", "Lower broken binding: missing segment S9", "Inspection unavailable: no graph" };
@@ -477,7 +477,7 @@ static class InspectionTests {
         public SceneObservation Observe(object handle, TargetIdentity identity) { Observations++; return Inner.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
         public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
         public bool Present(object handle) => false;
-        public IEnumerable<string?> CheckedObjects() => Array.Empty<string?>();
+        public IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
         public object? HolderOf(object handle) => null;
         public override Capability Capability => Inner.Capability;
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) => Inner.Resolve(identity);

@@ -522,14 +522,14 @@ static class SceneObjectTests {
     }
 
     static void WorldChildrenUnderARuleStayOut() {
-        var rows = new (string Name, Func<Node, Node> Shape, string Rule)[] {
-            ("Not saved", node => { node.Serialized = false; return node; }, SceneObjectRules.RuntimeObject),
-            ("Telegraph poles", node => node.With("TelegraphPoles.TelegraphPoleManager"), SceneObjectRules.RuntimeObject),
-            ("Track objects", node => node.With("Track.TrackObjectManager"), SceneObjectRules.RuntimeObject),
-            ("Map loader", node => node.With("Game.MapLoader"), SceneObjectRules.RuntimeObject),
-            ("Terrain", node => node.With("Map.Runtime.MapManager"), SceneObjectRules.SystemObject),
-            ("Map labels", node => node.With("UI.Map.MapLabel"), SceneObjectRules.MapLabel),
-            ("Structures", node => node, null),
+        var rows = new (string Name, Func<Node, Node> Shape, string Rule, UnlistedRule? Unlisted)[] {
+            ("Not saved", node => { node.Serialized = false; return node; }, SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
+            ("Telegraph poles", node => node.With("TelegraphPoles.TelegraphPoleManager"), SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
+            ("Track objects", node => node.With("Track.TrackObjectManager"), SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
+            ("Map loader", node => node.With("Game.MapLoader"), SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
+            ("Terrain", node => node.With("Map.Runtime.MapManager"), SceneObjectRules.SystemObject, UnlistedRule.Other),
+            ("Map labels", node => node.With("UI.Map.MapLabel"), SceneObjectRules.MapLabel, UnlistedRule.Other),
+            ("Structures", node => node, null, null),
         };
         var categories = rows.Select(row => row.Shape(new Node(row.Name, new Node("Shed " + row.Name).Solid(), new Node("Barn " + row.Name).Solid()))).ToArray();
         var verdicts = SceneObjectRules.Classify(new Node("World", categories));
@@ -537,7 +537,8 @@ static class SceneObjectTests {
             var below = verdicts.Where(v => v.Path.StartsWith("World/" + rows[i].Name, StringComparison.Ordinal)).ToArray();
             Assert(SceneObjectRules.CategoryExclusion(categories[i]) == rows[i].Rule && below.Length != 0 && (rows[i].Rule == null
                 ? below.All(v => v.Disposition == GroupDisposition.Group)
-                : below.All(v => v.Disposition == GroupDisposition.NotListed && v.Reason == rows[i].Rule)), "World child rule: " + rows[i].Name);
+                : below.All(v => v.Disposition == GroupDisposition.NotListed && v.Reason == rows[i].Rule)) && below.All(v => v.Unlisted == rows[i].Unlisted),
+                "World child rule: " + rows[i].Name);
         }
     }
 

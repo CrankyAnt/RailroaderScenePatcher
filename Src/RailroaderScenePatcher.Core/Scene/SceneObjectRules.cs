@@ -39,15 +39,23 @@ public interface IHierarchyNode {
     IReadOnlyList<IHierarchyNode> Children { get; }
 }
 public enum PartDisposition { Part, ExistingFamily, NotListed }
+/// <summary>Why the inspection checked a scene object but gives it no row of its own.</summary>
+public enum UnlistedRule {
+    /// <summary>Any rule other than <see cref="RuntimeObject"/>.</summary>
+    Other,
+    /// <summary>The game creates the object while the map runs; see <see cref="SceneObjectRules.RuntimeObject"/>.</summary>
+    RuntimeObject,
+}
 /// <summary>
 /// The rule that decides a part verdict. Ambiguous, Animated, BridgeModel and CrossbuckModel also hold for the whole
 /// subtree below the object; CullerOnly and BridgeModel parts resolve to a refusal.
 /// </summary>
 public enum PartRule { None, Scope, RuntimeObject, Animated, Ambiguous, LodLevel, CullerOnly, NoPresence, BridgeModel, CrossbuckModel }
 public sealed class PartVerdict {
-    readonly string? scopeReason;
-    internal PartVerdict(IHierarchyNode node, string path, string? groupPath, PartDisposition disposition, PartRule rule = PartRule.None, string? scopeReason = null) {
-        Node = node; Path = path; GroupPath = groupPath; Disposition = disposition; Rule = rule; this.scopeReason = scopeReason;
+    readonly SceneObjectRules.ScopeRule scope;
+    internal PartVerdict(IHierarchyNode node, string path, string? groupPath, PartDisposition disposition, PartRule rule = PartRule.None,
+        SceneObjectRules.ScopeRule scope = SceneObjectRules.ScopeRule.None) {
+        Node = node; Path = path; GroupPath = groupPath; Disposition = disposition; Rule = rule; this.scope = scope;
     }
     public IHierarchyNode Node { get; }
     public string Path { get; }
@@ -56,7 +64,7 @@ public sealed class PartVerdict {
     public PartRule Rule { get; }
     /// <summary>The sentence that names <see cref="Rule"/> for display; null for a listed part or an existing family.</summary>
     public string? Reason => Rule switch {
-        PartRule.Scope => scopeReason,
+        PartRule.Scope => SceneObjectRules.ScopeText(scope),
         PartRule.RuntimeObject => SceneObjectRules.RuntimeObject,
         PartRule.Animated => SceneObjectRules.AnimatedParts,
         PartRule.Ambiguous => SceneObjectRules.AmbiguousParts,
@@ -67,17 +75,26 @@ public sealed class PartVerdict {
         PartRule.CrossbuckModel => SceneObjectRules.CrossbuckModels,
         _ => null,
     };
+    /// <summary>The rule that keeps the part out of the list; null for a listed part or an existing family.</summary>
+    public UnlistedRule? Unlisted => Disposition != PartDisposition.NotListed ? null
+        : Rule == PartRule.RuntimeObject || (Rule == PartRule.Scope && scope == SceneObjectRules.ScopeRule.RuntimeObject) ? UnlistedRule.RuntimeObject
+        : UnlistedRule.Other;
     public bool Separate => Disposition != PartDisposition.NotListed && GroupPath == null;
     public bool FormerBridgeGroup { get; internal set; }
-    internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scopeReason) { FormerBridgeGroup = FormerBridgeGroup };
+    internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scope) { FormerBridgeGroup = FormerBridgeGroup };
 }
 /// <summary>Rail bridges can follow track and hold a construction controller; road bridges use fixed placement.</summary>
 public enum BridgeKind { None, Rail, Road }
 public enum GroupDisposition { Group, InspectionOnly, ExistingFamily, NotListed, GroupHolder }
 public sealed class SceneObjectVerdict {
-    internal SceneObjectVerdict(IHierarchyNode node, string path, GroupDisposition disposition, string? reason = null, RefusalCode refusalCode = RefusalCode.None) {
-        Node = node; Path = path; Disposition = disposition; Reason = reason; RefusalCode = refusalCode;
+    readonly bool runtimeObject;
+    internal SceneObjectVerdict(IHierarchyNode node, string path, GroupDisposition disposition, string? reason = null, RefusalCode refusalCode = RefusalCode.None,
+        bool runtimeObject = false) {
+        Node = node; Path = path; Disposition = disposition; Reason = reason; RefusalCode = refusalCode; this.runtimeObject = runtimeObject;
     }
+    /// <summary>The rule that keeps the object out of the list; null when it is listed as a group, for inspection, or through its own family.</summary>
+    public UnlistedRule? Unlisted => Disposition is GroupDisposition.Group or GroupDisposition.InspectionOnly or GroupDisposition.ExistingFamily ? null
+        : runtimeObject ? UnlistedRule.RuntimeObject : UnlistedRule.Other;
     /// <summary>True when <see cref="Reason"/> is a full sentence explaining why the group is inspection-only.</summary>
     public bool ReasonIsSentence => Disposition == GroupDisposition.InspectionOnly;
     public RefusalCode RefusalCode { get; }
@@ -137,8 +154,8 @@ public static class SceneObjectRules {
         "Map.Runtime.MapManager", "Cameras.MapCameraUpdater", "Cameras.StationaryCameraController",
         "UI.Map.MapBuilder", "UnityEngine.LightProbeGroup", CullerTypes.CullingManager,
     };
-    enum ScopeRule { None, NativeMapData, NoFunction, RuntimeObject, BuilderPhotoRig, MapLabel, SystemObject }
-    static string? ScopeText(ScopeRule rule) => rule switch {
+    internal enum ScopeRule { None, NativeMapData, NoFunction, RuntimeObject, BuilderPhotoRig, MapLabel, SystemObject }
+    internal static string? ScopeText(ScopeRule rule) => rule switch {
         ScopeRule.NativeMapData => NativeMapData,
         ScopeRule.NoFunction => NoFunction,
         ScopeRule.RuntimeObject => RuntimeObject,
@@ -148,6 +165,8 @@ public static class SceneObjectRules {
         _ => null,
     };
     public static string? ScopeExclusion(IHierarchyNode node, bool starterPlacement = false) => ScopeText(ScopeOf(node, starterPlacement));
+    static SceneObjectVerdict OutOfScope(IHierarchyNode node, string path, ScopeRule scope) =>
+        new SceneObjectVerdict(node, path, GroupDisposition.NotListed, ScopeText(scope), runtimeObject: scope == ScopeRule.RuntimeObject);
     static ScopeRule ScopeOf(IHierarchyNode node, bool starterPlacement = false) {
         var found = ScopeRule.None;
         for (var current = node; current != null; current = current.Parent) {
@@ -216,7 +235,7 @@ public static class SceneObjectRules {
                 continue;
             }
             foreach (var (root, path) in Roots(category, categoryPath)) {
-                if (scope != ScopeRule.None) verdicts.Add(new SceneObjectVerdict(root, path, GroupDisposition.NotListed, ScopeText(scope)));
+                if (scope != ScopeRule.None) verdicts.Add(OutOfScope(root, path, scope));
                 else Candidate(root, path, verdicts);
             }
         }
@@ -484,7 +503,7 @@ public static class SceneObjectRules {
         !node.HasFamily && node.Children.Any(Crossing) && node.Children.All(child => Crossing(child) || RoadStructure(child));
     static void Candidate(IHierarchyNode node, string path, List<SceneObjectVerdict> verdicts) {
         var scope = ListingScope(node);
-        if (scope != ScopeRule.None) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.NotListed, ScopeText(scope))); return; }
+        if (scope != ScopeRule.None) { verdicts.Add(OutOfScope(node, path, scope)); return; }
         if (node.HasFamily) { verdicts.Add(new SceneObjectVerdict(node, path, GroupDisposition.ExistingFamily)); return; }
         if (node.Children.Count != 0 && node.Children.All(StationIcon)) {
             foreach (var icon in node.Children) verdicts.Add(new SceneObjectVerdict(icon, path + "/" + icon.Name, GroupDisposition.ExistingFamily));
@@ -502,7 +521,7 @@ public static class SceneObjectRules {
         foreach (var child in crossing.Children) {
             var at = path + "/" + child.Name;
             var scope = ListingScope(child);
-            if (scope != ScopeRule.None) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.NotListed, ScopeText(scope)));
+            if (scope != ScopeRule.None) verdicts.Add(OutOfScope(child, at, scope));
             else if (child.HasFamily) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.ExistingFamily));
             else if (MarkerObject(child)) verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.NotListed, GroupHolderRule));
             else verdicts.Add(new SceneObjectVerdict(child, at, GroupDisposition.Group) { Category = SceneObjectCategories.GradeCrossing, Kind = SceneClassification.UnprotectedCrossings, Crossbuck = true, PadMarkerId = pad });
@@ -655,7 +674,7 @@ public static class SceneObjectRules {
             var scope = inherited != PartRule.None ? ScopeRule.None : ScopeOf(child);
             var rule = inherited != PartRule.None ? inherited : scope != ScopeRule.None ? PartRule.Scope : OwnPartRule(child, shared);
             var disposition = rule != PartRule.None ? PartDisposition.NotListed : child.HasFamily ? PartDisposition.ExistingFamily : PartDisposition.Part;
-            found.Add(new PartVerdict(child, path, groupPath, disposition, rule, ScopeText(scope)));
+            found.Add(new PartVerdict(child, path, groupPath, disposition, rule, scope));
             if (HoldsForSubtree(rule)) Walk(child, path, groupPath, rule, found);
             else if (rule == PartRule.CullerOnly || disposition == PartDisposition.Part) Walk(child, path, groupPath, PartRule.None, found);
         }

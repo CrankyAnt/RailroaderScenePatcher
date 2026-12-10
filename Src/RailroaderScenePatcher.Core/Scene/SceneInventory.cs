@@ -19,7 +19,8 @@ public interface IInspectionScene {
     SceneObservation? Observe(object handle, TargetIdentity identity);
     IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity);
     bool Present(object handle);
-    IEnumerable<string?> CheckedObjects();
+    /// <summary>One entry per scene object the inspection checked: the rule that keeps it out of the list, or null when it is listed.</summary>
+    IEnumerable<UnlistedRule?> CheckedObjects();
     object? HolderOf(object handle);
 }
 /// <summary>Converts between scene and map positions. Objects that do not move with the floating origin keep their scene position as their map position.</summary>
@@ -385,7 +386,7 @@ public sealed class SceneInventory {
         this.beforeCommit = beforeCommit;
     }
     public int CheckedCount { get; private set; }
-    public IReadOnlyList<string> UnlistedReasons { get; private set; } = Array.Empty<string>();
+    public IReadOnlyList<UnlistedRule> UnlistedReasons { get; private set; } = Array.Empty<UnlistedRule>();
     IEnumerator<SceneObservation?>? check;
     FreshnessComparison? checkComparison;
     bool checkRetried;
@@ -408,8 +409,8 @@ public sealed class SceneInventory {
     static IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation?> observations) => observations.OfType<SceneObservation>();
     void CommitRefresh(IReadOnlyList<SceneObservation> observations) {
         maps = scene.MapIds.ToArray(); Entries = observations; IsStale = false; StaleReason = null;
-        var checks = scene.CheckedObjects()?.ToArray() ?? Array.Empty<string?>();
-        CheckedCount = checks.Length; UnlistedReasons = Array.AsReadOnly(checks.OfType<string>().ToArray());
+        var checks = scene.CheckedObjects()?.ToArray() ?? Array.Empty<UnlistedRule?>();
+        CheckedCount = checks.Length; UnlistedReasons = Array.AsReadOnly(checks.OfType<UnlistedRule>().ToArray());
     }
     public void Refresh() {
         CancelFreshnessCheck();

@@ -124,7 +124,7 @@ static class ChildObjectTests {
                 new Node("Platform").Solid(),
                 new Node("Board", new Node("Nail").Solid()).Solid(), new Node("Board", new Node("Nail").Solid()).Solid(),
                 new Node("Lamp", new Node("LOD0").Solid().Lod(), new Node("LOD1").Solid().Lod()).With("UnityEngine.LODGroup"),
-                new Node("Anchor"), spawned, new Node("Sign").Solid().Family())),
+                new Node("Anchor"), spawned, new Node("Pole Manager").Solid().With("TelegraphPoles.TelegraphPoleManager"), new Node("Sign").Solid().Family())),
             new Node("Bryson", new Node("Bryson Depot", new Node("Agent").With("Model.StationAgent"), new Node("Bench").Solid()))));
         var parts = SceneObjectRules.Parts(SceneObjectRules.Classify(world));
         PartVerdict At(string name) => parts.SingleOrDefault(v => v.Path == Mill + "/" + name);
@@ -132,11 +132,15 @@ static class ChildObjectTests {
             .SequenceEqual(new[] { "Jetty", "Jetty/Piece", "Jetty/Piece (1)", "Lamp", "Platform" }), "Listed parts mismatch");
         Assert(parts.All(v => v.GroupPath == Mill), "Parts belong to Mill");
         Assert(parts.Count(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)) == 4 && parts.Where(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)).All(v => v.Disposition == PartDisposition.NotListed && v.Reason == SceneObjectRules.AmbiguousParts), "Ambiguous siblings excluded");
-        foreach (var (name, disp, reason) in new[] {
-            ("Lamp/LOD0", PartDisposition.NotListed, SceneObjectRules.LodLevels), ("Lamp/LOD1", PartDisposition.NotListed, SceneObjectRules.LodLevels),
-            ("Anchor", PartDisposition.NotListed, SceneObjectRules.NoPhysicalPresence), ("Spawned Sawdust", PartDisposition.NotListed, SceneObjectRules.RuntimeObject),
-            ("Sign", PartDisposition.ExistingFamily, (string)null),
-        }) Assert(At(name)?.Disposition == disp && (reason == null || At(name).Reason == reason), name);
+        foreach (var (name, disp, reason, unlisted) in new[] {
+            ("Lamp/LOD0", PartDisposition.NotListed, SceneObjectRules.LodLevels, (UnlistedRule?)UnlistedRule.Other),
+            ("Lamp/LOD1", PartDisposition.NotListed, SceneObjectRules.LodLevels, UnlistedRule.Other),
+            ("Anchor", PartDisposition.NotListed, SceneObjectRules.NoPhysicalPresence, UnlistedRule.Other),
+            ("Spawned Sawdust", PartDisposition.NotListed, SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
+            ("Pole Manager", PartDisposition.NotListed, SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
+            ("Platform", PartDisposition.Part, (string)null, null),
+            ("Sign", PartDisposition.ExistingFamily, (string)null, null),
+        }) Assert(At(name)?.Disposition == disp && (reason == null || At(name).Reason == reason) && At(name).Unlisted == unlisted, name);
         Assert(!parts.Any(v => v.Path.StartsWith("World/Large Scenery/Bryson/", StringComparison.Ordinal)), "Inspection-only group has no parts");
     }
 
