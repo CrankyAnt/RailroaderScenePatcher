@@ -106,13 +106,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     static readonly LogOnce tickFailures = new();
     internal static void WorldLoaded() => host?.WorldLoaded();
     internal static void ReportCulling() => culling?.Report();
-    internal static IEnumerable<Tuple<GameObject, Component, bool>> HandedOver() {
-        var handed = new List<Tuple<GameObject, Component, bool>>();
-        if (culling == null) return handed;
-        foreach (var item in culling.HandedOver())
-            if (item.Item1 is GameObject go && go != null && item.Item2 is Component culler && culler != null) handed.Add(Tuple.Create(go, culler, item.Item3));
-        return handed;
-    }
+    internal static IEnumerable<Tuple<GameObject, Component, bool>> HandedOver() =>
+        culling == null ? Array.Empty<Tuple<GameObject, Component, bool>>() : culling.HandedOver().Where(item => item.Item1 as GameObject != null && item.Item2 as Component != null).Select(item => Tuple.Create((GameObject)item.Item1, (Component)item.Item2, item.Item3)).ToArray();
     internal static IReadOnlyList<ObservedRegion> OwnSpheres(GameObject? root) => culling == null || root == null ? Array.Empty<ObservedRegion>() : culling.Regions(root);
     internal static bool OwnActivity(GameObject go) => SharedEnabled(go) ?? CullingActivity.Desired(go.activeSelf, culling?.Desired(go));
     internal static bool Enabled(GameObject go) => !partialDisables.ContainsKey(go) && (SharedEnabled(go) ?? Serialized(go));
@@ -140,26 +135,13 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             var parent = ((GameObject)pair.Key).transform.parent;
             return new CrossbuckPadIdentity(pair.Key, pair.Value, parent == null ? Array.Empty<string>() : CrossingObjectWorld.CurrentPadMarkerIds(parent.gameObject));
         }).ToArray();
-    static GameObject Existing(object handle, string missing) {
-        var go = handle as GameObject;
-        if (go == null) throw new InvalidOperationException(missing);
-        return go;
-    }
+    static GameObject Existing(object handle, string missing) { var go = handle as GameObject; return go != null ? go : throw new InvalidOperationException(missing); }
     static GameObject Root(object group) => Existing(group, "The group no longer exists");
     static GameObject PartObject(object part) => Existing(part, "The part no longer exists");
     static GameObject? MembershipObject(object part) => part is Component component && component != null ? component.gameObject : part as GameObject;
-    public object? PartGroup(object part) {
-        var go = MembershipObject(part);
-        return go == null ? null : NativeSceneObjects.MembershipRoot(go);
-    }
-    public bool IsSeparatePart(object part) {
-        var go = MembershipObject(part);
-        return go != null && NativeSceneObjects.IsSeparatePart(go);
-    }
-    public bool? PartMembership(object part) {
-        var go = MembershipObject(part);
-        return go == null ? null : NativeSceneObjects.PartMembership(go);
-    }
+    public object? PartGroup(object part) { var go = MembershipObject(part); return go == null ? null : NativeSceneObjects.MembershipRoot(go); }
+    public bool IsSeparatePart(object part) { var go = MembershipObject(part); return go != null && NativeSceneObjects.IsSeparatePart(go); }
+    public bool? PartMembership(object part) { var go = MembershipObject(part); return go == null ? null : NativeSceneObjects.PartMembership(go); }
     public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) {
         var go = MembershipObject(part);
         var root = go == null ? null : NativeSceneObjects.MembershipRoot(go);
@@ -291,11 +273,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     static object[] SwitchedAtOrBelow(GameObject root) =>
         SwitchTargets().Keys.Concat(switchHost?.Held ?? Enumerable.Empty<GameObject>()).Where(go => go != null && go.transform.IsChildOf(root.transform)).Distinct().Cast<object>().ToArray();
     sealed class SwitchHost : IGameSwitchHost {
-        sealed class Diversion(GameObject standIn, GameSwitch kinds, IReadOnlyList<KeyValuePair<IList, int>> slots) {
-            internal readonly GameObject StandIn = standIn;
-            internal readonly GameSwitch Kinds = kinds;
-            internal readonly IReadOnlyList<KeyValuePair<IList, int>> Slots = slots;
-        }
+        sealed class Diversion(GameObject standIn, GameSwitch kinds, IReadOnlyList<KeyValuePair<IList, int>> slots) { internal readonly GameObject StandIn = standIn; internal readonly GameSwitch Kinds = kinds; internal readonly IReadOnlyList<KeyValuePair<IList, int>> Slots = slots; }
         readonly Dictionary<GameObject, Diversion> diversions = new();
         internal GameSwitch Kinds(GameObject go) => diversions.TryGetValue(go, out var diversion) ? diversion.Kinds : GameSwitch.None;
         internal IEnumerable<GameObject> Held => diversions.Keys.ToArray();
@@ -706,10 +684,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         var parent = marker.transform.parent;
         return parent == null ? null : MapPlacement(parent.gameObject);
     }
-    public object? FrameAbove(object handle) {
-        var go = handle as GameObject;
-        return go == null || NativeSceneObjects.IsSeparatePart(go) ? null : NativeSceneObjects.CrossingOfCrossbuck(go);
-    }
+    public object? FrameAbove(object handle) { var go = handle as GameObject; return go == null || NativeSceneObjects.IsSeparatePart(go) ? null : NativeSceneObjects.CrossingOfCrossbuck(go); }
     public object? ModObjectOf(object handle) {
         var go = handle as GameObject;
         for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (ModObjectWorld.IsModObject(t.gameObject)) return t.gameObject;
