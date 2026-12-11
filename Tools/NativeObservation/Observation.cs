@@ -114,7 +114,7 @@ internal sealed class Observation : MonoBehaviour {
 
     static string Text(object? value) => Convert.ToString(value, CultureInfo.CurrentCulture);
 
-    static object Value(object? value) => value ?? throw Activator.CreateInstance<NullReferenceException>();
+    static object Value(object? value) => value ?? throw new InvalidOperationException("Object reference not set to an instance of an object.");
 
     static JToken FromObject(object? o) => JToken.FromObject(o ?? throw new ArgumentNullException(nameof(o)));
 

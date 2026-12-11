@@ -235,7 +235,7 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour {
                 shield = area;
                 area.anchorMin = area.anchorMax = area.pivot = Vector2.zero;
             }
-            if (ReferenceEquals(area, null)) throw new InvalidOperationException("Object reference not set to an instance of an object.");
+            if (area == null) throw new InvalidOperationException("the pointer region shield is missing");
             area.gameObject.SetActive(shown);
             if (shown) { area.anchoredPosition = new Vector2(window.x, Screen.height - window.y - window.height); area.sizeDelta = new Vector2(window.width, window.height); }
         } catch (Exception e) {
