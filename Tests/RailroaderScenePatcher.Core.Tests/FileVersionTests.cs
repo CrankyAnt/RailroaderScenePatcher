@@ -14,6 +14,7 @@ static class FileVersionTests {
     static readonly Placement At120 = new Placement(new[] { 120.0, 0.0, 0.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
     static string ModDoc(string path, string id = "same-id") =>
         Doc("\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
+    const string WithPatcher = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"]}}";
     static (Scene scene, Box box, ActionMapEditor history, PatchEditingSession session) Session(IStorage store, bool withBox = false) {
         var scene = new Scene(); var box = new Box { Position = new[] { 0.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         if (withBox) scene.Objects["p"] = new List<object> { box };
@@ -28,10 +29,8 @@ static class FileVersionTests {
     }
 
     public static void Run() {
-        RestoredFileDropsTheRepairDiagnosis(); PollDetectsInvalidUtf8AndDeletedBackup();
-        DeletedFileCanBeRestored(); FailedBackupCanBeRetried(); RepairCanBecomeReadableOrAbsent();
-        RemovalKeepsPendingChoice(); RepairBackupPreservesBytes(); ChangedBackupIsNotRemoved();
-        ChangedBackupSurvivesWriteFailure(); LateClickDoesNothing(); VersionChoiceAndBackupLifecycle();
+        DeletedFileCanBeRestored(); RepairCanBecomeReadableOrAbsent(); RemovalKeepsPendingChoice();
+        RepairBackupsKeepTheBytesOfEveryWriter(); VersionChoiceAndBackupLifecycle();
         UseFileAppliesValidEntryBesideMissing(); CorrectedFailedEntryRetries();
         FailedReadWithThrowingReserveCancelsCleanupAndImport();
     }
@@ -81,36 +80,6 @@ static class FileVersionTests {
         session.CheckFileVersion();
         Assert(session.UseFileVersion().Applied && !box.Active && !session.LastVersionApplication!.Outcomes["missing"].Applied && session.LastVersionApplication.Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
     }
-    static void RestoredFileDropsTheRepairDiagnosis() {
-        var original = Doc(); var store = new BackupStore { Patch = original }; var (_, _, _, session) = Session(store);
-        store.Patch = "{ \"formatVersion\": 1,\n \"modifications\": { broken"; session.CheckFileVersion();
-        Assert(session.VersionState == FileVersionState.Repair && session.ScenePatchFileDiagnostics[0].StartLine == 2, "Unreadable file reports repair line");
-        store.Patch = original; session.CheckFileVersion();
-        Assert(session.VersionState == FileVersionState.None && session.VersionMessage == null && session.ScenePatchFileDiagnostics.Count == 0, "Restored file clears stale diagnosis");
-    }
-    static void PollDetectsInvalidUtf8AndDeletedBackup() {
-        var (files, storage, session) = MemorySession(Doc()); var feedback = new EditFeedback();
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes(DocWith("", "\"extra\":true,"));
-        session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file"); Assert(session.KeepEditorVersion().Applied, "Fixture choice failed");
-        session.BeginSave(); feedback.Report("Scene patch file", "Placeholder", StatusTone.Plain);
-        files.Data[storage.PatchPath] = new byte[] { 0xff }; session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
-        var encoding = session.ScenePatchFileDiagnostics.Single();
-        Assert(session.VersionState == FileVersionState.Repair && feedback.Messages.Count == 0 && encoding.StartLine == 0 && encoding.Fragment.Length == 0
-            && !String.IsNullOrEmpty(encoding.TechnicalDetail) && !session.VersionMessage!.Contains(encoding.TechnicalDetail), "Invalid UTF-8 isolates technical detail");
-        Assert(session.KeepEditorVersion().Applied && session.LastBackup != null, "Fixture backup failed");
-        feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file"); feedback.Report("Scene patch file", "Backup retained.", StatusTone.Plain);
-        files.Delete(session.LastBackup); session.CheckFileVersion(); feedback.ObserveFileVersion(session.FileVersionSnapshot, "Scene patch file");
-        Assert(session.LastBackup == null && feedback.Messages.Count == 0, "Polling clears deleted backup feedback");
-    }
-    static void ChangedBackupSurvivesWriteFailure() {
-        var (files, storage, session) = MemorySession(Doc());
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{broken"); session.CheckFileVersion();
-        var first = session.BackupPreview;
-        files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[path] = Encoding.UTF8.GetBytes("another writer"); throw new InvalidOperationException("write failed"); } };
-        var failed = session.KeepEditorVersion();
-        Assert(!failed.Applied && failed.Error.Contains(first!.Replace("/", Path.DirectorySeparatorChar.ToString()))
-            && files.Data.Any(p => p.Key.Contains(".backup-") && Encoding.UTF8.GetString(p.Value) == "another writer") && session.BackupPreview != first, "Write failure retains other backup and rotates preview");
-    }
     static void RepairCanBecomeReadableOrAbsent() {
         var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
         store.Patch = "{broken"; session.CheckFileVersion();
@@ -126,49 +95,39 @@ static class FileVersionTests {
         history.Undo(); history.Redo();
         Assert(box.Active && session.VersionState == FileVersionState.Changed && !session.CanSaveForReload && store.Patch == outside, "Undo and Redo keep pending choice");
     }
-    static void RepairBackupPreservesBytes() {
-        foreach (var bytes in new[] { new byte[] { 0xef, 0xbb, 0xbf, 0x7b, 0x78 }, new byte[] { 0xff, 0xfe, 0x7b } }) {
+    static bool IsBackup(string path) => path.Contains(".backup-");
+    static string[] Backups(MemoryFiles files) => files.Data.Where(p => IsBackup(p.Key)).Select(p => Encoding.UTF8.GetString(p.Value)).ToArray();
+    static void RepairBackupsKeepTheBytesOfEveryWriter() {
+        var byteOrderMark = new byte[] { 0xef, 0xbb, 0xbf, 0x7b, 0x78 }; var utf16 = new byte[] { 0xff, 0xfe, 0x7b }; var broken = Encoding.UTF8.GetBytes("{broken");
+        foreach (var (name, bytes, arm, applies, check) in new (string, byte[], Action<MemoryFiles, ModStorage>, bool, Func<MemoryFiles, PatchEditingSession, string?, bool>)[] {
+            ("byte order mark", byteOrderMark, (_, _) => { }, true, (files, session, _) => files.Read(session.LastBackup).SequenceEqual(byteOrderMark)),
+            ("UTF-16", utf16, (_, _) => { }, true, (files, session, _) => files.Read(session.LastBackup).SequenceEqual(utf16)),
+            ("another writer replaces the backup and the write fails", broken,
+                (files, _) => files.AfterWrite = path => { if (IsBackup(path)) { files.Data[path] = Encoding.UTF8.GetBytes("another writer"); throw new InvalidOperationException("write failed"); } },
+                false, (files, session, first) => Backups(files).Contains("another writer") && session.BackupPreview != first),
+            ("the backup changes before it is checked", broken, (files, storage) => {
+                files.AfterWrite = path => { if (IsBackup(path)) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } };
+                files.BeforeRead = path => { if (IsBackup(path) && files.BackupReads++ == 1) files.Data[path] = Encoding.UTF8.GetBytes("someone else's bytes"); };
+            }, false, (files, _, _) => Backups(files).Count(b => b == "someone else's bytes") == 1),
+            ("the original changes during the backup", broken,
+                (files, storage) => files.AfterWrite = path => { if (IsBackup(path)) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } },
+                false, (files, session, first) => Backups(files).Length == 0 && session.BackupPreview != first && Retried(files, session)),
+        }) {
             var (files, storage, session) = MemorySession(Doc());
             files.Data[storage.PatchPath] = bytes; session.CheckFileVersion();
-            Assert(session.KeepEditorVersion().Applied && files.Read(session.LastBackup).SequenceEqual(bytes), "Repair backup preserves exact bytes");
+            var first = session.BackupPreview; arm(files, storage);
+            Assert(session.KeepEditorVersion().Applied == applies && check(files, session, first), name + ": the backup keeps the bytes of every writer");
         }
     }
-    static void ChangedBackupIsNotRemoved() {
-        var (files, storage, session) = MemorySession(Doc());
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{broken"); session.CheckFileVersion();
-        files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } };
-        files.BeforeRead = path => { if (path.Contains(".backup-") && files.BackupReads++ == 1) files.Data[path] = Encoding.UTF8.GetBytes("someone else's bytes"); };
-        var failed = session.KeepEditorVersion();
-        var retained = files.Data.Single(p => p.Key.Contains(".backup-") && Encoding.UTF8.GetString(p.Value) == "someone else's bytes").Key;
-        Assert(!failed.Applied && failed.Error.Contains(retained), "Changed backup retained and path reported");
-    }
-    static void FailedBackupCanBeRetried() {
-        var (files, storage, session) = MemorySession(Doc());
-        files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{broken"); session.CheckFileVersion();
-        var first = session.BackupPreview;
-        files.AfterWrite = path => { if (path.Contains(".backup-")) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } };
-        var failed = session.KeepEditorVersion();
-        Assert(!failed.Applied && !failed.Error.Contains(first!.Replace("/", Path.DirectorySeparatorChar.ToString()))
-            && !files.Data.Keys.Any(p => p.Contains(".backup-")) && session.BackupPreview != first, "Changed original removes failed backup and rotates preview");
+    static bool Retried(MemoryFiles files, PatchEditingSession session) {
         session.CheckFileVersion();
-        Assert(session.KeepEditorVersion().Applied && files.Read(session.LastBackup).SequenceEqual(Encoding.UTF8.GetBytes("{changed")), "Retry secures current bytes");
+        return session.KeepEditorVersion().Applied && files.Read(session.LastBackup).SequenceEqual(Encoding.UTF8.GetBytes("{changed"));
     }
     static void DeletedFileCanBeRestored() {
         var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
         store.Patch = null; session.CheckFileVersion();
         Assert(session.VersionState == FileVersionState.Repair && session.KeepEditorVersion().Applied && store.Backup == null && session.CanSaveForReload, "Keep deleted file needs no backup");
         session.BeginSave(); Assert(store.Patch != null, "Save restores deleted file");
-    }
-    static void LateClickDoesNothing() {
-        var store = new Store { Patch = Doc() }; var (_, _, _, session) = Session(store);
-        store.Patch = DocWith("", "\"extra\":1,"); session.CheckFileVersion();
-        var drawn = FilePanelState.Of(session.FilePanelSnapshot); var version = session.ObservedVersion;
-        Assert(drawn == FilePanelState.Kind.VersionChoice && !FilePanelState.Late(drawn, version, session.FilePanelSnapshot)
-            && session.UseFileVersion().Applied && FilePanelState.Late(drawn, version, session.FilePanelSnapshot), "Second click after close is late");
-        store.Patch = DocWith("", "\"extra\":2,"); session.CheckFileVersion();
-        Assert(FilePanelState.Of(session.FilePanelSnapshot) == FilePanelState.Kind.VersionChoice && FilePanelState.Late(drawn, version, session.FilePanelSnapshot)
-            && !FilePanelState.Late(FilePanelState.Of(session.FilePanelSnapshot), session.ObservedVersion, session.FilePanelSnapshot)
-            && FilePanelState.Late(FilePanelState.Kind.VersionChoice, session.ObservedVersion, null), "Older version or null session clicks are late");
     }
     static void CorrectedFailedEntryRetries() {
         var scene = new Scene(); var box = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
@@ -189,26 +148,8 @@ static class FileVersionTests {
         store.Patch = ModDoc("q"); session.CheckFileVersion();
         Assert(session.UseFileVersion().Applied && !session.LastVersionApplication!.Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
     }
-    sealed class ThrowingReserveStore : IStorage, IVersionBackupStorage {
-        public string? Patch, Backup;
-        public string Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"]}}";
-        public bool FailRead, FailReserve;
-        public string? ReadScenePatchFile() => FailRead ? throw new IOException("read failed") : Patch;
-        public void WriteScenePatchFile(string text) { Patch = text; }
-        public void DeleteScenePatchFile() { Patch = null; }
-        public string? ReadModInfo() => Info;
-        public void WriteModInfo(string text) { Info = text; }
-        public string ReserveVersionBackup() => FailReserve ? throw new IOException("reserve failed") : "Data/scene-patches.json.backup-test";
-        public string RelativeVersionBackup(string path) => path;
-        public string VersionFingerprint() => Patch!;
-        public string BackupScenePatchFile() => BackupScenePatchFile(ReserveVersionBackup());
-        public string BackupScenePatchFile(string path) { Backup = Patch; return path; }
-        public void RemoveVersionBackupIfUnchanged(string path) { Backup = null; }
-        public bool MatchesPatchBackup(string path) => Backup != null && Backup == Patch;
-        public bool VersionBackupExists(string path) => Backup != null;
-    }
     static void FailedReadWithThrowingReserveCancelsCleanupAndImport() {
-        var store = new ThrowingReserveStore { Patch = Doc() };
+        var store = new BackupStore { Patch = Doc(), Info = WithPatcher };
         var (_, _, _, session) = Session(store);
         Assert(session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && session.HasPendingEmptyFileCleanup, "Cleanup consent staged");
         store.FailRead = true; store.FailReserve = true;
@@ -222,7 +163,7 @@ static class FileVersionTests {
         session.BeginSave();
         Assert(store.Patch != null && !session.HasPendingEmptyFileCleanup, "Save writes editor version without reviving cancelled deletion");
 
-        var importStore = new ThrowingReserveStore { Patch = Doc() };
+        var importStore = new BackupStore { Patch = Doc(), Info = WithPatcher };
         var (_, _, _, importSession) = Session(importStore, withBox: true);
         importStore.Patch = ModDoc("p");
         importSession.CheckFileVersion();

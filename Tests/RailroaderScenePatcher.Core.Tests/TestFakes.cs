@@ -35,7 +35,8 @@ sealed class MemoryFiles : IModFiles {
 sealed class BackupStore : Store, IVersionBackupStorage {
     public string Backup;
     public Action BeforeBackup;
-    public string ReserveVersionBackup() => "Data/scene-patches.json.backup-test";
+    public bool FailReserve;
+    public string ReserveVersionBackup() => FailReserve ? throw new IOException("reserve failed") : "Data/scene-patches.json.backup-test";
     public string RelativeVersionBackup(string path) => path;
     public string VersionFingerprint() => Patch;
     public string BackupScenePatchFile() => BackupScenePatchFile(ReserveVersionBackup());
@@ -82,9 +83,9 @@ sealed class EditSessionWorld {
 }
 class Store : IStorage {
     public string Patch, Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}";
-    public bool FailPatch, FailInfo;
+    public bool FailPatch, FailInfo, FailRead;
     public int PatchWrites, InfoWrites;
-    public string ReadScenePatchFile() => Patch;
+    public string ReadScenePatchFile() => FailRead ? throw new IOException("read failed") : Patch;
     public void WriteScenePatchFile(string text) { if (FailPatch) throw new IOException("patch write injected"); Patch = text; PatchWrites++; }
     public void DeleteScenePatchFile() => WriteScenePatchFile(null);
     public string ReadModInfo() => Info;
@@ -176,6 +177,13 @@ class NativeMapEditor : INativeHistory {
         if (failure != null) Alerts++;
         return failure;
     }
+}
+sealed class SettingsFile : ISettingsStore {
+    internal string Text;
+    internal int Writes;
+    internal bool FailRead, FailWrite;
+    public string Read() => FailRead ? throw new IOException("locked") : Text;
+    public void Write(string text) { if (FailWrite) throw new IOException("read-only"); Text = text; Writes++; }
 }
 sealed class RecordingLog : ILogOutput {
     internal readonly List<KeyValuePair<LogLevel, string>> Lines = new List<KeyValuePair<LogLevel, string>>();
