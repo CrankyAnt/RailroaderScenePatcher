@@ -72,23 +72,3 @@ dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
-
-[VisualPartsViewer/Entry.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[VisualPartsViewer/RendererInventory.cs]
-dotnet_diagnostic.CA1859.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[VisualPartsViewer/ViewerHost.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[VisualPartsViewer/ViewerWindow.cs]
-dotnet_diagnostic.CA1305.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none

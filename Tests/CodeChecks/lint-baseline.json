@@ -8,11 +8,7 @@
     "Tools/SceneFactsDump/FieldReader.cs": ["CS8618", "IDE0161"],
     "Tools/SceneFactsDump/Native.cs": ["CA1859", "CS8602", "CS8603", "CS8604", "CS8619", "CS8625", "IDE0161"],
     "Tools/SceneFactsDump/ObjectIdentity.cs": ["CA1859", "CS8600", "CS8602", "CS8604", "CS8618", "IDE0161"],
-    "Tools/SceneFactsDump/Snapshot.cs": ["CA1001", "CA1305", "CA1859", "CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
-    "Tools/VisualPartsViewer/Entry.cs": ["CS8618", "CS8625", "IDE0161"],
-    "Tools/VisualPartsViewer/RendererInventory.cs": ["CA1859", "IDE0161"],
-    "Tools/VisualPartsViewer/ViewerHost.cs": ["CS8618", "CS8625", "IDE0161"],
-    "Tools/VisualPartsViewer/ViewerWindow.cs": ["CA1305", "CS8618", "CS8625", "IDE0161"]
+    "Tools/SceneFactsDump/Snapshot.cs": ["CA1001", "CA1305", "CA1859", "CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"]
   },
   "comments": {
   },

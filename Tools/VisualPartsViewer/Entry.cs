@@ -3,24 +3,30 @@
 using Railroader.Modding;
 using UnityEngine;
 
-namespace VisualPartsViewer {
-    public sealed class Entry : IModEntryPoint, IWorldLifecycle {
-        ViewerHost viewer;
+namespace VisualPartsViewer;
 
-        public void OnModLoad(IModContext context) {
-            var host = new GameObject("Visual Parts Viewer");
-            Object.DontDestroyOnLoad(host);
-            viewer = host.AddComponent<ViewerHost>();
-        }
+public sealed class Entry : IModEntryPoint, IWorldLifecycle {
+    ViewerHost? viewer;
 
-        public void OnWorldLoad() => viewer?.Close();
-        public void OnWorldUnload() => viewer?.Close();
+    public void OnModLoad(IModContext context) {
+        var host = new GameObject("Visual Parts Viewer");
+        Object.DontDestroyOnLoad(host);
+        viewer = host.AddComponent<ViewerHost>();
+    }
 
-        public void OnModUnload() {
-            if (viewer == null) return;
-            viewer.Close();
-            Object.Destroy(viewer.gameObject);
-            viewer = null;
-        }
+    public void OnWorldLoad() => CloseViewer();
+    public void OnWorldUnload() => CloseViewer();
+
+    public void OnModUnload() {
+        var current = viewer;
+        if (current == null) return;
+        current.Close();
+        Object.Destroy(current.gameObject);
+        viewer = null;
+    }
+
+    void CloseViewer() {
+        var current = viewer;
+        if (current != null) current.Close();
     }
 }
