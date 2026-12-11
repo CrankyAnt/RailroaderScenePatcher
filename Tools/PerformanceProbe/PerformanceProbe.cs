@@ -13,91 +13,14 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using PerformanceProbe;
 using PerformanceProbe.Targets;
 using Railroader.Modding;
 using UnityEngine;
 using static PerformanceProbe.SceneReads;
 using Debug = UnityEngine.Debug;
 
-namespace PerformanceProbe;
-
-public sealed class PerformanceEntry : IModEntryPoint, IWorldLifecycle {
-    GameObject? host;
-    PerformanceObserver? observer;
-
-    public void OnModLoad(IModContext context) {
-        ProbeHarmony.InstallResolver(context.ModDirectory);
-        var created = new GameObject("GameTest performance probe");
-        UnityEngine.Object.DontDestroyOnLoad(created);
-        host = created;
-        var added = created.AddComponent<PerformanceObserver>();
-        observer = added;
-        try {
-            added.Init(context.ModDirectory);
-        } catch (Exception e) {
-            added.Disable("configuration: " + e.Message);
-        }
-    }
-
-    public void OnWorldLoad() {
-        var current = observer;
-        if (current != null) current.Loaded();
-    }
-
-    public void OnWorldUnload() {
-        var current = observer;
-        if (current != null) current.Unloaded();
-    }
-
-    public void OnModUnload() {
-        var current = observer;
-        if (current != null) current.Unloaded();
-        var created = host;
-        if (created != null) UnityEngine.Object.Destroy(created);
-    }
-}
-
-public static class ProbeHarmony {
-    static string? modDirectory;
-
-    public static void InstallResolver(string directory) {
-        modDirectory = directory;
-        AppDomain.CurrentDomain.AssemblyResolve += Resolve;
-    }
-
-    static Assembly? Resolve(object sender, ResolveEventArgs e) {
-        if (new AssemblyName(e.Name).Name != "0Harmony") return null;
-        var loaded = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "0Harmony");
-        if (loaded != null) return loaded;
-        try {
-            var mods = modDirectory == null ? null : Directory.GetParent(modDirectory);
-            if (mods == null) return null;
-            var candidates = Directory.GetFiles(mods.FullName, "0Harmony.dll", SearchOption.AllDirectories)
-                .OrderBy(x => x, StringComparer.Ordinal);
-            foreach (var candidate in candidates) return Assembly.LoadFrom(candidate);
-        } catch (Exception) {
-        }
-        return null;
-    }
-
-    public static string Describe() => typeof(HarmonyLib.Harmony).Assembly.FullName;
-
-    public static object Create(string id) => new HarmonyLib.Harmony(id);
-
-    public static void Patch(object harmony, MethodInfo method, bool iterator) {
-        var finalizer = iterator ? nameof(PerformanceObserver.IteratorFinalizer) : nameof(PerformanceObserver.Finalizer);
-        ((HarmonyLib.Harmony)harmony).Patch(method,
-            prefix: new HarmonyLib.HarmonyMethod(typeof(PerformanceObserver), nameof(PerformanceObserver.Prefix)),
-            finalizer: new HarmonyLib.HarmonyMethod(typeof(PerformanceObserver), finalizer));
-    }
-
-    public static void UnpatchAll(object harmony) {
-        var h = (HarmonyLib.Harmony)harmony;
-        h.UnpatchAll(h.Id);
-    }
-}
-
-public sealed class PerformanceObserver : MonoBehaviour {
+internal sealed class PerformanceObserver : MonoBehaviour {
     const string Tag = "[GameTest PerformanceProbe] ";
     const int FrameLimit = 50000, CallLimit = 20000, TransitionLimit = 100000, AudioSampleLimit = 20000;
     const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
@@ -129,10 +52,14 @@ public sealed class PerformanceObserver : MonoBehaviour {
     bool productAbsent;
     int omittedCalls;
     DateTimeOffset lastEndUtc = DateTimeOffset.MinValue, loadedUtc;
+    DateTimeOffset lastWatchUtc = DateTimeOffset.MinValue, lastAudioUtc = DateTimeOffset.MinValue;
+    DateTimeOffset lastGeometryUtc = DateTimeOffset.MinValue, lastUiStyleUtc = DateTimeOffset.MinValue;
+    DateTimeOffset lastHandlersUtc = DateTimeOffset.MinValue, lastTrackMarkerUtc = DateTimeOffset.MinValue;
+    DateTimeOffset lastMilePostUtc = DateTimeOffset.MinValue, lastPassengerStopsUtc = DateTimeOffset.MinValue;
     string? startUtc, dir, commit, epochId, disabledReason;
     long epoch, start, previous, previousGc, deadline, nextPoll;
     bool loaded, unpatchFailed, preflightDone;
-    Window? window;
+    JObject? request;
     JObject? initial;
     JArray? bindings;
     ProbeState state = ProbeState.Idle;
@@ -140,53 +67,41 @@ public sealed class PerformanceObserver : MonoBehaviour {
     int droppedFrames, droppedCalls, captureErrors;
     IReadOnlyList<ProbeTarget> targets = [];
 
-    readonly RequestKind watchRequests = new("Watch", "watch", "action id issuedUtc path scene schemaVersion",
+    static readonly RequestKind WatchRequests = new("Watch", "watch", "action id issuedUtc path scene schemaVersion",
         "action id issuedUtc schemaVersion");
-    readonly RequestKind audioRequests = new("Audio", "audio", "action id intervalSeconds issuedUtc maxSeconds path scene schemaVersion",
-        "action id issuedUtc schemaVersion");
-    readonly RequestKind geometryRequests = new("Geometry", "geometry", "id issuedUtc path phase scene schemaVersion", phase: true);
-    readonly RequestKind uiStyleRequests = new("UiStyle", "ui style", "id issuedUtc phase root schemaVersion", phase: true);
-    readonly RequestKind handlersRequests = new("Handlers", "handlers", "id issuedUtc phase schemaVersion targets", phase: true);
-    readonly RequestKind trackMarkerRequests = new("TrackMarker", "track marker", "id issuedUtc marker path scene schemaVersion");
-    readonly RequestKind milePostRequests = new("MilePost", "milepost", "callOrigin id issuedUtc path prefix scene schemaVersion");
-    readonly RequestKind passengerStopsRequests = new("PassengerStops", "passenger stops", "id issuedUtc phase schemaVersion station");
+    static readonly RequestKind AudioRequests = new("Audio", "audio",
+        "action id intervalSeconds issuedUtc maxSeconds path scene schemaVersion", "action id issuedUtc schemaVersion");
+    static readonly RequestKind GeometryRequests = new("Geometry", "geometry", "id issuedUtc path phase scene schemaVersion",
+        phase: PhaseRule.Converted);
+    static readonly RequestKind UiStyleRequests = new("UiStyle", "ui style", "id issuedUtc phase root schemaVersion",
+        phase: PhaseRule.Text);
+    static readonly RequestKind HandlersRequests = new("Handlers", "handlers", "id issuedUtc phase schemaVersion targets",
+        phase: PhaseRule.Text);
+    static readonly RequestKind TrackMarkerRequests = new("TrackMarker", "track marker", "id issuedUtc marker path scene schemaVersion");
+    static readonly RequestKind MilePostRequests = new("MilePost", "milepost", "callOrigin id issuedUtc path prefix scene schemaVersion");
+    static readonly RequestKind PassengerStopsRequests = new("PassengerStops", "passenger stops",
+        "id issuedUtc phase schemaVersion station");
 
     Watch? watch;
     AudioCapture? audio;
     long nextWatchPoll, nextAudioTicks, audioEndTicks;
 
-    sealed class Window {
-        internal Window(string id, JObject request, bool timed, int durationSeconds) {
-            Id = id;
-            Request = request;
-            Timed = timed;
-            DurationSeconds = durationSeconds;
-        }
-
-        internal string Id { get; }
-        internal JObject Request { get; }
-        internal bool Timed { get; }
-        internal int DurationSeconds { get; }
-    }
-
     sealed class Call {
         internal Call(string method, long start, long duration, int frame, int thread, bool? result, string? error) {
-            Method = method;
-            Start = start;
-            Duration = duration;
-            Frame = frame;
-            Thread = thread;
-            Result = result;
-            Error = error;
+            this.method = method;
+            this.start = start;
+            this.duration = duration;
+            this.frame = frame;
+            this.thread = thread;
+            this.result = result;
+            this.error = error;
         }
 
-        internal string Method { get; }
-        internal long Start { get; }
-        internal long Duration { get; }
-        internal int Frame { get; }
-        internal int Thread { get; }
-        internal bool? Result { get; }
-        internal string? Error { get; }
+        public readonly string method;
+        public readonly string? error;
+        public readonly long start, duration;
+        public readonly int frame, thread;
+        public readonly bool? result;
     }
 
     sealed class Totals {
@@ -194,17 +109,17 @@ public sealed class PerformanceObserver : MonoBehaviour {
     }
 
     sealed class Watch {
-        internal Watch(string id, string? scene, string? path, GameObject target, JObject request, JObject initialIdentity) {
+        internal Watch(string id, string? scene, string? path, GameObject target, JObject request, Func<JObject> identity) {
             this.id = id;
             this.scene = scene;
             this.path = path;
             this.target = target;
-            this.request = request;
-            this.initialIdentity = initialIdentity;
             self = target.activeSelf;
             hierarchy = target.activeInHierarchy;
+            this.request = request;
             startFrame = Time.frameCount;
             startUtc = ProbeFiles.Now();
+            initialIdentity = identity();
             initialState = ActiveState(target);
         }
 
@@ -222,22 +137,22 @@ public sealed class PerformanceObserver : MonoBehaviour {
 
     sealed class AudioCapture {
         internal AudioCapture(string id, string? scene, string? path, GameObject target, Component controller, double interval,
-            double maxSeconds, JObject request, JObject initialIdentity, StreamWriter writer) {
+            double maxSeconds, JObject request, Func<JObject> identity, Func<StreamWriter> open) {
             this.id = id;
             this.scene = scene;
             this.path = path;
             this.target = target;
             this.controller = controller;
+            controllerPath = FullPath(target.transform);
             this.interval = interval;
             this.maxSeconds = maxSeconds;
-            this.request = request;
-            this.initialIdentity = initialIdentity;
-            this.writer = writer;
-            controllerPath = FullPath(target.transform);
             samplesFile = "Audio-" + id + ".samples.jsonl";
             startTicks = Stopwatch.GetTimestamp();
             startFrame = Time.frameCount;
             startUtc = ProbeFiles.Now();
+            this.request = request;
+            initialIdentity = identity();
+            writer = open();
         }
 
         public readonly string id, controllerPath, samplesFile, startUtc;
@@ -276,7 +191,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             StopPatches();
         } catch (Exception) {
         }
-        window = null;
+        request = null;
         state = ProbeState.Disabled;
         Debug.LogError(Tag + "DISABLED: " + reason
             + ". No performance windows will be recorded; requests are answered with status rejected.");
@@ -455,28 +370,30 @@ public sealed class PerformanceObserver : MonoBehaviour {
     }
 
     void ServeRequests() {
-        Serve(watchRequests, HandleWatch);
-        Serve(audioRequests, HandleAudio);
-        Serve(geometryRequests, HandleGeometry);
-        Serve(uiStyleRequests, UiStyleRoot, HandleUiStyle);
-        Serve(handlersRequests, EventHandlers.Targets, HandleHandlers);
-        Serve(trackMarkerRequests, TrackMarkerQuery, HandleTrackMarker);
-        Serve(milePostRequests, MilePostQuery, HandleMilePost);
-        Serve(passengerStopsRequests, PassengerStopsQuery, HandlePassengerStops);
+        Serve(WatchRequests, ref lastWatchUtc, HandleWatch);
+        Serve(AudioRequests, ref lastAudioUtc, HandleAudio);
+        Serve(GeometryRequests, ref lastGeometryUtc, HandleGeometry);
+        Serve(UiStyleRequests, ref lastUiStyleUtc, UiStyleRoot, HandleUiStyle);
+        Serve(HandlersRequests, ref lastHandlersUtc, EventHandlers.Targets, HandleHandlers);
+        Serve(TrackMarkerRequests, ref lastTrackMarkerUtc, TrackMarkerQuery, HandleTrackMarker);
+        Serve(MilePostRequests, ref lastMilePostUtc, MilePostQuery, HandleMilePost);
+        Serve(PassengerStopsRequests, ref lastPassengerStopsUtc, PassengerStopsQuery, HandlePassengerStops);
     }
 
-    void Serve(RequestKind kind, Action<ProbeRequest> handle) => Serve(kind, _ => true, (request, _) => handle(request));
+    void Serve(RequestKind kind, ref DateTimeOffset last, Action<ProbeRequest> handle) =>
+        Serve(kind, ref last, _ => true, (r, _) => handle(r));
 
-    void Serve<T>(RequestKind kind, Func<JObject, T> parse, Action<ProbeRequest, T> handle) {
+    void Serve<T>(RequestKind kind, ref DateTimeOffset last, Func<JObject, T> parse, Action<ProbeRequest, T> handle) {
         if (dir is not { } folder) return;
         IEnumerable<string> files = Directory.GetFiles(folder, kind.Prefix + "-*.request.json");
         if (kind.StopFields != null) files = files.Concat(Directory.GetFiles(folder, kind.Prefix + "-*.stop.json"));
         foreach (var f in files.OrderBy(x => File.GetCreationTimeUtc(x)).ThenBy(x => x, StringComparer.Ordinal).ToArray()) {
-            ServeFile(kind, folder, f, parse, handle);
+            ServeFile(kind, ref last, folder, f, parse, handle);
         }
     }
 
-    void ServeFile<T>(RequestKind kind, string folder, string file, Func<JObject, T> parse, Action<ProbeRequest, T> handle) {
+    void ServeFile<T>(RequestKind kind, ref DateTimeOffset last, string folder, string file, Func<JObject, T> parse,
+        Action<ProbeRequest, T> handle) {
         bool stop = kind.StopFields != null && file.EndsWith(".stop.json", StringComparison.Ordinal);
         string? id = null;
         try {
@@ -496,17 +413,16 @@ public sealed class PerformanceObserver : MonoBehaviour {
             if (q["schemaVersion"] is not { Type: JTokenType.Integer } version || (int)version != 1 || valid == null
                 || Path.GetFileName(file) != kind.Prefix + "-" + valid + (stop ? ".stop.json" : ".request.json")
                 || (kind.StopFields != null && (string?)q["action"] != (stop ? "stop" : "start"))
-                || (kind.Phase
-                    && (q["phase"] is not { Type: JTokenType.String } phase || !ProbeFiles.PhasePattern.IsMatch((string?)phase ?? "")))
+                || !kind.PhaseValid(q)
                 || !ProbeFiles.Issued(q, out var issued) || Math.Abs((DateTimeOffset.UtcNow - issued).TotalSeconds) > 5)
                 throw new InvalidDataException("invalid or stale " + kind.Noun + " request");
             var body = parse(q);
             if (!loaded || issued < loadedUtc || created < loadedUtc.UtcDateTime) throw new InvalidOperationException(RejectedPredating);
             if (!stop) {
-                if (issued <= kind.LastUtc || File.Exists(kind.ResultPath(folder, valid))
-                    || (kind.StopFields != null && File.Exists(kind.PathOf(folder, valid, ".started.json"))))
+                if (issued <= last || (kind.StopFields != null && File.Exists(kind.PathOf(folder, valid, ".started.json")))
+                    || File.Exists(kind.ResultPath(folder, valid)))
                     throw new InvalidDataException("replayed " + kind.Noun + " request");
-                if (kind.StopFields == null) kind.LastUtc = issued;
+                if (kind.StopFields == null) last = issued;
             }
             handle(new ProbeRequest(valid, q, stop), body);
         } catch (Exception ex) {
@@ -584,8 +500,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
                         "product absent (baseline run): timed windows patch the product and are unavailable; use mode frames");
                 }
                 VerifyProduct();
-                var opened = new Window(valid, q, timed, duration);
-                window = opened;
+                request = q;
                 frames.Clear();
                 calls.Clear();
                 totals.Clear();
@@ -594,7 +509,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
                 initial = null;
                 start = 0;
                 startUtc = null;
-                BeginWindow(opened);
+                BeginWindow(timed, duration);
                 return;
             } catch (Exception ex) {
                 try {
@@ -612,7 +527,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
                 } else {
                     Debug.LogError(ex);
                 }
-                window = null;
+                request = null;
                 state = state == ProbeState.Disabled ? ProbeState.Disabled : ProbeState.Idle;
             }
         }
@@ -620,14 +535,14 @@ public sealed class PerformanceObserver : MonoBehaviour {
 
     static string ResultPath(string folder, string id) => Path.Combine(folder, "Performance-" + id + ".result.json");
 
-    void BeginWindow(Window opened) {
+    void BeginWindow(bool timed, int durationSeconds) {
         if (!loaded) throw new InvalidOperationException("world absent");
         initial = Identity();
-        if (opened.Timed) InstallPatches();
+        if (timed) InstallPatches();
         start = Stopwatch.GetTimestamp();
         startUtc = ProbeFiles.Now();
         previous = 0;
-        deadline = start + (long)opened.DurationSeconds * frequency;
+        deadline = start + (long)durationSeconds * frequency;
         state = ProbeState.Recording;
     }
 
@@ -722,13 +637,13 @@ public sealed class PerformanceObserver : MonoBehaviour {
 
     void Abort(string error) {
         StopPatches();
-        if (window != null) {
+        if (request != null) {
             errors.Add(error);
             try {
                 Finish(Outcome.Incomplete, null);
             } catch (Exception e) {
                 Debug.LogError(e);
-                window = null;
+                request = null;
                 state = ProbeState.Idle;
             }
         } else {
@@ -738,7 +653,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
     }
 
     void Finish(Outcome status, JObject? final) {
-        var finished = window ?? throw new InvalidOperationException("no window is recording");
+        var finished = request ?? throw new InvalidOperationException("no window is recording");
         lastEndUtc = DateTimeOffset.UtcNow;
         StopPatches();
         if (droppedFrames != 0 || droppedCalls != 0 || captureErrors != 0 || unpatchFailed) status = Outcome.Incomplete;
@@ -754,19 +669,20 @@ public sealed class PerformanceObserver : MonoBehaviour {
         var cs = new JArray();
         foreach (var c in calls) {
             cs.Add(new JObject {
-                ["method"] = c.Method, ["startTicks"] = c.Start, ["durationTicks"] = c.Duration, ["frame"] = c.Frame, ["thread"] = c.Thread,
-                ["moveNextResult"] = c.Result, ["error"] = c.Error,
+                ["method"] = c.method, ["startTicks"] = c.start, ["durationTicks"] = c.duration, ["frame"] = c.frame, ["thread"] = c.thread,
+                ["moveNextResult"] = c.result, ["error"] = c.error,
             });
         }
         var result = new JObject {
-            ["schemaVersion"] = 1, ["status"] = status.Text(), ["request"] = finished.Request.DeepClone(), ["utc"] = ProbeFiles.Now(),
+            ["schemaVersion"] = 1, ["status"] = status.Text(), ["request"] = finished.DeepClone(), ["utc"] = ProbeFiles.Now(),
             ["processId"] = Process.GetCurrentProcess().Id, ["observerEpoch"] = epoch, ["observerLoadId"] = epochId,
             ["frequency"] = frequency, ["startTicks"] = start, ["startUtc"] = startUtc, ["frames"] = fs, ["calls"] = cs, ["methods"] = ms,
             ["omittedCallRecords"] = omittedCalls, ["droppedFrames"] = droppedFrames, ["droppedCalls"] = droppedCalls,
             ["captureErrors"] = captureErrors, ["initialChallenge"] = initial, ["finalChallenge"] = final, ["errors"] = new JArray(errors),
         };
-        ProbeFiles.WriteNew(ResultPath(Folder, finished.Id), result);
-        window = null;
+        var id = ProbeFiles.ValidId((string?)finished["id"]) ?? throw new InvalidDataException("the window request has no valid id");
+        ProbeFiles.WriteNew(ResultPath(Folder, id), result);
+        request = null;
         state = ProbeState.Idle;
     }
 
@@ -782,8 +698,8 @@ public sealed class PerformanceObserver : MonoBehaviour {
         VerifyProduct();
         string? scene = (string?)r.Body["scene"], path = (string?)r.Body["path"];
         var target = ResolveScenePath(scene, path);
-        var w = new Watch(r.Id, scene, path, target, (JObject)r.Body.DeepClone(), Identity());
-        ProbeFiles.WriteNew(watchRequests.PathOf(Folder, r.Id, ".started.json"), new JObject {
+        var w = new Watch(r.Id, scene, path, target, (JObject)r.Body.DeepClone(), Identity);
+        ProbeFiles.WriteNew(WatchRequests.PathOf(Folder, r.Id, ".started.json"), new JObject {
             ["schemaVersion"] = 1, ["status"] = "watching", ["request"] = w.request.DeepClone(), ["scene"] = scene, ["path"] = path,
             ["instanceId"] = target.GetInstanceID(), ["startFrame"] = w.startFrame, ["startUtc"] = w.startUtc,
             ["initialState"] = w.initialState.DeepClone(), ["initialIdentity"] = w.initialIdentity.DeepClone(),
@@ -847,7 +763,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         var w = watch;
         if (w == null) return;
         watch = null;
-        watchRequests.LastUtc = DateTimeOffset.UtcNow;
+        lastWatchUtc = DateTimeOffset.UtcNow;
         JObject? final = null;
         if (status == Outcome.Complete) {
             try {
@@ -870,7 +786,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             ["droppedTransitions"] = w.dropped, ["initialIdentity"] = w.initialIdentity, ["finalIdentity"] = final,
             ["errors"] = new JArray(w.errors),
         };
-        ProbeFiles.WriteNew(watchRequests.ResultPath(Folder, w.id), result);
+        ProbeFiles.WriteNew(WatchRequests.ResultPath(Folder, w.id), result);
         Debug.Log(Tag + "watch " + w.id + " " + status.Text() + "; " + w.frames + " frames, " + w.transitions.Count + " transitions");
     }
 
@@ -895,22 +811,19 @@ public sealed class PerformanceObserver : MonoBehaviour {
             .FirstOrDefault(c => c != null && c.GetType().FullName == "Track.Crossings.GradeCrossingController");
         if (controller == null) throw new InvalidOperationException("'" + path + "' has no Track.Crossings.GradeCrossingController");
         var folder = Folder;
-        var initialIdentity = Identity();
-        var samplesPath = audioRequests.PathOf(folder, r.Id, ".samples.jsonl");
-        var writer = new StreamWriter(new FileStream(samplesPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read),
-            new UTF8Encoding(false));
-        AudioCapture capture;
+        var samplesPath = AudioRequests.PathOf(folder, r.Id, ".samples.jsonl");
+        var capture = new AudioCapture(r.Id, scene, path, target, controller, interval, maxSeconds, (JObject)r.Body.DeepClone(),
+            Identity, () => new StreamWriter(new FileStream(samplesPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read),
+                new UTF8Encoding(false)));
         try {
-            capture = new AudioCapture(r.Id, scene, path, target, controller, interval, maxSeconds, (JObject)r.Body.DeepClone(),
-                initialIdentity, writer);
-            ProbeFiles.WriteNew(audioRequests.PathOf(folder, r.Id, ".started.json"), new JObject {
+            ProbeFiles.WriteNew(AudioRequests.PathOf(folder, r.Id, ".started.json"), new JObject {
                 ["schemaVersion"] = 1, ["status"] = "capturing", ["request"] = capture.request.DeepClone(), ["scene"] = scene,
                 ["path"] = path, ["controllerPath"] = capture.controllerPath, ["instanceId"] = target.GetInstanceID(),
                 ["startFrame"] = capture.startFrame, ["startUtc"] = capture.startUtc, ["samplesFile"] = capture.samplesFile,
                 ["initialIdentity"] = capture.initialIdentity.DeepClone(),
             });
         } catch (Exception) {
-            writer.Dispose();
+            capture.writer.Dispose();
             try {
                 File.Delete(samplesPath);
             } catch (Exception cleanup) {
@@ -997,7 +910,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         var a = audio;
         if (a == null) return;
         audio = null;
-        audioRequests.LastUtc = DateTimeOffset.UtcNow;
+        lastAudioUtc = DateTimeOffset.UtcNow;
         try {
             a.writer.Dispose();
         } catch (Exception e) {
@@ -1024,7 +937,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             ["samplesFile"] = a.samplesFile, ["initialIdentity"] = a.initialIdentity, ["finalIdentity"] = final,
             ["errors"] = new JArray(a.errors),
         };
-        ProbeFiles.WriteNew(audioRequests.ResultPath(Folder, a.id), result);
+        ProbeFiles.WriteNew(AudioRequests.ResultPath(Folder, a.id), result);
         Debug.Log(Tag + "audio " + a.id + " " + status.Text() + " (" + reason + "); " + a.samples + " samples");
     }
 
@@ -1040,7 +953,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
         var culling = new JArray();
         foreach (var c in target.GetComponents<Component>()) {
             if (c == null) continue;
-            var builder = BaseNamed(c.GetType(), GeometryCapture.CurveBuilderType);
+            var builder = SceneReads.BaseNamed(c.GetType(), GeometryCapture.CurveBuilderType);
             if (builder == null) continue;
             culling.Add(GeometryCapture.CullingOf(c, builder, problems));
             var container = GetField(builder, "meshContainer").GetValue(c) as Transform;
@@ -1055,14 +968,9 @@ public sealed class PerformanceObserver : MonoBehaviour {
             ["childCount"] = target.transform.childCount, ["nodeCount"] = nodes.Count, ["truncated"] = truncated, ["nodes"] = nodes,
             ["culling"] = culling, ["identity"] = Identity(), ["errors"] = new JArray(problems),
         };
-        ProbeFiles.WriteNew(geometryRequests.ResultPath(Folder, r.Id), result);
+        ProbeFiles.WriteNew(GeometryRequests.ResultPath(Folder, r.Id), result);
         Debug.Log(Tag + "geometry " + r.Id + " (" + (string?)q["phase"] + ") " + scene + ":" + path + "; " + nodes.Count + " nodes, "
             + culling.Count + " curve-mesh builders");
-    }
-
-    static Type? BaseNamed(Type? t, string name) {
-        while (t != null && t.FullName != name) t = t.BaseType;
-        return t;
     }
 
     static string UiStyleRoot(JObject q) {
@@ -1085,11 +993,11 @@ public sealed class PerformanceObserver : MonoBehaviour {
         foreach (var p in capture.Properties()) result[p.Name] = p.Value;
         result["identity"] = Identity();
         result["errors"] = new JArray(problems);
-        ProbeFiles.WriteNew(uiStyleRequests.ResultPath(Folder, r.Id), result);
+        ProbeFiles.WriteNew(UiStyleRequests.ResultPath(Folder, r.Id), result);
         Debug.Log(Tag + "ui style " + r.Id + " (" + (string?)r.Body["phase"] + ") " + root + "; " + nodeCount + " nodes");
     }
 
-    void HandleHandlers(ProbeRequest r, IReadOnlyList<JObject> handlerTargets) {
+    void HandleHandlers(ProbeRequest r, IReadOnlyList<HandlerTarget> handlerTargets) {
         VerifyProduct();
         var rows = new JArray();
         int failedTargets = 0;
@@ -1106,7 +1014,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             ["observerEpoch"] = epoch, ["observerLoadId"] = epochId, ["targets"] = rows, ["failedTargets"] = failedTargets,
             ["identity"] = Identity(),
         };
-        ProbeFiles.WriteNew(handlersRequests.ResultPath(Folder, r.Id), result);
+        ProbeFiles.WriteNew(HandlersRequests.ResultPath(Folder, r.Id), result);
         var summary = rows.Select(row =>
             (string?)row["label"] + ": " + (row["error"] != null ? "error" : EventHandlers.PatcherCount(row) + " patcher"));
         Debug.Log(Tag + "handlers " + r.Id + " (" + phase + ") " + string.Join("; ", summary));
@@ -1164,7 +1072,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             ["markerId"] = markerId,
             ["source"] = source, ["registrationCount"] = rows.Count, ["registrations"] = rows, ["identity"] = Identity(),
         };
-        ProbeFiles.WriteNew(trackMarkerRequests.ResultPath(Folder, r.Id), result);
+        ProbeFiles.WriteNew(TrackMarkerRequests.ResultPath(Folder, r.Id), result);
         Debug.Log(Tag + "track marker " + r.Id + " (" + markerId + "): " + rows.Count + " registrations");
     }
 
@@ -1249,7 +1157,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             ["originCall"] = originCall,
             ["cacheAfter"] = cacheAfter, ["identity"] = Identity(),
         };
-        ProbeFiles.WriteNew(milePostRequests.ResultPath(Folder, r.Id), result);
+        ProbeFiles.WriteNew(MilePostRequests.ResultPath(Folder, r.Id), result);
         Debug.Log(Tag + "milepost " + r.Id + " (prefix " + prefix + "): cache " + (string?)cacheBefore["state"]);
     }
 
@@ -1308,6 +1216,10 @@ public sealed class PerformanceObserver : MonoBehaviour {
                     spanRows.Add(new JObject { ["id"] = null, ["note"] = "null span entry" });
                     continue;
                 }
+                if (sp is UnityEngine.Object spanObject && spanObject == null) {
+                    spanRows.Add(new JObject { ["id"] = null, ["note"] = "destroyed span entry" });
+                    continue;
+                }
                 string? spanId = (string?)MemberValue(sp, "id");
                 var comp = sp as Component;
                 spanRows.Add(new JObject {
@@ -1352,7 +1264,7 @@ public sealed class PerformanceObserver : MonoBehaviour {
             ["observerEpoch"] = epoch, ["observerLoadId"] = epochId, ["station"] = station, ["stopCount"] = stopRows.Count,
             ["stops"] = stopRows, ["stationAgentCount"] = agentRows.Count, ["stationAgents"] = agentRows, ["identity"] = Identity(),
         };
-        ProbeFiles.WriteNew(passengerStopsRequests.ResultPath(Folder, r.Id), result);
+        ProbeFiles.WriteNew(PassengerStopsRequests.ResultPath(Folder, r.Id), result);
         Debug.Log(Tag + "passenger stops " + r.Id + " (" + query.Phase + "): " + stopRows.Count + " stops, " + agentRows.Count
             + " station agents");
     }

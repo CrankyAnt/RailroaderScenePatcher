@@ -22,8 +22,10 @@ internal static class Outcomes {
     internal static Outcome When(bool complete) => complete ? Outcome.Complete : Outcome.Incomplete;
 }
 
+internal enum PhaseRule { None, Converted, Text }
+
 internal sealed class RequestKind {
-    internal RequestKind(string prefix, string noun, string fields, string? stopFields = null, bool phase = false) {
+    internal RequestKind(string prefix, string noun, string fields, string? stopFields = null, PhaseRule phase = PhaseRule.None) {
         Prefix = prefix;
         Noun = noun;
         Fields = Sorted(fields);
@@ -35,12 +37,17 @@ internal sealed class RequestKind {
     internal string Noun { get; }
     internal IReadOnlyList<string> Fields { get; }
     internal IReadOnlyList<string>? StopFields { get; }
-    internal bool Phase { get; }
-    internal DateTimeOffset LastUtc { get; set; } = DateTimeOffset.MinValue;
+    internal PhaseRule Phase { get; }
 
     internal string PathOf(string folder, string id, string suffix) => Path.Combine(folder, Prefix + "-" + id + suffix);
 
     internal string ResultPath(string folder, string id) => PathOf(folder, id, ".result.json");
+
+    internal bool PhaseValid(JObject q) => Phase switch {
+        PhaseRule.Converted => ProbeFiles.PhasePattern.IsMatch((string?)q["phase"] ?? ""),
+        PhaseRule.Text => q["phase"] is { Type: JTokenType.String } phase && ProbeFiles.PhasePattern.IsMatch((string?)phase ?? ""),
+        _ => true,
+    };
 
     static string[] Sorted(string fields) => [.. fields.Split(' ').OrderBy(x => x, StringComparer.Ordinal)];
 }

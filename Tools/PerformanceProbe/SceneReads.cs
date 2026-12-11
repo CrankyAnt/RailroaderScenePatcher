@@ -74,9 +74,10 @@ internal static class SceneReads {
         return found[0];
     }
 
-    internal static bool Derives(Type? type, string fullName) {
-        for (var t = type; t != null; t = t.BaseType) if (t.FullName == fullName) return true;
-        return false;
+    internal static Type? BaseNamed(Type? type, string fullName) {
+        var t = type;
+        while (t != null && t.FullName != fullName) t = t.BaseType;
+        return t;
     }
 
     internal static FieldInfo GetField(Type type, string name) {

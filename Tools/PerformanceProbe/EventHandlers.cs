@@ -31,81 +31,94 @@ internal static class EventHandlers {
         ["eventBus"] = ["kind", "type"],
     };
 
-    internal static IReadOnlyList<JObject> Targets(JObject q) {
+    internal static IReadOnlyList<HandlerTarget> Targets(JObject q) {
         if (q["targets"] is not JArray targets || targets.Count < 1 || targets.Count > TargetLimit || targets.Any(t => t is not JObject))
             throw new InvalidDataException("targets must be an array of 1 to " + TargetLimit + " objects");
-        var list = targets.OfType<JObject>().ToList();
-        foreach (var t in list) Validate(t);
-        return list;
+        return [.. targets.OfType<JObject>().Select(Parse)];
     }
 
-    static void Validate(JObject t) {
+    static HandlerTarget Parse(JObject t) {
         var kind = t["kind"]?.Type == JTokenType.String ? (string?)t["kind"] : null;
         if (kind == null || !TargetFields.TryGetValue(kind, out var allowed))
             throw new InvalidDataException("target kind must be static, objects, scene or eventBus: " + t.ToString(Formatting.None));
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var p in t.Properties()) {
             if (!allowed.Contains(p.Name))
                 throw new InvalidDataException("field '" + p.Name + "' is not allowed for a " + kind + " target");
-            if (p.Value.Type != JTokenType.String || (string?)p.Value is not { Length: > 0 and <= 300 })
+            if (p.Value.Type != JTokenType.String || (string?)p.Value is not { Length: > 0 and <= 300 } value)
                 throw new InvalidDataException("target field '" + p.Name + "' must be a non-empty string of at most 300 characters");
+            values[p.Name] = value;
         }
-        foreach (var r in TargetRequired[kind]) if (t[r] == null) throw new InvalidDataException("a " + kind + " target needs '" + r + "'");
-        if (kind != "scene" && (string?)t["path"] is { } path && path.Split('.').Any(string.IsNullOrEmpty))
-            throw new InvalidDataException("path must be member names separated by '.': '" + path + "'");
+        foreach (var r in TargetRequired[kind])
+            if (!values.ContainsKey(r)) throw new InvalidDataException("a " + kind + " target needs '" + r + "'");
+        if (kind != "scene" && values.TryGetValue("path", out var chain) && chain.Split('.').Any(string.IsNullOrEmpty))
+            throw new InvalidDataException("path must be member names separated by '.': '" + chain + "'");
+        string Required(string name) => values[name];
+        string? Optional(string name) => values.TryGetValue(name, out var value) ? value : null;
+        var label = Optional("label");
+        return kind switch {
+            "static" => new StaticTarget(t, label, Required("type"), Required("path"), Required("member"), Optional("field")),
+            "objects" => new ObjectsTarget(t, label, Required("type"), Optional("pathContains"), Optional("path"), Required("member"),
+                Optional("field")),
+            "scene" => new SceneTarget(t, label, Required("scene"), Required("path"), Required("component"), Required("member"),
+                Optional("field")),
+            _ => new EventBusTarget(t, label, Required("type")),
+        };
     }
 
-    static string Text(JObject t, string name) =>
-        (string?)t[name] ?? throw new InvalidDataException("target field " + name + " is missing");
-
-    internal static JObject Read(JObject t) {
-        var kind = (string?)t["kind"];
-        var row = new JObject { ["label"] = (string?)t["label"] ?? Describe(t), ["kind"] = kind, ["target"] = t.DeepClone() };
+    internal static JObject Read(HandlerTarget t) {
+        var row = new JObject { ["label"] = t.Label ?? t.Describe(), ["kind"] = t.Kind, ["target"] = t.Json.DeepClone() };
         try {
-            if (kind == "eventBus") {
-                row["eventBus"] = EventBusSubscribers(Text(t, "type"));
-                return row;
-            }
             var sources = new List<object>();
             var located = new List<string?>();
-            if (kind == "static") {
-                var type = TypeNamed(Text(t, "type"));
-                sources.Add(Chain(type, null, Text(t, "path")));
-                located.Add(Text(t, "type") + "." + Text(t, "path"));
-            } else if (kind == "objects") {
-                var type = TypeNamed(Text(t, "type"));
-                if (!typeof(UnityEngine.Object).IsAssignableFrom(type))
-                    throw new InvalidDataException(type.FullName + " is not a UnityEngine.Object type");
-                var filter = (string?)t["pathContains"];
-                var path = (string?)t["path"];
-                foreach (var o in Resources.FindObjectsOfTypeAll(type)) {
-                    if (o == null) continue;
-                    GameObject? go = o is Component component ? component.gameObject : o as GameObject;
-                    if (go != null && !go.scene.IsValid()) continue;
-                    var p = go != null ? FullPath(go.transform) : o.name;
-                    if (filter != null && (p == null || p.IndexOf(filter, StringComparison.Ordinal) < 0)) continue;
-                    if (sources.Count >= SourceLimit) {
-                        row["truncated"] = true;
-                        break;
+            string member;
+            string? field;
+            switch (t) {
+                case EventBusTarget bus:
+                    row["eventBus"] = EventBusSubscribers(bus.Type);
+                    return row;
+                case StaticTarget statics:
+                    sources.Add(Chain(TypeNamed(statics.Type), null, statics.Path));
+                    located.Add(statics.Type + "." + statics.Path);
+                    (member, field) = (statics.Member, statics.Field);
+                    break;
+                case ObjectsTarget objects:
+                    var type = TypeNamed(objects.Type);
+                    if (!typeof(UnityEngine.Object).IsAssignableFrom(type))
+                        throw new InvalidDataException(type.FullName + " is not a UnityEngine.Object type");
+                    foreach (var o in Resources.FindObjectsOfTypeAll(type)) {
+                        if (o == null) continue;
+                        GameObject? go = o is Component component ? component.gameObject : o as GameObject;
+                        if (go != null && !go.scene.IsValid()) continue;
+                        var p = go != null ? FullPath(go.transform) : o.name;
+                        var filter = objects.PathContains;
+                        if (filter != null && (p == null || p.IndexOf(filter, StringComparison.Ordinal) < 0)) continue;
+                        if (sources.Count >= SourceLimit) {
+                            row["truncated"] = true;
+                            break;
+                        }
+                        sources.Add(objects.Path == null ? o : Chain(o.GetType(), o, objects.Path));
+                        located.Add(p);
                     }
-                    sources.Add(path == null ? o : Chain(o.GetType(), o, path));
-                    located.Add(p);
-                }
-            } else {
-                var scene = Text(t, "scene");
-                var path = Text(t, "path");
-                var componentName = Text(t, "component");
-                var go = ResolveScenePath(scene, path);
-                var matches = go.GetComponents<Component>().Where(c => c != null && Derives(c.GetType(), componentName)).ToArray();
-                if (matches.Length != 1) {
-                    throw new InvalidOperationException("component " + componentName + " on " + scene + ":" + path + ": " + matches.Length
-                        + " found (exactly one required)");
-                }
-                sources.Add(matches[0]);
-                located.Add(FullPath(go.transform));
+                    (member, field) = (objects.Member, objects.Field);
+                    break;
+                case SceneTarget scene:
+                    var holder = ResolveScenePath(scene.Scene, scene.Path);
+                    var matches = holder.GetComponents<Component>()
+                        .Where(c => c != null && BaseNamed(c.GetType(), scene.Component) != null).ToArray();
+                    if (matches.Length != 1) {
+                        throw new InvalidOperationException("component " + scene.Component + " on " + scene.Scene + ":" + scene.Path + ": "
+                            + matches.Length + " found (exactly one required)");
+                    }
+                    sources.Add(matches[0]);
+                    located.Add(FullPath(holder.transform));
+                    (member, field) = (scene.Member, scene.Field);
+                    break;
+                default:
+                    throw new InvalidOperationException("unknown handler target " + t.Kind);
             }
             var list = new JArray();
-            for (int i = 0; i < sources.Count; i++)
-                list.Add(SourceHandlers(sources[i], located[i], Text(t, "member"), (string?)t["field"]));
+            for (int i = 0; i < sources.Count; i++) list.Add(SourceHandlers(sources[i], located[i], member, field));
             row["sourceCount"] = list.Count;
             row["sources"] = list;
         } catch (Exception e) {
@@ -117,12 +130,6 @@ internal static class EventHandlers {
     internal static int PatcherCount(JToken row) {
         if (row["eventBus"] is JObject bus) return (int)(bus["patcherHandlerCount"] ?? 0);
         return row["sources"] is JArray sources ? sources.Sum(s => (int)(s["patcherHandlerCount"] ?? 0)) : 0;
-    }
-
-    static string Describe(JObject t) {
-        var kind = (string?)t["kind"];
-        return kind + " " + ((string?)t["type"] ?? (string?)t["scene"] + ":" + (string?)t["path"] + " " + (string?)t["component"])
-            + (kind == "static" ? "." + (string?)t["path"] : "") + (t["member"] != null ? " " + (string?)t["member"] : "");
     }
 
     static bool IsPatcherAssembly(string? name) =>
@@ -251,4 +258,83 @@ internal static class EventHandlers {
         result["subscribers"] = subs;
         return result;
     }
+}
+
+internal abstract class HandlerTarget {
+    protected HandlerTarget(JObject json, string kind, string? label) {
+        Json = json;
+        Kind = kind;
+        Label = label;
+    }
+
+    internal JObject Json { get; }
+    internal string Kind { get; }
+    internal string? Label { get; }
+
+    internal abstract string Describe();
+}
+
+internal sealed class StaticTarget : HandlerTarget {
+    internal StaticTarget(JObject json, string? label, string type, string path, string member, string? field)
+        : base(json, "static", label) {
+        Type = type;
+        Path = path;
+        Member = member;
+        Field = field;
+    }
+
+    internal string Type { get; }
+    internal string Path { get; }
+    internal string Member { get; }
+    internal string? Field { get; }
+
+    internal override string Describe() => Kind + " " + Type + "." + Path + " " + Member;
+}
+
+internal sealed class ObjectsTarget : HandlerTarget {
+    internal ObjectsTarget(JObject json, string? label, string type, string? pathContains, string? path, string member, string? field)
+        : base(json, "objects", label) {
+        Type = type;
+        PathContains = pathContains;
+        Path = path;
+        Member = member;
+        Field = field;
+    }
+
+    internal string Type { get; }
+    internal string? PathContains { get; }
+    internal string? Path { get; }
+    internal string Member { get; }
+    internal string? Field { get; }
+
+    internal override string Describe() => Kind + " " + Type + " " + Member;
+}
+
+internal sealed class SceneTarget : HandlerTarget {
+    internal SceneTarget(JObject json, string? label, string scene, string path, string component, string member, string? field)
+        : base(json, "scene", label) {
+        Scene = scene;
+        Path = path;
+        Component = component;
+        Member = member;
+        Field = field;
+    }
+
+    internal string Scene { get; }
+    internal string Path { get; }
+    internal string Component { get; }
+    internal string Member { get; }
+    internal string? Field { get; }
+
+    internal override string Describe() => Kind + " " + Scene + ":" + Path + " " + Component + " " + Member;
+}
+
+internal sealed class EventBusTarget : HandlerTarget {
+    internal EventBusTarget(JObject json, string? label, string type) : base(json, "eventBus", label) {
+        Type = type;
+    }
+
+    internal string Type { get; }
+
+    internal override string Describe() => Kind + " " + Type;
 }

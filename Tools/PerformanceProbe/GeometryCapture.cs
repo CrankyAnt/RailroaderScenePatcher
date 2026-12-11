@@ -102,6 +102,10 @@ internal static class GeometryCapture {
                 t["sphereError"] = "token has no manager";
                 return o;
             }
+            if (manager is UnityEngine.Object managerObject && managerObject == null) {
+                t["sphereError"] = "token manager is destroyed";
+                return o;
+            }
             var managerType = manager.GetType();
             try {
                 t["manager"] = (string?)GetField(managerType, "_managerName").GetValue(manager);
