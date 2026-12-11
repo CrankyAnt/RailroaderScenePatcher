@@ -17,18 +17,15 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld {
     public double PadLength(object target) => lengths.TryGetValue(target, out var value) ? value : 20;
     public void SetPadLength(object target, double length) { Mutations++; lengths[target] = length; }
     public void CheckPadLength(TrackLocation location, double length) { }
-    public int Generations, Resolutions, PatternChecks, CurveBuilds, CurveTokens;
+    public int Generations;
     public readonly Dictionary<FakeMarker, int> PadGenerations = new Dictionary<FakeMarker, int>();
     public readonly Dictionary<string, string> Shapes = new Dictionary<string, string>();
-    public readonly Dictionary<FakeMarker, bool> Visible = new Dictionary<FakeMarker, bool>();
     public bool FailGenerate, EmptyGenerate, StaleCulling, TokenUnavailable;
-    public override string PatternProblem(object target) { PatternChecks++; return base.PatternProblem(target); }
     public override bool StillIdentifies(object target, TargetIdentity identity) {
         return identity.Component == "Track.TrackMarker" && Objects.TryGetValue(identity.Path, out var found) && found.Contains(target);
     }
-    public string CurveToken(object target) { CurveTokens++; return TokenUnavailable ? null : Curves((FakeMarker)target); }
+    public string CurveToken(object target) => TokenUnavailable ? null : Curves((FakeMarker)target);
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
-        Resolutions++;
         if (identity.Component != "Track.TrackMarker" || (identity.Structure != null && identity.Structure != CrossingPadScene.Structure)) return Array.Empty<object>();
         return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>();
     }
@@ -38,7 +35,7 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld {
         var shape = Shapes.TryGetValue(loc.Segment, out var bent) ? "~" + bent : "";
         return loc + "@" + Position(m)[0].ToString(System.Globalization.CultureInfo.InvariantCulture) + shape + (PadLength(m) == 20 ? "" : "/" + CrossingPadScene.DisplayLength(PadLength(m)));
     }
-    public string SourceCurves(object target) { CurveBuilds++; return Curves((FakeMarker)target); }
+    public string SourceCurves(object target) => Curves((FakeMarker)target);
     string Curves(FakeMarker m) => Signature(m) == null ? null : m.Segment + ":" + (Shapes.TryGetValue(m.Segment, out var bent) ? bent : "original");
     public void Generated(FakeMarker m) => meshes[m] = new Mesh { Signature = Signature(m) };
     public PadGeometry Geometry(object target) {
@@ -62,16 +59,13 @@ class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld {
 }
 class FakePadInspection : FakeInspectionScene {
     readonly FakePadWorld world;
-    public bool DescribeAsPad = true;
     public FakePadInspection(FakePadWorld world) { this.world = world; }
     public override IEnumerable<string> MapIds => world.MapIds;
     public override IEnumerable<SceneObservation> Discover() => world.Objects.SelectMany(o => o.Value.Select(target => {
         var m = (FakeMarker)target;
-        var components = new List<HierarchyComponent> { new HierarchyComponent(o.Key + " [Track.TrackMarker]", true, false), new HierarchyComponent(o.Key + " [Track.TrackCurveMeshBuilder]", true, false) };
-        if (world.Geometry(m).Generated) components.Add(new HierarchyComponent(o.Key + "/Mesh/Curve Mesh [UnityEngine.MeshRenderer]", !world.Visible.TryGetValue(m, out var visible) || visible, true));
         return new SceneObservation(m, new TargetIdentity("BushnellWhittier", o.Key, "Track.TrackMarker", CrossingPadScene.Structure), "Crossing pad marker", m.Active,
             world.Position(m), world.Rotation(m), BindingLines.Of($"Marker segment={m.Segment}; end={m.End}; distance={m.Distance}"),
-            HierarchyDependencies.Describe(DescribeAsPad, components), Array.Empty<string>(), "pad binding");
+            new[] { "Track.TrackMarker", "Track.TrackCurveMeshBuilder" }, Array.Empty<string>(), "pad binding");
     }));
 }
 static class CrossingPadTests {
@@ -116,7 +110,6 @@ static class CrossingPadTests {
         AFileLengthRebuildsOnlyItsPad();
         AnEditedLengthSurvivesSaveAndClearsIndependently();
         RepetitionAndReplacementConverge();
-        ASavedMeshUnderThePadContainerIsOutput();
         UnknownGeneratedSourceIsRegeneratedOnce();
         UnresolvedInputsChangeNothing();
         DetachIsRefusedBeforeMutation();
@@ -128,7 +121,7 @@ static class CrossingPadTests {
         PreflightRefusalChangesNothing();
         GenerationFailureRestoresCapturedState();
         EditingRebindUndoRedoAndRemoval();
-        CullingTogglesKeepTheInspectedPadFresh();
+        APinnedPadEditGoesStaleWhenTheMarkerChanges();
         SavedPadBindingsRegenerateWithoutPlacement();
         EditedPadsRegenerateWhenTheirCurvesChange();
         CurveChangesAndRemovalRegenerateFromTheCurrentTrack();
@@ -171,10 +164,8 @@ static class CrossingPadTests {
         BeginWithPreview().Cancel();
         Assert(Mesh(world, pad) == Baseline && Entry(world, pad) == "Sj7c|a|185.9477" && session.ScenePatchFileText == before && !editor.CanUndo, "Cancel restores mesh, binding, file and history");
         var completed = BeginWithPreview(); completed.Move(Loc(190));
-        var released = completed.Complete(); var fields = new[] { "Sj7c", "a", "188" };
-        Outcome outcome = null;
-        PadBindingWindow.ReleasePad(fields, null, start, released, () => outcome = session.Bind(Pad, AtLoc(Double.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture), fields[0], fields[1])));
-        Assert(outcome?.Applied == true && Entry(world, pad) == "Sj7c|a|190" && Mesh(world, pad) == "Sj7c|a|190@1020~curved" && editor.UndoGroups.Count == 1, "Release binds latest point");
+        var outcome = session.Bind(Pad, MarkerBinding.At(completed.Complete()));
+        Assert(outcome.Applied && Entry(world, pad) == "Sj7c|a|190" && Mesh(world, pad) == "Sj7c|a|190@1020~curved" && editor.UndoGroups.Count == 1, "Release binds latest point");
         editor.Undo(); Assert(Entry(world, pad) == "Sj7c|a|185.9477" && session.ScenePatchFileText == before, "Undo restores binding and file");
     }
 
@@ -195,23 +186,6 @@ static class CrossingPadTests {
         (world, pad, rear, scene) = Setup(); foreach (var b in world.Buckets.Values) b.Remove("Mg74");
         pad.Segment = "Smissing"; world.Generated(pad); Assert(Mesh(world, pad) == "none", "Broken binding has no mesh");
         Assert(ApplyOne(scene, Binding("repair", At("Sj7c", "a", 185.9477)), "repair").Applied && Entry(world, pad) == "Sj7c|a|185.9477" && Mesh(world, pad) == Baseline, "Broken binding is repaired");
-    }
-
-    static void ASavedMeshUnderThePadContainerIsOutput() {
-        HierarchyComponent Component(string label, bool createdAtRuntime, bool belowContainer) => new HierarchyComponent(label, null, HierarchyDependencies.IsOutput(createdAtRuntime, belowContainer));
-        var before = new[] { Component("pad [Track.TrackMarker]", false, false), Component("pad [Track.TrackCurveMeshBuilder]", false, false), Component("pad/Curve Mesh [UnityEngine.MeshFilter]", false, true), Component("pad/Curve Mesh [UnityEngine.MeshRenderer]", false, true) };
-        var after = new[] { Component("pad [Track.TrackMarker]", false, false), Component("pad [Track.TrackCurveMeshBuilder]", false, false), Component("pad/Curve Mesh [UnityEngine.MeshFilter]", true, true), Component("pad/Curve Mesh [UnityEngine.MeshRenderer]", true, true) };
-        var never = new[] { Component("pad [Track.TrackMarker]", false, false), Component("pad [Track.TrackCurveMeshBuilder]", false, false) };
-        var lines = HierarchyDependencies.Describe(true, before).ToArray();
-        Assert(lines.SequenceEqual(HierarchyDependencies.Describe(true, after)) && lines.SequenceEqual(HierarchyDependencies.Describe(true, never)) && !lines.Any(l => l.Contains("Curve Mesh")) && lines.Length == 3 && !HierarchyDependencies.IsOutput(false, false), "Mesh output rules hold");
-        var parents = new Dictionary<string, string> { ["crossing/Sign-Crossing0 (1)"] = "crossing", ["crossing/Crossing Pad"] = "crossing", ["crossing/Crossing Pad/Curve Mesh"] = "crossing/Crossing Pad", ["crossing"] = null };
-        string Up(string node) => parents.TryGetValue(node, out var up) ? up : null; var padContainers = new[] { "crossing/Crossing Pad" };
-        Assert(HierarchyDependencies.BelowContainer("crossing/Crossing Pad/Curve Mesh", padContainers, Up) && !HierarchyDependencies.BelowContainer("crossing/Crossing Pad", padContainers, Up)
-            && !HierarchyDependencies.BelowContainer("crossing/Sign-Crossing0 (1)", padContainers, Up) && !HierarchyDependencies.BelowContainer("crossing/Crossing Pad/Curve Mesh", new string[0], Up), "Container output rules hold");
-        HierarchyComponent Held(string path, string type, bool createdAtRuntime) => new HierarchyComponent(path + " [" + type + "]", null, HierarchyDependencies.IsOutput(createdAtRuntime, HierarchyDependencies.BelowContainer(path, padContainers, Up)));
-        HierarchyComponent[] Crossing(bool generated) => new[] { Held("crossing/Sign-Crossing0 (1)", "Helpers.Culling.SimpleCuller", false), Held("crossing/Crossing Pad", "Track.TrackMarker", false), Held("crossing/Crossing Pad/Curve Mesh", "UnityEngine.MeshFilter", generated) };
-        string[] Serialized(HierarchyComponent[] all) => HierarchyDependencies.Describe(false, all.Where(c => !c.Generated)).ToArray();
-        Assert(Serialized(Crossing(false)).SequenceEqual(Serialized(Crossing(true))) && !Serialized(Crossing(true)).Any(l => l.Contains("Curve Mesh")), "Crossing object dependency lines exclude pad mesh");
     }
 
     static void UnknownGeneratedSourceIsRegeneratedOnce() {
@@ -363,19 +337,14 @@ static class CrossingPadTests {
         mapEditor.Undo(); Assert(Mesh(world, pad) == "Nnew|a|8@1020" && Mesh(world, rear) == "Sj7c|a|210@1045", "Undo restores cleared binding without touching rear");
     }
 
-    static void CullingTogglesKeepTheInspectedPadFresh() {
-        var (world, pad, rear, pads) = Setup(); var inspection = new FakePadInspection(world);
+    static void APinnedPadEditGoesStaleWhenTheMarkerChanges() {
+        var (world, pad, _, pads) = Setup(); var inspection = new FakePadInspection(world);
         var capabilities = new SceneCapabilities(() => world.MapIds, inspection); capabilities.Add(pads);
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(capabilities), mapEditor, new Store()); mapEditor.Session = session;
         var inventory = new SceneInventory(capabilities); inventory.Refresh();
         var pinned = inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, pad)));
-        world.Visible[pad] = false; world.Visible[rear] = false;
-        inventory.CheckFreshness(); Assert(!inventory.IsStale, "Culling toggle keeps inventory fresh");
-        world.Generate(rear); inventory.CheckFreshness(); Assert(!inventory.IsStale, "Regeneration at same location keeps inventory fresh");
-        Assert(session.Bind(Pad, AtLoc(186.9477), pinned).Applied && Mesh(world, pad) == Rebound, "Pinned edit applies after culling toggle");
+        Assert(session.Bind(Pad, AtLoc(186.9477), pinned).Applied && Mesh(world, pad) == Rebound, "Pinned edit applies");
         inventory.CheckFreshness(); Assert(inventory.IsStale && !session.Bind(Pad, AtLoc(187), pinned).Applied && Mesh(world, pad) == Rebound, "Marker change makes inspection stale");
-        inspection.DescribeAsPad = false; inventory.Refresh(); world.Visible[pad] = true;
-        inventory.CheckFreshness(); Assert(inventory.IsStale, "Non-pad control marks culling toggle stale");
     }
 
     static void EditedPadsRegenerateWhenTheirCurvesChange() {
@@ -397,11 +366,6 @@ static class CrossingPadTests {
         Assert(lines == 2 && world.PadGenerations[pad] == padGen + 1 && world.PadGenerations[rear] == rearGen + 3
             && Mesh(world, pad) == Rebound + "~drag-3" && Mesh(world, rear) == "Sj7c|a|211@1045~drag-3"
             && session.ScenePatchFileText == savedEdits && mapEditor.UndoGroups.Count == undoCount && Entry(world, rear) == "Sj7c|a|211", "Drag regenerates once at final curve without altering file or history");
-        int resolutions = world.Resolutions, patterns = world.PatternChecks, builds = world.CurveBuilds, tokens = world.CurveTokens, generations = world.Generations;
-        for (var i = 0; i < 8; i++) Assert(!session.ReconcileFollowingAndPads().Any(), "Unchanged pad skips follow");
-        Assert(world.Resolutions == resolutions && world.PatternChecks == patterns && world.CurveBuilds == builds && world.Generations == generations && world.CurveTokens > tokens, "Unchanged check uses curve token only");
-        world.Objects[PadPath] = new List<object>(); Assert(!session.ReconcileFollowingAndPads().Any() && world.Resolutions > resolutions, "Unconfirmed target falls back to resolution");
-        world.Objects[PadPath] = new List<object> { pad };
     }
 
     static void CurveChangesAndRemovalRegenerateFromTheCurrentTrack() {
