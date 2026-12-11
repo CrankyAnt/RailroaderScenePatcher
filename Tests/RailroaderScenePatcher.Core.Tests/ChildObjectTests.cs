@@ -11,20 +11,21 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Child object rules, part edits, own placement across group moves/previews, ordering, removal, culling, refusal, restoration, and editing.
 static class ChildObjectTests {
     const string SceneName = "BushnellWhittier-MapManager", Mill = "World/Large Scenery/Whittier/Whittier Saw Mill";
     static readonly double[] Identity = { 0, 0, 0, 1 }, JettyTarget = { 1130, 10, 30 }, GroupTarget = { 1110, 10, 20 },
         MillAt = { 1100, 10, 20 }, JettyTurn = Turn.Yaw(30), GroupTurn = Turn.Yaw(15);
+    static readonly string[] ListedPartPaths = { "Jetty", "Jetty/Piece", "Jetty/Piece (1)", "Lamp", "Platform" };
+    static readonly string[] PatcherDependency = { "crankyant/scene-patcher" };
     static string N(IEnumerable<double> v) => String.Join(",", v.Select(x => Math.Round(x, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, string structure, double[] position = null, double[] rotation = null, bool? active = null) =>
+    static string Mod(string id, string path, string structure, double[]? position = null, double[]? rotation = null, bool? active = null) =>
         SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, rotation, active);
-    static string Part(string id, string name, double[] position = null, double[] rotation = null, bool? active = null) => Mod(id, Mill + "/" + name, ChildObjects.Structure, position, rotation, active);
+    static string Part(string id, string name, double[]? position = null, double[]? rotation = null, bool? active = null) => Mod(id, Mill + "/" + name, ChildObjects.Structure, position, rotation, active);
     static string Group(string id, double[] position, double[] rotation) => Mod(id, Mill, SceneObjects.Structure, position, rotation);
     static TargetIdentity PartId(string name) => new TargetIdentity(SceneName, Mill + "/" + name, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly TargetIdentity GroupId = new TargetIdentity(SceneName, Mill, SceneObjects.ComponentType, SceneObjects.Structure);
 
-    internal sealed class Fixture : FakeInspectionScene {
+    internal sealed class Fixture : FakeInspectionScene, IDisposable {
         public bool ObjectOnly;
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Group = new FakeGroup();
@@ -54,13 +55,14 @@ static class ChildObjectTests {
         SceneObservation Of(object handle) {
             var observed = World.Observe(Group);
             if (handle == Group) {
-                var root = observed.Root;
-                return new SceneObservation(Group, GroupId, SceneObjectRules.Family, root.Active == true, root.Placement.Position, root.Placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "group");
+                var root = observed.Root; var rootPlacement = NotNull(root.Placement);
+                return new SceneObservation(Group, GroupId, SceneObjectRules.Family, root.Active == true, rootPlacement.Position, rootPlacement.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "group");
             }
             var part = (FakePart)handle; var state = World.ObservePart(part).Part; var path = World.PartsAt.Single(p => p.Value.Contains(part)).Key;
             var active = observed.Root.Active == true; for (var p = part; p != null; p = p.Parent) active &= observed.Parts.Single(o => ReferenceEquals(o.Handle, p)).ActiveSelf;
+            var placement = NotNull(state.Placement);
             return new SceneObservation(part, new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure), SceneObjectRules.ChildFamily,
-                active, state.Placement.Position, state.Placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "part", new SceneObservationDetails { GroupPath = Mill });
+                active, placement.Position, placement.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "part", new SceneObservationDetails { GroupPath = Mill });
         }
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) {
@@ -69,17 +71,18 @@ static class ChildObjectTests {
             return found;
         }
         public override bool Present(object handle) => true;
-        public Placement MapOf(FakePart part) => World.ObservePart(part).Part.Placement;
+        public Placement MapOf(FakePart part) => NotNull(World.ObservePart(part).Part.Placement);
+        public void Dispose() => Scene.Dispose();
     }
 
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static double[] Plus(double[] a, double[] b) => a.Zip(b, (x, y) => x + y).ToArray();
     static double[] InGroup(double[] rootPosition, double[] rootTurn, double[] offset) => Plus(rootPosition, Turn.Rotate(rootTurn, offset));
     static string Where(Fixture f) => String.Join("; ", f.Group.Parts.Select(p => p.Id + "=" + N(f.MapOf(p).Position)));
-    static string Final(Fixture f) => Where(f) + " | root " + N(f.World.Observe(f.Group).Root.Placement.Position);
+    static string Final(Fixture f) => Where(f) + " | root " + N(NotNull(f.World.Observe(f.Group).Root.Placement).Position);
     static double[] JettyAt(double[] rootPosition, double[] rootTurn) => InGroup(rootPosition, rootTurn, new[] { JettyTarget[0] - MillAt[0], JettyTarget[1] - MillAt[1], JettyTarget[2] - MillAt[2] });
     static double[] JettyTurnAt(double[] rootTurn) => Turn.Multiply(rootTurn, JettyTurn);
-    static (Store, NativeMapEditor, PatchEditingSession) Session(Fixture f, Store store = null) {
+    static (Store, NativeMapEditor, PatchEditingSession) Session(Fixture f, Store? store = null) {
         store = store ?? new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         return (store, mapEditor, session);
@@ -126,9 +129,9 @@ static class ChildObjectTests {
                 new Node("Anchor"), spawned, new Node("Pole Manager").Solid().With("TelegraphPoles.TelegraphPoleManager"), new Node("Sign").Solid().Family())),
             new Node("Bryson", new Node("Bryson Depot", new Node("Agent").With("Model.StationAgent"), new Node("Bench").Solid()))));
         var parts = SceneObjectRules.Parts(SceneObjectRules.Classify(world));
-        PartVerdict At(string name) => parts.SingleOrDefault(v => v.Path == Mill + "/" + name);
+        PartVerdict? At(string name) => parts.SingleOrDefault(v => v.Path == Mill + "/" + name);
         Assert(parts.Where(v => v.Disposition == PartDisposition.Part).Select(v => v.Path.Substring(Mill.Length + 1)).OrderBy(p => p, StringComparer.Ordinal)
-            .SequenceEqual(new[] { "Jetty", "Jetty/Piece", "Jetty/Piece (1)", "Lamp", "Platform" }), "Listed parts mismatch");
+            .SequenceEqual(ListedPartPaths), "Listed parts mismatch");
         Assert(parts.All(v => v.GroupPath == Mill), "Parts belong to Mill");
         Assert(parts.Count(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)) == 4 && parts.Where(v => v.Path.StartsWith(Mill + "/Board", StringComparison.Ordinal)).All(v => v.Disposition == PartDisposition.NotListed && v.Rule == PartRule.Ambiguous), "Ambiguous siblings excluded");
         foreach (var (name, disp, rule) in new[] {
@@ -139,7 +142,7 @@ static class ChildObjectTests {
             ("Pole Manager", PartDisposition.NotListed, PartRule.Scope),
             ("Platform", PartDisposition.Part, PartRule.None),
             ("Sign", PartDisposition.ExistingFamily, PartRule.None),
-        }) Assert(At(name)?.Disposition == disp && At(name).Rule == rule, name);
+        }) Assert(At(name)?.Disposition == disp && NotNull(At(name)).Rule == rule, name);
         Assert(!parts.Any(v => v.Path.StartsWith("World/Large Scenery/Bryson/", StringComparison.Ordinal)), "Inspection-only group has no parts");
     }
 
@@ -213,11 +216,11 @@ static class ChildObjectTests {
 
     static void PartEditChangesOnlyThatPart() {
         var f = new Fixture();
-        var root = f.World.Observe(f.Group).Root.Placement; var others = new[] { f.Platform, f.Ramp, f.Lamp }.Select(p => (double[])p.Offset.Clone()).ToArray();
+        var root = NotNull(f.World.Observe(f.Group).Root.Placement); var others = new[] { f.Platform, f.Ramp, f.Lamp }.Select(p => (double[])p.Offset.Clone()).ToArray();
         Assert(f.Engine.Apply(Doc(Part("move-jetty", "Jetty", JettyTarget, JettyTurn))).Outcomes["move-jetty"].Applied, "Part move applies");
         Assert(Near(f.MapOf(f.Jetty).Position, JettyTarget) && SameTurn(f.MapOf(f.Jetty).Rotation, JettyTurn) && Near(f.MapOf(f.Post).Position, Plus(JettyTarget, Turn.Rotate(JettyTurn, new[] { 1.0, 0, 0 }))), "Part and descendant move");
         var now = f.World.Observe(f.Group).Root;
-        Assert(Near(now.Placement.Position, root.Position) && now.Active == true && new[] { f.Platform, f.Ramp, f.Lamp }.Select(p => p.Offset).Zip(others, (a, b) => Near(a, b)).All(x => x), "Root and siblings stay");
+        Assert(Near(NotNull(now.Placement).Position, root.Position) && now.Active == true && new[] { f.Platform, f.Ramp, f.Lamp }.Select(p => p.Offset).Zip(others, (a, b) => Near(a, b)).All(x => x), "Root and siblings stay");
         Assert(f.Engine.Apply(Doc(Part("hide-platform", "Platform", active: false))).Outcomes["hide-platform"].Applied && !f.Platform.Active && f.Ramp.Active && f.Jetty.Active && f.Post.Active && f.Group.Active && Near(f.MapOf(f.Jetty).Position, JettyTarget), "Disable affects only Platform");
     }
 
@@ -232,7 +235,7 @@ static class ChildObjectTests {
     sealed class OneTrack : ITrackPoseScene {
         public TrackPose Pose = new TrackPose(new[] { 1125.0, 10, 30 }, Identity);
         public TrackPose TrackPose(FollowAnchor anchor) => Pose;
-        public TrackLocation TrackAt(double[] position) => null;
+        public TrackLocation? TrackAt(double[] position) => null;
     }
 
     static void FollowingPartKeepsItsPlaceWhenTheGroupMoves() {
@@ -257,8 +260,8 @@ static class ChildObjectTests {
     static void GroupAndPartInTwoModsInEitherLoadOrder() {
         var first = new Fixture(); var second = new Fixture();
         var parts = Doc(Part("move-jetty", "Jetty", JettyTarget, JettyTurn)); var groups = Doc(Group("move-mill", GroupTarget, GroupTurn));
-        var m1 = new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), parts, new[] { "crankyant/scene-patcher" });
-        var m2 = new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), groups, new[] { "crankyant/scene-patcher" });
+        var m1 = new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), parts, PatcherDependency);
+        var m2 = new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), groups, PatcherDependency);
         new PatchRuntime(first.Engine, new TestDiagnostics(), "0.5.0", "test").ApplyLoaded(new[] { m1, m2 }, null);
         new PatchRuntime(second.Engine, new TestDiagnostics(), "0.5.0", "test").ApplyLoaded(new[] { m2, m1 }, null);
         Assert(Final(first) == Final(second) && Near(first.MapOf(first.Jetty).Position, JettyAt(GroupTarget, GroupTurn)), "Multi-mod load order invariant");
@@ -298,8 +301,8 @@ static class ChildObjectTests {
         var outside = new[] { 1600.0, 10, 20 };
         var f = new Fixture(membership: true); var (store, editor, session) = Session(f);
         Assert(session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied && editor.Save() == null, "Edit and save");
-        var placement = (JObject)JObject.Parse(NotNull(store.Patch))["modifications"].Children<JProperty>().Single().Value["placement"];
-        Assert((bool?)placement["separatePart"] == true && Near(placement["position"].Values<double>().ToArray(), outside), "Records separatePart");
+        var placement = (JObject)NotNull(NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single().Value["placement"]);
+        Assert((bool?)placement["separatePart"] == true && Near(NotNull(placement["position"]).Values<double>().ToArray<double>(), outside), "Records separatePart");
         var reload = new Fixture(membership: true);
         Assert(reload.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single().Applied && reload.Engine.Apply(Doc(Group("mill", GroupTarget, GroupTurn))).Outcomes["mill"].Applied
             && Near(reload.MapOf(reload.Jetty).Position, outside) && SameTurn(reload.MapOf(reload.Jetty).Rotation, JettyTurn)
@@ -345,8 +348,8 @@ static class ChildObjectTests {
                 Assert(oneFile.Engine.Apply(Doc(group, part)).Outcomes.Values.All(o => o.Applied), "One file applies"); CheckOrder(oneFile);
                 var twoFiles = Arrange();
                 var mods = new[] {
-                    new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), Doc(part), new[] { "crankyant/scene-patcher" }),
-                    new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), Doc(group), new[] { "crankyant/scene-patcher" }) };
+                    new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), Doc(part), PatcherDependency),
+                    new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), Doc(group), PatcherDependency) };
                 var results = new PatchRuntime(twoFiles.Engine, new TestDiagnostics(), "0.5.0", "test").ApplyLoaded(partFirst ? mods : mods.Reverse(), null).ToArray();
                 Assert(results.Length == 2 && results.All(r => r.Result.Outcomes.Values.Single().Applied), "Two mods apply"); CheckOrder(twoFiles);
             }
@@ -363,8 +366,8 @@ static class ChildObjectTests {
         editor.Redo(); Assert(!f.World.IsSeparatePart(f.Jetty) && Near(f.MapOf(f.Jetty).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, -6 })), "Redo restores map membership again");
         editor.Undo(); Assert(f.World.IsSeparatePart(f.Jetty) && Near(f.MapOf(f.Jetty).Position, outside), "Undo after Redo restores separation");
         Assert(session.Edit(PartId("Jetty"), new Placement(JettyAt(GroupTarget, GroupTurn), JettyTurnAt(GroupTurn)), null).Applied && !f.World.IsSeparatePart(f.Jetty) && editor.Save() == null, "Rejoin saves");
-        var savedPart = ((JObject)JObject.Parse(session.ScenePatchFileText!)["modifications"]).Properties().Single(p => (string)p.Value["target"]["path"] == PartId("Jetty").Path).Value;
-        Assert((bool?)savedPart["placement"]["separatePart"] == false, "Records rejoined membership");
+        var savedPart = ((JObject)NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"])).Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == PartId("Jetty").Path).Value;
+        Assert((bool?)NotNull(savedPart["placement"])["separatePart"] == false, "Records rejoined membership");
     }
 
     static void FailedSeparatePlacementRestoresPreviousMembership() {
@@ -398,7 +401,7 @@ static class ChildObjectTests {
         var f = new Fixture(); var far = new[] { 1160.0, 10, 20 };
         Assert(f.Engine.Apply(Doc(Part("far-jetty", "Jetty", far))).Outcomes["far-jetty"].Applied, "Far move applies");
         var root = f.Group.Cullers.Single(c => c.OnRoot); var jetty = f.Group.Cullers.Single(c => c.On == f.Jetty);
-        Assert(root.Radius == 10 && jetty.Radius == 10 && f.World.Plan.Regions.Any(r => r.CullerId == root.Id && r.Owner == f.Jetty) && f.World.Native.Registered.Any(r => r.Culler == root && r.Owner == f.Jetty) && Near(jetty.Registered, new[] { 160.0, 10, 20 }), "Own sphere and culler refreshed");
+        Assert(root.Radius == 10 && jetty.Radius == 10 && NotNull(f.World.Plan).Regions.Any(r => r.CullerId == root.Id && r.Owner == f.Jetty) && f.World.Native.Registered.Any(r => r.Culler == root && r.Owner == f.Jetty) && Near(jetty.Registered, new[] { 160.0, 10, 20 }), "Own sphere and culler refreshed");
         var g = new Fixture(); g.World.SkipCullingRefresh = true;
         var outcome = g.Engine.Apply(Doc(Part("far-jetty", "Jetty", far))).Outcomes["far-jetty"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && Near(g.MapOf(g.Jetty).Position, new[] { 1100.0, 10, 14 })
@@ -465,7 +468,7 @@ static class ChildObjectTests {
         Assert(edits.Edit(PartId("Lamp"), new Placement(new[] { 1095.0, 12, 20 }, Identity), null).Applied && !g.Lamp.Active, "Initial move keeps off");
         g.Lamp.Active = true;
         Assert(edits.Edit(PartId("Lamp"), new Placement(new[] { 1094.0, 12, 20 }, Identity), null).Applied && g.Lamp.Active && editor.Save() == null, "Second move keeps on");
-        var saved = JObject.Parse(NotNull(store.Patch))["modifications"].Children<JProperty>().Single().Value;
+        var saved = NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single().Value;
         Assert(saved["placement"] != null && saved["active"] == null, "No active key written");
         var reloaded = new Fixture(); reloaded.Lamp.Switched = true; reloaded.Lamp.Active = false;
         Assert(reloaded.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single().Applied && !reloaded.Lamp.Active && Near(reloaded.MapOf(reloaded.Lamp).Position, new[] { 1094.0, 12, 20 }), "Reload preserves culler state");
@@ -494,7 +497,7 @@ static class ChildObjectTests {
             new Node("Ramp").Solid(),
             new Node("Clock", new Node("Minutes", new Node("Hand", new Node("Tip").Solid()).Solid().Driven())).Solid()))));
         var parts = SceneObjectRules.Parts(SceneObjectRules.Classify(world));
-        PartVerdict At(string name) => parts.SingleOrDefault(v => v.Path == Mill + "/" + name);
+        PartVerdict? At(string name) => parts.SingleOrDefault(v => v.Path == Mill + "/" + name);
         Assert(At("Clock/Minutes/Hand")?.Disposition == PartDisposition.NotListed && At("Clock/Minutes/Hand")?.Rule == PartRule.Animated
             && At("Clock/Minutes/Hand/Tip")?.Rule == PartRule.Animated && At("Clock")?.Disposition == PartDisposition.Part && At("Ramp")?.Disposition == PartDisposition.Part, "Animated transform excluded");
 

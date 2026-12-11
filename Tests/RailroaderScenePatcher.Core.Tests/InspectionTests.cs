@@ -11,12 +11,33 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class InspectionTests {
+    static readonly string[] BoardDependencies = { "Culling registration", "Terrain mask" };
+    static readonly string[] SignBindings = { "Segment missing-segment: missing" };
+    static readonly string[] SignDependencies = { "Track-relative placement" };
+    static readonly string[] SignProblems = { "Broken binding" };
+    static readonly string[] StoppedWalkReads = { "read Widget", "reads done", "classify Widget", "classify Sign", "classify Holder", "classify Board", "classified", "observe Sign", "observe Board" };
+    static readonly string[] BellReferenceDependency = { "Referenced by Crossing [Controller].bell" };
+    static readonly string[] RuntimeReferenceState = { "Referenced at runtime by Audio Manager [Audio.Culler].active" };
+    static readonly string[] PooledRuntimeChildrenState = { "Runtime object World/Bell/AS07 [UnityEngine.AudioSource]", "Runtime object World/Bell/AS07 [UnityEngine.AudioLowPassFilter]" };
+    static readonly double[] ComparedPosition = { 1.0, 2.0, 3.0 };
+    static readonly double[] ComparedRotation = { 0.0, 0.0, 0.0, 1.0 };
+    static readonly double[] TurnedComparedRotation = { 0.0, 1.0, 0.0, 0.0 };
+    static readonly string[] ComparedBindings = { "b1" };
+    static readonly string[] ChangedBindings = { "b2" };
+    static readonly string[] ComparedDependencies = { "d1" };
+    static readonly string[] ChangedDependencies = { "d2" };
+    static readonly string[] ComparedNotes = { "n1" };
+    static readonly string[] ChangedNotes = { "n2" };
+    static readonly string[] ComparedInformation = { "i1" };
+    static readonly string[] ChangedInformation = { "i2" };
+    static readonly string[] ComparedRuntimeState = { "r1" };
+    static readonly string[] ChangedRuntimeState = { "r2" };
     static FakeInspectionScene Fixture() => new FakeInspectionScene { Maps = new[] { "map", "layer" } };
     static string MovePatch(double x = 112, string path = "p", string deps = "[]") =>
         "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"move\":{\"target\":{\"scene\":\"scene\",\"path\":\"" + path + "\",\"component\":\"Culler\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + deps + "}}}";
-    static SceneObservation Obs(object handle, string path, string comp, string family, bool active, IReadOnlyList<double> pos,
-        string[] bindings = null, string[] deps = null, string[] problems = null, string ops = "Inspection only",
-        string[] runtime = null, bool? enabled = null, string[] notes = null, string only = null, string displayName = null) =>
+    static SceneObservation Obs(object? handle, string path, string comp, string family, bool active, IReadOnlyList<double>? pos,
+        string[]? bindings = null, string[]? deps = null, string[]? problems = null, string? ops = "Inspection only",
+        string[]? runtime = null, bool? enabled = null, string[]? notes = null, string? only = null, string? displayName = null) =>
         new SceneObservation(handle ?? new object(), new TargetIdentity("scene", path, comp), family, active,
             pos?.ToArray() ?? new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings ?? Array.Empty<string>()), deps ?? Array.Empty<string>(),
             problems ?? Array.Empty<string>(), ops, new SceneObservationDetails { RuntimeState = runtime, Enabled = enabled, Notes = notes, InspectionOnly = only, DisplayName = displayName });
@@ -24,7 +45,7 @@ static class InspectionTests {
     static SceneObservation Changed(SceneObservation o) => Thing(o.Handle, o.Identity.Path, !o.Active);
     static bool Refused(Action action) { try { action(); return false; } catch (InvalidOperationException) { return true; } }
     static void CompletePass(SceneInventory inv) { var p = inv.CompletedPasses; while (inv.CompletedPasses == p && !inv.IsStale) inv.AdvanceFreshnessCheck(() => false); }
-    static SceneInventory BoxScene(out Scene scene, out Box box, Func<string[]> bindings = null) {
+    static SceneInventory BoxScene(out Scene scene, out Box box, Func<string[]>? bindings = null) {
         var s = scene = new Scene(); var b = box = new Box { X = 7 }; s.Objects["p"] = new List<object> { b };
         s.Observations = () => new[] { Obs(b, "p", "Culler", "Board", true, b.Position, bindings?.Invoke(), ops: "Fixed placement") };
         var inv = new SceneInventory(s); inv.Refresh(); return inv;
@@ -41,8 +62,8 @@ static class InspectionTests {
 
     static void SearchRefreshAndPins() {
         var fixture = Fixture();
-        fixture.Objects.Add(Obs(null, "World/Board", "Culler", "Location sign", false, new double[] { 12, 2, 3 }, deps: new[] { "Culling registration", "Terrain mask" }));
-        fixture.Objects.Add(Obs(null, "World/Sign", "Marker", "Generic track marker", true, new double[] { 14, 2, 3 }, bindings: new[] { "Segment missing-segment: missing" }, deps: new[] { "Track-relative placement" }, problems: new[] { "Broken binding" }));
+        fixture.Objects.Add(Obs(null, "World/Board", "Culler", "Location sign", false, new double[] { 12, 2, 3 }, deps: BoardDependencies));
+        fixture.Objects.Add(Obs(null, "World/Sign", "Marker", "Generic track marker", true, new double[] { 14, 2, 3 }, bindings: SignBindings, deps: SignDependencies, problems: SignProblems));
         var inventory = new SceneInventory(fixture); inventory.Refresh();
         var board = inventory.Search("board").Single();
         Check(!board.Active && board.Bindings.Count == 0 && board.Dependencies.Contains("Terrain mask")
@@ -94,16 +115,16 @@ static class InspectionTests {
     }
 
     sealed class Stepped : FakeInspectionScene {
-        public Action<int> BeforeObservation;
+        public Action<int>? BeforeObservation;
         public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
         public override IEnumerable<SceneObservation> DiscoverInSteps() {
             for (var i = 0; i < Objects.Count; i++) { yield return null; BeforeObservation?.Invoke(i); yield return Objects[i]; }
         }
     }
 
-    sealed class Part { public string Name, Family; public bool Gone, Active = true; public Part Refers; public readonly object Handle = new object(); }
+    sealed class Part { public required string Name; public string? Family; public bool Gone, Active = true; public Part? Refers; public readonly object Handle = new object(); }
     sealed class PartScene : FakeInspectionScene {
-        public readonly List<Part> Parts = new List<Part>(); public readonly List<string> Reads = new List<string>(); public Part FailingRead;
+        public readonly List<Part> Parts = new List<Part>(); public readonly List<string> Reads = new List<string>(); public Part? FailingRead;
         Part Use(Part p, string what) { if (p.Gone) throw new InvalidOperationException("Gone: " + p.Name); Reads.Add(what + " " + p.Name); return p; }
         public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
         public override IEnumerable<SceneObservation> DiscoverInSteps() {
@@ -150,18 +171,19 @@ static class InspectionTests {
         parts.Parts.Add(new Part { Name = "Late", Family = "Generic track marker" });
         inv.CheckFreshness(); Check(inv.IsStale && !String.IsNullOrEmpty(inv.StaleReason), "Added candidate marks stale");
         parts = StepParts(0, out inv, out widget, out sign, out holder, out board); parts.Reads.Clear(); parts.FailingRead = sign;
-        Check(parts.Discover().Count() == 2 && parts.Reads.SequenceEqual(new[] { "read Widget", "reads done", "classify Widget", "classify Sign", "classify Holder", "classify Board", "classified", "observe Sign", "observe Board" }), "Stopped owner walk");
+        Check(parts.Discover().Count() == 2 && parts.Reads.SequenceEqual(StoppedWalkReads), "Stopped owner walk");
     }
 
     sealed class PadInspection : FakeInspectionScene {
-        public SceneObservation Scanned, Current, Refreshed, Other, RetriedOther;
+        public required SceneObservation Scanned;
+        public SceneObservation? Current, Refreshed, Other, RetriedOther;
         public int Discoveries;
         public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps();
         public override IEnumerable<SceneObservation> DiscoverInSteps() {
             var retry = ++Discoveries > 2; yield return retry && Refreshed != null ? Refreshed : Scanned;
             var other = retry ? RetriedOther : Other; if (other != null) yield return other;
         }
-        public override SceneObservation Observe(object handle, TargetIdentity identity) => Current;
+        public override SceneObservation? Observe(object handle, TargetIdentity identity) => Current;
     }
 
     static SceneObservation PadAt(object handle, string segment, double distance, string location, string path = "World/Crossing Pad", double? length = null) =>
@@ -209,7 +231,7 @@ static class InspectionTests {
         var scene = new Scene(); var box = new Box { X = 7 }; scene.Objects["p"] = new List<object> { box }; object handle = box;
         scene.Observations = () => new[] { Obs(handle, "p", "Culler", "Board", true, box.Position, ops: "Fixed placement") };
         var inv = new SceneInventory(scene);
-        Check(Refused(() => inv.Pin(null)), "Unscanned refuses Pin");
+        Check(Refused(() => inv.Pin(Obs(handle, "p", "Culler", "Board", true, box.Position, ops: "Fixed placement"))), "Unscanned refuses Pin");
         inv.Refresh(); var first = inv.Entries.Single(); Check(inv.Pin(first) != null, "Refreshed pins regardless of definitions");
         inv.Refresh(); var refreshed = inv.Entries.Single();
         Check(inv.Pin(refreshed) != null && Refused(() => inv.Pin(first)), "Refresh retires the earlier observation");
@@ -256,20 +278,20 @@ static class InspectionTests {
             s => s.Objects.Add(Thing(new object(), "D")), s => s.Objects.RemoveAt(2),
             s => s.Objects[1] = Thing(new object(), "B"), s => s.Objects.Add(s.Objects[0]),
             s => s.BeforeObservation = i => { if (i == 2) s.Maps = new[] { "another-map" }; },
-            s => s.BeforeObservation = i => { if (i == 1) throw new Exception("injected"); },
+            s => s.BeforeObservation = i => { if (i == 1) throw new InjectedFailureException("injected"); },
         }) {
             stepped = Scene(out checkedInv, 1); mutate(stepped); checkedInv.AdvanceFreshnessCheck(() => true);
             Check(checkedInv.IsStale && !checkedInv.CheckInProgress, "Pass mutation/failure");
         }
 
         stepped = Scene(out checkedInv); stepped.Maps = new[] { "another-map" }; checkedInv.AdvanceFreshnessCheck(one); Check(checkedInv.IsStale, "Map change");
-        stepped = Scene(out checkedInv); checkedInv.AdvanceFreshnessCheck(() => throw new Exception("injected")); Check(checkedInv.IsStale && !checkedInv.CheckInProgress, "Budget failure");
+        stepped = Scene(out checkedInv); checkedInv.AdvanceFreshnessCheck(() => throw new InjectedFailureException("injected")); Check(checkedInv.IsStale && !checkedInv.CheckInProgress, "Budget failure");
 
         stepped = Scene(out checkedInv, 4); stepped.Objects.RemoveAt(2); checkedInv.Refresh();
         Check(!checkedInv.CheckInProgress && !checkedInv.IsStale && checkedInv.Entries.Count == 2, "Refresh ends pass");
         CompletePass(checkedInv); Check(!checkedInv.IsStale, "Fresh pass after refresh");
 
-        stepped = Scene(out checkedInv, 1); stepped.BeforeObservation = _ => throw new Exception("injected");
+        stepped = Scene(out checkedInv, 1); stepped.BeforeObservation = _ => throw new InjectedFailureException("injected");
         Check(Refused(() => { try { checkedInv.Refresh(); } catch (Exception e) { throw new InvalidOperationException(e.Message); } }) && !checkedInv.CheckInProgress, "Failed refresh ends pass");
 
         var plain = Fixture(); plain.Objects.Add(Thing(new object(), "A")); plain.Objects.Add(Thing(new object(), "B"));
@@ -304,8 +326,8 @@ static class InspectionTests {
         object bell = new object(), post = new object(), signal = new object(), board = new object(), marker = new object();
         SceneObservation Bell(bool on, string dep = "Component Crossing Bell [Audio.IntegerLoopingPlayer]", bool active = true) =>
             Obs(bell, "World/Crossing Bell", "Audio.IntegerLoopingPlayer", "Crossing bell", active, null, deps: new[] { dep }, runtime: new[] { "Crossing Bell [Audio.IntegerLoopingPlayer] enabled=" + on });
-        SceneObservation Referenced(string[] runtime, bool serialized = true) =>
-            Obs(bell, "World/Bell", "Audio.Player", "Crossing bell", true, null, deps: serialized ? new[] { "Referenced by Crossing [Controller].bell" } : null, runtime: runtime);
+        SceneObservation Referenced(string[]? runtime, bool serialized = true) =>
+            Obs(bell, "World/Bell", "Audio.Player", "Crossing bell", true, null, deps: serialized ? BellReferenceDependency : null, runtime: runtime);
         SceneObservation Post(double x, string binding = "Marker segment=S1; end=A; distance=10") =>
             Obs(post, "World/Mile Posts/T-60", "Helpers.MilePost", "Milepost", true, new[] { x, 633.25, 441.5 }, new[] { binding });
         var culled = new[] { false, true, false };
@@ -318,8 +340,8 @@ static class InspectionTests {
             ("runtime toggle", Bell(true), Bell(false), false),
             ("dependency change", Bell(false), Bell(false, "Component Crossing Bell [Audio.OtherPlayer]"), true),
             ("activity change", Bell(false), Bell(false, active: false), true),
-            ("runtime reference", Referenced(null), Referenced(new[] { "Referenced at runtime by Audio Manager [Audio.Culler].active" }), false),
-            ("pooled runtime children", Referenced(null), Referenced(new[] { "Runtime object World/Bell/AS07 [UnityEngine.AudioSource]", "Runtime object World/Bell/AS07 [UnityEngine.AudioLowPassFilter]" }), false),
+            ("runtime reference", Referenced(null), Referenced(RuntimeReferenceState), false),
+            ("pooled runtime children", Referenced(null), Referenced(PooledRuntimeChildrenState), false),
             ("removed serialized reference", Referenced(null), Referenced(null, serialized: false), true),
             ("origin rounding", Post(25692.9766), Post(25692.9785), false),
             ("10 cm move", Post(25692.9766), Post(25693.0766), true),
@@ -357,8 +379,8 @@ static class InspectionTests {
         public override IEnumerable<string> MapIds => Inner.MapIds;
         public IEnumerable<SceneObservation> Discover() => Inner.Discover();
         public IEnumerable<SceneObservation> DiscoverInSteps() => Discover();
-        public SceneObservation Observe(object handle, TargetIdentity identity) => Inner.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle));
-        public IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
+        public SceneObservation? Observe(object handle, TargetIdentity identity) => Inner.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle));
+        public IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity) => null;
         public bool Present(object handle) => false;
         public IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
         public object? HolderOf(object handle) => null;
@@ -443,10 +465,10 @@ static class InspectionTests {
     }
 
     sealed class RelatedScene : FakeInspectionScene {
-        public List<SceneObservation> All = new List<SceneObservation>(); public Func<object, IEnumerable<SceneObservation>> Related;
+        public List<SceneObservation> All = new List<SceneObservation>(); public Func<object, IEnumerable<SceneObservation>>? Related;
         public override IEnumerable<SceneObservation> Discover() => All.ToArray();
-        public override SceneObservation Observe(object handle, TargetIdentity identity) => All.FirstOrDefault(o => ReferenceEquals(o.Handle, handle));
-        public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => Related(handle);
+        public override SceneObservation? Observe(object handle, TargetIdentity identity) => All.FirstOrDefault(o => ReferenceEquals(o.Handle, handle));
+        public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => NotNull(Related)(handle);
         public override bool Present(object handle) => All.Any(o => ReferenceEquals(o.Handle, handle));
     }
 
@@ -483,20 +505,20 @@ static class InspectionTests {
         var loc = new TrackLocation("S1", "a", 12.5);
         SceneObservation Make(
             string scene = "scene", string path = "World/Obj", string comp = "Comp", string structure = "struct",
-            string family = "Scene object", string groupPath = "World/Group", bool separatePart = false, bool active = true,
-            double? padLength = 4.5, double[] rot = null, string[] bindings = null, string[] deps = null,
-            string[] problems = null, string ops = "Ops", string[] notes = null, string only = null, string[] info = null,
-            string markerId = "MK1", ReferenceStatus markerIdStatus = ReferenceStatus.Observed, TrackLocation markerLoc = null,
+            string family = "Scene object", string? groupPath = "World/Group", bool separatePart = false, bool active = true,
+            double? padLength = 4.5, double[]? rot = null, string[]? bindings = null, string[]? deps = null,
+            string[]? problems = null, string ops = "Ops", string[]? notes = null, string? only = null, string[]? info = null,
+            string markerId = "MK1", ReferenceStatus markerIdStatus = ReferenceStatus.Observed, TrackLocation? markerLoc = null,
             ReferenceStatus markerLocStatus = ReferenceStatus.Observed, double? segLen = 50.0,
-            ObservedReference[] conn = null, ObservedReference[] depRefs = null, HierarchyReference[] hier = null,
-            ObservedReference[] cov = null, InspectionProblem[] probDetails = null,
-            string[] runtime = null, bool? enabled = null, string storage = "Logs") =>
+            ObservedReference[]? conn = null, ObservedReference[]? depRefs = null, HierarchyReference[]? hier = null,
+            ObservedReference[]? cov = null, InspectionProblem[]? probDetails = null,
+            string[]? runtime = null, bool? enabled = null, string storage = "Logs") =>
             new SceneObservation(handle, new TargetIdentity(scene, path, comp, structure), family, active,
-                new[] { 1.0, 2.0, 3.0 }, rot ?? new[] { 0.0, 0.0, 0.0, 1.0 },
-                BindingLines.Of(bindings ?? new[] { "b1" }), deps ?? new[] { "d1" }, problems ?? Array.Empty<string>(), ops,
+                ComparedPosition, rot ?? ComparedRotation,
+                BindingLines.Of(bindings ?? ComparedBindings), deps ?? ComparedDependencies, problems ?? Array.Empty<string>(), ops,
                 new SceneObservationDetails {
                     GroupPath = groupPath, SeparatePart = separatePart, PadLength = padLength,
-                    Notes = notes ?? new[] { "n1" }, InspectionOnly = only, Information = info ?? new[] { "i1" },
+                    Notes = notes ?? ComparedNotes, InspectionOnly = only, Information = info ?? ComparedInformation,
                     MarkerId = markerId, MarkerIdStatus = markerIdStatus, MarkerLocation = markerLoc ?? loc,
                     MarkerLocationStatus = markerLocStatus, MarkerSegmentLength = segLen,
                     ConnectionReferences = conn ?? new[] { ObservedReference.ForLocation("Conn", loc, ReferenceStatus.Observed) },
@@ -504,13 +526,13 @@ static class InspectionTests {
                     HierarchyDependencies = hier ?? new[] { new HierarchyReference(refTarget, "Component ", "", null, "") },
                     CoverageReferences = cov ?? new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP1", ReferenceStatus.Observed) },
                     ProblemDetails = probDetails ?? new[] { new InspectionProblem("P1", InspectionProblemKind.MarkerBinding, readsWhenDisabled: true) },
-                    RuntimeState = runtime ?? new[] { "r1" }, Enabled = enabled ?? true, Storage = storage
+                    RuntimeState = runtime ?? ComparedRuntimeState, Enabled = enabled ?? true, Storage = storage
                 });
 
         var baseline = Make();
         var variants = new (string Name, SceneObservation Candidate, bool ExpectMatch)[] {
             ("identical copy", Make(depRefs: new[] { ObservedReference.ForTarget("Dep", refTargetSame, ReferenceStatus.Observed) }, hier: new[] { new HierarchyReference(refTargetSame, "Component ", "", null, "") }), true),
-            ("excluded RuntimeState/Enabled/Storage", Make(runtime: new[] { "r2" }, enabled: false, storage: "Coal"), true),
+            ("excluded RuntimeState/Enabled/Storage", Make(runtime: ChangedRuntimeState, enabled: false, storage: "Coal"), true),
             ("scene", Make(scene: "other"), false),
             ("path", Make(path: "World/Other"), false),
             ("component", Make(comp: "Other"), false),
@@ -520,13 +542,13 @@ static class InspectionTests {
             ("separatePart", Make(separatePart: true), false),
             ("active", Make(active: false), false),
             ("padLength", Make(padLength: 5.0), false),
-            ("rotation", Make(rot: new[] { 0.0, 1.0, 0.0, 0.0 }), false),
-            ("bindings", Make(bindings: new[] { "b2" }), false),
-            ("dependencies", Make(deps: new[] { "d2" }), false),
+            ("rotation", Make(rot: TurnedComparedRotation), false),
+            ("bindings", Make(bindings: ChangedBindings), false),
+            ("dependencies", Make(deps: ChangedDependencies), false),
             ("operations", Make(ops: "Other"), false),
-            ("notes", Make(notes: new[] { "n2" }), false),
+            ("notes", Make(notes: ChangedNotes), false),
             ("inspectionOnly", Make(only: "Read only"), false),
-            ("information", Make(info: new[] { "i2" }), false),
+            ("information", Make(info: ChangedInformation), false),
             ("markerId", Make(markerId: "MK2"), false),
             ("markerIdStatus", Make(markerIdStatus: ReferenceStatus.Ambiguous), false),
             ("markerLocation", Make(markerLoc: new TrackLocation("S2", "a", 12.5)), false),
