@@ -1163,7 +1163,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), passProjection, passView, frameDistance, Basis(go.transform));
                     shape.Icon = IconOf(observation.Family, go);
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
-                    if (helper.Frame.HasValue) anchor = ApplyVisibleFrame(shape, helper.Frame.Value, helper.Outline, camera, Point(pivot), clipOutline: false);
+                    if (helper.Frame is { } helperFrame && helper.Outline is { } helperOutline) anchor = ApplyVisibleFrame(shape, helperFrame, helperOutline, camera, Point(pivot), clipOutline: false);
                 }
             } else if (result.Frame is { } objectFrame && result.Outline is { } objectOutline) {
                 anchor = ApplyVisibleFrame(shape, objectFrame, objectOutline, camera, result.Marker);

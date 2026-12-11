@@ -92,10 +92,11 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string MastFamily = "Crossing mast", BellFamily = "Crossing bell";
         public const string RequiredVersion = "0.5.0";
         readonly FamilyId familyId;
-        readonly string component, structure, noun;
+        readonly string component, noun;
+        readonly string? structure;
         ExistingEquipmentScene(IGroupWorld world, PartHolds holds, FamilyId familyId, string noun, Capability capability)
             : base(world, holds, capability) {
-            var descriptor = FamilyDescriptors.ById(familyId);
+            var descriptor = FamilyDescriptors.Of(familyId);
             this.familyId = familyId;
             component = descriptor.Component;
             structure = descriptor.Structure;

@@ -314,7 +314,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 return descriptor != null && descriptor.MatchesComponentWithoutStructure ? descriptor.Component : null;
             }
         }
-        protected string StructureId => FamilyDescriptors.ById(FamilyId).Structure;
+        protected string? StructureId => FamilyDescriptors.Of(FamilyId).Structure;
 
         public override bool SupportsMarkerId => true;
         public override bool HasPlacementPreflight => true;

@@ -64,7 +64,7 @@ internal static class ObjectOperations {
             : new Refusal(RefusalCode.Family, NotYetSupported("Objects listed under " + family));
 
     internal static Refusal? SpanInspectionOnlyRefusal(bool controllerHolds) =>
-        InspectionOnlyRefusal(FamilyId.TrackSpan.ToFamilyName(), controllerHolds);
+        InspectionOnlyRefusal(SceneFamilies.TrackSpan, controllerHolds);
 
     internal static bool RefusedEquipment(FamilyId family, Refusal? refusal) =>
         (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && refusal != null;

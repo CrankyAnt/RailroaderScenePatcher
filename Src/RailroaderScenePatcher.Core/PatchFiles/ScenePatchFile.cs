@@ -376,6 +376,6 @@ public sealed class ScenePatchFile {
 
 internal static class VersionRequirement {
     public const string Delivery = "0.5.0";
-    public static string? For(TargetIdentity? target, string structure, string? component, string version) =>
+    public static string? For(TargetIdentity? target, string? structure, string? component, string version) =>
         target != null && (target.Structure == structure || (component != null && target.Structure == null && target.Component == component)) ? version : null;
 }
