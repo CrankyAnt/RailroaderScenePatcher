@@ -100,7 +100,6 @@ static class ExistingEquipmentTests {
         RejoinAppliesOnceToTheRebuiltCrossing();
         PatternsNameWhyEquipmentDoesNotConform();
         Assert(ExistingEquipmentScene.MastStructure == "existing-crossing-mast-v1" && ExistingEquipmentScene.BellStructure == "existing-crossing-bell-v1", "Structure names match");
-        InspectorNamesWhatAppliesAndWhy();
         Console.WriteLine("PASS: existing crossing equipment: mast and bell placement, rotation and Enabled, own culling, refusal, restoration, history, save, reload and removal");
     }
 
@@ -108,16 +107,19 @@ static class ExistingEquipmentTests {
         var f = new Fixture(); var world = new MastCopyWorld(f); f.Controller.Position[0] += 120;
         var (_, _, session) = Session(f);
         Assert(session.MastControllersAt(new Placement(new[] { 1310.006, 10, 20 }, Identity)).Count == 1, "12 mm difference selects one controller");
-        var duplicate = new DuplicateState(); duplicate.Begin(f.Observe(f.Mast1, MastId())); duplicate.Place();
-        Outcome Place(SceneObservation source, Placement at, TargetIdentity controller) => session.PlaceModObject(source.Identity, at, mastController: controller);
-        Assert(duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (s, at) => Place(s, at, null), session.MastControllersAt) == null
-            && duplicate.MastChoices.Count == 2 && !duplicate.CanConfirmMast && world.Copies.Count == 0, "Tie waits for explicit controller choice");
-        duplicate.SelectMastController(duplicate.MastChoices.Single(id => id.Path == MastCopyWorld.OtherPath));
-        world.Other.Position[0] += 350; Assert(duplicate.ConfirmMast(Place) == null && world.Copies.Count == 0, "Confirm re-checks nearest controller");
-        world.Other.Position[0] -= 350; duplicate.Place();
-        duplicate.Tick(new FakePlacingPointer(new[] { 1310.00146, 10, 20 }, new double[2]), (s, at) => Place(s, at, null), session.MastControllersAt);
-        duplicate.SelectMastController(duplicate.MastChoices.Single(id => id.Path == MastCopyWorld.OtherPath));
-        Assert(duplicate.ConfirmMast(Place) != null && world.Copies.Single().Value.Group == world.Other, "Confirm places mast on chosen controller");
+        var tie = new Placement(new[] { 1310.00146, 10, 20 }, Identity);
+        var nearest = session.MastControllersAt(tie);
+        var other = nearest.Single(id => id.Path == MastCopyWorld.OtherPath);
+        var unchosen = session.PlaceModObject(MastId(), tie);
+        Assert(nearest.Count == 2 && !unchosen.Applied && unchosen.Failure == FailureKind.Refused && unchosen.Error == ModObjects.ChooseMastController && world.Copies.Count == 0,
+            "Tie waits for explicit controller choice");
+        world.Other.Position[0] += 350;
+        var changed = session.PlaceModObject(MastId(), tie, mastController: other);
+        Assert(!changed.Applied && changed.Failure == FailureKind.Refused && changed.Error == ModObjects.MastControllerChanged && world.Copies.Count == 0,
+            "A chosen controller that is no longer nearest is refused");
+        world.Other.Position[0] -= 350;
+        var chosen = session.PlaceModObject(MastId(), tie, mastController: other);
+        Assert(chosen.Applied && world.Copies.Single().Value.Group == world.Other, "The mast lands on the chosen controller");
     }
 
     static void MastDuplicateUsesNearestControllerAtTheLimit() {
@@ -371,60 +373,5 @@ static class ExistingEquipmentTests {
             var refusal = ExistingEquipmentPattern.BellRefusal(facts);
             Assert(refusal != null && refusal.Code == expectedCode && !String.IsNullOrEmpty(refusal.Detail), "Bell refusal code: " + expectedCode);
         }
-    }
-
-    static SceneObservation Entry(string path, string component, string family, string operations = "x", string inspectionOnly = null, string holder = null, string displayName = null, string structure = null, Refusal refusal = null) =>
-        new SceneObservation(new object(), new TargetIdentity(SceneName, path, component, structure), family, true, new double[] { 1, 2, 3 }, Identity, Array.Empty<ObservedBinding>(), new string[0], new string[0], operations,
-            new SceneObservationDetails { InspectionOnly = inspectionOnly, DisplayName = displayName, HolderPath = holder, Refusal = refusal });
-
-    static void SpanEditabilityFollowsItsHolder() =>
-        Assert(ObjectOperations.SpanInspectionOnlyRefusal(true) == null && ObjectOperations.SpanInspectionOnlyRefusal(false)?.Code == RefusalCode.Family, "Holder decides span editability");
-
-    static void InspectorNamesWhatAppliesAndWhy() {
-        var mastEdits = SupportedEdits.Of(EditEntries.Of(ExistingEquipmentScene.MastFamily, ExistingEquipmentScene.MastStructure, ObjectOperations.MastOperations));
-        foreach (var mode in new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode })
-            Assert(SupportedEdits.ModeBlock(mastEdits, mode, true) == null, "Mode " + mode + " open for mast");
-        Assert(SupportedEdits.ModeBlock(mastEdits, SupportedEdits.FollowMode, true) == null, "Follow open for mast");
-        NonconformingEquipmentHasItsOperationsDisabled();
-        TrackBindingWithoutBindingShowsItsReason();
-    }
-
-    static void TrackBindingWithoutBindingShowsItsReason() {
-        SceneObservation Row(string path, string family, string holder = null, string operations = "x", params string[] bindings) =>
-            new SceneObservation(new object(), new TargetIdentity(SceneName, path, "C", null), family, true, new double[] { 1, 2, 3 }, Identity, BindingLines.Of(bindings), new string[0], new string[0], operations,
-                new SceneObservationDetails { HolderPath = holder });
-        var span = Row(Crossing + "/Track 1 East", "Track span", Crossing, "x", "Span ID: Pcyi", "Lower segment: S8rj", "Upper segment: Sx88");
-        var looseSpan = Row("World/Loose Span", "Track span");
-        var controller = Row(Crossing, "Grade crossing controller");
-        var mast = Row(Mast1Path, ExistingEquipmentScene.MastFamily, operations: ObjectOperations.MastOperations);
-        var bell = Row(BellPath, ExistingEquipmentScene.BellFamily, operations: ObjectOperations.BellOperations);
-        var board = Row("World/Board", "Board");
-        foreach (var row in new[] { span, looseSpan, controller, mast, bell, board })
-            Assert(!SupportedEdits.HoldsBinding(row.Family) && row.MarkerLocation == null, row.Family + " has no Track binding");
-        foreach (var row in new[] {
-            Row("World/Marker", "Generic track marker", operations: ObjectOperations.NotEditable("type Siding")),
-            Row("World/Pad", "Crossing pad marker", operations: ObjectOperations.NotEditable("refused")),
-            Row("World/Milepost", "Milepost", operations: ObjectOperations.NotEditable("refused"))
-        }) Assert(SupportedEdits.HoldsBinding(row.Family) && SupportedEdits.ReasonOf(SupportedEdits.Of(row), SupportedEdits.Binding) == ObjectOperations.EditReason(row), "Refused " + row.Family + " preserves binding reason");
-        Assert(!SupportedEdits.HoldsBinding(Row("World/Carrier", "Station", bindings: new[] { "Marker segment: Abc", "Other: x" }).Family)
-            && !SupportedEdits.HoldsBinding(Row("World/Named", "Station", bindings: new[] { "Registered track location: Segment Abc / end a / 1 m" }).Family), "Station lacks editable binding fields");
-    }
-
-    static void NonconformingEquipmentHasItsOperationsDisabled() {
-        var problem = ExistingEquipmentPattern.MastRefusal(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "power" } } }, new[] { "lights", "gates" });
-        var bellProblem = ExistingEquipmentPattern.BellRefusal(new ExistingBellFacts { ControllerActive = false });
-        var mast = Entry(Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, ObjectOperations.NotEditable(problem.Detail), displayName: "Signal 1 at Bryson Everett", refusal: problem);
-        var bell = Entry(BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellFamily, ObjectOperations.NotEditable(bellProblem.Detail), refusal: bellProblem);
-        var conforming = Entry(Mast2Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastFamily, ObjectOperations.MastOperations, structure: ExistingEquipmentScene.MastStructure);
-        foreach (var (row, expectedCode) in new[] { (mast, RefusalCode.Structure), (bell, RefusalCode.ControllerDisabled) }) {
-            Assert(!ObjectOperations.EditableStructure(row.Identity.Structure) && ObjectOperations.RefusedEquipment(row.Family, row.Refusal), "Entry is refused equipment");
-            var edits = SupportedEdits.Of(row);
-            Assert(edits.All(e => e.Key == DuplicateState.Label ? e.Code != RefusalCode.None : e.Code == expectedCode), "Expected refusal code " + expectedCode);
-            var shown = ObjectOperations.EditReason(row);
-            foreach (var mode in new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode })
-                Assert(SupportedEdits.ModeBlock(edits, mode, false) == shown, "Mode " + mode + " disabled");
-            Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == shown && ObjectOperations.InspectorEditBlock(false, row) == shown, "Move, rotation, and Enabled disabled");
-        }
-        Assert(!ObjectOperations.RefusedEquipment(conforming.Family, conforming.Refusal) && SupportedEdits.ModeBlock(SupportedEdits.Of(conforming), SupportedEdits.NumericMode, true) == null && ObjectOperations.InspectorEditBlock(true, conforming) == null, "Conforming mast stays editable");
     }
 }

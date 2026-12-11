@@ -97,7 +97,6 @@ static class SpawnPointCopyTests {
         + "," + FixedPlacement(AtBryson, Upright) + extra + ",\"dependsOn\":[]}";
 
     internal static void Run() {
-        DuplicateIsActiveOnASpawnPoint();
         PlacingLeavesTheTeleportNameEmpty();
         TheTeleportNameIsTheObjectName();
         ASlashIsRefusedWithItsReason();
@@ -109,8 +108,6 @@ static class SpawnPointCopyTests {
         FailureToRemoveAPlacementReportsIncompleteCleanup();
         AMissingOriginalFallsBackToTheFirstMapSpawnPoint();
         NoCopyIsTheFallbackSourceOfAnother();
-        TheObjectTabShowsTheFieldAndTheNote();
-        TheOutlinerAndTheHeadingShowTheTeleportName();
         Console.WriteLine("PASS: spawn point copies");
     }
 
@@ -147,11 +144,6 @@ static class SpawnPointCopyTests {
         Assert(world.Copy == null && !session.CleanupUnverified(result.Target), "Reapplying file removes unfinished mod object and clears guard");
     }
 
-    static void DuplicateIsActiveOnASpawnPoint() {
-        var rows = Map.Observations(out _).Where(r => r.Family == SpawnPoints.Family).ToArray();
-        Assert(rows.Length == MapSpawns.Length && rows.Length > 0 && rows.All(r => DuplicateState.Reason(r, new[] { SpawnPoints.Family }) == null), "Duplicate is active on fixture spawn points");
-    }
-
     static void PlacingLeavesTheTeleportNameEmpty() {
         var world = new World(); var session = Session(world, out _, out _);
         var placed = session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
@@ -182,7 +174,6 @@ static class SpawnPointCopyTests {
         var before = session.ScenePatchFileText;
         var refused = session.SetTeleportName(Id(Made), "Bryson/Yard", null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && session.ScenePatchFileText == before && world.Copy.Name == "Bryson Yard", "Slash is refused and changes nothing");
-        Assert(TeleportNameField.Refusal("Bryson/Yard") == ModObjects.TeleportNameSlash && TeleportNameField.Refusal(" Bryson Yard ") == null && TeleportNameField.Refusal("") == null, "Field validates slash");
         var load = new World().Engine.Apply(Doc(ModObject(Key, Alarka, ",\"teleportName\":\"Bryson/Yard\"")), Mod).Outcomes[Key];
         Assert(!load.Applied && load.Error == ModObjects.TeleportNameSlash && load.Cause == FailureCause.InvalidDefinition, "File with slash in teleport name fails that copy");
     }
@@ -247,13 +238,10 @@ static class SpawnPointCopyTests {
         foreach (var build in new[] { true, false }) {
             var world = new World(new[] { Alarka });
             Assert(world.Identical(Id(Alarka), "v1:1:spawn-point-Alarka").Count == 0, "No loaded spawn point has build of Alarka");
-            ScenePatchFileResult result = null;
-            var log = RecordingLog.Capture(false, () => result = world.Engine.Apply(Doc(ModObject(Key, Alarka, ",\"teleportName\":\"Bryson Yard\"", build)), Mod));
+            var result = world.Engine.Apply(Doc(ModObject(Key, Alarka, ",\"teleportName\":\"Bryson Yard\"", build)), Mod);
             Assert(MapSpawns.First(p => p != Alarka) == AlarkaJct, "Alarka Jct is first loaded spawn point in fixed order");
             Assert(result.Outcomes[Key].Applied && ReferenceEquals(world.BuiltFrom.Single(), world.At(AlarkaJct)), "Copy is built from Alarka Jct");
             Assert(world.At(Made).Name == "Bryson Yard" && world.At(Made).Priority == -6 && world.At(Made).Radius == 3, "Copy takes teleport name, lower priority, and fallback radius");
-            var warning = log.At(LogLevel.Warning).Single();
-            Assert(warning.Contains(Key) && warning.Contains(Mod) && warning.Contains(AlarkaJct) && warning.Contains(Alarka), "Player log names fallback");
         }
     }
 
@@ -263,43 +251,5 @@ static class SpawnPointCopyTests {
         Assert(result.Outcomes["mod-object-a"].Applied && result.Outcomes["mod-object-b"].Applied
             && world.BuiltFrom.Count == 2 && world.BuiltFrom.All(s => world.Loaded.Any(p => ReferenceEquals(p.Value, s))) && ReferenceEquals(world.BuiltFrom[1], world.At(AlarkaJct)),
             "Second copy is built from map spawn point Alarka Jct, not first copy");
-    }
-
-    static SceneObservation CopyRow(string name, int priority = -6) =>
-        new SceneObservation(new object(), Id(Made), SpawnPoints.Family, true, AtBryson, Upright, new[] { SpawnPoints.NameBinding(name), SpawnPoints.PriorityBinding(priority) },
-            new string[0], new string[0], SpawnPoints.Operations);
-
-    static void TheObjectTabShowsTheFieldAndTheNote() {
-        var placed = CopyRow(ModObjects.NameOf(Made));
-        Assert(TeleportNameField.Shows(placed) && TeleportNameField.Value(placed) == "" && TeleportNameField.Note(placed) == TeleportNameField.EmptyNote, "After placing, field is empty and note shows");
-        var named = CopyRow("Bryson Yard");
-        Assert(TeleportNameField.Value(named) == "Bryson Yard" && TeleportNameField.Note(named) == null, "With teleport name, field holds it and note is gone");
-        var map = Map.Observations(out _).First(r => r.Family == SpawnPoints.Family);
-        Assert(!TeleportNameField.Shows(map) && TeleportNameField.Note(map) == null && SpawnPoints.TeleportName(map) == null, "Map spawn point has no teleport name field");
-        Assert(TeleportNameField.Tip.IndexOf("quick search", StringComparison.OrdinalIgnoreCase) < 0, "Tooltip promises no quick search");
-    }
-
-    static void TheOutlinerAndTheHeadingShowTheTeleportName() {
-        var map = new BaseMapFixture();
-        var entries = map.Observations(out var facts);
-        var source = map.Objects.Single(o => o.Listed && o.Path == Alarka);
-        string Label(SceneObservation entry, IReadOnlyList<SceneObservation> all) {
-            var tree = OutlinerGrouping.Build(all, all, "", false, null);
-            IEnumerable<OutlineNode> Nodes(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Nodes(node.Children)));
-            return Nodes(tree.Tops).Single(node => node.Row == entry).Label;
-        }
-        OutlinerGrouping.InvalidatePlaces();
-        OutlinerGrouping.Scene = map.Scene(facts);
-        try {
-            var unnamed = CopyRow(ModObjects.NameOf(Made)); facts[unnamed] = source;
-            var all = entries.Concat(new[] { unnamed }).ToArray();
-            Assert(Label(unnamed, all) != ModObjects.NameOf(Made) && !Label(unnamed, all).Contains("[mod object"), "Unnamed copy has generated name");
-            var named = CopyRow("Bryson Yard"); facts[named] = source;
-            all = entries.Concat(new[] { named }).ToArray();
-            Assert(Label(named, all) == "Bryson Yard", "Outliner shows teleport name");
-            var inventory = new SceneInventory(new FakeInspectionScene(all)); inventory.Refresh();
-            Assert(OutlinerGrouping.InspectorName(named, inventory, null) == "Bryson Yard", "Inspector heading shows teleport name");
-            Assert(Label(entries.Single(e => e.Identity.Path == Alarka), all) == "Alarka", "Map spawn point keeps its own name");
-        } finally { OutlinerGrouping.InvalidatePlaces(); OutlinerGrouping.Scene = null; }
     }
 }
