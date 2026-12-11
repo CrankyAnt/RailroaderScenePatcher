@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Families {
             var message = "The patcher couldn't prepare to change location signs: " + reason;
             context.SetStatus?.Invoke(message);
             context.Report?.Invoke("capability", message + ". " + PatcherLog.ReportToAuthor);
-            context.Capabilities.AddUnavailable(Structure, message);
+            context.Capabilities.AddUnavailable(LocationSigns.Structure, message);
         }
 
         protected override bool MatchesTarget(GameObject go) =>
