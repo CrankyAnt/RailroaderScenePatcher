@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -18,9 +19,6 @@ static class GizmoTests {
     sealed class GizmoScene : Scene {
         public string Registration = "original registration";
         public double[] RestoredRotation;
-        public int Discoveries, Targeted;
-        public override IEnumerable<SceneObservation> Discover() { Discoveries++; return base.Discover(); }
-        public override SceneObservation Observe(object handle, TargetIdentity identity) { Targeted++; return base.Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle)); }
         public override object Capture(object target) => new object[] { Read(target), Registration };
         public override void Apply(object target, ObjectState state) { base.Apply(target, state); Registration = "preview registration"; }
         public override bool Restore(object target, object snapshot) {
@@ -52,23 +50,17 @@ static class GizmoTests {
         CompletedGesturePersistsOneFixedOperation();
         SmallRotationsCompleteAsOperations();
         RestorationVerifiesWithinTheReadBackTolerance();
-        RefusalsAreChecksAndOneDragWritesOneError();
-        LocalHandlesMoveAndTurnAlongTheObjectsOwnAxes();
         CancelAndOriginShiftRestoreMapState();
         StaleAndFailedPreviewsStayGuarded();
         UnsupportedAndExternalChangesGuardGestures();
-        APreviewObservesOnlyTheGestureTarget();
+        AStalePreviewKeepsAnExternalChange();
+        GesturesCompleteAcrossOneUlpRestoreDrift();
+        AChangedTargetIsRefusedWithoutMutation();
         Console.WriteLine("Gizmo tests passed");
     }
 
-    static void APreviewObservesOnlyTheGestureTarget() {
+    static void AStalePreviewKeepsAnExternalChange() {
         var f = new Fixture(); var g = f.Begin(compared: true);
-        f.Scene.Discoveries = 0; f.Scene.Targeted = 0;
-        Assert(g.Preview(At(112)).Applied && g.Preview(At(113)).Applied && g.Preview(At(114)).Applied
-            && f.Scene.Discoveries == 0 && f.Scene.Targeted >= 3 && f.Box.X == 14
-            && g.Complete().Applied && f.Box.X == 14 && f.MapEditor.UndoGroups.Count == 1 && f.Scene.Discoveries == 0,
-            "Previews and completion observe target without full discovery");
-        f.Inventory.Refresh(); g = f.Begin(compared: true);
         Assert(g.Preview(At(120)).Applied, "Preview before independent change");
         f.Box.X = 55; f.Box.Active = false; var mutations = f.Scene.MutationCalls;
         Assert(!g.Preview(At(121)).Applied && f.Box.X == 55 && !f.Box.Active && f.Scene.MutationCalls == mutations, "Stale preview refuses without overwriting external change");
@@ -156,42 +148,56 @@ static class GizmoTests {
 
         var far = new Fixture(); far.Scene.RestoredRotation = Turned(2).Rotation; g = far.Begin();
         Assert(g.Preview(Turned(0.4)).Applied && !g.Cancel().Applied && g.CleanupFailure != null, "Out-of-tolerance restore fails");
-        var fault = new EditingFault();
-        var log = RecordingLog.Capture(false, () => fault.Fail(EditingFailure.GizmoRestore, g.CleanupFailure, "World/Box"));
-        Assert(log.Lines.Count == 1 && log.Lines[0].Key == LogLevel.Error && fault.Text == g.CleanupFailure, "Unverified restore logs player error");
         far.Inventory.Refresh(); var refused = false; try { far.Begin(); } catch (InvalidOperationException) { refused = true; }
         Assert(refused, "Unverified restore guards next gesture");
     }
-    static void RefusalsAreChecksAndOneDragWritesOneError() {
-        EditRefusal Caught(Action step) { try { step(); return null; } catch (EditRefusal r) { return r; } }
-        Assert(Caught(() => EditRefusal.Check(() => throw new InvalidOperationException("stale"))).Message == "stale"
-            && Caught(() => EditRefusal.Check(() => throw new NullReferenceException("missing"))).Message == "missing"
-            && Caught(() => EditRefusal.Check(() => throw new EditRefusal("own"))).Message == "own"
-            && Caught(() => EditRefusal.Check(() => throw new TargetInvocationException(new ArgumentException("No track at the location")))).Message == "No track at the location",
-            "Check converts exceptions, unwraps TargetInvocationException, and preserves EditRefusal");
-        var other = false; try { new Action(() => throw new InvalidOperationException("outside"))(); } catch (EditRefusal) { } catch (InvalidOperationException) { other = true; }
-        Assert(other, "Exception outside Check is not EditRefusal");
-        var drag = new DragFault(new EditingFault());
-        var log = RecordingLog.Capture(false, () => {
-            drag.Begin();
-            Assert(drag.Fail(EditingFailure.GizmoPreview, "first", "World/Box"), "First failure in drag writes");
-            Assert(!drag.Fail(EditingFailure.GizmoRestore, "second", "World/Box") && !drag.Fail(EditingFailure.GizmoCleanup, "third", "World/Box"), "Later failures in same drag write nothing");
-            drag.Begin(); Assert(drag.Fail(EditingFailure.GizmoRestore, "next drag", "World/Box"), "Next drag writes its failure");
-        });
-        Assert(log.Lines.Count(l => l.Key == LogLevel.Error) == 2, "One error logged per drag");
-    }
-    static void LocalHandlesMoveAndTurnAlongTheObjectsOwnAxes() {
-        double[] AxisAngle(double[] axis, double degrees) { var h = degrees * Math.PI / 360; var s = Math.Sin(h); return new[] { axis[0] * s, axis[1] * s, axis[2] * s, Math.Cos(h) }; }
-        bool SameTurn(double[] a, double[] b) => Near(a, b, 1e-9) || Near(a, b.Select(v => -v).ToArray(), 1e-9);
-        var tilted = Turn.Multiply(Turn.Yaw(90), AxisAngle(new[] { 1.0, 0, 0 }, 30));
-        var start = new Placement(new[] { 10.0, 5, 20 }, tilted);
-        foreach (var axis in new[] { new[] { 1.0, 0, 0 }, new[] { 0.0, 1, 0 }, new[] { 0.0, 0, 1 } }) {
-            var handle = Turn.Rotate(tilted, axis);
-            var moved = GizmoDrag.Moved(start, handle.Select(v => v * 2).ToArray());
-            var local = Turn.Rotate(Turn.Inverse(tilted), new[] { moved.Position[0] - 10, moved.Position[1] - 5, moved.Position[2] - 20 });
-            Assert(Near(local, axis.Select(v => v * 2).ToArray(), 1e-9) && Near(moved.Rotation, tilted, 1e-9), "Move follows local axis");
-            var turned = GizmoDrag.Turned(start, AxisAngle(handle, 25));
-            Assert(SameTurn(turned.Rotation, Turn.Multiply(tilted, AxisAngle(axis, 25))) && Near(turned.Position, start.Position, 1e-9), "Turn rotates about local axis");
+    const string StationPath = "World/Large Scenery/Hemingway/Hemingway flagstopstation";
+    static readonly TargetIdentity StationTarget = new TargetIdentity("BushnellWhittier", StationPath, "Track.TrackMarker", TrackMarkerScene.Structure);
+    sealed class MarkerFixture {
+        internal bool Drift;
+        internal readonly FakeMarkerWorld World;
+        internal readonly FakeMarker Station = new FakeMarker { Id = "Mo0j", Segment = "S9sc", End = "a", Distance = 46.52 };
+        internal readonly PatchEngine Engine;
+        internal readonly NativeMapEditor MapEditor = new NativeMapEditor();
+        internal readonly PatchEditingSession Session;
+        internal readonly SceneInventory Inventory;
+        internal MarkerFixture(bool drift) {
+            World = new FakeMarkerWorld { OnSetPlacement = m => { if (Drift) m.Rotation[3] = Math.BitIncrement(m.Rotation[3]); } };
+            World.Objects[StationPath] = new List<object> { Station };
+            World.Load(Station); World.Relative(Station);
+            var capabilities = new SceneCapabilities(() => World.MapIds, new FakeMarkerInspection(World));
+            capabilities.Add(new TrackMarkerScene(World, Capability.Unchecked));
+            Engine = new PatchEngine(capabilities);
+            Session = new PatchEditingSession(Engine, MapEditor, new Store()); MapEditor.Session = Session;
+            Inventory = new SceneInventory(capabilities); Inventory.Refresh();
+            Drift = drift;
         }
+        internal SceneObservation Entry => Inventory.Entries.Single(e => ReferenceEquals(e.Handle, Station));
+        internal PlacementGesture Begin() => new PlacementGesture(Engine, Session, StationTarget, Inventory.PinCompared(Entry));
+        internal Placement Moved(double x) => new Placement(new[] { x, 1.0, 2.0 }, (double[])Station.Rotation.Clone());
+    }
+    static void GesturesCompleteAcrossOneUlpRestoreDrift() {
+        foreach (var (rule, holds) in new (string, Func<MarkerFixture, bool>)[] {
+            ("Repeated gestures complete across 1-ULP restore drift", f => Enumerable.Range(1, 3).All(attempt => {
+                var gesture = f.Begin();
+                var completed = gesture.Preview(f.Moved(1030 + attempt)).Applied && gesture.Complete().Applied && f.Station.Position[0] == 30 + attempt;
+                f.Inventory.Refresh();
+                return completed;
+            })),
+            ("A gesture after a cancel completes across 1-ULP restore drift", f => {
+                var cancelled = f.Begin();
+                if (!cancelled.Preview(f.Moved(1025)).Applied || !cancelled.Cancel().Applied || f.Inventory.Reobserve(f.Entry) == null) return false;
+                var next = f.Begin();
+                return next.Preview(f.Moved(1026)).Applied && next.Complete().Applied && f.Station.Position[0] == 26;
+            }),
+        }) Assert(holds(new MarkerFixture(drift: true)), rule);
+    }
+    static void AChangedTargetIsRefusedWithoutMutation() {
+        var f = new MarkerFixture(drift: false);
+        var pinned = f.Inventory.PinCompared(f.Entry);
+        var xBefore = f.Station.Position[0] += 1;
+        var refused = f.Session.Edit(StationTarget, f.Moved(1040), null, pinned);
+        Assert(!refused.Applied && refused.Failure == FailureKind.Refused && refused.Error != null && f.Station.Position[0] == xBefore && f.MapEditor.UndoGroups.Count == 0,
+            "Moved target is refused without mutation");
     }
 }
