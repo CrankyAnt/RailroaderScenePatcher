@@ -308,16 +308,4 @@ sealed class BaseMapFixture {
         }
         return rows;
     }
-
-    public IOutlinerScene Scene(Dictionary<SceneObservation, BaseMapObject> source) => new FixtureScene { Map = this, Source = source };
-    sealed class FixtureScene : IOutlinerScene {
-        public BaseMapFixture Map; public Dictionary<SceneObservation, BaseMapObject> Source;
-        public string WorldKey => "base map";
-        public IHierarchyNode Facts(SceneObservation entry) => Source[entry].Node;
-        public double[] Bounds(SceneObservation entry) => null;
-        public double[] Displacement(SceneObservation entry) => null;
-        public ISceneEvidence Evidence => Map.Evidence;
-        public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) =>
-            Map.MapData.Concat(Map.Objects.Where(o => !o.Listed).SelectMany(o => ScenePlaces.SourcesOf(o.Path, o.At)));
-    }
 }

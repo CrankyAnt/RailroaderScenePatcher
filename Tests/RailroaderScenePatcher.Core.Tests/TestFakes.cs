@@ -46,16 +46,6 @@ sealed class BackupStore : Store, IVersionBackupStorage {
     public bool VersionBackupExists(string path) => Backup != null;
 }
 
-sealed class FakePlacingPointer : IPlacingPointer {
-    readonly double[] pointer, click, point;
-    public FakePlacingPointer(double[] point, double[] click = null, double[] pointer = null) {
-        this.point = point; this.click = click; this.pointer = pointer ?? click ?? new double[2];
-    }
-    public double[] Pointer => pointer;
-    public double[] WorldClick => click;
-    public double[] MapPoint(double[] screen) => point;
-}
-
 sealed class EditSessionWorld {
     public Scene Scene = new Scene();
     public Box Box = new Box { Position = new[] { -93.0, 8.0, 9.0 }, Rotation = new[] { 0.0, 1.0, 0.0, 0.0 } };
