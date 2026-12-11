@@ -195,7 +195,7 @@ namespace RailroaderScenePatcher.Families {
 
         public virtual string? PlacementProblem(object target) => ProblemRefusal(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true)?.Detail;
 
-        protected static Refusal CheckGenericMarkerShape(GameObject go, out TrackMarker marker) {
+        protected static Refusal? CheckGenericMarkerShape(GameObject go, out TrackMarker marker) {
             var markers = go.GetComponents<TrackMarker>();
             marker = markers.Length == 1 ? markers[0] : null;
             return MarkerPattern.RefusalDetail(new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), go.GetComponent<MilePost>() != null, go.GetComponent<TrackCurveMeshBuilder>() != null,
