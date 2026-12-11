@@ -4,8 +4,6 @@ using System.Collections.Generic;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 
-// Straight segments along the map x axis, each from its start: the point of a segment nearest to a map position is
-// its start plus the position's x offset, clamped to the segment. A segment ID may be missing or loaded twice.
 sealed class FakeSegmentGeometry : ISegmentGeometry {
     public readonly Dictionary<string, List<double>> Lengths = new Dictionary<string, List<double>>();
     public readonly Dictionary<string, double> Starts = new Dictionary<string, double>();
@@ -21,7 +19,6 @@ static class PadDistanceTests {
 
     internal static void Run() {
         var track = Track();
-        // S1 runs from x 100 (end a) to x 230.945 (end b); crossing pads always bind from end a.
         foreach (var (x, y, z, dist, label) in new[] {
             (112.5, 4.0, -3.0, 12.5, "on segment near a"), (220.945, 0.0, 0.0, 120.945, "on segment near b"),
             (50.0, 0.0, 0.0, 0.0, "clamped before a"), (400.0, 0.0, 0.0, 130.945, "clamped past b"),

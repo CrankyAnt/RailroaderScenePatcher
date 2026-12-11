@@ -6,8 +6,6 @@ using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 
-// Plain track N0 -S1- N1 -S2- N2 -S3- N3 -S4- N4, west to east. The island lies on S2. S1 and S3 run east to west, so the
-// west approach leaves S2 at end A and the east approach crosses a segment whose end A points away from the island.
 sealed class LineRoutes : ICircuitRoutes {
     readonly (string Id, double Length, bool AWest)[] line = { ("S1", 80, false), ("S2", 100, true), ("S3", 60, false), ("S4", 120, true) };
     public readonly List<string> Asked = new List<string>();
@@ -22,7 +20,6 @@ sealed class LineRoutes : ICircuitRoutes {
         for (var k = i; k != j + step; k += step) route.Add(Segment(k));
         return route;
     }
-    // Mirrors GetCarsOnSpan: from lower away from lower.end, onward through the far node while the next segment is on the route.
     public string Walk(SpanRange span) {
         var route = Route(span.From, span.To);
         if (route.Count == 1) return route[0].Segment;
@@ -49,7 +46,6 @@ static class InwardSpanTests {
     static string Text(SpanRange r) => r.From.Segment + " " + r.From.End + " " + r.From.Distance + " / " + r.To.Segment + " " + r.To.End + " " + r.To.Distance;
 
     static void DetectionSpansAreWrittenInTheGamesInwardForm() {
-        // (case, picked approach, expected approach); the island as picked, both ends A, is expected as S2 a 45 / S2 b 45.
         var cases = new (string Name, SpanRange Picked, SpanRange Expected)[] {
             ("west, multi-segment, leaves its first segment at end A", Span(At("S2", "a", 45), At("S1", "a", 70)), Span(At("S2", "b", 55), At("S1", "b", 10))),
             ("west, picked from the far end", Span(At("S1", "a", 70), At("S2", "a", 45)), Span(At("S2", "b", 55), At("S1", "b", 10))),

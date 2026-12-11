@@ -9,15 +9,16 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class DetectionCheckTests {
+    static readonly string[] OutsideSegmentInformation = { "Span PA upper end outside segment." };
     static TrackLocation At(string segment, string end, double distance) => new TrackLocation(segment, end, distance);
     static FakeDetectionTrack Track() => new FakeDetectionTrack().Segment("S1", 100).Segment("S2", 200).Segment("S3", 100);
-    static ISet<string> Ids(FakeDetectionTrack track) => new HashSet<string>(track.Segments.Keys, StringComparer.Ordinal);
+    static HashSet<string> Ids(FakeDetectionTrack track) => new HashSet<string>(track.Segments.Keys, StringComparer.Ordinal);
     static DetectionSpan[] Valid() => new[] {
         new DetectionSpan("PA", At("S2", "a", 50), At("S1", "a", 50)),
         new DetectionSpan("PI", At("S2", "a", 50), At("S2", "a", 70)),
         new DetectionSpan("PB", At("S2", "a", 70), At("S3", "a", 50)) };
     static string Lines(DetectionFindings f) => String.Join(" | ", f.Problems.Concat(f.Information).Concat(f.Notes));
-    static DetectionFindings Check(IDetectionTrack track, DetectionSpan[] spans = null, ISet<string> ids = null, string? circuit = "PI", string? reason = null, int index = 0) =>
+    static DetectionFindings Check(IDetectionTrack track, DetectionSpan?[]? spans = null, ISet<string>? ids = null, string? circuit = "PI", string? reason = null, int index = 0) =>
         CircuitSpanChecks.Findings(index, circuit, spans ?? Valid(), ids ?? Ids((track as CountingTrack)?.Inner ?? (track as ThrowingTrack)?.Inner ?? (FakeDetectionTrack)track), track, reason);
 
     public static void Run() {
@@ -31,16 +32,16 @@ static class DetectionCheckTests {
         Console.WriteLine("PASS: crossing detection checks");
     }
 
-    static DetectionSpan[] With(DetectionSpan[] spans, int index, DetectionSpan span) { spans[index] = span; return spans; }
+    static DetectionSpan?[] With(DetectionSpan?[] spans, int index, DetectionSpan? span) { spans[index] = span; return spans; }
     static FakeDetectionTrack NoRoute(FakeDetectionTrack track, DetectionSpan span) { track.NoRoutes.Add(FakeDetectionTrack.Key(span.Lower, span.Upper)); return track; }
 
     static void FindingsSortEachFaultIntoProblemsInformationAndNotes() {
         const string reason = "Missing script on the crossing object";
-        DetectionSpan[] Island(double lower, double upper) => With(Valid(), 1, new DetectionSpan("PI", At("S2", "a", lower), At("S2", "a", upper)));
+        DetectionSpan?[] Island(double lower, double upper) => With(Valid(), 1, new DetectionSpan("PI", At("S2", "a", lower), At("S2", "a", upper)));
         var bryson = new FakeDetectionTrack().Segment("S9xx", 149.9).Segment("Sz8t", 54.3).Segment("S8rj", 25.4).Segment("Sx88", 212.2)
             .Segment("Snp1", 158.1).Segment("Sccw", 59.255).Segment("S63c", 450.8).Segment("S3ddf", 91.0);
         var setup2 = new FakeDetectionTrack().Segment("S1nb", 200).Segment("St3r", 434.58).Segment("Ssay", 200);
-        var rows = new (string Case, Func<IDetectionTrack> Track, DetectionSpan[] Spans, string? Circuit, string? Reason, int Index, int Problems, int Information, int Notes, string[] Names)[] {
+        var rows = new (string Case, Func<IDetectionTrack> Track, DetectionSpan?[] Spans, string? Circuit, string? Reason, int Index, int Problems, int Information, int Notes, string[] Names)[] {
             ("end outside its segment", () => Track().Segment("S1", 40), Valid(), "PI", null, 0, 1, 0, 0, new[] { "PI", "PA", "S1", "50", "40" }),
             ("ends within the game's tolerance", () => Track(), Island(-0.00005, 200.00005), "PI", null, 0, 0, 0, 0, Array.Empty<string>()),
             ("upper end past the tolerance", () => Track(), Island(0, 200.001), "PI", null, 0, 1, 0, 0, new[] { "PI" }),
@@ -93,18 +94,18 @@ static class DetectionCheckTests {
             "Grade crossing controller", true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "none",
             new SceneObservationDetails { Information = information });
         var before = Entry("Span PA upper end outside segment."); var after = Entry("Span PA has no track route.");
-        Assert(before.Information.SequenceEqual(new[] { "Span PA upper end outside segment." }) && before.Problems.Count == 0
+        Assert(before.Information.SequenceEqual(OutsideSegmentInformation) && before.Problems.Count == 0
             && before.Difference(after) != null && before.Matches(Entry(before.Information.ToArray())) && !before.Matches(after), "Information stays distinct and tracks staleness");
     }
 
     static void OnlyTheControllerItselfIsJudgedWithItsOwnRefusal() {
         const string shared = "2 objects share this hierarchy path and component";
-        foreach (var (itself, structure, coverage, path, expectedJudge, expectedRefusal) in new (bool, string, string, string, bool, string)[] {
+        foreach (var (itself, structure, coverage, path, expectedJudge, expectedRefusal) in new (bool, string?, string?, string?, bool, string?)[] {
             (false, null, null, null, false, null), (false, CrossingCoverageScene.Structure, null, null, false, null),
             (true, CrossingCoverageScene.Structure, null, null, true, null), (true, null, "Missing script on the crossing object", null, true, "Missing script on the crossing object"),
             (true, null, null, shared, true, shared), (true, null, null, null, true, CircuitSpanChecks.NoCoverageEdit)
         }) Assert(CircuitSpanChecks.Judges(itself, structure, coverage, path, out var refusal) == expectedJudge && refusal == expectedRefusal, "Judges mismatch");
-        var spans = Valid(); spans[2] = null;
+        DetectionSpan?[] spans = Valid(); spans[2] = null;
         var findings = Check(Track(), spans, reason: CircuitSpanChecks.NoCoverageEdit, index: 1);
         Assert(findings.Problems.Count == 0 && findings.Information.Count == 1 && findings.Information[0].Contains(CircuitSpanChecks.NoCoverageEdit), "Neutral refusal moves finding to information");
     }
