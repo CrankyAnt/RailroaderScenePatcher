@@ -508,19 +508,20 @@ static class ModObjectCrossingTests {
     static SceneObservation Crossbuck(string path, string padMarkerId = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, SceneObjects.ComponentType, SceneObjects.Structure, padMarkerId),
         SceneObjectRules.Family, true, new double[] { 0, 0, 0 }, Upright, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement",
         new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
-    static SceneObservation PadRow(string path, string markerId) => new SceneObservation(new object(), PadId(path), SceneFamilies.CrossingPad, true,
+    static SceneObservation PadRow(string path, string markerId, string replacedBy = null) => new SceneObservation(new object(), PadId(path), SceneFamilies.CrossingPad, true,
         new double[] { 0, 0, 0 }, Upright, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement",
-        new SceneObservationDetails { MarkerBindings = new[] { SceneObservation.MarkerIdBinding(markerId, "Generic") }, MarkerId = markerId });
+        new SceneObservationDetails { MarkerBindings = new[] { SceneObservation.MarkerIdBinding(replacedBy ?? markerId, "Generic") }, MarkerId = replacedBy ?? markerId,
+            OriginalPadMarkerId = replacedBy == null ? null : markerId });
     // Puts one crossing object at the path into the inventory and, unless inWorld is false, into the world Resolve
     // reads: its crossbucks, each with the pad marker ID the native rule gives it, and a pad in it for each marker ID.
-    static void Stand(FakeInspectionScene listed, Standing world, string path, string[] padIds, int crossbucks = 2, string crossbuckPadId = null, bool inWorld = true) {
+    static void Stand(FakeInspectionScene listed, Standing world, string path, string[] padIds, int crossbucks = 2, string crossbuckPadId = null, bool inWorld = true, string replacedBy = null) {
         var crossing = new object();
         if (inWorld) {
             if (!world.Objects.TryGetValue(path, out var at)) world.Objects[path] = at = new List<object>();
             at.Add(crossing); world.Pads[crossing] = padIds;
         }
         for (var i = 0; i < crossbucks; i++) listed.Objects.Add(Crossbuck(path + "/Sign-Crossing0 (" + (i + 1) + ")", crossbuckPadId));
-        foreach (var id in padIds) { var pad = PadRow(path + "/Crossing Pad", id); listed.Objects.Add(pad); listed.Holders[pad.Handle] = crossing; }
+        foreach (var id in padIds) { var pad = PadRow(path + "/Crossing Pad", id, replacedBy); listed.Objects.Add(pad); listed.Holders[pad.Handle] = crossing; }
     }
     static string ScenePatchFile(TargetIdentity target) =>
         Doc("\"crossing\":{\"target\":{\"scene\":\"" + target.Scene + "\",\"path\":\"" + target.Path + "\",\"component\":\"" + target.Component + "\",\"structure\":\"" + target.Structure + "\""
@@ -564,6 +565,8 @@ static class ModObjectCrossingTests {
         var unnamed = ListedScene(); var unnamedWorld = new Standing();
         Stand(unnamed, unnamedWorld, OldRiverPath, new[] { "Mold1" }, crossbucks: 1);
         Stand(unnamed, unnamedWorld, OldRiverPath, new[] { "Mold2" }, crossbucks: 0);
+        var replaced = ListedScene(); var replacedWorld = new Standing();
+        foreach (var id in new[] { "Mold1", "Mold2", "Mold3" }) Stand(replaced, replacedWorld, OldRiverPath, new[] { id }, crossbuckPadId: id, replacedBy: id == "Mold2" ? "Mreplacement" : null);
         foreach (var (inv, w, target, expected, label) in new[] {
             (listed, standing, placed.Target, 1, "The copy"),
             (listed, standing, CrossingObjectScene.Identity(Scene, AlarkaPath, "Malk"), 1, "A pad marker ID at its own path"),
@@ -576,6 +579,10 @@ static class ModObjectCrossingTests {
             (shared, sharedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold1"), 1, "Pad ID of a crossing at a shared path"),
             (unnamed, unnamedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath), 2, "Shared path without crossbuck pad IDs"),
             (unnamed, unnamedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold2"), 1, "Pad ID at shared path without crossbuck IDs"),
+            (replaced, replacedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold2"), 1, "Original pad ID of a crossing whose pad ID was replaced"),
+            (replaced, replacedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mreplacement"), 0, "Replacement pad ID names no crossing"),
+            (replaced, replacedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold1"), 1, "Sibling beside a replaced pad ID"),
+            (replaced, replacedWorld, CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold3"), 1, "Other sibling beside a replaced pad ID"),
         })
             Agrees(inv, w, target, expected, label);
         Assert(PadRow("p", "Mx").MarkerId == "Mx", "A pad's marker ID is the one the inventory observed");
