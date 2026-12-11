@@ -11,59 +11,14 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
+using NativeObservation;
 using Newtonsoft.Json.Linq;
-using Railroader.Modding;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-
-namespace NativeObservation;
-
-public sealed class ObservationEntry : IModEntryPoint, IWorldLifecycle {
-    GameObject? host;
-    Observation? probe;
-
-    public void OnModLoad(IModContext context) {
-        var created = new GameObject("Issue39 observation");
-        host = created;
-        UnityEngine.Object.DontDestroyOnLoad(created);
-        var added = created.AddComponent<Observation>();
-        probe = added;
-        added.Init(context.ModDirectory);
-    }
-
-    public void OnWorldLoad() {
-        var current = probe;
-        if (current != null) current.WorldLoad();
-    }
-
-    public void OnWorldUnload() {
-        var current = probe;
-        if (current != null) current.WorldUnload();
-    }
-
-    public void OnModUnload() {
-        var created = host;
-        if (created != null) UnityEngine.Object.Destroy(created);
-    }
-}
-
-public static class TraceLoad {
-    public static bool Unassigned(JObject? trace) => trace != null && string.IsNullOrEmpty((string?)trace["sourceLoadId"]);
-
-    public static void Assign(JObject trace, string? loadId) {
-        if (!Unassigned(trace) || string.IsNullOrEmpty(loadId)) return;
-        trace["sourceLoadId"] = loadId;
-        trace["sourceLifecycle"] = "active-world";
-        trace["assignedAtWorldLoad"] = true;
-    }
-
-    public static string Event(JObject? trace, string? loadId) =>
-        (string?)trace?["sourceLoadId"] == loadId ? "attempt-trace" : "unassigned-attempt-trace";
-}
 
 internal sealed class SnapshotLabel {
     SnapshotLabel(string text, bool baseline) {
@@ -81,7 +36,7 @@ internal sealed class SnapshotLabel {
     internal static SnapshotLabel Trace(string? stage) => new("trace-" + stage, false);
 }
 
-public sealed class Observation : MonoBehaviour {
+internal sealed class Observation : MonoBehaviour {
     const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     const string Home = @"C:\TMP\RailroaderMapResearch\RuntimeHome";
     const string Mod = Home + @"\Mods\Issue39Observation";
@@ -176,13 +131,17 @@ public sealed class Observation : MonoBehaviour {
 
     static int? EngineRuntimeId() {
         try {
-            var patcher = Resources.FindObjectsOfTypeAll<PatcherBehaviour>().SingleOrDefault(c => c != null);
+            var patcher = Patchers().SingleOrDefault(c => c != null);
             var engine = patcher == null ? null : Read(patcher, "engine");
             return engine == null ? null : RuntimeHelpers.GetHashCode(engine);
         } catch {
             return null;
         }
     }
+
+    static readonly Type PatcherType = typeof(PatcherBehaviour);
+
+    static IEnumerable<Component> Patchers() => Resources.FindObjectsOfTypeAll(PatcherType).OfType<Component>();
 
     static string PatcherAssembly => typeof(RailroaderScenePatcher.EntryPoint).Assembly.Location;
 
@@ -193,6 +152,8 @@ public sealed class Observation : MonoBehaviour {
     }
 
     static bool IsPresent(object? value) => value is UnityEngine.Object native ? native != null : value != null;
+
+    static bool Absent(object? value) => !IsPresent(value);
 
     void LoadReference() {
         var path = Path.Combine(Folder, "Baseline.json");
@@ -246,7 +207,7 @@ public sealed class Observation : MonoBehaviour {
             GuardHome();
             var manager = Read(TypeNamed("Map.Runtime.MapManager"), "Instance");
             terrain = manager;
-            if (manager == null) return;
+            if (manager == null || Absent(manager)) return;
             mapId = ActiveMap();
             var fixture = mapId == FixtureMap;
             var built = manager.GetType().GetEvent("OnTileBuilt", F);
@@ -477,10 +438,16 @@ public sealed class Observation : MonoBehaviour {
         var index = Convert.ToInt32(Read(token, "<Index>k__BackingField"), CultureInfo.CurrentCulture);
         var removed = (bool)Value(Read(token, "<IsRemoved>k__BackingField"));
         var manager = Read(token, "Manager");
-        var spheres = (BoundingSphere[]?)Read(manager, "_spheres");
-        var count = (int)Value(Read(manager, "_sphereCount"));
         j["index"] = index;
         j["removed"] = removed;
+        if (Absent(manager)) {
+            j["managerInstanceId"] = null;
+            j["sphereCount"] = null;
+            j["member"] = false;
+            return j;
+        }
+        var spheres = (BoundingSphere[]?)Read(manager, "_spheres");
+        var count = (int)Value(Read(manager, "_sphereCount"));
         j["managerInstanceId"] = manager is UnityEngine.Object u ? u.GetInstanceID() : null;
         j["sphereCount"] = count;
         var member = !removed && index >= 0 && index < count && index < ((BoundingSphere[])Value(spheres)).Length;
@@ -546,6 +513,7 @@ public sealed class Observation : MonoBehaviour {
     static JObject SaveContext() {
         var mapEditor = (bool)Value(Read(TypeNamed("Game.ActiveMapDefinition"), "IsEditTarget"));
         var manager = Read(TypeNamed("Game.State.SaveManager"), "Shared");
+        if (Absent(manager)) manager = null;
         var path = manager == null ? null : Read(manager, "RailroadPath") as string;
         if (!string.IsNullOrEmpty(path) && !Path.GetFullPath(path).StartsWith(Home + @"\Saves\", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Save context points outside the isolated Saves directory");
@@ -577,7 +545,7 @@ public sealed class Observation : MonoBehaviour {
                 && !board.GetComponentsInChildren<Component>(true).Any(c => c == null || (c.GetType().FullName ?? "").StartsWith("Track.", StringComparison.Ordinal));
             boardData["eligible"] = eligible;
             var graph = Read(TypeNamed("Track.Graph"), "Shared");
-            var patcher = Resources.FindObjectsOfTypeAll<PatcherBehaviour>().Single();
+            var patcher = Patchers().Single();
             var engine = Read(patcher, "engine") ?? throw new InvalidOperationException("No engine");
             var (maskData, modifiers) = Mask(ComponentAt(board, CircleMapMask));
             var registeredMasks = modifiers.OfType<JObject>().Where(x => (bool?)x["registered"] == true).ToArray();
@@ -681,7 +649,7 @@ public sealed class Observation : MonoBehaviour {
         try {
             Guard();
             if (!ready) throw new InvalidOperationException("Not ready");
-            var matches = Resources.FindObjectsOfTypeAll<PatcherBehaviour>().Where(c => c != null).ToArray();
+            var matches = Patchers().Where(c => c != null).ToArray();
             if (matches.Length != 1) throw new InvalidOperationException("Patcher count=" + matches.Length);
             var p = matches[0];
             var engine = Read(p, "engine") ?? throw new InvalidOperationException("No engine");
@@ -1281,7 +1249,7 @@ public sealed class Observation : MonoBehaviour {
             if (!HomeValid()) throw new InvalidOperationException("Unexpected home or observer mod");
             var nativeType = TypeNamed("RailroaderScenePatcher.Session.NativeInventory");
             var sceneObjectsType = TypeNamed("RailroaderScenePatcher.Families.NativeSceneObjects");
-            var patchers = Resources.FindObjectsOfTypeAll<PatcherBehaviour>().Where(c => c != null).ToArray();
+            var patchers = Patchers().Where(c => c != null).ToArray();
             var inventory = patchers.Length == 1 ? Read(patchers[0], "inventory") as SceneInventory : null;
             var source = "live";
             if (inventory == null) {
