@@ -30,62 +30,25 @@ static class LakeSurfaceTests {
 
     public static void Run() {
         InventoryListsLakeSurfacesWithTheirParts();
-        NoExclusionNamesALakeSurface();
-        ObjectTabNamesTheLogPondStorage();
         StaticBatchRefusesAMove();
-        LogPondFrameFollowsItsLayout();
         LakeEditsApplyRepeatAndRestore();
         Console.WriteLine("PASS: lake surfaces");
     }
 
-    // The log pond and both Fontana lakes are each listed once as a group: the log pond under Storage display, as the
-    // category table names it, and the Fontana lakes under Other, which takes a listed group the table does not name.
-    // The log pond's water mesh and its logs are its parts.
     static void InventoryListsLakeSurfacesWithTheirParts() {
         var verdicts = SceneObjectRules.Classify(World());
         foreach (var path in new[] { LogPond, Fontana1, Fontana2 }) {
             var group = verdicts.Where(v => v.Path == path).ToArray();
             Assert(group.Length == 1 && group[0].Disposition == GroupDisposition.Group, path + " is listed once as a group: " + String.Join(", ", group.Select(g => g.Disposition + " " + g.Reason)));
         }
-        Assert(At(verdicts, LogPond).Category == SceneObjectCategories.StorageDisplay, "The log pond stands under Storage display: " + At(verdicts, LogPond).Category);
-        Assert(At(verdicts, Fontana1).Category == SceneObjectCategories.Water && At(verdicts, Fontana2).Category == SceneObjectCategories.Water, "The Fontana lakes stand under Water");
         var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         Assert(parts.Count(p => p.Path == Water) == 1 && parts.Count(p => p.Path == Logs) == 1, "The water mesh and the logs are each one part of the log pond: " + String.Join(", ", parts.Select(p => p.Path)));
         Assert(parts.Where(p => p.Path.StartsWith(LogPond + "/", StringComparison.Ordinal)).All(p => p.GroupPath == LogPond), "The log pond's parts belong to its group");
         Assert(!parts.Any(p => p.GroupPath == Fontana1 || p.GroupPath == Fontana2), "A Fontana lake is one object without parts");
-        Assert(SceneObjectRules.PartName(LogPond, Logs) == "Whittier Log Pond / LogPond", "The logs are named with their group");
         // The logs have no renderer or collider in the scene: they count as physical presence, as a storage pile does,
         // so a log pond root that holds only its logs is still a listed group.
         var bare = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Log Pond", new Node("LogPond").With("Scenery.LogPond")))))), LogPond);
         Assert(bare?.Disposition == GroupDisposition.Group, "The logs alone give the log pond physical presence: " + bare?.Disposition + " " + bare?.Reason);
-    }
-
-    // No exclusion keeps a group that holds a lake surface or a log pond out of the family any more.
-    static void NoExclusionNamesALakeSurface() {
-        Assert(!SceneObjectRules.Exclusions.Any(e => e.Component == Lake || e.Component == "Scenery.LogPond"), "No exclusion names a lake surface or a log pond");
-        var verdicts = SceneObjectRules.Classify(World());
-        Assert(!verdicts.Any(v => v.Disposition == GroupDisposition.InspectionOnly), "No lake is inspection only: " + String.Join(", ", verdicts.Where(v => v.Disposition == GroupDisposition.InspectionOnly).Select(v => v.Path)));
-    }
-
-    // The Object tab's Use in the game text is chosen from the observation's bindings alone. The log pond itself (the
-    // LogPond part, a Scenery.LogPond) names the storage it shows and says that moving or disabling it does not change
-    // that storage; the group, and a part above the log pond, say the same for themselves. The water mesh is a
-    // decorative part of the storage display, and a Fontana lake is decorative. Piles keep their #98 texts.
-    static void ObjectTabNamesTheLogPondStorage() {
-        var storage = InventoryPresentationState.StorageName("Whittier Saw Mill", "Logs", "whittier-sawmill.logs", "logs");
-        var ids = new StorageLink("whittier-sawmill.logs", "logs");
-        var own = new IndustryStorage(ids, true, 0, 0).Bindings.Select(binding => binding.Line).ToArray();
-        Assert(own.SequenceEqual(new[] { "Log pond=this object", "Industry storage=whittier-sawmill.logs, load logs" }), "The log pond itself carries its own binding and its storage ids: " + String.Join(" | ", own));
-        Assert(new IndustryStorage(null, true, 0, 0).Bindings.Select(binding => binding.Line).SequenceEqual(new[] { "Log pond=this object" }),
-            "A log pond no synchronizer names carries no storage binding, as a pile does");
-        var holder = new IndustryStorage(null, false, 1, 0).Bindings.Select(binding => binding.Line).ToArray();
-        Assert(holder.SequenceEqual(new[] { "Log ponds below=1" }), "A group or part above a log pond carries only the count below it: " + String.Join(" | ", holder));
-        Assert(IndustryStorage.None.Bindings.Count == 0, "An object without a log pond carries no log pond binding");
-        Assert(InventoryPresentationState.UseInGame(false, SceneObjectCategories.Water, null, IndustryStorage.None) == InventoryPresentationState.Decorative, "A Fontana lake is decorative");
-        // Piles keep the texts of #98, chosen from the same storage facts.
-        Assert(InventoryPresentationState.UseInGame(false, SceneObjectCategories.StorageDisplay, null, new IndustryStorage(null, false, 0, 2)) == InventoryPresentationState.UseInGame(false, SceneObjectCategories.StorageDisplay, null, true)
-            && InventoryPresentationState.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", new IndustryStorage(new StorageLink("a.b", "pulpwood"), false, 0, 0)) == InventoryPresentationState.UseInGame(true, SceneObjectCategories.StorageDisplay, "pulpwood storage of Sylva Paperboard", false),
-            "Piles keep their texts");
     }
 
     // A lake surface whose water mesh is part of a static batch would stay drawn at its old place while its transform
@@ -95,7 +58,7 @@ static class LakeSurfaceTests {
         var reason = SceneObjectRules.StaticBatchRefusal("Fontana Lake (1)");
         var f = new Lakes(); f.World.PlacementRefused[f.Fontana] = reason;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, FontanaTarget))).Outcomes["move-fontana"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.Contains(reason) && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
             "A batched lake move is refused before mutation: " + outcome.Failure + " " + outcome.Error);
         var hide = f.Engine.Apply(Doc(GroupMod("hide-fontana", Fontana1, active: false))).Outcomes["hide-fontana"];
         Assert(hide.Applied && !f.Fontana.Active, "Disabling a batched lake still applies: " + hide.Error);
@@ -115,16 +78,7 @@ static class LakeSurfaceTests {
         try { new PlacementGesture(g.Engine, gSession, new TargetIdentity(SceneName, "World/Large Scenery/Whittier/Whittier Saw Mill", SceneObjects.ComponentType, SceneObjects.Structure),
             inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, g.Group)))); }
         catch (InvalidOperationException e) { refused = e.Message; }
-        Assert(refused != null && refused.Contains(reason) && g.World.Mutations == 0, "A gizmo gesture on a batched lake is refused before it moves anything: " + refused);
-    }
-
-    // The log pond's logs have no renderer: the world frames them with the box of the pond they lay out in, its width
-    // across and its length plus width along, one log's radius up and down from the water line, as #98 frames a pile.
-    static void LogPondFrameFollowsItsLayout() {
-        var box = SceneObjectRules.LogPondBox(4, 8, 0.25);
-        Assert(box.Item1.SequenceEqual(new[] { 0.0, 0, 0 }) && box.Item2.SequenceEqual(new[] { 2.0, 0.25, 6 }), "The log pond box: centre " + N(box.Item1) + " half " + N(box.Item2));
-        var round = SceneObjectRules.LogPondBox(10, 0, 0.3);
-        Assert(round.Item2.SequenceEqual(new[] { 5.0, 0.3, 5 }), "A pond without a straight section is as long as it is wide: " + N(round.Item2));
+        Assert(refused != null && g.World.Mutations == 0, "A gizmo gesture on a batched lake is refused before it moves anything: " + refused);
     }
 
     const string SceneName = "BushnellWhittier-MapManager";

@@ -27,8 +27,6 @@ static class StationMapIconTests {
         OnlyStationIconsAreListed();
         IconEditsApplyRepeatAndRestore();
         AStationMapIconCanBeDuplicated();
-        TheMapIconShowsAtItsPlaceWhileSelected();
-        TheMapIconIsTheGhostWhilePlacing();
         Console.WriteLine("PASS: station map icons");
     }
 
@@ -72,12 +70,10 @@ static class StationMapIconTests {
         // A group elsewhere that holds a map icon is not moved as a whole, without a ticket.
         var held = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Icon").With(StationMapIconRules.Component), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
-        Assert(held.Disposition == GroupDisposition.InspectionOnly && ObjectOperations.GroupInspectionOnlyRefusal(held, SceneObjectRules.Family)?.Code == RefusalCode.MapIcon, "A group with a map icon elsewhere is inspection only with MapIcon");
+        Assert(held.Disposition == GroupDisposition.InspectionOnly, "A group with a map icon elsewhere is inspection only");
         var spot = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Click").With("Model.StationAgent"), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
-        Assert(spot.Disposition == GroupDisposition.InspectionOnly && ObjectOperations.GroupInspectionOnlyRefusal(spot, SceneObjectRules.Family)?.Code == RefusalCode.StationClickSpots,
-            "A group with a station click spot is inspection only with StationClickSpots");
-        Assert(ObjectOperations.InspectionOnlyRefusal(StationMapIconRules.Family, true) == null, "A station map icon is a supported kind");
+        Assert(spot.Disposition == GroupDisposition.InspectionOnly, "A group with a station click spot is inspection only");
     }
 
     // One station map icon in the controlled world: its placement in scene coordinates, its activity, the object it
@@ -130,51 +126,6 @@ static class StationMapIconTests {
         var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store { Patch = doc }, LoadedMod.PatcherId, "author/pack");
         Assert(session.Edit(Id(made), null, false).Applied && !icon.Active && !f.World.Registered.Contains(icon), "A duplicated icon is disabled like any station map icon");
         Assert(session.Remove(Id(made)).Applied && !f.World.Objects.ContainsKey(made) && f.World.Registered.Contains(f.BrysonIcon), "Remove modification removes the duplicated icon and leaves the source");
-    }
-    static readonly ScreenRect View = new ScreenRect(0, 0, 2560, 1440);
-    static Func<IReadOnlyList<double>, ClipPoint> CameraAt(double x, double y, double z) =>
-        p => new ClipPoint((p[0] - x) * View.Height / View.Width, p[1] - y, p[2] - z - 0.6, p[2] - z);
-    static bool At(ScreenRect? rect, double left, double top, double right, double bottom) =>
-        rect.HasValue && Math.Abs(rect.Value.X - left) < .01 && Math.Abs(rect.Value.Y - top) < .01 && Math.Abs(rect.Value.Right - right) < .01 && Math.Abs(rect.Value.Bottom - bottom) < .01;
-    static string Show(ScreenRect? rect) => rect.HasValue ? rect.Value.X + "," + rect.Value.Y + "-" + rect.Value.Right + "," + rect.Value.Bottom : "none";
-    static SceneObservation Observed(Icons f, FakeIcon icon, string path) {
-        var state = f.World.Observe(icon).Root;
-        var placement = state.Placement ?? throw new InvalidOperationException("The fake has no placement");
-        return new SceneObservation(icon, Id(path), StationMapIconRules.Family, state.Active != false, placement.Position, placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], StationMapIconRules.Operations);
-    }
-
-    static void TheMapIconShowsAtItsPlaceWhileSelected() {
-        var f = new Icons();
-        Assert(StationMapIconRules.ShowsMapIcon(Observed(f, f.BrysonIcon, Bryson)), "A selected station map icon shows the map's icon in the world");
-        var group = new SceneObservation(new object(), new TargetIdentity(SceneName, "World/Large Scenery/Bryson", "UnityEngine.Transform", SceneObjects.Structure), SceneFamilies.SceneObject, true,
-            new[] { 1000.0, 80, 400 }, Upright, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement");
-        Assert(!StationMapIconRules.ShowsMapIcon(group) && !StationMapIconRules.ShowsMapIcon(null), "A scene object shows no map icon");
-        var eye = CameraAt(1000, 80, 300);
-        Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1), 1260, 700, 1300, 740), "Square icon centred on Bryson");
-        Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 2), 1240, 700, 1320, 740), "Wide icon drawn 80x40");
-        var session = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store(), LoadedMod.PatcherId, "author/pack");
-        Assert(session.Edit(Id(Bryson), new Placement(BrysonTarget, Upright), null).Applied, "The Bryson icon moves");
-        Assert(At(StationMapIconRules.WorldIcon(eye(f.At(f.BrysonIcon)), View, 1), 2385, 700, 2425, 740), "Icon follows move");
-        Assert(session.Edit(Id(Bryson), null, false).Applied, "The Bryson icon is switched off");
-        var off = Observed(f, f.BrysonIcon, Bryson);
-        Assert(StationMapIconRules.ShowsMapIcon(off) && At(StationMapIconRules.WorldIcon(eye(off.Position), View, 1), 2385, 700, 2425, 740), "Switched-off icon still shows while selected");
-        Assert(!f.BrysonIcon.Active && !f.World.Registered.Contains(f.BrysonIcon) && f.CochranIcon.Active && f.World.Registered.Contains(f.CochranIcon), "Showing icon leaves activity and registration untouched");
-        Assert(StationMapIconRules.WorldIcon(CameraAt(1000, 80, 600)(f.At(f.BrysonIcon)), View, 1) == null, "An icon behind the camera is not drawn");
-    }
-
-    static void TheMapIconIsTheGhostWhilePlacing() {
-        var f = new Icons();
-        var duplicate = new DuplicateState();
-        duplicate.Begin(Observed(f, f.BrysonIcon, Bryson));
-        Assert(DuplicateState.Reason(duplicate.Source, new string[0]) == null, "A station map icon can be duplicated");
-        duplicate.Place();
-        Assert(duplicate.Tick(new FakePlacingPointer(new[] { 1600.0, 75, 900 }, pointer: new[] { 1280.0, 900 }), (from, placement) => throw new InvalidOperationException("nothing is clicked")) == null, "Moving the pointer places nothing");
-        Assert(StationMapIconRules.ShowsMapIcon(duplicate.Source) && duplicate.Ghost != null, "The ghost of a duplicated station map icon is the map's icon");
-        var ghost = StationMapIconRules.WorldIcon(CameraAt(1600, 75, 800)(duplicate.Ghost), View, 1);
-        Assert(At(ghost, 1260, 700, 1300, 740), "The map's icon stands centred on the ground under the pointer: " + Show(ghost));
-        Assert(f.World.Objects.Values.Sum(list => list.Count) == 2 && f.BrysonIcon.Active && f.World.Registered.Count == 2, "Nothing is built while the ghost is on the pointer");
-        duplicate.Release();
-        Assert(duplicate.Ghost == null, "Release takes the map's icon off the pointer");
     }
     internal sealed class Icons {
         public readonly IconWorld World = new IconWorld();

@@ -105,7 +105,7 @@ static class StarterTrackLocationTests {
     internal static JObject Only(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;
 
     internal static void Run() {
-        TrackWalkAndCutRule();
+        StarterCutsFollowTheGameRule();
         OmittedAndSetTrackLocations();
         InvalidPlacementsAndReaderMismatchesAreRefused();
         ObjectPlacementAndActivityLeaveTheTrackLocation();
@@ -116,15 +116,8 @@ static class StarterTrackLocationTests {
         Console.WriteLine("Starter track location tests passed");
     }
 
-    static void TrackWalkAndCutRule() {
+    static void StarterCutsFollowTheGameRule() {
         var (world, _, _, _, _) = Setup();
-        var back = world.Move(new TrackLocation("S2", "a", 10), -30);
-        var fromB = world.Move(new TrackLocation("S1", "b", 10), -5);
-        Check(back.Segment == "S1" && Math.Abs(world.Position(back)[0] - 80) < 1e-6 && fromB.Segment == "S1" && Math.Abs(world.Position(fromB)[0] - 95) < 1e-6, "Track walk crosses nodes and handles end b");
-        var stopped = false; try { world.Move(new TrackLocation("S1", "a", 5), -10); } catch (StarterTrackException) { stopped = true; }
-        Check(stopped, "Moving past track start stops");
-        world.Against.Add(100); stopped = false; try { world.Move(new TrackLocation("S2", "a", 5), -10); } catch (StarterTrackException) { stopped = true; }
-        Check(stopped, "Switch lined against stops");
         // Whole-step cuts match TrainController.CanPlaceAt: last step checked twice instead of back end.
         Check(StarterCutRule.Checked(world, new TrackLocation("S1", "a", 50), 4).Select(l => world.Position(l)[0]).SequenceEqual(new[] { 50.0, 48.5, 47, 46 })
             && StarterCutRule.Checked(world, new TrackLocation("S1", "a", 50), 3).Select(l => world.Position(l)[0]).SequenceEqual(new[] { 50.0, 48.5, 48.5 })

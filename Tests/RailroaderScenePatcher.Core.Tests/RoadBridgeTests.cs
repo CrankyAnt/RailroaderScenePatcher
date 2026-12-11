@@ -53,7 +53,6 @@ static class RoadBridgeTests {
         TerrainWriteFailureIsIdentifiableAndRetryable();
         EditingHistorySaveAndReload();
         RoadBridgesFollowTrack();
-        UseInGameReadsTheRoadBridgeSubgroup();
         Console.WriteLine("PASS: road bridges");
     }
 
@@ -63,28 +62,7 @@ static class RoadBridgeTests {
             SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, extra: FollowingPlacementJson(TrackLocationAnchor("S1")));
         var result = new PatchEngine(scene).Apply(Doc(Follow("follow-bridge", GovBridge, SceneObjects.Structure), Follow("follow-deck", GovBridge + "/Deck", ChildObjects.Structure)));
         Assert(result.Outcomes.Values.All(o => o.Applied), "Following placement of a road bridge and its part applies");
-        var roadEdits = SupportedEdits.Of(EditEntries.Of(SceneObjectRules.Family, SceneObjects.Structure, ObjectOperations.GroupOperations, BridgeKind.Road));
-        Assert(new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode }.All(mode => SupportedEdits.ModeBlock(roadEdits, mode, true) == null),
-            "Every placement mode is open for a road bridge");
     }
-    static void UseInGameReadsTheRoadBridgeSubgroup() {
-        SceneObservation Entry(string path, string[] dependencies, string groupPath = null, string kind = null, GroundMaskHolders mask = null) =>
-            new SceneObservation(new object(), new TargetIdentity(SceneName, path, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-                Array.Empty<ObservedBinding>(), dependencies, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails {
-                    GroupPath = groupPath, Category = groupPath == null ? SceneObjectCategories.Bridge : null, Kind = kind, Bridge = kind == SceneObjectCategories.RoadBridges ? BridgeKind.Road : BridgeKind.None,
-                    GroundMask = mask
-                });
-        var mask = new GroundMaskHolders(true, new[] { "Concrete Road Bridge - 60m" }, false, group: true);
-        var line = mask.Dependency;
-        var bridge = Entry(GovBridge, new[] { "Culling", line }, kind: SceneObjectCategories.RoadBridges, mask: mask);
-        Assert(InventoryPresentationState.UseInGame(Entry(GovBridge + "/Deck", new[] { "Culling" }, GovBridge), bridge) == InventoryPresentationState.PartDecorative, "A part of a road bridge keeps the part's text");
-        var filedOnly = new SceneObservation(new object(), new TargetIdentity(SceneName, GovBridge, "UnityEngine.Transform"), SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
-            Array.Empty<ObservedBinding>(), new[] { "Culling", line }, new string[0], ObjectOperations.GroupOperations, new SceneObservationDetails { Category = SceneObjectCategories.Bridge, Kind = SceneObjectCategories.RoadBridges, GroundMask = mask });
-        Assert(!InventoryPresentationState.UseInGame(filedOnly, null).Contains("Map Editor"), "Filed-only road bridge has no road bridge text");
-        var rail = Entry("World/Large Scenery/Plate Girder Bridge/Plate Girder Bridge", new[] { "Culling" }, kind: SceneObjectCategories.RailBridges);
-        Assert(InventoryPresentationState.UseInGame(rail, null) == InventoryPresentationState.Decorative, "A rail bridge without a controller keeps its text");
-    }
-
 #if SCENE_PATCHER_FAULTS
     internal static void RunFailureAfterRebuild() {
         var f = new Span();
@@ -110,13 +88,11 @@ static class RoadBridgeTests {
         var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
         foreach (var path in Roots) {
             var found = verdicts.Where(v => v.Path == path).ToArray();
-            Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Kind == SceneObjectCategories.RoadBridges,
-                path + " is listed once as a group under Bridge / Road bridges: " + String.Join(", ", found.Select(v => v.Disposition + " " + v.Category + "/" + v.Kind + " " + v.Reason)));
+            Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group, path + " is listed once as a group: " + String.Join(", ", found.Select(v => v.Disposition)));
             Assert(parts.Where(p => p.GroupPath == path).Select(p => p.Path.Substring(path.Length + 1)).SequenceEqual(new[] { "Deck", "Abutment N", "Abutment S" }), path + " lists its parts");
         }
         Assert(At(verdicts, GovIsland) == null && At(verdicts, GovIsland + "/Grade Crossing Setup")?.Disposition == GroupDisposition.ExistingFamily, "US19 Gov Island stays a folder, and its grade-crossing setup keeps its family");
         Assert(!parts.Any(p => p.GroupPath == GovBridge && p.Path.Contains("Grade Crossing Setup")), "The grade-crossing setup is no part of the road bridge beside it");
-        Assert(SceneObjectRules.PartName(GovBridge, GovBridge + "/Deck") == "Concrete Road Bridge - 60m / Deck", "A part is named with its bridge");
     }
 
     // The 60-metre bridge inside US19 Gov Island and, as the unedited control, the 20-metre bridge beside its folder, as

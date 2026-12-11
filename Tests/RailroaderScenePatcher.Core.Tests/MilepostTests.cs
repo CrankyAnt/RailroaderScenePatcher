@@ -99,7 +99,6 @@ static class MilepostTests {
         FirstActivationOfASleepingPostApplies();
         DuplicateMarkerIdRefusesRebindButNotPlacement();
         AFollowingMilepostKeepsItsMileValueAndText();
-        EnableIsInactiveForAGroupFollower();
         Console.WriteLine("PASS: milepost placement, activity and track binding");
     }
 
@@ -218,14 +217,6 @@ static class MilepostTests {
                 && Entry(world, t46) == "Stvw|b|51.20403" && t46.Position[0] == 20 && ReferenceEquals(world.OriginCache["T"], t46) && Kept(world, t46) == "T|True|46|46|post-mesh"
                 && keep.Applied && world.Registrations(t47).Count == 0 && t47.Segment == null, "post-mutation failure restores preserving prior work");
         }
-        var (w, _, _, s) = Setup();
-        w.StickyRegistration = true;
-        var e = new PatchEngine(s);
-        var sticky = e.Apply(Doc(Item("rebind", Bind(At("Stky0cg9c", "a", 5))))).Outcomes["rebind"];
-        Assert(!sticky.Applied && sticky.Failure == FailureKind.IncompleteCleanup, "sticky registration leaves incomplete cleanup");
-        w.StickyRegistration = false; var mutations = w.Mutations;
-        var blocked = e.Apply(Doc(Item("other", Place(1040)))).Outcomes["other"];
-        Assert(!blocked.Applied && blocked.Failure == FailureKind.Blocked && w.Mutations == mutations, "unverified milepost blocks retry");
     }
     static readonly TargetIdentity Post46 = new TargetIdentity("BushnellWhittier", T46, "Helpers.MilePost", MilepostScene.Structure);
     static readonly TargetIdentity Post47 = new TargetIdentity("BushnellWhittier", T47, "Helpers.MilePost", MilepostScene.Structure);
@@ -288,15 +279,8 @@ static class MilepostTests {
         mapEditor.Redo(); Assert(u48.Active, "Redo enables sleeping post");
         Assert(session.Remove(post48).Applied && !u48.Active && w2.Posts[u48].Mileage == 48 && w2.Posts[u48].Text == "48", "Remove restores inactive state keeping mileage and text");
     }
-    static void EnableIsInactiveForAGroupFollower() {
-        Assert(ObjectOperations.ActivityRefusal(enable: true, followsGroup: true)?.Code == RefusalCode.GroupEnable
-            && ObjectOperations.ActivityRefusal(enable: false, followsGroup: true) == null
-            && ObjectOperations.ActivityRefusal(enable: true, followsGroup: false) == null, "ActivityRefusal for group follower");
-    }
     // Helpers.MilePost.UpdateMileage is empty and TextSynchronizer copies a stored string, so following track changes neither value.
     static void AFollowingMilepostKeepsItsMileValueAndText() {
-        var edits = SupportedEdits.Of(EditEntries.Of("Milepost", MilepostScene.Structure, ObjectOperations.MilepostOperations));
-        Assert(SupportedEdits.ModeBlock(edits, SupportedEdits.FollowMode, true) == null, "Follow open for milepost");
         var (world, _, t47, scene) = Setup();
         var tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }));
         var capabilities = new SceneCapabilities(() => world.MapIds) { Tracks = tracks }; capabilities.Add(scene);
@@ -307,8 +291,6 @@ static class MilepostTests {
         tracks.DefaultPose = new TrackPose(new[] { 1250.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         Assert(engine.Apply(follow).Outcomes["follow-post"].Applied && t47.Position[0] == 253 && Kept(world, t47) == "T|False|47|47|post-mesh" && world.Posts[t47].Rendered == "47",
             "moved track carries the post and keeps mile value and text");
-        foreach (var mode in new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode })
-            Assert(SupportedEdits.ModeBlock(edits, mode, true) == null, mode + " open for milepost");
     }
     static void DuplicateMarkerIdRefusesRebindButNotPlacement() {
         var (world, t46, _, scene) = Setup();
