@@ -10,39 +10,33 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace CameraHelper;
+namespace GameTestCamera;
 
-public struct CameraView {
-    public double X { get; set; }
-    public double Y { get; set; }
-    public double Z { get; set; }
-    public double Yaw { get; set; }
-    public double Pitch { get; set; }
-    public double Distance { get; set; }
+internal struct CameraView {
+    public double X, Y, Z, Yaw, Pitch, Distance;
     public CameraView(double x, double y, double z, double yaw, double pitch, double distance) { X = x; Y = y; Z = z; Yaw = yaw; Pitch = pitch; Distance = distance; }
     public JObject ToJson() => new JObject { ["x"] = X, ["y"] = Y, ["z"] = Z, ["yaw"] = Yaw, ["pitch"] = Pitch, ["distance"] = Distance };
 }
 
-public sealed class CameraReading {
-    public string Active { get; set; } = "";
-    public CameraView Strategy { get; set; }
-    public string? FollowCar { get; set; }
-    public double[]? Eye { get; set; }
-    public double EyeYaw { get; set; }
-    public double EyePitch { get; set; }
+internal sealed class CameraReading {
+    public string Active = "";
+    public CameraView Strategy;
+    public string? FollowCar;
+    public double[]? Eye;
+    public double EyeYaw, EyePitch;
 }
 
-public interface ICameraBridge {
+internal interface ICameraBridge {
     CameraReading Read();
     void Apply(CameraView view);
 }
 
-public interface ICameraDriveBridge {
+internal interface ICameraDriveBridge {
     void Drive(CameraView hold, double vx, double vz);
     void StopDrive();
 }
 
-public sealed class CameraRoute {
+internal sealed class CameraRoute {
     public const int MaxPoints = 2000; public const double MaxSeconds = 600;
     readonly double[] t; readonly double[][] v;
     public double Duration => t[t.Length - 1];
@@ -83,7 +77,7 @@ public sealed class CameraRoute {
     static CameraView View(double[] p) => new CameraView(p[0], p[1], p[2], CameraMath.NormalizeYaw(p[3]), p[4], p[5]);
 }
 
-public static class CameraMath {
+internal static class CameraMath {
     public const double MinDistance = 1, MaxDistance = 500, MinPitch = -30, MaxPitch = 90;
     public static double NormalizeYaw(double yaw) { var y = yaw % 360; if (y < 0) y += 360; return y == 360 ? 0 : y; }
     public static CameraView Normalize(CameraView v, List<string> adjusted) {
@@ -115,7 +109,7 @@ public static class CameraMath {
     }
 }
 
-public sealed class PresetStore {
+internal sealed class PresetStore {
     static readonly Regex NamePattern = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9 _.\-]{0,63}\z");
     readonly string path;
     public PresetStore(string path) { this.path = path; }
@@ -172,7 +166,7 @@ public sealed class PresetStore {
     }
 }
 
-public sealed class CameraCommands {
+internal sealed class CameraCommands {
     readonly ICameraBridge bridge; readonly PresetStore presets; readonly Func<DateTime> clock;
     public CameraCommands(ICameraBridge bridge, PresetStore presets, Func<DateTime> clock) { this.bridge = bridge; this.presets = presets; this.clock = clock; }
     public PresetStore Presets => presets;
@@ -227,7 +221,7 @@ public sealed class CameraCommands {
     };
 }
 
-public sealed class RequestProcessor {
+internal sealed class RequestProcessor {
     public const double MaxAgeSeconds = 10;
     static readonly Dictionary<string, string[]> Arguments = new Dictionary<string, string[]>(StringComparer.Ordinal) {
         ["get"] = Array.Empty<string>(),

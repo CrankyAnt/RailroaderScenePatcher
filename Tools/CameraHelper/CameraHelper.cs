@@ -7,27 +7,13 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Cameras;
+using GameTestCamera;
 using Helpers;
 using Newtonsoft.Json.Linq;
 using Railroader.Modding;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-
-namespace CameraHelper;
-
-public sealed class CameraHelperEntry : IModEntryPoint, IWorldLifecycle {
-    GameObject? host; CameraHelperBehaviour? behaviour;
-    public void OnModLoad(IModContext context) {
-        var created = new GameObject("GameTest camera helper"); host = created; UnityEngine.Object.DontDestroyOnLoad(created);
-        var added = created.AddComponent<CameraHelperBehaviour>();
-        behaviour = added;
-        added.Init(context.ModDirectory);
-    }
-    public void OnWorldLoad() { var current = behaviour; if (current != null) current.WorldLoaded = true; }
-    public void OnWorldUnload() { var current = behaviour; if (current != null) current.Unloaded(); }
-    public void OnModUnload() { var current = host; if (current != null) UnityEngine.Object.Destroy(current); }
-}
 
 sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge {
     FieldInfo? movementInput, angleY, angleX, distance;
@@ -91,7 +77,7 @@ sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge {
     }
 }
 
-public sealed class CameraHelperBehaviour : MonoBehaviour {
+internal sealed class CameraHelperBehaviour : MonoBehaviour {
     const string Tag = "[GameTest CameraHelper] ";
     const int WindowId = 0x47434148;
     static readonly string[] ConfigFields = { "requestDirectory" };
@@ -249,7 +235,7 @@ public sealed class CameraHelperBehaviour : MonoBehaviour {
                 shield = area;
                 area.anchorMin = area.anchorMax = area.pivot = Vector2.zero;
             }
-            if (area == null) return;
+            if (area == null) throw new InvalidOperationException("the pointer region shield is missing");
             area.gameObject.SetActive(shown);
             if (shown) { area.anchoredPosition = new Vector2(window.x, Screen.height - window.y - window.height); area.sizeDelta = new Vector2(window.width, window.height); }
         } catch (Exception e) { LogError("pointer region unavailable; panel clicks may reach the world: " + e.Message); canvasRoot = null; shown = false; }
