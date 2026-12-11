@@ -73,10 +73,6 @@ dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
-[TerrainHeightReadout/HeightReadout.cs]
-dotnet_diagnostic.CA1050.severity = none
-dotnet_diagnostic.CS8618.severity = none
-
 [VisualPartsViewer/Entry.cs]
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
