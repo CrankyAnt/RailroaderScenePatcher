@@ -75,6 +75,6 @@ public sealed class MilepostScene : MarkerTargetHandler {
         public override object Capture(object target) => readMilepost(target);
         public override void Refresh(object target, bool resolvable, bool following, bool explicitApply) { }
         public override string? Problem(object target, bool resolvable, bool following, bool explicitApply) => null;
-        public override string? Restored(object target, object? captured) => readMilepost(target).Difference((MilepostState?)captured);
+        public override string? Restored(object target, object captured) => readMilepost(target).Difference((MilepostState)captured);
     }
 }

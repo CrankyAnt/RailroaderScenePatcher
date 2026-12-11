@@ -23,7 +23,7 @@ public sealed class PadGeometry {
     public double? Length { get; }
 }
 public interface ICrossingPadWorld : ITrackMarkerWorld {
-    PadGeometry? Geometry(object pad);
+    PadGeometry Geometry(object pad);
     double PadLength(object pad);
     void SetPadLength(object pad, double length);
     void CheckPadLength(TrackLocation location, double length);
@@ -109,7 +109,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
         internal const string CurvesChanged = "the track curves the pad follows have changed since its geometry was generated";
         readonly ICrossingPadWorld world;
         internal GeneratedGeometry(ICrossingPadWorld world) { this.world = world; }
-        public override object? Capture(object target) => world.Geometry(target);
+        public override object Capture(object target) => world.Geometry(target);
         public override void Refresh(object target, bool resolvable, bool following, bool explicitApply) { if (Problem(target, resolvable, following, explicitApply) != null) world.Generate(target); }
         public override string? Problem(object target, bool resolvable, bool following, bool checkRecordedCurves) {
             var geometry = world.Geometry(target) ?? throw new InvalidOperationException("The pad geometry is unavailable");
@@ -129,8 +129,8 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
             if (token != null && geometry.CurveToken != null && token == geometry.CurveToken) return false;
             return geometry.Curves != world.SourceCurves(target);
         }
-        public override string? Restored(object target, object? captured) {
-            if (captured is not PadGeometry before) return "the pad geometry was unavailable when the patcher captured it";
+        public override string? Restored(object target, object captured) {
+            var before = (PadGeometry)captured;
             var after = world.Geometry(target);
             if (before.Generated && after?.Signature != before.Signature) return "the regenerated pad geometry " + (after?.Signature ?? "none") + " differs from the captured geometry " + before.Signature;
             return null;

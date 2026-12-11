@@ -12,10 +12,10 @@ using RailroaderScenePatcher.Core.Scene;
 namespace RailroaderScenePatcher.Core.Families;
 
 internal abstract class MarkerConsumer {
-    public abstract object? Capture(object target);
+    public abstract object Capture(object target);
     public abstract void Refresh(object target, bool resolvable, bool following, bool explicitApply);
     public abstract string? Problem(object target, bool resolvable, bool following, bool explicitApply);
-    public abstract string? Restored(object target, object? captured);
+    public abstract string? Restored(object target, object captured);
 }
 
 internal sealed class MarkerRelationship {
@@ -218,7 +218,7 @@ internal sealed class MarkerRelationship {
             var placement = new Placement(captured.Position, captured.Rotation);
             Write(target, captured.Location, placement, active, !TrackLocation.Same(before, captured.Location), false, false, captured.Id);
             var verified = Verify(target, captured.Location, placement, active, false, false, captured.Id) == null
-                && (consumer == null || consumer.Restored(target, captured.Consumer) == null);
+                && (consumer == null || consumer.Restored(target, captured.Consumer ?? throw new InvalidOperationException("The snapshot lacks the consumer state")) == null);
             if (verified && !SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore)) world.AfterVerifiedState(target);
             return verified;
         } catch { return false; }
