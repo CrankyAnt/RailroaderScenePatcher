@@ -14,34 +14,51 @@ namespace RailroaderScenePatcher.World;
 [DefaultExecutionOrder(-10000)]
 public sealed class PadDistanceGizmo : SceneGizmoBase {
     const string HookId = "CrankyAnt.ScenePatcher.PadDistanceGizmo";
-    static PadDistanceGizmo current;
-    NativeTrackPoses track;
+    static PadDistanceGizmo? current;
+    Binding? binding;
     bool dragging;
     Vector3 anchor;
-    TrackLocation start, live, dragStart;
-    PadBindingGesture gesture;
-    Func<TrackLocation, PadBindingGesture> beginGesture;
-    Action<TrackLocation> moved;
-    Action<TrackLocation, TrackLocation?> released;
-    Action<Exception> cancelled;
+    TrackLocation? start, live, dragStart;
+    PadBindingGesture? gesture;
 
-    internal static bool IsShown => current?.Shown == true;
-    internal static TransformGizmo Visual => IsShown ? current.visual : null;
-    internal static bool IsDragging => current?.Active == true;
+    sealed class Binding {
+        internal Binding(NativeTrackPoses track, Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved,
+            Action<TrackLocation, TrackLocation?> released, Action<Exception?> cancelled) {
+            Track = track; BeginGesture = beginGesture; Moved = moved; Released = released; Cancelled = cancelled;
+        }
+        internal NativeTrackPoses Track { get; }
+        internal Func<TrackLocation, PadBindingGesture> BeginGesture { get; }
+        internal Action<TrackLocation> Moved { get; }
+        internal Action<TrackLocation, TrackLocation?> Released { get; }
+        internal Action<Exception?> Cancelled { get; }
+    }
+
+    Binding Bound => binding ?? throw new InvalidOperationException("The pad distance gizmo has not been initialized");
+    TrackLocation Start => start ?? throw new InvalidOperationException("The pad distance gizmo has no track location");
+
+    internal static bool IsShown { get { var gizmo = current; return gizmo != null && gizmo.Shown; } }
+    internal static TransformGizmo? Visual { get { var gizmo = current; return gizmo != null && gizmo.Shown ? gizmo.visual : null; } }
+    internal static bool IsDragging { get { var gizmo = current; return gizmo != null && gizmo.Active; } }
     internal static bool Blocking { get; set; }
-    internal bool HandleUnderPointer => Shown && visual.IsInteracting && WorldInputHooks.PlacementVisible && !NativeGizmoInput.BoxOwnsPointer(controller);
+    internal bool HandleUnderPointer {
+        get {
+            var shown = visual;
+            var editor = controller;
+            return !stopping && shown != null && shown.IsInteracting && WorldInputHooks.PlacementVisible && (editor == null || !NativeGizmoInput.BoxOwnsPointer(editor));
+        }
+    }
     internal override bool Active => Shown && dragging;
-    internal string Segment => start?.Segment;
-    internal TrackLocation Location => live ?? start;
+    internal string? Segment => start?.Segment;
+    internal TrackLocation? Location => live ?? start;
 
     internal void Initialize(MapEditorAttachment attachment, NativeTrackPoses track, TargetIdentity identity, TrackLocation start,
-        Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation?> released, Action<Exception> cancelled) {
-        this.attachment = attachment; this.track = track; this.identity = identity; this.start = start;
-        this.beginGesture = beginGesture; this.moved = moved; this.released = released; this.cancelled = cancelled;
+        Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation?> released, Action<Exception?> cancelled) {
+        this.attachment = attachment; this.identity = identity; this.start = start;
+        binding = new Binding(track, beginGesture, moved, released, cancelled);
         try {
             if (current != null || GizmoController.IsShown) throw new EditRefusalException("Close the other Scene Patcher gizmo first");
-            RequireController();
-            RequireIdleNativeGizmo();
+            var editor = RequireController();
+            RequireIdleNativeGizmo(editor);
             var pose = Pose(start);
             AttachVisual(HookId, TransformGizmoMode.Move, pose.Key, pose.Value,
                 constraint => constraint == GizmoConstraint.AxisZ || constraint == GizmoConstraint.PlaneXZ);
@@ -52,62 +69,71 @@ public sealed class PadDistanceGizmo : SceneGizmoBase {
     protected override void UnregisterCurrent() { if (ReferenceEquals(current, this)) { current = null; Blocking = false; } }
 
     internal void Retarget(TrackLocation location) {
-        if (!Shown || dragging) return;
+        var shown = visual;
+        if (!Shown || dragging || shown == null) return;
         var pose = Pose(location);
         start = location; live = null;
-        visual.SetPose(pose.Key, pose.Value);
+        shown.SetPose(pose.Key, pose.Value);
     }
 
     protected override void Begin() {
         WorldInputHooks.PlacementAction();
         dragging = true; live = null;
         try {
-            var length = PadDistance.Length(track, start.Segment) ?? throw new InvalidOperationException("The pad's track segment is unavailable");
-            dragStart = PadDistance.FromEndA(start, length);
-            anchor = Map(dragStart);
-            gesture = beginGesture(dragStart);
+            var bound = Bound;
+            var from = Start;
+            var length = PadDistance.Length(bound.Track, from.Segment) ?? throw new InvalidOperationException("The pad's track segment is unavailable");
+            var origin = PadDistance.FromEndA(from, length);
+            dragStart = origin;
+            anchor = Map(origin);
+            gesture = bound.BeginGesture(origin);
         } catch (Exception e) { Finish(false, e); }
     }
 
     protected override void Preview(TransformGizmoDelta delta) {
         if (!Active || delta.Kind != GizmoTransformKind.Move) return;
         try {
+            var bound = Bound;
+            var origin = dragStart ?? throw new InvalidOperationException("The pad distance drag has not started");
             var dragged = anchor + delta.TotalTranslation;
             var location = delta.TotalTranslation.sqrMagnitude == 0
-                ? dragStart : PadDistance.At(track, start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
+                ? origin : PadDistance.At(bound.Track, Start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
             var pose = Pose(location);
-            visual.SetPose(pose.Key, pose.Value);
-            if (!PadDistance.Same(live ?? dragStart, location)) {
+            var shown = visual;
+            if (shown == null) throw new InvalidOperationException("The pad distance gizmo is hidden");
+            shown.SetPose(pose.Key, pose.Value);
+            if (!PadDistance.Same(live ?? origin, location)) {
                 live = location;
-                gesture.Move(location);
-                moved?.Invoke(location);
+                var drag = gesture ?? throw new InvalidOperationException("The pad distance drag has no gesture");
+                drag.Move(location);
+                bound.Moved(location);
             }
         } catch (Exception e) { Finish(false, e); }
     }
 
     void LateUpdate() {
         if (!Active) return;
-        try { gesture.PreviewFrame(Time.frameCount); }
+        try { (gesture ?? throw new InvalidOperationException("The pad distance drag has no gesture")).PreviewFrame(Time.frameCount); }
         catch (Exception e) { Finish(false, e); }
     }
 
     protected override void Complete() { if (Active) Finish(true); }
 
-    void Finish(bool commit, Exception problem = null) {
+    void Finish(bool commit, Exception? problem = null) {
         dragging = false;
         TrackLocation? final = null;
         try {
-            if (commit) final = gesture.Complete();
+            if (commit) final = (gesture ?? throw new InvalidOperationException("The pad distance drag has no gesture")).Complete();
             else gesture?.Cancel();
         } catch (Exception e) {
-            attachment.Fault.Fail(EditingFailure.GizmoRestore, e.Message, identity.Path);
+            RequiredAttachment.Fault.Fail(EditingFailure.GizmoRestore, e.Message, RequiredIdentity.Path);
             problem = e;
         } finally {
             gesture = null;
             Stop();
         }
-        if (commit && problem == null) released?.Invoke(dragStart, final);
-        else cancelled?.Invoke(problem);
+        if (commit && problem == null && dragStart is { } origin) binding?.Released(origin, final);
+        else binding?.Cancelled(problem);
     }
 
     internal override void Cancel() {
@@ -125,6 +151,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase {
     }
 
     System.Collections.Generic.KeyValuePair<Vector3, Quaternion> Pose(TrackLocation location) {
+        var track = Bound.Track;
         var length = PadDistance.Length(track, location.Segment) ?? throw new InvalidOperationException("Segment " + location.Segment + " is missing");
         var fromA = location.End == "a" ? location.Distance : length - location.Distance;
         var pose = track.TrackPose(FollowAnchor.At(new TrackLocation(location.Segment, "a", Math.Max(0, Math.Min(length, fromA)))));
@@ -133,7 +160,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase {
     }
 
     Vector3 Map(TrackLocation location) {
-        var pose = track.TrackPose(FollowAnchor.At(location));
+        var pose = Bound.Track.TrackPose(FollowAnchor.At(location));
         return new Vector3((float)pose.Position[0], (float)pose.Position[1], (float)pose.Position[2]);
     }
 }

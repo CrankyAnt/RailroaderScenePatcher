@@ -8,19 +8,6 @@ dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
-[RailroaderScenePatcher/World/GizmoController.cs]
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher/World/InspectionInputBlocker.cs]
-dotnet_diagnostic.CS8601.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
 [RailroaderScenePatcher/World/ModObjectWorld.cs]
 dotnet_diagnostic.CA1822.severity = none
 dotnet_diagnostic.CA1859.severity = none
@@ -28,16 +15,6 @@ dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher/World/PadDistanceGizmo.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher/World/SceneGizmoBase.cs]
-dotnet_diagnostic.CA1051.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 

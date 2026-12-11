@@ -159,7 +159,7 @@ public sealed class WorldPickShield {
     public WorldPickShield() { }
     internal WorldPickShield(Action resolutionFailed) { this.resolutionFailed = resolutionFailed; }
 
-    public bool Press(Func<(bool Hit, Action Apply)> resolve) {
+    public bool Press(Func<(bool Hit, Action? Apply)> resolve) {
         if (Captured) return true;
         try {
             var result = resolve();

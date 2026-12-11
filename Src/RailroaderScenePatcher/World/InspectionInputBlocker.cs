@@ -15,11 +15,10 @@ namespace RailroaderScenePatcher.World;
 
 [DefaultExecutionOrder(-20000)]
 public sealed class InspectionInputBlocker : MonoBehaviour {
-    GameObject canvasRoot;
-    Window nativeWindow;
-    RectTransform nativeWindowBounds;
-    RectTransform toggleRegion, panelRegion, dragRegion;
-    Image dragImage;
+    GameObject? canvasRoot;
+    Window? nativeWindow;
+    RectTransform? nativeWindowBounds;
+    Regions? regions;
     Rect toggle, panel;
     bool panelOpen, captured, worldCaptured, worldHoverShield, navigating, worldHooks;
     internal bool WorldPicking { get; set; }
@@ -32,49 +31,63 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         }
     }
     bool inspecting;
-    WorldPickShield inspectShield;
+    WorldPickShield? inspectShield;
     internal bool WorldEditing {
         get => WorldInputHooks.EditOpen;
         set { if (worldHooks) WorldInputHooks.EditOpen = value; }
     }
     internal bool GizmoShown { get; set; }
-    internal Action RefreshRegions { get; set; }
-    internal Func<Vector2, (bool Hit, Action Apply)> ResolveInspectionClick { get; set; }
+    internal Action? RefreshRegions { get; set; }
+    internal Func<Vector2, (bool Hit, Action? Apply)>? ResolveInspectionClick { get; set; }
     internal Rect ChoiceListBounds { get; set; }
-    internal Action<float> ScrollChoiceList { get; set; }
-    internal Action InspectionClick { get; private set; }
+    internal Action<float>? ScrollChoiceList { get; set; }
+    internal Action? InspectionClick { get; private set; }
     internal Vector2? WorldClick { get; private set; }
     Vector2? candidate, confirmed;
     bool choiceWheelShield;
-    string gateProblem, claimProblem;
-    internal string WorldInputProblem => gateProblem ?? claimProblem;
+    string? gateProblem, claimProblem;
+    internal string? WorldInputProblem => gateProblem ?? claimProblem;
     internal bool Available => isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy && nativeWindow != null && nativeWindow.gameObject.activeInHierarchy && EventSystem.current != null;
+
+    sealed class Regions {
+        internal Regions(RectTransform toggle, RectTransform panel, RectTransform drag) {
+            Toggle = toggle; Panel = panel; Drag = drag; DragImage = drag.GetComponent<Image>();
+        }
+        internal RectTransform Toggle { get; }
+        internal RectTransform Panel { get; }
+        internal RectTransform Drag { get; }
+        internal Image DragImage { get; }
+    }
 
     internal void Initialize(WorldPickShield inspectionInput) {
         inspectShield = inspectionInput;
-        inspectShield.ChoiceEnded += EndInspectionChoice;
+        inspectionInput.ChoiceEnded += EndInspectionChoice;
         UiAccess.RequirePressClaimGate();
         var layer = Layers.UI;
         if (layer < 0 || layer > 31) throw new InvalidOperationException("Native UI layer unavailable");
-        canvasRoot = new GameObject("CrankyAnt Scene Patcher pointer regions", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
-        canvasRoot.layer = layer;
-        canvasRoot.transform.SetParent(transform, false);
-        var canvas = canvasRoot.GetComponent<Canvas>();
+        var root = new GameObject("CrankyAnt Scene Patcher pointer regions", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+        canvasRoot = root;
+        root.layer = layer;
+        root.transform.SetParent(transform, false);
+        var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 32760;
         canvas.scaleFactor = 1;
-        toggleRegion = Region("Scene Patcher button", layer);
-        panelRegion = Region("Scene Patcher panel", layer);
-        dragRegion = Region("Scene Patcher pointer capture", layer);
-        dragImage = dragRegion.GetComponent<Image>();
+        var toggleRegion = Region(root.transform, "Scene Patcher button", layer);
+        var panelRegion = Region(root.transform, "Scene Patcher panel", layer);
+        var dragRegion = Region(root.transform, "Scene Patcher pointer capture", layer);
+        regions = new Regions(toggleRegion, panelRegion, dragRegion);
         InitializeNativeWindow();
         WorldInputHooks.Acquire(); worldHooks = true;
         SetRegions(false, panel, toggle);
     }
     void EndInspectionChoice() { WorldInspecting = false; }
     void StopInspectionInput() {
-        inspectShield.ReleasePointer();
-        inspectShield.TakeClick();
+        var shield = inspectShield;
+        if (shield != null) {
+            shield.ReleasePointer();
+            shield.TakeClick();
+        }
         InspectionClick = null;
         WorldInputHooks.OverlayShielded = false;
         SetRegions(panelOpen, panel, toggle);
@@ -87,16 +100,18 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         if (template == null || !UiAccess.HasWindowPrefabWiring(template))
             throw new InvalidOperationException("Native window prefab wiring unavailable");
         var root = Instantiate(template.gameObject, manager.transform, false);
-        nativeWindow = root.GetComponent<Window>();
+        var window = root.GetComponent<Window>();
+        nativeWindow = window;
         nativeWindowBounds = (RectTransform)root.transform;
         root.name = "CrankyAnt Scene Patcher native pointer boundary";
-        var group = root.GetComponent<CanvasGroup>() ?? root.AddComponent<CanvasGroup>();
+        var group = root.GetComponent<CanvasGroup>();
+        if (group == null) group = root.AddComponent<CanvasGroup>();
         group.alpha = 0; group.interactable = false; group.blocksRaycasts = false;
         foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) { graphic.raycastTarget = false; graphic.enabled = false; }
-        nativeWindow.CloseWindow();
+        window.CloseWindow();
     }
-    WindowManager failedManager;
-    internal string RenewProblem { get; private set; }
+    WindowManager? failedManager;
+    internal string? RenewProblem { get; private set; }
     internal void Renew() {
         if (canvasRoot == null) return;
         var manager = WindowManager.Shared;
@@ -115,10 +130,10 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
             RenewProblem = PatcherLog.Reason(e, useBaseException: true);
         }
     }
-    RectTransform Region(string name, int layer) {
+    static RectTransform Region(Transform parent, string name, int layer) {
         var region = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         region.layer = layer;
-        region.transform.SetParent(canvasRoot.transform, false);
+        region.transform.SetParent(parent, false);
         var image = region.GetComponent<Image>();
         image.color = Color.clear;
         image.raycastTarget = true;
@@ -128,24 +143,27 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
     internal bool Owns(GameObject target) => canvasRoot != null && target != null && target.transform.IsChildOf(canvasRoot.transform);
     internal void SetRegions(bool open, Rect window, Rect button) {
         panelOpen = open; panel = window; toggle = button;
-        if (canvasRoot == null) return;
-        Place(toggleRegion, toggle, false);
-        Place(panelRegion, panel, false);
-        Place(dragRegion, new Rect(0, 0, Screen.width, Screen.height), !navigating && (worldCaptured || inspectShield.Captured || worldHoverShield));
+        var shield = inspectShield;
+        if (canvasRoot == null || regions == null || shield == null) return;
+        Place(regions.Toggle, toggle, false);
+        Place(regions.Panel, panel, false);
+        Place(regions.Drag, new Rect(0, 0, Screen.width, Screen.height), !navigating && (worldCaptured || shield.Captured || worldHoverShield));
     }
     void SetNativeWindow(bool shown, Rect bounds) {
-        if (nativeWindow == null || !nativeWindow.gameObject.activeInHierarchy) return;
-        if (nativeWindow.IsShown != shown) {
-            if (shown) nativeWindow.ShowWindow();
-            else nativeWindow.CloseWindow();
+        var window = nativeWindow;
+        var boundary = nativeWindowBounds;
+        if (window == null || boundary == null || !window.gameObject.activeInHierarchy) return;
+        if (window.IsShown != shown) {
+            if (shown) window.ShowWindow();
+            else window.CloseWindow();
         }
         if (!shown) return;
-        nativeWindowBounds.anchorMin = nativeWindowBounds.anchorMax = nativeWindowBounds.pivot = Vector2.zero;
-        nativeWindowBounds.rotation = Quaternion.identity;
-        nativeWindowBounds.localScale = Vector3.one;
-        var scale = nativeWindowBounds.lossyScale;
-        nativeWindowBounds.sizeDelta = new Vector2(bounds.width / scale.x, bounds.height / scale.y);
-        nativeWindowBounds.position = new Vector3(bounds.x, Screen.height - bounds.y - bounds.height, 0);
+        boundary.anchorMin = boundary.anchorMax = boundary.pivot = Vector2.zero;
+        boundary.rotation = Quaternion.identity;
+        boundary.localScale = Vector3.one;
+        var scale = boundary.lossyScale;
+        boundary.sizeDelta = new Vector2(bounds.width / scale.x, bounds.height / scale.y);
+        boundary.position = new Vector3(bounds.x, Screen.height - bounds.y - bounds.height, 0);
     }
     static void Place(RectTransform region, Rect bounds, bool active) {
         region.anchorMin = region.anchorMax = region.pivot = new Vector2(0, 1);
@@ -155,8 +173,10 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
     }
     void Update() {
         WorldClick = confirmed; confirmed = null; candidate = null;
-        InspectionClick = inspectShield?.TakeClick();
-        if (canvasRoot == null) return;
+        var shield = inspectShield;
+        InspectionClick = shield?.TakeClick();
+        var parts = regions;
+        if (canvasRoot == null || parts == null || shield == null) return;
         WorldInputHooks.OverlayShielded = false;
         RefreshRegions?.Invoke();
         if (choiceWheelShield) SetNativeWindow(false, default);
@@ -176,10 +196,10 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         var primaryPressed = Input.GetMouseButtonDown(0);
         var primaryIdle = !Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0);
         if (primaryIdle) worldCaptured = false;
-        if (primaryPressed || primaryIdle) inspectShield.ReleasePointer();
+        if (primaryPressed || primaryIdle) shield.ReleasePointer();
         navigating = Input.GetMouseButton(1) || Input.GetMouseButton(2);
         worldHoverShield = false;
-        if (Available && !captured && !worldCaptured && !inspectShield.Captured && !overButton && !overPanel) {
+        if (Available && !captured && !worldCaptured && !shield.Captured && !overButton && !overPanel) {
             try {
                 var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown));
                 var inspectClick = WorldInspecting && !navigating && primaryPressed;
@@ -190,14 +210,14 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
                     choiceWheelShield = true;
                 }
                 if (needsWorldShield || inspectClick) {
-                    dragImage.raycastTarget = false;
+                    parts.DragImage.raycastTarget = false;
                     bool overUi = GameInput.IsMouseOverUI(out _, out _)
                         || GameInput.IsScreenPointOverUI((Vector2)position, true);
                     bool overWorld = GameInput.IsMouseOverGameWindow(null);
                     if (!overUi && overWorld) {
                         worldHoverShield = needsWorldShield;
                         if (inspectClick) {
-                            inspectShield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
+                            shield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
                             claimProblem = null;
                         } else if (WorldPicking && needsWorldShield && primaryPressed) {
                             worldCaptured = true;
@@ -208,9 +228,9 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
                 }
             } catch (Exception e) {
                 gateProblem = "Cannot select in the world: " + PatcherLog.Reason(e, useBaseException: true);
-            } finally { dragImage.raycastTarget = true; }
+            } finally { parts.DragImage.raycastTarget = true; }
         }
-        WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && inspectShield.Captured;
+        WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && shield.Captured;
         SetRegions(panelOpen, panel, toggle);
         SetNativeWindow(captured || overButton || overPanel || choiceWheelShield,
             captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : choiceWheelShield ? ChoiceListBounds : toggle);
