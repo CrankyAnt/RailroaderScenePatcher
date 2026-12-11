@@ -26,7 +26,9 @@
 - The game shifts origin targets with float precision. Other objects keep their scene coordinates.
 - `Graph.RemoveNamedLocation` and `RemoveSpan` delete globally by ID. `TrackConstructionScenery.UpdateVisibility` throws if a segment is missing, and `OnEnableWithProperties` reads `segmentIds` at once. `TrackConstructionScenery.OnDisable` doesn't call `GameBehaviour.OnDisable`.
 - `TrackSpan` caches routes until invalidated. `TrackSpan.GetPoints` returns map coordinates from the lower to the upper end. `FindRoute` accepts at least two steps. Active setups read inactive markers.
-- `MilePost.Origin` caches the first `FindObjectsByType` hit per prefix.
+- The game's span route search has no train length, so it passes a switch between any two segments. The check is `Searcher._mustClearSwitches`. In a live session at Allen, the search returned a route that turns back at a switch from one branch onto the other. `GetCarsOnSpan` walks the first segment away from its lower end and continues through the far node while the next segment is on the route.
+- `MilePost.Origin` caches the first `FindObjectsByType` hit per prefix in `_originMilePosts`. A lookup that finds no origin caches that miss. A prefix nobody has looked up has no entry.
+- A 3D text object creates its text mesh on its first wake. Its rendered text is null until then. `TextSynchronizer` copies a stored string, so following track changes does not change the text.
 - A track marker warning uses the marker ID as its deduplication key, so markers that share an ID share one warning.
 - `GameInput` tooltips hit only the `UI` layer. Native builders leave rows and disclosures on `Default`.
 - `IsMouseOverUI` blocks clicks, pan, and rotation. Strategy zoom checks `IsMouseOverGameWindow` instead.
@@ -38,8 +40,16 @@
 - Static batches hide per-part bounds: a batched renderer's `MeshFilter.sharedMesh` is the whole combined mesh. The batch root is the internal `Renderer.staticBatchRootTransform`. Cullers hide and show objects by distance.
 - `Renderer.bounds` is empty while a renderer is culled or disabled, and `Collider.bounds` is empty while its object is inactive. Both follow the patcher's moves; mesh bounds and collider shapes don't.
 - `SimpleCuller.Update` doesn't run while the object is culled, so a move doesn't reach its culling sphere. Notify the culler of the transform change directly.
+- Enabling a board registers its culling sphere and `CircleMapMask` modifiers at its placement. Disabling releases them. A transform-only move leaves both at the old placement until the culler is notified and the mask is rebuilt.
+- The game builds each invalidated loaded terrain tile asynchronously and raises the tile's bounds when it is built. A mask change invalidates loaded tiles at both its old and its new bounds.
 - `BulkScenery.Rebuild` on a pile builds a new collider mesh and doesn't destroy the old one. Destroy the replaced mesh after the rebuild.
 - IMGUI and `GL` calls in `OnGUI` draw over every canvas. Railroader uses URP, which never calls `OnPostRender`.
+- The game switches objects from progression controllers and map features. `UpdateObjectStates` walks a controller's object list, and `UpdateFeatureForUnlocked` walks a map feature's array. In Railroader 0.6.3, the Cochran controller at `World/Large Scenery/Cochran` lists the Cochran flagstop station group and the Cochran station map icon. The signals map feature lists the track markers Sign Begin CTC Andrews and Sign Begin CTC Sylva.
+- In Railroader 0.6.3, the `World/Map Labels/Station Icons` holder holds one object per station. Each object has a `UI.Map.MapIcon`, an image, and a box collider. Map labels stand beside the holder.
+- In Railroader 0.6.3, Bryson Bridge 1 has a renderer culler and its construction controller on its root, above its abutments and steel. The Almond Bridge top object under `World/Large Scenery` has a simple culler of 200 m and a construction controller, which switches its abutments and steel. Plate Girder Bridge has a box collider, five panels, and two end sections.
+- Road bridges carry a renderer culler and a rectangle mask on the root, above a deck and two abutments. The deck and each abutment have a collider. In Railroader 0.6.3, the level5 scene has 14 road bridge roots.
+- In a joint session on 2026-12-07, the Bryson Appalachian Hardwoods lamps moved and stayed lit with the patcher.
+- In a live session, a Numeric placement write to a same-named speed sign threw a `NullReferenceException` in the game before it changed anything. Writing the prior state back threw the same exception.
 
 ## Logging and Preferences conventions
 
