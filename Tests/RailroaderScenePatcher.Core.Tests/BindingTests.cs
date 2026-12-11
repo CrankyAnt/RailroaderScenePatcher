@@ -554,19 +554,20 @@ static class BindingTests {
 
     static void RegistrationWithoutSegmentKeepsEndAndDistanceInReferences() {
         const string scene = "BushnellWhittier-MapManager";
+        var handle = new object();
         SceneObservation Scan(string end, double distance) {
             var rows = ObservedReference.MarkerRegistrations(new[] { new MarkerRegistration("S8e0", new ObservedTrackLocation(null, end, distance), true) },
                 new HashSet<string>(StringComparer.Ordinal) { "S8e0" }).ToArray();
-            return new SceneObservation(new object(), new TargetIdentity(scene, "World/Signs/Speed", "Track.TrackMarker"),
+            return new SceneObservation(handle, new TargetIdentity(scene, "World/Signs/Speed", "Track.TrackMarker"),
                 "Generic track marker", false, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(),
                 "Track binding", new SceneObservationDetails { MarkerId = "Mg6m", ConnectionReferences = rows });
         }
         var before = Scan("b", 113.109);
-        foreach (var (change, after, expected) in new[] {
-            ("nothing", Scan("b", 113.109), "identity"),
-            ("end", Scan("a", 113.109), "references"),
-            ("distance", Scan("b", 98.5), "references") })
-            Assert(before.Difference(after) == expected, "Registration without a segment shows a change of " + change + " as " + expected);
+        foreach (var (change, after, current) in new[] {
+            ("nothing", Scan("b", 113.109), true),
+            ("end", Scan("a", 113.109), false),
+            ("distance", Scan("b", 98.5), false) })
+            Assert(before.Matches(after) == current, "Registration without a segment stays current after a change of " + change + ": " + current);
     }
 
     static void DisabledMarkerKeepsBindingAndDetectsReferenceChange() {
