@@ -4,6 +4,8 @@ using System;
 using System.IO;
 using System.Text;
 
+namespace AudioCapture;
+
 internal sealed class WaveCapture : IDisposable {
     internal const int OutputRate = 48000;
     const int QueueSize = 1 << 20;

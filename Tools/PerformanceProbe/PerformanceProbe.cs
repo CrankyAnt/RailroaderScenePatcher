@@ -13,12 +13,13 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using PerformanceProbe;
 using PerformanceProbe.Targets;
 using Railroader.Modding;
 using UnityEngine;
 using static PerformanceProbe.SceneReads;
 using Debug = UnityEngine.Debug;
+
+namespace PerformanceProbe;
 
 internal sealed class PerformanceObserver : MonoBehaviour {
     const string Tag = "[GameTest PerformanceProbe] ";

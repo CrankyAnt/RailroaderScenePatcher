@@ -11,7 +11,6 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
-using NativeObservation;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Scene;
@@ -19,6 +18,8 @@ using RailroaderScenePatcher.Session;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+
+namespace NativeObservation;
 
 internal sealed class SnapshotLabel {
     SnapshotLabel(string text, bool baseline) {

@@ -7,6 +7,8 @@ using System.Reflection;
 using Railroader.Modding;
 using UnityEngine;
 
+namespace TerrainHeightReadout;
+
 internal sealed class HeightReadout : MonoBehaviour {
     const string Prefix = "[Terrain height readout] ";
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;

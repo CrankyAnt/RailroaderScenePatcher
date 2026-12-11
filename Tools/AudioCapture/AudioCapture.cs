@@ -10,6 +10,8 @@ using Newtonsoft.Json.Linq;
 using Railroader.Modding;
 using UnityEngine;
 
+namespace AudioCapture;
+
 internal sealed class AudioListenerTap : MonoBehaviour {
     WaveCapture? capture;
 

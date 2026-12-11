@@ -7,13 +7,14 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Cameras;
-using GameTestCamera;
 using Helpers;
 using Newtonsoft.Json.Linq;
 using Railroader.Modding;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+
+namespace CameraHelper;
 
 sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge {
     FieldInfo? movementInput, angleY, angleX, distance;

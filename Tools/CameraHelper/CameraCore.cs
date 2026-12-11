@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace GameTestCamera;
+namespace CameraHelper;
 
 internal struct CameraView {
     public double X, Y, Z, Yaw, Pitch, Distance;
