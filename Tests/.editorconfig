@@ -6,25 +6,6 @@
 [RailroaderScenePatcher.Core.Tests/BindingTests.cs]
 dotnet_diagnostic.CS8625.severity = none
 
-[RailroaderScenePatcher.Core.Tests/BoardTests.cs]
-dotnet_diagnostic.CA1822.severity = none
-dotnet_diagnostic.CA1825.severity = none
-dotnet_diagnostic.CA1827.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CA2201.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher.Core.Tests/BridgeTests.cs]
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
 [RailroaderScenePatcher.Core.Tests/CanonicalSaveTests.cs]
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8600.severity = none
@@ -346,13 +327,6 @@ dotnet_diagnostic.CS8629.severity = none
 [RailroaderScenePatcher.Core.Tests/Program.cs]
 dotnet_diagnostic.CS8604.severity = none
 
-[RailroaderScenePatcher.Core.Tests/RailBridgeTests.cs]
-dotnet_diagnostic.CA1001.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
 [RailroaderScenePatcher.Core.Tests/RecoveryCoverageTests.cs]
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CA1861.severity = none
@@ -382,14 +356,6 @@ dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CA1852.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8602.severity = none
-
-[RailroaderScenePatcher.Core.Tests/RoadBridgeTests.cs]
-dotnet_diagnostic.CA1001.severity = none
-dotnet_diagnostic.CA1825.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/SceneClassificationTests.cs]
 dotnet_diagnostic.CA1825.severity = none

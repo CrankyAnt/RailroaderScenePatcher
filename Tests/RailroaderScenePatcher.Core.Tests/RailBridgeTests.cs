@@ -11,12 +11,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Rail bridges outside Ela: Bryson Bridge 1, Plate Girder Bridge and Almond Bridge join the Scene object
-// family under Bridge / Rail bridges, each construction with its parts. Controlled hierarchies follow the Railroader 0.6.3
-// scene (Records/InventoryLedger level4_mb_rows): Bryson Bridge 1 carries a renderer culler and its track construction
-// controller on its root, above Abutments and Steel; the Almond Bridge top scene object below World/Large Scenery carries a simple
-// culler and its construction controller above Abutments and Steel. Plate Girder Bridge has a box collider, five panels
-// and two end sections, and is a rail bridge because it carries track.
 static class RailBridgeTests {
     const string Large = "World/Large Scenery/", Bryson = Large + "Bryson/Bridge 1", Almond = Large + "Almond Bridge";
     internal const string Girder = Large + "Plate Girder Bridge";
@@ -36,7 +30,7 @@ static class RailBridgeTests {
             new Node("Bryson Depot", new Node("Roof").Solid())),
         PlateGirderBridge(),
         new Node("Almond", new Node("Almond Road Bridge", new Node("Deck").Solid()).With("Map.Runtime.MaskComponents.RectangleMapMask", RendererCuller))));
-    static SceneObjectVerdict At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
+    static SceneObjectVerdict? At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 
     public static void Run() {
         InventoryListsEachConstructionOnceWithItsParts();
@@ -76,17 +70,12 @@ static class RailBridgeTests {
         heldEditor.Redo(); Assert(!held.Steel.Active, "Redo holds steel off again");
     }
 
-    // Bryson Bridge 1 and a plate girder bridge as the group and part capabilities see them: Bryson Bridge 1 with its
-    // renderer culler on the root, its abutments and steel, which its construction controller switches, a girder below
-    // the steel and a collider on each of abutments and steel; a plate girder bridge without parts, controller or collider.
     const string SceneName = "BushnellWhittier-MapManager";
-    internal sealed class Bridges {
+    internal sealed class Bridges : IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Bridge1 = new FakeGroup { Position = new[] { 2391.0, 532, 4315 }, Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
         public readonly FakeGroup Plate = new FakeGroup { Position = new[] { 4098.0, 529, 5667 }, Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
         public readonly FakePart Abutments, Steel, Beam;
-        // The Almond Bridge: the top scene object carries a simple culler of 200 m and the construction controller, which
-        // switches its abutments and steel; a bolt stands below the abutments and a truss below the steel.
         public readonly FakeGroup AlmondRoot = new FakeGroup { Position = new[] { -7206.0, 529, 608 }, Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = true, RailBridge = true };
         public readonly FakePart AlmondAbutments, Bolt, AlmondSteel, Truss;
         public readonly FakeCuller AlmondCuller = new FakeCuller { Id = "SimpleCuller#21", OnRoot = true, Radius = 200, Serialized = 200 };
@@ -122,26 +111,28 @@ static class RailBridgeTests {
             scene.Add(new SceneObjects(World, holds: holds)); scene.Add(new ChildObjects(World, holds));
             Engine = new PatchEngine(scene);
         }
-        public double[] At(FakePart part) => World.ObservePart(part).Part.Placement.Position.ToArray();
-        public double[] At(FakeGroup group) => World.Observe(group).Root.Placement.Position.ToArray();
-        public double[] Culls() => BridgeCuller.Registered == null ? null : new[] { BridgeCuller.Registered[0] + World.Origin, BridgeCuller.Registered[1], BridgeCuller.Registered[2] };
+        public void Dispose() { Scene.Dispose(); World.Dispose(); }
+        public double[] At(FakePart part) => NotNull(World.ObservePart(part).Part.Placement).Position.ToArray();
+        public double[] At(FakeGroup group) => NotNull(World.Observe(group).Root.Placement).Position.ToArray();
+        public double[]? Culls() => BridgeCuller.Registered == null ? null : new[] { BridgeCuller.Registered[0] + World.Origin, BridgeCuller.Registered[1], BridgeCuller.Registered[2] };
         public bool CollidersFollow() => World.Observe(Bridge1).Colliders.All(c => c.BoundsFollow && c.Enabled);
-        public string Where() => "bridge=" + N(At(Bridge1)) + "; steel=" + N(At(Steel)) + "; beam=" + N(At(Beam)) + "; plate=" + N(At(Plate)) + "; culls=" + (Culls() == null ? "none" : N(Culls())) + "; colliders follow=" + CollidersFollow();
+        public string Where() => "bridge=" + N(At(Bridge1)) + "; steel=" + N(At(Steel)) + "; beam=" + N(At(Beam)) + "; plate=" + N(At(Plate)) + "; culls=" + (Culls() is { } culls ? N(culls) : "none") + "; colliders follow=" + CollidersFollow();
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
+    static string Mod(string id, string path, string structure, double[]? position = null, bool? active = null) =>
         SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, active: active);
-    static string GroupMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
-    static string PartMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, ChildObjects.Structure, position, active);
+    static string GroupMod(string id, string path, double[]? position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
+    static string PartMod(string id, string path, double[]? position = null, bool? active = null) => Mod(id, path, ChildObjects.Structure, position, active);
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, BridgeTarget = { 3500, 540, 4400 }, PlateTarget = { 5200, 529, 5700 }, BeamTarget = { 3560, 539, 4440 };
     static readonly double[] BridgeSerialized = { 3391, 532, 4315 }, PlateSerialized = { 5098, 529, 5667 }, BeamSerialized = { 3431, 531, 4344 };
+    static readonly string[] BrysonColliderIds = { "Abutments|BoxCollider#11", "Steel|BoxCollider#12" };
     static readonly double[] BeamWithBridge = { BeamTarget[0] + BridgeTarget[0] - BridgeSerialized[0], BeamTarget[1] + BridgeTarget[1] - BridgeSerialized[1], BeamTarget[2] + BridgeTarget[2] - BridgeSerialized[2] };
 
     static void ConstructionMovesWithItsColliders() {
         var f = new Bridges();
-        Assert(f.World.Observe(f.Bridge1).Colliders.Select(c => c.Id).SequenceEqual(new[] { "Abutments|BoxCollider#11", "Steel|BoxCollider#12" }), "Group observation lists bridge colliders");
+        Assert(f.World.Observe(f.Bridge1).Colliders.Select(c => c.Id).SequenceEqual(BrysonColliderIds), "Group observation lists bridge colliders");
         var doc = Doc(GroupMod("move-bryson", Bryson, BridgeTarget), GroupMod("move-plate", Girder, PlateTarget), PartMod("move-beam", Bryson + "/Steel/Plate Girder E (4)", BeamTarget));
         Assert(f.Engine.Apply(doc).Outcomes.Values.All(o => o.Applied), "Rail bridge modifications apply");
         Assert(Near(f.At(f.Bridge1), BridgeTarget) && Near(f.At(f.Steel), BridgeTarget) && Near(f.At(f.Beam), BeamWithBridge) && Near(f.At(f.Plate), PlateTarget)
@@ -192,18 +183,18 @@ static class RailBridgeTests {
         var bolt = new[] { -6206.0 - 450, 532, 608 - 500 };
         Assert(f.Engine.Apply(Doc(PartMod("move-steel", Almond + "/Steel", far), PartMod("move-bolt", Almond + "/Abutments/Bridge Abutment", bolt))).Outcomes.Values.All(o => o.Applied),
             "Steel and bolt move outside top scene object's sphere");
-        FakeRegistration Own(FakePart part) => f.World.Native.Registered.SingleOrDefault(r => r.Owner == part);
+        FakeRegistration? Own(FakePart part) => f.World.Native.Registered.SingleOrDefault(r => r.Owner == part);
         Assert(Own(f.AlmondSteel) != null && Own(f.Bolt) != null && f.World.Culling.Desired(f.AlmondSteel) != null && f.World.Culling.Desired(f.AlmondAbutments) != null
             && f.World.Diverted(f.AlmondSteel) && f.World.Diverted(f.AlmondAbutments), "Moved steel and bolt have own spheres and diverted controller writes");
         f.World.Controller(f.AlmondSteel, false);
-        FakeGroupWorld.Show(Own(f.AlmondSteel), false); FakeGroupWorld.Show(Own(f.AlmondSteel), true);
+        FakeGroupWorld.Show(NotNull(Own(f.AlmondSteel)), false); FakeGroupWorld.Show(NotNull(Own(f.AlmondSteel)), true);
         Assert(!f.AlmondSteel.Active, "Steel stays hidden when own sphere comes into view");
         f.World.Controller(f.AlmondSteel, true);
         Assert(f.AlmondSteel.Active, "Controller shows steel while sphere is in view");
-        FakeGroupWorld.Show(Own(f.AlmondSteel), false); Assert(!f.AlmondSteel.Active, "Out of view, own culling hides steel");
-        FakeGroupWorld.Show(Own(f.AlmondSteel), true); Assert(f.AlmondSteel.Active, "In view again, steel shows as controller chose");
+        FakeGroupWorld.Show(NotNull(Own(f.AlmondSteel)), false); Assert(!f.AlmondSteel.Active, "Out of view, own culling hides steel");
+        FakeGroupWorld.Show(NotNull(Own(f.AlmondSteel)), true); Assert(f.AlmondSteel.Active, "In view again, steel shows as controller chose");
         f.World.Controller(f.AlmondAbutments, false);
-        FakeGroupWorld.Show(Own(f.Bolt), false); FakeGroupWorld.Show(Own(f.Bolt), true);
+        FakeGroupWorld.Show(NotNull(Own(f.Bolt)), false); FakeGroupWorld.Show(NotNull(Own(f.Bolt)), true);
         Assert(!f.AlmondAbutments.Active, "Abutments above moved bolt stay as controller chose");
         Assert(f.Engine.Apply(Doc(PartMod("hide-steel", Almond + "/Steel", far, false))).Outcomes["hide-steel"].Applied && !f.AlmondSteel.Active && Own(f.AlmondSteel) == null,
             "Disabled culled steel holds no own sphere");
@@ -244,7 +235,7 @@ static class RailBridgeTests {
             var moved = session.ReconcileFollowingAndPads().Single().Value;
             var expected = new[] { initial[0] + 25, initial[1], initial[2] };
             Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeSerialized), target.Path + " moves with track");
-            Assert(editor.Save() == null && store.Patch.Contains("\"mode\": \"following\""), target.Path + " saves following placement");
+            Assert(editor.Save() == null && NotNull(store.Patch).Contains("\"mode\": \"following\""), target.Path + " saves following placement");
             var fresh = new Bridges(); fresh.Scene.Tracks = tracks;
             var reloaded = fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single();
             Assert(reloaded.Applied && Near(fresh.At(fresh.Steel), expected) && Near(fresh.At(fresh.Bridge1), group ? expected : BridgeSerialized), target.Path + " reloads at saved offset");
@@ -279,7 +270,7 @@ static class RailBridgeTests {
         Assert(session.Blocked != null, "Session starts protected");
         store.Patch = Doc(GroupMod("move-bryson", Bryson, BridgeTarget));
         var reread = session.Reread(true);
-        Assert(reread.Applied && session.LastReread.Outcomes["move-bryson"].Failure == FailureKind.Restored && session.NotApplied(GroupId(Bryson))?.Kind == FailureKind.Restored,
+        Assert(reread.Applied && NotNull(session.LastReread).Outcomes["move-bryson"].Failure == FailureKind.Restored && session.NotApplied(GroupId(Bryson))?.Kind == FailureKind.Restored,
             "Read again applies the file and shows the failure");
     }
 
@@ -299,7 +290,7 @@ static class RailBridgeTests {
         var other = new[] { 3510.0, 540, 4400 };
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, other)), "First import");
         Assert(session.NotApplied(GroupId(Bryson)) == null && Near(f.At(f.Bridge1), other), "Applied entry clears its failure");
-        Assert(session.LastImport.NotApplied.Any(line => line.StartsWith("move-gone", StringComparison.Ordinal)), "Unresolved entry is kept but not applied");
+        Assert(NotNull(session.LastImport).NotApplied.Any(line => line.StartsWith("move-gone", StringComparison.Ordinal)), "Unresolved entry is kept but not applied");
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, BridgeTarget)), "Second import");
         Assert(session.NotApplied(GroupId(Gone))?.Kind == FailureKind.Refused, "Back at loaded entry, unresolved modification shows load refusal again");
     }

@@ -12,7 +12,8 @@ using RailroaderScenePatcher.Core.Runtime;
 static class BridgeTests {
     const string BridgePath = "World/Large Scenery/Ela/Ela Bridge";
     static readonly double[] Turned = { 0, 0.130526, 0, 0.991445 };
-    static string Bridge(string id, double x = 1055, double[] rotation = null, string deps = "[]", string path = BridgePath, string extra = "", string structure = "bridge-colliders-v1") =>
+    static readonly string[] MapIds = { "map" };
+    static string Bridge(string id, double x = 1055, double[]? rotation = null, string deps = "[]", string path = BridgePath, string extra = "", string structure = "bridge-colliders-v1") =>
         SceneMod(id, "BushnellWhittier-MapManager", path, "Helpers.Culling.RendererCuller", structure, new[] { x, 5, 7 }, rotation ?? Turned, extra: extra, deps: deps);
     static (FakeBridgeWorld world, FakeBridge bridge, BridgeScene scene) Setup() {
         var world = new FakeBridgeWorld(); var bridge = new FakeBridge();
@@ -47,7 +48,7 @@ static class BridgeTests {
     static void DependenciesRunAcrossCapabilitiesRegardlessOfOrder() {
         var (world, bridge, bridgeScene) = Setup();
         var boardScene = new Scene { Maps = new[] { "map" } }; var box = new Box(); boardScene.Objects["p"] = new List<object> { box };
-        var capabilities = new SceneCapabilities(() => new[] { "map" });
+        var capabilities = new SceneCapabilities(() => MapIds);
         capabilities.Add(boardScene); capabilities.Add(bridgeScene);
         string Board(string path) => "\"board\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}," + PatchJson.FixedPlacement(new[] { 112.0, 2, 3 }) + ",\"dependsOn\":[]}";
         var result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge", deps: "[\"board\"]") + "," + Board("p")));
@@ -113,14 +114,14 @@ static class BridgeTests {
     }
     static void IncompatibleBridgeCapabilityIsIsolated() {
         var boardScene = new Scene { Maps = new[] { "map" } }; var box = new Box(); boardScene.Objects["p"] = new List<object> { box };
-        var capabilities = new SceneCapabilities(() => new[] { "map" });
+        var capabilities = new SceneCapabilities(() => MapIds);
         capabilities.Add(boardScene); capabilities.AddUnavailable(BridgeScene.Structure, "RendererCuller.RequestUpdateCullingPosition is missing");
         var board = "\"board\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"}," + PatchJson.FixedPlacement(new[] { 112.0, 2, 3 }) + ",\"dependsOn\":[]}";
         var result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge") + "," + board));
         Assert(result.Error == null && result.Outcomes["board"].Applied && box.X == 12, "Unrelated supported work stays available");
         Assert(!result.Outcomes["bridge"].Applied && result.Outcomes["bridge"].Failure == FailureKind.Refused && result.Outcomes["bridge"].Error.Contains("RendererCuller.RequestUpdateCullingPosition is missing"),
             "The bridge operation reports the incompatible capability: " + result.Outcomes["bridge"].Error);
-        Assert(new SceneCapabilities(() => new[] { "map" }).Capability == Capability.Incompatible, "Without any capability nothing can be placed");
+        Assert(new SceneCapabilities(() => MapIds).Capability == Capability.Incompatible, "Without any capability nothing can be placed");
     }
     static void FixedPlacement() {
         var (world, bridge, scene) = Setup();

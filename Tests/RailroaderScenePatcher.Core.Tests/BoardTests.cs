@@ -13,14 +13,14 @@ using RailroaderScenePatcher.Core.Scene;
 static class BoardTests {
     const string Scene = "BushnellWhittier-MapManager", Culler = "Helpers.Culling.RendererCuller";
     static readonly double[] Moved = { 25772.99, 633.4856, 393.795837 }, Far = { 26310.0, 640.0, 393.8 }, Turned = { 0.0, 0.13052619, 0.0, 0.99144486 };
-    static string Mod(string id, double[] p = null, double[] r = null, bool? active = null, string deps = "[]", string path = LocationSigns.SylvaPath, string structure = LocationSigns.Structure) =>
+    static readonly double[] OtherStart = { 100.0, 5.0, 100.0 }, OtherMoved = { 110.0, 5.0, 90.0 }, OtherDependent = { 120.0, 5.0, 80.0 }, OtherOrphaned = { 130.0, 5.0, 70.0 };
+    static readonly string[] RetriedTile = { "52,0" };
+    static string Mod(string id, double[]? p = null, double[]? r = null, bool? active = null, string deps = "[]", string path = LocationSigns.SylvaPath, string structure = LocationSigns.Structure) =>
         SceneMod(id, Scene, path, Culler, structure, p, p == null ? null : r ?? Turned, active: active, deps: deps);
-    // The registrations the native components hold agree with the board's own placement and activity.
     static bool Consistent(FakeBoardWorld world, FakeBoard board) {
         if (!board.Active) return board.Sphere == null && board.Keys.Count == 0;
         return Near(board.Sphere, board.Position) && board.Keys.Count == board.Masks && board.Keys.All(k => world.MaskStore.ContainsKey(k) && Near(world.MaskStore[k], board.Position));
     }
-    // Whether Setup's board holds a mask that also flattens the terrain height.
     static bool flattening;
     static (FakeBoardWorld, FakeBoard, LocationSigns, PatchEngine) Setup() {
         var world = new FakeBoardWorld(); var board = world.Add(new FakeBoard { Flattens = flattening }); world.BuildTiles();
@@ -59,14 +59,14 @@ static class BoardTests {
         store.Patch = Doc(Mod("move", Moved, new[] { 1.0, 0.22025036811828613, 0.0, -0.9754433631896973 }));
         session.CheckFileVersion();
         var choice = session.UseFileVersion();
-        var outcome = session.LastVersionApplication.Outcomes["move"];
+        var outcome = NotNull(session.LastVersionApplication).Outcomes["move"];
         Assert(choice.Applied && !outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && Near(board.Position, new FakeBoard().Position),
             "Invalid board rotation is refused and leaves underlying placement: " + outcome.Failure + " / " + outcome.Error);
     }
     static readonly TargetIdentity Sylva = new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType, LocationSigns.Structure);
     static readonly TargetIdentity Whittier = new TargetIdentity(Scene, OtherPath, LocationSigns.CullerType, LocationSigns.Structure);
     static Placement PlacementAt(double[] p) => new Placement((double[])p.Clone(), (double[])Turned.Clone());
-    static (FakeBoardWorld, FakeBoard, LocationSigns, PatchEditingSession, NativeMapEditor, Store) PatchEditing(string patch = null) {
+    static (FakeBoardWorld, FakeBoard, LocationSigns, PatchEditingSession, NativeMapEditor, Store) PatchEditing(string? patch = null) {
         var (world, board, boards, engine) = Setup();
         var store = new Store { Patch = patch }; var mapEditor = new NativeMapEditor();
         if (patch != null) engine.Apply(patch, "author/pack");
@@ -82,9 +82,9 @@ static class BoardTests {
     const string OtherPath = "World/Signs/Loc: Whittier";
     static void ConformingBoardsQualifyWithoutTrackBinding() {
         var (world, board, boards, engine) = Setup();
-        var other = world.Add(new FakeBoard { Path = OtherPath, Position = new[] { 100.0, 5.0, 100.0 } });
-        Assert(engine.Apply(Doc(Mod("other", new[] { 110.0, 5.0, 90.0 }, path: OtherPath)), "author/pack").Outcomes["other"].Applied
-            && Near(other.Position, new[] { 110.0, 5.0, 90.0 }) && Consistent(world, other) && Near(board.Position, new FakeBoard().Position),
+        var other = world.Add(new FakeBoard { Path = OtherPath, Position = OtherStart });
+        Assert(engine.Apply(Doc(Mod("other", OtherMoved, path: OtherPath)), "author/pack").Outcomes["other"].Applied
+            && Near(other.Position, OtherMoved) && Consistent(world, other) && Near(board.Position, new FakeBoard().Position),
             "Conforming board moves with refreshed registrations while others stay");
         Assert(boards.MinimumPatcherVersion(Whittier) == "0.5.0" && boards.MinimumPatcherVersion(Sylva) == null, "Version minimum distinguishes Sylva from other boards");
     }
@@ -122,16 +122,16 @@ static class BoardTests {
     }
     static void RepeatAndOrderDoNotAccumulate() {
         var (world, board, boards, engine) = Setup();
-        var other = world.Add(new FakeBoard { Path = OtherPath, Position = new[] { 100.0, 5.0, 100.0 } });
-        var json = Doc(Mod("second", new[] { 120.0, 5.0, 80.0 }, deps: "[\"first\"]", path: OtherPath), Mod("first", Moved));
+        var other = world.Add(new FakeBoard { Path = OtherPath, Position = OtherStart });
+        var json = Doc(Mod("second", OtherDependent, deps: "[\"first\"]", path: OtherPath), Mod("first", Moved));
         var result = engine.Apply(json, "author/pack");
         Assert(result.Outcomes["first"].Applied && result.Outcomes["second"].Applied, "Dependent placement listed first applies after prerequisite");
         new PatchEngine(boards).Apply(json, "author/pack");
         new PatchEngine(boards).Apply(json, "author/pack");
-        Assert(Near(board.Position, Moved) && Near(other.Position, new[] { 120.0, 5.0, 80.0 }) && Consistent(world, board) && Consistent(world, other) && world.Registrations == 2,
+        Assert(Near(board.Position, Moved) && Near(other.Position, OtherDependent) && Consistent(world, board) && Consistent(world, other) && world.Registrations == 2,
             "Repeated application accumulates no offset or registration");
-        var missing = new PatchEngine(boards).Apply(Doc(Mod("second", new[] { 130.0, 5.0, 70.0 }, deps: "[\"absent\"]", path: OtherPath)), "author/pack");
-        Assert(!missing.Outcomes["second"].Applied && missing.Outcomes["second"].Failure == FailureKind.Refused && Near(other.Position, new[] { 120.0, 5.0, 80.0 }), "Missing prerequisite isolates dependent: " + missing.Outcomes["second"].Failure + " / " + missing.Outcomes["second"].Error);
+        var missing = new PatchEngine(boards).Apply(Doc(Mod("second", OtherOrphaned, deps: "[\"absent\"]", path: OtherPath)), "author/pack");
+        Assert(!missing.Outcomes["second"].Applied && missing.Outcomes["second"].Failure == FailureKind.Refused && Near(other.Position, OtherDependent), "Missing prerequisite isolates dependent: " + missing.Outcomes["second"].Failure + " / " + missing.Outcomes["second"].Error);
     }
     static void ActivityReleasesAndRestoresRegistrations() {
         var (world, board, boards, engine) = Setup();
@@ -164,7 +164,7 @@ static class BoardTests {
         Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled && Near(board.Position, Far) && Consistent(world, board) && boards.Failures.Count() == 1,
             "Failed terrain write is reported and edit is kept");
         boards.RetryOutput(board);
-        Assert(boards.Output(board).Error == null && !boards.Output(board).Settled && world.Invalidated.SequenceEqual(new[] { "52,0" }), "Retry requests outstanding writes again");
+        Assert(boards.Output(board).Error == null && !boards.Output(board).Settled && world.Invalidated.SequenceEqual(RetriedTile), "Retry requests outstanding writes again");
         world.BuildTiles(); boards.Poll();
         Assert(boards.Output(board).Settled && boards.Output(board).Completed.Count == 2 && !boards.Failures.Any(), "Retried writes complete");
     }
@@ -181,8 +181,8 @@ static class BoardTests {
         var (world, board, boards, session, mapEditor, _) = PatchEditing();
         var original = (double[])board.Position.Clone();
         Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Board placement moves board and registrations");
-        var modification = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First;
-        Assert((string)modification["target"]["structure"] == LocationSigns.Structure && modification["placement"] != null && modification.Properties().All(p => p.Name != "binding"), "Patch file records placement without binding");
+        var modification = NotNull((JObject?)NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).First).First);
+        Assert((string?)NotNull(modification["target"])["structure"] == LocationSigns.Structure && modification["placement"] != null && modification.Properties().All(p => p.Name != "binding"), "Patch file records placement without binding");
         mapEditor.Undo(); Assert(Near(board.Position, original) && Consistent(world, board) && world.Registrations == 1, "Undo restores placement and registrations");
         mapEditor.Redo(); Assert(Near(board.Position, Moved) && Consistent(world, board) && world.Registrations == 1, "Redo reapplies placement and registrations");
         Assert(session.Edit(Sylva, null, false).Applied && world.Registrations == 0 && board.Sphere == null, "Disable releases registrations");
@@ -197,7 +197,7 @@ static class BoardTests {
         world.PendingTiles.Remove("52,0"); world.BuildTiles(); boards.Poll();
         world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
         var output = session.Output(Sylva);
-        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && Near(board.Position, Far) && session.ScenePatchFileText.Contains("26310"), "Edit survives terrain failure");
+        Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && Near(board.Position, Far) && NotNull(session.ScenePatchFileText).Contains("26310"), "Edit survives terrain failure");
         Assert(mapEditor.Save() == null && !mapEditor.IsDirty && !session.Output(Sylva).Settled, "Save persists file without completing terrain");
         Assert(session.RetryOutput(Sylva).Applied && !session.Output(Sylva).Settled && session.Output(Sylva).Error == null, "Retry requests outstanding write");
         world.BuildTiles(); boards.Poll();
@@ -209,7 +209,7 @@ static class BoardTests {
         world.FailRebuildCount = 1;
         var failed = session.Edit(Sylva, PlacementAt(Moved), null);
         Assert(!failed.Applied && failed.Failure == FailureKind.AwaitingOutput && Near(board.Position, original) && Consistent(world, board), "Failed edit restores board and waits for output");
-        Assert(JObject.Parse(session.ScenePatchFileText)["modifications"].Count() == 0 && mapEditor.UndoGroups.Count == 0, "Failed edit leaves file and history unchanged");
+        Assert(!NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Any() && mapEditor.UndoGroups.Count == 0, "Failed edit leaves file and history unchanged");
         var blocked = session.Edit(Sylva, PlacementAt(Moved), null);
         Assert(!blocked.Applied && blocked.Failure == FailureKind.AwaitingOutput && !session.CleanupUnverified(Sylva), "Board waits for restored terrain output without incomplete cleanup");
         world.PendingTiles.Clear(); world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
@@ -220,9 +220,9 @@ static class BoardTests {
     }
     static void SaveRaisesMinimumForPatternBoards() {
         var (world, _, _, session, mapEditor, store) = PatchEditing();
-        world.Add(new FakeBoard { Path = OtherPath, Position = new[] { 100.0, 5.0, 100.0 } });
+        world.Add(new FakeBoard { Path = OtherPath, Position = OtherStart });
         Assert(session.Edit(Sylva, PlacementAt(Moved), null).Applied && session.MinimumPatcherVersion == "0.1.0", "Sylva board keeps 0.1.0 minimum");
-        Assert(session.Edit(Whittier, PlacementAt(new[] { 110.0, 5.0, 90.0 }), null).Applied && session.MinimumPatcherVersion == "0.5.0", "Conforming board needs 0.5.0");
+        Assert(session.Edit(Whittier, PlacementAt(OtherMoved), null).Applied && session.MinimumPatcherVersion == "0.5.0", "Conforming board needs 0.5.0");
         Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save writes raised dependency minimum");
     }
 }
