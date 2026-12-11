@@ -504,13 +504,13 @@ static class PartCullingTests {
 
     static void AGroupThatLeavesUnregistersItsCulling() {
         const string Other = "World/Large Scenery/Whittier/Whittier Saw Mill Culled";
-        var (f, _) = WithFarPost(); var second = new FakeGroup();
+        var (f, post) = WithFarPost(); var second = new FakeGroup();
         f.World.Objects[Other] = new List<object> { second }; f.World.PartsAt[Other + "/Lamp"] = new List<object> { second.Parts[2] };
         Assert(Applies(f, Part("far-post", "Jetty/Post", FarPost), Mod("far-lamp", Other + "/Lamp", ChildObjects.Structure, new[] { 1160.0, 10, 30 })) && Spheres(f).Count == 2, "Both register");
         f.World.Native.FailAlive = target => ReferenceEquals(target, f.Group) ? new InvalidOperationException("only the mill") : null;
         f.World.Objects.Remove(Other);
         RecordingLog.Capture(false, () => f.World.Culling.Tick());
-        Assert(f.World.Culling.RegionCount == 1, "Other group unregisters");
+        Assert(Spheres(f).Count == 1 && Spheres(f).Single() == post, "Only the surviving group's sphere stays registered");
     }
 
     static void UnloadReadsNoCullingManager() {
