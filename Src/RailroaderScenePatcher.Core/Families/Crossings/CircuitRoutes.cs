@@ -185,7 +185,6 @@ public sealed class CircuitFault {
         CircuitFaultKind.PreviewFailed => StatusTone.Bad,
         _ => StatusTone.Plain,
     };
-    public override string ToString() => Text;
 }
 public enum IslandBasis { Current, Pad, Road, Click, Entered }
 public sealed class IslandSpan {

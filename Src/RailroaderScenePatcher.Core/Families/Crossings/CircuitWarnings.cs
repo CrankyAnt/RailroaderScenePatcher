@@ -19,12 +19,11 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public (double From, double To)? MissedPad { get; internal set; }
         public (double From, double To)? MissedRoad { get; internal set; }
         // For ApproachShort: the approach's role as CircuitCoverage.Roles names it, its length, the length needed and the line speed used.
-        public string Role { get; internal set; }
+        public string? Role { get; internal set; }
         public double Length { get; internal set; }
         public double Needed { get; internal set; }
         public double Shortfall => Needed - Length;
         public int LineSpeed { get; internal set; }
-        public override string ToString() => Text;
     }
     public static class CircuitWarnings {
         // TrackSegment.DefaultRailroadSpeedLimitMph: the speed limit of a track that sets none of its own.
@@ -36,7 +35,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         // Ranges are approach A, the island span and approach B. The crossing pad and the road nearest the crossing controller
         // count, as for the island span proposal. A span that doesn't lie on the route and a missing lights warning time
         // skip the checks that need them.
-        public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad> pads, IEnumerable<RoadCrossing> roads, double? lightsWarningTime) {
+        public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads, IEnumerable<RoadCrossing>? roads, double? lightsWarningTime) {
             var found = new List<CircuitWarning>();
             if (route == null || ranges == null || ranges.Count != 3 || ranges.Any(range => range == null)) return found;
             var island = Stretch(route, ranges[1]);
