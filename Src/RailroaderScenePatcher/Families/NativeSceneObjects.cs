@@ -32,7 +32,6 @@ internal static class NativeSceneObjects {
     static Component? Get(GameObject go, string type) => SceneHierarchy.Get(go, type);
     static HierarchyNode Facts(GameObject go) => new HierarchyNode(go.transform, driven);
     internal static IHierarchyNode? ClassificationFacts(GameObject? go) => go == null ? null : Facts(go);
-    internal static string? ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
     internal static SceneObjectRules.ScopeRule Scope(GameObject go) => SceneObjectRules.ScopeOf(Facts(go));
     internal static bool InScope(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeOf(Facts(go), starterPlacement) == SceneObjectRules.ScopeRule.None;
     internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
@@ -50,7 +49,7 @@ internal static class NativeSceneObjects {
     internal static void RefreshSeparateConstruction() { separateConstruction = null; }
     internal static bool ConstructionSceneryForBridge(GameObject go) => go != null && SeparateConstruction().ContainsKey(go);
     internal static bool IsBridge(GameObject go) {
-        if (go == null || ScopeExclusion(go) != null) return false;
+        if (go == null || !InScope(go)) return false;
         return ModObjectWorld.IsBridgeCopy(go) || (Get(go, CullerTypes.RendererCuller) != null && SeparateConstruction().ContainsValue(go));
     }
 
@@ -100,7 +99,7 @@ internal static class NativeSceneObjects {
         if (candidate == Candidate.None) return null;
         var go = c.gameObject;
         var starter = candidate == Candidate.Marker && starters.Use(c) == StarterUse.Used;
-        if (SceneObjectRules.ScopeExclusion(Facts(go), starter) != null) return null;
+        if (SceneObjectRules.ScopeOf(Facts(go), starter) != SceneObjectRules.ScopeRule.None) return null;
         return candidate switch {
             Candidate.Transform => TransformGroupFamily(go) ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null),
             Candidate.Milepost => SceneFamilies.Milepost,
@@ -129,7 +128,7 @@ internal static class NativeSceneObjects {
     internal static StarterReading StarterReading(Component marker, string kind, bool pad) => starters.Reading(marker, kind, pad);
 
     internal static bool IsCrossingObject(GameObject go) {
-        if (go == null || !SceneHierarchy.Loaded(go) || ScopeExclusion(go) != null) return false;
+        if (go == null || !SceneHierarchy.Loaded(go) || !InScope(go)) return false;
         if (go.GetComponentInParent<GradeCrossingController>() != null || go.GetComponent<TrackMarker>() != null) return false;
         return ModObjectWorld.IsModObject(go) || CrossingObjectWorld.PadMarkers(go).Any();
     }
@@ -414,7 +413,7 @@ internal static class NativeSceneObjects {
             foreach (var holder in classified.Where(v => v.Crossbuck).Select(v => ((HierarchyNode)v.Node).Transform.parent).Distinct())
                 ReadCrossingMembership(holder, holder.Cast<Transform>().Where(child => found.TryGetValue(child.gameObject, out var verdict) && verdict.Crossbuck), crossings, roots, drivenNow);
             foreach (var controller in world.GetComponentsInChildren<GradeCrossingController>(true))
-                if (controller != null && SceneObjectRules.ScopeExclusion(HierarchyNode.Get(controller.transform, drivenNow, nodeCache)) == null)
+                if (controller != null && SceneObjectRules.ScopeOf(HierarchyNode.Get(controller.transform, drivenNow, nodeCache)) == SceneObjectRules.ScopeRule.None)
                     ReadCrossingMembership(controller.transform, controller.GetComponentsInChildren<Transform>(true).Where(child => child != controller.transform &&
                         child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, roots, drivenNow);
         }

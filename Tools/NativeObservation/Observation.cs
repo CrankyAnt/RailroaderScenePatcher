@@ -538,7 +538,7 @@ public sealed class Observation : MonoBehaviour {
                 var row = InventoryRow(c, c.transform);
                 row["evidenceKind"] = "inventory-row"; row["listed"] = false; row["reason"] = reason; row["candidateFamily"] = family;
                 row["family"] = null; row["category"] = null; row["kind"] = null; row["place"] = null;
-                row["candidateType"] = c.GetType().FullName; row["sceneRootListed"] = Call(sceneObjectsType, "ScopeExclusion", c.gameObject, false) == null;
+                row["candidateType"] = c.GetType().FullName; row["sceneRootListed"] = Call(sceneObjectsType, "InScope", c.gameObject, false) is true;
                 keptOutRows.Add(row); keptOut++;
             }
             var header = new JObject { ["evidenceKind"] = "inventory-dump", ["schemaVersion"] = 1, ["sequence"] = ++inventorySequence, ["utc"] = DateTime.UtcNow.ToString("O"), ["frame"] = Time.frameCount, ["gameVersion"] = Application.version, ["buildCommit"] = BuildCommit(), ["mapId"] = mapId, ["inventorySource"] = source, ["inventoryStale"] = stale, ["listedCount"] = entries.Length, ["keptOutCount"] = keptOut };

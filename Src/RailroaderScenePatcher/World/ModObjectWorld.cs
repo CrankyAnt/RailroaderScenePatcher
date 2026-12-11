@@ -313,7 +313,7 @@ namespace RailroaderScenePatcher.World {
                     var go = pair.Key.gameObject;
                     if (go.GetComponent(component) == null || IsModObject(go)) continue;
                     var path = SceneHierarchy.PathOf(pair.Key);
-                    if (ModObjects.Within(path) || NativeSceneObjects.ScopeExclusion(go) != null || !keep(go, pair.Value)) continue;
+                    if (ModObjects.Within(path) || !NativeSceneObjects.InScope(go) || !keep(go, pair.Value)) continue;
                     found.Add(new KeyValuePair<Transform, string>(pair.Key, path));
                 }
             }
