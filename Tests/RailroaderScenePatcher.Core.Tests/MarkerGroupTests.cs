@@ -19,17 +19,17 @@ static class MarkerGroupTests {
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static TargetIdentity GroupId() => new TargetIdentity(SceneName, Group, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity MarkerId(string path) => new TargetIdentity(SceneName, path, "Track.TrackMarker", TrackMarkerScene.Structure);
-    static string Move(string id, double[] position, double[] rotation = null) =>
+    static string Move(string id, double[] position, double[]? rotation = null) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + Group + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"}" +
         ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "],\"rotation\":[" + String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + "]},\"dependsOn\":[]}";
 
     sealed class Groups : FakeGroupWorld {
         public readonly Dictionary<FakeGroup, List<FakeMarker>> MarkersBelow = new Dictionary<FakeGroup, List<FakeMarker>>();
-        public override object MarkerGroup(object target) => MarkersBelow.FirstOrDefault(pair => pair.Value.Contains(target as FakeMarker)).Key;
+        public override object MarkerGroup(object target) => MarkersBelow.FirstOrDefault(pair => target is FakeMarker marker && pair.Value.Contains(marker)).Key;
         public override Placement MarkerParentPlacement(object target) => PlacementOf(MarkerGroup(target));
         public override IReadOnlyList<double> Anchor(object target) => target is FakeMarker ? PlacementOf(target).Position : base.Anchor(target);
         public override Placement PlacementOf(object target) => target is FakeMarker m
-            ? new Placement(new[] { m.Position[0] + Origin, m.Position[1], m.Position[2] }, m.Rotation) : Observe(target).Root.Placement;
+            ? new Placement(new[] { m.Position[0] + Origin, m.Position[1], m.Position[2] }, m.Rotation) : NotNull(Observe(target).Root.Placement);
         public override void SetPartPlacement(object target, Placement placement) {
             if (!(target is FakeMarker m)) { base.SetPartPlacement(target, placement); return; }
             m.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] }; m.Rotation = placement.Rotation;
@@ -38,12 +38,14 @@ static class MarkerGroupTests {
         public override bool Alive(object handle) => handle is FakeMarker m ? MarkersBelow.Values.Any(ms => ms.Contains(m)) : base.Alive(handle);
         public override void SetPlacement(object target, Placement placement) {
             var group = (FakeGroup)target;
-            var before = Observe(group).Root.Placement;
+            var placedBefore = Observe(group).Root.Placement;
             base.SetPlacement(target, placement);
-            var after = Observe(group).Root.Placement;
+            var placedAfter = Observe(group).Root.Placement;
             if (!MarkersBelow.TryGetValue(group, out var markers)) return;
+            var before = NotNull(placedBefore);
             var undo = Turn.Inverse(before.Rotation);
             foreach (var marker in markers) {
+                var after = NotNull(placedAfter);
                 var offset = Turn.Rotate(undo, new[] { marker.Position[0] + Origin - before.Position[0], marker.Position[1] - before.Position[1], marker.Position[2] - before.Position[2] });
                 var turned = Turn.Rotate(after.Rotation, offset);
                 marker.Position = new[] { after.Position[0] + turned[0] - Origin, after.Position[1] + turned[1], after.Position[2] + turned[2] };
@@ -52,7 +54,7 @@ static class MarkerGroupTests {
         }
     }
 
-    sealed class Fixture {
+    sealed class Fixture : IDisposable {
         public readonly BaseMapFixture Map = new BaseMapFixture();
         public readonly Groups World = new Groups();
         public readonly FakeMarkerWorld Markers = new FakeMarkerWorld();
@@ -89,17 +91,17 @@ static class MarkerGroupTests {
             markers.UseGroups(World, holds); scene.Add(markers);
             return scene;
         }
-        public double[] Root() => World.Observe(Signs).Root.Placement.Position;
+        public double[] Root() => NotNull(World.Observe(Signs).Root.Placement).Position;
         public double[] At(FakeMarker marker) => Markers.Position(marker);
         public string Bindings() => String.Join("; ", new[] { Speed, Yard, Yard1 }.Select(m => m.Id + "=" + m.Segment + "|" + m.End + "|" + m.Distance.ToString("R", CultureInfo.InvariantCulture)
             + " registered " + String.Join(",", Markers.Registrations(m).Select(r => r.Bucket + "|" + r.Location.End + "|" + r.Location.Distance.ToString("R", CultureInfo.InvariantCulture))) + " cache " + m.CachedGroup));
-        public bool Together(double[] root, double degrees = 0, FakeMarker except = null) {
+        public bool Together(double[] root, double degrees = 0, FakeMarker? except = null) {
             var turn = Turn.Yaw(degrees);
             bool Stands(IReadOnlyList<double> at, IReadOnlyList<double> facing, double[] offset, double[] rotation) {
                 var t = Turn.Rotate(turn, offset);
                 return Near(at, new[] { root[0] + t[0], root[1] + t[1], root[2] + t[2] }) && SameTurn(facing, Turn.Multiply(turn, rotation));
             }
-            return Stands(World.ObservePart(Post).Part.Placement.Position, World.ObservePart(Post).Part.Placement.Rotation, new[] { 2.0, 0, -1 }, Identity)
+            return Stands(NotNull(World.ObservePart(Post).Part.Placement).Position, NotNull(World.ObservePart(Post).Part.Placement).Rotation, new[] { 2.0, 0, -1 }, Identity)
                 && (except == Speed || Stands(At(Speed), Speed.Rotation, new[] { 92.0, 0, 39 }, Turn.Yaw(30)))
                 && (except == Yard || Stands(At(Yard), Yard.Rotation, new[] { 56.0, 0, 24 }, Identity))
                 && (except == Yard1 || Stands(At(Yard1), Yard1.Rotation, new[] { -50.0, 0, -38 }, Turn.Yaw(-15)));
@@ -109,6 +111,7 @@ static class MarkerGroupTests {
             var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
             return session;
         }
+        public void Dispose() => World.Dispose();
     }
     const string ShownTable = @"
 group modified  | yes
@@ -119,7 +122,7 @@ nothing in file | no";
             var modified = cells[1] == "yes";
             var f = new Fixture();
             var doc = modified ? Doc(Move("by-hand", Shifted)) : null;
-            if (modified) Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied && f.Together(Shifted), line + ": hand-written group modification applies");
+            if (modified) Assert(f.Engine.Apply(NotNull(doc), "author/pack").Outcomes["by-hand"].Applied && f.Together(Shifted), line + ": hand-written group modification applies");
             var store = new Store { Patch = doc }; var editor = new NativeMapEditor();
             var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
             Assert(session.IsChanged(GroupId()) == modified && !session.IsChanged(MarkerId(YardPath)), line + ": the file changes only the group");
@@ -143,9 +146,9 @@ part only      | no  | yes";
             var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
             if (partOwn) Assert(session.Edit(MarkerId(YardPath), new Placement(new[] { 4470.0, 11, 5380 }, Identity), null).Applied, line + ": part edit");
             Assert(session.Edit(MarkerId(SpeedPath), null, false).Applied && editor.Save() == null, line + ": other edit and save");
-            JObject Modifications() => (JObject)JObject.Parse(store.Patch)["modifications"];
-            JToken EntryFor(string path) => Modifications().Properties().Select(p => p.Value).SingleOrDefault(v => (string)v["target"]["path"] == path);
-            var other = EntryFor(SpeedPath).DeepClone();
+            JObject Modifications() => NotNull((JObject?)JObject.Parse(NotNull(store.Patch))["modifications"]);
+            JToken? EntryFor(string path) => Modifications().Properties().Select(p => p.Value).SingleOrDefault(v => (string?)NotNull(v["target"])["path"] == path);
+            var other = NotNull(EntryFor(SpeedPath)).DeepClone();
             var targets = withGroup ? new[] { MarkerId(YardPath), GroupId() } : new[] { MarkerId(YardPath) };
             var before = Modifications().Count;
             bool Removed() => EntryFor(YardPath) == null && (EntryFor(Group) == null) == withGroup && JToken.DeepEquals(EntryFor(SpeedPath), other)
@@ -183,10 +186,10 @@ empty-file question    | remove";
             Assert(session.IsChanged(MarkerId(YardPath)) && session.IsChanged(GroupId()) && editor.UndoGroups.Count == steps, line + ": the part's removal is undone and no Undo step remains");
             Assert(editor.Save() == null && store.Patch == saved && store.PatchWrites == writes && !session.HasPendingEmptyFileCleanup, line + ": the file stays as it was");
             var outside = JObject.Parse(saved);
-            var part = ((JObject)outside["modifications"]).Properties().Single(p => (string)p.Value["target"]["path"] == YardPath);
-            part.Value["placement"]["position"][0] = 4471.0;
+            var part = NotNull((JObject?)outside["modifications"]).Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == YardPath);
+            NotNull(NotNull(part.Value["placement"])["position"])[0] = 4471.0;
             store.Patch = outside.ToString(); session.CheckFileVersion();
-            Assert(session.OpenImport().Applied && session.Import.Conflicts.Count == 0 && session.Import.Changes.Count == 1,
+            Assert(session.OpenImport().Applied && NotNull(session.Import).Conflicts.Count == 0 && NotNull(session.Import).Changes.Count == 1,
                 line + ": an outside change to the part imports without a conflict, so the failed removal left no edit step");
         }
     }
@@ -221,9 +224,9 @@ empty-file question    | remove";
             && Near(f.At(f.Speed), new[] { 4459.5, 10, 5274.5 }) && Near(f.At(f.Yard1), new[] { 4382.5, 10, 5416.5 })
             && Near(f.At(f.Yard), trackPoint) && f.Bindings() == bindings, "turn carries non-following signs keeping track-following marker and bindings");
         Assert(editor.Save() == null, "Save writes turn");
-        var saved = JObject.Parse(store.Patch)["modifications"].Children<JProperty>()
-            .Single(item => (string)item.Value["target"]["structure"] == SceneObjects.Structure).Value["placement"];
-        Assert((string)saved["mode"] == "fixed" && Near(saved["position"].Values<double>().ToArray(), new[] { 4420.5, 10, 5366.5 }), "root pose saved as fixed placement");
+        var saved = NotNull(NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>()
+            .Single(item => (string?)NotNull(item.Value["target"])["structure"] == SceneObjects.Structure).Value["placement"]);
+        Assert((string?)saved["mode"] == "fixed" && Near(NotNull(saved["position"]).Values<double>().ToArray<double>(), new[] { 4420.5, 10, 5366.5 }), "root pose saved as fixed placement");
     }
 
     static void SpeedSignGroupsAreGroupsOfTheFamily() {
@@ -272,12 +275,12 @@ empty-file question    | remove";
         editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home), "Undo move");
         editor.Redo(); editor.Redo(); Assert(f.Together(Shifted, 90) && f.Bindings() == Bound, "Redo both");
         Assert(editor.Save() == null, "Save succeeds");
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value;
-        Assert((string)item["target"]["structure"] == SceneObjects.Structure && (string)item["target"]["path"] == Group
-            && (string)item["placement"]["mode"] == "fixed" && item["relationships"] == null && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), Shifted), "file records group placement only");
+        var item = (JObject)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single().Value;
+        Assert((string?)NotNull(item["target"])["structure"] == SceneObjects.Structure && (string?)NotNull(item["target"])["path"] == Group
+            && (string?)NotNull(item["placement"])["mode"] == "fixed" && item["relationships"] == null && Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), Shifted), "file records group placement only");
         var fresh = new Fixture();
-        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90) && fresh.Bindings() == Bound, "reload reproduces layout and bindings");
-        Assert(new PatchEngine(fresh.Capabilities()).Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90), "repeat load keeps layout");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90) && fresh.Bindings() == Bound, "reload reproduces layout and bindings");
+        Assert(new PatchEngine(fresh.Capabilities()).Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90), "repeat load keeps layout");
         Assert(session.Remove(GroupId()).Applied && Near(f.Root(), Home) && f.Together(Home) && f.Bindings() == Bound, "Remove restores home layout");
     }
 
@@ -292,17 +295,17 @@ empty-file question    | remove";
             if (!partFirst) Assert(session.Edit(marker, afterMove, null).Applied, "part second");
             Assert(Near(f.At(f.Speed), afterMove.Position) && SameTurn(f.Speed.Rotation, afterMove.Rotation)
                 && f.Together(Shifted, 90, f.Speed) && editor.Save() == null, "placements apply and save");
-            var modifications = (JObject)JObject.Parse(store.Patch)["modifications"];
-            var speed = modifications.Properties().Single(p => (string)p.Value["target"]["path"] == SpeedPath);
-            var group = modifications.Properties().Single(p => (string)p.Value["target"]["path"] == Group);
+            var modifications = NotNull((JObject?)JObject.Parse(NotNull(store.Patch))["modifications"]);
+            var speed = modifications.Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == SpeedPath);
+            var group = modifications.Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == Group);
 
             var fresh = new Fixture();
-            var reload = fresh.Engine.Apply(store.Patch, "author/pack");
+            var reload = fresh.Engine.Apply(NotNull(store.Patch), "author/pack");
             Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied)
                 && Near(fresh.At(fresh.Speed), afterMove.Position) && SameTurn(fresh.Speed.Rotation, afterMove.Rotation)
                 && fresh.Together(Shifted, 90, fresh.Speed) && fresh.Bindings() == Bound
-                && Near(speed.Value["placement"]["position"].Values<double>().ToArray(), atHome.Position)
-                && speed.Value["dependsOn"].Values<string>().SequenceEqual(new[] { group.Name }), "reload restores sign relative to moved group");
+                && Near(NotNull(NotNull(speed.Value["placement"])["position"]).Values<double>().ToArray<double>(), atHome.Position)
+                && NotNull(speed.Value["dependsOn"]).Values<string>().SequenceEqual(new[] { group.Name }), "reload restores sign relative to moved group");
             var unscheduled = (JObject)speed.Value.DeepClone(); unscheduled["dependsOn"] = new JArray();
             var separate = new Fixture();
             Assert(separate.Engine.Apply(Doc("\"marker\":" + unscheduled), "author/sign").Outcomes["marker"].Applied
@@ -327,7 +330,7 @@ empty-file question    | remove";
         var expected = new[] { 4428.79345703125, 10, 5287.78076171875 };
         Assert(!f.Yard.Active && Near(f.At(f.Yard), expected) && SameTurn(f.Yard.Rotation, Quarter) && editor.Save() == null, "inactive marker orbits and saves");
         var fresh = WithInactiveYard();
-        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied)
+        Assert(fresh.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied)
             && !fresh.Yard.Active && Near(fresh.At(fresh.Yard), expected) && SameTurn(fresh.Yard.Rotation, Quarter), "reload retains inactive orbit");
     }
 
@@ -381,7 +384,7 @@ empty-file question    | remove";
             && Near(f.At(f.Yard), onTrack) && SameTurn(f.Yard.Rotation, facing) && f.Bindings() == Bound, "group moves around track-following yard limit");
         editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home, 0, f.Yard) && Near(f.At(f.Yard), onTrack), "Undo group move");
         editor.Redo(); Assert(f.Together(Shifted, 90, f.Yard) && Near(f.At(f.Yard), onTrack) && editor.Save() == null, "Redo and Save");
-        var modifications = JObject.Parse(store.Patch)["modifications"].Children<JProperty>().ToArray();
+        var modifications = NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().ToArray();
         foreach (var order in new[] { modifications, modifications.Reverse().ToArray() }) {
             var fresh = new Fixture(); fresh.Tracks.Poses["Sitz|a|0"] = f.Tracks.Poses["Sitz|a|0"];
             var reordered = new JObject(new JProperty("formatVersion", 1), new JProperty("sourceMap", new JObject(new JProperty("mapId", "map"))), new JProperty("modifications", new JObject(order.Select(p => new JProperty(p.Name, p.Value.DeepClone())))));
