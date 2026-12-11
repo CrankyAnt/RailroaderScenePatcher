@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
@@ -14,7 +15,9 @@ sealed class TestDiagnostics : IPatchDiagnostics {
     public void Warning(PatchFailure failure) => Rows.Add(failure);
 }
 
-sealed class ActionMapEditor : NativeMapEditor, INativeHistoryActions { }
+sealed class ActionMapEditor : NativeMapEditor, INativeHistoryActions {
+    public IReadOnlyList<Action> GroupActions(object group) => ActionsOf(group);
+}
 
 sealed class MemoryFiles : IModFiles {
     public readonly Dictionary<string, byte[]> Data = new Dictionary<string, byte[]>();
@@ -76,4 +79,114 @@ sealed class EditSessionWorld {
     }
     public JObject Saved => JObject.Parse(Store.Patch);
     public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText!);
+}
+class Store : IStorage {
+    public string Patch, Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}";
+    public bool FailPatch, FailInfo;
+    public int PatchWrites, InfoWrites;
+    public string ReadScenePatchFile() => Patch;
+    public void WriteScenePatchFile(string text) { if (FailPatch) throw new IOException("patch write injected"); Patch = text; PatchWrites++; }
+    public void DeleteScenePatchFile() => WriteScenePatchFile(null);
+    public string ReadModInfo() => Info;
+    public void WriteModInfo(string text) { if (FailInfo) throw new IOException("metadata write injected"); Info = text; InfoWrites++; }
+}
+sealed class FaultyFiles : DiskFiles {
+    public string FailWrite, FailReplace;
+    public int? ReplaceFailures;
+    public bool RefuseReplace;
+    public readonly List<string> Log = new List<string>();
+    static bool Hit(string prefix, string path) => prefix != null && Path.GetFileName(path).StartsWith(prefix, StringComparison.Ordinal);
+    public override void Write(string path, byte[] bytes) {
+        if (!Hit(FailWrite, path)) { base.Write(path, bytes); return; }
+        File.WriteAllBytes(path, bytes.Take(bytes.Length / 2).ToArray());
+        throw new IOException("write interrupted midway");
+    }
+    public override void Replace(string source, string destination) { Fail(destination); base.Replace(source, destination); }
+    public override void Move(string source, string destination) { Fail(destination); base.Move(source, destination); }
+    void Fail(string destination) {
+        Log.Add("place " + Path.GetFileName(destination));
+        if (!Hit(FailReplace, destination)) return;
+        if (RefuseReplace) throw new UnauthorizedAccessException("access to the path is denied");
+        if (ReplaceFailures == null || ReplaceFailures-- > 0) throw new IOException("replace failed");
+    }
+}
+class NativeMapEditor : INativeHistory {
+    sealed class Group { public string Name; public List<Action> Actions = new List<Action>(); }
+    readonly List<Group> undo = new List<Group>(), redo = new List<Group>();
+    Group current; bool undoing, redoing;
+    public int ChangeCount, CleanCount, MaxLevels = 50, NativeValue, NativeWrites, TerrainWrites, Alerts;
+    public bool FailNative, ThrowInNativeAction;
+    public PatchEditingSession Session;
+    public Action HistoryStarted { get; set; }
+    public Action HistoryFinished { get; set; }
+    public IReadOnlyList<object> UndoGroups => undo;
+    public IReadOnlyList<object> RedoGroups => redo;
+    protected static IReadOnlyList<Action> ActionsOf(object group) => ((Group)group).Actions.ToArray();
+    public bool CanUndo => undo.Count > 0;
+    public bool CanRedo => redo.Count > 0;
+    public void Register(Action inverse, string name) {
+        var own = current == null;
+        var group = current ?? new Group { Name = name };
+        current = group;
+        group.Actions.Add(inverse);
+        if (own) End();
+    }
+    void End() {
+        if (current.Actions.Count > 0) {
+            if (undoing) redo.Add(current);
+            else if (redoing) undo.Add(current);
+            else { undo.Add(current); redo.Clear(); ChangeCount++; if (undo.Count > MaxLevels) undo.RemoveAt(0); }
+            Session?.HistoryChanged();
+        }
+        current = null;
+    }
+    void Execute(List<Group> source, ref bool flag, int delta) {
+        if (source.Count == 0) return;
+        Session.BeginHistoryExecution(); HistoryStarted?.Invoke();
+        Exception? error = null; flag = true;
+        try {
+            var group = source[source.Count - 1]; source.RemoveAt(source.Count - 1);
+            current = new Group { Name = group.Name };
+            for (var i = group.Actions.Count - 1; i >= 0; i--) group.Actions[i]();
+            ChangeCount += delta; End();
+        } catch (Exception e) { error = e; }
+        finally { flag = false; }
+        Session.EndHistoryExecution(error); HistoryFinished?.Invoke();
+    }
+    public void Undo() => Execute(undo, ref undoing, -1);
+    public void Redo() => Execute(redo, ref redoing, 1);
+    public void NativeEdit(int value) {
+        var old = NativeValue; NativeValue = value;
+        Register(() => { if (ThrowInNativeAction) throw new InvalidOperationException("native action injected"); NativeEdit(old); }, "Native edit");
+    }
+    public bool NativeDirty => ChangeCount != CleanCount;
+    public bool IsDirty => Session.IsDirty(NativeDirty);
+    public string? Save() {
+        try {
+            Session.BeginSave();
+            if (FailNative) throw new IOException("native write injected");
+            NativeWrites++; CleanCount = ChangeCount; Session.CompleteNativeSave(); return null;
+        } catch (Exception e) { return Session.FailSave(e); }
+    }
+    public string? ClickSave() {
+        var refusal = Session.SaveRefusalBeforeWrite();
+        if (refusal != null) return refusal;
+        TerrainWrites++;
+        var failure = Save();
+        if (failure != null) Alerts++;
+        return failure;
+    }
+}
+sealed class RecordingLog : ILogOutput {
+    internal readonly List<KeyValuePair<LogLevel, string>> Lines = new List<KeyValuePair<LogLevel, string>>();
+    public void Write(LogLevel level, string text) { Lines.Add(new KeyValuePair<LogLevel, string>(level, text)); }
+    internal IEnumerable<string> At(LogLevel level) => Lines.Where(l => l.Key == level).Select(l => l.Value);
+    internal IEnumerable<string> PlayerLines => Lines.Where(l => l.Key != LogLevel.Debug).Select(l => l.Key + " " + l.Value);
+    internal static RecordingLog Capture(bool debug, Action run) {
+        var log = new RecordingLog();
+        var output = PatcherLog.Output; var enabled = PatcherLog.DebugEnabled;
+        PatcherLog.Output = log; PatcherLog.DebugEnabled = debug;
+        try { run(); } finally { PatcherLog.Output = output; PatcherLog.DebugEnabled = enabled; }
+        return log;
+    }
 }

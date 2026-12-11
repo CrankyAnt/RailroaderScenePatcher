@@ -8,19 +8,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-sealed class RecordingLog : ILogOutput {
-    internal readonly List<KeyValuePair<LogLevel, string>> Lines = new List<KeyValuePair<LogLevel, string>>();
-    public void Write(LogLevel level, string text) { Lines.Add(new KeyValuePair<LogLevel, string>(level, text)); }
-    internal IEnumerable<string> At(LogLevel level) => Lines.Where(l => l.Key == level).Select(l => l.Value);
-    internal IEnumerable<string> PlayerLines => Lines.Where(l => l.Key != LogLevel.Debug).Select(l => l.Key + " " + l.Value);
-    internal static RecordingLog Capture(bool debug, Action run) {
-        var log = new RecordingLog();
-        var output = PatcherLog.Output; var enabled = PatcherLog.DebugEnabled;
-        PatcherLog.Output = log; PatcherLog.DebugEnabled = debug;
-        try { run(); } finally { PatcherLog.Output = output; PatcherLog.DebugEnabled = enabled; }
-        return log;
-    }
-}
 
 static class LogModeTests {
     const string Patcher = "crankyant/scene-patcher >=0.5.0";
