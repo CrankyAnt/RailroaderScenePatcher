@@ -15,36 +15,35 @@ namespace RailroaderScenePatcher.Core.Families {
         public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
         public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
         public const string Dependency = "Player start, rescue, and teleport use this spawn point's position when they run. The game offers active spawn points. A start setup can use this one even when it's disabled.";
-        const string Group = "Spawn point", NameKey = "name", PriorityKey = "priority", NamePrefix = Group + " " + NameKey + "=", PriorityPrefix = Group + " " + PriorityKey + "=",
-            SetupPrefix = "Start setup=";
+        const string Group = "Spawn point", NameKey = "name", PriorityKey = "priority", SetupGroup = "Start", SetupKey = "setup";
         public static ObservedBinding NameBinding(string name) => ObservedBinding.Of(Group, (NameKey, name));
         public static ObservedBinding PriorityBinding(int priority) => ObservedBinding.Of(Group, (PriorityKey, priority.ToString(CultureInfo.InvariantCulture)));
-        public static ObservedBinding? SetupBinding(string identifier) => String.IsNullOrWhiteSpace(identifier) ? null : ObservedBinding.Of("Start", ("setup", identifier));
-        static IEnumerable<string> After(IEnumerable<string> lines, string prefix) =>
-            (lines ?? Enumerable.Empty<string>()).Where(line => line != null && line.StartsWith(prefix, StringComparison.Ordinal)).Select(line => line.Substring(prefix.Length));
+        public static ObservedBinding? SetupBinding(string identifier) => String.IsNullOrWhiteSpace(identifier) ? null : ObservedBinding.Of(SetupGroup, (SetupKey, identifier));
+        static IEnumerable<string> Values(IEnumerable<ObservedBinding> bindings, string group, string key) =>
+            bindings.Where(binding => binding.Group == group).SelectMany(binding => binding.Values).Where(value => value.Key == key).Select(value => value.Value);
         public static string TeleportName(SceneObservation entry) {
             if (entry == null || entry.Family != Family || !ModObjects.IsPath(entry.Identity.Path)) return null;
-            var name = After(entry.Bindings, NamePrefix).FirstOrDefault();
+            var name = Values(entry.OtherBindings, Group, NameKey).FirstOrDefault();
             return String.IsNullOrEmpty(name) || name == ModObjects.NameOf(entry.Identity.Path) ? null : name;
         }
-        public static int? Priority(IEnumerable<string> bindings) =>
-            Int32.TryParse(After(bindings, PriorityPrefix).FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : (int?)null;
+        static int? Priority(IEnumerable<ObservedBinding> bindings) =>
+            Int32.TryParse(Values(bindings, Group, PriorityKey).FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : (int?)null;
         public static SpawnRank Rank(SceneObservation selected, IEnumerable<SceneObservation>? entries) {
             if (selected == null) throw new ArgumentNullException(nameof(selected));
             if (!selected.Active) return SpawnRank.Inactive;
-            var priority = Priority(selected.Bindings);
+            var priority = Priority(selected.OtherBindings);
             if (priority == null || entries == null) return SpawnRank.Alone;
             var others = entries.Where(entry => entry != null && entry.Family == Family && entry.Active && !ReferenceEquals(entry, selected) && entry.Identity.Path != selected.Identity.Path)
-                .Select(entry => Priority(entry.Bindings)).ToArray();
+                .Select(entry => Priority(entry.OtherBindings)).ToArray();
             return new SpawnRank(true, others.Count(other => other == priority), others.Count(other => other > priority), others.Count(other => other == null));
         }
         static string Count(int count, string one) => count.ToString(CultureInfo.InvariantCulture) + " " + one + (count == 1 ? "" : "s");
-        public static IReadOnlyList<string> Uses(IEnumerable<string> bindings, int? nativeSpawns, SpawnRank rank = null) {
+        public static IReadOnlyList<string> Uses(IEnumerable<ObservedBinding> bindings, int? nativeSpawns, SpawnRank rank = null) {
             rank = rank ?? SpawnRank.Alone;
             var active = rank.Active;
-            var lines = bindings?.ToArray() ?? new string[0];
-            var name = After(lines, NamePrefix).FirstOrDefault() ?? "its object name";
-            var priority = After(lines, PriorityPrefix).FirstOrDefault();
+            var lines = bindings.ToArray();
+            var name = Values(lines, Group, NameKey).FirstOrDefault() ?? "its object name";
+            var priority = Values(lines, Group, PriorityKey).FirstOrDefault();
             var uses = new List<string>();
             if (active && priority != null && rank.HigherPriority == 0 && nativeSpawns.GetValueOrDefault() == 0) {
                 var hidden = rank.UnreadPriority;
@@ -61,7 +60,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 : "Rescue: the game moves a stuck player to the closest active spawn point. This spawn point is disabled, so the game skips it.");
             uses.Add(active ? "Teleport: the /tp console command lists this spawn point as " + name + " and teleports you to its position."
                 : "Teleport: the /tp console command lists only active spawn points. This spawn point is disabled, so the command doesn't list it.");
-            var setups = After(lines, SetupPrefix).ToArray();
+            var setups = Values(lines, SetupGroup, SetupKey).ToArray();
             var disabledToo = " This also applies when this spawn point is disabled.";
             var setupStart = "Start setup: a new company game using " + String.Join(", ", setups) + " starts here when the setup is applied to a company that has no cars and no balance yet";
             uses.Add(setups.Length == 0 ? "No start setup names this spawn point."

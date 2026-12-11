@@ -457,7 +457,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (TeleportNameField.Shows(selected)) DrawTeleportName(builder);
         if (selected.Family == SpawnPoints.Family) {
             ScenePatcherUi.Section(builder, "Use in the game");
-            foreach (var use in SpawnPoints.Uses(selected.Bindings, SpawnPointFamily.NativeSpawnCount(), SpawnPoints.Rank(selected, Inspected.Inventory?.Entries))) ScenePatcherUi.PlainLabel(builder, use);
+            foreach (var use in SpawnPoints.Uses(selected.OtherBindings, SpawnPointFamily.NativeSpawnCount(), SpawnPoints.Rank(selected, Inspected.Inventory?.Entries))) ScenePatcherUi.PlainLabel(builder, use);
         }
         if (selected.FamilyId == FamilyId.BridgeConstruction) {
             ScenePatcherUi.Section(builder, "Use in the game");
