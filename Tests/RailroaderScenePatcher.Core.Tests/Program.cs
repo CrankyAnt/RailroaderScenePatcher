@@ -72,11 +72,11 @@ sealed class LocalPeer : IDisposable {
     }
     public SceneTargetHandler? Scene => binding.State?.Scene;
     public PatchEngine? Engine => binding.State?.Engine;
-    public string Error => binding.Error;
-    public string ReentryError => binding.ReentryError;
+    public string? Error => binding.Error;
+    public string? ReentryError => binding.ReentryError;
     public bool Enter(object world) => binding.Enter(world, NoAttempt) != WorldEntry.Repeated;
     public WorldEntry Enter(object world, object graph) => binding.Enter(world, graph);
-    public PeerWorld Prepare(object world) => binding.Prepare(world);
+    public PeerWorld? Prepare(object world) => binding.Prepare(world);
     public void Unload() { binding.EndAttempt(); }
     public ScenePatchFileResult? Apply(string json, string scenePatchFileKey) => binding.State?.Engine.Apply(json, scenePatchFileKey);
     public void Dispose() { binding.Dispose(); }

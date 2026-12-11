@@ -261,54 +261,6 @@ dotnet_diagnostic.IDE0161.severity = none
 [RailroaderScenePatcher.Core/PatchFiles/ScenePatchSchema.cs]
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher.Core/Runtime/DebugOption.cs]
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/DeferredRestores.cs]
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/FaultInjection.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/InstanceSubscription.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/LocalWorldBinding.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/ModSettings.cs]
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/NativeHistoryTracking.cs]
-dotnet_diagnostic.CA1859.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/NativeRows.cs]
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/Prose.cs]
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Runtime/ReloadReturn.cs]
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8601.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8619.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
 [RailroaderScenePatcher.Core/Scene/BoxAlongBuilder.cs]
 dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8602.severity = none
