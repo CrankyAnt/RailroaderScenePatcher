@@ -28,10 +28,10 @@ internal static class Program {
         var probe = context.LoadFromAssemblyPath(paths[0]);
         var check = probe.GetType(ProductTargets, throwOnError: true)?.GetMethod("Check", BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new MissingMethodException(ProductTargets, "Check");
-        if (check.Invoke(null, null) is not ValueTuple<int, IReadOnlyList<string>> (var count, var problems))
+        if (check.Invoke(null, null) is not ValueTuple<int, int, IReadOnlyList<string>> (var count, var resolved, var problems))
             throw new InvalidDataException($"{ProductTargets}.Check returned no result");
         foreach (var problem in problems) Console.Error.WriteLine($"ProbeTargetCheck : error PPT001 : {problem}");
-        Console.WriteLine($"{count - problems.Count} of {count} product probe targets resolve");
+        Console.WriteLine($"{resolved} of {count} product probe targets resolve");
         context.Unload();
         return problems.Count == 0 ? 0 : 1;
     }

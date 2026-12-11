@@ -13,6 +13,7 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
+using UnityEngine.UI;
 
 namespace PerformanceProbe.Targets;
 
@@ -38,8 +39,11 @@ internal sealed class ProbeTarget {
     internal static ProbeTarget Typed(string label, Func<MethodInfo> select, bool required = false) =>
         new(() => TimedMethod.Of(select()), label, required, ui: false);
 
-    internal static ProbeTarget Game(string type, string method, int parameters, bool ui = false) =>
-        new(() => TimedMethod.Of(GameMethod(type, method, parameters)), $"{type}.{method}/{parameters}", required: false, ui);
+    internal static ProbeTarget Game(string type, string method, int parameters) =>
+        new(() => TimedMethod.Of(GameMethod(type, method, parameters)), $"{type}.{method}/{parameters}", required: false, ui: false);
+
+    internal static ProbeTarget Unity(Type type, string method, int parameters, bool ui) =>
+        new(() => TimedMethod.Of(DeclaredMethod(type, method, parameters)), $"{type.FullName}.{method}/{parameters}", required: false, ui);
 
     static MethodInfo GameMethod(string typeName, string name, int parameters) {
         var types = AppDomain.CurrentDomain.GetAssemblies().Select(a => {
@@ -50,9 +54,13 @@ internal sealed class ProbeTarget {
             }
         }).OfType<Type>().ToArray();
         if (types.Length != 1) throw new InvalidOperationException($"type count {typeName}: {types.Length}");
+        return DeclaredMethod(types[0], name, parameters);
+    }
+
+    static MethodInfo DeclaredMethod(Type type, string name, int parameters) {
         const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-        var methods = types[0].GetMethods(Any).Where(m => m.Name == name && m.GetParameters().Length == parameters).ToArray();
-        return methods.Length == 1 ? methods[0] : throw new MissingMethodException(typeName, name);
+        var methods = type.GetMethods(Any).Where(m => m.Name == name && m.GetParameters().Length == parameters).ToArray();
+        return methods.Length == 1 ? methods[0] : throw new MissingMethodException(type.FullName, name);
     }
 }
 
@@ -61,14 +69,15 @@ internal static class ProductTargets {
     internal static IReadOnlyList<ProbeTarget> All() => [
         .. Product(),
         ProbeTarget.Game("UI.Builder.UIPanelBuilder", "AddOutlineView", 6),
-        ProbeTarget.Game("UnityEngine.UI.CanvasUpdateRegistry", "PerformUpdate", 0, ui: true),
+        ProbeTarget.Unity(typeof(CanvasUpdateRegistry), "PerformUpdate", 0, ui: true),
     ];
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static (int Checked, IReadOnlyList<string> Problems) Check() {
+    internal static (int Checked, int Resolved, IReadOnlyList<string> Problems) Check() {
         var targets = Product();
         var problems = new List<string>();
         var timed = new Dictionary<RuntimeMethodHandle, string>();
+        var resolved = 0;
         foreach (var target in targets) {
             TimedMethod method;
             try {
@@ -78,14 +87,16 @@ internal static class ProductTargets {
                 continue;
             }
             var declared = $"{method.Declared.DeclaringType?.FullName}.{method.Declared.Name}/{method.Declared.GetParameters().Length}";
-            if (declared != target.Label) problems.Add($"{target.Label} resolves to {declared}");
+            var named = declared == target.Label;
+            if (!named) problems.Add($"{target.Label} resolves to {declared}");
             if (timed.TryGetValue(method.Method.MethodHandle, out var first)) {
                 problems.Add($"{target.Label} times the same method as {first}");
                 continue;
             }
             timed.Add(method.Method.MethodHandle, target.Label);
+            if (named) resolved++;
         }
-        return (targets.Length, problems);
+        return (targets.Length, resolved, problems);
     }
 
     static ProbeTarget[] Product() {

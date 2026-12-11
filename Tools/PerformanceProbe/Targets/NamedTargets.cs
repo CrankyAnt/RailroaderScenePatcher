@@ -6,6 +6,8 @@ internal static class NamedTargets {
     const string ModType = "[RailroaderScenePatcher]RailroaderScenePatcher.";
     const string CoreType = "[RailroaderScenePatcher.Core]RailroaderScenePatcher.Core.";
     const string UnityType = "[UnityEngine.CoreModule]UnityEngine.";
+    const string LodsByRenderer = $"System.Collections.Generic.Dictionary`2<{UnityType}Renderer, "
+        + $"System.Collections.Generic.KeyValuePair`2<{UnityType}LODGroup, System.Int32>>";
 
     internal static readonly NamedTarget[] All = [
         NamedTarget.Mod("RailroaderScenePatcher.Session.NativeInventory", "Discover",
@@ -65,7 +67,7 @@ internal static class NamedTargets {
             MethodShape.Instance($"{ModType}World.WorldSelectionOverlay+Geometry", $"{ModType}World.SpatialCandidate",
                 $"{UnityType}GameObject", $"{UnityType}Vector3", "System.Collections.Generic.List`1<System.String>",
                 "System.Collections.Generic.List`1<System.String>", $"out {UnityType}Renderer[]",
-                $"ref System.Collections.Generic.Dictionary`2<{UnityType}Renderer, System.Collections.Generic.KeyValuePair`2<{UnityType}LODGroup, System.Int32>>")),
+                $"ref {LodsByRenderer}")),
         NamedTarget.Mod("RailroaderScenePatcher.World.WorldSelectionOverlay", "Groups",
             MethodShape.Instance($"{ModType}World.WorldSelectionOverlay+GroupLayout", $"{ModType}World.SpatialCandidate[]",
                 $"{CoreType}Scene.ObjectMarkingFrame[]", $"{UnityType}Camera", $"{UnityType}Vector3",
@@ -86,12 +88,11 @@ internal static class NamedTargets {
                 $"{ModType}World.Overlay.OverlayLayer", $"{ModType}World.CoverageRoutes", $"{UnityType}Vector3")),
         NamedTarget.Mod("RailroaderScenePatcher.World.WorldSelectionOverlay", "Observe",
             MethodShape.Instance("System.Void", $"{ModType}World.SpatialCandidate", $"{UnityType}Renderer[]",
-                $"System.Collections.Generic.Dictionary`2<{UnityType}Renderer, System.Collections.Generic.KeyValuePair`2<{UnityType}LODGroup, System.Int32>>",
+                LodsByRenderer,
                 "System.Collections.Generic.List`1<System.String>", "System.Collections.Generic.List`1<System.String>",
                 $"{CoreType}Scene.ObjectMarkingFrame", $"{UnityType}Rect", $"{CoreType}Scene.WorldBasis", "System.Double")),
         NamedTarget.Mod("RailroaderScenePatcher.World.WorldSelectionOverlay", "Lods",
-            MethodShape.Static($"System.Collections.Generic.Dictionary`2<{UnityType}Renderer, System.Collections.Generic.KeyValuePair`2<{UnityType}LODGroup, System.Int32>>",
-                $"{UnityType}GameObject")),
+            MethodShape.Static(LodsByRenderer, $"{UnityType}GameObject")),
         NamedTarget.Mod("RailroaderScenePatcher.World.WorldSelectionOverlay", "TryPlacementPieceOf",
             MethodShape.Instance("System.Boolean", $"{CoreType}Scene.SceneObservation", "System.Boolean",
                 $"out {CoreType}Scene.ObjectMarkingGroupPiece")),
@@ -199,7 +200,8 @@ internal static class NamedTargets {
         NamedTarget.Mod("RailroaderScenePatcher.Families.GroupWorld", "PartProblemRefusal",
             MethodShape.Static($"{CoreType}Editing.Refusal", $"{UnityType}GameObject")),
         NamedTarget.Mod("RailroaderScenePatcher.Families.GroupWorld", "SwitchLists",
-            MethodShape.Static($"System.Collections.Generic.IEnumerable`1<System.Collections.Generic.KeyValuePair`2<System.Collections.IList, {CoreType}Editing.GameSwitch>>")),
+            MethodShape.Static("System.Collections.Generic.IEnumerable`1<"
+                + $"System.Collections.Generic.KeyValuePair`2<System.Collections.IList, {CoreType}Editing.GameSwitch>>")),
         NamedTarget.Mod("RailroaderScenePatcher.Families.GroundMaskWorld", "Holders",
             MethodShape.Static($"System.Collections.Generic.IReadOnlyList`1<{UnityType}GameObject>", $"{UnityType}GameObject",
                 "out System.Boolean")),
@@ -210,7 +212,8 @@ internal static class NamedTargets {
             MethodShape.Static($"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.MarkerRegistration>",
                 $"{UnityType}Component")),
         NamedTarget.Mod("RailroaderScenePatcher.Families.TrackMarkerWorld", "MarkerIds",
-            MethodShape.Static($"System.Collections.Generic.Dictionary`2<System.String, System.Collections.Generic.List`1<{UnityType}Component>>")),
+            MethodShape.Static("System.Collections.Generic.Dictionary`2<System.String, "
+                + $"System.Collections.Generic.List`1<{UnityType}Component>>")),
         NamedTarget.Mod("RailroaderScenePatcher.Families.Crossings.CrossingDeviceWorld", "HolderOf",
             MethodShape.Static($"{UnityType}GameObject", $"{UnityType}Component")),
         NamedTarget.Mod("RailroaderScenePatcher.Families.BridgeFamily", "CheckTarget",
@@ -292,7 +295,8 @@ internal static class NamedTargets {
         NamedTarget.Mod("RailroaderScenePatcher.World.WorldSelectionOverlay", "PlaceLabel",
             MethodShape.Instance($"{UnityType}Rect", $"{ModType}World.WorldSelectionOverlay+Shape", "System.String",
                 $"System.Collections.Generic.List`1<{ModType}World.WorldSelectionOverlay+Shape>",
-                $"System.ValueTuple`3<{ModType}World.Overlay.OverlayCanvas, System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>, System.Collections.Generic.List`1<{UnityType}Rect>>")),
+                $"System.ValueTuple`3<{ModType}World.Overlay.OverlayCanvas, System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>, "
+                    + $"System.Collections.Generic.List`1<{UnityType}Rect>>")),
         NamedTarget.Mod("RailroaderScenePatcher.World.WorldSelectionOverlay", "DrawChoiceList",
             MethodShape.Instance("System.Void", $"{ModType}World.WorldSelectionOverlay+Shape[]",
                 $"System.Collections.Generic.List`1<{UnityType}Rect>", $"{ModType}World.Overlay.OverlayCanvas", $"{UnityType}Vector2",

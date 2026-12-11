@@ -66,8 +66,6 @@ internal sealed class MethodShape {
 
     internal static MethodShape Instance(string returns, params string[] parameters) => new(false, 0, returns, parameters);
 
-    internal MethodShape Generic(int typeParameters) => new(IsStatic, typeParameters, Returns, Parameters);
-
     internal static MethodShape Of(MethodInfo method) => new(method.IsStatic,
         method.IsGenericMethodDefinition ? method.GetGenericArguments().Length : 0,
         Passed(method.ReturnParameter), [.. method.GetParameters().Select(Passed)]);
