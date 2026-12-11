@@ -42,7 +42,9 @@ namespace RailroaderScenePatcher.Families {
             if (settings.Count == 0) return false;
             var graph = Graph.Shared;
             if (graph == null) return false;
-            return DeferredRestoreRule.DeferConstruction(settings, Segments(controller), id => graph.GetSegment(id) != null);
+            var saved = Segments(controller);
+            if (saved == null) return false;
+            return DeferredRestoreRule.DeferConstruction(settings, saved, id => graph.GetSegment(id) != null);
         }
 
         internal static void Write(TrackConstructionScenery? c, IReadOnlyList<string> values) {
