@@ -23,6 +23,11 @@ static class BindingTests {
         "\"" + id + "\":{" + Target() + ",\"placement\":{\"mode\":\"fixed\",\"position\":[1025,1,2],\"rotation\":[0,1,0,0]}" + extra + ",\"dependsOn\":[]}";
     static string At(string segment, string end, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
     const string Detach = "{\"detach\":true}";
+    static readonly string[] MapIds = { "map" };
+    static readonly string[] SharedPassReads = { "A.held=FakeMarker", "A.count=3", "B.broken!irrelevant read injected", "B.list=System.Collections.Generic.List`1[System.Object]" },
+        SharedPassHolders = { "A.held", "B.list" };
+    static readonly string[] OnlyAHeld = { "A.held" }, ReadsAfterBothOwners = { "A.held", "B.held", "B.count" }, OnlyBHeld = { "B.held" };
+    static readonly string[] BothSplitSegments = { "east", "west" };
     static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, TrackMarkerScene scene) Setup() {
         var world = new FakeMarkerWorld();
         var sign = new FakeMarker { Id = "Mi4f", Segment = "S9sc", End = "a", Distance = 225.6681 };
@@ -31,7 +36,7 @@ static class BindingTests {
         world.Load(sign); world.Load(other); world.Relative(sign); world.Relative(other);
         return (world, sign, other, new TrackMarkerScene(world, Capability.Unchecked));
     }
-    static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null) {
+    static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string? patch = null) {
         var (world, sign, other, scene) = Setup();
         var store = new Store { Patch = patch }; var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
@@ -47,7 +52,7 @@ static class BindingTests {
     }
     static Outcome ApplyOne(SceneTargetHandler scene, string item) =>
         new PatchEngine(scene).Apply(Doc(item)).Outcomes[item.Substring(1, item.IndexOf('"', 1) - 1)];
-    static Newtonsoft.Json.Linq.JObject Only(PatchEditingSession session) => (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.Linq.JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;
+    static Newtonsoft.Json.Linq.JObject Only(PatchEditingSession session) => NotNull((Newtonsoft.Json.Linq.JObject?)NotNull(Newtonsoft.Json.Linq.JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Single().First);
     static string Entry(FakeMarkerWorld world, FakeMarker marker) {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";
@@ -104,7 +109,7 @@ static class BindingTests {
         Assert(session.Bind(sign, MarkerBinding.At(new TrackLocation("Nnew", "b", 4))).Applied && Entry(world, whistle) == "Nnew|b|4" && whistle.CachedGroup == "extension" && whistle.Position[0] == 20, "whistle sign binds");
         Assert(session.Bind(sign, MarkerBinding.At(new TrackLocation("S377", "a", 7.511661))).Applied && Entry(world, whistle) == "S377|a|7.511661" && whistle.CachedGroup == "bryson", "whistle binding replaces");
         Assert(session.Edit(sign, new Placement(new[] { 1045.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null).Applied && whistle.Position[0] == 45 && Entry(world, whistle) == "S377|a|7.511661", "whistle placement editable");
-        Assert(session.Edit(sign, null, false).Applied && !whistle.Active && world.Registrations(whistle).Count == 0 && whistle.Segment == "S377" && whistle.Position[0] == 45 && Only(session)["active"] != null && !(bool)Only(session)["active"], "whistle disable withdraws registration");
+        Assert(session.Edit(sign, null, false).Applied && !whistle.Active && world.Registrations(whistle).Count == 0 && whistle.Segment == "S377" && whistle.Position[0] == 45 && Only(session)["active"] != null && !(bool)NotNull(Only(session)["active"]), "whistle disable withdraws registration");
         var enabled = session.Edit(sign, null, true);
         Assert(enabled.Applied && enabled.Reverted && Only(session)["active"] == null && whistle.Active && Entry(world, whistle) == "S377|a|7.511661" && whistle.Position[0] == 45 && !session.ClearActivity(sign).Applied, "whistle enable reverts active");
         Assert(session.Follow(sign, FollowAnchor.Endpoint("N1")).Applied && Entry(world, whistle) == "S377|a|7.511661" && session.ReconcileFollowingAndPads().Count == 0, "whistle follows track");
@@ -198,7 +203,7 @@ static class BindingTests {
         var (world, sign, other, markers) = Setup();
         var (bridgeWorld, bridge) = (new FakeBridgeWorld(), new FakeBridge());
         bridgeWorld.Objects["World/Large Scenery/Ela/Ela Bridge"] = new List<object> { bridge };
-        var capabilities = new SceneCapabilities(() => new[] { "map" });
+        var capabilities = new SceneCapabilities(() => MapIds);
         capabilities.Add(new BridgeScene(bridgeWorld, Capability.Unchecked)); capabilities.Add(markers);
         var bridgeBinding = "\"bind-bridge\":{\"target\":{\"scene\":\"BushnellWhittier-MapManager\",\"path\":\"World/Large Scenery/Ela/Ela Bridge\",\"component\":\"Helpers.Culling.RendererCuller\",\"structure\":\"bridge-colliders-v1\"},\"relationships\":{\"trackMarker\":" + At("Nnew", "a", 1) + "},\"dependsOn\":[]}";
         var result = new PatchEngine(capabilities).Apply(Doc(bridgeBinding + "," + Binding("rebind", At("Nnew", "a", 2))));
@@ -277,8 +282,8 @@ static class BindingTests {
         var shared = ReferenceScan.Of(owners, o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name,
             (owner, field, value, error) => seen.Add(((FakeOwner)owner).Name + "." + field.Name + (error == null ? "=" + value : "!" + error.Message)));
         Assert(reads.Count == 4 && reads.Values.All(n => n == 1)
-            && seen.SequenceEqual(new[] { "A.held=FakeMarker", "A.count=3", "B.broken!irrelevant read injected", "B.list=System.Collections.Generic.List`1[System.Object]" })
-            && shared.Complete && shared.HoldersOf(marker).Select(h => ((FakeOwner)h.Key).Name + "." + h.Value).SequenceEqual(new[] { "A.held", "B.list" }), "shared pass reads each field once");
+            && seen.SequenceEqual(SharedPassReads)
+            && shared.Complete && shared.HoldersOf(marker).Select(h => ((FakeOwner)h.Key).Name + "." + h.Value).SequenceEqual(SharedPassHolders), "shared pass reads each field once");
         reads.Clear();
         var alone = ReferenceScan.Of(owners, o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name);
         Assert(!reads.ContainsKey("A.count") && !reads.ContainsKey("B.broken") && alone.Complete && alone.HoldersOf(marker).Count == 2, "unshared scan skips irrelevant fields");
@@ -299,8 +304,8 @@ static class BindingTests {
     }
 
     sealed class DirectFieldOwner {
-        public FakeMarker Marker;
-        public List<object> Markers;
+        public FakeMarker? Marker;
+        public required List<object> Markers;
     }
 
     static void ReferenceWalkPausesBetweenOwners() {
@@ -312,12 +317,12 @@ static class BindingTests {
         var seen = new List<string>();
         var walk = ReferenceScan.Begin(o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name,
             (owner, field, _, error) => seen.Add(((FakeOwner)owner).Name + "." + field.Name + (error == null ? "" : "!")));
-        walk.Add(a); Assert(seen.SequenceEqual(new[] { "A.held" }), "Add reads only that owner");
+        walk.Add(a); Assert(seen.SequenceEqual(OnlyAHeld), "Add reads only that owner");
         held = later; walk.Add(b);
         var scan = walk.Finish();
-        Assert(seen.SequenceEqual(new[] { "A.held", "B.held", "B.count" }) && scan.Complete
-            && scan.HoldersOf(marker).Select(h => ((FakeOwner)h.Key).Name + "." + h.Value).SequenceEqual(new[] { "A.held" })
-            && scan.HoldersOf(later).Select(h => ((FakeOwner)h.Key).Name + "." + h.Value).SequenceEqual(new[] { "B.held" }), "walk captures state when each owner was read");
+        Assert(seen.SequenceEqual(ReadsAfterBothOwners) && scan.Complete
+            && scan.HoldersOf(marker).Select(h => ((FakeOwner)h.Key).Name + "." + h.Value).SequenceEqual(OnlyAHeld)
+            && scan.HoldersOf(later).Select(h => ((FakeOwner)h.Key).Name + "." + h.Value).SequenceEqual(OnlyBHeld), "walk captures state when each owner was read");
         var whole = ReferenceScan.Of(new object[] { a, b, c }, o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name);
         walk = ReferenceScan.Begin(o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name);
         foreach (var owner in new[] { a, b, c }) walk.Add(owner);
@@ -413,18 +418,18 @@ static class BindingTests {
     static void EditingSetReplaceDetachUndoRedo() {
         var (world, sign, other, session, mapEditor, _) = Session();
         Assert(session.Bind(Sign, MarkerBinding.At(new TrackLocation("Nnew", "b", 12))).Applied && Entry(world, sign) == "Nnew|b|12" && sign.Position[0] == 20, "edit sets binding without moving");
-        var item = Only(session);
-        Assert((string)item["relationships"]["trackMarker"]["segment"] == "Nnew" && (string)item["relationships"]["trackMarker"]["end"] == "b" && (double)item["relationships"]["trackMarker"]["distance"] == 12
+        var item = Only(session); var trackMarker = NotNull(NotNull(item["relationships"])["trackMarker"]);
+        Assert((string?)trackMarker["segment"] == "Nnew" && (string?)trackMarker["end"] == "b" && (double)NotNull(trackMarker["distance"]) == 12
             && item["placement"] == null && item["active"] == null && session.MinimumPatcherVersion == "0.5.0", "file records binding only with 0.5.0");
         Assert(session.Edit(Sign, new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }), null).Applied && sign.Position[0] == 40 && Entry(world, sign) == "Nnew|b|12"
             && Only(session)["relationships"] != null && Only(session)["placement"] != null, "placement edit preserves binding");
         Assert(session.Bind(Sign, MarkerBinding.At(new TrackLocation("Sjdl", "a", 3))).Applied && Entry(world, sign) == "Sjdl|a|3" && sign.Position[0] == 40, "replacement changes binding only");
         Assert(session.Bind(Sign, MarkerBinding.Detached).Applied && sign.Segment == null && world.Registrations(sign).Count == 0 && sign.Position[0] == 40
-            && (bool)Only(session)["relationships"]["trackMarker"]["detach"] && sign.CachedGroup == null, "detach clears binding, registration, cache");
+            && (bool)NotNull(NotNull(NotNull(Only(session)["relationships"])["trackMarker"])["detach"]) && sign.CachedGroup == null, "detach clears binding, registration, cache");
         mapEditor.Undo(); Assert(Entry(world, sign) == "Sjdl|a|3" && sign.CachedGroup == "alarka", "Undo detach");
         mapEditor.Undo(); Assert(Entry(world, sign) == "Nnew|b|12" && sign.Position[0] == 40 && sign.CachedGroup == "extension", "Undo replace");
         mapEditor.Undo(); Assert(sign.Position[0] == 20 && Entry(world, sign) == "Nnew|b|12" && sign.CachedGroup == "extension", "Undo placement");
-        mapEditor.Undo(); Assert(Entry(world, sign) == "S9sc|a|225.6681" && sign.CachedGroup == "ela" && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Undo first binding");
+        mapEditor.Undo(); Assert(Entry(world, sign) == "S9sc|a|225.6681" && sign.CachedGroup == "ela" && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}"), "Undo first binding");
         for (var i = 0; i < 4; i++) mapEditor.Redo();
         Assert(sign.Segment == null && world.Registrations(sign).Count == 0 && sign.Position[0] == 40 && sign.CachedGroup == null
             && Entry(world, other) == "Sjdl|b|38.6" && other.CachedGroup == "alarka", "Redo reapplies all without touching other");
@@ -434,7 +439,7 @@ static class BindingTests {
         var (world, sign, _, session, mapEditor, store) = Session();
         store.Patch = Doc(Binding("bad", At("Sgone", "a", 1))); session.CheckFileVersion();
         Assert(session.UseFileVersion().Applied, "file version used");
-        var outcome = session.LastVersionApplication.Outcomes["bad"];
+        var outcome = NotNull(session.LastVersionApplication).Outcomes["bad"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && Entry(world, sign) == "S9sc|a|225.6681"
             && session.Refusal(Sign) != null && session.NotApplied(Sign)?.Kind == FailureKind.Refused, "refused binding marks target");
         Assert(session.Remove(Sign).Applied, "Remove of refused binding applies");
@@ -450,7 +455,7 @@ static class BindingTests {
         store.Patch = Doc(Binding("bad", At("Sgone", "a", 1))); session.CheckFileVersion();
         Assert(session.UseFileVersion().Applied && session.Refusal(Sign) != null && session.Bind(Sign, MarkerBinding.At(new TrackLocation("Sjdl", "a", 3))).Applied && Entry(world, sign) == "Sjdl|a|3", "fixed refused binding");
         mapEditor.Undo();
-        Assert(session.IncompleteOperation != null && Entry(world, sign) == "Sjdl|a|3" && (string)Only(session)["relationships"]["trackMarker"]["segment"] == "Sjdl", "Undo to refused binding keeps step incomplete");
+        Assert(session.IncompleteOperation != null && Entry(world, sign) == "Sjdl|a|3" && (string?)NotNull(NotNull(Only(session)["relationships"])["trackMarker"])["segment"] == "Sjdl", "Undo to refused binding keeps step incomplete");
     }
 
     static void UndoOfAnEditWhoseEarlierBindingIsGoneStaysIncomplete() {
@@ -458,7 +463,7 @@ static class BindingTests {
         Assert(session.Bind(Sign, MarkerBinding.At(new TrackLocation("Nnew", "b", 12))).Applied && session.Bind(Sign, MarkerBinding.At(new TrackLocation("Sjdl", "a", 3))).Applied, "bind A then B");
         world.Segments.Remove("Nnew");
         mapEditor.Undo();
-        Assert(session.IncompleteOperation != null && Entry(world, sign) == "Sjdl|a|3" && (string)Only(session)["relationships"]["trackMarker"]["segment"] == "Sjdl" && session.Refusal(Sign) == null, "Undo to missing segment keeps step incomplete");
+        Assert(session.IncompleteOperation != null && Entry(world, sign) == "Sjdl|a|3" && (string?)NotNull(NotNull(Only(session)["relationships"])["trackMarker"])["segment"] == "Sjdl" && session.Refusal(Sign) == null, "Undo to missing segment keeps step incomplete");
     }
 
     static void EditingRemovalRecomputesUnderlyingRelationship() {
@@ -474,7 +479,7 @@ static class BindingTests {
         mapEditor.Undo(); Assert(Entry(world, sign) == "Nnew|a|7" && sign.Position[0] == 30 && sign.CachedGroup == "extension", "Undo Remove restores binding and cache");
         (world, sign, _, session, _, _) = Session();
         session.Bind(Sign, MarkerBinding.Detached);
-        Assert(session.Bind(Sign, null).Applied && session.ScenePatchFileText.Contains("\"modifications\": {}") && Entry(world, sign) == "S9sc|a|225.6681", "clearing binding-only modification removes it");
+        Assert(session.Bind(Sign, null).Applied && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}") && Entry(world, sign) == "S9sc|a|225.6681", "clearing binding-only modification removes it");
     }
 
     static void EditingRefusalAndFailureRestore() {
@@ -510,7 +515,7 @@ static class BindingTests {
         var completed = Begin();
         Assert(completed.Preview(new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied && completed.Complete().Applied
             && sign.Position[0] == 40 && Entry(world, sign) == "Nnew|b|6" && sign.CachedGroup == "extension" && mapEditor.UndoGroups.Count == 2
-            && Only(session)["placement"] != null && (string)Only(session)["relationships"]["trackMarker"]["segment"] == "Nnew", "completed gesture keeps binding");
+            && Only(session)["placement"] != null && (string?)NotNull(NotNull(Only(session)["relationships"])["trackMarker"])["segment"] == "Nnew", "completed gesture keeps binding");
         mapEditor.Undo(); Assert(sign.Position[0] == 20 && Entry(world, sign) == "Nnew|b|6", "Undo gesture keeps binding");
         mapEditor.Undo(); Assert(Entry(world, sign) == "S9sc|a|225.6681" && sign.CachedGroup == "ela" && Entry(world, other) == "Sjdl|b|38.6" && other.Position[0] == 70, "Undo binding restores native");
     }
@@ -528,7 +533,7 @@ static class BindingTests {
         var request = snap.Prepare(Sign, inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, sign))), selection.Confirmed, node);
         Assert(sign.Position[0] == 20 && Entry(world, sign) == "Nnew|a|9" && snap.Apply(request).Applied && sign.Position[0] == 50 && sign.Rotation[3] == 1
             && Entry(world, sign) == "Nnew|a|9" && sign.Segment == "Nnew" && sign.CachedGroup == "extension"
-            && (string)Only(session)["placement"]["mode"] == "fixed" && (string)Only(session)["relationships"]["trackMarker"]["segment"] == "Nnew", "snap moves object keeping binding");
+            && (string?)NotNull(Only(session)["placement"])["mode"] == "fixed" && (string?)NotNull(NotNull(Only(session)["relationships"])["trackMarker"])["segment"] == "Nnew", "snap moves object keeping binding");
         mapEditor.Undo(); Assert(sign.Position[0] == 20 && Entry(world, sign) == "Nnew|a|9" && Entry(world, other) == "Sjdl|b|38.6" && other.Position[0] == 70, "Undo snap keeps binding");
     }
 
@@ -539,8 +544,8 @@ static class BindingTests {
         Assert(mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save raises dependency to 0.5.0");
         var (fresh, freshSign, freshOther, freshScene) = Setup();
         var engine = new PatchEngine(freshScene);
-        Assert(engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Entry(fresh, freshSign) == "Nnew|b|12.25" && fresh.Registrations(freshOther).Count == 0, "reload reproduces binding and detach");
-        engine.Apply(store.Patch);
+        Assert(engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && Entry(fresh, freshSign) == "Nnew|b|12.25" && fresh.Registrations(freshOther).Count == 0, "reload reproduces binding and detach");
+        engine.Apply(NotNull(store.Patch));
         Assert(Entry(fresh, freshSign) == "Nnew|b|12.25" && fresh.Buckets.Values.Sum(b => b.Count) == 1, "repeated load keeps one registration");
         var (_, s2, _, reopened, _, _) = Session(store.Patch);
         Assert(reopened.Blocked == null && reopened.Bind(Sign, MarkerBinding.Detached).Applied && s2.Segment == null, "saved file reopens for editing");
@@ -576,7 +581,7 @@ static class BindingTests {
         }));
         var proposed = ProposeAt(65).Candidates.Single();
         Assert(proposed.Segment == "east" && proposed.End == "a" && proposed.Distance == 25, "Original track point resolves to east end a at 25 m");
-        Assert(ProposeAt(40).Candidates.Select(at => at.Segment).SequenceEqual(new[] { "east", "west" }), "Tie at split point offers both segments sorted by ID");
+        Assert(ProposeAt(40).Candidates.Select(at => at.Segment).SequenceEqual(BothSplitSegments), "Tie at split point offers both segments sorted by ID");
         Assert(ProposeAt(200).Candidates.Count == 0, "Track beyond 25 m radius is not proposed");
     }
 }

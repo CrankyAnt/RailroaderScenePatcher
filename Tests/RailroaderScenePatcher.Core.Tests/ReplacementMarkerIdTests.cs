@@ -14,9 +14,11 @@ using RailroaderScenePatcher.Core.Scene;
 static class ReplacementMarkerIdTests {
     const string Scene = FakeMarkerIdWorld.Scene, SpeedPath = FakeMarkerIdWorld.SpeedPath, YardPath = FakeMarkerIdWorld.YardPath, UnrelatedPath = FakeMarkerIdWorld.UnrelatedPath;
     static readonly string[] WhistlePaths = FakeMarkerIdWorld.WhistlePaths;
+    static readonly string[] OwnDependencyOnly = { "a-unrelated" };
+    static readonly string[] CanonicalYardOrder = { "target", "markerId", "relationships", "dependsOn", "active" };
     static TargetIdentity Marker(string path) => FakeMarkerIdWorld.Marker(path);
     static string Item(string key, string path, string body) => FakeMarkerIdWorld.Item(key, path, body);
-    static Dictionary<string, JProperty> ModsOf(FakeMarkerIdWorld w) => JObject.Parse(w.Session.ScenePatchFileText)["modifications"].Children<JProperty>().ToDictionary(p => (string)p.Value["target"]["path"], p => p);
+    static Dictionary<string, JProperty> ModsOf(FakeMarkerIdWorld w) => NotNull(JObject.Parse(NotNull(w.Session.ScenePatchFileText))["modifications"]).Children<JProperty>().ToDictionary(p => NotNull((string?)NotNull(p.Value["target"])["path"]), p => p);
     static JObject ModFor(FakeMarkerIdWorld w, string path) => (JObject)ModsOf(w)[path].Value;
 
     public static void Run() {
@@ -49,19 +51,17 @@ static class ReplacementMarkerIdTests {
         Console.WriteLine("PASS: a replacement ID repairs a duplicate marker ID and every other holder keeps its registration");
     }
 
-    // Scripts the generator to draw the given IDs in turn; each ID is the generated prefix and code letter, then the drawn characters.
     static Func<int, int> Draws(params string[] ids) {
         var fixedPart = ReplacementMarkerIds.GeneratedPrefix + ReplacementMarkerIds.GeneratedCodeLetter;
-        if (ids.Any(id => !id.StartsWith(fixedPart, StringComparison.Ordinal) || id.Length != fixedPart.Length + ReplacementMarkerIds.GeneratedDraws)) throw new Exception("Scripted draw is not a generated ID");
+        if (ids.Any(id => !id.StartsWith(fixedPart, StringComparison.Ordinal) || id.Length != fixedPart.Length + ReplacementMarkerIds.GeneratedDraws)) throw new TestFailureException("Scripted draw is not a generated ID");
         var indices = new Queue<int>(String.Concat(ids.Select(id => id.Substring(fixedPart.Length))).Select(c => ReplacementMarkerIds.GeneratedCharacters.IndexOf(c)));
         return n => {
-            if (n != ReplacementMarkerIds.GeneratedCharacters.Length) throw new Exception("Unexpected character set size: " + n);
-            if (indices.Count == 0) throw new Exception("Generator drew more IDs than scripted");
+            if (n != ReplacementMarkerIds.GeneratedCharacters.Length) throw new TestFailureException("Unexpected character set size: " + n);
+            if (indices.Count == 0) throw new TestFailureException("Generator drew more IDs than scripted");
             return indices.Dequeue();
         };
     }
 
-    // The base-game map's own marker IDs are the game's Core.IdGenerator.TrackMarkers style: M and three random lowercase letters or digits.
     static readonly System.Text.RegularExpressions.Regex GeneratedForm = new System.Text.RegularExpressions.Regex("^SP_M[a-z0-9]{6}$");
 
     static void GeneratedIdsTakeTheSpPrefixAndTheBaseGameMarkerCode() {
@@ -71,14 +71,14 @@ static class ReplacementMarkerIdTests {
             (new[] { 12, 3, 30, 17, 8, 27 }, "SP_Mmd4ri1"),
         }) {
             var queue = new Queue<int>(draws);
-            Assert(ReplacementMarkerIds.Generate(n => n == 36 ? queue.Dequeue() : throw new Exception("Draws from " + n + " characters"), _ => null, out var reason) == expected && reason == null && queue.Count == 0, "Draws give " + expected);
+            Assert(ReplacementMarkerIds.Generate(n => n == 36 ? queue.Dequeue() : throw new TestFailureException("Draws from " + n + " characters"), _ => null, out var reason) == expected && reason == null && queue.Count == 0, "Draws give " + expected);
         }
         var code = ReplacementMarkerIds.GeneratedCodeLetter.Length + ReplacementMarkerIds.GeneratedDraws;
         Assert(code >= 4 && code <= 7 && ReplacementMarkerIds.GeneratedCombinations == 2176782336L, "The code has " + code + " characters and allows " + ReplacementMarkerIds.GeneratedCombinations + " combinations");
         var random = new Random(3);
         foreach (var draw in Enumerable.Range(0, 500)) {
             var id = ReplacementMarkerIds.Generate(random.Next, candidate => null, out _);
-            Assert(GeneratedForm.IsMatch(id) && ReplacementMarkerIds.Problem(id) == null, "Random draw gives SP_ and a base-game style code: " + id);
+            Assert(GeneratedForm.IsMatch(NotNull(id)) && ReplacementMarkerIds.Problem(NotNull(id)) == null, "Random draw gives SP_ and a base-game style code: " + id);
         }
     }
 
@@ -87,7 +87,7 @@ static class ReplacementMarkerIdTests {
         foreach (var seed in Enumerable.Range(1, 200)) {
             var id = w.Session.GenerateMarkerId(yard, new Random(seed).Next, out var reason);
             Assert(id != null && reason == null && GeneratedForm.IsMatch(id), "Seed " + seed + " generates SP_ and a base-game style code: " + id);
-            Assert(ReplacementMarkerIds.Problem(id) == null && w.Session.MarkerIdRefusal(yard, id) == null && w.Session.GenerateMarkerId(yard, new Random(seed).Next, out _) == id, "Generated ID valid and deterministic: " + id);
+            Assert(ReplacementMarkerIds.Problem(NotNull(id)) == null && w.Session.MarkerIdRefusal(yard, id) == null && w.Session.GenerateMarkerId(yard, new Random(seed).Next, out _) == id, "Generated ID valid and deterministic: " + id);
         }
         Assert(w.Registrations() == before && w.Markers.Mutations == 0 && w.Session.ScenePatchFileText == text && !w.MapEditor.IsDirty && !w.MapEditor.CanUndo, "Generate changes nothing");
     }
@@ -185,7 +185,7 @@ static class ReplacementMarkerIdTests {
         List<InspectionProblem> Problems(FakeMarker m) {
             var all = new List<InspectionProblem>();
             if (Holders(m).Problem(m, true) is string dup) all.Add(new InspectionProblem(dup));
-            if (BindingRules.MarkerProblem(BindingNeed.Optional, m.Active, m.Segment, w.Markers.Segments.ContainsKey(m.Segment)) is InspectionProblem b) all.Add(b);
+            if (BindingRules.MarkerProblem(BindingNeed.Optional, m.Active, NotNull(m.Segment), w.Markers.Segments.ContainsKey(NotNull(m.Segment))) is InspectionProblem b) all.Add(b);
             return all;
         }
         Assert(Problems(w.Speed).Count == 1 && Problems(w.Yard).Count == 0, "Active holder shows duplicate; inactive shows none");
@@ -311,11 +311,11 @@ static class ReplacementMarkerIdTests {
             var w = new FakeMarkerIdWorld();
             Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && (isFollow ? w.Session.Follow(speed, FollowAnchor.Endpoint("N1")) : w.Session.Bind(speed, MarkerBinding.At(new TrackLocation("Sjdl", "a", 12)))).Applied, "Apply repair and dependent edit");
             var items = ModsOf(w); var yardKey = items[YardPath].Name;
-            Assert(String.CompareOrdinal(items[SpeedPath].Name, yardKey) < 0 && items[SpeedPath].Value["dependsOn"].Select(d => (string)d).SequenceEqual(new[] { yardKey }), "Speed modification depends on Yard");
+            Assert(String.CompareOrdinal(items[SpeedPath].Name, yardKey) < 0 && NotNull(items[SpeedPath].Value["dependsOn"]).Select(d => (string?)d).SequenceEqual(new[] { yardKey }), "Speed modification depends on Yard");
             if (!isFollow) Assert(!w.Session.Remove(yard).Applied && w.Session.Edit(yard, FakeMarkerIdWorld.Place(1041), null).Applied && !w.Session.SetMarkerId(yard, null, null).Applied && w.Yard.Id == "Mg6m-yard", "Remove and clear refused while dependent exists");
             Assert(w.MapEditor.Save() == null, "Save succeeds");
             var fresh = new FakeMarkerIdWorld();
-            Assert(fresh.Engine.Apply(w.Store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Registrations() == w.Registrations(), "Reload applies replacement ID before dependent edit");
+            Assert(fresh.Engine.Apply(NotNull(w.Store.Patch)).Outcomes.Values.All(o => o.Applied) && fresh.Registrations() == w.Registrations(), "Reload applies replacement ID before dependent edit");
         }
     }
 
@@ -339,7 +339,7 @@ static class ReplacementMarkerIdTests {
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && w.Session.Edit(speed, FakeMarkerIdWorld.Place(1031), null).Applied
             && w.Session.Bind(speed, MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))).Applied && w.Session.Bind(speed, null).Applied, "Bind then clear binding");
         var item = ModFor(w, SpeedPath);
-        Assert(item["placement"] != null && !item["dependsOn"].Any() && w.Session.Remove(yard).Applied && w.Yard.Id == "Mg6m", "Stale dependency leaves when binding clears");
+        Assert(item["placement"] != null && !NotNull(item["dependsOn"]).Any() && w.Session.Remove(yard).Applied && w.Yard.Id == "Mg6m", "Stale dependency leaves when binding clears");
     }
 
     static void OwnDependenciesStayWhenTheReplacementEntriesLeave() {
@@ -347,29 +347,29 @@ static class ReplacementMarkerIdTests {
         var yard = Marker(YardPath); var speed = Marker(SpeedPath);
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && w.Session.Bind(speed, MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))).Applied, "Setup own + replacement dependency");
         var yardKey = ModsOf(w)[YardPath].Name;
-        Assert(ModFor(w, SpeedPath)["dependsOn"].Select(d => (string)d).SequenceEqual(new[] { "a-unrelated", yardKey }), "Replacement dependency appended");
-        Assert(w.Session.Bind(speed, null).Applied && ModFor(w, SpeedPath)["dependsOn"].Select(d => (string)d).SequenceEqual(new[] { "a-unrelated" }), "Clearing drops only replacement dependency");
+        Assert(NotNull(ModFor(w, SpeedPath)["dependsOn"]).Select(d => (string?)d).SequenceEqual(new[] { "a-unrelated", yardKey }), "Replacement dependency appended");
+        Assert(w.Session.Bind(speed, null).Applied && NotNull(ModFor(w, SpeedPath)["dependsOn"]).Select(d => (string?)d).SequenceEqual(OwnDependencyOnly), "Clearing drops only replacement dependency");
     }
 
     static void AHolderThatTakesItsOwnIdDropsTheDependency() {
         var w = new FakeMarkerIdWorld(); var yard = Marker(YardPath); var speed = Marker(SpeedPath);
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && w.Session.Bind(speed, MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))).Applied && w.Session.SetMarkerId(speed, "Mg6m-speed", null).Applied, "Own replacement ID added");
-        Assert(!ModFor(w, SpeedPath)["dependsOn"].Any() && w.Session.Remove(yard).Applied && w.Yard.Id == "Mg6m" && w.Own(w.Speed) == "Sjdl|a|12" && w.MapEditor.Save() == null, "Dependency dropped and saved");
+        Assert(!NotNull(ModFor(w, SpeedPath)["dependsOn"]).Any() && w.Session.Remove(yard).Applied && w.Yard.Id == "Mg6m" && w.Own(w.Speed) == "Sjdl|a|12" && w.MapEditor.Save() == null, "Dependency dropped and saved");
         var fresh = new FakeMarkerIdWorld();
-        Assert(fresh.Engine.Apply(w.Store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Registrations() == w.Registrations(), "Reload reproduces both markers");
+        Assert(fresh.Engine.Apply(NotNull(w.Store.Patch)).Outcomes.Values.All(o => o.Applied) && fresh.Registrations() == w.Registrations(), "Reload reproduces both markers");
     }
 
     static void AMapLabelCacheMakesAPlacementDependOnTheReplacementId() {
         var w = new FakeMarkerIdWorld(); w.Speed.CachedGroup = "stale"; var yard = Marker(YardPath); var speed = Marker(SpeedPath);
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && w.Session.Edit(speed, FakeMarkerIdWorld.Place(1031), null).Applied, "First placement");
         var yardKey = ModsOf(w)[YardPath].Name;
-        Assert(ModFor(w, SpeedPath)["dependsOn"].Select(d => (string)d).SequenceEqual(new[] { yardKey }) && w.Session.Edit(speed, FakeMarkerIdWorld.Place(1032), null).Applied, "Second placement");
-        Assert(ModFor(w, SpeedPath)["dependsOn"].Select(d => (string)d).SequenceEqual(new[] { yardKey }) && w.MapEditor.Save() == null, "Dependency retained across placements");
+        Assert(NotNull(ModFor(w, SpeedPath)["dependsOn"]).Select(d => (string?)d).SequenceEqual(new[] { yardKey }) && w.Session.Edit(speed, FakeMarkerIdWorld.Place(1032), null).Applied, "Second placement");
+        Assert(NotNull(ModFor(w, SpeedPath)["dependsOn"]).Select(d => (string?)d).SequenceEqual(new[] { yardKey }) && w.MapEditor.Save() == null, "Dependency retained across placements");
         var fresh = new FakeMarkerIdWorld(); fresh.Speed.CachedGroup = "stale";
-        Assert(fresh.Engine.Apply(w.Store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Speed.Position[0] == 32 && fresh.Yard.Id == "Mg6m-yard", "Reload applies replacement ID before placement");
+        Assert(fresh.Engine.Apply(NotNull(w.Store.Patch)).Outcomes.Values.All(o => o.Applied) && fresh.Speed.Position[0] == 32 && fresh.Yard.Id == "Mg6m-yard", "Reload applies replacement ID before placement");
 
         var plain = new FakeMarkerIdWorld();
-        Assert(plain.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && plain.Session.Edit(speed, FakeMarkerIdWorld.Place(1031), null).Applied && !ModFor(plain, SpeedPath)["dependsOn"].Any(), "Plain placement adds no dependency");
+        Assert(plain.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && plain.Session.Edit(speed, FakeMarkerIdWorld.Place(1031), null).Applied && !NotNull(ModFor(plain, SpeedPath)["dependsOn"]).Any(), "Plain placement adds no dependency");
     }
 
     static void ScenePatchEditingAppliesUndoesRemovesAndSaves() {
@@ -380,18 +380,18 @@ static class ReplacementMarkerIdTests {
         Persistence(true, all, "After ID");
         Assert(w.Session.Edit(yard, null, true).Applied && w.Yard.Active && w.Own(w.Yard) == "S9sc|b|20" && w.Session.Bind(yard, MarkerBinding.At(new TrackLocation("pi3pzp", "a", 3))).Applied && w.Own(w.Yard) == "pi3pzp|a|3" && w.Own(w.Speed) == "Sjdl|a|10" && w.Speed.Id == "Mg6m", "Enable and rebind apply");
         var repaired = w.Registrations();
-        w.MapEditor.Undo(); w.MapEditor.Undo(); w.MapEditor.Undo(); Assert(w.Registrations() == before, "Undo restores original state"); Persistence(false, new string[0], "After Undo");
+        w.MapEditor.Undo(); w.MapEditor.Undo(); w.MapEditor.Undo(); Assert(w.Registrations() == before, "Undo restores original state"); Persistence(false, Array.Empty<string>(), "After Undo");
         w.MapEditor.Redo(); w.MapEditor.Redo(); w.MapEditor.Redo(); Assert(w.Registrations() == repaired, "Redo restores repaired state"); Persistence(true, all, "After Redo");
         Assert(w.Session.Remove(yard).Applied && w.Registrations() == before, "Remove restores original state");
         w.MapEditor.Undo();
         Assert(w.Registrations() == repaired && !w.Session.SetMarkerId(yard, null, null).Applied && w.Registrations() == repaired, "Clear refused while depended on");
         Assert(w.Session.SetMarkerId(Marker(SpeedPath), "Mg6m-speed", null).Applied && w.Own(w.Speed) == "Sjdl|a|10" && w.Speed.Id == "Mg6m-speed", "Active holder keeps registration");
-        Assert(w.MapEditor.Save() == null && w.Store.Info.Contains("crankyant/scene-patcher >=" + ReplacementMarkerIds.RequiredVersion) && (int)JObject.Parse(w.Store.Patch)["formatVersion"] == 1, "Save updates dependency");
+        Assert(w.MapEditor.Save() == null && w.Store.Info.Contains("crankyant/scene-patcher >=" + ReplacementMarkerIds.RequiredVersion) && (int)NotNull(JObject.Parse(NotNull(w.Store.Patch))["formatVersion"]) == 1, "Save updates dependency");
         var yardItem = ModFor(w, YardPath);
-        Assert(yardItem.Properties().Select(p => p.Name).SequenceEqual(new[] { "target", "markerId", "relationships", "dependsOn", "active" }) && (string)yardItem["markerId"] == "Mg6m-yard", "Canonical property order kept");
-        Persistence(false, new string[0], "After Save");
+        Assert(yardItem.Properties().Select(p => p.Name).SequenceEqual(CanonicalYardOrder) && (string?)yardItem["markerId"] == "Mg6m-yard", "Canonical property order kept");
+        Persistence(false, Array.Empty<string>(), "After Save");
         var fresh = new FakeMarkerIdWorld();
-        Assert(fresh.Engine.Apply(w.Store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Registrations() == w.Registrations(), "Reload reproduces registrations");
+        Assert(fresh.Engine.Apply(NotNull(w.Store.Patch)).Outcomes.Values.All(o => o.Applied) && fresh.Registrations() == w.Registrations(), "Reload reproduces registrations");
 
         var strict = new FakeMarkerIdWorld(new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" });
         Assert(strict.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && strict.MapEditor.Save() == null && strict.Store.Info.Contains(">=0.9.0") && !strict.Store.Info.Contains(">=" + ReplacementMarkerIds.RequiredVersion), "Stricter constraint kept");
