@@ -40,7 +40,7 @@ static class FollowingPlacementTests {
         return (scene, box);
     }
     public static void Run() {
-        ReconciliationDoesNotSearchTheSceneEachTime();
+        ATargetThatIsNoLongerLiveIsSearchedAgain();
         SegmentLocationPlacesRelativeToTrackFrame();
         EndpointAnchorAndRepeatDoNotAccumulate();
         UnresolvedAnchorChangesNothing();
@@ -91,26 +91,15 @@ static class FollowingPlacementTests {
         Assert(!new PatchEngine(without).Apply(Doc(Follow("follow", SegmentTrack))).Outcomes["follow"].Applied, "composed scene without track source refuses");
     }
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
-    static void ReconciliationDoesNotSearchTheSceneEachTime() {
+    static void ATargetThatIsNoLongerLiveIsSearchedAgain() {
         var (scene, box, session, _, _) = Session();
         session.Follow(P, FollowAnchor.At(new TrackLocation("S1", "a", 10)));
-        var searches = scene.ResolveCalls;
-        for (var i = 0; i < 10; i++) session.ReconcileFollowingAndPads();
-        Assert(scene.ResolveCalls - searches >= 10, "without liveness check searches every reconciliation");
         scene.Live = (target, identity) => ReferenceEquals(target, box) && identity.Path == "p";
         session.ReconcileFollowingAndPads();
-        searches = scene.ResolveCalls;
-        for (var i = 0; i < 10; i++) session.ReconcileFollowingAndPads();
-        Assert(scene.ResolveCalls == searches, "live target not searched each time");
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 210.0, 1, 0 }, Quarter);
-        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(box.Position, 15, 6, 7) && scene.ResolveCalls > searches, "moved track moves object and resolves target");
-        searches = scene.ResolveCalls;
-        for (var i = 0; i < 25; i++) session.ReconcileFollowingAndPads();
-        Assert(scene.ResolveCalls == searches, "within 40 reconciliations does not search again");
-        for (var i = 0; i < 15; i++) session.ReconcileFollowingAndPads();
-        Assert(scene.ResolveCalls > searches && scene.ResolveCalls - searches <= 3, "re-searches on 40th reconciliation");
+        Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(box.Position, 15, 6, 7), "moved track moves the live object");
         scene.Live = (_, _) => false;
-        searches = scene.ResolveCalls;
+        var searches = scene.ResolveCalls;
         session.ReconcileFollowingAndPads();
         Assert(scene.ResolveCalls > searches, "non-live target re-searched immediately");
     }

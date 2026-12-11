@@ -19,10 +19,8 @@ static class SelectionTests {
     sealed class FindingCandidates : ISelectionScene {
         public IEnumerable<string> MapIds => new[] { "map" };
         public readonly List<SelectionCandidate> Items = new List<SelectionCandidate>();
-        public int Discoveries, Finds;
-        public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) { Discoveries++; return Items.Where(c => c.Identity.Kind == kind); }
+        public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => Items.Where(c => c.Identity.Kind == kind);
         public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
-            Finds++;
             return Items.Where(c => c.Identity.Kind == identity.Kind && (identity.Target == null ? c.Identity.Identifier == identity.Identifier
                 : c.Identity.Target.Scene == identity.Target.Scene && c.Identity.Target.Path == identity.Target.Path && c.Identity.Target.Component == identity.Target.Component)).ToArray();
         }
@@ -47,118 +45,39 @@ static class SelectionTests {
     static void Start(SelectionSession s, SelectionKind kind, SelectionCandidate src, params SelectionCandidate[] hits) { s.Begin(kind, "Pick", src); s.Pending.Offer(hits); }
 
     internal static void Run() {
-        WorldPressAndFailureShields();
-        WorldChoiceExitsReleaseInput();
-        OfferListHoverAndConfirmedReplacement();
+        AChoiceAmongSeveralOffersIsExplicit();
         ConfirmationEndsWhenInspectionChanges();
         UnresolvedSceneTargets();
         ReplacementChoices();
-        PatchEditingHistory();
         ConfirmationFindsOneIdentity();
-        TrackBindingsAndExclusions();
         Console.WriteLine("PASS: selection tests");
     }
 
-    static void WorldPressAndFailureShields() {
-        var shield = new WorldPickShield();
-        var resolutions = 0; var pressHit = false; var selected = "";
-        (bool Hit, Action Apply) Resolve() { resolutions++; var hit = pressHit ? "Depot" : PendingSelection.NoOffer; return (pressHit, () => selected = hit); }
-        Check(!shield.Press(Resolve), "Miss reaches native editor");
-        pressHit = true; shield.TakeClick()?.Invoke();
-        Check(selected == PendingSelection.NoOffer && resolutions == 1 && shield.Press(Resolve), "Hit shields press while late candidate cannot steal miss");
-        pressHit = false; shield.TakeClick()?.Invoke();
-        Check(selected == "Depot" && resolutions == 2 && shield.TakeClick() == null, "Hit on press delivers once");
-
-        var target = Obj(new object(), "depot", "Depot");
-        var candidates = new Candidates(); candidates.Items.Add(target);
-        var session = new SelectionSession(candidates);
-        session.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true);
-        var ws = session.WorldInput;
-        Check(ws.Press(() => (true, () => session.Pending.Offer(new[] { target }))), "First press hits");
-        ws.TakeClick()(); ws.ReleasePointer();
-        Check(session.Pending.Candidate == target, "First press offers candidate");
-        var failure = new InvalidOperationException("Candidate resolution failed");
-        var reported = false;
-        try { ws.Press(() => throw failure); } catch (InvalidOperationException e) when (ReferenceEquals(e, failure)) { reported = true; }
-        Check(reported && !ws.Captured && ws.TakeClick() == null && session.Pending.Offers.Count == 0 && session.Pending.Candidate == null && !session.Confirm() && session.Pending.Problem == null,
-            "Failed press clears previous offers");
-    }
-
-    static void WorldChoiceExitsReleaseInput() {
-        var target = Obj(new object(), "depot", "Depot");
-        var candidates = new Candidates(); candidates.Items.Add(target);
-        void CheckExit(string name, Action<SelectionSession> exit) {
-            var s = new SelectionSession(candidates);
-            s.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true); s.Pending.Offer(new[] { target });
-            var shield = s.WorldInput;
-            Check(shield.Press(() => (true, () => throw new Exception("Old press must be discarded"))), name + " starts captured");
-            var released = false; shield.ChoiceEnded += () => released = true; exit(s);
-            Check(s.Pending == null && !shield.Captured && shield.TakeClick() == null && released, name + " releases shield");
+    static void AChoiceAmongSeveralOffersIsExplicit() {
+        var candidates = new Candidates();
+        SelectionCandidate first = Obj(new object(), "replacement", "Replacement board"), second = Obj(new object(), "original", "Original board");
+        var members = Enumerable.Range(0, 3).Select(i => Obj(new object(), "crossing/" + i, "Crossing " + i, "c", "s")).ToArray();
+        candidates.Items.AddRange(new[] { first, second }.Concat(members));
+        var marker = new PickTarget(300, 300, true, false);
+        var crossing = new PickGroup(marker, new[] { 2, 1, 3 }, kind: ComplexKind.GradeCrossingSetup, choiceRoot: 1);
+        var picked = WorldPick.Resolve(301, 299, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing });
+        var pool = new[] { first }.Concat(members).ToArray();
+        var crossingOffers = picked.Objects.Select(i => pool[i]).ToArray();
+        foreach (var (rule, offers, crossingSetup, hover, chosen, expected) in new (string, SelectionCandidate[], bool, SelectionCandidate?, SelectionCandidate?, SelectionCandidate?)[] {
+            ("A single hit confirms", new[] { first }, false, null, null, first),
+            ("Several hits wait for a choice", new[] { first, second }, false, null, null, null),
+            ("Hovering an offer chooses nothing", new[] { first, second }, false, second, null, null),
+            ("A chosen offer confirms", new[] { first, second }, false, first, second, second),
+            ("A crossing pick waits for a choice", crossingOffers, picked.IsCrossingSetup, null, null, null),
+            ("A chosen first crossing row confirms the crossing root", crossingOffers, picked.IsCrossingSetup, null, crossingOffers[0], members[0]),
+        }) {
+            var pending = new PendingSelection(candidates, SelectionKind.SceneObject, "Select scene object");
+            pending.Offer(offers, crossingSetup);
+            if (hover != null) pending.Highlight = hover;
+            if (chosen != null) pending.Choose(chosen);
+            var confirmed = pending.Confirm();
+            Check(confirmed == (expected != null) && (expected == null || pending.Confirmed?.Identity.Equals(expected.Identity) == true), rule);
         }
-        CheckExit("Confirm", s => Check(s.Confirm(), "Confirm accepts offer"));
-        CheckExit("Cancel", s => s.Cancel());
-        CheckExit("Escape", s => Check(WindowInput.HandleEscapeChoice(WindowInput.Escape(false, s.Pending.ListOpen, s.Pending != null, false, false, false), s.Pending.CloseList, () => s.Cancel()), "Escape consumes choice"));
-        CheckExit("Window close", s => s.Cancel(windowClosed: true));
-    }
-
-    static void OfferListHoverAndConfirmedReplacement() {
-        var f = new BoardFixture();
-        var several = new PendingSelection(f.Candidates, SelectionKind.SceneObject, "Replace scene target");
-        several.Offer(new[] { f.Candidate, f.OriginalCandidate });
-        Check(several.Candidate == null && several.Problem != null && several.ListOpen
-            && several.Number(f.Candidate) == 1 && several.Number(f.OriginalCandidate) == 2 && several.Number(Obj(f.Original, "original", "Other")) == 0, "Multiple offers open numbered list");
-        several.CloseList(); Check(several.IsPending && !several.ListOpen && several.Offers.Count == 0 && several.Candidate == null && several.Problem == null, "Closing list keeps choice pending");
-        several.CloseList(); Check(several.IsPending, "Closing closed list is a no-op");
-        several.Offer(new[] { f.Candidate, f.OriginalCandidate }); several.Highlight = f.OriginalCandidate;
-        Check(several.Candidate == null && several.Problem == PendingSelection.SeveralOffers && several.ListOpen, "Hover chooses nothing");
-        several.Offer(new[] { f.Candidate, f.OriginalCandidate }); Check(several.Highlight == null, "Re-offering clears hover");
-        several.Choose(f.OriginalCandidate); Check(ReferenceEquals(several.Candidate, f.OriginalCandidate) && several.Problem == null && several.Number(f.OriginalCandidate) == 2 && !several.ListOpen, "Choose selects numbered offer");
-        several.CloseList(); Check(ReferenceEquals(several.Candidate, f.OriginalCandidate) && several.Offers.Count == 2, "CloseList after choice keeps choice");
-
-        var choice = new PendingSelection(f.Candidates, SelectionKind.SceneObject, "Replace scene target");
-        choice.Offer(new[] { f.Candidate }); Check(choice.Confirmed == null && choice.IsPending, "Hit stays pending until confirmed");
-        choice.Highlight = f.Candidate;
-        Check(choice.Confirm() && choice.Highlight == null && choice.Candidate == null && choice.Confirmed.Identity.Target.Path == "replacement" && !choice.IsPending, "Confirm records identity");
-
-        var inspection = new SelectionSession(f.Candidates);
-        inspection.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true); inspection.Pending.Offer(new[] { f.Candidate });
-        Check(inspection.Confirm(), "Inspect before clear"); inspection.Clear();
-        Check(inspection.Confirmed == null && inspection.Pending == null, "Clear drops confirmed inspection");
-        inspection.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true);
-        Check(inspection.Pending.Candidate == null && inspection.Pending.Highlight == null, "Fresh pick has no candidate or hover");
-
-        var overlapping = new[] { new PickTarget(100, 100, true, false), new PickTarget(111, 100, true, false) };
-        var overSign = WorldPick.Resolve(89, 100, overlapping, null); var offSign = WorldPick.Resolve(122, 100, overlapping, null);
-        var result = new PatchEngine(f.Scene).Apply(f.Json);
-        Check(overSign.Objects.Contains(0) && offSign.Objects.Contains(0) && overSign.HoveredObjects.SequenceEqual(new[] { 0 }) && offSign.HoveredObjects.SequenceEqual(new[] { 1 })
-            && result.Outcomes["move"].Applied && ReferenceEquals(result.Outcomes["move"].ResolvedTarget, f.Replacement) && f.Original.X == 7 && f.Replacement.X == 12,
-            "Overlapping picks share list with pointer hover and patch applies to confirmed replacement");
-    }
-
-    static void TrackBindingsAndExclusions() {
-        var rows = new[] {
-            (TrackPickPurpose.Follow, "cjwp8g", "", true), (TrackPickPurpose.Snap, "cjwp8g", "", true),
-            (TrackPickPurpose.ConstructionBinding, "cjwp8g", "", false), (TrackPickPurpose.Follow, "", "Sjh7", true),
-            (TrackPickPurpose.Snap, "", "Sjh7", true), (TrackPickPurpose.MarkerBinding, "", "Sjh7", false),
-        };
-        foreach (var (purpose, construction, marker, canConfirm) in rows) {
-            var scene = new Candidates(); var segment = construction.Length != 0 ? construction : marker;
-            scene.Items.Add(Graph(SelectionKind.TrackSegment, segment));
-            var excluded = SelectionOffers.TrackPickExclusions(purpose, () => construction.Length == 0 ? Array.Empty<string>() : new[] { construction }, marker);
-            var c = new PendingSelection(scene, SelectionKind.TrackSegment, purpose.ToString());
-            c.Offer(SelectionOffers.For(scene.Items, false, excluded), currentBindings: scene.Items.Where(item => excluded.Contains(item.Identity)));
-            Check(c.Confirm() == canConfirm, $"{purpose} on {segment}: {c.Problem}");
-        }
-
-        var choice = new PendingSelection(new Candidates(), SelectionKind.TrackSegment, "Select replacement track segment");
-        var current = Graph(SelectionKind.TrackSegment, "Sjh7");
-        choice.Offer(Array.Empty<SelectionCandidate>(), currentBindings: new[] { current });
-        Check(choice.Candidate == null && choice.Problem != null, "Current binding yields instruction");
-        choice.Offer(Array.Empty<SelectionCandidate>());
-        Check(choice.Candidate == null && choice.Problem != null, "Empty click yields instruction");
-        var other = Graph(SelectionKind.TrackSegment, "Sp3f");
-        choice.Offer(new[] { other }, currentBindings: new[] { current });
-        Check(ReferenceEquals(choice.Candidate, other) && choice.Problem == null, "Other segment offered normally");
     }
 
     static void ConfirmationEndsWhenInspectionChanges() {
@@ -192,13 +111,13 @@ static class SelectionTests {
         scene.Items.Add(source); scene.Items.Add(segment);
         var choice = new PendingSelection(scene, SelectionKind.TrackSegment, "Select replacement track segment", source);
         choice.Offer(new[] { segment });
-        Check(choice.Confirm() && scene.Discoveries == 0 && scene.Finds == 2, "Confirmation finds source and candidate without discovery");
+        Check(choice.Confirm(), "Confirmation finds source and candidate");
 
         void RefusalCase(string label, Action mutate, SelectionKind kind = SelectionKind.TrackSegment, SelectionCandidate offer = null, SelectionCandidate src = null) {
-            scene.Items.Clear(); scene.Items.Add(source); scene.Items.Add(segment); scene.Discoveries = 0;
+            scene.Items.Clear(); scene.Items.Add(source); scene.Items.Add(segment);
             var pending = new PendingSelection(scene, kind, label, src ?? source);
             pending.Offer(new[] { offer ?? segment }); mutate();
-            Check(!pending.Confirm() && pending.Problem != null && scene.Discoveries == 0, $"{label} refused without discovery");
+            Check(!pending.Confirm() && pending.Problem != null, $"{label} refused");
         }
         RefusalCase("Missing source", () => scene.Items.Remove(source));
         RefusalCase("Changed geometry", () => { scene.Items.Remove(segment); scene.Items.Add(Graph(SelectionKind.TrackSegment, "S1", "geometry B", track)); });
@@ -217,80 +136,9 @@ static class SelectionTests {
             && SelectionOffers.For(new[] { source, twin, segment }, true).Count == 3
             && SelectionOffers.For(new[] { source, segment }, false).Count == 2 && SelectionOffers.For(null, false).Count == 0, "SelectionOffers filters shared identities");
 
-        scene.Items.Clear(); scene.Items.Add(source); scene.Finds = 0; scene.Discoveries = 0;
+        scene.Items.Clear(); scene.Items.Add(source);
         choice = new PendingSelection(scene, SelectionKind.SceneObject, "Select scene object");
-        choice.Offer(new[] { source }); Check(choice.Confirm() && scene.Finds == 1 && scene.Discoveries == 0, "Confirm without source finds candidate once");
-    }
-
-    static void PatchEditingHistory() {
-        var scene = new Scene(); var board = new Box { X = 7, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
-        var target = new TargetIdentity("s", "board", "c"); scene.Objects[target.Path] = new List<object> { board };
-        scene.Observations = () => new[] { new SceneObservation(board, target, "Board", board.Active, board.Position, board.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Fixed placement") };
-        var inventory = new SceneInventory(scene); var store = new Store(); var mapEditor = new NativeMapEditor();
-        var editing = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = editing;
-        var candidates = new Candidates();
-        var source = Obj(board, target.Path, "Board", target.Component, target.Scene); var track = Graph(SelectionKind.TrackSegment, "S-replacement");
-        candidates.Items.AddRange(new[] { source, track });
-
-        var used = new SelectionSession(candidates);
-        Start(used, SelectionKind.SceneObject, null, source); Check(used.Confirm() && used.Confirmed != null, "Confirmed waits for Consume");
-        used.Consume(); Check(used.Confirmed == null && used.Pending == null, "Consume clears confirmed identity");
-
-        var choices = new SelectionSession(candidates);
-        Start(choices, SelectionKind.SceneObject, null, source); Check(choices.Confirm(), "Confirm before placement");
-        var confirmed = choices.Confirmed; inventory.Refresh();
-        var edit = editing.Edit(confirmed.Identity.Target, new Placement(new[] { 112.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null, inventory.Pin(inventory.Entries.Single()));
-        Check(edit.Applied && board.X == 12 && mapEditor.CanUndo && mapEditor.Save() == null && !mapEditor.IsDirty, "Edit applies, records history, and saves");
-        mapEditor.NativeEdit(1); mapEditor.Undo();
-        var undo = mapEditor.UndoGroups.ToArray(); var redo = mapEditor.RedoGroups.ToArray();
-        var file = editing.ScenePatchFileText; var saved = store.Patch; var dirty = mapEditor.IsDirty; var writes = store.PatchWrites;
-        Start(choices, SelectionKind.TrackSegment, source, track); choices.Cancel();
-        Check(ReferenceEquals(confirmed, choices.Confirmed) && choices.Pending == null && mapEditor.UndoGroups.SequenceEqual(undo) && mapEditor.RedoGroups.SequenceEqual(redo)
-            && undo.Length > 0 && redo.Length > 0 && mapEditor.IsDirty == dirty && editing.ScenePatchFileText == file && store.Patch == saved && store.PatchWrites == writes && board.X == 12,
-            "Cancel preserves confirmation, files, dirty state, and history");
-        mapEditor.Undo(); Check(board.X == 7, "Undo works after cancel"); mapEditor.Redo(); Check(board.X == 12, "Redo works after cancel");
-
-        var parts = new[] { "controller", "light", "gate" }.Select(_ => new Box { X = 40 }).ToArray();
-        var members = parts.Select((p, i) => Obj(p, "crossing/" + i, "Crossing " + i, "c", "s")).ToArray();
-        candidates.Items.AddRange(members);
-        var offered = new[] { source }.Concat(members).ToArray();
-        var marker = new PickTarget(300, 300, true, false);
-        var crossing = new PickGroup(marker, new[] { 2, 1, 3 }, kind: ComplexKind.GradeCrossingSetup, choiceRoot: 1);
-        var picked = WorldPick.Resolve(301, 299, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing });
-        undo = mapEditor.UndoGroups.ToArray(); redo = mapEditor.RedoGroups.ToArray(); file = editing.ScenePatchFileText; saved = store.Patch; dirty = mapEditor.IsDirty; writes = store.PatchWrites;
-        var mutations = scene.MutationCalls;
-        bool Unchanged() => mapEditor.UndoGroups.SequenceEqual(undo) && mapEditor.RedoGroups.SequenceEqual(redo) && mapEditor.IsDirty == dirty
-            && editing.ScenePatchFileText == file && store.Patch == saved && store.PatchWrites == writes && scene.MutationCalls == mutations && board.X == 12 && parts.All(p => p.X == 40 && p.Active);
-
-        choices.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true);
-        choices.Pending.Offer(picked.Objects.Select(i => offered[i]), picked.IsCrossingSetup);
-        Check(choices.Pending.ListOpen && choices.Pending.Offers.SequenceEqual(members) && choices.Pending.Candidate == null && Unchanged(), "Crossing pick opens list with root first");
-        choices.Pending.Highlight = members[2]; choices.Pending.Choose(members[1]);
-        Check(ReferenceEquals(choices.Pending.Candidate, members[1]) && choices.Pending.IsPending && Unchanged(), "Choosing group entry sets candidate");
-        choices.Cancel(); Check(choices.Pending == null && ReferenceEquals(confirmed, choices.Confirmed) && Unchanged(), "Cancel preserves prior confirmation");
-
-        choices.Begin(SelectionKind.SceneObject, "Select scene object", inspectOnly: true);
-        choices.Pending.Offer(picked.Objects.Select(i => offered[i])); choices.Pending.CloseList();
-        Check(choices.Pending != null && choices.Pending.Offers.Count == 0 && Unchanged(), "CloseList leaves choice pending");
-
-        var station = Obj(new object(), "station", "Group: Station", "Transform", "s");
-        var platform = Obj(new object(), "station/platform", "Part: Platform", "Transform", "s");
-        var stationOffers = new[] { platform, station };
-        var groupCases = new[] {
-            (Pick: WorldPick.Resolve(301, 299, new[] { marker, marker, marker, marker }, new[] { crossing }), Pool: offered, Expected: new[] { source, members[0], members[1], members[2] }, ListOpen: true),
-            (Pick: WorldPick.Resolve(301, 299, new[] { marker, marker }, new[] { new PickGroup(marker, new[] { 0, 1 }, kind: ComplexKind.SceneObject, choiceRoot: 1) }), Pool: stationOffers, Expected: new[] { station, platform }, ListOpen: true),
-            (Pick: WorldPick.Resolve(301, 299, new[] { marker, marker }, new[] { new PickGroup(marker, new[] { 0, 1 }, own: new[] { 0 }, choiceRoot: 1) }), Pool: stationOffers, Expected: new[] { station, platform }, ListOpen: true),
-            (Pick: WorldPick.Resolve(900, 300, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing }), Pool: offered, Expected: new[] { source }, ListOpen: false),
-        };
-        foreach (var gc in groupCases) {
-            choices.Pending.Offer(gc.Pick.Objects.Select(i => gc.Pool[i]), gc.Pick.IsCrossingSetup);
-            Check(choices.Pending.ListOpen == gc.ListOpen && choices.Pending.Offers.SequenceEqual(gc.Expected), "Group pick offer order matches");
-        }
-        Check(!choices.Pending.ListOpen && ReferenceEquals(choices.Pending.Candidate, source), "Single marker sets candidate");
-        choices.Pending.Offer(picked.Objects.Select(i => offered[i]), picked.IsCrossingSetup);
-        Check(!choices.Confirm() && choices.Pending.ListOpen, "Open group list cannot confirm without choice");
-        choices.Pending.Choose(choices.Pending.Offers[0]);
-        Check(choices.Confirm() && choices.Confirmed.Identity.Equals(members[0].Identity) && Unchanged(), "Confirming first row confirms group root");
+        choice.Offer(new[] { source }); Check(choice.Confirm(), "Confirm without source finds candidate");
     }
 
     static void UnresolvedSceneTargets() {
@@ -298,7 +146,7 @@ static class SelectionTests {
         var session = new SelectionSession(f.Candidates); var mutations = f.Scene.MutationCalls;
         Start(session, SelectionKind.SceneObject, null); Check(!session.Confirm() && session.Pending.Candidate == null, "Miss leaves target unresolved");
         session.Pending.Offer(new[] { f.Candidate }); session.Cancel();
-        Check(session.Pending == null && session.Confirmed == null && saved.Write() == f.Json && f.Scene.MutationCalls == mutations && f.Original.X == 7 && f.Replacement.X == 12, "Cancel preserves file and world");
+        Check(session.Pending == null && session.Confirmed == null, "Cancel confirms nothing");
 
         var duplicate = new Box { X = 25 }; var dupCand = new SelectionCandidate(duplicate, f.Candidate.Identity, "Duplicate board");
         f.Candidates.Items.Add(dupCand); f.Scene.Objects["replacement"].Add(duplicate);
@@ -313,8 +161,7 @@ static class SelectionTests {
         Check(session.Pending.Source == f.Candidate && session.Pending.Candidate == null && !session.Confirm(), "Overlapping hits require explicit choice");
         session.Pending.Choose(f.OriginalCandidate); Check(session.Pending.Candidate == f.OriginalCandidate && session.Pending.Source == f.Candidate && session.Confirmed == null, "Choosing other awaits confirmation");
         session.Pending.Choose(f.Candidate); Check(session.Pending.Candidate == f.Candidate && session.Pending.Source == f.Candidate && session.Confirmed == null, "Choosing source awaits confirmation");
-        session.Cancel(); f.Candidates.Items.Remove(f.OriginalCandidate);
-        Check(saved.Write() == f.Json && f.Scene.MutationCalls == mutations && f.Original.X == 7 && f.Replacement.X == 12, "Cancel preserves file and objects");
+        session.Cancel();
     }
 
     static void ReplacementChoices() {

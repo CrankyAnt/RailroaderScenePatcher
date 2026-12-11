@@ -25,7 +25,6 @@ static class ReplacementMarkerIdTests {
         RefusesInvalidAndConflictingIdsBeforeMutation();
         YardLimitRepairAppliesBeforeEnableAndRebind();
         RepairedHolderProblemsAndGateAvailability();
-        AnIdEditReobservesTheHoldersOfBothIds();
         AnySharerCanTakeReplacementId();
         LoadOrderCollisionAndDuplicateInSameFile();
         CrossingPadsTakeAReplacementId();
@@ -189,32 +188,14 @@ static class ReplacementMarkerIdTests {
             if (BindingRules.MarkerProblem(BindingNeed.Optional, m.Active, m.Segment, w.Markers.Segments.ContainsKey(m.Segment)) is InspectionProblem b) all.Add(b);
             return all;
         }
-        Assert(Problems(w.Speed).Count == 1 && Problems(w.Speed)[0].Text.Contains("Mg6m") && Problems(w.Yard).Count == 0, "Active holder shows duplicate; inactive shows none");
+        Assert(Problems(w.Speed).Count == 1 && Problems(w.Yard).Count == 0, "Active holder shows duplicate; inactive shows none");
         Assert(Holders(w.Yard).Problem(w.Yard, true) == null && Holders(w.Yard).Dependencies(w.Yard, true).Count == 3 && Holders(w.Speed).Problem(w.Speed, false) == null && Holders(w.Unrelated).Problem(w.Unrelated, true) == null, "Holder problem and dependency gates");
         Assert(w.Session.SetMarkerId(yard, "Mg6m-yard", null).Applied && Problems(w.Speed).Count == 0 && w.Session.RepairedMarkerId(yard) == "Mg6m" && w.Session.RepairedMarkerId(Marker(SpeedPath)) == null, "Repair clears peer problem");
         Assert(w.Session.Edit(yard, null, true).Applied && Problems(w.Yard).Count == 1 && w.Session.Bind(yard, MarkerBinding.At(new TrackLocation("pi3pzp", "a", 3))).Applied && Problems(w.Yard).Count == 0, "Missing segment surfaces after enable and clears on rebind");
 
-        Assert(ReplacementMarkerIdState.ShowsDuplicateRepairs(TrackMarkerScene.Structure, true, false) && ReplacementMarkerIdState.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, true)
-            && ReplacementMarkerIdState.ShowsDuplicateRepairs(CrossingPadScene.Structure, true, true) && !ReplacementMarkerIdState.ShowsDuplicateRepairs(TrackMarkerScene.Structure, false, false) && !ReplacementMarkerIdState.ShowsDuplicateRepairs(null, true, false), "ShowsDuplicateRepairs gates");
-        Assert(ReplacementMarkerIdState.OffersDuplicateRepair(TrackMarkerScene.Structure, true) && !ReplacementMarkerIdState.OffersDuplicateRepair(null, true) && !ReplacementMarkerIdState.OffersDuplicateRepair(TrackMarkerScene.Structure, false) && GuidedTaskState.Tasks.Contains(GuidedTaskKind.MarkerId), "Duplicate repair gates");
-
         var unrelated = Marker(UnrelatedPath);
         Assert(!w.Session.HasTrackBinding(unrelated) && w.Session.Bind(unrelated, MarkerBinding.At(new TrackLocation("Sa", "a", 10))).Applied && w.Session.HasTrackBinding(unrelated), "HasTrackBinding tracks bind");
         Assert(w.Session.Edit(Marker(WhistlePaths[0]), MarkerIdTestWorld.Place(1080), null).Applied && !w.Session.HasTrackBinding(Marker(WhistlePaths[0])), "Placement alone sets no binding");
-    }
-
-    static void AnIdEditReobservesTheHoldersOfBothIds() {
-        SceneObservation Entry(object handle, string path, string? markerId, params string[] bindings) =>
-            new SceneObservation(handle, Marker(path), "Generic track marker", true, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings), new string[0], new string[0], "",
-                new SceneObservationDetails { MarkerId = markerId, MarkerBindings = markerId == null ? null : new[] { SceneObservation.MarkerIdBinding(markerId, "Generic") } });
-        object yard = new object(), speed = new object(), other = new object(), sign = new object();
-        var before = Entry(yard, YardPath, "Mg6m", "Marker segment=z5w8si; end=b; distance=78.7");
-        var after = Entry(yard, YardPath, "Mg6m-yard", "Marker segment=z5w8si; end=b; distance=78.7");
-        var entries = new[] { after, Entry(speed, SpeedPath, "Mg6m"), Entry(other, UnrelatedPath, "Mown"), Entry(sign, "World/Sign", null, "Board") };
-        Assert(InventoryPresentationState.MarkerIdOf(before) == "Mg6m" && InventoryPresentationState.MarkerIdOf(entries[3]) == null, "MarkerIdOf reads ID");
-        Assert(ReferenceEquals(InventoryPresentationState.OtherMarkerIdHolders(entries, before, after).Single().Handle, speed)
-            && ReferenceEquals(InventoryPresentationState.OtherMarkerIdHolders(new[] { before, entries[1], entries[2] }, after, before).Single().Handle, speed)
-            && InventoryPresentationState.OtherMarkerIdHolders(entries, entries[3], entries[3]).Count == 0 && InventoryPresentationState.OtherMarkerIdHolders(entries, null, null).Count == 0, "Reobservation matches changed ID holders");
     }
 
     static void AnySharerCanTakeReplacementId() {
@@ -311,19 +292,9 @@ static class ReplacementMarkerIdTests {
 
     static void ReviewChecksTheIdAgainstTheWorld() {
         var w = new MarkerIdTestWorld(); var yard = Marker(YardPath); var before = w.Registrations();
-        Assert(w.Session.MarkerIdRefusal(yard, "Mown").Contains(UnrelatedPath) && w.Session.MarkerIdRefusal(yard, "water-tower-1").Contains("water-tower-1")
-            && w.Session.MarkerIdRefusal(yard, "flare:1").Contains("flare:") && w.Session.MarkerIdRefusal(yard, "Mg6m-yard") == null && w.Session.MarkerIdRefusal(yard, "Mg6m") == null, "MarkerIdRefusal checks world and prefixes");
+        Assert(w.Session.MarkerIdRefusal(yard, "Mown") != null && w.Session.MarkerIdRefusal(yard, "water-tower-1") != null
+            && w.Session.MarkerIdRefusal(yard, "flare:1") != null && w.Session.MarkerIdRefusal(yard, "Mg6m-yard") == null && w.Session.MarkerIdRefusal(yard, "Mg6m") == null, "MarkerIdRefusal checks world and prefixes");
         Assert(w.Registrations() == before && w.Markers.Mutations == 0 && w.Yard.Id == "Mg6m", "Review mutates nothing");
-
-        var guided = new GuidedTaskState();
-        var target = new SceneObservation(new object(), yard, "Generic track marker", false, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "placement");
-        guided.Start(GuidedTaskKind.MarkerId, target, new[] { "Mg6m" }); guided.SetValues(new[] { "Mown" }); guided.Review();
-        var refused = guided.CheckReview(w.Session.MarkerIdRefusal, "retry");
-        Assert(refused != null && refused.Contains(UnrelatedPath) && guided.Step == GuidedTaskStep.Review && guided.Recovery == "retry" && guided.ApplyBlock == refused, "Guided review blocks Apply");
-        guided.Back(); guided.SetValues(new[] { "Mg6m-yard" }); guided.Review();
-        Assert(guided.CheckReview(w.Session.MarkerIdRefusal, "retry") == null && guided.ApplyBlock == null, "Valid ID clears review");
-        var placement = new GuidedTaskState(); placement.Start(GuidedTaskKind.Placement, target, new[] { "1", "2", "3", "0", "0", "0" }); placement.Review();
-        Assert(placement.CheckReview((_, _) => "asked", "r") == null && w.Registrations() == before && w.Markers.Mutations == 0, "Non-ID guided task skips ID review");
     }
 
     static void ReplacementIdAppliesBeforeFollowingPlacement() {

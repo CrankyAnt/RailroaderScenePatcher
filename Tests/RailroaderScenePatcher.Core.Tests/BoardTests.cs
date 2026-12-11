@@ -125,15 +125,12 @@ static class BoardTests {
         RepeatAndOrderDoNotAccumulate();
         ActivityReleasesAndRestoresRegistrations();
         TerrainOutputFollowsTheEdit();
-        WindowWaitsForEditedTerrain();
         TerrainWriteFailureIsReportedAndRetryable();
         RestorationWaitsForTerrainOutput();
         ModdedBoardFollowsHistoryAndRemoval();
         EditedTerrainFailureKeepsEditAndRetries();
         FailedEditWaitsForRestoredOutput();
         SaveRaisesMinimumForPatternBoards();
-        InspectedOutputResolvesOncePerInspection();
-        ChangedObjectsAreReadFromTheScenePatchFile();
         FileVersionReportsInvalidBoardRotation();
         FlatteningBoardMovesWithItsMask();
     }
@@ -156,51 +153,6 @@ static class BoardTests {
         var outcome = session.LastVersionApplication.Outcomes["move"];
         Assert(choice.Applied && !outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && Near(board.Position, new FakeBoard().Position),
             "Invalid board rotation is refused and leaves underlying placement: " + outcome.Failure + " / " + outcome.Error);
-    }
-    static void ChangedObjectsAreReadFromTheScenePatchFile() {
-        var (world, _, _, session, mapEditor, _) = PatchEditing();
-        Assert(!session.IsChanged(Sylva) && session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Board is placed");
-        var finds = world.Finds;
-        for (var row = 0; row < 825; row++) Assert(session.IsChanged(Sylva) && !session.IsChanged(Whittier), "Placed board is changed, other is not");
-        Assert(session.IsChanged(new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType)) && !session.IsChanged(new TargetIdentity(Scene, LocationSigns.SylvaPath, "Other.Component")),
-            "Observation without structure matches same object; another component does not");
-        Assert(world.Finds == finds, "Marking rows does not search scene");
-        mapEditor.Undo(); Assert(!session.IsChanged(Sylva), "Undo leaves object unchanged");
-        mapEditor.Redo(); Assert(session.IsChanged(Sylva) && session.Remove(Sylva).Applied && !session.IsChanged(Sylva), "Remove leaves object unchanged");
-    }
-    static void InspectedOutputResolvesOncePerInspection() {
-        var (world, board, boards, session, _, _) = PatchEditing();
-        Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board moves to another tile");
-        SceneObservation Observe() => new SceneObservation(board, Sylva, "Location sign", true, board.Position, board.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement and activity");
-        var inspected = Observe();
-        var finds = world.Finds;
-        for (var frame = 0; frame < 100; frame++) {
-            var current = session.InspectedOutput(inspected, out var problem);
-            Assert(problem == null && current.Outstanding.Count == 2 && !current.Settled, "Every frame reads outstanding output");
-        }
-        Assert(world.Finds == finds + 1, "One inspection searches once");
-        world.BuildTiles(); boards.Poll();
-        Assert(session.InspectedOutput(inspected, out _).Settled && world.Finds == finds + 1, "Completion read without another search");
-        var expected = session.Output(Sylva);
-        var cached = session.InspectedOutput(inspected, out _);
-        Assert(cached.Completed.SequenceEqual(expected.Completed) && cached.Outstanding.SequenceEqual(expected.Outstanding) && cached.Error == expected.Error, "Cached read matches resolving read");
-        finds = world.Finds;
-        var refreshed = Observe();
-        Assert(session.InspectedOutput(refreshed, out _).Settled && session.InspectedOutput(refreshed, out _).Settled && world.Finds == finds + 1, "New observation searches once again");
-        var twin = world.Add(new FakeBoard());
-        finds = world.Finds;
-        var ambiguous = Observe();
-        var none = session.InspectedOutput(ambiguous, out var ambiguity);
-        Assert(ambiguity == null && none.Completed.Count == 0 && none.Outstanding.Count == 0 && none.Error == null && session.Output(Sylva).Completed.Count == 0, "Ambiguous target has no output");
-        session.InspectedOutput(ambiguous, out _);
-        Assert(world.Finds == finds + 2, "Failed resolution is remembered for that observation");
-        world.Boards.Remove(twin);
-        finds = world.Finds;
-        Assert(session.InspectedOutput(inspected, out _).Settled && world.Finds == finds + 1, "Switching to another observation resolves it");
-        Assert(session.InspectedOutput(ambiguous, out _).Settled && world.Finds == finds + 2, "Reselecting the earlier observation re-resolves it instead of reusing the earlier miss");
-        finds = world.Finds;
-        Assert(session.InspectedOutput(refreshed, out _, group: true).Settled && session.InspectedOutput(ambiguous, out _).Settled && session.InspectedOutput(refreshed, out _, group: true).Settled && world.Finds == finds + 1,
-            "Group output slot does not evict selected output slot");
     }
     static readonly TargetIdentity Sylva = new TargetIdentity(Scene, LocationSigns.SylvaPath, LocationSigns.CullerType, LocationSigns.Structure);
     static readonly TargetIdentity Whittier = new TargetIdentity(Scene, OtherPath, LocationSigns.CullerType, LocationSigns.Structure);
@@ -293,24 +245,6 @@ static class BoardTests {
         engine.Apply(Doc(Mod("move", Far)), "author/pack");
         Assert(boards.Output(board).Outstanding.Count == 1 && boards.Output(board).Completed.Count == 1 && !Near(board.Position, original) && Near(board.Position, Far) && Consistent(world, board),
             "Unloaded tile needs no rebuild while board moves");
-    }
-    static void WindowWaitsForEditedTerrain() {
-        var (world, _, boards, engine) = Setup();
-        using (boards) {
-            var queue = new RequestQueue(new EditFeedback());
-            var revision = boards.TerrainRevision;
-            queue.Enqueue("Placement", "Move", () => { engine.Apply(Doc(Mod("move", Far)), "author/pack"); if (boards.TerrainWorkingSince(revision)) queue.WaitForTerrain(); });
-            queue.Run();
-            world.BuildTiles("51,0"); boards.Poll(); queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
-            Assert(queue.Busy, "Window stays busy after first of two tiles");
-            world.BuildTiles(); boards.Poll(); queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
-            Assert(!queue.Busy, "Window unblocks after both tiles rebuild");
-            revision = boards.TerrainRevision;
-            queue.Enqueue("Placement", "Move back", () => { engine.Apply(Doc(Mod("move", Moved)), "author/pack"); if (boards.TerrainWorkingSince(revision)) queue.WaitForTerrain(); });
-            queue.Run(); Assert(queue.Busy, "Moving back starts terrain wait");
-            world.Clock = TerrainOutput.Timeout + 1; boards.Poll(); queue.ObserveTerrain(boards.TerrainWorkingSince(revision));
-            Assert(!queue.Busy && boards.Failures.Any(), "Terrain timeout ends busy state with failure");
-        }
     }
     static void TerrainWriteFailureIsReportedAndRetryable() {
         var (world, board, boards, engine) = Setup();

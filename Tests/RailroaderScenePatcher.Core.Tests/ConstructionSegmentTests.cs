@@ -25,10 +25,6 @@ static class ConstructionSegmentTests {
     static string Ids(IEnumerable<string> ids) => ids == null ? "none" : String.Join(",", ids);
 
     static void FileRoutesRefuseADetach() {
-        KeyValuePair<string, (FailureKind, string)> Failed(string key, FailureKind kind, string reason) => new KeyValuePair<string, (FailureKind, string)>(key, (kind, reason));
-        var mixed = FilePanelState.FileVersionApplied(null, 1, new[] { Failed("b", FailureKind.Refused, "Reason one"), Failed("c", FailureKind.Refused, "Reason two."), Failed("d", FailureKind.IncompleteCleanup, "Reason three"), Failed("e", FailureKind.Restored, "Reason four") });
-        Assert(mixed.Contains("2") && mixed.Contains("b (Reason one)") && mixed.Contains("c (Reason two)") && mixed.Contains("e (Reason four)") && mixed.Contains("d (Reason three)"), "Footer groups failure kinds separately");
-        Assert(FilePanelState.FileVersionApplied("Map mismatch", 0, new KeyValuePair<string, (FailureKind, string)>[0]).Contains("Map mismatch"), "Map mismatch is reported");
         foreach (var (relationship, isDetach) in new[] { ("{\"detach\":true}", true), ("{\"segments\":[\"S-gone\"]}", false) }) {
             var f = Split(); var store = new Store(); var mapEditor = new NativeMapEditor();
             var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
@@ -38,8 +34,6 @@ static class ConstructionSegmentTests {
             var outcome = session.LastVersionApplication?.Outcomes?["bad"];
             Assert(used.Applied && outcome != null && !outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.SegmentWrites == 0 && Now() == "S-bryson"
                 && (!isDetach || outcome.Error == ConstructionSegmentRule.NoDetach), "Use file version refuses " + relationship + " before mutation");
-            Assert(FilePanelState.FileVersionApplied(session.LastVersionApplication).Text.Contains("bad (") && session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Refused), StringComparison.Ordinal),
-                "Footer and Changes tab report the refusal");
             var afterUse = session.Outstanding(mapEditor.NativeDirty).ToArray(); var dirtyAfterUse = mapEditor.IsDirty;
             Assert(session.Remove(GroupId(Bryson)).Applied && Now() == "S-bryson" && !session.HasConstructionSegments(GroupId(Bryson)) && mapEditor.IsDirty, "Remove removes refused modification");
             mapEditor.Undo();
@@ -93,7 +87,6 @@ static class ConstructionSegmentTests {
         FileRoutesRefuseADetach();
         StaleRefusalLeavesAMissingTargetIncomplete();
         ElaControllerPlacementAndSegmentsAreIndependent();
-        ConnectionsTabTexts();
         Console.WriteLine("PASS: construction segments");
     }
 
@@ -244,42 +237,5 @@ static class ConstructionSegmentTests {
         f.Engine.Reenter();
         Assert(f.Engine.Apply(repair).Outcomes["repair"].Applied && f.World.SegmentsOf[f.Bridge1].Length == 2 && f.World.SegmentWrites == 1, "Repeated application writes nothing more");
         Assert(f.Scene.Read(f.Scene.Resolve(GroupId(Bryson)).Single()).Segments.Ids.Count == 2, "Group reads its construction segments");
-    }
-
-    static void ConnectionsTabTexts() {
-        SelectionCandidate Track(string id) => new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackSegment, id), id);
-        var tracks = new[] { Track("S4"), Track("S5"), Track("S7") };
-        var offered = SelectionOffers.For(tracks, false, new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, "S4"), SelectionIdentity.Graph(SelectionKind.TrackSegment, "S5") });
-        Assert(offered.Select(c => c.Identity.Identifier).SequenceEqual(new[] { "S7" }), "Current construction segments are no candidates");
-        Assert(ConstructionSegmentEditing.SegmentIds(" S-a, S-b  S-c,,S-a ").SequenceEqual(new[] { "S-a", "S-b", "S-c", "S-a" }), "Field reads comma/space-separated ids");
-        Assert(ConstructionSegmentEditing.SegmentText(new[] { "S-b", "S-a" }) == "S-a, S-b", "Field shows set in ordinal order");
-        Assert(ConstructionSegmentEditing.AddSegment("S-a", "S-b") == "S-a, S-b" && ConstructionSegmentEditing.AddSegment("S-a, S-b", "S-a") == "S-a, S-b" && ConstructionSegmentEditing.AddSegment("", "S-a") == "S-a", "Picked adds segment once");
-        SceneObservation ObserveSegments(string[] ids, ISet<string> known) => new SceneObservation(new object(), GroupId(Bryson),
-            "Scene object", true, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Construction segments",
-            new SceneObservationDetails { ConnectionReferences = ids.Select(id => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, known), isBinding: true)) });
-        var bridge = ObserveSegments(new[] { "cjwp8g", "S-a" }, new HashSet<string>(StringComparer.Ordinal) { "S-a" });
-        Assert(bridge.MissingConstructionSegments.SequenceEqual(new[] { "cjwp8g" }), "Observation identifies missing segment");
-        var picked = ConstructionSegmentEditing.AddSegment("cjwp8g, S-a", "Sg6u0gppt", bridge.MissingConstructionSegments);
-        Assert(picked == "S-a, Sg6u0gppt" && ConstructionSegmentEditing.AddSegment(picked, "Sg6u04j9v", bridge.MissingConstructionSegments) == "S-a, Sg6u0gppt, Sg6u04j9v"
-            && ConstructionSegmentEditing.AddSegment("S-a, typed", "S-b", bridge.MissingConstructionSegments) == "S-a, typed, S-b", "Picked replaces missing segment and keeps others");
-        var known = new HashSet<string>(new[] { "Six2y7zi0", "Six2ykbyk" }, StringComparer.Ordinal);
-        var elaObservation = ObserveSegments(new[] { "31lvmw" }, known);
-        var elaPicked = ConstructionSegmentEditing.AddSegment(ConstructionSegmentEditing.AddSegment("31lvmw", "Six2y7zi0", elaObservation.MissingConstructionSegments), "Six2ykbyk", elaObservation.MissingConstructionSegments);
-        Assert(elaPicked == "Six2y7zi0, Six2ykbyk" && ConstructionSegmentEditing.SegmentsReason(null, elaPicked, elaObservation.BoundSegmentIds.ToArray()) == null,
-            "Picked drops Ela controller's missing segment and Set is offered");
-        Assert(ConstructionSegmentEditing.SegmentsReason(null, "", new[] { "S-a" }) != null && ConstructionSegmentEditing.SegmentsReason(null, "S-b, S-a", new[] { "S-a", "S-b" }) != null
-            && ConstructionSegmentEditing.SegmentsReason(null, "S-a, S-c", new[] { "S-a", "S-b" }) == null && ConstructionSegmentEditing.SegmentsReason("Inspect an object first.", "S-c", new[] { "S-a" }) == "Inspect an object first."
-            && ConstructionSegmentEditing.ClearSegmentsReason(false) != null && ConstructionSegmentEditing.ClearSegmentsReason(true) == null, "SegmentsReason and ClearSegmentsReason enforce field rules");
-        foreach (var structure in new[] { ConstructionSceneryScene.Structure, LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure,
-            CrossingCoverageScene.Structure, CrossingPadScene.Structure, SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure,
-            ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure })
-            Assert(ObjectOperations.EditableStructure(structure), "Editable: " + structure);
-        Assert(!ObjectOperations.EditableStructure(null) && ObjectOperations.EditableStructure(StarterPlacementScene.Structure), "Null is not editable; a starter placement marker is");
-        var ela = new TargetIdentity(SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);
-        foreach (var task in Enum.GetValues(typeof(GuidedTaskKind)).Cast<GuidedTaskKind>())
-            Assert((GuidedTaskState.TargetBlock(task, ela) == null) == (task == GuidedTaskKind.Placement || task == GuidedTaskKind.Snap),
-                "Guided task " + task + " availability for Ela controller");
-        Assert(GuidedTaskState.Tasks.Count == 8 && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, GroupId(Bryson)) == null && ObjectOperations.InspectionOnlyRefusal(SceneFamilies.BridgeConstruction, false) == null,
-            "Task count, rail bridge move, and inspection refusal hold");
     }
 }

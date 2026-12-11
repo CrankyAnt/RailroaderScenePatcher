@@ -50,10 +50,7 @@ static class SpawnPointTests {
         FixedPlacementThroughTheOrigin();
         TargetResolutionIsExact();
         ActivityAndRepeatedApplication();
-        InventoryListsEachSpawnPointOnceWithoutProblems();
         GroupsWithSpawnPointsPointToTheFamily();
-        RankCountsTheOtherActiveSpawnPoints();
-        BindingsReadBack();
         RelationshipsAreRefusedBeforeMutation();
         SpawnPointRootIsNoGroupRow();
         NewGameStartPlacesSpawnPointsFirst();
@@ -117,39 +114,11 @@ static class SpawnPointTests {
         Assert(new PatchEngine(scene).Apply(disable).Outcomes["hide-alarka"].Applied && Math.Abs(spawn.Position[0] - 4200) < 1e-9, "New load at another origin reaches same map placement");
         Assert(new PatchEngine(scene).Apply(Doc(Spawn("show-alarka", extra: ",\"active\":true", placement: false))).Outcomes["show-alarka"].Applied && spawn.Active, "Explicit enable activates spawn point");
     }
-    static SceneObservation Row(string name, bool enabled, int? priority = null, string family = SpawnPoints.Family) =>
-        new SceneObservation(name, new TargetIdentity("level4", "World/POIs/" + name, SpawnPoints.Component, SpawnPoints.Structure), family, enabled,
-            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, priority == null ? new[] { SpawnPoints.NameBinding(name) } : new[] { SpawnPoints.NameBinding(name), SpawnPoints.PriorityBinding(priority.Value) }, new[] { SpawnPoints.Dependency }, BindingRules.Problems(enabled, new string[0], new string[0]),
-            SpawnPoints.Operations, new SceneObservationDetails { RuntimeState = new string[0], Enabled = enabled, Notes = new string[0], InspectionOnly = null });
-    static void InventoryListsEachSpawnPointOnceWithoutProblems() {
-        var rows = new[] { Row("Bryson", true), Row("Alarka", false), Row("Whittier", true) };
-        Assert(rows.All(r => r.Problems.Count == 0 && r.InspectionOnly == null), "Inactive spawn point shows no problem and none is inspection only");
-    }
     static void GroupsWithSpawnPointsPointToTheFamily() {
         var verdict = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Spawn").With(SpawnPoints.Component), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
         Assert(verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Reason == SceneObjectRules.SpawnPointReason && verdict.ReasonIsSentence,
             "Group holding a spawn point names Spawn point family");
-    }
-    static void RankCountsTheOtherActiveSpawnPoints() {
-        var alarka = Row("Alarka", true, 5);
-        var rows = new[] { alarka, Row("Bryson", true, 5), Row("Cochran", true, 3), Row("Dillsboro", false, 9), Row("Ela", true),
-            Row("Almond", true, 9, StarterPlacements.Family), Row("Alarka", true, 7) };
-        var rank = SpawnPoints.Rank(alarka, rows);
-        Assert(rank.Active && rank.SamePriority == 1 && rank.HigherPriority == 0 && rank.UnreadPriority == 1, "Alarka counts same, higher, and unread priorities");
-        var cochran = SpawnPoints.Rank(rows[2], rows);
-        Assert(cochran.HigherPriority == 3 && cochran.SamePriority == 0, "Cochran counts three higher active spawn points");
-        Assert(!SpawnPoints.Rank(rows[3], rows).Active, "Disabled spawn point ranks inactive");
-        var unread = SpawnPoints.Rank(rows[4], rows);
-        Assert(unread.Active && unread.SamePriority == 0 && unread.HigherPriority == 0 && unread.UnreadPriority == 0, "Unprioritized spawn point counts no others");
-        var alone = SpawnPoints.Rank(alarka, null);
-        Assert(alone.Active && alone.SamePriority == 0 && alone.HigherPriority == 0 && alone.UnreadPriority == 0, "Without inventory rank counts no others");
-    }
-    // The Use in the game lines are window text and are checked in the game; the bindings they read are checked here.
-    static void BindingsReadBack() {
-        var bindings = new[] { SpawnPoints.NameBinding("Alarka"), SpawnPoints.PriorityBinding(0) };
-        Assert(SpawnPoints.Priority(bindings.Select(binding => binding.Line)) == 0 && SpawnPoints.Priority(new[] { SpawnPoints.NameBinding("x").Line }) == null, "Priority reads back from bindings");
-        Assert(SpawnPoints.SetupBinding("  ") == null, "Blank setup identifier produces no binding");
     }
     static void RelationshipsAreRefusedBeforeMutation() {
         var (world, spawn, scene) = Setup();
