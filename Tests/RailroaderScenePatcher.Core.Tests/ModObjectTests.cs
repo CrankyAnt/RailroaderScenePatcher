@@ -94,6 +94,7 @@ static class ModObjectTests {
         AMovedStationKeepsItsKeyAndTarget();
         PlacedModObjectsKeepTheirNumbers();
         CanonicalSaveOrdersAModObject();
+        ADroppedModObjectIsRemovedWithoutAbortingTheLoad();
         Console.WriteLine("PASS: mod objects");
     }
 
@@ -507,5 +508,45 @@ static class ModObjectTests {
         Assert(item.Properties().Select(p => p.Name).SequenceEqual(new[] { "target", "source", "placement", "dependsOn" }), "The members stand in the canonical order: " + String.Join(", ", item.Properties().Select(p => p.Name)));
         Assert(((JObject)item["source"]).Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure" }), "The source is written as a target is");
         Assert(session.MinimumPatcherVersion == ModObjects.RequiredVersion, "A mod object needs the patcher version that builds it: " + session.MinimumPatcherVersion);
+    }
+
+    sealed class DroppingScene : Scene, IModObjectScene {
+        public readonly List<string> RemovedPaths = new List<string>();
+        readonly Dictionary<object, string> pathsByObject = new Dictionary<object, string>();
+        public bool ThrowOnRemove;
+        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+            var box = new Box { Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone() };
+            Objects[identity.Path] = new List<object> { box }; pathsByObject[box] = identity.Path;
+            return box;
+        }
+        public void Remove(object modObject) {
+            if (pathsByObject.TryGetValue(modObject, out var path)) RemovedPaths.Add(path);
+            if (ThrowOnRemove) throw new InvalidOperationException("remove failed");
+            if (path != null) Objects.Remove(path);
+        }
+    }
+
+    static void ADroppedModObjectIsRemovedWithoutAbortingTheLoad() {
+        static string Fixed(string id, string path, double x) =>
+            "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+        static string Copy(string id, string made, double x) =>
+            "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + made + "\",\"component\":\"c\"},\"source\":{\"scene\":\"s\",\"path\":\"a\",\"component\":\"c\"},"
+            + "\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
+        var made = ModObjects.Path("a", "pack", "mod-object-a");
+        var scene = new DroppingScene { Origin = 0 };
+        var source = new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } };
+        scene.Objects["a"] = new List<object> { source };
+        var engine = new PatchEngine(scene);
+        Assert(engine.Apply(Doc(Copy("mod-object-a", made, 10)), "pack").Outcomes["mod-object-a"].Applied && scene.Objects.ContainsKey(made), "The mod object is built");
+        var sourceDropped = engine.Apply(Doc(Fixed("mod-object-a", "a", 55)), "pack");
+        Assert(sourceDropped.Outcomes["mod-object-a"].Applied && scene.RemovedPaths.SequenceEqual(new[] { made }) && !scene.Objects.ContainsKey(made) && source.X == 55,
+            "Dropping the source member while keeping the modification key removes the old mod object");
+
+        scene.RemovedPaths.Clear();
+        Assert(engine.Apply(Doc(Copy("mod-object-a", made, 10)), "pack").Outcomes["mod-object-a"].Applied && scene.Objects.ContainsKey(made), "The mod object is built again");
+        scene.ThrowOnRemove = true;
+        var isolated = engine.Apply(Doc(Fixed("other", "a", 77)), "pack");
+        Assert(isolated.Error == null && isolated.Outcomes["other"].Applied && source.X == 77 && scene.RemovedPaths.SequenceEqual(new[] { made }),
+            "A failing removal of a dropped mod object does not abort the load");
     }
 }

@@ -33,6 +33,7 @@ static class InspectionTests {
     internal static void Run() {
         var debug = PatcherLog.DebugEnabled; PatcherLog.DebugEnabled = true;
         try { RunWithDebug(); } finally { PatcherLog.DebugEnabled = debug; }
+        AnEntryMissingFromTheInspectedTargetsIsRefused();
     }
 
     static void RunWithDebug() {
@@ -955,5 +956,12 @@ static class InspectionTests {
                 "OutlinerExpansion: " + s.Label);
             if (s.FinishScroll) exp.FinishScroll();
         }
+    }
+
+    static void AnEntryMissingFromTheInspectedTargetsIsRefused() {
+        var scene = new Scene { Origin = 0 }; var p = new Box { Position = new[] { 4.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } };
+        scene.Objects["p"] = new List<object> { p };
+        var move = new PatchEngine(scene).Apply(Doc(SceneMod("move", "s", "p", "c", "", new[] { 40.0, 2, 3 }).Replace(",\"structure\":\"\"", "")), "pack", new Dictionary<string, InspectedTarget>()).Outcomes["move"];
+        Check(!move.Applied && move.Failure == FailureKind.Refused && p.X == 4 && scene.MutationCalls == 0, "An entry missing from the inspected targets is refused without mutating");
     }
 }

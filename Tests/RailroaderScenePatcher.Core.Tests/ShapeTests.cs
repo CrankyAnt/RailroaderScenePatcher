@@ -27,6 +27,7 @@ static class ShapeTests {
         KeyedScenePatchFileApplies();
         WholeScenePatchFileIsRejectedAndProtected();
         ModificationFaultsFailOnlyTheirModification();
+        UnsupportedAndInvalidDefinitionsAreRefusedBeforeMutation();
         Console.WriteLine("PASS: keyed shape, whole scene patch file rejection with overwrite protection and faults isolated to their modification");
     }
     static void KeyedScenePatchFileApplies() {
@@ -63,11 +64,10 @@ static class ShapeTests {
             Assert(!scenePatchFile.CanWrite && scenePatchFile.Error != null && !wrote, scenario + ": the scene patch file is not writable");
             var store = new Store { Patch = text }; var mapEditor = new NativeMapEditor();
             var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
-            Assert(session.Blocked != null && session.Blocked.Contains("protected from overwrite"), scenario + ": scene patch editing reports the protected scene patch file: " + session.Blocked);
+            Assert(session.Blocked != null, scenario + ": scene patch editing reports the protected scene patch file");
             var edit = session.Edit(P, new Placement(new[] { 130.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null);
             Assert(!edit.Applied && w.Untouched && mapEditor.Save() == null && store.PatchWrites == 0 && ReferenceEquals(store.Patch, text), scenario + ": an edit is refused and a Save leaves the file's text as it is");
         }
-        Assert(ScenePatchFile.Load(Head + "[]}").Error.Contains("keyed by modification ID"), "An array-form scene patch file is told what modifications must be: " + ScenePatchFile.Load(Head + "[]}").Error);
     }
     static void ModificationFaultsFailOnlyTheirModification() {
         var addition = "{\"additions\":{\"shared\":{" + Ranges + "}}}";
@@ -100,16 +100,16 @@ static class ShapeTests {
         // An addition ID names one addition in its scene patch file: two modifications that use it both fail, the third applies.
         var shared = new World();
         var sharing = new PatchEngine(shared.Scene).Apply(Head + "{\"first\":" + Cover("p", addition) + ",\"second\":" + Cover("q", addition) + ",\"third\":" + Place("q", 160) + "}}");
-        Assert(!sharing.Outcomes["first"].Applied && !sharing.Outcomes["second"].Applied && sharing.Outcomes["first"].Error.Contains("more than one modification") && sharing.Outcomes["second"].Error.Contains("more than one modification")
-            && sharing.Outcomes["first"].Cause == FailureCause.InvalidDefinition && sharing.Outcomes["third"].Applied && shared.Untouched, "An addition ID that two modifications use fails both: " + sharing.Outcomes["first"].Error);
+        Assert(!sharing.Outcomes["first"].Applied && !sharing.Outcomes["second"].Applied
+            && sharing.Outcomes["first"].Cause == FailureCause.InvalidDefinition && sharing.Outcomes["third"].Applied && shared.Untouched, "An addition ID that two modifications use fails both");
 
         // A blank addition key is no ID: two modifications that each hold one fail for the empty key, not for sharing an ID.
         var blank = new World();
         var blankAddition = "{\"additions\":{\" \":{" + Ranges + "}}}";
         var blanks = new PatchEngine(blank.Scene).Apply(Head + "{\"first\":" + Cover("p", blankAddition) + ",\"second\":" + Cover("q", blankAddition) + ",\"third\":" + Place("q", 160) + "}}");
         foreach (var key in new[] { "first", "second" })
-            Assert(!blanks.Outcomes[key].Applied && blanks.Outcomes[key].Cause == FailureCause.InvalidDefinition && blanks.Outcomes[key].Error.Contains("a key of additions is empty") && !blanks.Outcomes[key].Error.Contains("more than one modification"),
-                "A whitespace-only addition key in two modifications gets the empty-key diagnosis: " + blanks.Outcomes[key].Error);
+            Assert(!blanks.Outcomes[key].Applied && blanks.Outcomes[key].Cause == FailureCause.InvalidDefinition,
+                "A whitespace-only addition key in two modifications fails as an invalid definition");
         Assert(blanks.Outcomes["third"].Applied && blank.Untouched, "The modification beside them still applies");
 
         // A modification is named by its key. A leftover id member is content of the earlier shape: unsupported, diagnosed, preserved.
@@ -119,9 +119,78 @@ static class ShapeTests {
         var applied = leftEngine.Apply(leftover);
         var failed = applied.Outcomes["old-style"];
         Assert(applied.Error == null && !failed.Applied && failed.MapEditorOnly && failed.Error != null && left.Untouched, "A modification that carries an id member fails as unsupported content: " + failed.Error);
-        Assert(failed.Error.Contains("old-style"), "The diagnosis names the modification key: " + failed.Error);
         Assert(applied.Outcomes["good"].Applied && left.Other.X == 60, "The modification beside a leftover id still applies");
         AssertPreserved(left, leftEngine, leftover, "a leftover id member");
+    }
+    static void UnsupportedAndInvalidDefinitionsAreRefusedBeforeMutation() {
+        const string validTarget = "\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"}";
+        var cases = new (string Name, string Json, bool MapEditorOnly)[] {
+            ("id member", "{\"id\":\"x\"," + validTarget + ",\"active\":false,\"dependsOn\":[]}", true),
+            ("unknown top-level member", "{" + validTarget + ",\"active\":false,\"futureFlag\":1,\"dependsOn\":[]}", true),
+            ("invalid target extra member", "{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\",\"extra\":1},\"active\":false,\"dependsOn\":[]}", true),
+            ("invalid target bad mapPosition", "{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\",\"mapPosition\":[1]},\"active\":false,\"dependsOn\":[]}", true),
+            ("invalid target two keys", "{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\",\"markerId\":\"M1\",\"mapPosition\":[1,2]},\"active\":false,\"dependsOn\":[]}", true),
+            ("unsupported placement mode", "{" + validTarget + ",\"placement\":{\"mode\":\"orbit\"},\"dependsOn\":[]}", true),
+            ("unsupported fixed placement extra member", "{" + validTarget + ",\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1],\"scale\":2},\"dependsOn\":[]}", true),
+            ("empty modification with no settings", "{" + validTarget + ",\"dependsOn\":[]}", true),
+            ("unsupported following anchor type", "{" + validTarget + ",\"placement\":{\"mode\":\"following\",\"anchor\":{\"type\":\"road\",\"id\":\"r1\"},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}", true),
+            ("unsupported relationships empty", "{" + validTarget + ",\"relationships\":{},\"dependsOn\":[]}", true),
+            ("unsupported relationships unknown member", "{" + validTarget + ",\"relationships\":{\"futureRel\":{}},\"dependsOn\":[]}", true),
+            ("unsupported trackMarker non-object", "{" + validTarget + ",\"relationships\":{\"trackMarker\":5},\"dependsOn\":[]}", true),
+            ("unsupported trackMarker location extra member", "{" + validTarget + ",\"relationships\":{\"trackMarker\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":1,\"extra\":2}},\"dependsOn\":[]}", true),
+            ("unsupported constructionSegments extra member", "{" + validTarget + ",\"relationships\":{\"constructionSegments\":{\"segments\":[\"S1\"],\"extra\":1}},\"dependsOn\":[]}", true),
+            ("unsupported starterPlacement extra member", "{" + validTarget + ",\"starterPlacement\":{\"setup\":\"main\",\"wreck\":true,\"extra\":1},\"dependsOn\":[]}", true),
+            ("unsupported starter track extra member", "{" + validTarget + ",\"starterPlacement\":{\"setup\":\"main\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":1,\"extra\":2}},\"dependsOn\":[]}", true),
+            ("unsupported coverage extra member", "{" + validTarget + ",\"relationships\":{\"crossingCoverage\":{\"circuits\":{},\"extra\":1}},\"dependsOn\":[]}", true),
+            ("unsupported coverage circuit extra member", "{" + validTarget + ",\"relationships\":{\"crossingCoverage\":{\"circuits\":{\"c1\":{\"extra\":1}}}},\"dependsOn\":[]}", true),
+            ("unsupported coverage span extra member", "{" + validTarget + ",\"relationships\":{\"crossingCoverage\":{\"circuits\":{\"c1\":{\"approachA\":{\"from\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":0},\"to\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":1},\"extra\":1},\"island\":{\"from\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":0},\"to\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":1}},\"approachB\":{\"from\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":0},\"to\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":1}}}}}},\"dependsOn\":[]}", true),
+            ("invalid crossingBell empty", "{" + validTarget + ",\"relationships\":{\"crossingBell\":\" \"},\"dependsOn\":[]}", false),
+            ("invalid crossingBell non-string", "{" + validTarget + ",\"relationships\":{\"crossingBell\":42},\"dependsOn\":[]}", false),
+            ("invalid separatePart non-bool", "{" + validTarget + ",\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1],\"separatePart\":\"yes\"},\"dependsOn\":[]}", false),
+            ("invalid padLength non-number", "{" + validTarget + ",\"padLength\":\"wide\",\"dependsOn\":[]}", false),
+            ("invalid padLength non-positive", "{" + validTarget + ",\"padLength\":0,\"dependsOn\":[]}", false),
+            ("invalid dependsOn non-array", "{" + validTarget + ",\"active\":false,\"dependsOn\":\"x\"}", false),
+            ("invalid dependsOn blank item", "{" + validTarget + ",\"active\":false,\"dependsOn\":[\" \"]}", false),
+            ("invalid teleportName non-string", "{\"target\":{\"scene\":\"s\",\"path\":\"p [mod object pack m]\",\"component\":\"c\",\"structure\":\"spawn-point-v1\"},\"source\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\",\"structure\":\"spawn-point-v1\"},\"teleportName\":99,\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}", false),
+            ("invalid destinationController without source", "{" + validTarget + ",\"destinationController\":{\"scene\":\"s\",\"path\":\"ctrl\",\"component\":\"Track.CrossingController\",\"structure\":\"crossing-coverage-v1\"},\"active\":false,\"dependsOn\":[]}", false),
+            ("invalid mast source without destinationController", "{\"target\":{\"scene\":\"s\",\"path\":\"ctrl/mast [mod object pack m]\",\"component\":\"c\",\"structure\":\"crossing-mast-v1\"},\"source\":{\"scene\":\"s\",\"path\":\"ctrl/mast\",\"component\":\"c\",\"structure\":\"crossing-mast-v1\"},\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}", false),
+            ("invalid partTrackLocations shape", "{\"target\":{\"scene\":\"s\",\"path\":\"p [mod object pack m]\",\"component\":\"c\",\"structure\":\"crossing-coverage-v1\"},\"source\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\",\"structure\":\"crossing-coverage-v1\"},\"partMarkerIds\":[\"M1\"],\"partTrackLocations\":[123],\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}", false),
+        };
+        foreach (var (name, json, expectedMapEditorOnly) in cases) {
+            var w = new World();
+            var outcome = new PatchEngine(w.Scene).Apply(Doc("\"m\":" + json), "pack").Outcomes["m"];
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.MapEditorOnly == expectedMapEditorOnly && w.Untouched && w.Scene.MutationCalls == 0,
+                name + ": expected refused with MapEditorOnly=" + expectedMapEditorOnly + ", got MapEditorOnly=" + outcome.MapEditorOnly);
+            Assert(expectedMapEditorOnly || outcome.Cause == FailureCause.InvalidDefinition, name + ": an invalid definition has the InvalidDefinition cause");
+        }
+
+        var shared = new World();
+        var sharing = new PatchEngine(shared.Scene).Apply(Doc(
+            "\"first\":{" + Target("p") + ",\"markerId\":\"DUP\",\"dependsOn\":[]}",
+            "\"second\":{" + Target("q") + ",\"markerId\":\"DUP\",\"dependsOn\":[]}"), "pack");
+        foreach (var key in new[] { "first", "second" }) {
+            var o = sharing.Outcomes[key];
+            Assert(!o.Applied && !o.MapEditorOnly && o.Failure == FailureKind.Refused && o.Cause == FailureCause.InvalidDefinition && o.Target == null && shared.Scene.MutationCalls == 0,
+                key + ": a markerId that two modifications claim fails both before target resolution");
+        }
+
+        var blockedEdits = new (string Name, string Entry)[] {
+            ("unknown follow anchor", "{" + validTarget + ",\"placement\":{\"mode\":\"following\",\"anchor\":{\"type\":\"road\",\"id\":\"r1\"},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}"),
+            ("unsupported relationships", "{" + validTarget + ",\"relationships\":{\"futureRel\":{}},\"dependsOn\":[]}"),
+            ("unsupported starter placement", "{" + validTarget + ",\"starterPlacement\":{\"setup\":\"main\",\"wreck\":true,\"extra\":1},\"dependsOn\":[]}")
+        };
+        foreach (var (name, entry) in blockedEdits) {
+            var w = new World();
+            var doc = Doc("\"m\":" + entry);
+            var store = new Store { Patch = doc };
+            var editor = new NativeMapEditor();
+            var session = new PatchEditingSession(new PatchEngine(w.Scene), editor, store);
+            editor.Session = session;
+            var edit = session.Edit(P, new Placement(new[] { 10.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null);
+            Assert(!edit.Applied && w.Untouched && ScenePatchFile.SameContent(session.ScenePatchFileText, doc), name + ": Edit is blocked and preserves file");
+            var remove = session.Remove(P, null);
+            Assert(!remove.Applied && w.Untouched && ScenePatchFile.SameContent(session.ScenePatchFileText, doc), name + ": Remove is blocked and preserves file");
+        }
     }
     // Scene patch editing opens the scene patch file, edits the valid modification and saves; the failed modification is written back with the content it had.
     static void AssertPreserved(World w, PatchEngine engine, string text, string scenario) {

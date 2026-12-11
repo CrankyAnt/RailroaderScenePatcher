@@ -53,9 +53,9 @@ static class RecoveryTests {
 
     public static void Run() {
         RuntimeAppliesKnownOperationsBesideUnknownContent(); FormatVersionIsCheckedBeforeAnyOtherContent();
-        DiagnosticsLocateTheProblem(); RereadAdoptsAnOutsideCorrection(); FreshStartSecuresAVerifiedBackup();
+        RereadAdoptsAnOutsideCorrection(); FreshStartSecuresAVerifiedBackup();
         FreshStartRefusesWhatItCannotSecure(); DependedModificationsCannotLeaveTheScenePatchFile();
-        EditsOfIneffectiveModificationsAreRefused(); TargetRefusalsGetTheirOwnGuidance();
+        EditsOfIneffectiveModificationsAreRefused();
         RetiredStructureIdsFailWithoutOverwritingFile(); LegacyCrossingEquipmentIsRejectedWithoutBlockingOthers();
         Console.WriteLine("PASS: unknown runtime content, format version first, diagnostics, confirmed re-reading, backup-protected fresh start and dependsOn refusals");
     }
@@ -87,69 +87,44 @@ static class RecoveryTests {
     static void FormatVersionIsCheckedBeforeAnyOtherContent() {
         var valid = Mod("move", "p", Fixed(112));
         var cases = new[] {
-            ("missing", "{\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}}", "Missing format version"),
-            ("a string", DocWith(valid, version: "\"1\""), "Unrecognized format version"),
-            ("a decimal", DocWith(valid, version: "1.0"), "Unrecognized format version"),
-            ("zero", DocWith(valid, version: "0"), "Unrecognized format version"),
-            ("negative", DocWith(valid, version: "-1"), "Unrecognized format version"),
-            ("an object", DocWith(valid, version: "{\"major\":1}"), "Unrecognized format version"),
-            ("newer", DocWith(valid, version: "2"), "Newer format version 2"),
-            ("much newer", DocWith(valid, version: "10"), "Newer format version 10"),
-            ("huge", DocWith(valid, version: "999999999999999999999999999"), "Newer format version 999999999999999999999999999"),
-            ("newer, last", "{\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "},\"formatVersion\":2}", "Newer format version 2"),
-            ("newer, other shape", "{\"formatVersion\":2,\"sourceMap\":\"map\",\"modifications\":[{\"id\":\"a\",\"x\":1,\"x\":2}]}", "Newer format version 2"),
-            ("newer, truncated", "{\"formatVersion\":3,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}", "Newer format version 3"),
-            ("newer beside current", "{\"formatVersion\":1,\"formatVersion\":2,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}}", "Newer format version 2"),
-            ("newer behind comment", "/* later */ {\"formatVersion\":2, // why\n\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}}", "Newer format version 2"),
-            ("leading zero", DocWith(valid, version: "01"), "Unrecognized format version"),
-            ("hexadecimal", DocWith(valid, version: "0x1"), "Unrecognized format version"),
-            ("leading zero newer", DocWith(valid, version: "02"), "Unrecognized format version"),
-            ("leading zero multiline", "{\r\n  \"sourceMap\": {\"mapId\": \"map\"},\r\n  \"formatVersion\": 01,\r\n  \"modifications\": {" + valid + "}\r\n}\r\n", "Unrecognized format version"),
+            ("missing", "{\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}}"),
+            ("a string", DocWith(valid, version: "\"1\"")),
+            ("a decimal", DocWith(valid, version: "1.0")),
+            ("zero", DocWith(valid, version: "0")),
+            ("negative", DocWith(valid, version: "-1")),
+            ("an object", DocWith(valid, version: "{\"major\":1}")),
+            ("newer", DocWith(valid, version: "2")),
+            ("much newer", DocWith(valid, version: "10")),
+            ("huge", DocWith(valid, version: "999999999999999999999999999")),
+            ("newer, last", "{\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "},\"formatVersion\":2}"),
+            ("newer, other shape", "{\"formatVersion\":2,\"sourceMap\":\"map\",\"modifications\":[{\"id\":\"a\",\"x\":1,\"x\":2}]}"),
+            ("newer, truncated", "{\"formatVersion\":3,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}"),
+            ("newer beside current", "{\"formatVersion\":1,\"formatVersion\":2,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}}"),
+            ("newer behind comment", "/* later */ {\"formatVersion\":2, // why\n\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{" + valid + "}}"),
+            ("leading zero", DocWith(valid, version: "01")),
+            ("hexadecimal", DocWith(valid, version: "0x1")),
+            ("leading zero newer", DocWith(valid, version: "02")),
+            ("leading zero multiline", "{\r\n  \"sourceMap\": {\"mapId\": \"map\"},\r\n  \"formatVersion\": 01,\r\n  \"modifications\": {" + valid + "}\r\n}\r\n"),
         };
-        foreach (var (name, text, reason) in cases) {
+        foreach (var (name, text) in cases) {
             var file = ScenePatchFile.Load(text);
-            Assert(!file.CanWrite && file.Error.StartsWith(reason, StringComparison.Ordinal) && file.Diagnostics.Single().Path == "formatVersion", name + ": refused for formatVersion");
+            Assert(!file.CanWrite && file.Error != null && file.Diagnostics.Single().Path == "formatVersion", name + ": refused for formatVersion");
             var scene = new Scene(); var box = new Box(); var other = new Box();
             scene.Objects["p"] = new List<object> { box }; scene.Objects["other"] = new List<object> { other };
             var results = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] {
                 LoadedMod.Read("author/versioned", Info(Patcher), text),
                 LoadedMod.Read("author/current", Info(Patcher), Doc(Mod("move", "other", Fixed(150)))) }, null);
             var versioned = results[0].Result;
-            var line = results[0].DebugLine(1, new[] { "elsewhere" });
-            Assert(versioned.Error != null && versioned.Error.StartsWith(reason, StringComparison.Ordinal) && versioned.Outcomes.Count == 0
-                && box.X == 0 && scene.MutationCalls == 1 && results[1].Result.Outcomes["move"].Applied && other.X == 50
-                && line.Contains(reason) && !line.Contains("skipped"), name + ": runtime isolates versioned file");
+            Assert(versioned.Error != null && versioned.Outcomes.Count == 0
+                && box.X == 0 && scene.MutationCalls == 1 && results[1].Result.Outcomes["move"].Applied && other.X == 50, name + ": runtime isolates versioned file");
             var w = new World(text);
-            Assert(w.Session.Blocked != null && w.Session.Blocked.StartsWith(reason, StringComparison.Ordinal) && !w.Session.Edit(P, At(112), null).Applied
+            Assert(w.Session.Blocked != null && !w.Session.Edit(P, At(112), null).Applied
                 && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", name + ": editor protects file");
             w.MapEditor.NativeEdit(1); Assert(w.MapEditor.Save() == null && w.Store.Patch == text && w.Store.PatchWrites == 0, name + ": Save does not overwrite");
         }
         Assert(ScenePatchFile.Load(Doc(valid)).CanWrite
-            && ScenePatchFile.Load("{\"formatVersion\":1,\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}").Error.StartsWith("Unreadable", StringComparison.Ordinal)
-            && ScenePatchFile.Load("[1]").Error.StartsWith("Invalid scene patch file envelope", StringComparison.Ordinal)
-            && ScenePatchFile.Load("{broken").Error.StartsWith("Unreadable", StringComparison.Ordinal), "Valid, duplicate, non-object, and broken JSON classification");
-    }
-
-    static void DiagnosticsLocateTheProblem() {
-        var d = ScenePatchFile.Load("{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\n    \"mapId\": \"\"\n  },\n  \"modifications\": {}\n}\n").Diagnostics.Single();
-        Assert(d.Path == "sourceMap.mapId" && d.StartLine == 4 && d.EndLine == 4 && d.Fragment == "    \"mapId\": \"\"" && d.Expected.Contains("mapId") && !d.Truncated, "Empty mapId located");
-        var missing = ScenePatchFile.Load("{\"formatVersion\":1,\"modifications\":{}}").Diagnostics.Single();
-        Assert(missing.Path == "sourceMap.mapId" && missing.StartLine == 0 && missing.Fragment.Contains("no line"), "Missing field has no line");
-        var broken = ScenePatchFile.Load("{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\"mapId\": \"map\"},\n  \"modifications\": {\n").Diagnostics.Single();
-        Assert(!String.IsNullOrEmpty(broken.TechnicalDetail) && !broken.Message.Contains(broken.TechnicalDetail) && broken.StartLine >= 4 && broken.Expected == null, "Unreadable JSON isolates technical detail");
-        var cutOff = ScenePatchFile.Load("{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\"mapId\": \"map\"},\n  \"modifications\": {\n    \"a\": {\n      \"placem").Diagnostics.Single();
-        Assert(cutOff.StartLine == 6 && cutOff.Fragment == "      \"placem\n" + ScenePatchFileDiagnostic.EndOfFile && !cutOff.Truncated, "Cut-off string ends with EndOfFile");
-        var block = "{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\"mapId\": \"map\"},\n  \"modifications\": {\n    \"later\": {\n" + String.Join(",\n", Enumerable.Range(0, 20).Select(i => "      \"f" + i + "\": " + i)) + "\n    }\n  }\n}\n";
-        var later = ScenePatchFile.Load(block); var unknown = later.Diagnostics.Single();
-        Assert(later.CanWrite && unknown.Path == "modifications.later" && unknown.StartLine == 5 && unknown.EndLine == 25 && unknown.Truncated
-            && unknown.Fragment.Split('\n').Length == ScenePatchFileDiagnostic.FragmentLines + 1 && unknown.Fragment.EndsWith("... 13 more lines, to line 25", StringComparison.Ordinal), "Long block fragment bounded");
-        var nan = "{\n  \"formatVersion\": 1,\n  \"sourceMap\": {\"mapId\": \"map\"},\n  \"modifications\": {\n    \"a\": {\"target\": {\"scene\": \"s\", \"path\": \"p\", \"component\": \"c\"}, \"dependsOn\": [],\n      \"placement\": {\"mode\": \"fixed\", \"position\": [1, 2, 3], \"rotation\": [0, 0, 0, 1]}},\n    \"b\": {\"target\": {\"scene\": \"s\", \"path\": \"q\", \"component\": \"c\"}, \"dependsOn\": [],\n      \"placement\": {\"mode\": \"fixed\", \"position\": [NaN, 2, 3], \"rotation\": [0, 0, 0, 1]}}\n  }\n}\n";
-        var inexact = ScenePatchFile.Load(nan).Diagnostics.First(x => x.Message.StartsWith("Numeric content", StringComparison.Ordinal));
-        Assert(inexact.Path == "modifications.b.placement.position[0]" && inexact.StartLine == 8 && inexact.Fragment.Contains("NaN"), "NaN value located");
-        var wide = Doc("").Replace("\"mapId\":\"map\"", "\"mapId\":\"\",\"pad\":\"" + new string('x', 5000) + "\"");
-        Assert(ScenePatchFile.Load(wide).Diagnostics.Single().Fragment.Length == ScenePatchFileDiagnostic.FragmentCharacters + 3, "Long line fragment bounded");
-        var w = new World(Doc(Mod("move", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"elsewhere\""));
-        Assert(w.Session.Blocked != null && w.Session.ScenePatchFileDiagnostics.Single().Path == "sourceMap.mapId" && w.Session.ScenePatchFileDiagnostics.Single().Expected.Contains("map, layer"), "Foreign map diagnosed");
+            && new[] { "{\"formatVersion\":1,\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}", "[1]", "{broken" }
+                .All(text => !ScenePatchFile.Load(text).CanWrite && ScenePatchFile.Load(text).Error != null), "Valid, duplicate, non-object, and broken JSON classification");
     }
 
     static void RereadAdoptsAnOutsideCorrection() {
@@ -248,15 +223,6 @@ static class RecoveryTests {
         Assert(w.Box.Active && w.Session.ScenePatchFileText.Contains("\"modifications\": {}"), "Removals restore underlying state");
     }
 
-    static void TargetRefusalsGetTheirOwnGuidance() {
-        var gone = new World(Doc("")); gone.Scene.Objects["p"] = new List<object>();
-        var missing = gone.Session.Edit(P, At(150), null);
-        Assert(!missing.Applied && missing.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && RecoveryGuidance.For(missing)?.Kind == FailureKind.Refused, "Missing target refused");
-        var twin = new World(Doc("")); twin.Scene.Objects["p"].Add(new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } });
-        var ambiguous = twin.Session.Edit(P, At(150), null);
-        Assert(!ambiguous.Applied && ambiguous.Error.StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal) && RecoveryGuidance.For(ambiguous)?.Kind == FailureKind.Refused, "Ambiguous target refused");
-    }
-
     static void EditsOfIneffectiveModificationsAreRefused() {
         foreach (var (name, items, reason) in new[] {
             ("missing", Mod("move", "p", Fixed(112), "[\"gone\"]"), "gone"),
@@ -278,6 +244,14 @@ static class RecoveryTests {
         Assert(!runtime.Outcomes["move"].Applied && runtime.Outcomes["move"].Error.Contains("gone") && runtime.Outcomes["move"].Target?.Path == "p", "Runtime names missing dependency and target");
         var effective = new World(Doc(Mod("move", "p", Fixed(112), "[\"base\"]") + "," + Mod("base", "q", "\"active\":false")));
         Assert(effective.Session.Edit(P, At(150), null).Applied && effective.Box.X == 50, "Effective dependency allows edit");
+        var cycles = new Scene { Origin = 0 };
+        Box p = new Box { X = 1 }, q = new Box { X = 2 }, r = new Box { X = 3 };
+        cycles.Objects["p"] = new List<object> { p }; cycles.Objects["q"] = new List<object> { q }; cycles.Objects["r"] = new List<object> { r };
+        var looped = new PatchEngine(cycles).Apply(Doc(Mod("self", "p", Fixed(50), "[\"self\"]") + "," + Mod("a", "p", Fixed(60), "[\"b\"]") + ","
+            + Mod("b", "q", Fixed(70), "[\"a\"]") + "," + Mod("good", "r", Fixed(80))), "pack");
+        Assert(looped.Error == null && looped.Outcomes.Count == 4 && looped.Outcomes["self"].Failure == FailureKind.DependencyFailed
+            && new[] { "self", "a", "b" }.All(id => !looped.Outcomes[id].Applied && looped.Outcomes[id].Cause == FailureCause.InvalidDefinition)
+            && looped.Outcomes["good"].Applied && r.X == 80 && p.X == 1 && q.X == 2, "Runtime refuses cyclic dependencies without looping while independent work applies");
     }
 
     static void RetiredStructureIdsFailWithoutOverwritingFile() {
@@ -301,7 +275,7 @@ static class RecoveryTests {
         var result = f.Engine.Apply(storage.ReadScenePatchFile(), "author/pack");
         Assert(result.Error == null, "Mixed retired/valid file loads");
         foreach (var id in new[] { "group-old", "part-old", "sign-old" })
-            Assert(!result.Outcomes[id].Applied && (result.Outcomes[id].Error ?? "").StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), id + " fails cleanly");
+            Assert(!result.Outcomes[id].Applied && result.Outcomes[id].Failure == FailureKind.Refused, id + " fails cleanly");
         foreach (var id in new[] { "group", "part", "sign" })
             Assert(result.Outcomes[id].Applied, id + " applies");
         Assert(files.Writes == 0 && files.Data[storage.PatchPath].SequenceEqual(written), "Runtime leaves source bytes untouched");

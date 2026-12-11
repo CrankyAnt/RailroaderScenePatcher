@@ -100,6 +100,7 @@ static class ExistingEquipmentTests {
         RejoinAppliesOnceToTheRebuiltCrossing();
         PatternsNameWhyEquipmentDoesNotConform();
         Assert(ExistingEquipmentScene.MastStructure == "existing-crossing-mast-v1" && ExistingEquipmentScene.BellStructure == "existing-crossing-bell-v1", "Structure names match");
+        AMastCopyStillDuplicatesFromItsNativeMastAfterReentry();
         Console.WriteLine("PASS: existing crossing equipment: mast and bell placement, rotation and Enabled, own culling, refusal, restoration, history, save, reload and removal");
     }
 
@@ -373,5 +374,21 @@ static class ExistingEquipmentTests {
             var refusal = ExistingEquipmentPattern.BellRefusal(facts);
             Assert(refusal != null && refusal.Code == expectedCode && !String.IsNullOrEmpty(refusal.Detail), "Bell refusal code: " + expectedCode);
         }
+    }
+
+    static void AMastCopyStillDuplicatesFromItsNativeMastAfterReentry() {
+        var f = new Fixture(); var world = new MastCopyWorld(f);
+        var builder = new PatchEditingSession(f.Engine, new NativeMapEditor(), new Store(), scenePatchFileKey: "author/first");
+        var placed = builder.PlaceModObject(MastId(), new Placement(new[] { 1490.0, 10, 20 }, Identity));
+        Assert(placed.Applied && world.Copies.Count == 1, "The first file places a mast copy");
+        var copyPath = world.Copies.Single().Key; var copy = world.Copies.Single().Value;
+        f.World.PartsAt.Remove(copyPath);
+        Assert(f.Engine.Reenter().Released == 1, "Re-entry releases the mast copy that does not resolve for a moment");
+        f.World.PartsAt[copyPath] = new List<object> { copy };
+        var (_, _, session) = Session(f);
+        var again = session.PlaceModObject(placed.Target, new Placement(new[] { 1495.0, 10, 20 }, Identity));
+        Assert(again.Applied && world.Copies.Count == 2, "Another file duplicates the mast copy after re-entry");
+        var source = JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["source"];
+        Assert((string)source["path"] == Mast1Path, "The duplicate names the native mast as its source");
     }
 }

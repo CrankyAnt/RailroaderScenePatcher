@@ -25,6 +25,7 @@ static class DetectionAdditionTests {
         EditingKeepsDetectionAndRestoresAfterFailure();
         SaveAndReloadReproduceAdditionOnce();
         CoverageWritesLeaveNoEmptyObject();
+        ALegacyPrefixedAdditionIdCollidesWithAReplacementMarkerId();
         Console.WriteLine("PASS: detection additions with scoped identity, explicit tracks and area, convergence, deletion, refusal, restoration and scene patch editing");
     }
 
@@ -243,5 +244,26 @@ static class DetectionAdditionTests {
         var set = fresh.Crossing.Circuits[1];
         Assert(reopened.Blocked == null && reopened.Cover(Crossing, "P6id", null).Applied && fresh.Crossing.Circuits.Count == 3 && ReferenceEquals(fresh.Crossing.Circuits[2], set) && fresh.World.Created == 3, "Reopened session edits beside loaded addition");
         Assert(reopened.DeleteDetection(Crossing, "siding").Applied && fresh.Native && OwnedAnywhere(fresh) == 0, "Reopened session deletes loaded addition");
+    }
+
+    static void ALegacyPrefixedAdditionIdCollidesWithAReplacementMarkerId() {
+        var scene = new Scene { Origin = 0 };
+        Box p = new Box { X = 1 }, q = new Box { X = 2 };
+        scene.Objects["p"] = new List<object> { p }; scene.Objects["q"] = new List<object> { q };
+        const string span = "{\"from\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":0},\"to\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":10}}";
+        var addEntry = "{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},"
+            + "\"relationships\":{\"crossingCoverage\":{\"additions\":{\"marker ID M1\":{\"approachA\":" + span + ",\"island\":" + span + ",\"approachB\":" + span + "}}}},\"dependsOn\":[]}";
+        const string replacement = "\"rep\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"markerId\":\"M1\",\"dependsOn\":[]}";
+        var result = new PatchEngine(scene).Apply(Doc("\"add\":" + addEntry, replacement), "pack");
+        foreach (var key in new[] { "add", "rep" }) {
+            var o = result.Outcomes[key];
+            Assert(!o.Applied && o.Cause == FailureCause.InvalidDefinition && !o.MapEditorOnly && o.Failure == FailureKind.Refused && o.Target == null,
+                key + ": an addition named 'marker ID M1' and the replacement marker ID M1 collide before target resolution");
+        }
+
+        var (f, session, _, _) = Session(Doc(replacement));
+        var refused = session.AddDetection(Crossing, "marker ID M1", Extra());
+        Assert(!refused.Applied && OwnedAnywhere(f) == 0 && !session.ScenePatchFileText.Contains("marker ID M1"), "Editing refuses an addition named after a replacement marker ID in the file");
+        Assert(session.AddDetection(Crossing, "marker ID M2", Extra()).Applied && OwnedAnywhere(f) == 3, "An addition named after a free marker ID applies");
     }
 }
