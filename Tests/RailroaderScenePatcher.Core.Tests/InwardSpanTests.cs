@@ -28,7 +28,7 @@ sealed class LineRoutes : ICircuitRoutes {
         if (route.Count == 1) return route[0].Segment;
         var walked = new List<string> { span.From.Segment };
         var node = span.From.End == "a" ? route[0].NodeB : route[0].NodeA;
-        for (var k = 1; k < route.Count && route[k].Contains(node); k++) {
+        for (var k = 1; k < route.Count && (route[k].NodeA == node || route[k].NodeB == node); k++) {
             walked.Add(route[k].Segment);
             node = route[k].NodeA == node ? route[k].NodeB : route[k].NodeA;
         }
@@ -44,6 +44,8 @@ static class InwardSpanTests {
     static TrackLocation At(string segment, string end, double distance) => new TrackLocation(segment, end, distance);
     static SpanRange Span(TrackLocation from, TrackLocation to) => new SpanRange(from, to);
     static readonly SpanRange Island = Span(At("S2", "a", 45), At("S2", "a", 55));
+    static bool Same(SpanRange a, SpanRange b) => Same(a.From, b.From) && Same(a.To, b.To);
+    static bool Same(TrackLocation a, TrackLocation b) => a.Segment == b.Segment && a.End == b.End && Math.Abs(a.Distance - b.Distance) < 1e-6;
     static string Text(SpanRange r) => r.From.Segment + " " + r.From.End + " " + r.From.Distance + " / " + r.To.Segment + " " + r.To.End + " " + r.To.Distance;
 
     static void DetectionSpansAreWrittenInTheGamesInwardForm() {
@@ -67,8 +69,8 @@ static class InwardSpanTests {
                 var routes = new LineRoutes();
                 var oriented = InwardSpans.Orient(picked, null, routes);
                 var span = oriented.Ranges[role];
-                Assert(oriented.Kind == picked.Kind && SpanRange.Same(span, c.Expected), c.Name + " (" + CircuitCoverage.Roles[role] + "): " + Text(span) + ", expected " + Text(c.Expected));
-                Assert(SpanRange.Same(oriented.Ranges[1], island) && oriented.Ranges[1].From.End != oriented.Ranges[1].To.End, c.Name + ": the one-segment island has two different ends: " + Text(oriented.Ranges[1]));
+                Assert(oriented.Kind == picked.Kind && Same(span, c.Expected), c.Name + " (" + CircuitCoverage.Roles[role] + "): " + Text(span) + ", expected " + Text(c.Expected));
+                Assert(Same(oriented.Ranges[1], island) && oriented.Ranges[1].From.End != oriented.Ranges[1].To.End, c.Name + ": the one-segment island has two different ends: " + Text(oriented.Ranges[1]));
                 var whole = routes.Route(span.From, span.To).Select(s => s.Segment);
                 Assert(routes.Walk(span) == String.Join(",", whole), c.Name + ": the game's walk from lower covers the whole route: " + routes.Walk(span));
                 Assert(span.From.Segment == "S2", c.Name + ": the approach span starts at the island span");
@@ -81,7 +83,7 @@ static class InwardSpanTests {
         var kept = InwardSpans.Orient(CircuitCoverage.Tracks(stored[0], stored[1], stored[2]), stored, routes);
         Assert(kept.Ranges.Zip(stored, (a, b) => a == b).All(x => x) && routes.Asked.Count == 0, "Ranges read from the circuit and left unchanged are written back as stored");
         var changed = InwardSpans.Orient(CircuitCoverage.Tracks(stored[0], stored[1], Span(At("S2", "a", 55), At("S3", "b", 60))), stored, routes);
-        Assert(changed.Ranges[0] == stored[0] && changed.Ranges[1] == stored[1] && SpanRange.Same(changed.Ranges[2], Span(At("S2", "a", 55), At("S3", "a", 0))), "Only the changed range is oriented");
+        Assert(changed.Ranges[0] == stored[0] && changed.Ranges[1] == stored[1] && Same(changed.Ranges[2], Span(At("S2", "a", 55), At("S3", "a", 0))), "Only the changed range is oriented");
         var noRoute = Span(At("S2", "a", 55), At("Sgone", "a", 3));
         Assert(InwardSpans.Orient(CircuitCoverage.Tracks(stored[0], stored[1], noRoute), null, routes).Ranges[2] == noRoute, "A range without a route is left for Preview to name");
     }

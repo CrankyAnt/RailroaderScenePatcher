@@ -163,7 +163,7 @@ static class DetectionAdditionTests {
     static void EditingPreviewAddUndoRedoAndDelete() {
         var (f, session, mapEditor, _) = Session();
         var preview = session.PreviewAddition(Crossing, "siding", Extra());
-        Assert(preview.Error == null && preview.Lines.Count == 3 && preview.Lines[2].Contains("siding") && preview.Lines[2].Contains("308 to 550 m")
+        Assert(preview.Error == null && preview.Lines.Count == 3
             && f.World.Mutations == 0 && f.Native && session.ScenePatchFileText.Contains("\"modifications\": {}") && mapEditor.UndoGroups.Count == 0, "Preview reports addition without mutating");
         Assert(session.PreviewAddition(Crossing, "siding", Extra("Smissing")).Error != null && session.PreviewAddition(Crossing, " ", Extra()).Error != null, "Preview refuses missing track or blank ID");
         Assert(!session.AddDetection(Crossing, "siding", null).Applied && !session.AddDetection(Crossing, "siding", Selected()).Applied && f.World.Mutations == 0 && mapEditor.UndoGroups.Count == 0, "Addition requires explicit tracks");

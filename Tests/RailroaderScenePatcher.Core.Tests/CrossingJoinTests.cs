@@ -1,20 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
+using static CoverageKit;
 
 static class CrossingJoinTests {
-    const string CrossingPath = "World/Crossings/Bryson Everett", OtherPath = "World/Crossings/Whittier", Pack = "author/pack";
-    static string N(double value) => value.ToString(CultureInfo.InvariantCulture);
-    static string Target(string path = CrossingPath) => "\"target\":{\"scene\":\"BushnellWhittier\",\"path\":\"" + path + "\",\"component\":\"" + CrossingCoverageScene.ComponentType + "\",\"structure\":\"" + CrossingCoverageScene.Structure + "\"}";
-    static string Loc(string segment, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"a\",\"distance\":" + N(distance) + "}";
-    static string Range(string segment, double from, double to) => "{\"from\":" + Loc(segment, from) + ",\"to\":" + Loc(segment, to) + "}";
-    static string Tracks(string key, string segment) => "\"" + key + "\":{\"approachA\":" + Range(segment, 308, 550) + ",\"island\":" + Range(segment, 292, 308) + ",\"approachB\":" + Range(segment, 292, 50) + "}";
+    const string Pack = "author/pack";
     static string Modification(string id, string relationships, string path = CrossingPath) => "\"" + id + "\":{" + Target(path) + ",\"relationships\":{" + relationships + "},\"dependsOn\":[]}";
     static readonly string Reroute = Modification("reroute", "\"crossingCoverage\":{\"circuits\":{" + Tracks("Pipr", "Snew") + "}}");
     static readonly string Siding = Modification("siding", "\"crossingCoverage\":{\"additions\":{" + Tracks("siding", "Sspur") + "}}");

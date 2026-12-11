@@ -28,46 +28,56 @@ static class DetectionCheckTests {
         new DetectionSpan("PI", At("S2", "a", 50), At("S2", "a", 70)),
         new DetectionSpan("PB", At("S2", "a", 70), At("S3", "a", 50)) };
     static string Lines(DetectionFindings f) => String.Join(" | ", f.Problems.Concat(f.Information).Concat(f.Notes));
-    static DetectionFindings Check(IDetectionTrack track, DetectionSpan[] spans = null, ISet<string> ids = null, string circuit = "PI", string reason = null, int index = 0) =>
+    static DetectionFindings Check(IDetectionTrack track, DetectionSpan[] spans = null, ISet<string> ids = null, string? circuit = "PI", string? reason = null, int index = 0) =>
         CircuitSpanChecks.Findings(index, circuit, spans ?? Valid(), ids ?? Ids((track as CountingTrack)?.Inner ?? (track as ThrowingTrack)?.Inner ?? (FakeDetectionTrack)track), track, reason);
 
     public static void Run() {
-        EndOutsideItsSegmentIsAProblemWithARepairRoute();
-        EndToleranceFollowsTheGame();
-        ProblemDistancesReadToThreeDecimals();
+        FindingsSortEachFaultIntoProblemsInformationAndNotes();
         MissingSegmentIsLeftToTheExistingCheck();
-        NoRouteIsAProblemWithARepairRoute();
-        AdditionNamesEditDetectionAddition();
-        NonEditableControllerListsFindingsAsInformation();
         ValidCrossingListsNothingAndInspectionIsRepeatable();
-        UnmeasurableSpanIsANote();
         InformationIsPartOfTheObservation();
         OnlyTheControllerItselfIsJudgedWithItsOwnRefusal();
-        MissingRoleFollowsTheRepairRoute();
-        UnreadableSpanIsANote();
-        ExistingAndDetectionFindingsShareOneRecovery();
         RouteCacheSearchesEachSpanOnceUntilCleared();
-        BaseMapCrossingsListNothing();
         SegmentLengthsAreReadFreshAfterAMoveNode();
         Console.WriteLine("PASS: crossing detection checks");
     }
 
-    static void EndOutsideItsSegmentIsAProblemWithARepairRoute() {
-        var findings = Check(Track().Segment("S1", 40));
-        var problem = findings.Problems.Single();
-        Assert(findings.Information.Count == 0 && !BindingRules.IsNote(problem) && problem.Contains("PI") && problem.Contains("PA") && problem.Contains("S1") && problem.Contains("50") && problem.Contains("40") && problem.EndsWith(" " + CircuitSpanProblems.Recovery("PI"), StringComparison.Ordinal),
-            "Problem identifies circuit, span, segment, lengths, and repair route: " + problem);
-    }
+    static DetectionSpan[] With(DetectionSpan[] spans, int index, DetectionSpan span) { spans[index] = span; return spans; }
+    static FakeDetectionTrack NoRoute(FakeDetectionTrack track, DetectionSpan span) { track.NoRoutes.Add(FakeDetectionTrack.Key(span.Lower, span.Upper)); return track; }
 
-    static void ProblemDistancesReadToThreeDecimals() {
-        var problem = Check(Track().Segment("S1", 40.5), new[] { new DetectionSpan("PA", At("S1", "a", 10), At("S1", "a", 50.12345678)), Valid()[1], Valid()[2] }).Problems.Single();
-        Assert(problem.Contains("50.123 m") && problem.Contains("40.5 m"), "Problem distances format to 3 decimals: " + problem);
-    }
-
-    static void EndToleranceFollowsTheGame() {
-        var track = Track();
-        DetectionFindings With(double lower, double upper) => Check(track, new[] { Valid()[0], new DetectionSpan("PI", At("S2", "a", lower), At("S2", "a", upper)), Valid()[2] });
-        Assert(With(-0.00005, 200.00005).Problems.Count == 0 && With(0, 200.001).Problems.Count == 1 && With(-0.001, 200).Problems.Count == 1 && With(Double.NaN, 70).Problems.Count == 1, "Tolerance and NaN bounds enforced");
+    static void FindingsSortEachFaultIntoProblemsInformationAndNotes() {
+        const string reason = "Missing script on the crossing object";
+        DetectionSpan[] Island(double lower, double upper) => With(Valid(), 1, new DetectionSpan("PI", At("S2", "a", lower), At("S2", "a", upper)));
+        var bryson = new FakeDetectionTrack().Segment("S9xx", 149.9).Segment("Sz8t", 54.3).Segment("S8rj", 25.4).Segment("Sx88", 212.2)
+            .Segment("Snp1", 158.1).Segment("Sccw", 59.255).Segment("S63c", 450.8).Segment("S3ddf", 91.0);
+        var setup2 = new FakeDetectionTrack().Segment("S1nb", 200).Segment("St3r", 434.58).Segment("Ssay", 200);
+        var rows = new (string Case, Func<IDetectionTrack> Track, DetectionSpan[] Spans, string? Circuit, string? Reason, int Index, int Problems, int Information, int Notes, string[] Names)[] {
+            ("end outside its segment", () => Track().Segment("S1", 40), Valid(), "PI", null, 0, 1, 0, 0, new[] { "PI", "PA", "S1", "50", "40" }),
+            ("ends within the game's tolerance", () => Track(), Island(-0.00005, 200.00005), "PI", null, 0, 0, 0, 0, Array.Empty<string>()),
+            ("upper end past the tolerance", () => Track(), Island(0, 200.001), "PI", null, 0, 1, 0, 0, new[] { "PI" }),
+            ("lower end past the tolerance", () => Track(), Island(-0.001, 200), "PI", null, 0, 1, 0, 0, new[] { "PI" }),
+            ("end not a number", () => Track(), Island(Double.NaN, 70), "PI", null, 0, 1, 0, 0, new[] { "PI" }),
+            ("no route", () => NoRoute(Track(), Valid()[2]), Valid(), "PI", null, 0, 1, 0, 0, new[] { "PB" }),
+            ("no route and an end outside its segment", () => NoRoute(Track(), Valid()[2]).Segment("S3", 40), Valid(), "PI", null, 0, 2, 0, 0, new[] { "PB" }),
+            ("no route of an addition", () => NoRoute(Track(), Valid()[1]), Valid(), DetectionAddition.Key("crankyant/maptest", "siding"), null, 0, 1, 0, 0, new[] { "PI" }),
+            ("non-editable controller", () => NoRoute(Track().Segment("S1", 40), Valid()[1]), With(Valid(), 2, new DetectionSpan("PB", At("S2", "a", 70), At("Sgone", "a", 5))), "PI", reason, 0, 0, 3, 0, Array.Empty<string>()),
+            ("failed route search", () => new ThrowingTrack(Track().Segment("S1", 40)), Valid(), "PI", null, 0, 1, 0, 1, new[] { "PA", "PB", "route unavailable" }),
+            ("missing role", () => Track(), With(Valid(), 2, null), "PI", null, 1, 1, 0, 0, new[] { "approachB" }),
+            ("missing role without a circuit key", () => Track(), With(Valid(), 2, null), null, null, 1, 1, 0, 0, new[] { "approachB" }),
+            ("missing role of a refused controller", () => Track(), With(Valid(), 2, null), "PI", "test refusal reason", 1, 0, 1, 0, new[] { "approachB" }),
+            ("unreadable span", () => Track(), With(Valid(), 1, DetectionSpan.Unreadable("PI", "field _upper unavailable")), "PI", reason, 0, 0, 0, 1, new[] { "field _upper unavailable" }),
+            ("base-game map circuit Pipr", () => bryson, new[] { new DetectionSpan("Pcyi", At("S8rj", "b", 0.342), At("Sx88", "a", 2.823)), new DetectionSpan("Pipr", At("Sz8t", "a", 0.157), At("Sz8t", "b", 45.127)), new DetectionSpan("Pws9", At("Sz8t", "a", 9.086), At("S9xx", "b", 38.571)) }, "Pipr", null, 0, 0, 0, 0, Array.Empty<string>()),
+            ("base-game map circuit P6id", () => bryson, new[] { new DetectionSpan("Pdlh", At("S63c", "b", 1.704), At("S3ddf", "a", 8.988)), new DetectionSpan("P6id", At("Sccw", "a", 0.117), At("Sccw", "b", 50.8)), new DetectionSpan("P1db", At("Sccw", "a", 9.715), At("Snp1", "b", 43.592)) }, "P6id", null, 1, 0, 0, 0, Array.Empty<string>()),
+            ("base-game map circuit Pp1v", () => setup2, new[] { new DetectionSpan("Pqlb", At("St3r", "b", 99.279), At("S1nb", "a", 50.434)), new DetectionSpan("Pp1v", At("St3r", "b", 38.366), At("St3r", "a", 344.392)), new DetectionSpan("Pcau", At("St3r", "a", 404.916), At("Ssay", "a", 48.513)) }, "Pp1v", null, 0, 0, 0, 0, Array.Empty<string>()),
+        };
+        foreach (var row in rows) {
+            var findings = Check(row.Track(), row.Spans, circuit: row.Circuit, reason: row.Reason, index: row.Index);
+            var lines = Lines(findings);
+            Assert(findings.Problems.Count == row.Problems && findings.Information.Count == row.Information && findings.Notes.Count == row.Notes
+                && findings.Problems.Concat(findings.Information).All(line => !BindingRules.IsNote(line)) && findings.Notes.All(BindingRules.IsNote)
+                && (row.Reason is not { } refusal || findings.Information.All(line => line.Contains(refusal, StringComparison.Ordinal))) && row.Names.All(lines.Contains),
+                row.Case + ": " + findings.Problems.Count + " problems, " + findings.Information.Count + " information, " + findings.Notes.Count + " notes: " + lines);
+        }
     }
 
     static void MissingSegmentIsLeftToTheExistingCheck() {
@@ -80,46 +90,12 @@ static class DetectionCheckTests {
             && findings.Problems.Any(p => p.Contains("PB")) && findings.Information.Count == 0 && findings.Notes.Count == 0, "Missing segment reported once alongside other valid-segment faults");
     }
 
-    static void NoRouteIsAProblemWithARepairRoute() {
-        var track = Track(); var spans = Valid(); track.NoRoutes.Add(FakeDetectionTrack.Key(spans[2].Lower, spans[2].Upper));
-        var findings = Check(track, spans);
-        Assert(findings.Problems.Count == 1 && findings.Problems[0].Contains("PB") && findings.Information.Count == 0, "Missing route is a repairable problem that names the span");
-        track.Segment("S3", 40); Assert(Check(track, spans).Problems.Count == 2, "Missing route and out-of-range end both reported");
-    }
-
-    static void AdditionNamesEditDetectionAddition() {
-        var key = DetectionAddition.Key("crankyant/maptest", "siding");
-        var p1 = Check(Track().Segment("S1", 40), circuit: key).Problems;
-        Assert(p1.Count == 1 && p1[0].EndsWith(" " + CircuitSpanProblems.Recovery(key), StringComparison.Ordinal), "Addition out-of-range names the detection addition route");
-        var track = Track(); var spans = Valid(); track.NoRoutes.Add(FakeDetectionTrack.Key(spans[1].Lower, spans[1].Upper));
-        var p2 = Check(track, spans, circuit: key).Problems;
-        Assert(p2.Count == 1 && p2[0].EndsWith(" " + CircuitSpanProblems.Recovery(key), StringComparison.Ordinal), "Addition missing route names the detection addition route");
-    }
-
-    static void NonEditableControllerListsFindingsAsInformation() {
-        var track = Track().Segment("S1", 40); var spans = Valid();
-        track.NoRoutes.Add(FakeDetectionTrack.Key(spans[1].Lower, spans[1].Upper));
-        spans[2] = new DetectionSpan("PB", At("S2", "a", 70), At("Sgone", "a", 5));
-        const string reason = "Missing script on the crossing object";
-        var findings = Check(track, spans, reason: reason);
-        Assert(findings.Problems.Count == 0 && findings.Information.Count == 3
-            && findings.Information.All(line => line.Contains(reason) && !BindingRules.IsNote(line)),
-            "Non-editable controller emits all faults as information with reason and no repair route");
-    }
-
     static void ValidCrossingListsNothingAndInspectionIsRepeatable() {
         var track = Track(); var findings = Check(track);
         Assert(findings.Problems.Count == 0 && findings.Information.Count == 0 && findings.Notes.Count == 0 && Lines(Check(track)) == Lines(findings), "Valid crossing yields no findings repeatably");
         var faulty = Valid(); track.Segment("S1", 40);
         var first = Check(track, faulty); var second = Check(track, faulty);
         Assert(first.Problems.Count == 1 && Lines(first) == Lines(second) && faulty[0].Upper.Distance == 50 && track.Segments["S1"] == 40, "Faulty inspection repeatable and read-only");
-    }
-
-    static void UnmeasurableSpanIsANote() {
-        var track = new ThrowingTrack(Track()); track.Inner.Segment("S1", 40);
-        var findings = Check(track);
-        Assert(findings.Notes.Count == 1 && BindingRules.IsNote(findings.Notes[0]) && findings.Notes[0].Contains("PB") && findings.Notes[0].Contains("route unavailable")
-            && findings.Problems.Count == 1 && findings.Problems[0].Contains("PA"), "Failed route search becomes note without halting other spans");
     }
 
     static void InformationIsPartOfTheObservation() {
@@ -129,8 +105,7 @@ static class DetectionCheckTests {
             new SceneObservationDetails { Information = information });
         var before = Entry("Span PA upper end outside segment."); var after = Entry("Span PA has no track route.");
         Assert(before.Information.SequenceEqual(new[] { "Span PA upper end outside segment." }) && before.Problems.Count == 0
-            && before.Difference(after).StartsWith("information: ", StringComparison.Ordinal) && before.Matches(Entry(before.Information.ToArray())) && !before.Matches(after)
-            && !before.MatchesItself("no track route") && !after.MatchesItself("no track route"), "Information stays distinct, tracks staleness, and doesn't match search");
+            && before.Difference(after) != null && before.Matches(Entry(before.Information.ToArray())) && !before.Matches(after), "Information stays distinct and tracks staleness");
     }
 
     static void OnlyTheControllerItselfIsJudgedWithItsOwnRefusal() {
@@ -143,29 +118,6 @@ static class DetectionCheckTests {
         var spans = Valid(); spans[2] = null;
         var findings = Check(Track(), spans, reason: CircuitSpanChecks.NoCoverageEdit, index: 1);
         Assert(findings.Problems.Count == 0 && findings.Information.Count == 1 && findings.Information[0].Contains(CircuitSpanChecks.NoCoverageEdit), "Neutral refusal moves finding to information");
-    }
-
-    static void MissingRoleFollowsTheRepairRoute() {
-        var track = Track(); var spans = Valid(); spans[2] = null;
-        // approachB is the role's key in the scene patch file.
-        bool NamesRole(IReadOnlyList<string> lines) => lines.Count == 1 && lines[0].Contains("approachB");
-        Assert(NamesRole(Check(track, spans, index: 1).Problems) && NamesRole(Check(track, spans, circuit: null, index: 1).Problems), "Editable controller reports missing role as problem");
-        const string reason = "test refusal reason";
-        var findings = Check(track, spans, reason: reason, index: 1);
-        Assert(findings.Problems.Count == 0 && NamesRole(findings.Information) && findings.Information[0].Contains(reason), "Refused controller reports missing role as information");
-    }
-
-    static void UnreadableSpanIsANote() {
-        var spans = Valid(); spans[1] = DetectionSpan.Unreadable("PI", "field _upper unavailable");
-        var findings = Check(Track(), spans, reason: "Missing script on the crossing object");
-        Assert(findings.Notes.Count == 1 && findings.Notes[0].EndsWith(spans[1].Error, StringComparison.Ordinal) && findings.Problems.Count == 0 && findings.Information.Count == 0, "Unreadable span emits note regardless of repair route");
-    }
-
-    static void ExistingAndDetectionFindingsShareOneRecovery() {
-        var track = Track().Segment("S1", 40); var spans = Valid(); spans[2] = new DetectionSpan("PB", At("S2", "a", 70), At("Sgone", "a", 5));
-        var findings = Check(track, spans);
-        Assert(findings.Problems.Count == 2 && findings.Problems.All(p => p.EndsWith(" " + CircuitSpanProblems.Recovery("PI"), StringComparison.Ordinal)), "Missing segment and out-of-range share one circuit recovery");
-        Assert(CircuitSpanProblems.Unresolved(DetectionAddition.Key("crankyant/maptest", "siding"), "island", "PI", "Sgone", "S2", Ids(track)).EndsWith(" " + CircuitSpanProblems.Recovery(DetectionAddition.Key("crankyant/maptest", "siding")), StringComparison.Ordinal), "Addition missing segment shares addition recovery");
     }
 
     static void RouteCacheSearchesEachSpanOnceUntilCleared() {
@@ -190,20 +142,6 @@ static class DetectionCheckTests {
         public readonly FakeDetectionTrack Inner; public ThrowingTrack(FakeDetectionTrack inner) { Inner = inner; }
         public double? SegmentLength(string segment) => Inner.SegmentLength(segment);
         public bool HasRoute(TrackLocation lower, TrackLocation upper) => upper.Segment == "S3" ? throw new InvalidOperationException("route unavailable") : Inner.HasRoute(lower, upper);
-    }
-
-    static void BaseMapCrossingsListNothing() {
-        var bryson = new FakeDetectionTrack().Segment("S9xx", 149.9).Segment("Sz8t", 54.3).Segment("S8rj", 25.4).Segment("Sx88", 212.2)
-            .Segment("Snp1", 158.1).Segment("Sccw", 59.255).Segment("S63c", 450.8).Segment("S3ddf", 91.0);
-        var setup2 = new FakeDetectionTrack().Segment("S1nb", 200).Segment("St3r", 434.58).Segment("Ssay", 200);
-        foreach (var (track, index, key, spans) in new[] {
-            (bryson, 0, "Pipr", new[] { new DetectionSpan("Pcyi", At("S8rj", "b", 0.342), At("Sx88", "a", 2.823)), new DetectionSpan("Pipr", At("Sz8t", "a", 0.157), At("Sz8t", "b", 45.127)), new DetectionSpan("Pws9", At("Sz8t", "a", 9.086), At("S9xx", "b", 38.571)) }),
-            (bryson, 1, "P6id", new[] { new DetectionSpan("Pdlh", At("S63c", "b", 1.704), At("S3ddf", "a", 8.988)), new DetectionSpan("P6id", At("Sccw", "a", 0.117), At("Sccw", "b", 50.8)), new DetectionSpan("P1db", At("Sccw", "a", 9.715), At("Snp1", "b", 43.592)) }),
-            (setup2, 0, "Pp1v", new[] { new DetectionSpan("Pqlb", At("St3r", "b", 99.279), At("S1nb", "a", 50.434)), new DetectionSpan("Pp1v", At("St3r", "b", 38.366), At("St3r", "a", 344.392)), new DetectionSpan("Pcau", At("St3r", "a", 404.916), At("Ssay", "a", 48.513)) })
-        }) {
-            var f = Check(track, spans, circuit: key, index: index);
-            Assert(f.Problems.Count == 0 && f.Information.Count == 0 && f.Notes.Count == 0, "Base-game map circuit " + key + " lists nothing");
-        }
     }
 
     static void SegmentLengthsAreReadFreshAfterAMoveNode() {

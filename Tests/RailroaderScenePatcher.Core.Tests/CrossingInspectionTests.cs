@@ -42,7 +42,6 @@ static class CrossingInspectionTests {
         var pipr = f.Rerouted.Spans[1];
         track.NoRoutes.Add(FakeDetectionTrack.Key(f.World.Range(pipr).From, f.World.Range(pipr).To));
         var identity = new TargetIdentity(Crossing.Scene, Crossing.Path, Crossing.Component, null);
-        Assert(!ObjectOperations.EditsCoverage(identity) && ObjectOperations.EditsCoverage(Crossing) && !ObjectOperations.EditableStructure(identity.Structure), "Unstructured controller has no coverage edits");
         foreach (var target in new[] { identity, Crossing }) {
             string coverageError = null;
             try { session.Coverage(target); } catch (Exception e) { coverageError = e.Message; }

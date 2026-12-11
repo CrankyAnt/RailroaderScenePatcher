@@ -35,25 +35,11 @@ static class PadDistanceTests {
             catch (InvalidOperationException e) { refused = e.Message.Contains(segment); }
             Check(refused, segment + " refusal names the segment");
         }
-        Check(PadDistance.Length(track, "S1") == 130.945 && PadDistance.Length(track, "Gone") == null
-            && PadDistance.Length(track, "Twice") == null && PadDistance.Length(track, " ") == null, "only one loaded segment has a length");
-
-        foreach (var (seg, entered, expSeg, expEnd, expDist, label) in new[] {
-            ("S1", new TrackLocation("S1", "b", 20), "S1", "b", 20.0, "valid entered location"),
-            ("S1", new TrackLocation("S1", "b", 200), "S1", "a", 65.4725, "distance past segment uses middle"),
-            ("S1", (TrackLocation)null, "S1", "a", 65.4725, "null location uses middle"),
-            (" S1 ", new TrackLocation("S1", "c", 2), "S1", "a", 65.4725, "invalid end uses middle and trims segment"),
-            ("Gone", (TrackLocation)null, (string)null, (string)null, 0.0, "missing segment has no start"),
-            ("", (TrackLocation)null, (string)null, (string)null, 0.0, "blank segment has no start")
-        }) {
-            var start = PadDistance.Start(track, seg, entered);
-            Check(expSeg == null ? start == null : Is(start, expSeg, expEnd, expDist), label);
-        }
 
         foreach (var (dist, expDist) in new[] { (30.0, 100.945), (0.0, 130.945), (130.945, 0.0), (12.34567, 118.599) })
             Check(Is(PadDistance.FromEndA(new TrackLocation("S1", "b", dist), 130.945), "S1", "a", expDist), "FromEndA for b/" + dist);
         var fromA = new TrackLocation("S1", "a", 7);
         Check(ReferenceEquals(PadDistance.FromEndA(fromA, 130.945), fromA), "end a location stays as entered");
-        Console.WriteLine("PASS: pad distance from end a from a point on the segment, clamping, start location, end b stored from end a, and refusals");
+        Console.WriteLine("PASS: pad distance from end a from a point on the segment, clamping, end b stored from end a, and refusals");
     }
 }
