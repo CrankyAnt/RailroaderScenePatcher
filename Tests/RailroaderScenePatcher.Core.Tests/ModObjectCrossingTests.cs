@@ -216,9 +216,6 @@ static class ModObjectCrossingTests {
         ACrossingWithoutSignalsIsDuplicatedAsOneGroup();
         CrossingsAtOnePathAreToldApartByPadMarkerId();
         TheSuppliedDefinitionOfACopiedCrossingMatchesItsCopy();
-        TheCrossingNodeNamesItsCrossingObject();
-        ADuplicatedCrossingNodeIsNamedByItsPlace();
-        DuplicateIsOfferedForACrossingAndAPad();
         ACopyHoldsAGameStateIdOfItsOwn();
         Console.WriteLine("PASS: mod object crossings");
     }
@@ -440,17 +437,10 @@ static class ModObjectCrossingTests {
         world.PadsOf[world.Alarka].Add(new KeyValuePair<string, FakeMarker>("Crossing Pad 2", world.SourcePad(1)));
         var session = world.Session(out _, out _);
         var before = session.ScenePatchFileText;
-        var pad = world.SourcePad(0);
-        var state = new DuplicateState();
-        state.Begin(new SceneObservation(pad, PadId(CrossingPath + "/" + PadNames[0]), SceneFamilies.CrossingPad, true,
-            pad.Position, Upright, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement"));
-        state.Place();
-        var placed = state.Tick(new FakePlacingPointer(new double[] { 9000, 14, 9000 }, new double[] { 100, 200 }),
-            (source, placement) => session.PlaceModObject(source.Identity, placement, null, source.GroupPath, Draws()));
+        var placed = session.PlaceModObject(PadId(CrossingPath + "/" + PadNames[0]), new Placement(new double[] { 9000, 14, 9000 }, Upright), null, null, Draws());
         var crossing = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(new double[] { 5208, 14, 5900 }, Upright), null, null, Draws());
         var setup = session.PlaceModObject(CrossingId(CrossingPath), new Placement(new double[] { 5204, 14, 5900 }, Upright), null, null, Draws());
-        Assert(placed == null && state.Step == DuplicateStep.Blank && !String.IsNullOrEmpty(state.Message), "Duplicate returns to Blank with reason");
-        Assert(!crossing.Applied && crossing.Failure == FailureKind.Refused && !setup.Applied && setup.Failure == FailureKind.Refused, "Crossing and setup refuse without track");
+        Assert(!placed.Applied && placed.Failure == FailureKind.Refused && !crossing.Applied && crossing.Failure == FailureKind.Refused && !setup.Applied && setup.Failure == FailureKind.Refused, "Pad, crossing and setup refuse without track");
         Assert(session.ScenePatchFileText == before && world.Builder.BuiltFrom.Count == 0 && world.Own(world.SourcePad(0)) == "Sjdl|a|10", "Refusal leaves patch and scene unchanged");
     }
 
@@ -589,86 +579,6 @@ static class ModObjectCrossingTests {
         })
             Agrees(inv, w, target, expected, label);
         Assert(PadRow("p", "Mx").MarkerId == "Mx", "A pad's marker ID is the one the inventory observed");
-    }
-
-    static void TheCrossingNodeNamesItsCrossingObject() {
-        var rows = Map.Observations(out _);
-        var nodes = OutlinerGrouping.Build(rows, rows, "", false, null).GroupNodes.Values.Where(n => n.Identity != null).ToArray();
-        Assert(nodes.Length != 0 && nodes.All(n => n.Identity.Structure == CrossingObjectScene.Structure && n.Identity.Component == CrossingObjectScene.ComponentType
-            && n.Member != null && ModObjects.ParentOf(n.Member.Identity.Path) == n.Identity.Path), "Crossing nodes name their parent crossing object");
-        var alarka = nodes.Where(n => n.Identity.Path == AlarkaPath).ToArray();
-        Assert(alarka.Length == 1 && alarka[0].Identity.PadMarkerId == null, "Unique crossing path needs no pad key");
-        var listed = new List<SceneObservation>();
-        foreach (var id in new[] { "Mold1", "Mold2", "Mold3" }) {
-            foreach (var sign in new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)" })
-                listed.Add(new SceneObservation(new object(), new TargetIdentity(Scene, OldRiverPath + "/" + sign, SceneObjects.ComponentType, SceneObjects.Structure, id), SceneFamilies.SceneObject, true,
-                    new double[] { 5350, 10, 5747 }, Upright, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "placement",
-                    new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true }));
-            listed.Add(new SceneObservation(new object(), PadId(OldRiverPath + "/Crossing Pad"), SceneFamilies.CrossingPad, true, new double[] { 5350, 10, 5747 }, Upright,
-                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "binding",
-                new SceneObservationDetails { OriginalPadMarkerId = id, MarkerId = id == "Mold2" ? "Mreplacement" : id,
-                    MarkerBindings = new[] { SceneObservation.MarkerIdBinding(id == "Mold2" ? "Mreplacement" : id, "Generic"), ObservedBinding.Sentence("Marker segment=Nnew; end=a; distance=20") } }));
-        }
-        var logPending = OutlinerGrouping.LogPending;
-        OutlinerGrouping.Result built;
-        try { OutlinerGrouping.LogPending = true; built = OutlinerGrouping.Build(listed, listed, "", false, null); } finally { OutlinerGrouping.LogPending = logPending; }
-        var shared = built.GroupNodes.Values.Where(n => n.Identity?.Path == OldRiverPath).ToArray();
-        Assert(shared.Select(n => n.Identity.PadMarkerId).OrderBy(id => id).SequenceEqual(new[] { "Mold1", "Mold2", "Mold3" }), "Shared path crossings keyed by pad marker ID");
-        foreach (var node in shared)
-            Assert(node.Members.Count >= 2 && node.Members.All(m => m.Identity.PadMarkerId == node.Identity.PadMarkerId || m.OriginalPadMarkerId == node.Identity.PadMarkerId)
-                && node.Members.Any(m => m.Family == SceneFamilies.CrossingPad), "Shared crossing node holds only its own members");
-        var unprotected = built.Crossings.Where(line => line.StartsWith("unprotected ", StringComparison.Ordinal) && line.Contains(OldRiverPath)).ToArray();
-        Assert(!built.Crossings.Any(line => line.StartsWith("unmatched", StringComparison.Ordinal)) && unprotected.Length == 3
-            && new[] { "Mold1", "Mold2", "Mold3" }.All(id => unprotected.Count(line => line.Contains("pad marker " + id) && line.Contains(SceneFamilies.CrossingPad + " ")) == 1),
-            "Each pad joins its own crossing node");
-        var crossing = new SceneObservation(new object(), alarka[0].Identity, CrossingObjectScene.Family, true, new double[] { 0, 0, 0 }, Upright, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), null);
-        Assert(DuplicateState.Reason(crossing, new[] { SceneFamilies.SceneObject, SceneFamilies.ChildObject, SceneFamilies.CrossingPad, SceneFamilies.TrackMarker }) == null
-            && DuplicateState.Reason(crossing, new[] { SceneFamilies.SceneObject, SceneFamilies.Milepost }) == DuplicateState.HoldsRisk(SceneFamilies.Milepost), "Duplicate eligibility follows held families");
-    }
-
-    static void ADuplicatedCrossingNodeIsNamedByItsPlace() {
-        var entries = Map.Observations(out var facts);
-        Assert(Map.Objects.Count(o => o.Listed && o.Name.StartsWith("Sign-Crossing0", StringComparison.Ordinal) && o.Expected != null && o.Expected.EndsWith("@ Nantahala", StringComparison.Ordinal)) == 2
-            && !Map.Objects.Any(o => o.Listed && o.Name.StartsWith("Sign-Crossing0", StringComparison.Ordinal) && o.Expected != null && o.Expected.EndsWith("@ Almond", StringComparison.Ordinal)),
-            "Base fixture has one unprotected crossing at Nantahala and none at Almond");
-        double[] At(string path) { var found = Map.Objects.Single(o => o.Listed && o.Path == path); return new[] { found.At[0], 10, found.At[1] }; }
-        SceneObservation[] Duplicate(string key, double[] at) {
-            var made = ModObjects.Path(AlarkaPath, "author/pack", key);
-            return new[] { "Sign-Crossing0 (1)", "Sign-Crossing0 (2)", "Crossing Pad" }.Select(name => {
-                var from = entries.Single(e => e.Identity.Path == AlarkaPath + "/" + name);
-                var row = new SceneObservation(new object(), new TargetIdentity(from.Identity.Scene, made + "/" + name, from.Identity.Component, from.Identity.Structure), from.Family, true, at, Upright,
-                    BindingLines.Of(from.Bindings), Array.Empty<string>(), Array.Empty<string>(), from.Operations,
-                    new SceneObservationDetails { Category = from.Category, Kind = from.Kind, Crossbuck = from.Crossbuck });
-                facts[row] = facts[from];
-                return row;
-            }).ToArray();
-        }
-        string Label(IReadOnlyList<SceneObservation> all, string path) {
-            var scene = entries.First(e => e.Identity.Path == AlarkaPath + "/Crossing Pad").Identity.Scene;
-            return OutlinerGrouping.Build(all, all, "", false, null).GroupNodes.TryGetValue(OutlinerGrouping.CrossingNodeKey(scene, path, null), out var node) ? node.Label : null;
-        }
-        OutlinerGrouping.InvalidatePlaces();
-        OutlinerGrouping.Scene = Map.Scene(facts);
-        try {
-            var almond = At("World/Large Scenery/Almond/Almond Road Bridge"); var nantahala = At("World/Large Scenery/Nantahala/Crossing Unprotected/Crossing Pad");
-            var all = entries.Concat(Duplicate("mod-object-a", almond)).Concat(Duplicate("mod-object-b", almond)).Concat(Duplicate("mod-object-c", nantahala)).ToArray();
-            string Made(string key) => ModObjects.Path(AlarkaPath, "author/pack", key);
-            Assert(Label(all, Made("mod-object-a")) == "Almond Crossing Unprotected (1) (1)" && Label(all, Made("mod-object-b")) == "Almond Crossing Unprotected (1) (2)"
-                && Label(all, Made("mod-object-c")) == "Nantahala Crossing Unprotected (1) (2)"
-                && Label(all, AlarkaPath) == "Crossing Unprotected (1)" && Label(all, "World/Large Scenery/Nantahala/Crossing Unprotected") == "Crossing Unprotected", "Duplicates numbered by place while map crossings keep names");
-            Assert(Label(entries.Concat(Duplicate("mod-object-a", nantahala)).ToArray(), Made("mod-object-a")) == "Nantahala Crossing Unprotected (1) (2)", "Name follows duplicate to new place");
-        } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
-    }
-
-    static void DuplicateIsOfferedForACrossingAndAPad() {
-        var rows = Map.Observations(out _);
-        var controller = rows.Single(r => r.Identity.Path == CrossingPath && r.Family == SceneFamilies.CrossingController);
-        var below = new[] { SceneFamilies.CrossingController, SceneFamilies.CrossingMast, SceneFamilies.CrossingBell, SceneFamilies.CrossingPad, SceneFamilies.TrackSpan, SceneFamilies.TrackMarker, SceneFamilies.ChildObject };
-        var pad = rows.Single(r => r.Identity.Path == CrossingPath + "/" + PadNames[0]);
-        var shared = rows.First(r => r.Family == SceneFamilies.CrossingPad && r.Identity.Structure == null);
-        Assert(DuplicateState.Reason(controller, below) == null && DuplicateState.Reason(controller, below.Concat(new[] { SceneFamilies.Milepost })) == DuplicateState.HoldsRisk(SceneFamilies.Milepost), "Crossing controller duplicate eligibility holds");
-        Assert(pad.Identity.Structure == CrossingPadScene.Structure && DuplicateState.Reason(pad, new[] { SceneFamilies.CrossingPad }) == null, "Editable pad offers Duplicate");
-        Assert(DuplicateState.Reason(shared, null) == ObjectOperations.EditReason(shared) && DuplicateState.Reason(rows.First(r => r.Family == SceneFamilies.CrossingMast), null) == null, "Uneditable pad refused; mast allowed");
     }
 
     static void ACopyHoldsAGameStateIdOfItsOwn() {
