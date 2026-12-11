@@ -9,6 +9,8 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class SelectionTests {
+    static readonly int[] CrossingGroupObjects = { 2, 1, 3 };
+    static readonly string[] ConfirmedMapIds = { "map", "layer" };
     sealed class Candidates : ISelectionScene {
         public string[] Maps = { "map", "layer" };
         public IEnumerable<string> MapIds => Maps;
@@ -22,14 +24,15 @@ static class SelectionTests {
         public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => Items.Where(c => c.Identity.Kind == kind);
         public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
             return Items.Where(c => c.Identity.Kind == identity.Kind && (identity.Target == null ? c.Identity.Identifier == identity.Identifier
-                : c.Identity.Target.Scene == identity.Target.Scene && c.Identity.Target.Path == identity.Target.Path && c.Identity.Target.Component == identity.Target.Component)).ToArray();
+                : SameTarget(NotNull(c.Identity.Target), identity.Target))).ToArray();
         }
+        static bool SameTarget(TargetIdentity a, TargetIdentity b) => a.Scene == b.Scene && a.Path == b.Path && a.Component == b.Component;
     }
     sealed class BoardFixture {
         public Scene Scene = new Scene(); public Candidates Candidates = new Candidates();
         public Box Original = new Box { X = 7 }, Replacement = new Box { X = 9 };
         public SelectionCandidate Candidate, OriginalCandidate;
-        public string Json; public ScenePatchFileResult Result;
+        public string Json; public ScenePatchFileResult? Result;
         public BoardFixture(bool applyMove = false) {
             Scene.Objects["original"] = new List<object> { Original }; Scene.Objects["replacement"] = new List<object> { Replacement };
             Candidate = Obj(Replacement, "replacement", "Replacement board"); OriginalCandidate = Obj(Original, "original", "Original board");
@@ -38,11 +41,11 @@ static class SelectionTests {
             if (applyMove) { Result = new PatchEngine(Scene).Apply(Json); Check(Result.Outcomes["move"].Applied && Original.X == 7 && Replacement.X == 12, "Replacement fixture applies move"); }
         }
     }
-    static SelectionCandidate Obj(object handle, string path, string label = null, string comp = "Culler", string scene = "scene", string structure = null) =>
+    static SelectionCandidate Obj(object handle, string path, string? label = null, string comp = "Culler", string scene = "scene", string? structure = null) =>
         new SelectionCandidate(handle, SelectionIdentity.SceneObject(new TargetIdentity(scene, path, comp, structure)), label ?? path);
-    static SelectionCandidate Graph(SelectionKind kind, string id, string geom = null, object handle = null) =>
+    static SelectionCandidate Graph(SelectionKind kind, string id, string? geom = null, object? handle = null) =>
         new SelectionCandidate(handle ?? new object(), SelectionIdentity.Graph(kind, id), id, geom);
-    static void Start(SelectionSession s, SelectionKind kind, SelectionCandidate src, params SelectionCandidate[] hits) { s.Begin(kind, "Pick", src); s.Pending.Offer(hits); }
+    static void Start(SelectionSession s, SelectionKind kind, SelectionCandidate? src, params SelectionCandidate[] hits) { s.Begin(kind, "Pick", src); NotNull(s.Pending).Offer(hits); }
 
     internal static void Run() {
         AChoiceAmongSeveralOffersIsExplicit();
@@ -59,7 +62,7 @@ static class SelectionTests {
         var members = Enumerable.Range(0, 3).Select(i => Obj(new object(), "crossing/" + i, "Crossing " + i, "c", "s")).ToArray();
         candidates.Items.AddRange(new[] { first, second }.Concat(members));
         var marker = new PickTarget(300, 300, true, false);
-        var crossing = new PickGroup(marker, new[] { 2, 1, 3 }, kind: ComplexKind.GradeCrossingSetup, choiceRoot: 1);
+        var crossing = new PickGroup(marker, CrossingGroupObjects, kind: ComplexKind.GradeCrossingSetup, choiceRoot: 1);
         var picked = WorldPick.Resolve(301, 299, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing });
         var pool = new[] { first }.Concat(members).ToArray();
         var crossingOffers = picked.Objects.Select(i => pool[i]).ToArray();
@@ -87,7 +90,7 @@ static class SelectionTests {
         scene.Items.Add(board); scene.Items.Add(track);
         var session = new SelectionSession(scene);
 
-        session.Begin(SelectionKind.SceneObject, "Select in world", inspectOnly: true); session.Pending.Offer(new[] { board });
+        session.Begin(SelectionKind.SceneObject, "Select in world", inspectOnly: true); NotNull(session.Pending).Offer(new[] { board });
         Check(session.Confirm(), "Confirm inspect-only"); var inspected = session.Confirmed;
         Check(!session.Inspect(board.Handle, boardId) && ReferenceEquals(inspected, session.Confirmed)
             && session.Inspect(new object(), null) && session.Confirmed == null && !session.Inspect(board.Handle, boardId) && session.Confirmed == null, "Inspection confirmation clears on other object");
@@ -97,7 +100,7 @@ static class SelectionTests {
 
         var signalId = SelectionIdentity.SceneObject(new TargetIdentity("scene", "Bryson House Track", "CrossingSignal"));
         Start(session, SelectionKind.TrackSegment, board, track); Check(session.Confirm(), "Confirm segment for first component");
-        var picked = session.Confirmed;
+        var picked = NotNull(session.Confirmed);
         var refreshedId = SelectionIdentity.SceneObject(new TargetIdentity("scene", "Bryson House Track", "Culler"));
         Check(!session.Inspect(board.Handle, refreshedId) && ReferenceEquals(picked, session.Confirmed)
             && picked.AppliesTo(board.Handle, refreshedId) && !picked.AppliesTo(board.Handle, signalId)
@@ -113,7 +116,7 @@ static class SelectionTests {
         choice.Offer(new[] { segment });
         Check(choice.Confirm(), "Confirmation finds source and candidate");
 
-        void RefusalCase(string label, Action mutate, SelectionKind kind = SelectionKind.TrackSegment, SelectionCandidate offer = null, SelectionCandidate src = null) {
+        void RefusalCase(string label, Action mutate, SelectionKind kind = SelectionKind.TrackSegment, SelectionCandidate? offer = null, SelectionCandidate? src = null) {
             scene.Items.Clear(); scene.Items.Add(source); scene.Items.Add(segment);
             var pending = new PendingSelection(scene, kind, label, src ?? source);
             pending.Offer(new[] { offer ?? segment }); mutate();
@@ -144,23 +147,23 @@ static class SelectionTests {
     static void UnresolvedSceneTargets() {
         var f = new BoardFixture(applyMove: true); var saved = ScenePatchFile.Load(f.Json);
         var session = new SelectionSession(f.Candidates); var mutations = f.Scene.MutationCalls;
-        Start(session, SelectionKind.SceneObject, null); Check(!session.Confirm() && session.Pending.Candidate == null, "Miss leaves target unresolved");
-        session.Pending.Offer(new[] { f.Candidate }); session.Cancel();
+        Start(session, SelectionKind.SceneObject, null); Check(!session.Confirm() && NotNull(session.Pending).Candidate == null, "Miss leaves target unresolved");
+        NotNull(session.Pending).Offer(new[] { f.Candidate }); session.Cancel();
         Check(session.Pending == null && session.Confirmed == null, "Cancel confirms nothing");
 
         var duplicate = new Box { X = 25 }; var dupCand = new SelectionCandidate(duplicate, f.Candidate.Identity, "Duplicate board");
         f.Candidates.Items.Add(dupCand); f.Scene.Objects["replacement"].Add(duplicate);
         Start(session, SelectionKind.SceneObject, null, f.Candidate);
         var rejected = new PatchEngine(f.Scene).Apply(saved.Write());
-        Check(!session.Confirm() && session.Confirmed == null && session.Pending.Candidate == null
+        Check(!session.Confirm() && session.Confirmed == null && NotNull(session.Pending).Candidate == null
             && !rejected.Outcomes["move"].Applied && f.Scene.MutationCalls == mutations && f.Original.X == 7 && f.Replacement.X == 12 && duplicate.X == 25, "Duplicate blocks confirm and PatchEngine refuses");
         f.Candidates.Items.Remove(dupCand); f.Scene.Objects["replacement"].Remove(duplicate); session.Cancel();
 
         f.Candidates.Items.Add(f.OriginalCandidate);
         Start(session, SelectionKind.SceneObject, f.Candidate, f.Candidate, f.OriginalCandidate);
-        Check(session.Pending.Source == f.Candidate && session.Pending.Candidate == null && !session.Confirm(), "Overlapping hits require explicit choice");
-        session.Pending.Choose(f.OriginalCandidate); Check(session.Pending.Candidate == f.OriginalCandidate && session.Pending.Source == f.Candidate && session.Confirmed == null, "Choosing other awaits confirmation");
-        session.Pending.Choose(f.Candidate); Check(session.Pending.Candidate == f.Candidate && session.Pending.Source == f.Candidate && session.Confirmed == null, "Choosing source awaits confirmation");
+        Check(NotNull(session.Pending).Source == f.Candidate && NotNull(session.Pending).Candidate == null && !session.Confirm(), "Overlapping hits require explicit choice");
+        NotNull(session.Pending).Choose(f.OriginalCandidate); Check(NotNull(session.Pending).Candidate == f.OriginalCandidate && NotNull(session.Pending).Source == f.Candidate && session.Confirmed == null, "Choosing other awaits confirmation");
+        NotNull(session.Pending).Choose(f.Candidate); Check(NotNull(session.Pending).Candidate == f.Candidate && NotNull(session.Pending).Source == f.Candidate && session.Confirmed == null, "Choosing source awaits confirmation");
         session.Cancel();
     }
 
@@ -173,19 +176,19 @@ static class SelectionTests {
         var session = new SelectionSession(f.Candidates);
 
         Start(session, SelectionKind.TrackSegment, f.Candidate, first, intended);
-        Check(!session.Confirm() && session.Pending.Candidate == null && session.Pending.Offers.Count == 2, "Overlapping markings require explicit choice");
-        session.Pending.Choose(intended); Check(session.Pending.Source == f.Candidate && session.Confirmed == null, "Choose keeps pending until confirmed");
-        Check(session.Confirm() && session.Pending == null && session.Confirmed.Identity.Kind == SelectionKind.TrackSegment
-            && session.Confirmed.Identity.Identifier == "S-verified" && session.Confirmed.Source.Equals(f.Candidate.Identity)
-            && session.Confirmed.MapIds.SequenceEqual(new[] { "map", "layer" }), "Confirm records segment, source, and map context");
+        Check(!session.Confirm() && NotNull(session.Pending).Candidate == null && NotNull(session.Pending).Offers.Count == 2, "Overlapping markings require explicit choice");
+        NotNull(session.Pending).Choose(intended); Check(NotNull(session.Pending).Source == f.Candidate && session.Confirmed == null, "Choose keeps pending until confirmed");
+        Check(session.Confirm() && session.Pending == null && NotNull(session.Confirmed).Identity.Kind == SelectionKind.TrackSegment
+            && NotNull(session.Confirmed).Identity.Identifier == "S-verified" && NotNull(NotNull(session.Confirmed).Source).Equals(f.Candidate.Identity)
+            && NotNull(session.Confirmed).MapIds.SequenceEqual(ConfirmedMapIds), "Confirm records segment, source, and map context");
         var previous = session.Confirmed;
 
         Start(session, SelectionKind.TrackNode, f.Candidate, node); session.Cancel();
         Check(session.Pending == null && ReferenceEquals(session.Confirmed, previous), "Cancel keeps prior confirmed handoff");
 
         Start(session, SelectionKind.TrackNode, f.Candidate, node); f.Candidates.Items.Remove(node);
-        Check(!session.Confirm() && session.Pending.Candidate == null && ReferenceEquals(session.Confirmed, previous), "Missing node cannot confirm");
-        f.Candidates.Items.Add(node); session.Pending.Offer(new[] { node }); f.Candidates.Maps = new[] { "map", "changed-layer" };
+        Check(!session.Confirm() && NotNull(session.Pending).Candidate == null && ReferenceEquals(session.Confirmed, previous), "Missing node cannot confirm");
+        f.Candidates.Items.Add(node); NotNull(session.Pending).Offer(new[] { node }); f.Candidates.Maps = new[] { "map", "changed-layer" };
         Check(!session.Confirm() && ReferenceEquals(session.Confirmed, previous), "Changed map context invalidates confirmation");
         f.Candidates.Maps = new[] { "map", "layer" }; session.Cancel();
 
@@ -193,9 +196,9 @@ static class SelectionTests {
         var moved = Graph(SelectionKind.TrackNode, "S-verified", "position C", node.Handle);
         f.Candidates.Items.Add(moved);
         Check(!session.Confirm() && ReferenceEquals(session.Confirmed, previous), "Changed geometry requires fresh pick");
-        session.Pending.Offer(new[] { moved });
-        Check(session.Confirm() && session.Confirmed.Identity.Kind == SelectionKind.TrackNode && session.Confirmed.Identity.Identifier == "S-verified"
+        NotNull(session.Pending).Offer(new[] { moved });
+        Check(session.Confirm() && NotNull(session.Confirmed).Identity.Kind == SelectionKind.TrackNode && NotNull(session.Confirmed).Identity.Identifier == "S-verified"
             && scenePatchFile.Write() == f.Json && f.Scene.MutationCalls == mutations && f.Original.X == 7 && f.Replacement.X == 12
-            && f.Result.Outcomes["move"].Applied && ReferenceEquals(f.Result.Outcomes["move"].ResolvedTarget, f.Replacement), "Node confirms by kind while preserving file and world");
+            && NotNull(f.Result).Outcomes["move"].Applied && ReferenceEquals(NotNull(f.Result).Outcomes["move"].ResolvedTarget, f.Replacement), "Node confirms by kind while preserving file and world");
     }
 }

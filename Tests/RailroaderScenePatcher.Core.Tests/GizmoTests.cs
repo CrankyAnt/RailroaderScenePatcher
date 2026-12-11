@@ -12,13 +12,15 @@ using RailroaderScenePatcher.Core.Scene;
 
 static class GizmoTests {
     static readonly TargetIdentity Target = new TargetIdentity("s", "p", "c");
-    static Placement At(double x) => new Placement(new[] { x, 2.0, 3.0 }, new[] { 0.0, 0.6, 0.0, 0.8 });
-    static Placement Turned(double degrees) { var h = degrees * Math.PI / 360; return new Placement(new[] { 107.0, 2.0, 3.0 }, new[] { 0.0, Math.Sin(h), 0.0, Math.Cos(h) }); }
-    static JToken Mods(Fixture f) => JObject.Parse(f.Session.ScenePatchFileText)["modifications"];
+    static readonly double[] GestureRotation = { 0.0, 0.6, 0.0, 0.8 };
+    static readonly double[] TurnedPosition = { 107.0, 2.0, 3.0 };
+    static Placement At(double x) => new Placement(new[] { x, 2.0, 3.0 }, GestureRotation);
+    static Placement Turned(double degrees) { var h = degrees * Math.PI / 360; return new Placement(TurnedPosition, new[] { 0.0, Math.Sin(h), 0.0, Math.Cos(h) }); }
+    static JToken Mods(Fixture f) => NotNull(JObject.Parse(NotNull(f.Session.ScenePatchFileText))["modifications"]);
 
     sealed class GizmoScene : Scene {
         public string Registration = "original registration";
-        public double[] RestoredRotation;
+        public double[]? RestoredRotation;
         public override object Capture(object target) => new object[] { Read(target), Registration };
         public override void Apply(object target, ObjectState state) { base.Apply(target, state); Registration = "preview registration"; }
         public override bool Restore(object target, object snapshot) {
@@ -35,10 +37,10 @@ static class GizmoTests {
         internal readonly PatchEngine Engine;
         internal readonly PatchEditingSession Session;
         internal readonly SceneInventory Inventory;
-        internal Fixture(string patch = null) {
+        internal Fixture(string? patch = null) {
             Store.Patch = patch; Scene.Objects["p"] = new List<object> { Box };
             Scene.Observations = () => new[] { new SceneObservation(Box, Target, "board", Box.Active,
-                Scene.Read(Box).Placement.Position, Box.Rotation, BindingLines.Of("unchanged-binding"), Array.Empty<string>(), Array.Empty<string>(), "placement") };
+                NotNull(Scene.Read(Box).Placement).Position, Box.Rotation, BindingLines.Of("unchanged-binding"), Array.Empty<string>(), Array.Empty<string>(), "placement") };
             Engine = new PatchEngine(Scene); Session = new PatchEditingSession(Engine, MapEditor, Store); MapEditor.Session = Session;
             Inventory = new SceneInventory(Scene); Inventory.Refresh();
         }
@@ -112,37 +114,37 @@ static class GizmoTests {
     static void CompletedGesturePersistsOneFixedOperation() {
         var f = new Fixture(); var g = f.Begin();
         Assert(g.Preview(At(112)).Applied && f.Box.X == 12 && g.Preview(At(114)).Applied && f.Box.X == 14
-            && f.MapEditor.UndoGroups.Count == 0 && !f.MapEditor.IsDirty && Mods(f).Count() == 0, "Previews track absolute state without history");
-        var moved = g.Complete(); var p = Mods(f).First.First["placement"];
+            && f.MapEditor.UndoGroups.Count == 0 && !f.MapEditor.IsDirty && !Mods(f).Any(), "Previews track absolute state without history");
+        var moved = g.Complete(); var p = NotNull(NotNull(NotNull(Mods(f).First).First)["placement"]);
         Assert(moved.Applied && !moved.Unchanged && f.MapEditor.UndoGroups.Count == 1
-            && (string)p["mode"] == "fixed" && (double)p["position"][0] == 114 && (double)p["rotation"][1] == 0.6, "Complete records canonical fixed placement");
-        f.MapEditor.Undo(); Assert(f.Box.X == 7 && f.Box.Rotation[3] == 1 && Mods(f).Count() == 0, "Undo restores world and file");
+            && (string?)p["mode"] == "fixed" && (double)NotNull(NotNull(p["position"])[0]) == 114 && (double)NotNull(NotNull(p["rotation"])[1]) == 0.6, "Complete records canonical fixed placement");
+        f.MapEditor.Undo(); Assert(f.Box.X == 7 && f.Box.Rotation[3] == 1 && !Mods(f).Any(), "Undo restores world and file");
         f.MapEditor.Redo(); Assert(f.Box.X == 14 && f.MapEditor.Save() == null && !f.MapEditor.IsDirty && f.Store.Info.Contains("crankyant/scene-patcher"), "Redo and Save persist");
         var loaded = new Fixture(); loaded.Scene.Origin = 110;
-        var applied = loaded.Engine.Apply(f.Store.Patch);
+        var applied = loaded.Engine.Apply(NotNull(f.Store.Patch));
         Assert(applied.Error == null && applied.Outcomes.Values.Single().Applied && loaded.Box.X == 4 && loaded.Box.Rotation[1] == 0.6, "Saved file reapplies at another origin");
-        loaded.Engine.Apply(f.Store.Patch); Assert(loaded.Box.X == 4, "Repeated load does not accumulate movement");
+        loaded.Engine.Apply(NotNull(f.Store.Patch)); Assert(loaded.Box.X == 4, "Repeated load does not accumulate movement");
     }
     static void SmallRotationsCompleteAsOperations() {
         foreach (var degrees in new[] { 0.4, 0.1, 0.02 }) {
             var f = new Fixture(); var g = f.Begin(); var placement = Turned(degrees);
             Assert(g.Preview(placement).Applied && f.Box.Rotation[1] == placement.Rotation[1] && g.Complete().Applied && f.MapEditor.UndoGroups.Count == 1 && Mods(f).Count() == 1,
                 $"Rotation {degrees} deg previews and completes");
-            var r = Mods(f).First.First["placement"]["rotation"];
-            Assert((double)r[1] == placement.Rotation[1] && (double)r[3] == placement.Rotation[3] && f.Box.X == 7, "File holds small rotation");
-            f.MapEditor.Undo(); Assert(f.Box.Rotation[1] == 0 && f.Box.Rotation[3] == 1 && Mods(f).Count() == 0, "Undo restores rotation");
+            var r = NotNull(NotNull(NotNull(NotNull(Mods(f).First).First)["placement"])["rotation"]);
+            Assert((double)NotNull(r[1]) == placement.Rotation[1] && (double)NotNull(r[3]) == placement.Rotation[3] && f.Box.X == 7, "File holds small rotation");
+            f.MapEditor.Undo(); Assert(f.Box.Rotation[1] == 0 && f.Box.Rotation[3] == 1 && !Mods(f).Any(), "Undo restores rotation");
             f.MapEditor.Redo(); Assert(f.Box.Rotation[1] == placement.Rotation[1] && Mods(f).Count() == 1, "Redo reapplies rotation");
         }
         var back = new Fixture(); var returned = back.Begin();
         Assert(returned.Preview(Turned(0.4)).Applied && returned.Preview(Turned(0)).Applied, "Drag returns to start");
         var ended = returned.Complete(); var still = new Fixture().Begin().Complete();
-        Assert(ended.Applied && ended.Unchanged && back.MapEditor.UndoGroups.Count == 0 && Mods(back).Count() == 0 && back.Box.Rotation[3] == 1
+        Assert(ended.Applied && ended.Unchanged && back.MapEditor.UndoGroups.Count == 0 && !Mods(back).Any() && back.Box.Rotation[3] == 1
             && back.Scene.Registration == "original registration" && still.Applied && still.Unchanged, "Zero-net-change gestures complete unchanged");
     }
     static void RestorationVerifiesWithinTheReadBackTolerance() {
         var f = new Fixture(); f.Scene.RestoredRotation = Turned(0.05).Rotation;
         var g = f.Begin();
-        Assert(g.Preview(Turned(0.4)).Applied && g.Cancel().Applied && f.MapEditor.UndoGroups.Count == 0 && Mods(f).Count() == 0 && g.CleanupFailure == null, "Cancel verifies within tolerance");
+        Assert(g.Preview(Turned(0.4)).Applied && g.Cancel().Applied && f.MapEditor.UndoGroups.Count == 0 && !Mods(f).Any() && g.CleanupFailure == null, "Cancel verifies within tolerance");
         f.Inventory.Refresh(); g = f.Begin();
         Assert(g.Preview(Turned(0.02)).Applied && g.Complete().Applied && f.MapEditor.UndoGroups.Count == 1 && f.Box.Rotation[1] == Turned(0.02).Rotation[1], "Subsequent small rotation completes");
 
