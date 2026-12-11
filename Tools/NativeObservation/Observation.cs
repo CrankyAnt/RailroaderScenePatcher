@@ -114,7 +114,7 @@ internal sealed class Observation : MonoBehaviour {
 
     static string Text(object? value) => Convert.ToString(value, CultureInfo.CurrentCulture);
 
-    static object Value(object? value) => value ?? throw new InvalidOperationException("Object reference not set to an instance of an object.");
+    static object Value(object? value) => value ?? throw Activator.CreateInstance<NullReferenceException>();
 
     static JToken FromObject(object? o) => JToken.FromObject(o ?? throw new ArgumentNullException(nameof(o)));
 
@@ -440,7 +440,7 @@ internal sealed class Observation : MonoBehaviour {
         var manager = Read(token, "Manager");
         j["index"] = index;
         j["removed"] = removed;
-        if (Absent(manager)) {
+        if (manager is UnityEngine.Object managerObject && managerObject == null) {
             j["managerInstanceId"] = null;
             j["sphereCount"] = null;
             j["member"] = false;
@@ -913,11 +913,13 @@ internal sealed class Observation : MonoBehaviour {
     }
 
     static void Span(JObject row, Component span, object graph) {
-        var points = (IList)Value(Field(span, "_cachedPoints"));
-        var segments = (IList)Value(Field(span, "_cachedSegments"));
+        var cachedPoints = (IList?)Field(span, "_cachedPoints");
+        var cachedSegments = (IList?)Field(span, "_cachedSegments");
         var storedLower = Field(span, "_lower");
         var storedUpper = Field(span, "_upper");
         var before = SpanState(span);
+        var points = (IList)Value(cachedPoints);
+        var segments = (IList)Value(cachedSegments);
         row["id"] = Text(Field(span, "id"));
         row["path"] = PathOf(span.transform);
         row["instanceId"] = span.GetInstanceID();
@@ -980,14 +982,16 @@ internal sealed class Observation : MonoBehaviour {
 
     static string SpanState(Component span) {
         var points = (IList)Value(Field(span, "_cachedPoints"));
-        var segments = (IList)Value(Field(span, "_cachedSegments"));
+        var segments = (IList?)Field(span, "_cachedSegments");
         var culture = CultureInfo.CurrentCulture;
         return points.Count + "|"
             + string.Join(",", points.Cast<Vector3>().Select(p => p.x.ToString("R", culture) + ";" + p.y.ToString("R", culture) + ";"
                 + p.z.ToString("R", culture)))
-            + "|" + string.Join(",", segments.Cast<object?>().Select(s => s == null ? "null" : Text(Field(s, "id"))))
+            + "|" + string.Join(",", Items(segments).Select(s => s == null ? "null" : Text(Field(s, "id"))))
             + "|" + Convert.ToSingle(Field(span, "_length"), culture).ToString("R", culture);
     }
+
+    static IEnumerable<object?> Items(IList? source) => source?.Cast<object?>() ?? throw new ArgumentNullException(nameof(source));
 
     static object? CallDefaults(object? o, string name) {
         var owner = Value(o);
