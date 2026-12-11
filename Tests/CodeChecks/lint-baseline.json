@@ -339,7 +339,6 @@
     "Tests/RailroaderScenePatcher.Core.Tests/FaultInjectionTests.cs": 2,
     "Tests/RailroaderScenePatcher.Core.Tests/FaultTestsProgram.cs": 1,
     "Tests/RailroaderScenePatcher.Core.Tests/GroupActivityTests.cs": 2,
-    "Tests/RailroaderScenePatcher.Core.Tests/ModObjectCrossingTests.cs": 25,
     "Tests/RailroaderScenePatcher.Core.Tests/PatchEditingTests.cs": 9,
     "Tests/RailroaderScenePatcher.Core.Tests/RetainedWorldTests.cs": 6,
     "Tests/RailroaderScenePatcher.Core.Tests/SceneObjectCategoryTests.cs": 1,

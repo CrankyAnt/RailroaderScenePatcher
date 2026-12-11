@@ -17,13 +17,14 @@ static class CrossingObjectMoveTests {
     const string Nw = "Sign-Crossing0 (1)", Se = "Sign-Crossing0 (2)";
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 }, Quarter = Turn.Yaw(90), Home = { 1620, 9, 1211 }, Shifted = { 1630, 9, 1216 }, AtNewSiding = { 5200, 14, 5900 };
+    static readonly string[] PatcherDependency = { "crankyant/scene-patcher" };
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
-    static double[] Plus(IReadOnlyList<double> a, IReadOnlyList<double> b) => new[] { a[0] + b[0], a[1] + b[1], a[2] + b[2] };
-    static double[] Minus(IReadOnlyList<double> a, IReadOnlyList<double> b) => new[] { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
+    static double[] Plus(double[] a, double[] b) => new[] { a[0] + b[0], a[1] + b[1], a[2] + b[2] };
+    static double[] Minus(double[] a, double[] b) => new[] { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
     static double[] At(double[] position, double[] turn, double[] offset) => Plus(position, Turn.Rotate(turn, offset));
 
     internal sealed class Node {
-        public string Name, PadId, Binding; public Node Parent; public readonly List<Node> Kids = new List<Node>();
+        public required string Name; public string? PadId, Binding; public Node? Parent; public readonly List<Node> Kids = new List<Node>();
         public double[] Position = { 0, 0, 0 }, Rotation = { 0, 0, 0, 1 };
         public bool Active = true, Crossbuck, Pad, ModObject;
         public Node Add(Node kid) { kid.Parent = this; Kids.Add(kid); return kid; }
@@ -31,7 +32,7 @@ static class CrossingObjectMoveTests {
         public IEnumerable<Node> Below() { foreach (var kid in Kids) { yield return kid; foreach (var deeper in kid.Below()) yield return deeper; } }
         public bool IsBelow(Node above) { for (var p = Parent; p != null; p = p.Parent) if (p == above) return true; return false; }
         public bool IsCrossing => Kids.Any(k => k.Pad || k.Crossbuck);
-        public Node Top => Crossbuck ? this : Parent?.Top;
+        public Node? Top => Crossbuck ? this : Parent?.Top;
     }
     internal sealed class Tree : IGroupWorld {
         public readonly List<Node> Roots = new List<Node>();
@@ -50,34 +51,34 @@ static class CrossingObjectMoveTests {
         public IEnumerable<string> MapIds => new[] { "map" };
         public IReadOnlyList<object> Find(string scene, string path) => All.Where(n => n.Crossbuck && n.Path == path).Cast<object>().ToList();
         public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
-            All.Where(n => n.Crossbuck && n.Path == path).Select(n => { var id = n.Parent?.Kids.FirstOrDefault(k => k.Pad)?.PadId; return new CrossbuckPadIdentity(n, id, id); }).ToList();
-        public Refusal? Refusal(object group) => GroupRefusal; public string DisableRefusal(object target) => null;
+            All.Where(n => n.Crossbuck && n.Path == path).Select(n => { var id = n.Parent?.Kids.FirstOrDefault(k => k.Pad)?.PadId; return new CrossbuckPadIdentity(n, id, NotNull(id)); }).ToList();
+        public Refusal? Refusal(object group) => GroupRefusal; public string? DisableRefusal(object target) => null;
         public GroupObservation Observe(object group) {
             var root = (Node)group; var at = World(root); var inverse = Turn.Inverse(at.Rotation);
             var parts = root.Below().Select((n, i) => { var w = World(n); return new GroupPart(n.Path.Substring(root.Path.Length) + "#" + i, Turn.Rotate(inverse, Minus(w.Position, at.Position)), Turn.Multiply(inverse, w.Rotation), n.Active, false, n, n.Parent == root ? null : n.Parent); });
-            return new GroupObservation(new ObjectState(at, root.Active), parts.ToList(), new GroupCuller[0], root.Parent);
+            return new GroupObservation(new ObjectState(at, root.Active), parts.ToList(), Array.Empty<GroupCuller>(), root.Parent);
         }
         public void SetActive(object group, bool active) { Mutations++; ((Node)group).Active = active; }
         public void SetPlacement(object group, Placement placement) { Mutations++; SetWorld((Node)group, placement); }
         public IReadOnlyList<object> FindParts(string scene, string path) => All.Where(n => !n.Crossbuck && n.Top != null && n.Path == path).Cast<object>().ToList();
-        public Refusal? PartRefusal(object part) => null; public string ActivityRefusal(object part) => null;
-        public string FollowingRefusal(object target) => null; public string PlacementRefusal(object target) => null;
-        public PartObservation ObservePart(object part) { var n = (Node)part; var g = n.Top; return new PartObservation(new ObjectState(World(n), n.Active), g, Observe(g), n.Parent, World(n.Parent)); }
+        public Refusal? PartRefusal(object part) => null; public string? ActivityRefusal(object part) => null;
+        public string? FollowingRefusal(object target) => null; public string? PlacementRefusal(object target) => null;
+        public PartObservation ObservePart(object part) { var n = (Node)part; var g = NotNull(n.Top); return new PartObservation(new ObjectState(World(n), n.Active), g, Observe(g), n.Parent, World(NotNull(n.Parent))); }
         public void SetPartActive(object part, bool active) { Mutations++; ((Node)part).Active = active; }
         public void SetPartPlacement(object part, Placement placement) { Mutations++; SetWorld((Node)part, placement); }
         public void RefreshCulling(object group, CullingPlan plan) { }
-        public IReadOnlyList<IReadOnlyList<double>> Presence(object part, IReadOnlyList<object> without) => new IReadOnlyList<double>[0];
+        public IReadOnlyList<IReadOnlyList<double>> Presence(object part, IReadOnlyList<object> without) => Array.Empty<IReadOnlyList<double>>();
         public IReadOnlyList<double> Anchor(object part) => World((Node)part).Position;
         public bool Below(object part, object above) => part is Node n && above is Node a && n.IsBelow(a);
         public bool Alive(object handle) => handle is Node n && All.Contains(n);
-        public object FrameAbove(object handle) => handle is Node n && n.Crossbuck && n.Parent != null && n.Parent.IsCrossing ? n.Parent : null;
-        public object ModObjectOf(object handle) { for (var n = handle as Node; n != null; n = n.Parent) if (n.ModObject) return n; return null; }
+        public object? FrameAbove(object handle) => handle is Node n && n.Crossbuck && n.Parent != null && n.Parent.IsCrossing ? n.Parent : null;
+        public object? ModObjectOf(object handle) { for (var n = handle as Node; n != null; n = n.Parent) if (n.ModObject) return n; return null; }
         public Placement PlacementOf(object handle) => World((Node)handle);
-        public object PartGroup(object part) => null; public bool IsSeparatePart(object part) => false;
+        public object? PartGroup(object part) => null; public bool IsSeparatePart(object part) => false;
         public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) => null;
         public bool? PartMembership(object part) => null; public void SetPartMembership(object part, bool? separate) { }
-        public string GroupActivityRefusal(object group) => null; public object MarkerGroup(object target) => null;
-        public Placement MarkerParentPlacement(object target) => null;
+        public string? GroupActivityRefusal(object group) => null; public object? MarkerGroup(object target) => null;
+        public Placement? MarkerParentPlacement(object target) => null;
         public IReadOnlyList<object> Stays(object group) => ((Node)group).Below().Where(n => n.Pad).Cast<object>().ToList();
         public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {
             if (BlockRestore) throw new InvalidOperationException("injected restore failure");
@@ -94,7 +95,7 @@ static class CrossingObjectMoveTests {
         readonly Tree tree; public Crossings(Tree tree) { this.tree = tree; }
         public IEnumerable<string> MapIds => tree.MapIds;
         public IReadOnlyList<object> Find(string scene, string path) => tree.All.Where(n => n.IsCrossing && n.Path == path).Cast<object>().ToList();
-        public IReadOnlyList<string> PadMarkerIds(object crossing) => ((Node)crossing).Kids.Where(k => k.Pad && k.PadId != null).Select(k => k.PadId).ToList();
+        public IReadOnlyList<string> PadMarkerIds(object crossing) => ((Node)crossing).Kids.Where(k => k.Pad && k.PadId != null).Select(k => NotNull(k.PadId)).ToList();
         public double[] Position(object crossing) => Tree.World((Node)crossing).Position;
         public double[] Rotation(object crossing) => Tree.World((Node)crossing).Rotation;
         public bool Active(object crossing) => ((Node)crossing).Active;
@@ -112,8 +113,8 @@ static class CrossingObjectMoveTests {
             return copy;
         }
         public override IReadOnlyList<object> PartMarkers(object source) => source is Node n && n.IsCrossing ? n.Kids.Where(k => k.Pad).Cast<object>().ToList() : new List<object>();
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, new string[0]);
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) {
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) => Build(identity, source, placement, markerId, Array.Empty<string>());
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId, IReadOnlyList<string> partMarkerIds) {
             var from = (Node)source; if (tree.All.Any(n => n.Path == identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             Node Copy(Node n) {
                 var made = new Node { Name = n.Name, Position = (double[])n.Position.Clone(), Rotation = (double[])n.Rotation.Clone(), Active = n.Active, Crossbuck = n.Crossbuck, Pad = n.Pad, PadId = n.PadId, Binding = n.Binding };
@@ -130,33 +131,33 @@ static class CrossingObjectMoveTests {
         readonly Tree tree; public PadIds(Tree tree) { this.tree = tree; }
         public override bool SupportsMarkerId => true; public override IEnumerable<string> MapIds => tree.MapIds;
         public override Capability Capability => Capability.Unchecked;
-        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => new object[0];
+        public override IReadOnlyList<object> Resolve(TargetIdentity identity) => Array.Empty<object>();
         public override void Preflight(object target) { } public override object Capture(object target) => null;
         public override ObjectState Read(object target) => new ObjectState(null, null);
         public override void Apply(object target, ObjectState state) { } public override bool Restore(object target, object snapshot) => true;
         public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => tree.All.Where(n => n.PadId == id).Select(n => n.Path).ToList();
         public override bool RewritesRegistration(object target, ObjectState state) => false;
-        public override string MarkerIdRefusal(object target, string id) => null;
-        public override string NewMarkerIdRefusal(object source, string id) => tree.All.Any(n => n.PadId == id) ? "The marker ID is taken" : null;
+        public override string? MarkerIdRefusal(object target, string id) => null;
+        public override string? NewMarkerIdRefusal(object source, string id) => tree.All.Any(n => n.PadId == id) ? "The marker ID is taken" : null;
     }
     internal sealed class Inspection : FakeInspectionScene {
         readonly Tree tree; public Inspection(Tree tree) { this.tree = tree; }
         public override IEnumerable<string> MapIds => tree.MapIds;
-        string Shared(Node crossing) => tree.All.Count(n => n.IsCrossing && n.Path == crossing.Path) > 1 ? crossing.Kids.FirstOrDefault(k => k.Pad)?.PadId : null;
+        string? Shared(Node crossing) => tree.All.Count(n => n.IsCrossing && n.Path == crossing.Path) > 1 ? crossing.Kids.FirstOrDefault(k => k.Pad)?.PadId : null;
         public SceneObservation Of(Node n) {
             var at = Tree.World(n);
             if (n.IsCrossing) return new SceneObservation(n, CrossingObjectScene.Identity(Scene, n.Path, Shared(n)), CrossingObjectScene.Family, n.Active, at.Position, at.Rotation,
-                Array.Empty<ObservedBinding>(), new string[0], new string[0], "Move the whole crossing", new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing });
-            if (n.Crossbuck) return new SceneObservation(n, new TargetIdentity(Scene, n.Path, SceneObjects.ComponentType, SceneObjects.Structure, Shared(n.Parent)), SceneFamilies.SceneObject, n.Active, at.Position, at.Rotation,
-                Array.Empty<ObservedBinding>(), new string[0], new string[0], "Move this crossbuck", new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Move the whole crossing", new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing });
+            if (n.Crossbuck) return new SceneObservation(n, new TargetIdentity(Scene, n.Path, SceneObjects.ComponentType, SceneObjects.Structure, Shared(NotNull(n.Parent))), SceneFamilies.SceneObject, n.Active, at.Position, at.Rotation,
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Move this crossbuck", new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
             return new SceneObservation(n, new TargetIdentity(Scene, n.Path, "Track.TrackMarker", CrossingPadScene.Structure), SceneFamilies.CrossingPad, n.Active, at.Position, at.Rotation,
-                Array.Empty<ObservedBinding>(), new string[0], new string[0], "Bind this pad",
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Bind this pad",
                 new SceneObservationDetails { MarkerBindings = new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), ObservedBinding.Sentence("Marker segment=" + n.Binding) }, MarkerId = n.PadId });
         }
         public override IEnumerable<SceneObservation> Discover() => tree.All.Where(n => n.IsCrossing || n.Crossbuck || n.Pad).Select(Of).ToList();
-        public override SceneObservation Observe(object handle, TargetIdentity identity) => handle is Node n && tree.All.Contains(n) ? Of(n) : null;
+        public override SceneObservation? Observe(object handle, TargetIdentity identity) => handle is Node n && tree.All.Contains(n) ? Of(n) : null;
     }
-    internal sealed class Fixture {
+    internal sealed class Fixture : IDisposable {
         public readonly Tree Tree = new Tree();
         public readonly Node Alarka, NwSign, SeSign, NwPost, Pad;
         public readonly Node[] OldRiver;
@@ -185,6 +186,7 @@ static class CrossingObjectMoveTests {
             Scene.Add(new SceneObjects(Tree, Capability.Unchecked, Holds)); Scene.Add(new ChildObjects(Tree, Holds)); Scene.Add(new PadIds(Tree));
             Engine = new PatchEngine(Scene);
         }
+        public void Dispose() => Scene.Dispose();
         public PatchEditingSession Session(out Store store, out NativeMapEditor editor) {
             store = new Store(); editor = new NativeMapEditor();
             var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session; return session;
@@ -202,13 +204,13 @@ static class CrossingObjectMoveTests {
             }
         }
     }
-    static TargetIdentity CrossingId(string path = AlarkaPath, string padMarkerId = null) => CrossingObjectScene.Identity(Scene, path, padMarkerId);
-    static TargetIdentity CrossbuckId(string crossing, string name, string padMarkerId = null) => new TargetIdentity(Scene, crossing + "/" + name, SceneObjects.ComponentType, SceneObjects.Structure, padMarkerId);
+    static TargetIdentity CrossingId(string path = AlarkaPath, string? padMarkerId = null) => CrossingObjectScene.Identity(Scene, path, padMarkerId);
+    static TargetIdentity CrossbuckId(string crossing, string name, string? padMarkerId = null) => new TargetIdentity(Scene, crossing + "/" + name, SceneObjects.ComponentType, SceneObjects.Structure, padMarkerId);
     static TargetIdentity PostId(string crossing, string name) => new TargetIdentity(Scene, crossing + "/" + name + "/Post", ChildObjects.ComponentType, ChildObjects.Structure);
-    static string MoveCrossing(string id, double[] position, double[] rotation = null, string path = AlarkaPath, string padMarkerId = null, string extra = "") =>
+    static string MoveCrossing(string id, double[] position, double[]? rotation = null, string path = AlarkaPath, string? padMarkerId = null, string extra = "") =>
         $"\"{id}\":{{\"target\":{{\"scene\":\"{Scene}\",\"path\":\"{path}\",\"component\":\"{CrossingObjectScene.ComponentType}\",\"structure\":\"{CrossingObjectScene.Structure}\"" +
         (padMarkerId == null ? "" : ",\"padMarkerId\":\"" + padMarkerId + "\"") + "}," + FixedPlacement(position, rotation) + extra + ",\"dependsOn\":[]}";
-    static string MoveCrossbuck(string id, string name, double[] position, double[] rotation = null) =>
+    static string MoveCrossbuck(string id, string name, double[] position, double[]? rotation = null) =>
         $"\"{id}\":{{\"target\":{{\"scene\":\"{Scene}\",\"path\":\"{AlarkaPath}/{name}\",\"component\":\"UnityEngine.Transform\",\"structure\":\"{SceneObjects.Structure}\"}},{FixedPlacement(position, rotation)},\"dependsOn\":[]}}";
     static Outcome ApplyOne(Fixture f, string items) => f.Engine.Apply(Doc(items)).Outcomes.Values.Single();
 
@@ -251,8 +253,8 @@ static class CrossingObjectMoveTests {
         Assert(Near(Fixture.Where(f.NwSign), new[] { 1641.0, 9, 1226 }) && SameTurn(Fixture.Facing(f.NwSign), Quarter)
             && Near(Fixture.Where(f.NwPost), Plus(Fixture.Where(f.NwSign), Turn.Rotate(Quarter, new[] { 0.0, 0, 0.5 })))
             && Near(Fixture.Where(f.SeSign.Kids.Single()), At(Shifted, Quarter, Minus(post, Home))), "Held crossbuck and posts move and turn with crossing");
-        var crossbuck = JObject.Parse(session.ScenePatchFileText)["modifications"].Children<JProperty>().Select(p => (JObject)p.Value).Single(m => ((string)m["target"]["path"]).EndsWith("/" + Nw, StringComparison.Ordinal));
-        Assert(Near(crossbuck["placement"]["position"].Select(v => (double)v).ToArray(), held)
+        var crossbuck = NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Children<JProperty>().Select(p => (JObject)p.Value).Single(m => NotNull((string?)NotNull(m["target"])["path"]).EndsWith("/" + Nw, StringComparison.Ordinal));
+        Assert(Near(NotNull(NotNull(crossbuck["placement"])["position"]).Select(v => (double)v).ToArray(), held)
             && session.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(new[] { 1645.0, 9, 1226 }, Quarter), null).Applied && Near(Fixture.Where(f.NwSign), new[] { 1645.0, 9, 1226 }), "File stores relative crossbuck placement and subsequent edit uses map placement");
     }
 
@@ -264,7 +266,7 @@ static class CrossingObjectMoveTests {
         var crossbucks = Doc(MoveCrossbuck("move-crossbuck", Nw, held)); var crossings = Doc(MoveCrossing("move-crossing", Shifted, Quarter));
         string Loaded(params (string id, string text)[] mods) {
             var f = new Fixture();
-            new PatchRuntime(f.Engine, new TestDiagnostics(), "0.5.0", "test").ApplyLoaded(mods.Select(m => new LoadedMod(new PatchSource(m.id, m.id, "1.0.0"), m.text, new[] { "crankyant/scene-patcher" })).ToArray(), null);
+            new PatchRuntime(f.Engine, new TestDiagnostics(), "0.5.0", "test").ApplyLoaded(mods.Select(m => new LoadedMod(new PatchSource(m.id, m.id, "1.0.0"), m.text, PatcherDependency)).ToArray(), null);
             return f.Layout();
         }
         var first = Loaded(("author/crossbucks", crossbucks), ("author/crossings", crossings)); var second = Loaded(("author/crossings", crossings), ("author/crossbucks", crossbucks));
@@ -301,9 +303,9 @@ static class CrossingObjectMoveTests {
             && Near(Tree.World(copyPad).Position, AtNewSiding) && copyPad.Binding == "Nnew/a/20" && Near(Tree.World(f.Alarka).Position, Home) && Near(Fixture.Where(f.NwSign), At(Home, Turn.Yaw(0), new[] { -8.0, 0, 8 })), "Duplicate moves and turns while pad and source stay");
         editor.Undo(); Assert(Near(Tree.World(copy).Position, AtNewSiding) && Near(Tree.World(copySign).Position, held), "Undo restores duplicate");
         editor.Redo(); Assert(Near(Tree.World(copy).Position, target) && Near(Tree.World(copySign).Position, At(target, Quarter, new[] { -10.0, 0, 11 })) && editor.Save() == null, "Redo moves duplicate and saves");
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single(p => (string)p.Value["target"]["path"] == placed.Target.Path).Value;
-        Assert(Near(item["placement"]["position"].Select(v => (double)v).ToArray(), target), "File records duplicate placement");
-        var fresh = new Fixture(); Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied), "Reload applies duplicate");
+        var item = (JObject)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single(p => (string?)NotNull(p.Value["target"])["path"] == placed.Target.Path).Value;
+        Assert(Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), target), "File records duplicate placement");
+        var fresh = new Fixture(); Assert(fresh.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied), "Reload applies duplicate");
         var rebuilt = fresh.Tree.Roots.Single(r => r.ModObject);
         Assert(Near(Tree.World(rebuilt).Position, target) && Near(Tree.World(rebuilt.Kids.Single(k => k.Name == Nw)).Position, At(target, Quarter, new[] { -10.0, 0, 11 }))
             && Near(Tree.World(rebuilt.Kids.Single(k => k.Name == Se)).Position, At(target, Quarter, new[] { 8.0, 0, -8 })) && Near(Tree.World(fresh.Alarka).Position, Home), "Reloaded duplicate matches edits without moving source");
@@ -327,11 +329,11 @@ static class CrossingObjectMoveTests {
         Assert(session.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied && f.Together(f.Alarka, Shifted, Quarter), "Session moves crossing");
         editor.Undo(); Assert(f.Together(f.Alarka, Home, Identity) && Near(Tree.World(f.Alarka).Position, Home), "Undo returns crossing");
         editor.Redo(); Assert(f.Together(f.Alarka, Shifted, Quarter) && editor.Save() == null, "Redo moves crossing and saves");
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value;
-        Assert((string)item["target"]["structure"] == CrossingObjectScene.Structure && item["active"] == null && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), Shifted), "File stores crossing placement only");
+        var item = (JObject)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single().Value;
+        Assert((string?)NotNull(item["target"])["structure"] == CrossingObjectScene.Structure && item["active"] == null && Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), Shifted), "File stores crossing placement only");
         var fresh = new Fixture(); fresh.Remember();
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Together(fresh.Alarka, Shifted, Quarter) && Near(Tree.World(fresh.Pad).Position, Home), "Reload reproduces move with pad in place");
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.Together(fresh.Alarka, Shifted, Quarter), "Repeat apply adds no offset");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && fresh.Together(fresh.Alarka, Shifted, Quarter) && Near(Tree.World(fresh.Pad).Position, Home), "Reload reproduces move with pad in place");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && fresh.Together(fresh.Alarka, Shifted, Quarter), "Repeat apply adds no offset");
         Assert(session.Remove(CrossingId()).Applied && f.Together(f.Alarka, Home, Identity), "Remove returns scene placement");
     }
 
@@ -344,7 +346,7 @@ static class CrossingObjectMoveTests {
         Tree.SetWorld(g.Alarka, new Placement(new[] { 1625.0, 9, 1211 }, Identity));
         var refused = edits.Edit(seen.Identity, new Placement(Shifted, Quarter), null, pin);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && Near(Tree.World(g.Alarka).Position, new[] { 1625.0, 9, 1211 }), "External move refuses pinned edit");
-        string stale = null; try { current.Pin(seen); } catch (InvalidOperationException e) { stale = e.Message; }
+        string? stale = null; try { current.Pin(seen); } catch (InvalidOperationException e) { stale = e.Message; }
         Assert(stale != null && current.IsStale, "Stale inventory refuses pin");
     }
 
