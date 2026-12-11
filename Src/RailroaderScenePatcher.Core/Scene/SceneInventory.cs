@@ -127,6 +127,7 @@ public sealed class SceneObservationDetails {
     public bool HoldsTrackMarkers { get; set; }
     public bool PatcherOwnedSpan { get; set; }
     public bool Crossbuck { get; set; }
+    public bool FollowsTrackGroup { get; set; }
     public MastParts MastParts { get; set; }
     public bool SeparatePart { get; set; }
     public string? SeparateFrom { get; set; }
@@ -194,6 +195,7 @@ public sealed class SceneObservation {
     public string? HolderPath { get; }
     public bool PatcherOwnedSpan { get; }
     public bool Crossbuck { get; }
+    public bool FollowsTrackGroup { get; }
     public MastParts MastParts { get; }
     /// <summary>The storage name. It stays out of the fingerprint because industry and load names resolve after ops data loads.</summary>
     public string? Storage { get; }
@@ -240,6 +242,7 @@ public sealed class SceneObservation {
         PatcherOwnedSpan = d.PatcherOwnedSpan;
         MastParts = d.MastParts;
         Crossbuck = d.Crossbuck;
+        FollowsTrackGroup = d.FollowsTrackGroup;
         SeparatePart = d.SeparatePart;
         SeparateFrom = d.SeparatePart ? d.SeparateFrom : null;
         Information = Array.AsReadOnly((d.Information ?? Array.Empty<string>()).ToArray());

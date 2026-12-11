@@ -355,7 +355,7 @@ internal sealed class NativeInventory : IInspectionScene {
         readonly List<HierarchyReference> hierarchyDependencies = new(), runtimeReferences = new();
         readonly List<ObservedReference> connectionReferences = new(), dependencyReferences = new();
         readonly List<DetectionCircuit> detection = new();
-        bool enabled;
+        bool enabled, followsTrackGroup;
         string[]? constructionIds;
         TrackLocation? markerLocation;
         double? markerSegmentLength;
@@ -463,6 +463,7 @@ internal sealed class NativeInventory : IInspectionScene {
                     PatcherOwnedSpan = details?.PatcherOwnedSpan == true,
                     MastParts = details?.MastParts ?? MastParts.None,
                     Crossbuck = details?.Crossbuck == true,
+                    FollowsTrackGroup = followsTrackGroup,
                     SeparatePart = separatePart,
                     SeparateFrom = separateFrom,
                     Refusal = edit.Refusal
@@ -569,12 +570,13 @@ internal sealed class NativeInventory : IInspectionScene {
         }
 
         void ReadTrackRelative(TrackRelativePosition relative) => Read(() => {
-            bindings.Add(ObservedBinding.Of(SupportedEdits.TrackRelativeGroup, ("targetTransform", Describe(TrackMarkerAccess.TargetTransform(relative)))));
-            bindings.Add(ObservedBinding.Of(SupportedEdits.TrackRelativeGroup, ("targetOffset", Describe(TrackMarkerAccess.TargetOffset(relative)))));
-            bindings.Add(ObservedBinding.Of(SupportedEdits.TrackRelativeGroup, ("targetAngle", Describe(TrackMarkerAccess.TargetAngle(relative)))));
-            bindings.Add(ObservedBinding.Of(SupportedEdits.TrackRelativeGroup, ("snapToTerrain", Describe(TrackMarkerAccess.SnapToTerrain(relative)))));
-            bindings.Add(SupportedEdits.FollowsTrackGroupBinding(TrackMarkerAccess.FollowsTrackGroup(relative)));
-            bindings.Add(ObservedBinding.Of(SupportedEdits.TrackRelativeGroup, ("_observedGroupId", Describe(TrackMarkerAccess.ObservedGroupId(relative)))));
+            bindings.Add(ObservedBinding.Of("Track-relative", ("targetTransform", Describe(TrackMarkerAccess.TargetTransform(relative)))));
+            bindings.Add(ObservedBinding.Of("Track-relative", ("targetOffset", Describe(TrackMarkerAccess.TargetOffset(relative)))));
+            bindings.Add(ObservedBinding.Of("Track-relative", ("targetAngle", Describe(TrackMarkerAccess.TargetAngle(relative)))));
+            bindings.Add(ObservedBinding.Of("Track-relative", ("snapToTerrain", Describe(TrackMarkerAccess.SnapToTerrain(relative)))));
+            followsTrackGroup = TrackMarkerAccess.FollowsTrackGroup(relative);
+            bindings.Add(ObservedBinding.Of("Track-relative", ("targetActiveFollowsTrackGroup", Describe(followsTrackGroup))));
+            bindings.Add(ObservedBinding.Of("Track-relative", ("_observedGroupId", Describe(TrackMarkerAccess.ObservedGroupId(relative)))));
             dependencies.Add("Track-relative placement and track-group subscription.");
         });
 

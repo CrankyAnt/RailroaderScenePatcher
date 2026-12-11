@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -49,10 +48,7 @@ internal static class SupportedEdits {
     internal static bool EditsBinding(string structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
     internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
     internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
-    internal const string TrackRelativeGroup = "Track-relative", FollowsTrackGroupKey = "targetActiveFollowsTrackGroup";
-    internal static ObservedBinding FollowsTrackGroupBinding(bool follows) => ObservedBinding.Of(TrackRelativeGroup, (FollowsTrackGroupKey, follows.ToString(CultureInfo.InvariantCulture)));
-    internal static bool FollowsGroup(SceneObservation? entry) => entry != null && entry.OtherBindings.Any(binding => binding.Group == TrackRelativeGroup
-        && binding.Values.Any(value => value.Key == FollowsTrackGroupKey && Boolean.TryParse(value.Value, out var follows) && follows));
+    internal static bool FollowsGroup(SceneObservation? entry) => entry?.FollowsTrackGroup == true;
     internal static bool HoldsSegments(SceneObservation? entry, Live? live = null) =>
         entry != null && (entry.Identity.Structure == ConstructionSceneryScene.Structure
             || entry.Identity.Structure == SceneObjects.Structure && (live?.HoldsConstructionSegments ?? entry.ConnectionReferences.Any(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)));
