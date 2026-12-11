@@ -259,7 +259,7 @@ static class CanonicalSaveTests {
         Assert(runs[0] == ("r,p,p,r,q", "50|60|80") && runs[1] == runs[0], "Canonical and reordered files apply in same ordinal+dependency order");
     }
     static void RecheckRestoresTheDependencyOrderOfOneTarget() {
-        var w = new World(Doc(Mod("b", "p", "[120,2,3]") + "," + Mod("a", "p", "[130,2,3]", "[\"b\"]")));
+        var w = new World(Doc(Mod("a", "p", "[130,2,3]", "[\"b\"]") + "," + Mod("b", "p", "[120,2,3]")));
         Assert(w.Applied.Outcomes.Values.All(o => o.Applied) && w.Box.X == 30, "The dependent's placement applies last: " + w.Box.X);
         w.Box.Position = new[] { 77.0, 2, 3 };
         var recheck = w.Session.Recheck(P);
@@ -269,7 +269,7 @@ static class CanonicalSaveTests {
         var claimed = new World(Doc("\"first\":{" + Shared + "}", "\"second\":{" + Shared + "}", Mod("third", "p", "[120,2,3]", "[\"first\"]")));
         Assert(claimed.Applied.Outcomes["third"].Failure == FailureKind.DependencyFailed && claimed.Box.X == -93, "A dependent of a shared marker ID claim does not apply: " + claimed.Box.X);
         claimed.Box.Position = new[] { 77.0, 2, 3 };
-        Assert(claimed.Session.Recheck(P).Applied && claimed.Box.X != 20, "Recheck takes nothing from the dependent of a shared marker ID claim: " + claimed.Box.X);
+        Assert(claimed.Session.Recheck(P).Applied && claimed.Box.X == 77, "Recheck takes nothing from the dependent of a shared marker ID claim: " + claimed.Box.X);
     }
     static void ExternalChangeGuard() {
         var canonical = Doc(Mod("a", "p", "[112,2,3]") + "," + Mod("z", "q", "[160,2,3]"));
