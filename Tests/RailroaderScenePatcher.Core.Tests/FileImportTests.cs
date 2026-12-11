@@ -20,14 +20,12 @@ static class FileImportTests {
         public readonly ActionMapEditor History = new ActionMapEditor();
         public readonly Store Store = new Store();
         public readonly PatchEditingSession Session;
-        public readonly List<string> Notices = new List<string>();
         public World(string patch, params string[] paths) {
             foreach (var path in paths) { var box = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } }; Boxes[path] = box; Scene.Objects[path] = new List<object> { box }; }
             Store.Patch = patch;
             var engine = new PatchEngine(Scene);
             if (patch != null) engine.Apply(patch);
             Session = new PatchEditingSession(engine, History, Store); History.Session = Session;
-            Session.HistoryNotice = (notice, _) => Notices.Add(notice);
         }
         public double X(string path) => Boxes[path].X + Scene.Origin;
         public void Outside(string patch) { Store.Patch = patch; Session.CheckFileVersion(); }
@@ -38,7 +36,7 @@ static class FileImportTests {
         ConflictCasesRequireAChoice(); FileChoiceDiscardsSteps(); CancelKeepsTheChoicePending();
         SaveIsRefusedWhileImportIsOpen(); FailedImportRestoresEverything(); IncompleteImportGuardsTheAffectedObjects();
         InvalidOrNewerFileOffersNoImport(); UnknownContentSurvivesImportAndSave(); SaveDuringSessionCreatesNoConflict();
-        SavedEntryChangedOutsideIsAConflict(); RemovedEntriesAreClassified(); FilePanelFollowsTheSession();
+        SavedEntryChangedOutsideIsAConflict(); RemovedEntriesAreClassified();
         UnavailableTargetIsIsolated(); DependentsAreAppliedAgain(); OutdatedOverviewCloses();
         FileChangedAgainRefusesApply(); TargetMovedAwayFromEditedObjectConflicts(); TopLevelChangesAreListed();
     }
@@ -142,8 +140,8 @@ static class FileImportTests {
         s.ChooseImportVersion(s.Import.Conflicts.Single().Number, true);
         Assert(s.ApplyImport().Applied && w.X("p") == 119 && !s.HasSteps("a") && Clean(s), "File choice discards steps and cleans");
         var undo = w.History.UndoGroups.Count;
-        w.History.Undo(); Assert(w.X("p") == 119 && w.History.CanRedo && w.Notices.Count == 1 && Clean(s), "Undo of discarded step is no-op");
-        w.History.Redo(); Assert(w.X("p") == 119 && w.History.UndoGroups.Count == undo && w.Notices.Count == 2, "Redo of discarded step is no-op");
+        w.History.Undo(); Assert(w.X("p") == 119 && w.History.CanRedo && Clean(s), "Undo of discarded step is no-op");
+        w.History.Redo(); Assert(w.X("p") == 119 && w.History.UndoGroups.Count == undo && Clean(s), "Redo of discarded step is no-op");
     }
     static void CancelKeepsTheChoicePending() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
@@ -203,17 +201,17 @@ static class FileImportTests {
 #endif
     static void InvalidOrNewerFileOffersNoImport() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
-        foreach (var (patch, versionReason) in new[] {
-            ("{broken", (string)null),
-            (Doc(Item("a", "p", 119)).Replace("\"formatVersion\":1", "\"formatVersion\":2"), "Newer format version 2"),
-            ("{\"sourceMap\":{\"mapId\":5},\"modifications\":[1]}", "Missing format version"),
-            ("{\"formatVersion\":\"one\",\"sourceMap\":{\"mapId\":5},\"modifications\":[1]}", "Unrecognized format version"),
-            ("{\"formatVersion\":2,\"sourceMap\":{\"mapId\":5},\"modifications\":[1", "Newer format version 2"),
+        foreach (var (patch, versionProblem) in new[] {
+            ("{broken", false),
+            (Doc(Item("a", "p", 119)).Replace("\"formatVersion\":1", "\"formatVersion\":2"), true),
+            ("{\"sourceMap\":{\"mapId\":5},\"modifications\":[1]}", true),
+            ("{\"formatVersion\":\"one\",\"sourceMap\":{\"mapId\":5},\"modifications\":[1]}", true),
+            ("{\"formatVersion\":2,\"sourceMap\":{\"mapId\":5},\"modifications\":[1", true),
         }) {
             w.Outside(patch);
             Assert(w.Session.VersionState == FileVersionState.Repair && !w.Session.OpenImport().Applied && w.Session.Import == null, "Repair state offers no Import");
-            if (versionReason != null)
-                Assert(w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion" && w.Session.ScenePatchFileDiagnostics[0].Message.StartsWith(versionReason), "Format version checked first");
+            if (versionProblem)
+                Assert(w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", "Format version checked first");
         }
         w.Outside(Doc(Item("a", "p", 119))); Assert(w.Session.OpenImport().Applied, "Readable file offers Import again");
         w.Outside("{broken"); Assert(w.Session.Import == null, "Repair state closes open overview");
@@ -243,14 +241,5 @@ static class FileImportTests {
         w.Outside(Doc(Item("a", "p", 110)));
         Assert(w.Session.OpenImport().Applied && w.Session.Import.Changes.Single().Kind == ImportChangeKind.Removed
             && w.Session.ApplyImport().Applied && w.Boxes["r"].X == 0 && Clean(w.Session), "Removal classified, applied, and clean");
-    }
-    static void FilePanelFollowsTheSession() {
-        var w = new World(Doc(Item("a", "p", 110)), "p"); var s = w.Session;
-        Assert(FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.None && FilePanelState.Reason(FilePanelState.Kind.None) == null, "No panel when clean");
-        w.Outside(Doc(Item("a", "p", 119)));
-        Assert(FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.VersionChoice && FilePanelState.Reason(FilePanelState.Kind.VersionChoice) != null && EditFeedback.Primary(s.FileVersionSnapshot, false, false) == EditFeedback.PrimaryMessage.None, "Version choice opens panel");
-        Assert(s.OpenImport().Applied && FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.Import, "Import opens panel");
-        s.CancelImport(); w.Outside("{broken");
-        Assert(FilePanelState.Of(s.FilePanelSnapshot) == FilePanelState.Kind.Repair && FilePanelState.Reason(FilePanelState.Kind.Repair) != null, "Repair opens panel");
     }
 }

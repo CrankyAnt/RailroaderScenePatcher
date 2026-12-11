@@ -31,10 +31,11 @@ static class NativeDirtyTests {
         DeferredAlignmentFollowsSuccessfulHistory(); FailedHistoryKeepsNativeWorkOutstanding();
         PatchOnlyHistoryDoesNotDirtyNativeData(); DiscardedHistoryDuringNativeTransition();
         CoalescedNativeAndPatchChangesRemainDirty(); GroupedNativeUndoReturnsToSavedState(); PruningHistoryDoesNotLatchPatchOnlyWork();
+        DiscardedHistoryKeepsTheIncompleteOperation();
     }
     static void DiscardedHistoryDuringNativeTransition() {
         var (history, store, session, dirty) = Setup(withBox: true, patch: Doc());
-        history.HistoryStarted = dirty.BeginHistoryExecution; session.HistoryNotice = (_, _) => dirty.Observe(history.ChangeCount, false); history.HistoryFinished = dirty.EndHistoryExecution;
+        history.HistoryStarted = () => { dirty.BeginHistoryExecution(); dirty.Observe(history.ChangeCount, false); }; history.HistoryFinished = dirty.EndHistoryExecution;
         Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
         dirty.Observe(history.ChangeCount, false);
         store.Patch = store.Patch.Replace("\"modifications\"", "\"retained\":true,\"modifications\"");
@@ -92,5 +93,16 @@ static class NativeDirtyTests {
         history.NativeEdit(1); history.NativeEdit(2); session.CompleteNativeSave();
         var dirty = new NativeDirtyTracker(history, history.ChangeCount, false, history.ChangeCount);
         Assert(session.Edit(P, At120, null).Applied && !dirty.Observe(history.ChangeCount, false), "Pruning for patch-only edit does not dirty native");
+    }
+    static void DiscardedHistoryKeepsTheIncompleteOperation() {
+        var (history, store, session, _) = Setup(withBox: true, patch: Doc());
+        Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
+        store.Patch = DocWith("", "\"retained\":true,");
+        session.CheckFileVersion(); Assert(session.UseFileVersion().Applied, "Fixture version choice failed");
+        session.BeginHistoryExecution(); session.EndHistoryExecution(new Exception("native history failure"));
+        var warning = session.IncompleteOperation; var exit = session.ExitWarning(false);
+        Assert(warning != null && exit != null, "Failed history leaves an incomplete operation");
+        history.Undo(); Assert(session.IncompleteOperation == warning && session.ExitWarning(false) == exit && history.CanRedo, "Undo of a discarded step keeps the incomplete operation");
+        history.Redo(); Assert(session.IncompleteOperation == warning && session.ExitWarning(false) == exit && history.CanUndo, "Redo of a discarded step keeps the incomplete operation");
     }
 }

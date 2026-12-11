@@ -31,8 +31,8 @@ static class CanonicalSaveTests {
         public bool PatchOutstanding => Session.Outstanding(MapEditor.NativeDirty).Contains(PatchEditingSession.PatchData);
     }
     public static void Run() {
-        ReadWithoutEditIsSaved(); EqualValueInAnotherLiteralIsSaved(); EditAndInverseAreSavedAndAnEditIsOutstanding();
-        WithoutScenePatchFileSavedWhileEmpty(); CanonicalOrderRoundTrips(); UnchangedNumbersKeepTheirLiteralInsideAnEditedMember();
+        ReadWithoutEditIsSaved(); NumberLiteralsSurviveSave(); EditAndInverseAreSavedAndAnEditIsOutstanding();
+        WithoutScenePatchFileSavedWhileEmpty(); CanonicalOrderRoundTrips();
         EngineOrderIsIndependentOfTextOrder(); ExternalChangeGuard(); RemoveLastWithCleanup(); RemoveAllAndKeepEmptyFile();
         EmptyFileCleanupNamesUnknownContent(); OutsideChangesProtectEachFile(); CleanupChecksDocumentAgainOnSave();
         CleanupReportsPartialSaveAndCanRetry(); DependenciesCompareAsSortedLists(); EqualContentOfTexts(); SurrogatePairsSortByTheirCodeUnits();
@@ -120,13 +120,33 @@ static class CanonicalSaveTests {
         var w = new World(text);
         Assert(w.Session.Blocked == null && w.Box.X == 12 && w.Other.X == 60 && !w.PatchOutstanding && !w.MapEditor.IsDirty && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text), "Reordered file applies, is Saved, and writes nothing");
     }
-    static void EqualValueInAnotherLiteralIsSaved() {
-        var text = Doc(Mod("move-p", "p", "[112,12,3]"));
-        var w = new World(text);
-        Assert(w.Session.Edit(P, PlacementAt(112.0, 12.0, 3.0), null).Applied && !w.PatchOutstanding && w.Box.Position[1] == 12 && w.MapEditor.Save() == null && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, text), "Equal value in another literal stays Saved");
-        var literal = new World(Doc(Mod("move-p", "p", "[112,1.20E1,3.0]")));
-        Assert(literal.Session.Edit(P, PlacementAt(130, 12, 3), null).Applied && literal.PatchOutstanding && literal.MapEditor.Save() == null && literal.Store.PatchWrites == 1, "Changed coordinate saves");
-        Assert(literal.Store.Patch.Substring(literal.Store.Patch.IndexOf("\"position\"", StringComparison.Ordinal)).StartsWith("\"position\": [\n          130.0,\n          1.20E1,\n          3.0\n        ]", StringComparison.Ordinal), "Untouched coordinates keep source literals");
+    static void NumberLiteralsSurviveSave() {
+        var floatPlacement = "\"placement\":{\"mode\":\"fixed\",\"position\":[25702.977,2,3],\"rotation\":[0,0.7071068,0,0.7071068]}";
+        var floatSource = Doc("\"move-p\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"}," + floatPlacement + ",\"dependsOn\":[]}");
+        var readBack = new Placement(new[] { (double)(float)25702.977, 2.0, 13.0 }, new[] { 0.0, (double)(float)0.7071068, 0.0, (double)(float)0.7071068 });
+        Assert(readBack.Position[0] != 25702.977 && readBack.Rotation[1] != 0.7071068, "Read-back values differ from the stored literals");
+        var equal = Doc(Mod("move-p", "p", "[112,12,3]"));
+        foreach (var (name, source, edit, check) in new (string, string, Placement, Func<World, bool>)[] {
+            ("an equal value in another literal stays Saved", equal, PlacementAt(112.0, 12.0, 3.0),
+                w => !w.PatchOutstanding && w.Box.Position[1] == 12 && w.Store.PatchWrites == 0 && ReferenceEquals(w.Store.Patch, equal)),
+            ("untouched coordinates keep their source literals", Doc(Mod("move-p", "p", "[112,1.20E1,3.0]")), PlacementAt(130, 12, 3),
+                w => w.Store.PatchWrites == 1 && w.Store.Patch.Substring(w.Store.Patch.IndexOf("\"position\"", StringComparison.Ordinal))
+                    .StartsWith("\"position\": [\n          130.0,\n          1.20E1,\n          3.0\n        ]", StringComparison.Ordinal)),
+            ("an untouched member keeps its literal and keys sort ordinally", Doc(Mod("b", "q", "[1.600E2,2,3]") + "," + Mod("a", "p", "[112,2,3]", "[\"b\"]")), PlacementAt(112, 2, 5),
+                w => w.Store.Patch.Contains("1.600E2") && w.Store.Patch.IndexOf("\"a\":", StringComparison.Ordinal) < w.Store.Patch.IndexOf("\"b\":", StringComparison.Ordinal)),
+            ("unchanged float-precision axes keep their literals", floatSource, readBack,
+                w => w.Store.Patch.Contains("25702.977") && !w.Store.Patch.Contains("25702.9765625") && w.Store.Patch.Split(new[] { "0.7071068" }, StringSplitOptions.None).Length == 3
+                    && !w.Store.Patch.Contains("0.70710676") && (double)JObject.Parse(w.Store.Patch)["modifications"]["move-p"]["placement"]["position"][2] == 13),
+        }) {
+            var w = new World(source);
+            Assert(w.Session.Edit(P, edit, null).Applied && w.MapEditor.Save() == null && check(w), name);
+        }
+        var saved = new World(floatSource); saved.Session.Edit(P, readBack, null); saved.MapEditor.Save();
+        var finer = new World(saved.Store.Patch);
+        Assert(finer.Session.Edit(P, new Placement(new[] { 25702.98, 2.0, 13.0 }, readBack.Rotation), null).Applied && finer.MapEditor.Save() == null
+            && finer.Store.Patch.Contains("25702.98") && !finer.Store.Patch.Contains("25702.977"), "A changed float-precision value writes");
+        var same = new World(saved.Store.Patch); var outcome = same.Session.Edit(P, readBack, null);
+        Assert(outcome.Applied && outcome.Unchanged && !same.MapEditor.CanUndo && !same.MapEditor.IsDirty, "A sub-precision difference is unchanged");
     }
     static void EditAndInverseAreSavedAndAnEditIsOutstanding() {
         var text = Doc(Mod("move-p", "p", "[112,2,3]"));
@@ -215,11 +235,6 @@ static class CanonicalSaveTests {
         Assert(again.Session.Edit(Q, PlacementAt(160, 2, 4), null).Applied && again.Session.Edit(Q, PlacementAt(160, 2, 3), null).Applied && again.MapEditor.Save() == null && again.Store.PatchWrites == 0, "No further write follows");
     }
 
-    static void UnchangedNumbersKeepTheirLiteralInsideAnEditedMember() {
-        var w = new World(Doc(Mod("b", "q", "[1.600E2,2,3]") + "," + Mod("a", "p", "[112,2,3]", "[\"b\"]")));
-        Assert(w.Session.Edit(P, PlacementAt(112, 2, 5), null).Applied && w.MapEditor.Save() == null
-            && w.Store.Patch.Contains("1.600E2") && w.Store.Patch.IndexOf("\"a\":", StringComparison.Ordinal) < w.Store.Patch.IndexOf("\"b\":", StringComparison.Ordinal), "Untouched literal kept and keys ordinal");
-    }
     static void EngineOrderIsIndependentOfTextOrder() {
         string Item(string id, string path, double x, string deps, bool reversed) {
             var members = new[] {
