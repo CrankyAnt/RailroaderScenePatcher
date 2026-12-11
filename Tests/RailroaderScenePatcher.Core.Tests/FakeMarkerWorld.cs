@@ -16,7 +16,7 @@ class FakeMarker {
     public bool Active = true;
     public string Pattern;
     // The structural facts the native adapter copies from the object; null leaves only Pattern and the reference scan.
-    public MarkerShape Shape;
+    public FakeMarkerShape? Shape;
     // A consumer cache derived from the bound segment, such as a map label's cached track group.
     public string CachedGroup;
     // A TrackRelativePosition whose target is this object and whose activity follows the bound track group.
@@ -26,6 +26,8 @@ class FakeMarker {
     // Every activation of the object, so a transient activation cannot hide behind a final inactive snapshot.
     public int Activations;
 }
+
+enum FakeMarkerShape { Generic, CrossingPad, CrossingType }
 
 // A loaded component scanned for direct references: its fields, each relevant when it can hold a marker.
 class FakeOwner {
@@ -119,7 +121,11 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     public virtual string PatternProblem(object target) =>
         ((FakeMarker)target).Pattern ?? Structure(target) ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name)
             .Refusal(target, (o, field) => ((FakeOwner)o).Colocated == target && field == "_marker", o => ((FakeOwner)o).Name);
-    protected static string Structure(object target) { var shape = ((FakeMarker)target).Shape; return shape == null ? null : MarkerPattern.RefusalDetail(shape)?.Detail; }
+    protected static string? Structure(object target) => ((FakeMarker)target).Shape switch {
+        FakeMarkerShape.CrossingPad => "Edit this marker through its crossing pad",
+        FakeMarkerShape.CrossingType => "Only Generic track markers are supported",
+        _ => null
+    };
     public TrackLocation Location(object target) {
         var m = (FakeMarker)target;
         return String.IsNullOrEmpty(m.Segment) ? null : new TrackLocation(m.Segment, m.End, m.Distance);

@@ -89,9 +89,9 @@ static class BindingTests {
     static void GenericMarkerInsideCrossingIsEditable() {
         var world = new PlacementCheckedMarkerWorld();
         world.Segments["S377"] = new List<double> { 30 }; world.Groups["S377"] = "bryson";
-        var whistle = new FakeMarker { Id = "M9i8", Segment = "S377", End = "a", Distance = 7.511661, Shape = new MarkerShape(1, false, false, false, "Generic") };
-        var pad = new FakeMarker { Id = "Mpad", Segment = "S377", End = "a", Distance = 9, Position = new double[] { 25, 1, 2 }, Shape = new MarkerShape(1, false, false, true, "Crossing") };
-        var crossingMarker = new FakeMarker { Id = "Mcrs", Segment = "S377", End = "b", Distance = 4, Position = new double[] { 26, 1, 2 }, Shape = new MarkerShape(1, false, false, false, "Crossing") };
+        var whistle = new FakeMarker { Id = "M9i8", Segment = "S377", End = "a", Distance = 7.511661, Shape = FakeMarkerShape.Generic };
+        var pad = new FakeMarker { Id = "Mpad", Segment = "S377", End = "a", Distance = 9, Position = new double[] { 25, 1, 2 }, Shape = FakeMarkerShape.CrossingPad };
+        var crossingMarker = new FakeMarker { Id = "Mcrs", Segment = "S377", End = "b", Distance = 4, Position = new double[] { 26, 1, 2 }, Shape = FakeMarkerShape.CrossingType };
         foreach (var (path, m) in new[] { (WhistlePath, whistle), (PadPath, pad), (CrossingMarkerPath, crossingMarker) }) { world.Objects[path] = new List<object> { m }; world.Load(m); world.Relative(m); }
         var tracks = new TrackScene();
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });

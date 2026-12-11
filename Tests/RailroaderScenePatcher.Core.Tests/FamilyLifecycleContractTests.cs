@@ -21,7 +21,7 @@ static class FamilyLifecycleContractTests {
         public Func<PatchEditingSession, Outcome> Edit;
         public Func<bool> IsSerialized;
         public Func<bool> IsEdited;
-        public string MinVersion = VersionRequirement.Delivery;
+        public string MinVersion = "0.5.0";
         public Action InjectPreflightRefusal;
         public Action InjectRestoredFailure;
         public Action InjectIncompleteCleanup;
