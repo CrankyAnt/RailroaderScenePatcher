@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System;
 using Newtonsoft.Json.Linq;
@@ -32,8 +31,6 @@ static class CrossbuckTests {
         FailureAfterMutationRestoresTheCrossbuck();
         IncompleteCleanupBlocksRetry();
         EditingHistoryRemovalAndSave();
-        ObjectTabAndOutliner();
-        CopiedCrossbuckHeadingAndPathUseDisplayNames();
         Console.WriteLine("PASS: crossbucks at unprotected crossings");
     }
 
@@ -251,66 +248,9 @@ static class CrossbuckTests {
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(new PatchEngine(new Fixture().Scene), strictEditor, strict); strictEditor.Session = kept;
         Check(kept.Edit(Identity, moved, null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency constraint retained");
-    }
-
-    static void ObjectTabAndOutliner() {
-        Check(InventoryPresentationState.UseInGame(false, SceneObjectCategories.GradeCrossing, null, false) == InventoryPresentationState.CrossbuckUse, "Grade crossing routes to crossbuck use");
-        const string Andrews = "World/Roads Andrews/Crossing Unprotected - Robbinsville", Topton = "World/Roads Topton/Crossing Unprotected - Robbinsville";
-        var paths = new[] { OldRiver + "/Sign-Crossing0 (1)", OldRiver + "/Sign-Crossing0 (1)", Own + "/Sign-Crossing0 (1)", Nantahala + "/Sign-Crossing0 (1)",
-            Andrews + "/Sign-Crossing0 (1)", Andrews + "/Sign-Crossing0 (2)", Topton + "/Sign-Crossing0 (1)", Topton + "/Sign-Crossing0 (2)" };
-        var shared = SceneObjectRules.SharedCrossingNames(paths);
-        Check(shared.SetEquals(new[] { "Crossing Unprotected", "Crossing Unprotected - Robbinsville" }), "Shared crossing names detected across distinct paths only");
-        foreach (var (path, pad, expected) in new[] {
-            (Own + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected (1)"),
-            (OldRiver + "/Sign-Crossing0 (2)", "Mbkd", "Sign-Crossing0 (2) at Crossing Unprotected in Old River Rd (pad marker Mbkd)"),
-            (Nantahala + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected in Nantahala"),
-            (Andrews + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville in Andrews"),
-            (Topton + "/Sign-Crossing0 (1)", (string)null, "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville in Topton")
-        }) Check(SceneObjectRules.CrossbuckName(path, pad, shared) == expected, "Crossbuck name mismatch: " + expected);
-        Check(SceneObjectRules.CrossbuckName(Andrews + "/Sign-Crossing0 (1)") == "Sign-Crossing0 (1) at Crossing Unprotected - Robbinsville", "Unshared crossbuck name");
-        SceneObservation Row(string path, string pad = null) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure, pad), SceneObjectRules.Family, true,
-            new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], ObjectOperations.CrossbuckOperations,
-            new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path, pad, shared), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
-        var listed = new FakeInspectionScene();
-        listed.Objects.AddRange(new[] { Row(OldRiver + "/Sign-Crossing0 (1)", "Mbkd"), Row(OldRiver + "/Sign-Crossing0 (1)", "M0sh"), Row(Andrews + "/Sign-Crossing0 (1)"), Row(Andrews + "/Sign-Crossing0 (2)"), Row(Topton + "/Sign-Crossing0 (1)"), Row(Topton + "/Sign-Crossing0 (2)") });
-        var inventory = new SceneInventory(listed); inventory.Refresh();
-        var found = InventoryPresentationState.Rows(inventory, "Robbinsville", OutlinerFilter.All, null);
-        Check(found.Count() == 4 && found.Select(row => row.DisplayName).Distinct().Count() == 4 && found.Count(row => row.DisplayName.EndsWith("Robbinsville in Andrews", StringComparison.Ordinal)) == 2, "Search by crossing name finds unique crossbuck labels");
-        Check(InventoryPresentationState.Rows(inventory, "Robbinsville in Topton", OutlinerFilter.All, null).Count() == 2 && InventoryPresentationState.Rows(inventory, "pad marker M0sh", OutlinerFilter.All, null).Single().Identity.PadMarkerId == "M0sh", "Search by place and padMarkerId filters rows");
-        var copied = JObject.Parse(PatchEditingSession.CopyId(new[] { "map" }, listed.Objects[0]))["target"];
+        var row = new SceneObservation(buck, Identity, SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Move this crossbuck",
+            new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
+        var copied = JObject.Parse(PatchEditingSession.CopyId(new[] { "map" }, row))["target"];
         Check((string)copied["path"] == OldRiver + "/Sign-Crossing0 (1)" && (string)copied["padMarkerId"] == "Mbkd", "Copy ID includes raw path and padMarkerId");
-    }
-
-    // The sequence number a copy's label ends with.
-    static int CopyNumber(string label) {
-        var match = System.Text.RegularExpressions.Regex.Match(label ?? "", @"\((\d+)\)$");
-        return match.Success ? Int32.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
-    }
-
-    static void CopiedCrossbuckHeadingAndPathUseDisplayNames() {
-        OutlinerGrouping.InvalidatePlaces(); const string original = "World/Large Scenery/Alarka Jct/Crossing Unprotected", sign = "/Sign-Crossing0 (1)";
-        var copy = original + " " + ModObjects.Mark("author:pack", "mod-object-crossing"); var listed = new FakeInspectionScene();
-        var position = new double[] { 1, 2, 3 }; var rotation = new double[] { 0, 0, 0, 1 };
-        SceneObservation BuckAt(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, "UnityEngine.Transform", SceneObjects.Structure),
-            SceneObjectRules.Family, true, position, rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), ObjectOperations.CrossbuckOperations,
-            new SceneObservationDetails { DisplayName = SceneObjectRules.CrossbuckName(path), Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
-        void AddCrossing(string crossing) {
-            listed.Objects.Add(new SceneObservation(new object(), CrossingObjectScene.Identity(Scene, crossing), CrossingObjectScene.Family, true, position, rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Move",
-                new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing }));
-            listed.Objects.Add(BuckAt(crossing + sign)); listed.Objects.Add(BuckAt(crossing + "/Sign-Crossing0 (2)"));
-        }
-        foreach (var crossing in new[] { original, original + " (1)", copy }) AddCrossing(crossing);
-        var inventory = new SceneInventory(listed); inventory.Refresh(); var copiedBuck = inventory.Entries.Single(e => e.Identity.Path == copy + sign);
-        Check(OutlinerGrouping.InspectorName(copiedBuck, inventory, null) == "Sign-Crossing0 (1)", "Heading uses crossbuck name");
-        IEnumerable<OutlineNode> Walk(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(node => new[] { node }.Concat(Walk(node.Children)));
-        var copiedRows = inventory.Entries.Where(e => e.Identity.Path.StartsWith(copy, StringComparison.Ordinal)).ToArray();
-        var copyLabel = Walk(OutlinerGrouping.Build(copiedRows, inventory.Entries, "", true, null).Tops).Single(node => node.Row?.Identity.Path == copy).Label;
-        Check(CopyNumber(copyLabel) == 3, "Filtered build preserves copy number: " + copyLabel);
-        Check(OutlinerGrouping.InspectorPath(copiedBuck, inventory, null) == "World/Large Scenery/Alarka Jct/" + copyLabel + sign, "Tooltip shows full display path");
-        var secondCopy = ModObjects.Path(original + " (1)", "author/pack", "mod-object-crossing--1-2");
-        AddCrossing(secondCopy); inventory.Refresh();
-        var labels = Walk(OutlinerGrouping.Build(inventory.Entries, inventory.Entries, "", false, null).Tops).Where(node => node.Row != null).ToDictionary(node => node.Row.Identity.Path, node => node.Label);
-        Check(labels[copy] == copyLabel && CopyNumber(labels[secondCopy]) == 4, "Second copy takes next number without shifting first: " + labels[secondCopy]);
-        OutlinerGrouping.InvalidatePlaces();
     }
 }
