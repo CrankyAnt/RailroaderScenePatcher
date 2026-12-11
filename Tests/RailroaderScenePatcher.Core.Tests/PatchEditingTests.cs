@@ -15,12 +15,24 @@ using RailroaderScenePatcher.Core.Scene;
 
 static class PatchEditingTests {
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
-    static Placement PlacementAt(double x, double y = 2, double z = 3) => new Placement(new[] { x, y, z }, new[] { 0.0, 0.0, 0.0, 1.0 });
+    static readonly double[] Identity = { 0.0, 0.0, 0.0, 1.0 }, HalfTurn = { 0.0, 1.0, 0.0, 0.0 }, ZeroRotation = { 0.0, 0.0, 0.0, 0.0 };
+    static readonly double[] WithinTolerance = { 7.0002, 8, 9 }, BeyondTolerance = { 7.002, 8, 9 }, NotANumber = { 1.0, 2.0, Double.NaN }, Valid = { 1.0, 2.0, 3.0 };
+    static readonly double[] Origin123 = { 1.0, 2, 3 }, HalfMillimetre = { 1.0005, 2, 3 }, PastHalfMillimetre = { 1.0006, 2, 3 }, OneValue = { 1.0 };
+    static readonly double[] TurnedX = { 0.0, 1, 0, 0 }, TurnedXNegated = { 0.0, -1, 0, 0 }, TurnedXSlightly = { 0.0, 0.9999, 0, 0.01414 };
+    static readonly string[] UpperLayerOverBushnell = { "other/upper-layer", "rr/bushnell-whittier" }, StationPatch = { "author/station-patch" };
+    static readonly int[] FirstTwoPauses = { 50, 100 }, AllFourPauses = { 50, 100, 150, 200 };
+    static Placement PlacementAt(double x, double y = 2, double z = 3) => new Placement(new[] { x, y, z }, Identity);
+    static JToken Modifications(JObject file) => NotNull(file["modifications"]);
+    static JToken Modification(JObject file, string id) => NotNull(Modifications(file)[id]);
+    static JToken FirstModification(JObject file) => NotNull(NotNull(Modifications(file).First).First);
+    static double PositionX(JToken modification) => (double)NotNull(NotNull(NotNull(modification["placement"])["position"])[0]);
+    static string? MapId(JObject file) => (string?)NotNull(file["sourceMap"])["mapId"];
+    static JToken RequiredOf(JObject info) => NotNull(NotNull(info["dependencies"])["required"]);
     static string Mod(string id, string path, string body) => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}," + body + ",\"dependsOn\":[]}";
     static string Fixed(double x) => "\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",2,3],\"rotation\":[0,0,0,1]}";
-    static EditSessionWorld NewWorld(string patch = null, string info = null, IStorage files = null, string[] maps = null, string[] mapPatches = null, string scenePatchFileKey = "") =>
+    static EditSessionWorld NewWorld(string? patch = null, string? info = null, IStorage? files = null, string[]? maps = null, string[]? mapPatches = null, string scenePatchFileKey = "") =>
         new EditSessionWorld(patch, info, files, maps, mapPatches, scenePatchFileKey);
-    static string[] Required(EditSessionWorld w) => JObject.Parse(w.Store.Info)["dependencies"]["required"].Select(x => (string)x).ToArray();
+    static string?[] Required(EditSessionWorld w) => RequiredOf(JObject.Parse(w.Store.Info)).Select(x => (string?)x).ToArray();
     static readonly string[] NoLayers = { "author/own-map" }, OneLayer = { "author/own-map", "rr/bushnell-whittier" }, TwoLayers = { "author/own-map", "other/upper-layer", "rr/bushnell-whittier" };
 
     internal static void Run() {
@@ -55,7 +67,7 @@ static class PatchEditingTests {
         }
         w.Store.Patch = external; w.Session.CheckFileVersion();
         Assert(w.Session.KeepEditorVersion().Applied && w.MapEditor.ClickSave() == null && w.MapEditor.TerrainWrites == 1 && w.MapEditor.NativeWrites == 1
-            && !w.MapEditor.IsDirty && (double)w.Saved["modifications"]["move-p"]["placement"]["position"][0] == 120, "After choice, Save writes all");
+            && !w.MapEditor.IsDirty && PositionX(Modification(w.Saved, "move-p")) == 120, "After choice, Save writes all");
         Assert(NewWorld(Doc(Mod("move-p", "p", Fixed(112)))).Session.SaveRefusalBeforeWrite() == null, "Clean world has no refusal");
         var none = NewWorld(); none.MapEditor.NativeEdit(1); Assert(none.MapEditor.ClickSave() == null && none.MapEditor.NativeWrites == 1, "Native-only editor saves natively");
     }
@@ -86,41 +98,40 @@ static class PatchEditingTests {
         var spaced = JObject.Parse(text).ToString(Newtonsoft.Json.Formatting.Indented);
         var reordered = NewWorld(spaced); Assert(reordered.MapEditor.ClickSave() == null && reordered.Store.PatchWrites == 0 && reordered.Store.Patch == spaced, "Spacing difference skips patch");
         w.Session.Edit(P, PlacementAt(140), null);
-        Assert(w.MapEditor.IsDirty && w.MapEditor.ClickSave() == null && w.Store.PatchWrites == 1 && (double)w.Saved["modifications"]["move-p"]["placement"]["position"][0] == 140
+        Assert(w.MapEditor.IsDirty && w.MapEditor.ClickSave() == null && w.Store.PatchWrites == 1 && PositionX(Modification(w.Saved, "move-p")) == 140
             && w.MapEditor.ClickSave() == null && w.Store.PatchWrites == 1, "Changed content writes once");
     }
     static void NewScenePatchFilesNameTheBottomMapLayer() {
         foreach (var (maps, expected) in new[] { (NoLayers, "author/own-map"), (OneLayer, "rr/bushnell-whittier"), (TwoLayers, "rr/bushnell-whittier") }) {
             var w = NewWorld(maps: maps);
-            Assert(w.Session.Blocked == null && (string)w.ScenePatchFile["sourceMap"]["mapId"] == expected
-                && w.Session.Edit(P, PlacementAt(112), null).Applied && w.MapEditor.Save() == null && (string)w.Saved["sourceMap"]["mapId"] == expected, "New file writes " + expected);
+            Assert(w.Session.Blocked == null && MapId(w.ScenePatchFile) == expected
+                && w.Session.Edit(P, PlacementAt(112), null).Applied && w.MapEditor.Save() == null && MapId(w.Saved) == expected, "New file writes " + expected);
             var reopened = NewWorld(w.Store.Patch, w.Store.Info, maps: maps);
             Assert(reopened.Session.Blocked == null && reopened.Box.X == 12 && !reopened.MapEditor.IsDirty, "Saved file reopens cleanly");
         }
-        Assert((string)NewWorld(maps: new[] { "other/upper-layer", "rr/bushnell-whittier" }).ScenePatchFile["sourceMap"]["mapId"] == "rr/bushnell-whittier", "Editing layer names bottom layer");
+        Assert(MapId(NewWorld(maps: UpperLayerOverBushnell).ScenePatchFile) == "rr/bushnell-whittier", "Editing layer names bottom layer");
     }
     static void CopyIdNamesTheScenePatchFilesSceneTargetMap() {
-        var entry = new SceneObservation(new Box(), P, "Board", true, new[] { 112.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement");
+        var entry = new SceneObservation(new Box(), P, "Board", true, new[] { 112.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Fixed placement");
         foreach (var (maps, expected) in new[] { (NoLayers, "author/own-map"), (TwoLayers, "rr/bushnell-whittier") }) {
             var copied = JObject.Parse(NewWorld(maps: maps).Session.CopyId(entry));
-            Assert((string)copied["sourceMap"]["mapId"] == expected && (string)copied["target"]["path"] == "p" && (double)copied["placement"]["position"][0] == 112, "Copy ID names " + expected);
+            Assert(MapId(copied) == expected && (string?)NotNull(copied["target"])["path"] == "p" && PositionX(copied) == 112, "Copy ID names " + expected);
         }
         var existing = NewWorld(Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"author/own-map\""), maps: TwoLayers);
-        Assert(existing.Session.Blocked == null && (string)JObject.Parse(existing.Session.CopyId(entry))["sourceMap"]["mapId"] == "author/own-map"
-            && (string)JObject.Parse(PatchEditingSession.CopyId(TwoLayers, entry))["sourceMap"]["mapId"] == "rr/bushnell-whittier"
+        Assert(existing.Session.Blocked == null && MapId(JObject.Parse(existing.Session.CopyId(entry))) == "author/own-map"
+            && MapId(JObject.Parse(PatchEditingSession.CopyId(TwoLayers, entry))) == "rr/bushnell-whittier"
             && NewWorld(maps: TwoLayers).Session.CopyIdRefusal == null && existing.Session.CopyIdRefusal == null, "Copy ID resolves mapId");
         foreach (var text in new[] { "{broken", "{\"formatVersion\":1,\"sourceMap\":{},\"modifications\":{}}", "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":3},\"modifications\":{}}" }) {
             var blocked = NewWorld(text, maps: TwoLayers);
             Assert(blocked.Session.Blocked != null && blocked.Session.CopyIdRefusal == blocked.Session.Blocked, "Blocked file refuses Copy ID");
-            try { blocked.Session.CopyId(entry); throw new Exception("CopyId did not throw"); }
+            try { blocked.Session.CopyId(entry); throw new TestFailureException("CopyId did not throw"); }
             catch (InvalidOperationException e) { Assert(e.Message == blocked.Session.Blocked, "Copy ID throws session refusal"); }
         }
     }
-    // A map patch is refused as such, naming the map patch, not as a map that matches no layer.
-    static bool MapPatchRefusal(string message) => message != null && message.Contains("author/station-patch") && !message.StartsWith(SceneTargetMapCheck.Mismatch, StringComparison.Ordinal);
+    static bool MapPatchRefusal(string? message) => message != null && message.Contains("author/station-patch") && !message.StartsWith(SceneTargetMapCheck.Mismatch, StringComparison.Ordinal);
     static void AScenePatchFileNamingAMapPatchIsRefusedInTheEditor() {
         var maps = new[] { "author/station-patch", "rr/bushnell-whittier" };
-        EditSessionWorld InPatch(string patch) => NewWorld(patch, maps: maps, mapPatches: new[] { "author/station-patch" });
+        EditSessionWorld InPatch(string? patch) => NewWorld(patch, maps: maps, mapPatches: StationPatch);
         var naming = Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"author/station-patch\"");
         var refused = InPatch(naming);
         Assert(MapPatchRefusal(refused.Session.Blocked)
@@ -131,27 +142,27 @@ static class PatchEditingTests {
             && diagnosis.Expected == null && MapPatchRefusal(diagnosis.Message) && diagnosis.Message.Contains("rr/bushnell-whittier"), "Engine and diagnosis flag map patch");
         var accepted = InPatch(Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"rr/bushnell-whittier\""));
         Assert(accepted.Session.Blocked == null && accepted.Box.X == 12 && accepted.Session.Edit(P, PlacementAt(130), null).Applied && accepted.MapEditor.Save() == null
-            && (string)accepted.Saved["sourceMap"]["mapId"] == "rr/bushnell-whittier", "Bottom layer accepted");
+            && MapId(accepted.Saved) == "rr/bushnell-whittier", "Bottom layer accepted");
         var other = InPatch(Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"other/map\""));
         var otherHint = other.Session.ScenePatchFileDiagnostics.Single(d => d.Path == "sourceMap.mapId").Expected;
-        Assert(other.Session.Blocked.StartsWith(SceneTargetMapCheck.Mismatch, StringComparison.Ordinal) && otherHint.Contains("rr/bushnell-whittier") && !otherHint.Contains("author/station-patch"), "Known maps exclude map patches");
+        Assert(NotNull(other.Session.Blocked).StartsWith(SceneTargetMapCheck.Mismatch, StringComparison.Ordinal) && otherHint.Contains("rr/bushnell-whittier") && !otherHint.Contains("author/station-patch"), "Known maps exclude map patches");
         var caps = new SceneCapabilities(() => maps) { MapPatches = () => new[] { "author/station-patch" } };
-        Assert(caps.MapPatchIds.SequenceEqual(new[] { "author/station-patch" }) && MapPatchRefusal(SceneTargetMapCheck.Problem(caps, "author/station-patch"))
+        Assert(caps.MapPatchIds.SequenceEqual(StationPatch) && MapPatchRefusal(SceneTargetMapCheck.Problem(caps, "author/station-patch"))
             && SceneTargetMapCheck.Problem(caps, "rr/bushnell-whittier") == null, "SceneCapabilities enforces map patch check");
         var throughEngine = new PatchEngine(caps).Apply(naming, "author/pack");
         Assert(throughEngine.Error != null && MapPatchRefusal(throughEngine.Error) && throughEngine.MapEditorOnly, "Engine over SceneCapabilities refuses map patch");
         var withoutHost = new SceneCapabilities(() => maps);
         Assert(!withoutHost.MapPatchIds.Any() && SceneTargetMapCheck.Problem(withoutHost, "author/station-patch") == null, "Without host list no map patch is known");
         var fresh = InPatch(null);
-        Assert(fresh.Session.Blocked == null && fresh.Session.Edit(P, PlacementAt(112), null).Applied && fresh.MapEditor.Save() == null && (string)fresh.Saved["sourceMap"]["mapId"] == "rr/bushnell-whittier", "New file in map patch names bottom layer");
+        Assert(fresh.Session.Blocked == null && fresh.Session.Edit(P, PlacementAt(112), null).Applied && fresh.MapEditor.Save() == null && MapId(fresh.Saved) == "rr/bushnell-whittier", "New file in map patch names bottom layer");
     }
     static void ExistingSceneTargetMapsAreKept() {
         foreach (var (maps, named) in new[] { (TwoLayers, "author/own-map"), (TwoLayers, "other/upper-layer"), (TwoLayers, "rr/bushnell-whittier"), (NoLayers, "author/own-map") }) {
             var w = NewWorld(Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"" + named + "\""), maps: maps);
-            Assert(w.Session.Blocked == null && (string)w.ScenePatchFile["sourceMap"]["mapId"] == named && w.Session.Edit(P, PlacementAt(130), null).Applied
-                && (string)w.ScenePatchFile["sourceMap"]["mapId"] == named && w.MapEditor.Save() == null && (string)w.Saved["sourceMap"]["mapId"] == named, "Edit and Save keep " + named);
+            Assert(w.Session.Blocked == null && MapId(w.ScenePatchFile) == named && w.Session.Edit(P, PlacementAt(130), null).Applied
+                && MapId(w.ScenePatchFile) == named && w.MapEditor.Save() == null && MapId(w.Saved) == named, "Edit and Save keep " + named);
             var reread = NewWorld(w.Store.Patch, w.Store.Info, maps: maps);
-            Assert(reread.Session.Blocked == null && (string)reread.ScenePatchFile["sourceMap"]["mapId"] == named && reread.Box.X == 30, "Reread keeps " + named);
+            Assert(reread.Session.Blocked == null && MapId(reread.ScenePatchFile) == named && reread.Box.X == 30, "Reread keeps " + named);
         }
         var written = NewWorld(Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"rr/bushnell-whittier\""), maps: OneLayer);
         written.Session.Edit(P, PlacementAt(130), null); written.MapEditor.Save();
@@ -164,42 +175,42 @@ static class PatchEditingTests {
     static void EqualValuesAreNotStored() {
         var w = NewWorld();
         var enable = w.Session.Edit(P, null, true);
-        Assert(enable.Applied && enable.Unchanged && !enable.Reverted && w.ScenePatchFile["modifications"].Count() == 0 && !w.MapEditor.CanUndo && !w.Session.IsChanged(P), "Underlying equal stores nothing");
+        Assert(enable.Applied && enable.Unchanged && !enable.Reverted && !Modifications(w.ScenePatchFile).Any() && !w.MapEditor.CanUndo && !w.Session.IsChanged(P), "Underlying equal stores nothing");
         Assert(w.Session.Edit(P, null, false).Applied && !w.Box.Active && w.Session.IsChanged(P), "Disable stored");
         var groups = w.MapEditor.UndoGroups.Count;
         var again = w.Session.Edit(P, null, false); Assert(again.Applied && again.Unchanged && w.MapEditor.UndoGroups.Count == groups, "Repeated equal stores nothing");
         var back = w.Session.Edit(P, null, true);
-        Assert(back.Applied && back.Reverted && !back.Unchanged && w.Box.Active && w.ScenePatchFile["modifications"].Count() == 0 && !w.Session.IsChanged(P) && w.MapEditor.UndoGroups.Count == groups + 1, "Revert removes modification");
+        Assert(back.Applied && back.Reverted && !back.Unchanged && w.Box.Active && !Modifications(w.ScenePatchFile).Any() && !w.Session.IsChanged(P) && w.MapEditor.UndoGroups.Count == groups + 1, "Revert removes modification");
         w.MapEditor.Undo(); Assert(!w.Box.Active && w.Session.IsChanged(P), "Undo restores disable");
         w.MapEditor.Redo(); Assert(w.Box.Active && !w.Session.IsChanged(P), "Redo reverts again");
 
         Assert(w.Session.Edit(P, PlacementAt(112), null).Applied && w.Session.Edit(P, null, false).Applied, "Placement and disable");
-        var kept = w.Session.Edit(P, null, true); var item = (JObject)w.ScenePatchFile["modifications"].First.First;
+        var kept = w.Session.Edit(P, null, true); var item = NotNull((JObject?)FirstModification(w.ScenePatchFile));
         Assert(kept.Reverted && item["active"] == null && item["placement"] != null && w.Box.Active && w.Box.X == 12, "Reverting one setting keeps the other");
-        var returned = w.Session.Edit(P, new Placement(new[] { 7.0002, 8, 9 }, new[] { 0.0, 1.0, 0.0, 0.0 }), null);
-        Assert(returned.Applied && returned.Reverted && w.ScenePatchFile["modifications"].Count() == 0 && Math.Abs(w.Box.X + 93) < .001, "Placement within tolerance reverts");
-        var moved = w.Session.Edit(P, new Placement(new[] { 7.002, 8, 9 }, new[] { 0.0, 1.0, 0.0, 0.0 }), null);
-        Assert(moved.Applied && !moved.Reverted && w.ScenePatchFile["modifications"].Count() == 1, "2mm change stored");
+        var returned = w.Session.Edit(P, new Placement(WithinTolerance, HalfTurn), null);
+        Assert(returned.Applied && returned.Reverted && !Modifications(w.ScenePatchFile).Any() && Math.Abs(w.Box.X + 93) < .001, "Placement within tolerance reverts");
+        var moved = w.Session.Edit(P, new Placement(BeyondTolerance, HalfTurn), null);
+        Assert(moved.Applied && !moved.Reverted && Modifications(w.ScenePatchFile).Count() == 1, "2mm change stored");
 
-        Assert(PatchEditingSession.SameRotation(new[] { 0.0, 1, 0, 0 }, new[] { 0.0, -1, 0, 0 }) && !PatchEditingSession.SameRotation(new[] { 0.0, 1, 0, 0 }, new[] { 0.0, 0.9999, 0, 0.01414 })
-            && PatchEditingSession.SamePosition(new[] { 1.0, 2, 3 }, new[] { 1.0005, 2, 3 }) && !PatchEditingSession.SamePosition(new[] { 1.0, 2, 3 }, new[] { 1.0006, 2, 3 }) && !PatchEditingSession.SamePosition(new[] { 1.0 }, null), "Tolerances");
+        Assert(PatchEditingSession.SameRotation(TurnedX, TurnedXNegated) && !PatchEditingSession.SameRotation(TurnedX, TurnedXSlightly)
+            && PatchEditingSession.SamePosition(Origin123, HalfMillimetre) && !PatchEditingSession.SamePosition(Origin123, PastHalfMillimetre) && !PatchEditingSession.SamePosition(OneValue, null), "Tolerances");
 
         var hand = NewWorld(Doc(Mod("m", "p", "\"active\":true")));
-        Assert(hand.Session.IsChanged(P) && hand.Box.Active && hand.Session.Edit(P, PlacementAt(112), null).Applied && (bool)hand.ScenePatchFile["modifications"].First.First["active"]
-            && hand.Session.Edit(P, null, true).Unchanged && (bool)hand.ScenePatchFile["modifications"].First.First["active"], "Hand-written equal value kept");
+        Assert(hand.Session.IsChanged(P) && hand.Box.Active && hand.Session.Edit(P, PlacementAt(112), null).Applied && (bool)NotNull(FirstModification(hand.ScenePatchFile)["active"])
+            && hand.Session.Edit(P, null, true).Unchanged && (bool)NotNull(FirstModification(hand.ScenePatchFile)["active"]), "Hand-written equal value kept");
     }
     static void ActivityFollowsTheSameRoute() {
         var w = NewWorld();
         Assert(w.Session.Edit(P, null, false).Applied && !w.Box.Active && w.Box.X == -93, "Disable applies without moving");
-        var item = (JObject)w.ScenePatchFile["modifications"].First.First;
-        Assert(item["active"].Type == JTokenType.Boolean && !(bool)item["active"] && item["placement"] == null, "Activity-only change stored");
+        var item = NotNull((JObject?)FirstModification(w.ScenePatchFile));
+        Assert(NotNull(item["active"]).Type == JTokenType.Boolean && !(bool)NotNull(item["active"]) && item["placement"] == null, "Activity-only change stored");
         var replay = new Scene(); var fresh = new Box(); replay.Objects["p"] = new List<object> { fresh };
         var engine = new PatchEngine(replay);
-        Assert(engine.Apply(w.Session.ScenePatchFileText).Outcomes.Values.Single().Applied && !fresh.Active, "Runtime applies disable");
-        fresh.Active = true; Assert(engine.Apply(w.Session.ScenePatchFileText).Outcomes.Values.Single().Applied && !fresh.Active, "Reapply keeps disable");
-        w.MapEditor.Undo(); Assert(w.Box.Active && w.ScenePatchFile["modifications"].Count() == 0, "Undo restores activity");
-        w.MapEditor.Redo(); Assert(!w.Box.Active && w.Session.Edit(P, PlacementAt(112), null).Applied && !w.Box.Active && w.Box.X == 12 && w.ScenePatchFile["modifications"].Count() == 1, "Redo and placement combine");
-        Assert(w.MapEditor.Save() == null && !w.MapEditor.IsDirty && !(bool)w.Saved["modifications"].First.First["active"], "Save persists activity");
+        Assert(engine.Apply(NotNull(w.Session.ScenePatchFileText)).Outcomes.Values.Single().Applied && !fresh.Active, "Runtime applies disable");
+        fresh.Active = true; Assert(engine.Apply(NotNull(w.Session.ScenePatchFileText)).Outcomes.Values.Single().Applied && !fresh.Active, "Reapply keeps disable");
+        w.MapEditor.Undo(); Assert(w.Box.Active && !Modifications(w.ScenePatchFile).Any(), "Undo restores activity");
+        w.MapEditor.Redo(); Assert(!w.Box.Active && w.Session.Edit(P, PlacementAt(112), null).Applied && !w.Box.Active && w.Box.X == 12 && Modifications(w.ScenePatchFile).Count() == 1, "Redo and placement combine");
+        Assert(w.MapEditor.Save() == null && !w.MapEditor.IsDirty && !(bool)NotNull(FirstModification(w.Saved)["active"]), "Save persists activity");
         foreach (var value in new[] { "\"no\"", "1" }) {
             var target = new Scene(); var off = new Box { Active = false }; target.Objects["p"] = new List<object> { off };
             var rejected = new PatchEngine(target).Apply(Doc(Mod("a", "p", "\"active\":" + value))).Outcomes["a"];
@@ -208,9 +219,9 @@ static class PatchEditingTests {
     }
     static void UndoAndRedoAreOneCoherentChange() {
         var w = NewWorld(); w.Session.Edit(P, PlacementAt(112), false); Assert(w.MapEditor.UndoGroups.Count == 1 && w.MapEditor.IsDirty, "One edit is one undo group");
-        w.MapEditor.Undo(); Assert(w.AtUnderlying && w.ScenePatchFile["modifications"].Count() == 0 && !w.MapEditor.IsDirty, "Undo reverts all");
-        w.MapEditor.Redo(); Assert(w.Box.X == 12 && !w.Box.Active && w.ScenePatchFile["modifications"].Count() == 1 && w.MapEditor.IsDirty, "Redo reapplies");
-        w.Session.Edit(P, PlacementAt(140), null); w.MapEditor.Undo(); Assert(w.Box.X == 12 && (double)w.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 112, "Second undo returns to first edit");
+        w.MapEditor.Undo(); Assert(w.AtUnderlying && !Modifications(w.ScenePatchFile).Any() && !w.MapEditor.IsDirty, "Undo reverts all");
+        w.MapEditor.Redo(); Assert(w.Box.X == 12 && !w.Box.Active && Modifications(w.ScenePatchFile).Count() == 1 && w.MapEditor.IsDirty, "Redo reapplies");
+        w.Session.Edit(P, PlacementAt(140), null); w.MapEditor.Undo(); Assert(w.Box.X == 12 && PositionX(FirstModification(w.ScenePatchFile)) == 112, "Second undo returns to first edit");
         w.Scene.Origin = 110; w.MapEditor.Redo(); Assert(w.Box.X == 30, "Redo uses current origin"); w.Scene.Origin = 100;
     }
     static void MixedHistoryKeepsSavedIdentity() {
@@ -222,16 +233,16 @@ static class PatchEditingTests {
         Assert(!w.MapEditor.NativeDirty && w.MapEditor.IsDirty && !w.MapEditor.CanRedo && w.Session.Outstanding(w.MapEditor.NativeDirty).SequenceEqual(new[] { PatchEditingSession.NativeData }), "Branched native stays dirty");
         w.MapEditor.Undo(); w.Session.Edit(P, PlacementAt(150), null);
         Assert(!w.MapEditor.NativeDirty && w.MapEditor.IsDirty && w.Session.Outstanding(false).Contains(PatchEditingSession.PatchData)
-            && w.MapEditor.Save() == null && !w.MapEditor.IsDirty && (double)w.Saved["modifications"].First.First["placement"]["position"][0] == 150, "Saving branch records new identity");
+            && w.MapEditor.Save() == null && !w.MapEditor.IsDirty && PositionX(FirstModification(w.Saved)) == 150, "Saving branch records new identity");
     }
     static void RemovalRecomputesUnderlyingState() {
         var w = NewWorld(DocWith(Mod("move-p", "p", Fixed(112)) + "," + Mod("move-q", "q", Fixed(160)), "\"future\":{\"keep\":true},"));
         Assert(w.Box.X == 12 && w.Other.X == 60 && !w.MapEditor.IsDirty, "Loaded file is clean");
         w.Session.Edit(Q, PlacementAt(170), null); w.Session.Edit(P, PlacementAt(130), null);
-        Assert(w.Session.Remove(P).Applied && w.AtUnderlying && w.Other.X == 70 && w.ScenePatchFile["modifications"].Count() == 1
-            && w.ScenePatchFile["modifications"]["move-q"] != null && (bool)w.ScenePatchFile["future"]["keep"], "Removal restores underlying state");
-        w.MapEditor.Undo(); Assert(w.Box.X == 30 && w.ScenePatchFile["modifications"].Count() == 2 && (double)w.ScenePatchFile["modifications"]["move-p"]["placement"]["position"][0] == 130, "Undo restores removed entry");
-        w.MapEditor.Redo(); Assert(w.AtUnderlying && w.MapEditor.Save() == null && w.Saved["modifications"].Count() == 1 && !w.Session.Remove(P).Applied, "Saved removal persists");
+        Assert(w.Session.Remove(P).Applied && w.AtUnderlying && w.Other.X == 70 && Modifications(w.ScenePatchFile).Count() == 1
+            && Modifications(w.ScenePatchFile)["move-q"] != null && (bool)NotNull(NotNull(w.ScenePatchFile["future"])["keep"]), "Removal restores underlying state");
+        w.MapEditor.Undo(); Assert(w.Box.X == 30 && Modifications(w.ScenePatchFile).Count() == 2 && PositionX(Modification(w.ScenePatchFile, "move-p")) == 130, "Undo restores removed entry");
+        w.MapEditor.Redo(); Assert(w.AtUnderlying && w.MapEditor.Save() == null && Modifications(w.Saved).Count() == 1 && !w.Session.Remove(P).Applied, "Saved removal persists");
         var two = NewWorld(Doc(Mod("pose", "p", Fixed(112)) + "," + Mod("off", "p", "\"active\":false")));
         Assert(two.Box.X == 12 && !two.Box.Active && !two.Session.Remove(P).Applied && two.Box.X == 12, "Multiple manual entries block removal");
     }
@@ -239,27 +250,27 @@ static class PatchEditingTests {
         var w = NewWorld(); w.MapEditor.NativeEdit(1); w.Session.Edit(P, PlacementAt(112), null);
         Assert(w.Session.Outstanding(w.MapEditor.NativeDirty).SequenceEqual(new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata })
             && w.MapEditor.Save() == null && w.MapEditor.NativeWrites == 1 && w.Store.PatchWrites == 1 && w.Store.InfoWrites == 1, "Save writes all three participants");
-        Assert(Required(w).SequenceEqual(new[] { "rr/game >=0.6.2", "crankyant/scene-patcher >=0.1.0" }) && (string)JObject.Parse(w.Store.Info)["version"] == "1.0.0"
-            && w.Session.LastSave.Outstanding.Count == 0 && w.Session.LastSave.Completed.Count == 3 && !w.MapEditor.IsDirty && w.Box.X == 12, "Dependency added and Save cleans");
+        Assert(Required(w).SequenceEqual(new[] { "rr/game >=0.6.2", "crankyant/scene-patcher >=0.1.0" }) && (string?)JObject.Parse(w.Store.Info)["version"] == "1.0.0"
+            && NotNull(w.Session.LastSave).Outstanding.Count == 0 && NotNull(w.Session.LastSave).Completed.Count == 3 && !w.MapEditor.IsDirty && w.Box.X == 12, "Dependency added and Save cleans");
         w.MapEditor.NativeEdit(2); Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && w.Store.InfoWrites == 1 && w.MapEditor.NativeWrites == 2, "Unchanged participants skipped");
         var empty = NewWorld(); empty.MapEditor.NativeEdit(1); Assert(empty.MapEditor.Save() == null && empty.Store.Patch == null && empty.Store.InfoWrites == 0, "Empty mod writes no patch or metadata");
     }
     static void PartialWritesStayIdentifiedAndRetryable() {
         var w = NewWorld(); w.Session.Edit(P, PlacementAt(112), null);
         w.Store.FailInfo = true;
-        Assert(w.MapEditor.Save() != null && w.MapEditor.IsDirty && w.Box.X == 12 && w.ScenePatchFile["modifications"].Count() == 1 && w.Store.Patch == null && w.MapEditor.NativeWrites == 0, "Metadata failure keeps edit");
+        Assert(w.MapEditor.Save() != null && w.MapEditor.IsDirty && w.Box.X == 12 && Modifications(w.ScenePatchFile).Count() == 1 && w.Store.Patch == null && w.MapEditor.NativeWrites == 0, "Metadata failure keeps edit");
         w.Store.FailInfo = false; w.Store.FailPatch = true;
-        Assert(w.MapEditor.Save() != null && w.MapEditor.IsDirty && w.Session.LastSave.Completed.SequenceEqual(new[] { PatchEditingSession.Metadata }) && w.Store.InfoWrites == 1, "Patch failure reports metadata");
+        Assert(w.MapEditor.Save() != null && w.MapEditor.IsDirty && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { PatchEditingSession.Metadata }) && w.Store.InfoWrites == 1, "Patch failure reports metadata");
         w.Store.FailPatch = false; w.MapEditor.FailNative = true;
-        Assert(w.MapEditor.Save() != null && w.Session.LastSave.Completed.SequenceEqual(new[] { PatchEditingSession.PatchData }) && w.MapEditor.IsDirty && w.Store.PatchWrites == 1 && w.Box.X == 12, "Native failure reports patch");
+        Assert(w.MapEditor.Save() != null && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { PatchEditingSession.PatchData }) && w.MapEditor.IsDirty && w.Store.PatchWrites == 1 && w.Box.X == 12, "Native failure reports patch");
         w.MapEditor.FailNative = false; Assert(w.MapEditor.Save() == null && !w.MapEditor.IsDirty && w.Store.PatchWrites == 1 && w.Store.InfoWrites == 1 && w.MapEditor.NativeWrites == 1, "Retry writes only native");
-        w.Session.Edit(P, PlacementAt(120), null); var external = w.Store.Patch.Replace("112", "999"); w.Store.Patch = external;
+        w.Session.Edit(P, PlacementAt(120), null); var external = NotNull(w.Store.Patch).Replace("112", "999"); w.Store.Patch = external;
         Assert(w.MapEditor.Save() != null && w.Session.VersionState == FileVersionState.Changed && w.Store.Patch == external && w.MapEditor.IsDirty, "Retry refuses external change");
         var first = NewWorld(Doc(Mod("move-p", "p", Fixed(112))));
         first.MapEditor.NativeEdit(1); first.MapEditor.FailNative = true; first.MapEditor.Save(); first.MapEditor.FailNative = false;
         first.MapEditor.Undo(); first.MapEditor.NativeEdit(2); Assert(first.MapEditor.IsDirty, "Failed Save records no saved identity");
     }
-    static void WithFolder(string patch, string info, Action<string> run) {
+    static void WithFolder(string? patch, string info, Action<string> run) {
         var root = Path.Combine(Path.GetTempPath(), "RailroaderScenePatcherTests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "Data"));
         if (patch != null) File.WriteAllText(Path.Combine(root, "Data", "scene-patches.json"), patch);
@@ -271,8 +282,6 @@ static class PatchEditingTests {
         }
     }
     static string Listing(string root) => String.Join(",", Directory.GetFiles(root, "*", SearchOption.AllDirectories).Select(f => f.Substring(root.Length + 1).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal));
-    // Damage: a failing save-written callback must not fail the Save, must leave a trace, and must not let the patcher's own
-    // save count as an outside change: the write is announced again before the next read or version check.
     static void AnUnrecordedOwnSaveIsLoggedAndAnnouncedAgain() {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         WithFolder(saved, new Store().Info, root => {
@@ -293,8 +302,6 @@ static class PatchEditingTests {
             } finally { PatcherLog.Output = previous; }
         });
     }
-    // Damage, at the editor seam: after a Save whose save-written callback failed, the editor's check for outside changes still
-    // takes the file as its own save: no outside-change state, no protected file, and the owner learns of the write.
     static void AnUnrecordedOwnSaveStaysTheEditorsOwn() {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         WithFolder(saved, new Store().Info, root => {
@@ -318,7 +325,7 @@ static class PatchEditingTests {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         foreach (var (name, patch, fault, replace) in new[] {
             (PatchEditingSession.PatchData, saved, "scene-patches.json", false), (PatchEditingSession.PatchData, saved, "scene-patches.json", true),
-            (PatchEditingSession.PatchData, (string)null, "scene-patches.json", false), (PatchEditingSession.PatchData, (string)null, "scene-patches.json", true),
+            (PatchEditingSession.PatchData, (string?)null, "scene-patches.json", false), (PatchEditingSession.PatchData, (string?)null, "scene-patches.json", true),
             (PatchEditingSession.Metadata, saved, "Info.json", false), (PatchEditingSession.Metadata, saved, "Info.json", true),
         }) {
             var metadata = name == PatchEditingSession.Metadata; var info = Info(metadata ? "0.0.1" : "0.5.0");
@@ -329,13 +336,13 @@ static class PatchEditingTests {
                 w.Session.Edit(P, PlacementAt(130), null);
                 if (replace) files.FailReplace = fault; else files.FailWrite = fault;
                 var message = w.MapEditor.Save();
-                Assert(message != null && w.Session.LastSave.Outstanding.Contains(name)
+                Assert(message != null && NotNull(w.Session.LastSave).Outstanding.Contains(name)
                     && (patch == null ? !File.Exists(storage.PatchPath) : File.ReadAllBytes(storage.PatchPath).SequenceEqual(patchBytes))
                     && File.ReadAllBytes(storage.InfoPath).SequenceEqual(infoBytes) && Listing(root) == before && announced.Count == 0
-                    && w.MapEditor.IsDirty && w.Box.X == 30 && (double)w.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 130, name + ": interrupted write preserves files");
+                    && w.MapEditor.IsDirty && w.Box.X == 30 && PositionX(FirstModification(w.ScenePatchFile)) == 130, name + ": interrupted write preserves files");
                 files.FailWrite = files.FailReplace = null;
-                Assert(w.MapEditor.Save() == null && !w.MapEditor.IsDirty && (double)JObject.Parse(File.ReadAllText(storage.PatchPath))["modifications"].First.First["placement"]["position"][0] == 130
-                    && (metadata ? JObject.Parse(File.ReadAllText(storage.InfoPath))["dependencies"]["required"].Any(d => (string)d == "crankyant/scene-patcher >=0.1.0") : File.ReadAllBytes(storage.InfoPath).SequenceEqual(infoBytes))
+                Assert(w.MapEditor.Save() == null && !w.MapEditor.IsDirty && PositionX(FirstModification(JObject.Parse(File.ReadAllText(storage.PatchPath)))) == 130
+                    && (metadata ? RequiredOf(JObject.Parse(File.ReadAllText(storage.InfoPath))).Any(d => (string?)d == "crankyant/scene-patcher >=0.1.0") : File.ReadAllBytes(storage.InfoPath).SequenceEqual(infoBytes))
                     && announced.Count == 1 && announced[0] == File.ReadAllText(storage.PatchPath) && Listing(root) == "Data/scene-patches.json,Info.json", name + ": retry writes clean files");
             });
         }
@@ -344,7 +351,7 @@ static class PatchEditingTests {
             foreach (var leftover in new[] { storage.PatchPath, storage.InfoPath }) File.WriteAllText(leftover + ".saving", "{\"partial");
             var w = NewWorld(saved, Info("0.0.1"), storage); w.Session.Edit(P, PlacementAt(140), null);
             Assert(w.MapEditor.Save() == null && Listing(stale) == "Data/scene-patches.json,Info.json"
-                && (double)JObject.Parse(File.ReadAllText(storage.PatchPath))["modifications"].First.First["placement"]["position"][0] == 140, "Save cleans interrupted leftovers");
+                && PositionX(FirstModification(JObject.Parse(File.ReadAllText(storage.PatchPath)))) == 140, "Save cleans interrupted leftovers");
         });
     }
     static Action<int> Waited(List<string> log) => ms => { log.Add("pause " + ms); System.Threading.Thread.Sleep(ms); };
@@ -353,7 +360,7 @@ static class PatchEditingTests {
         var span = first < 0 ? new List<string>() : log.GetRange(first, last - first + 1);
         attempts = span.Count(e => e == "place " + file);
         Assert(span.Count == 2 * attempts - 1 && span.Where((e, i) => i % 2 == 0).All(e => e == "place " + file), "Attempts alternate with pauses");
-        return span.Where(e => e.StartsWith("pause ", StringComparison.Ordinal)).Select(e => int.Parse(e.Substring(6))).ToArray();
+        return span.Where(e => e.StartsWith("pause ", StringComparison.Ordinal)).Select(e => int.Parse(e.AsSpan(6), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     }
     static void ReplacementIsRetriedOnlyWhileTheFileIsHeld() {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
@@ -364,9 +371,9 @@ static class PatchEditingTests {
                 var w = NewWorld(saved, info, storage); w.Session.Edit(P, PlacementAt(130), null);
                 Assert(w.MapEditor.Save() == null && !w.MapEditor.IsDirty, target + ": transient hold succeeds");
                 var pauses = Pauses(files.Log, target, out var attempts);
-                Assert(attempts >= 3 && pauses.Take(2).SequenceEqual(new[] { 50, 100 })
-                    && (double)JObject.Parse(File.ReadAllText(storage.PatchPath))["modifications"].First.First["placement"]["position"][0] == 130
-                    && JObject.Parse(File.ReadAllText(storage.InfoPath))["dependencies"]["required"].Any(d => (string)d == "crankyant/scene-patcher >=0.1.0")
+                Assert(attempts >= 3 && pauses.Take(2).SequenceEqual(FirstTwoPauses)
+                    && PositionX(FirstModification(JObject.Parse(File.ReadAllText(storage.PatchPath)))) == 130
+                    && RequiredOf(JObject.Parse(File.ReadAllText(storage.InfoPath))).Any(d => (string?)d == "crankyant/scene-patcher >=0.1.0")
                     && Listing(root) == "Data/scene-patches.json,Info.json", target + ": retries with backoff");
             });
             WithFolder(saved, info, root => {
@@ -375,8 +382,8 @@ static class PatchEditingTests {
                 w.Session.Edit(P, PlacementAt(130), null); var message = w.MapEditor.Save();
                 var participant = target == "Info.json" ? PatchEditingSession.Metadata : PatchEditingSession.PatchData;
                 var held = Pauses(files.Log, target, out var tries);
-                Assert(message != null && w.Session.LastSave.Outstanding.Contains(participant)
-                    && tries == ModStorage.ReplaceAttempts && held.SequenceEqual(new[] { 50, 100, 150, 200 })
+                Assert(message != null && NotNull(w.Session.LastSave).Outstanding.Contains(participant)
+                    && tries == ModStorage.ReplaceAttempts && held.SequenceEqual(AllFourPauses)
                     && File.ReadAllBytes(storage.PatchPath).SequenceEqual(patchBytes) && (target == "scene-patches.json" || File.ReadAllBytes(storage.InfoPath).SequenceEqual(infoBytes))
                     && Listing(root) == "Data/scene-patches.json,Info.json" && w.MapEditor.IsDirty && w.Box.X == 30, target + ": bounded retry fails cleanly");
                 files.FailReplace = null; Assert(w.MapEditor.Save() == null && !w.MapEditor.IsDirty, target + ": retry after release succeeds");
@@ -406,7 +413,7 @@ static class PatchEditingTests {
             && w.MapEditor.Save() == null && Required(w).SequenceEqual(new[] { "crankyant/scene-patcher >=0.5.0" }) && w.Store.Info.Contains("0.10"), "Higher constraint preserved");
         w.MapEditor.Undo(); Assert(w.MapEditor.Save() == null && Required(w).Single() == "crankyant/scene-patcher >=0.5.0" && w.Store.InfoWrites == 0, "Satisfied constraint kept after Undo");
 
-        foreach (var (entry, placement, active, expected, writes, failText) in new (string, Placement, bool?, string, int, string)[] {
+        foreach (var (entry, placement, active, expected, writes, failText) in new (string, Placement?, bool?, string?, int, string?)[] {
             ("\"crankyant/scene-patcher >= 0.5.0 <2.0.0\"", PlacementAt(112), false, null, 0, null),
             ("\"crankyant/scene-patcher >=0.1.0 <1.0.0\"", null, false, "crankyant/scene-patcher >=0.2.0 <1.0.0", 1, null),
             ("\"crankyant/scene-patcher ^0.1.0\"", null, false, null, 0, "excludes the required minimum 0.2.0"),
@@ -434,48 +441,45 @@ static class PatchEditingTests {
         Assert(error.Session.IncompleteOperation != null && error.Session.IsDirty(false)
             && error.MapEditor.Save() == null && error.MapEditor.NativeWrites == writes + 1 && !error.MapEditor.NativeDirty && error.MapEditor.IsDirty
             && error.Session.Outstanding(false).SequenceEqual(new[] { PatchEditingSession.NativeData })
-            && error.Session.LastSave.Outstanding.SequenceEqual(new[] { PatchEditingSession.NativeData }), "Unrecovered native history remains dirty after Save");
+            && NotNull(error.Session.LastSave).Outstanding.SequenceEqual(new[] { PatchEditingSession.NativeData }), "Unrecovered native history remains dirty after Save");
         var count = error.MapEditor.ChangeCount; error.MapEditor.NativeEdit(5);
         Assert(error.MapEditor.NativeValue == 5 && error.MapEditor.ChangeCount == count && !error.MapEditor.NativeDirty && error.MapEditor.UndoGroups.Count == 1
             && error.MapEditor.IsDirty && error.Session.ExitWarning(false) != null && error.MapEditor.Save() == null && error.MapEditor.IsDirty, "Open partial group stays dirty");
 
         var own = NewWorld(); own.Session.Edit(P, PlacementAt(112), null); own.MapEditor.Save(); own.Session.Edit(P, PlacementAt(130), null);
         own.Scene.FailApply = true; own.MapEditor.Undo(); own.Scene.FailApply = false;
-        Assert(own.Session.IncompleteOperation != null && (double)own.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 130
+        Assert(own.Session.IncompleteOperation != null && PositionX(FirstModification(own.ScenePatchFile)) == 130
             && own.MapEditor.IsDirty && own.MapEditor.CanRedo && own.MapEditor.UndoGroups.Count == 1, "Unreversed patch edit preserves grouping");
         own.MapEditor.Redo();
-        Assert((double)own.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 130 && own.MapEditor.Save() == null
-            && !own.MapEditor.IsDirty && own.Session.IncompleteOperation == null && (double)own.Saved["modifications"].First.First["placement"]["position"][0] == 130, "Redo and Save recover clean state");
+        Assert(PositionX(FirstModification(own.ScenePatchFile)) == 130 && own.MapEditor.Save() == null
+            && !own.MapEditor.IsDirty && own.Session.IncompleteOperation == null && PositionX(FirstModification(own.Saved)) == 130, "Redo and Save recover clean state");
     }
     static void FailedEditsRestoreAndGuardRetry() {
         var w = NewWorld(); w.Scene.FailNextApplies = 1;
         var outcome = w.Session.Edit(P, PlacementAt(112), null);
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && w.AtUnderlying && w.ScenePatchFile["modifications"].Count() == 0 && w.MapEditor.UndoGroups.Count == 0 && !w.MapEditor.IsDirty, "Restored edit clears state and history");
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && w.AtUnderlying && !Modifications(w.ScenePatchFile).Any() && w.MapEditor.UndoGroups.Count == 0 && !w.MapEditor.IsDirty, "Restored edit clears state and history");
         Assert(w.Session.Edit(P, PlacementAt(112), null).Applied, "Retry after restoration succeeds");
         w.Scene.FailApply = w.Scene.FailRestore = true; outcome = w.Session.Edit(P, PlacementAt(140), null); w.Scene.FailApply = w.Scene.FailRestore = false;
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup && (double)w.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 112
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup && PositionX(FirstModification(w.ScenePatchFile)) == 112
             && !w.Session.Edit(P, PlacementAt(150), null).Applied && !w.Session.Remove(P).Applied && w.Session.Edit(Q, PlacementAt(160), null).Applied && w.Other.X == 60, "Incomplete cleanup blocks target only");
         Assert(w.Session.Recheck(P).Applied && w.Box.X == 12 && w.Session.Edit(P, PlacementAt(150), null).Applied && w.Box.X == 50, "Recheck lifts guard");
         w.Scene.Objects["twins"] = new List<object> { new Box(), new Box() };
         Assert(!w.Session.Edit(new TargetIdentity("s", "missing", "c"), PlacementAt(1), null).Applied
             && !w.Session.Edit(new TargetIdentity("s", "twins", "c"), PlacementAt(1), null).Applied
-            && !w.Session.Edit(P, new Placement(new[] { 1.0, 2.0, Double.NaN }, new[] { 0.0, 0.0, 0.0, 1.0 }), null).Applied
-            && !w.Session.Edit(P, new Placement(new[] { 1.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 0.0 }), null).Applied && w.Box.X == 50, "Invalid target and numeric input refused");
+            && !w.Session.Edit(P, new Placement(NotANumber, Identity), null).Applied
+            && !w.Session.Edit(P, new Placement(Valid, ZeroRotation), null).Applied && w.Box.X == 50, "Invalid target and numeric input refused");
     }
-    // Damage tier: a write that throws a NullReferenceException before it changes anything, as the Numeric placement of a
-    // same-named speed sign did, and throws the same way when the prior state is written back. The state captured before
-    // the edit then restores the object; only when that fails too is cleanup incomplete and the object guarded. Either way
-    // the scene patch file keeps its content and the debug log holds the exception's stack.
     static void UnexpectedWriteFailuresRestoreFromTheCapturedState() {
         foreach (var (name, restores, expected) in new[] { ("captured state restores", true, FailureKind.Restored), ("captured state refused", false, FailureKind.IncompleteCleanup) }) {
             var w = NewWorld(); var file = w.Session.ScenePatchFileText;
-            w.Scene.RefuseState = _ => throw new NullReferenceException("Object reference not set to an instance of an object.");
+            w.Scene.RefuseState = _ => throw new GameNullReferenceException("Object reference not set to an instance of an object.");
             w.Scene.FailRestore = !restores;
-            Outcome outcome = null;
+            Outcome? outcome = null;
             var log = RecordingLog.Capture(true, () => outcome = w.Session.Edit(P, PlacementAt(112), null));
             w.Scene.RefuseState = null; w.Scene.FailRestore = false;
-            Assert(!outcome.Applied && outcome.Failure == expected && w.AtUnderlying && w.Session.ScenePatchFileText == file && w.MapEditor.UndoGroups.Count == 0 && !w.MapEditor.IsDirty,
-                name + ": the object and the file stay as they were, reported as " + expected + ": " + outcome.Failure + " " + outcome.Error);
+            var edited = NotNull(outcome);
+            Assert(!edited.Applied && edited.Failure == expected && w.AtUnderlying && w.Session.ScenePatchFileText == file && w.MapEditor.UndoGroups.Count == 0 && !w.MapEditor.IsDirty,
+                name + ": the object and the file stay as they were, reported as " + expected + ": " + edited.Failure + " " + edited.Error);
             Assert(log.At(LogLevel.Debug).Any(line => line.StartsWith(PatcherLog.UnexpectedDetail, StringComparison.Ordinal) && line.Contains(nameof(NullReferenceException)) && line.Contains(" at ")),
                 name + ": the debug log holds the exception's stack");
             Assert(w.Session.Edit(P, PlacementAt(112), null).Applied == restores, name + (restores ? ": a retry applies" : ": the object stays guarded"));
@@ -485,8 +489,8 @@ static class PatchEditingTests {
         var future = "\"later\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"futureOperation\":{\"ratio\":1.50},\"dependsOn\":[]}";
         var w = NewWorld(DocWith(future + "," + Mod("move-p", "p", Fixed(112)), "\"futureNumber\":0.123456789012345678901234567890123456789,\"stamp\":\"2020-01-01T00:00:00Z\","));
         Assert(w.Other.X == -50 && w.Session.Blocked == null && !w.MapEditor.IsDirty && w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null
-            && w.Store.Patch.Contains("0.123456789012345678901234567890123456789") && w.Store.Patch.Contains("2020-01-01T00:00:00Z") && w.Store.Patch.Contains("1.50")
-            && JToken.DeepEquals(w.Saved["modifications"]["later"], JObject.Parse("{" + future + "}")["later"]) && (double)w.Saved["modifications"]["move-p"]["placement"]["position"][0] == 130, "Unknown content survives intact");
+            && NotNull(w.Store.Patch).Contains("0.123456789012345678901234567890123456789") && NotNull(w.Store.Patch).Contains("2020-01-01T00:00:00Z") && NotNull(w.Store.Patch).Contains("1.50")
+            && JToken.DeepEquals(Modifications(w.Saved)["later"], JObject.Parse("{" + future + "}")["later"]) && PositionX(Modification(w.Saved, "move-p")) == 130, "Unknown content survives intact");
         var reread = NewWorld(w.Store.Patch);
         Assert(reread.Session.Blocked == null && !reread.MapEditor.IsDirty && reread.Box.X == 30 && !w.Session.Edit(Q, PlacementAt(1), null).Applied && !w.Session.Remove(Q).Applied && w.Other.X == -50, "Unknown modification protected");
         foreach (var text in new[] { "{broken", DocWith("", version: "2"), DocFor("elsewhere", Mod("a", "p", Fixed(112))) }) {
@@ -498,20 +502,20 @@ static class PatchEditingTests {
     static void InspectedEditsBindToTheirObservation() {
         var w = NewWorld();
         w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "Board", w.Box.Active, new[] { w.Box.Position[0] + w.Scene.Origin, w.Box.Position[1], w.Box.Position[2] },
-            w.Box.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement") };
+            w.Box.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Fixed placement") };
         var inventory = new SceneInventory(w.Scene); inventory.Refresh(); var inspected = inventory.Pin(inventory.Entries.Single());
         Assert(w.Session.Edit(P, PlacementAt(112), null, inspected).Applied && w.Box.X == 12, "Bound edit applies");
         var mutations = w.Scene.MutationCalls; var outcome = w.Session.Edit(P, PlacementAt(130), null, inspected);
         Assert(!outcome.Applied && outcome.Error != null && w.Box.X == 12 && w.Scene.MutationCalls == mutations
-            && w.MapEditor.UndoGroups.Count == 1 && (double)w.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 112
+            && w.MapEditor.UndoGroups.Count == 1 && PositionX(FirstModification(w.ScenePatchFile)) == 112
             && !w.Session.Remove(P, inspected).Applied && !w.Session.Recheck(P, inspected).Applied && w.Box.X == 12, "Stale inspection refuses edit, remove, and recheck");
-        try { inventory.Pin(inventory.Entries.Single()); throw new Exception("Stale inventory issued token"); } catch (InvalidOperationException) { }
+        try { inventory.Pin(inventory.Entries.Single()); throw new TestFailureException("Stale inventory issued token"); } catch (InvalidOperationException) { }
         inventory.Refresh(); inspected = inventory.Pin(inventory.Entries.Single()); Assert(w.Session.Edit(P, PlacementAt(130), null, inspected).Applied && w.Box.X == 30, "Refreshed inspection applies");
         inventory.Refresh(); inspected = inventory.Pin(inventory.Entries.Single());
         var replacement = new Box(); mutations = w.Scene.MutationCalls; w.Scene.BeforeRead = () => w.Scene.Objects["p"] = new List<object> { replacement };
         outcome = w.Session.Edit(P, PlacementAt(150), null, inspected);
         Assert(!outcome.Applied && outcome.Error != null && w.Box.X == 30 && replacement.X == 0
-            && w.Scene.MutationCalls == mutations && (double)w.ScenePatchFile["modifications"].First.First["placement"]["position"][0] == 130 && w.MapEditor.UndoGroups.Count == 2, "Replaced target rejected before mutation");
+            && w.Scene.MutationCalls == mutations && PositionX(FirstModification(w.ScenePatchFile)) == 130 && w.MapEditor.UndoGroups.Count == 2, "Replaced target rejected before mutation");
         w.Scene.Objects["p"] = new List<object> { w.Box }; Assert(w.Session.Edit(P, PlacementAt(150), null, inspected).Applied, "Pre-mutation rejection does not block");
         w.Scene.BeforeRead = () => w.Scene.Maps = new[] { "elsewhere" }; Assert(!w.Session.Edit(P, PlacementAt(170), null).Applied && w.Box.X == 50, "Map context guard holds");
         w.Scene.Maps = new[] { "map", "layer" }; w.MapEditor.Undo(); Assert(w.Box.X == 30 && w.Session.IncompleteOperation == null, "History replay passes guard");
@@ -532,22 +536,22 @@ static class PatchEditingTests {
     }
     static void NumericEditReachesWorldAndScenePatchFile() {
         var w = NewWorld(); Assert(w.Session.Blocked == null && !w.MapEditor.IsDirty, "Starts clean");
-        var outcome = w.Session.Edit(P, PlacementAt(112), null); var item = (JObject)w.ScenePatchFile["modifications"].First.First;
+        var outcome = w.Session.Edit(P, PlacementAt(112), null); var item = NotNull((JObject?)FirstModification(w.ScenePatchFile));
         Assert(outcome.Applied && outcome.Error == null && w.Box.X == 12 && w.Box.Position[1] == 2 && w.Box.Position[2] == 3 && w.Box.Rotation.SequenceEqual(new[] { 0.0, 0.0, 0.0, 1.0 })
-            && (int)w.ScenePatchFile["formatVersion"] == 1 && (string)w.ScenePatchFile["sourceMap"]["mapId"] == "layer" && (string)item["target"]["path"] == "p"
-            && (string)item["placement"]["mode"] == "fixed" && (double)item["placement"]["position"][0] == 112 && (double)item["placement"]["rotation"][3] == 1, "Numeric edit updates world and canonical file");
+            && (int)NotNull(w.ScenePatchFile["formatVersion"]) == 1 && MapId(w.ScenePatchFile) == "layer" && (string?)NotNull(item["target"])["path"] == "p"
+            && (string?)NotNull(item["placement"])["mode"] == "fixed" && PositionX(item) == 112 && (double)NotNull(NotNull(NotNull(item["placement"])["rotation"])[3]) == 1, "Numeric edit updates world and canonical file");
         var replay = new Scene(); var fresh = new Box(); replay.Objects["p"] = new List<object> { fresh };
-        Assert(new PatchEngine(replay).Apply(w.Session.ScenePatchFileText).Outcomes.Values.Single().Applied && fresh.X == 12, "Runtime applies saved file");
+        Assert(new PatchEngine(replay).Apply(NotNull(w.Session.ScenePatchFileText)).Outcomes.Values.Single().Applied && fresh.X == 12, "Runtime applies saved file");
     }
     static void PlacementPreviewNeverWritesAHelperMarker() {
         var w = NewWorld();
-        w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "board", w.Box.Active, w.Scene.Read(w.Box).Placement.Position,
+        w.Scene.Observations = () => new[] { new SceneObservation(w.Box, P, "board", w.Box.Active, NotNull(w.Scene.Read(w.Box).Placement).Position,
             w.Box.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "placement") };
         var inventory = new SceneInventory(w.Scene); inventory.Refresh();
         var gesture = new PlacementGesture(w.Engine, w.Session, P, inventory.Pin(inventory.Entries[0]));
         Assert(gesture.Preview(PlacementAt(112)).Applied && gesture.Complete().Applied && w.Box.X == 12, "The placement gesture applies");
-        var modification = (JObject)w.ScenePatchFile["modifications"].First.First;
+        var modification = NotNull((JObject?)FirstModification(w.ScenePatchFile));
         Assert(modification.Properties().All(p => p.Name == "target" || p.Name == "placement" || p.Name == "dependsOn")
-            && w.Session.ScenePatchFileText.IndexOf("helper", StringComparison.OrdinalIgnoreCase) < 0, "Helper marker is never written to scene patch file");
+            && NotNull(w.Session.ScenePatchFileText).IndexOf("helper", StringComparison.OrdinalIgnoreCase) < 0, "Helper marker is never written to scene patch file");
     }
 }
