@@ -7,14 +7,7 @@ using System.Reflection;
 using Railroader.Modding;
 using UnityEngine;
 
-namespace TerrainHeightReadout;
-
-public sealed class HeightReadoutEntry : IModEntryPoint {
-    GameObject? host;
-    public void OnModLoad(IModContext context) { var created = new GameObject("Terrain height readout"); host = created; UnityEngine.Object.DontDestroyOnLoad(created); created.AddComponent<HeightReadout>(); }
-    public void OnModUnload() { var current = host; if (current != null) UnityEngine.Object.Destroy(current); }
-}
-public sealed class HeightReadout : MonoBehaviour {
+internal sealed class HeightReadout : MonoBehaviour {
     const string Prefix = "[Terrain height readout] ";
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     Rect window = new Rect(20, 420, 380, 0);
