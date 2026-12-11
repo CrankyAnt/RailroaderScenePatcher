@@ -33,7 +33,7 @@ internal static class NativeSceneObjects {
     static HierarchyNode Facts(GameObject go) => new HierarchyNode(go.transform, driven);
     internal static IHierarchyNode? ClassificationFacts(GameObject? go) => go == null ? null : Facts(go);
     internal static string? ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
-    internal static SceneObjectRules.ScopeRule Scope(GameObject go) => SceneObjectRules.Scope(Facts(go));
+    internal static SceneObjectRules.ScopeRule Scope(GameObject go) => SceneObjectRules.ScopeOf(Facts(go));
     internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
     static Dictionary<GameObject, GameObject>? separateConstruction;
     static Dictionary<GameObject, GameObject> SeparateConstruction() {
