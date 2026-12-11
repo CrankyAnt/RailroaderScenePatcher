@@ -81,6 +81,7 @@ sealed class LooseSegments : ICircuitTrack {
 static class CircuitRouteTests {
     public static void Run() {
         RouteBetweenTwoEndsIsTheGamesRouteOrNamesItsFault();
+        IslandSpanIsProposedAtThePadElseTheRoadElseAClick();
         RoadsCrossTheRouteWithTheirFootprint();
         ApproachSpansStartAtTheIslandSpanAndEndAtTheFarEndsOfTheRoute();
         DerivationNamesWhatTheRouteSearchDoesNotFollow();
@@ -138,6 +139,33 @@ static class CircuitRouteTests {
             && main.Coordinate(At("S1", 75)) == null && main.Coordinate(At("S5", 10)) == null,
                 "Route coordinates count from the start; track outside the two ends is off the route");
         Assert(Text(Span(main.At(70, towardStart: true), main.At(70))) == "S1 a 0 / S2 a 0", "Where two segments meet, either side can be named");
+    }
+
+    static void IslandSpanIsProposedAtThePadElseTheRoadElseAClick() {
+        var route = WholeLine(new TrackNet());
+        var onRoute = new RoutePad(At("S2", 50), 7, 30); var nearer = new RoutePad(At("S3", 20), 9, 4); var offRoute = new RoutePad(At("T1", 50), 7, 1);
+        var road = new RoadCrossing(200, 7.5, 12); var nearerRoad = new RoadCrossing(90, 6.7, 3); var beyond = new RoadCrossing(400, 6.7, 1);
+        var cases = new (string Name, RoutePad[] Pads, RoadCrossing[] Roads, TrackLocation Click, IslandBasis? Basis, double Center, double Length)[] {
+            ("the crossing pad on the route", new[] { onRoute, offRoute }, new[] { road }, At("S4", 10), IslandBasis.Pad, 120, 10),
+            ("of two pads on the route, the one nearest the controller", new[] { onRoute, nearer }, null, null, IslandBasis.Pad, 210, 12),
+            ("no pad on the route: the road", new[] { offRoute }, new[] { road, beyond }, At("S4", 10), IslandBasis.Road, 200, 11.5),
+            ("of two roads, the one nearest the controller", null, new[] { road, nearerRoad }, null, IslandBasis.Road, 90, 10.7),
+            ("no pad and no road: the click", new[] { offRoute }, new[] { beyond }, At("S4", 10), IslandBasis.Click, 240, 11),
+            ("a click off the route proposes nothing", null, null, At("S5", 10), null, 0, 0),
+            ("nothing to go by", null, null, null, null, 0, 0),
+            ("a pad at the end of the route leaves room for the approach span", new[] { new RoutePad(At("S1", 68), 7, 1) }, null, null, IslandBasis.Pad, 6, 10),
+        };
+        foreach (var c in cases) {
+            var island = IslandProposal.Propose(route, c.Pads, c.Roads, c.Click);
+            if (c.Basis == null) { Assert(island == null, c.Name); continue; }
+            Assert(island != null && island.Basis == c.Basis && Math.Abs(island.Center - c.Center) < 1e-9 && Math.Abs(island.Length - c.Length) < 1e-9,
+                c.Name + ": " + (island == null ? "none" : island.Basis + " " + island.Center + " " + island.Length));
+        }
+        var tight = Picked(At("S2", 20), At("S2", 26), new TrackNet()).Route;
+        var fitted = IslandProposal.Fit(tight, 3, 11, IslandBasis.Click);
+        Assert(fitted.From == 1 && fitted.To == 5, "On a short route the island span shrinks to leave both approach spans their room");
+        Assert(IslandProposal.Fit(Picked(At("S2", 20), At("S2", 22.5), new TrackNet()).Route, 1, 11, IslandBasis.Click) == null,
+            "A route too short for an island span and two approach spans gets no proposal");
     }
 
     static void RoadsCrossTheRouteWithTheirFootprint() {
@@ -229,19 +257,19 @@ static class CircuitRouteTests {
             Assert(draft.Route != null && String.Join(",", draft.Route.Segments) == "S1,S2,S3,S4" && draft.Route.Length == 330 && draft.Island.From == 115 && draft.Island.To == 125
                 && draft.Island.Basis == IslandBasis.Current && draft.IslandFields.SequenceEqual(new[] { "120", "10" }), kind.Name + " opens with its current circuit route and island span");
             var value = draft.Value(kind.Addition, net, out var problem);
-            Assert(!draft.Changed && problem == null && value.Kind == (kind.Addition ? CircuitKind.Added : CircuitKind.Tracks) && value.Ranges.Zip(Existing, ReferenceEquals).All(x => x),
-                kind.Name + " keeps its spans as stored, gap and overlap at the island span included: " + problem);
+            Assert(!draft.Changed && problem == null && value.Kind == (kind.Addition ? CircuitKind.Added : CircuitKind.Tracks) && value.Ranges.Select(Text).SequenceEqual(Existing.Select(Text)),
+                kind.Name + " keeps its spans as stored, gap and overlap at the island span included: " + problem?.Kind);
             draft.IslandFields[1] = "14";
             var resized = draft.Value(kind.Addition, net, out problem);
             Assert(draft.Changed && problem == null && resized.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 57 / S1 b 10", "S2 a 43 / S2 b 43", "S2 a 57 / S4 b 20" }),
                 kind.Name + ": a resized island span moves both approach spans: " + (problem?.Kind.ToString() ?? String.Join("; ", resized.Ranges.Select(Text))));
             draft.IslandFields[0] = "130"; draft.IslandFields[1] = "10";
             var moved = draft.Value(kind.Addition, net, out problem);
-            Assert(problem == null && moved.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 45 / S1 b 10", "S2 a 55 / S2 b 35", "S2 a 65 / S4 b 20" }), kind.Name + ": a moved island span moves both approach spans: " + problem);
+            Assert(problem == null && moved.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 45 / S1 b 10", "S2 a 55 / S2 b 35", "S2 a 65 / S4 b 20" }), kind.Name + ": a moved island span moves both approach spans: " + problem?.Kind);
             draft.IslandFields[0] = "120";
-            Assert(!draft.Changed && draft.Value(kind.Addition, net, out _).Ranges[0] == Existing[0], kind.Name + ": the island span back where it was is no change");
+            Assert(!draft.Changed && Text(draft.Value(kind.Addition, net, out _).Ranges[0]) == Text(Existing[0]), kind.Name + ": the island span back where it was is no change");
             draft.IslandFields[0] = "here";
-            Assert(draft.Value(kind.Addition, net, out problem) == null && problem?.Kind == CircuitFaultKind.IslandNotNumbers, kind.Name + ": a center that is no number is named: " + problem);
+            Assert(draft.Value(kind.Addition, net, out problem) == null && problem?.Kind == CircuitFaultKind.IslandNotNumbers, kind.Name + ": a center that is no number is named: " + problem?.Kind);
         }
         // Each end changes on its own: the other end and the island span stay where they are.
         var relaid = new CircuitDraft(); relaid.Open(kinds[1].Value, net);
@@ -252,21 +280,21 @@ static class CircuitRouteTests {
         Assert(relaid.Changed && reroutedProblem == null && String.Join(",", relaid.Route.Segments) == "S1,S2,S3,S5"
             && rerouted.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S1 b 10", "S2 a 45 / S2 b 45", "S2 a 55 / S5 b 30" }),
             "A new end keeps the start and an island span that lies on the new route, and rebuilds both approach spans: "
-                + reroutedProblem);
+                + reroutedProblem?.Kind);
         relaid.Pick(true, At("S2", 10), net, _ => throw new InvalidOperationException("the island span stays where it was"));
         rerouted = relaid.Value(false, net, out reroutedProblem);
         Assert(reroutedProblem == null && rerouted.Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S2 a 10", "S2 a 45 / S2 b 45",
-            "S2 a 55 / S5 b 30" }), "A new start keeps the end: " + reroutedProblem);
+            "S2 a 55 / S5 b 30" }), "A new start keeps the end: " + reroutedProblem?.Kind);
         relaid.Pick(true, At("T1", 30), net, _ => throw new InvalidOperationException("no proposal without a route"));
         Assert(relaid.Route == null && relaid.RouteFault.Kind == CircuitFaultKind.NoRoute && relaid.Value(false, net,
             out reroutedProblem) == null && reroutedProblem?.Kind == CircuitFaultKind.NoRoute,
-            "A start with no route to the end blocks Preview with what to do: " + reroutedProblem);
+            "A start with no route to the end blocks Preview with what to do: " + reroutedProblem?.Kind);
         relaid.Pick(true, At("S2", 10), net, _ => throw new InvalidOperationException("the island span comes back where it was"));
         Assert(relaid.Value(false, net, out _).Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S2 a 10", "S2 a 45 / S2 b 45",
             "S2 a 55 / S5 b 30" }), "A start picked again after the fault restores the route and the island span");
         var untouched = new CircuitDraft(); untouched.Open(kinds[1].Value, net);
         untouched.Pick(true, null, net, null);
-        Assert(!untouched.Changed && untouched.Value(false, net, out _).Ranges[2] == Existing[2],
+        Assert(!untouched.Changed && Text(untouched.Value(false, net, out _).Ranges[2]) == Text(Existing[2]),
             "A pick without a track location changes nothing");
 
         // Approach B runs from S4 through the switch at N3 onto the branch S5: the route search returns it, but no train can run it.
@@ -276,20 +304,20 @@ static class CircuitRouteTests {
         var turnedValue = turned.Value(false, net, out var turnedProblem);
         Assert(turned.Route == null && turned.RouteFault?.Kind == CircuitFaultKind.TurnsBack
             && String.Join(",", turned.RouteFault.Segments) == "S4,S5" && !turned.Changed && turnedProblem == null
-            && turnedValue.Ranges.Zip(turning, ReferenceEquals).All(x => x),
-            "A circuit whose stored span turns back at a switch opens unchanged and names the switch: " + turned.RouteFault);
+            && turnedValue.Ranges.Select(Text).SequenceEqual(turning.Select(Text)),
+            "A circuit whose stored span turns back at a switch opens unchanged and names the switch: " + turned.RouteFault?.Kind);
 
         // Both approach spans on the same side of the island span: no single route, yet the circuit still opens and stays as stored.
         var folded = new[] { Existing[0], Existing[1], Span(At("S2", 40, "b"), At("S1", 30, "b")) };
         var odd = new CircuitDraft(); odd.Open(CircuitCoverage.Tracks(folded[0], folded[1], folded[2]), net);
-        Assert(odd.Route == null && odd.RouteFault?.Kind == CircuitFaultKind.NotAlongOneRoute && !odd.Changed && odd.Value(false, net, out var oddProblem).Ranges.Zip(folded, ReferenceEquals).All(x => x) && oddProblem == null,
+        Assert(odd.Route == null && odd.RouteFault?.Kind == CircuitFaultKind.NotAlongOneRoute && !odd.Changed && odd.Value(false, net, out var oddProblem).Ranges.Select(Text).SequenceEqual(folded.Select(Text)) && oddProblem == null,
             "A circuit whose spans don't lie along one route opens unchanged and asks for a route");
         odd.Pick(true, LineStart, net, null);
         Assert(odd.Value(false, net, out oddProblem) == null && oddProblem?.Kind == CircuitFaultKind.PickEnd,
-            "With its start picked it asks for the end: " + oddProblem);
+            "With its start picked it asks for the end: " + oddProblem?.Kind);
         odd.Pick(false, LineEnd, net, route => IslandProposal.Fit(route, 120, 10, IslandBasis.Click));
         Assert(odd.Value(false, net, out oddProblem).Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S1 b 10", "S2 a 45 / S2 b 45",
-            "S2 a 55 / S4 b 20" }), "Two picked ends rebuild it: " + oddProblem);
+            "S2 a 55 / S4 b 20" }), "Two picked ends rebuild it: " + oddProblem?.Kind);
 
         // Against the editing session: an untouched circuit previews as unchanged, a detached one opens with the map's own spans.
         var routes = new LooseSegments(new Dictionary<string, double> { ["Sother"] = 400, ["Sold"] = 600, ["Snew"] = 600 });
@@ -320,24 +348,24 @@ static class CircuitRouteTests {
             && draft.RouteFault == null && !draft.Changed
             && draft.IslandFields.All(v => v == ""), "Add detection starts with no circuit route");
         Assert(draft.Value(true, net, out var problem) == null && problem?.Kind == CircuitFaultKind.PickStart, "Preview asks for the start: "
-            + problem);
+            + problem?.Kind);
         Assert(draft.Place(At("S2", 50))?.Kind == CircuitFaultKind.PickStart, "The island span needs a route first");
 
         // The ends can be picked in either order; one end alone gives no route yet.
         draft.Pick(false, LineEnd, net, _ => throw new InvalidOperationException("no proposal without a route"));
         Assert(draft.Changed && draft.Route == null && draft.RouteFault == null && draft.Value(true, net, out problem) == null
-            && problem?.Kind == CircuitFaultKind.PickStart, "With only its end the circuit asks for the start: " + problem);
+            && problem?.Kind == CircuitFaultKind.PickStart, "With only its end the circuit asks for the start: " + problem?.Kind);
         draft.Pick(true, At("T1", 30), net, _ => throw new InvalidOperationException("no proposal without a route"));
         Assert(draft.Route == null && draft.RouteFault.Kind == CircuitFaultKind.NoRoute && draft.Value(true, net, out problem) == null
             && problem?.Kind == CircuitFaultKind.NoRoute,
-            "Two ends with no route between them block Preview with what to do: " + problem);
+            "Two ends with no route between them block Preview with what to do: " + problem?.Kind);
 
         CircuitRoute proposedFor = null;
         draft.Pick(true, LineStart, net, route => { proposedFor = route; return null; });
         Assert(draft.Route != null && ReferenceEquals(proposedFor, draft.Route) && draft.RouteFault == null && draft.Island == null
             && String.Join(",", draft.Route.Segments) == "S1,S2,S3,S4",
             "The second end gives the route and asks for an island span proposal");
-        Assert(draft.Value(true, net, out problem) == null && problem?.Kind == CircuitFaultKind.PlaceIsland, "Without pad or road the island span waits for a click: " + problem);
+        Assert(draft.Value(true, net, out problem) == null && problem?.Kind == CircuitFaultKind.PlaceIsland, "Without pad or road the island span waits for a click: " + problem?.Kind);
         Assert(draft.Place(At("T1", 5))?.Kind == CircuitFaultKind.OffRoute && draft.Island == null, "A click off the route places nothing");
         Assert(draft.Place(At("S2", 50)) == null && draft.Island.Basis == IslandBasis.Click && draft.Island.Center == 120 && draft.Island.Length == 11 && draft.IslandFields.SequenceEqual(new[] { "120", "11" }), "A click places the island span");
         var value = draft.Value(true, net, out problem);
@@ -358,7 +386,7 @@ static class CircuitRouteTests {
         proposed.Pick(true, LineStart, net, null);
         proposed.Pick(false, LineEnd, net, route => IslandProposal.Propose(route, new[] { new RoutePad(At("S2", 50), 7, 2) }, null, null));
         Assert(proposed.Island.Basis == IslandBasis.Pad && proposed.Value(true, net, out problem).Ranges.Select(Text).SequenceEqual(new[] { "S2 b 55 / S1 b 10", "S2 a 45 / S2 b 45", "S2 a 55 / S4 b 20" }),
-            "With a crossing pad on the route the proposal needs no further click: " + problem);
+            "With a crossing pad on the route the proposal needs no further click: " + problem?.Kind);
     }
 
     // The circuit of the main line with its island span from 115 to 125 m, in the game's form.
@@ -382,8 +410,8 @@ static class CircuitRouteTests {
         };
         foreach (var c in cases) {
             var warnings = CircuitWarnings.Check(route, Circuit(net, c.From, c.To), c.Pads, c.Roads, null);
-            if (c.Warning == null) { Assert(warnings.Count == 0, c.Name + " gives no warning: " + String.Join(" | ", warnings)); continue; }
-            Assert(warnings.Count == 1 && warnings[0].Kind == CircuitWarningKind.IslandMisses && Missed(warnings[0]) == c.Warning, c.Name + " names what the island span misses: " + (warnings.Count == 1 ? Missed(warnings[0]) : String.Join(" | ", warnings)));
+            if (c.Warning == null) { Assert(warnings.Count == 0, c.Name + " gives no warning: " + String.Join(" | ", warnings.Select(w => w.Kind))); continue; }
+            Assert(warnings.Count == 1 && warnings[0].Kind == CircuitWarningKind.IslandMisses && Missed(warnings[0]) == c.Warning, c.Name + " names what the island span misses: " + (warnings.Count == 1 ? Missed(warnings[0]) : String.Join(" | ", warnings.Select(w => w.Kind))));
         }
     }
 
