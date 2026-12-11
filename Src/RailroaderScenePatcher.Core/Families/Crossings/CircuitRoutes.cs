@@ -169,14 +169,14 @@ public sealed class CircuitRoute {
         return lowest;
     }
 }
-internal enum CircuitFaultKind {
+public enum CircuitFaultKind {
     Incomplete, NoRoute, TurnsBack, SamePoint, NotAlongOneRoute, IslandOffRoute, NoSearchRoute, SearchDetour,
     PickStart, PickEnd, PlaceIsland, IslandNotNumbers, OffRoute, MissingAdditionId, AdditionExists, PreviewFailed
 }
-internal sealed class CircuitFault {
+public sealed class CircuitFault {
     internal CircuitFault(CircuitFaultKind kind, string text, params string[] segments) { Kind = kind; Text = text; Segments = segments ?? Array.Empty<string>(); }
     public CircuitFaultKind Kind { get; }
-    public string Text { get; }
+    internal string Text { get; }
     public IReadOnlyList<string> Segments { get; }
     public IReadOnlyList<string> Expected { get; internal set; } = Array.Empty<string>();
     public string? Role { get; internal set; }
@@ -323,7 +323,7 @@ public static class CircuitSpans {
         return fault == null ? value : null;
     }
 }
-internal sealed class CircuitDraft {
+public sealed class CircuitDraft {
     internal static readonly string[] IslandLabels = { "Center", "Length" };
     internal const string ClearCircuit = "Clear circuit", CloseEditor = "Close editor";
     internal const string PickStart = "Click Pick start, then click the track where the circuit starts: the far end of one approach, "
@@ -343,18 +343,18 @@ internal sealed class CircuitDraft {
     string[] shown = { "", "" };
     bool moved;
     (TrackLocation At, IslandSpan Span)? kept;
-    internal IReadOnlyList<SpanRange>? Stored { get; private set; }
-    internal TrackLocation? Start { get; private set; }
-    internal TrackLocation? End { get; private set; }
-    internal CircuitRoute? Route { get; private set; }
-    internal CircuitFault? RouteFault { get; private set; }
-    internal IslandSpan? Island { get; private set; }
-    internal readonly string[] IslandFields = { "", "" };
+    public IReadOnlyList<SpanRange>? Stored { get; private set; }
+    public TrackLocation? Start { get; private set; }
+    public TrackLocation? End { get; private set; }
+    public CircuitRoute? Route { get; private set; }
+    public CircuitFault? RouteFault { get; private set; }
+    public IslandSpan? Island { get; private set; }
+    public string[] IslandFields { get; } = { "", "" };
     int revision;
     internal int Revision => revision;
     internal string Stamp => revision + "|" + IslandFields[0] + "|" + IslandFields[1];
     internal IslandSpan? EnteredIsland => Entered(out var island) == null ? island : null;
-    internal bool Changed => moved || IslandFields[0] != shown[0] || IslandFields[1] != shown[1];
+    public bool Changed => moved || IslandFields[0] != shown[0] || IslandFields[1] != shown[1];
     internal CircuitFault? RouteProblem {
         get {
             if (Route != null) return null;
@@ -364,7 +364,7 @@ internal sealed class CircuitDraft {
         }
     }
 
-    internal void Open(CircuitCoverage? value, ICircuitTrack routes) {
+    public void Open(CircuitCoverage? value, ICircuitTrack routes) {
         moved = false;
         revision++;
         RouteFault = null;
@@ -382,7 +382,7 @@ internal sealed class CircuitDraft {
         shown = island == null ? new[] { "", "" } : new[] { ShownNumber.Text(Math.Round(island.Center, 2)), ShownNumber.Text(Math.Round(island.Length, 2)) };
         IslandFields[0] = shown[0]; IslandFields[1] = shown[1];
     }
-    internal void Pick(bool start, TrackLocation? at, ICircuitTrack routes, Func<CircuitRoute, IslandSpan?>? propose) {
+    public void Pick(bool start, TrackLocation? at, ICircuitTrack routes, Func<CircuitRoute, IslandSpan?>? propose) {
         if (at == null) return;
         if (Route != null && Island != null) kept = (Route.At(Island.Center), Island);
         if (start) Start = at;
@@ -399,7 +399,7 @@ internal sealed class CircuitDraft {
         Show(kept is { } held && Route.Coordinate(held.At) is double along
             ? IslandProposal.Fit(Route, along, held.Span.Length, held.Span.Basis) : propose?.Invoke(Route));
     }
-    internal CircuitFault? Place(TrackLocation? click) {
+    public CircuitFault? Place(TrackLocation? click) {
         if (Route == null) return RouteProblem;
         var along = Route.Coordinate(click);
         if (along == null) return ClickOffRoute;
@@ -435,7 +435,7 @@ internal sealed class CircuitDraft {
         island = new IslandSpan(center - length / 2, center + length / 2, IslandBasis.Entered);
         return null;
     }
-    internal CircuitCoverage? Value(bool addition, ICircuitRoutes routes, out CircuitFault? problem) {
+    public CircuitCoverage? Value(bool addition, ICircuitRoutes routes, out CircuitFault? problem) {
         problem = null;
         if (!Changed && Stored != null) return addition ? CircuitCoverage.Added(Stored[0], Stored[1], Stored[2]) : CircuitCoverage.Tracks(Stored[0], Stored[1], Stored[2]);
         IslandSpan? island = null;

@@ -9,12 +9,12 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     // The circuit faults that Preview names as warnings: the game runs such a circuit, so none of them blocks Apply.
     // The controller holds the gates down only while a car overlaps the island span, and an approach span warns from the
     // moment its nearest car is within the lights warning time of the crossing (GradeCrossingController.UpdateCircuit).
-    internal enum CircuitWarningKind { IslandMisses, ApproachShort }
+    public enum CircuitWarningKind { IslandMisses, ApproachShort }
     // One warning: what it is about, its numbers and the sentence Preview shows.
-    internal sealed class CircuitWarning {
+    public sealed class CircuitWarning {
         internal CircuitWarning(CircuitWarningKind kind, string text) { Kind = kind; Text = text; }
         public CircuitWarningKind Kind { get; }
-        public string Text { get; }
+        internal string Text { get; }
         // For IslandMisses: the stretch of the crossing pad and of the road, in route coordinates, that the island span misses.
         public (double From, double To)? MissedPad { get; internal set; }
         public (double From, double To)? MissedRoad { get; internal set; }
@@ -36,7 +36,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         // Ranges are approach A, the island span and approach B. The crossing pad and the road nearest the crossing controller
         // count, as for the island span proposal. A span that doesn't lie on the route and a missing lights warning time
         // skip the checks that need them.
-        internal static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad> pads, IEnumerable<RoadCrossing> roads, double? lightsWarningTime) {
+        public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad> pads, IEnumerable<RoadCrossing> roads, double? lightsWarningTime) {
             var found = new List<CircuitWarning>();
             if (route == null || ranges == null || ranges.Count != 3 || ranges.Any(range => range == null)) return found;
             var island = Stretch(route, ranges[1]);

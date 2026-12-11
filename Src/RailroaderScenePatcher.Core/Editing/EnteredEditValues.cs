@@ -8,7 +8,7 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-internal static class EnteredEditValues {
+public static class EnteredEditValues {
     internal const string SegmentLengthKey = "segment length";
     internal static readonly string[] PlacementGroups = { "Position", "Rotation" }, PlacementUnits = { "m", "deg" }, Axes = { "X", "Y", "Z" };
     internal const string GroupCenterCaption = "Group center", PivotPosition = "Pivot position";
@@ -28,7 +28,7 @@ internal static class EnteredEditValues {
 
     internal static bool CarriesGroupPiece(bool sameObject, bool keptCurrent) => sameObject && !keptCurrent;
 
-    internal static Placement? Placement(string[]? entered, double[]? own, IReadOnlyList<double>? ownRotation,
+    public static Placement? Placement(string[]? entered, double[]? own, IReadOnlyList<double>? ownRotation,
         Func<double, double, double, double[]>? rotationFromEuler) {
         if (entered == null || entered.Length != 6 || own == null || own.Length != 6 || ownRotation == null || ownRotation.Count != 4 || rotationFromEuler == null)
             return null;
@@ -42,7 +42,7 @@ internal static class EnteredEditValues {
         return new Placement(new[] { values[0], values[1], values[2] }, rotation);
     }
 
-    internal static TrackLocation? TrackLocation(IReadOnlyList<string>? fields) {
+    public static TrackLocation? TrackLocation(IReadOnlyList<string>? fields) {
         if (fields == null || fields.Count != 3 || String.IsNullOrWhiteSpace(fields[0]) || fields[1] == null) return null;
         var end = fields[1].Trim().ToLowerInvariant();
         if ((end != "a" && end != "b") || !TryParseNumber(fields[2], out var distance) || !Finite(distance)) return null;
@@ -59,10 +59,10 @@ internal static class EnteredEditValues {
         return true;
     }
 
-    internal static bool TryParseNumber(string? text, out double value) =>
+    public static bool TryParseNumber(string? text, out double value) =>
         Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
-    internal static bool Entered(string? text, double own, out double value, double? shown = null) {
+    public static bool Entered(string? text, double own, out double value, double? shown = null) {
         var entered = (text ?? "").Trim();
         if (entered == ShownNumber.Text(shown ?? own)) { value = own; return true; }
         return TryParseNumber(entered, out value);

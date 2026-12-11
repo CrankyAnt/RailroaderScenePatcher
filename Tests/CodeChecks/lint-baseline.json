@@ -390,7 +390,7 @@
     "Tests/RailroaderScenePatcher.Core.Tests/BridgeTests.cs": 5,
     "Tests/RailroaderScenePatcher.Core.Tests/CanonicalSaveTests.cs": 1,
     "Tests/RailroaderScenePatcher.Core.Tests/ChildObjectTests.cs": 4,
-    "Tests/RailroaderScenePatcher.Core.Tests/CircuitRouteTests.cs": 27,
+    "Tests/RailroaderScenePatcher.Core.Tests/CircuitRouteTests.cs": 26,
     "Tests/RailroaderScenePatcher.Core.Tests/CommandBandTests.cs": 1,
     "Tests/RailroaderScenePatcher.Core.Tests/ComplexTests.cs": 20,
     "Tests/RailroaderScenePatcher.Core.Tests/CompositionTests.cs": 2,
