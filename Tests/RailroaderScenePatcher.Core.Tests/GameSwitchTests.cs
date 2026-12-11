@@ -10,12 +10,6 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-// Objects the game switches on and off itself, outside track-group activation: a progression controller sets a
-// station's building group and station map icon from the station's progression state, and a map feature sets the
-// objects it unlocks from whether it is unlocked. Controlled worlds follow the Railroader 0.6.3 scene: the Cochran
-// controller on World/Large Scenery/Cochran lists the Cochran flagstopstation group and the Cochran station map icon,
-// and the signals map feature lists the track markers Sign Begin CTC Andrews and Sign Begin CTC Sylva. A controlled
-// switch writes the object's activity, or the stand-in that receives its writes while the patcher shares them.
 static class GameSwitchTests {
     const string SceneName = "level5", Large = "World/Large Scenery/";
     const string Cochran = Large + "Cochran/Cochran flagstopstation", Alarka = Large + "Alarka/Alarka Depot", Almond = Large + "Almond/Almond Depot";
@@ -36,7 +30,7 @@ static class GameSwitchTests {
         Console.WriteLine("PASS: game switches");
     }
 
-    sealed class Stations {
+    sealed class Stations : IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Cochran = Station(new[] { 4200.0, 600, 1500 }, true), Alarka = Station(new[] { 4800.0, 610, 1700 }, true), Almond = Station(new[] { -7000.0, 530, 600 }, false);
         public readonly PatchEngine Engine;
@@ -52,6 +46,7 @@ static class GameSwitchTests {
             scene.Add(new SceneObjects(World, holds: holds)); scene.Add(new ChildObjects(World, holds));
             Engine = new PatchEngine(scene);
         }
+        public void Dispose() => World.Dispose();
         public void Progression(FakeGroup station, bool enabled) => World.Controller(station, enabled);
         public GameSwitch Warned(FakeGroup station) => World.Constructions.HeldAgainst(station);
         public bool Reads(FakeGroup station) => World.Observe(station).Root.Active == true;
@@ -106,26 +101,21 @@ static class GameSwitchTests {
         editor.Redo(); Assert(!f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "Redo holds off");
         f.Progression(f.Cochran, false); f.Progression(f.Cochran, true); Assert(!f.Cochran.Active, "Redo blocks progression");
         editor.Undo(); Assert(f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.None, "Undo while on switches on");
-        editor.Redo(); Assert(editor.Save() == null && (bool?)JObject.Parse(NotNull(store.Patch))["modifications"].Children<JProperty>().Single().Value["active"] == false, "Save writes disable");
+        editor.Redo(); Assert(editor.Save() == null && (bool?)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single().Value["active"] == false, "Save writes disable");
         var fresh = new Stations(); fresh.Progression(fresh.Cochran, false);
         Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && !fresh.Cochran.Active && fresh.Warned(fresh.Cochran) == GameSwitch.Progression, "reload holds disable");
         fresh.Progression(fresh.Cochran, true); Assert(!fresh.Cochran.Active, "reload blocks progression");
         fresh.Progression(fresh.Alarka, false); fresh.Progression(fresh.Alarka, true); Assert(fresh.Alarka.Active, "control follows progression");
     }
 
-    // A controlled set of switches over objects of another capability: each switch's own object list, a progression
-    // controller's List or a map feature's array, which the switch walks to set every object it names, as
-    // UpdateObjectStates and UpdateFeatureForUnlocked do. While the patcher shares an object's activity, SwitchSlots
-    // points the list entries at a stand-in, which reports each change of its activity.
-    sealed class StandIn { public bool Active; public Action<bool> Changed; }
+    sealed class StandIn { public bool Active; public Action<bool>? Changed; }
     sealed class SwitchHost : IGameSwitchHost {
         public readonly List<KeyValuePair<IList, GameSwitch>> Lists = new List<KeyValuePair<IList, GameSwitch>>();
-        sealed class Diversion { internal StandIn StandIn; internal IReadOnlyList<KeyValuePair<IList, int>> Slots; internal GameSwitch Kinds; }
+        sealed class Diversion { internal required StandIn StandIn; internal required IReadOnlyList<KeyValuePair<IList, int>> Slots; internal GameSwitch Kinds; }
         readonly Dictionary<object, Diversion> diversions = new Dictionary<object, Diversion>();
         readonly Func<object, bool> active; readonly Action<object, bool> set;
         public readonly GameSwitchActivity Activity;
         public SwitchHost(Func<object, bool> active, Action<object, bool> set) { this.active = active; this.set = set; Activity = new GameSwitchActivity(this, new FakeGroupWorld().Culling); }
-        // A progression controller's list or a map feature's array that names the objects.
         public IList Name(GameSwitch kind, params object[] nodes) {
             IList list = kind == GameSwitch.MapFeature ? (IList)nodes.ToArray() : new List<object>(nodes);
             Lists.Add(new KeyValuePair<IList, GameSwitch>(list, kind));
@@ -152,25 +142,19 @@ static class GameSwitchTests {
         public void SetActive(object node, bool value) => set(node, value);
         public bool Alive(object node) => node != null;
         public bool Diverted(object node) => diversions.ContainsKey(node);
-        // Whether a list entry still names the object itself.
         public bool Listed(object node) => Lists.Any(list => list.Key.Cast<object>().Any(item => ReferenceEquals(item, node)));
-        // A switch sets every object of its list: a stand-in takes the value and reports a change, any other object is set.
         public void Write(IList list, bool value) {
             foreach (var item in list.Cast<object>().ToArray()) {
-                if (item is StandIn standIn) { if (standIn.Active != value) { standIn.Active = value; standIn.Changed(value); } }
+                if (item is StandIn standIn) { if (standIn.Active != value) { standIn.Active = value; NotNull(standIn.Changed)(value); } }
                 else set(item, value);
             }
         }
-        // Each switch that names the object, or its stand-in, sets its list.
         public void Write(object node, bool value) {
             var standIn = diversions.TryGetValue(node, out var diversion) ? diversion.StandIn : null;
             foreach (var list in Lists.Where(l => l.Key.Cast<object>().Any(item => ReferenceEquals(item, node) || (standIn != null && ReferenceEquals(item, standIn)))).ToArray()) Write(list.Key, value);
         }
     }
 
-    // A station map icon as the capability reads it, with its activity shared with the progression controller that
-    // lists it, routed as MapIconWorld routes it: the icon registers with the map while it is active and leaves it while
-    // it is not. DisableRefused gives the reason MapIconWorld refuses a disable with.
     sealed class SwitchedIcon { public double[] Position = { 0, 0, 0 }; public bool Active = true; }
     sealed class IconWorld : FakeTargetWorld<MapIconObservation> {
         public readonly HashSet<object> Registered = new HashSet<object>();
@@ -190,17 +174,12 @@ static class GameSwitchTests {
         cochran = new SwitchedIcon { Position = new[] { 4200.0, 0, 1500 } }; alarka = new SwitchedIcon { Position = new[] { 4800.0, 0, 1700 } };
         world.Objects[CochranIcon] = new List<object> { cochran }; world.Objects[AlarkaIcon] = new List<object> { alarka };
         world.Registered.Add(cochran); world.Registered.Add(alarka);
-        // The Cochran controller lists its icon in a List; the Alarka controller too.
         world.Switches.Name(GameSwitch.Progression, cochran); world.Switches.Name(GameSwitch.Progression, alarka);
         var scene = new SceneCapabilities(() => world.MapIds, null); scene.Add(new StationMapIconScene(world));
         engine = new PatchEngine(scene);
         return world;
     }
 
-    // The Cochran station map icon, explicitly disabled, stays off the map through progression, Undo and Redo keep it
-    // consistent with progression's current choice, and a reloaded world holds it again; the unedited Alarka icon
-    // follows progression. While the disable holds, the controller's list names the stand-in, and it names the icon
-    // again once the disable ends.
     static void StationMapIconHoldsThroughProgression() {
         var w = IconFixture(out var icon, out var control, out var e);
         var store = new Store(); var editor = new NativeMapEditor(); var session = new PatchEditingSession(e, editor, store); editor.Session = session;
@@ -229,9 +208,6 @@ static class GameSwitchTests {
         Assert(outcome.Applied && reloaded.Active && fresh.Registered.Contains(reloaded) && !fresh.Switches.Diverted(reloaded) && fresh.Switches.Listed(reloaded), "Remove modification returns the icon to progression's current choice: " + outcome.Error);
     }
 
-    // A marker world whose markers a map feature may switch, routed as TrackMarkerWorld routes them: a marker that
-    // follows no track group reads and sets the shared activity; a follower reads its own activity, and its hold also
-    // holds it against the switch. DisableRefused gives the reason TrackMarkerWorld refuses a disable with.
     sealed class SwitchedMarkerWorld : FakeMarkerWorld {
         public readonly SwitchHost Switches;
         public SwitchedMarkerWorld() { Switches = new SwitchHost(node => base.Active(node), (node, value) => base.SetActive(node, value)); }
@@ -243,14 +219,12 @@ static class GameSwitchTests {
     static TargetIdentity MarkerId(string path) => new TargetIdentity(SceneName, path, "Track.TrackMarker", TrackMarkerScene.Structure);
     static SwitchedMarkerWorld MarkerFixture(out FakeMarker sylva, out FakeMarker andrews, out IList signals, out PatchEngine engine, bool followers = false) {
         var world = new SwitchedMarkerWorld();
-        // Before the unlock the feature keeps both signs off.
         sylva = new FakeMarker { Id = "Mctcs", Segment = "S9sc", End = "a", Distance = 40, Active = false };
         andrews = new FakeMarker { Id = "Mctca", Segment = "Sjdl", End = "b", Distance = 20, Active = false };
         world.Objects[Sylva] = new List<object> { sylva }; world.Objects[Andrews] = new List<object> { andrews };
         world.Relative(sylva); world.Relative(andrews);
         if (followers) { world.LoadFollower(sylva); world.LoadFollower(andrews); world.SetActive(sylva, false); world.SetActive(andrews, false); world.Mutations = 0; }
         else { world.Load(sylva); world.Load(andrews); }
-        // The signals feature names both signs in its array.
         signals = world.Switches.Name(GameSwitch.MapFeature, sylva, andrews);
         var scene = new SceneCapabilities(() => world.MapIds, null); scene.Add(new TrackMarkerScene(world, Capability.Unchecked));
         engine = new PatchEngine(scene);
@@ -323,7 +297,7 @@ static class GameSwitchTests {
     sealed class FailingList : ArrayList {
         public int FailAt = -1;
         public FailingList(params object[] items) : base(items) { }
-        public override object this[int index] { get => base[index]; set { if (index == FailAt) throw new InvalidOperationException("list write injected"); base[index] = value; } }
+        public override object? this[int index] { get => base[index]; set { if (index == FailAt) throw new InvalidOperationException("list write injected"); base[index] = value; } }
     }
 
     static void FailedDiversionLeavesNothingBehind() {
