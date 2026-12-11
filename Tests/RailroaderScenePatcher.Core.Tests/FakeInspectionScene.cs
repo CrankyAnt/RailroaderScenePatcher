@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Scene;
 class FakeInspectionScene : IInspectionScene {
     public string[] Maps = { "map" };
     public List<SceneObservation> Objects = new List<SceneObservation>();
-    public List<UnlistedRule?> Checks;
     public Dictionary<object, object> Holders;
 
     public FakeInspectionScene() { }
@@ -28,7 +27,7 @@ class FakeInspectionScene : IInspectionScene {
         Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
     public virtual IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
     public virtual bool Present(object handle) => false;
-    public virtual IEnumerable<UnlistedRule?> CheckedObjects() => Checks ?? (IEnumerable<UnlistedRule?>)Array.Empty<UnlistedRule?>();
+    public virtual IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
     public virtual object? HolderOf(object handle) => Holders != null && Holders.TryGetValue(handle, out var holder) ? holder : null;
 }
 
