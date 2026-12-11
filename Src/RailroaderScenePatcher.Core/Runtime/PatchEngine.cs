@@ -631,7 +631,7 @@ public sealed class PatchEngine {
                 } catch (Exception r) { restoreError = r; }
                 Observe("restore-result", run.FileKey, id, identity.Path, restored ? "verified" : "unverified");
                 if (!restored) {
-                    var left = RemainingState.Describe(before!, () => scene.Read(resolved), PatcherLog.Reason(restoreError) ?? "");
+                    var left = RemainingState.Describe(before, () => scene.Read(resolved), PatcherLog.Reason(restoreError) ?? "");
                     SetUnsafe(resolved, true, left);
                     throw AttemptFailureWithReason(FailureKind.IncompleteCleanup, "The change failed. Cleanup could not be verified. Reason: ", e, left);
                 }

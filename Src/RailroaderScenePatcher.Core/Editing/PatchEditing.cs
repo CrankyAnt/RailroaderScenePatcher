@@ -1737,7 +1737,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             restored = restore();
         } catch (Exception r) { restoreError = r; PatcherLog.Unexpected("restoring an object after a failed edit", r); }
         if (restored) { left = null; return true; }
-        left = PatchFiles.RemainingState.Describe(prior!, () => scene.Read(target), restoreError == null ? null! : PatcherLog.Reason(restoreError) ?? "");
+        left = PatchFiles.RemainingState.Describe(prior, () => scene.Read(target), restoreError == null ? null : PatcherLog.Reason(restoreError) ?? "");
         engine.SetUnsafe(target, true, left);
         return false;
     }

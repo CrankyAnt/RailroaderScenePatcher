@@ -451,7 +451,7 @@ namespace RailroaderScenePatcher.Families {
             return users;
         }
 
-        public IEnumerable<string> MapObjectIds {
+        public IEnumerable<string>? MapObjectIds {
             get {
                 if (InMarkerCheck) {
                     if (!TrackMarkerAccess.HasMapLoaderGraph) return null;

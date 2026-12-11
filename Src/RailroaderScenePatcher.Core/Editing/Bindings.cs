@@ -124,21 +124,21 @@ namespace RailroaderScenePatcher.Core.Editing {
         readonly List<string> unreadable = new List<string>();
         ReferenceScan() { }
         // Observer sees every field once in owner/field order so callers avoid a second pass.
-        public static ReferenceScan Of(IEnumerable<object> owners, Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label,
+        public static ReferenceScan Of(IEnumerable<object> owners, Func<object, IEnumerable<ReferenceField>?> fields, Func<object, bool> isTarget, Func<object, string> label,
             Action<object, ReferenceField, object?, Exception> observe = null) {
             var walk = Begin(fields, isTarget, label, observe);
             foreach (var owner in owners) walk.Add(owner);
             return walk.Finish();
         }
-        public static Walk Begin(Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label,
+        public static Walk Begin(Func<object, IEnumerable<ReferenceField>?> fields, Func<object, bool> isTarget, Func<object, string> label,
             Action<object, ReferenceField, object?, Exception> observe = null) => new Walk(fields, isTarget, label, observe);
         public sealed class Walk {
-            readonly Func<object, IEnumerable<ReferenceField>> fields;
+            readonly Func<object, IEnumerable<ReferenceField>?> fields;
             readonly Func<object, bool> isTarget;
             readonly Func<object, string> label;
             readonly Action<object, ReferenceField, object?, Exception> observe;
             ReferenceScan scan = new ReferenceScan();
-            internal Walk(Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label, Action<object, ReferenceField, object?, Exception> observe) {
+            internal Walk(Func<object, IEnumerable<ReferenceField>?> fields, Func<object, bool> isTarget, Func<object, string> label, Action<object, ReferenceField, object?, Exception> observe) {
                 this.fields = fields; this.isTarget = isTarget; this.label = label; this.observe = observe;
             }
             public void Add(object owner) {
@@ -276,7 +276,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         void SetMarkerId(object marker, string id);
         void UnregisterOwn(object marker);
         IReadOnlyList<string> IdUsers(string id, object except);
-        IEnumerable<string> MapObjectIds { get; }
+        IEnumerable<string>? MapObjectIds { get; }
         bool IsModObject(object marker);
     }
     // Lua scripts and third-party mods looking up markers by ID are not checked.

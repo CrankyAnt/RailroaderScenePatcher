@@ -61,7 +61,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
     }
     public static class RemainingState {
         // Reports per-setting diffs, or an uncertainty note when pre/post state couldn't be read or internal checks failed.
-        public static IReadOnlyList<string> Describe(ObjectState before, Func<ObjectState> readNow, string reason = null) {
+        public static IReadOnlyList<string> Describe(ObjectState? before, Func<ObjectState> readNow, string? reason = null) {
             ObjectState now;
             try { now = readNow(); }
             catch (Exception e) { return new[] { "The patcher couldn't read the object's current settings. Reason: " + PatcherLog.Reason(e) }; }
