@@ -60,8 +60,8 @@ static class DeferredRestoreTests {
             var defer = DeferredRestoreRule.DeferConstruction(settings, row.Saved, OnTrack);
             Assert(defer == row.Defer, row.Name + ": expected " + (row.Defer ? "wait" : "run") + ", got " + (defer ? "wait" : "run"));
         }
-        Assert(!DeferredRestoreRule.DeferConstruction(null, SplitSaved, OnTrack), "No settings does not wait");
-        Assert(!DeferredRestoreRule.DeferConstruction(new[] { ConstructionSegments.Of(FirstHalf) }, null, OnTrack), "A controller without saved ids does not wait");
+        Assert(!DeferredRestoreRule.DeferConstruction(Array.Empty<ConstructionSegments>(), SplitSaved, OnTrack), "No settings does not wait");
+        Assert(!DeferredRestoreRule.DeferConstruction(new[] { ConstructionSegments.Of(FirstHalf) }, Array.Empty<string>(), OnTrack), "A controller without saved ids does not wait");
     }
 
     static void TargetsComeFromApplicableFiles() {
