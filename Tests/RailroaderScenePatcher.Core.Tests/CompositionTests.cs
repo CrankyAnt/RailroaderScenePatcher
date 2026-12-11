@@ -9,24 +9,25 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-// Board and bridge capabilities assembled into one load's scene, as the entry point does.
 static class CompositionTests {
     const string Scene = "BushnellWhittier-MapManager", BridgePath = "World/Large Scenery/Ela/Ela Bridge", OtherBoard = "World/Signs/Loc: Whittier", Culler = "Helpers.Culling.RendererCuller";
     static readonly double[] Moved = { 25772.99, 633.4856, 393.795837 };
-    static string Board(string id, double[] p, string path = LocationSigns.SylvaPath, string structure = LocationSigns.Structure, string extra = "") =>
+    static readonly double[] BridgeRootPosition = { 1050.0, 5.0, 7.0 };
+    static readonly double[] OtherBoardTarget = { 110.0, 5.0, 90.0 };
+    static readonly double[] OtherBoardPosition = { 100.0, 5.0, 100.0 };
+    static string Board(string id, double[] p, string path = LocationSigns.SylvaPath, string? structure = LocationSigns.Structure, string extra = "") =>
         structure == null
             ? "\"" + id + "\":{\"target\":{\"scene\":\"" + Scene + "\",\"path\":\"" + path + "\",\"component\":\"" + Culler + "\"}," + FixedPlacement(p) + extra + ",\"dependsOn\":[]}"
             : SceneMod(id, Scene, path, Culler, structure, p, extra: extra);
     static string Bridge(string id, double x = 1055, string deps = "[]") =>
         SceneMod(id, Scene, BridgePath, Culler, BridgeScene.Structure, new[] { x, 5, 7 }, deps: deps);
-    sealed class World {
+    sealed class World : IDisposable {
         public FakeBoardWorld Boards = new FakeBoardWorld(); public FakeBoard Board;
         public FakeBridgeWorld Bridges = new FakeBridgeWorld(); public FakeBridge Bridge = new FakeBridge();
-        public LocationSigns BoardCapability; public SceneCapabilities Scene; public PatchEngine Engine;
+        public LocationSigns? BoardCapability; public SceneCapabilities Scene; public PatchEngine Engine;
         public World(bool boardAvailable = true, bool bridgeAvailable = true) {
             Board = Boards.Add(); Boards.BuildTiles();
-            // The bridge root carries a culler too, but no circle mask: it is not a location sign.
-            Boards.Add(new FakeBoard { Path = BridgePath, Masks = 0, MaskEnabled = false, Position = new[] { 1050.0, 5.0, 7.0 } });
+            Boards.Add(new FakeBoard { Path = BridgePath, Masks = 0, MaskEnabled = false, Position = BridgeRootPosition });
             Boards.BuildTiles();
             Bridges.Objects[BridgePath] = new List<object> { Bridge };
             Scene = new SceneCapabilities(() => Boards.Maps);
@@ -37,6 +38,7 @@ static class CompositionTests {
             Engine = new PatchEngine(Scene);
         }
         public bool BoardConsistent => Board.Active ? Board.Sphere != null && Board.Keys.Count == 1 && Boards.MaskStore.ContainsKey(Board.Keys[0]) : Board.Sphere == null && Board.Keys.Count == 0;
+        public void Dispose() => Scene.Dispose();
     }
     internal static void Run() {
         OneScenePatchFileAppliesBoardAndBridge();
@@ -62,18 +64,18 @@ static class CompositionTests {
         var output = w.Scene.Output(w.Board);
         Assert(output.Outstanding.Count == 2 && !output.Settled, "The composite reports the board's outstanding terrain output");
         Assert(w.Scene.Output(w.Bridge).Settled && w.Scene.Output(w.Bridge).Completed.Count == 0, "An adapter without dependent output reports none");
-        w.Boards.PendingTiles.Clear(); w.Boards.Clock = LocationSigns.OutputTimeout + 1; w.BoardCapability.Poll();
+        w.Boards.PendingTiles.Clear(); w.Boards.Clock = LocationSigns.OutputTimeout + 1; NotNull(w.BoardCapability).Poll();
         Assert(w.Scene.Output(w.Board).Error != null, "A stopped terrain write is visible through the composite");
         w.Scene.RetryOutput(w.Board);
         Assert(w.Scene.Output(w.Board).Error == null && w.Boards.Invalidated.Count > 0, "Retry reaches the board capability");
-        w.Boards.BuildTiles(); w.BoardCapability.Poll();
+        w.Boards.BuildTiles(); NotNull(w.BoardCapability).Poll();
         Assert(w.Scene.Output(w.Board).Settled, "The retried output completes");
         w = new World(); w.Boards.FailRebuildCount = 1;
         var result = w.Engine.Apply(Doc(Board("board", Moved)), "author/pack");
         Assert(!result.Outcomes["board"].Applied && result.Outcomes["board"].Failure == FailureKind.AwaitingOutput && w.BoardConsistent, "A failed board mutation restores through the composite");
         result = w.Engine.Apply(Doc(Board("again", Moved) + "," + Bridge("bridge")), "author/pack");
         Assert(!result.Outcomes["again"].Applied && result.Outcomes["again"].Failure == FailureKind.AwaitingOutput && result.Outcomes["bridge"].Applied, "The board waits for its restored output while the bridge still applies");
-        w.Boards.BuildTiles(); w.BoardCapability.Poll();
+        w.Boards.BuildTiles(); NotNull(w.BoardCapability).Poll();
         Assert(w.Engine.Apply(Doc(Board("later", Moved))).Outcomes["later"].Applied, "Verified restored output lifts the board's guard");
     }
     static void UnavailableCapabilityLeavesTheOtherAvailable() {
@@ -91,9 +93,9 @@ static class CompositionTests {
         var cases = new (string Name, string Items, bool BoardAvailable, bool BridgeAvailable, string Expected)[] {
             ("Sylva placement", Board("a", Moved), true, true, "0.1.0"),
             ("Sylva with activity", Board("a", Moved, extra: ",\"active\":false"), true, true, "0.2.0"),
-            ("another board", Board("a", new[] { 110.0, 5.0, 90.0 }, OtherBoard), true, true, "0.5.0"),
+            ("another board", Board("a", OtherBoardTarget, OtherBoard), true, true, "0.5.0"),
             ("bridge with Sylva activity", Board("a", Moved, extra: ",\"active\":false") + "," + Bridge("b"), true, true, "0.5.0"),
-            ("another board without its capability", Board("a", new[] { 110.0, 5.0, 90.0 }, OtherBoard), false, true, "0.5.0"),
+            ("another board without its capability", Board("a", OtherBoardTarget, OtherBoard), false, true, "0.5.0"),
             ("bridge without its capability", Bridge("b"), true, false, "0.5.0"),
         };
         foreach (var c in cases) {
@@ -107,8 +109,8 @@ static class CompositionTests {
             Assert(session.MinimumPatcherVersion == "0.5.0", "A known newer target component requires 0.5.0: " + component);
         }
         var stricter = new World();
-        var store = new Store { Patch = Doc(Board("a", new[] { 110.0, 5.0, 90.0 }, OtherBoard)), Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.5.0\"]}}" };
-        stricter.Boards.Add(new FakeBoard { Path = OtherBoard, Position = new[] { 100.0, 5.0, 100.0 } });
+        var store = new Store { Patch = Doc(Board("a", OtherBoardTarget, OtherBoard)), Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.5.0\"]}}" };
+        stricter.Boards.Add(new FakeBoard { Path = OtherBoard, Position = OtherBoardPosition });
         Assert(!Session(stricter, store).Outstanding(false).Contains(PatchEditingSession.Metadata), "A stricter existing constraint is kept");
     }
 }

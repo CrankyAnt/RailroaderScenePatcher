@@ -6,6 +6,7 @@ using System.Linq;
 using RailroaderScenePatcher.Core.Scene;
 
 static class SceneObjectCategoryTests {
+    static readonly string[] YardLampSuffixes = { "", " (1)", " (2)", " (3)", " (4)", " (6)", " (7)", " (8)", " (9)", " (10)", " (11)", " (12)", " (13)" };
     public static void Run() {
         GroupHolderHasNoGroupEntry();
         VerdictsKeepObjectsOut();
@@ -14,10 +15,10 @@ static class SceneObjectCategoryTests {
         Console.WriteLine("PASS: scene objects categories");
     }
 
-    static SceneObjectVerdict At(IEnumerable<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
+    static SceneObjectVerdict? At(IEnumerable<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 
     static void GroupHolderHasNoGroupEntry() {
-        var posts = new[] { "", " (1)", " (2)", " (3)", " (4)", " (6)", " (7)", " (8)", " (9)", " (10)", " (11)", " (12)", " (13)" }.Select(n => "Tall Post Shade" + n).ToArray();
+        var posts = YardLampSuffixes.Select(n => "Tall Post Shade" + n).ToArray();
         var yard = new Node("Bryson Yard", posts.Select(name => new Node(name, new Node("Post").Solid(), new Node("Bulb").With("UnityEngine.Light").Solid()).With("Helpers.Culling.RendererCuller")).ToArray());
         var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Bryson", yard, new Node("Bryson Depot", new Node("Roof").Solid())))));
         const string Yard = "World/Large Scenery/Bryson/Bryson Yard";
@@ -51,7 +52,6 @@ static class SceneObjectCategoryTests {
         Check(cube?.Disposition == GroupDisposition.NotListed && cube.Reason != null, "The Almond cube is not listed");
         Check(!SceneObjectRules.Parts(verdicts).Any(p => p.Path.StartsWith("World/Large Scenery/Almond/Cube/", StringComparison.Ordinal)), "Unlisted group lists no parts");
         Check(At(verdicts, "World/Large Scenery/Almond/Cube (1)")?.Disposition == GroupDisposition.Group, "Only the Almond cube's own path is excluded");
-        // Joint session 2026-12-07: the Hardwoods lamps move and stay lit with the patcher; the owner supports the group as lights.
         var hardwoods = At(verdicts, "World/Large Scenery/Bryson/Bryson Appalachian Hardwoods");
         Check(hardwoods?.Disposition == GroupDisposition.Group, "Hardwoods is a group");
         Check(At(verdicts, "World/Large Scenery/Sylva/New Shed")?.Disposition == GroupDisposition.Group && At(verdicts, "World/Large Scenery/Sylva/Thing")?.Disposition == GroupDisposition.Group,
@@ -95,7 +95,7 @@ static class SceneObjectCategoryTests {
             var other = new Node("Separate object").Solid();
             var root = new Node(name, new Node("Deck").Solid()).With(SceneObjectRules.RendererCuller, SceneObjectRules.ConstructionController);
             root.ConstructionTargets = new[] { other };
-            var verdict = At(SceneObjectRules.Classify(new Node("World", new Node("Scenery", root, other))), "World/Scenery/" + name);
+            var verdict = NotNull(At(SceneObjectRules.Classify(new Node("World", new Node("Scenery", root, other))), "World/Scenery/" + name));
             Check(verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Bridge == BridgeKind.None, "Controller exemption requires own targets for " + name);
         }
     }

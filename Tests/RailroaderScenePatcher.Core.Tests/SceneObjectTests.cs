@@ -13,6 +13,8 @@ using RailroaderScenePatcher.Core.Scene;
 static class SceneObjectTests {
     const string Scene = "BushnellWhittier-MapManager", HousePath = "World/Large Scenery/Bryson/Bryson House Track";
     static readonly double[] DefaultTurn = { 0, 0.130526, 0, 0.991445 };
+    static readonly string[] AnimatorOnly = { "UnityEngine.Animator" };
+    static readonly string[] LightOnly = { "UnityEngine.Light" };
     static string Group(string id, double x = 1110, string path = HousePath, string extra = "") =>
         SceneMod(id, Scene, path, "UnityEngine.Transform", SceneObjects.Structure, new[] { x, 10, 20 }, DefaultTurn, extra: extra);
     static (FakeGroupWorld world, FakeGroup group, SceneObjects scene) Setup() {
@@ -24,7 +26,7 @@ static class SceneObjectTests {
     }
     static double[] Offsets(FakeGroup group) => group.Parts.SelectMany(p => p.Offset).ToArray();
     static bool[] Activity(FakeGroup group) => group.Parts.Select(p => p.Active).ToArray();
-    static SceneObjectVerdict At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
+    static SceneObjectVerdict? At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
     static readonly TargetIdentity Identity = new TargetIdentity(Scene, HousePath, SceneObjects.ComponentType, SceneObjects.Structure);
 
     public static void Run() {
@@ -79,7 +81,6 @@ static class SceneObjectTests {
         Assert(bridge.Bridge == BridgeKind.Rail && bridge.Disposition == GroupDisposition.Group
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids)
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusalDetail(null, p)?.Code == RefusalCode.BridgePart), "Collider deck carrying track is one rail bridge with 7 parts");
-        // Two deck pieces with one name share a path: neither is listed, as for any part with a same-named sibling.
         var twin = new Node("Twin Deck", new[] { End("End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh(i < 2 ? "Panel" : "Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
             .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
         var twinRails = new TestEvidence(); twinRails.Give(twin, "carries track", 0, 0);
@@ -178,11 +179,11 @@ static class SceneObjectTests {
             }
             return new Node("World", Node.Scenery(new Node("Sylva", new Node("Sylva Paperboard", Pile("Pile"), Pile("Pile (1)")).With("Scenery.BulkIndustryStorageSynchronizer"))));
         }
-        SceneObjectVerdict Verdict(bool near) => At(SceneObjectRules.Classify(Paperboard(near)), "World/Large Scenery/Sylva/Sylva Paperboard");
+        SceneObjectVerdict Verdict(bool near) => NotNull(At(SceneObjectRules.Classify(Paperboard(near)), "World/Large Scenery/Sylva/Sylva Paperboard"));
         Assert(Verdict(false).Disposition == GroupDisposition.Group && Verdict(true).Disposition == Verdict(false).Disposition && Verdict(true).Reason == Verdict(false).Reason,
             "Pile collider created near camera does not alter verdict");
         var runtime = new Node("Spawned Marker").With("Track.TrackMarker").Solid(); runtime.Serialized = false;
-        var shed = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Shed", new Node("Wall").Solid(), runtime))))), "World/Large Scenery/Town/Shed");
+        var shed = NotNull(At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Shed", new Node("Wall").Solid(), runtime))))), "World/Large Scenery/Town/Shed"));
         Assert(shed.Disposition == GroupDisposition.Group, "Runtime child does not make group inspection only");
     }
 
@@ -261,7 +262,7 @@ static class SceneObjectTests {
         var verdicts = SceneObjectRules.Classify(world);
         Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island") == null && At(verdicts, "World/Roads Bryson/US19 Gov Island/Grade Crossing Setup")?.Disposition == GroupDisposition.ExistingFamily, "Crossing container holds children");
         Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m") is SceneObjectVerdict island && island.Disposition == GroupDisposition.Group && island.Bridge == BridgeKind.Road, "Road bridge in container listed");
-        var crossbucks = verdicts.Where(v => v.Path.StartsWith("World/Roads Bryson/Old River Rd/", StringComparison.Ordinal) && v.Path.EndsWith(")", StringComparison.Ordinal)).ToArray();
+        var crossbucks = verdicts.Where(v => v.Path.StartsWith("World/Roads Bryson/Old River Rd/", StringComparison.Ordinal) && v.Path.EndsWith(')')).ToArray();
         Assert(At(verdicts, "World/Roads Bryson/Old River Rd") == null && crossbucks.Length == 6 && crossbucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck), "Unprotected containers expose crossbucks");
         var single = verdicts.Where(v => v.Path.StartsWith("World/Roads Bryson/Crossing Unprotected (1)/", StringComparison.Ordinal)).ToArray();
         Assert(single.Count(v => v.Disposition == GroupDisposition.ExistingFamily) == 3 && single.Count(v => v.Crossbuck && v.Disposition == GroupDisposition.Group) == 2 && At(verdicts, "World/Roads Bryson/Crossing Unprotected (1)") == null, "Pad/whistles keep families");
@@ -307,11 +308,11 @@ static class SceneObjectTests {
             new Node("POIs", new Node("Alarka").With("Character.SpawnPoint"), new Node("Bryson").With("Character.SpawnPoint")),
             new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))).With(SceneObjectRules.WorldTransformer), rails);
         foreach (var path in new[] { "World/Large Scenery/Almond Bridge", RailBridgeTests.Girder, "World/Large Scenery/Bryson/Bridge 1" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Bridge == BridgeKind.Rail, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && NotNull(At(verdicts, path)).Bridge == BridgeKind.Rail, path);
         foreach (var path in new[] { "World/Large Scenery/Almond/Almond Road Bridge", "World/Roads Sylva/Sylva Road Bridge 20m" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Bridge == BridgeKind.Road, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && NotNull(At(verdicts, path)).Bridge == BridgeKind.Road, path);
         foreach (var path in new[] { "World/POIs/Alarka", "World/POIs/Bryson" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.NotListed && At(verdicts, path).Reason != null, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.NotListed && NotNull(At(verdicts, path)).Reason != null, path);
         Assert(At(verdicts, "World/Map Labels/Station Icons") == null && At(verdicts, "World/Map Labels/Station Icons/Bryson")?.Disposition == GroupDisposition.ExistingFamily, "Station icons keep family");
     }
 
@@ -335,8 +336,8 @@ static class SceneObjectTests {
     static void AnimatedDrivenAndPileExclusionRulesHold() {
         const string animator = "RollingStock.Controls.KeyValueBoolAnimator", toggle = "RollingStock.Controls.KeyValuePickableToggle",
             lantern = "Effects.LanternController", sync = "Scenery.BulkIndustryStorageSynchronizer";
-        Assert(SceneObjectRules.Animates(new[] { "UnityEngine.Animator", animator }) && !SceneObjectRules.Animates(new[] { "UnityEngine.Animator" })
-            && !SceneObjectRules.Animates(new[] { "UnityEngine.Light" }) && !SceneObjectRules.Animates(null), "KeyValueBoolAnimator marks object animated");
+        Assert(SceneObjectRules.Animates(new[] { "UnityEngine.Animator", animator }) && !SceneObjectRules.Animates(AnimatorOnly)
+            && !SceneObjectRules.Animates(LightOnly) && !SceneObjectRules.Animates(null), "KeyValueBoolAnimator marks object animated");
         Assert(!SceneObjectRules.Exclusions.Any(e => e.Component == "RollingStock.CarContentSwapper" || e.Component == toggle),
             "Car loader and pickable toggle are not inspection-only exclusions");
         Assert(SceneObjectRules.DrivenFields.Any(d => d.Component == lantern && d.Field == "filamentRenderer")
@@ -357,7 +358,6 @@ static class SceneObjectTests {
                 .With(SceneObjectRules.RendererCuller))));
         var repair = new TestEvidence(); repair.Give(world.Kids[0].Kids.Single(k => k.Name == "Dillsboro Turntable").Kids[0], "repair span", 0, 0);
         repair.Give(world.Kids[0].Kids.Single(k => k.Name == "Robinson Gap Mine").Kids[0], "loading span", 500, 0);
-        // A roundhouse floor also holds a loading span: the repair track decides first.
         repair.Give(world.Kids[0].Kids.Single(k => k.Name == "Dillsboro Turntable").Kids[0], "loading span", 0, 0);
         var verdicts = SceneObjectRules.Classify(world, repair);
         var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);

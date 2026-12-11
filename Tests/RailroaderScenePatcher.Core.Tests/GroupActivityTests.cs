@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// A Generic marker object whose TrackRelativePosition makes its activity follow the bound segment's track group.
 static class GroupActivityTests {
     const string SignPath = "World/Large Scenery/Alarka Signs/Speed Sign", OtherPath = "World/Large Scenery/Alarka Signs/Yard Limit";
     static readonly TargetIdentity Sign = new TargetIdentity("BushnellWhittier", SignPath, "Track.TrackMarker", TrackMarkerScene.Structure);
@@ -32,7 +31,6 @@ static class GroupActivityTests {
         var entries = world.Registrations(m);
         return entries.Count == 0 ? "none" : entries.Count == 1 ? entries[0].Bucket : entries.Count + " entries";
     }
-    // The observed group, the handler count and the hold, as one comparable value.
     static string Subscription(FakeMarker m) => (m.Observing ? m.ObservedGroup ?? "-" : "unobserved") + "|" + m.Subscriptions + (m.Held ? "|held" : "");
     public static void Run() {
         RebindingMovesTheGroupSubscription();
@@ -89,7 +87,7 @@ static class GroupActivityTests {
         Assert(!refused["enable"].Applied && refused["enable"].Failure == FailureKind.Refused && refused["enable"].RefusalCode == RefusalCode.GroupEnable
             && !sign.Active && sign.Position[0] == 20 && refused["independent"].Applied && !other.Active, "explicit enable of follower refused before mutation; independent applies");
     }
-    static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null, FakeTrackScene tracks = null) {
+    static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string? patch = null, FakeTrackScene? tracks = null) {
         var (world, sign, other, markers) = Setup();
         var capabilities = new SceneCapabilities(() => world.MapIds) { Tracks = tracks };
         capabilities.Add(markers);
@@ -97,7 +95,7 @@ static class GroupActivityTests {
         var session = new PatchEditingSession(new PatchEngine(capabilities), mapEditor, store); mapEditor.Session = session;
         return (world, sign, other, session, mapEditor, store);
     }
-    static JObject Only(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;
+    static JObject Only(PatchEditingSession session) => (JObject)NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Single().First);
     static void RemovingTheDisableReturnsActivityToTheGroup() {
         var (world, sign, _, session, mapEditor, _) = Session();
         var enable = session.Edit(Sign, null, true);
@@ -156,7 +154,7 @@ static class GroupActivityTests {
         Assert(session.MinimumPatcherVersion == "0.5.0" && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0"), "Save raises dependency to 0.5.0");
         var (fresh, freshSign, _, freshScene) = Setup();
         var engine = new PatchEngine(freshScene);
-        for (var i = 0; i < 2; i++) Assert(engine.Apply(store.Patch).Outcomes.Values.Single().Applied, "reload " + i);
+        for (var i = 0; i < 2; i++) Assert(engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single().Applied, "reload " + i);
         Assert(!freshSign.Active && Subscription(freshSign) == "extension|1|held" && freshSign.Activations == 0 && fresh.Buckets.Values.Sum(b => b.Count) == 1, "reload converges without activating");
         Assert(Session(NotNull(store.Patch).Replace(SignPath, "World/Absent")).session.MinimumPatcherVersion == "0.5.0", "unloaded target keeps 0.5.0");
     }
