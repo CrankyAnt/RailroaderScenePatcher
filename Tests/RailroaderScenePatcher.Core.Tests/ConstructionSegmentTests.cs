@@ -11,13 +11,10 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// The construction segments of a rail bridge construction as a relationship: omitted keeps the controller's native
-// segments, an explicit reference replaces the set with exactly the selected segments, and an explicit detach is refused.
-// Whole scene patch files apply against the controlled rail bridges of RailBridgeTests, whose construction controllers
-// name their segments, and a controlled track graph that holds the loaded segment ids. The native split of Bryson
-// Bridge 1's segment S-bryson leaves the halves S-bryson-a and S-bryson-b, as GraphEditor.SubdivideSegment does: the old
-// id is gone and both halves have new ids.
 static class ConstructionSegmentTests {
+    static readonly string[] ActivityKeys = { "off", "on" }, ElaSecondHalf = { "S-ela-b" }, BrysonNative = { "S-bryson" };
+    static readonly string[] BrysonHalves = { "S-bryson-a", "S-bryson-b" }, BrysonHalvesReversed = { "S-bryson-b", "S-bryson-a" };
+    static readonly string[] CanonicalMemberOrder = { "target", "relationships", "placement", "dependsOn" };
     const string SceneName = "BushnellWhittier-MapManager", Bryson = "World/Large Scenery/Bryson/Bridge 1", Almond = "World/Large Scenery/Almond Bridge";
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static string Segments(string id, string path, string relationship, string extra = "") =>
@@ -97,12 +94,12 @@ static class ConstructionSegmentTests {
         public int Writes;
         public bool FailOnce, Sticky;
         public Placement Placement = new Placement(new[] { 10.0, 20, 30 }, new[] { 0.0, 0, 0, 1 });
-        string[] native;
+        string[]? native;
         public Scenery() { RequiredScene = SceneName; Add(Ela, Controller); }
         public override ObjectState Observe(object controller) => new ObjectState(Placement, true);
         protected override void ApplyActive(object target, bool active) => throw new NotSupportedException();
         protected override void ApplyPlacement(object target, Placement placement) => Placement = placement;
-        public IReadOnlyList<string> ConstructionSegments(object target) => ReferenceEquals(target, Controller) ? Ids.ToArray() : null;
+        public IReadOnlyList<string>? ConstructionSegments(object target) => ReferenceEquals(target, Controller) ? Ids.ToArray() : null;
         public IReadOnlyList<string> NativeConstructionSegments(object target) => native ?? (native = Ids.ToArray());
         public int SegmentMatches(string id) => Graph.TryGetValue(id, out var count) ? count : 0;
         public void SetConstructionSegments(object target, IReadOnlyList<string> ids) {
@@ -114,7 +111,7 @@ static class ConstructionSegmentTests {
     }
     const string Ela = "World/Large Scenery/Ela/Ela Bridge Scenery";
     static void ElaControllerPlacementAndSegmentsAreIndependent() {
-        string Item(string id, double[] pos = null, bool? active = null, string extra = "") =>
+        string Item(string id, double[]? pos = null, bool? active = null, string extra = "") =>
             SceneMod(id, SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure, pos, active: active, extra: extra);
         var world = new Scenery(); var scene = new SceneCapabilities(() => world.MapIds, null); scene.Add(new ConstructionSceneryScene(world)); var engine = new PatchEngine(scene);
         var result = engine.Apply(Doc(Item("segments", extra: "\"relationships\":{\"constructionSegments\":{\"segments\":[\"S-ela-a\",\"S-ela-b\"]}}"),
@@ -122,7 +119,7 @@ static class ConstructionSegmentTests {
         Assert(result.Outcomes["segments"].Applied && String.Join(",", world.Ids) == "S-ela-a,S-ela-b", "Ela controller takes construction segments");
         Assert(result.Outcomes["move"].Applied && world.Placement.Position.SequenceEqual(new[] { 0.0, 0, 0 }) && world.Writes == 1,
             "Moving the controller applies placement without rewriting its segments");
-        Assert(new[] { "off", "on" }.All(key => !result.Outcomes[key].Applied && result.Outcomes[key].RefusalCode == RefusalCode.ControllerNoActivity)
+        Assert(ActivityKeys.All(key => !result.Outcomes[key].Applied && result.Outcomes[key].RefusalCode == RefusalCode.ControllerNoActivity)
             && world.Mutations == 1, "Explicit activity is refused before mutation");
         world.FailOnce = true;
         var failed = engine.Apply(Doc(Item("combined", new[] { 40.0, 50, 60 },
@@ -138,7 +135,7 @@ static class ConstructionSegmentTests {
         var edited = new Scenery(); var editedScene = new SceneCapabilities(() => edited.MapIds, null); editedScene.Add(new ConstructionSceneryScene(edited));
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(editedScene), mapEditor, new Store()); mapEditor.Session = session;
         var id = new TargetIdentity(SceneName, Ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);
-        Assert(session.SetConstructionSegments(id, new[] { "S-ela-b" }, null).Applied && String.Join(",", edited.Ids) == "S-ela-b"
+        Assert(session.SetConstructionSegments(id, ElaSecondHalf, null).Applied && String.Join(",", edited.Ids) == "S-ela-b"
             && session.MinimumPatcherVersion == ConstructionSegmentRule.RequiredVersion
             && session.Remove(id).Applied && String.Join(",", edited.Ids) == "S-ela", "Ela controller repair and removal work in editing");
     }
@@ -149,18 +146,18 @@ static class ConstructionSegmentTests {
         string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(s => s, StringComparer.Ordinal));
         var detach = session.SetConstructionSegments(GroupId(Bryson), null, null, detach: true);
         Assert(!detach.Applied && detach.Failure == FailureKind.Refused && !mapEditor.IsDirty, "Explicit detachment is refused before mutation");
-        var repair = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson-b", "S-bryson-a" }, null);
-        Assert(repair.Applied && Now() == "S-bryson-a,S-bryson-b" && session.ConstructionSegmentsOf(GroupId(Bryson)).Display == "S-bryson-a, S-bryson-b" && session.HasConstructionSegments(GroupId(Bryson)),
+        var repair = session.SetConstructionSegments(GroupId(Bryson), BrysonHalvesReversed, null);
+        Assert(repair.Applied && Now() == "S-bryson-a,S-bryson-b" && NotNull(session.ConstructionSegmentsOf(GroupId(Bryson))).Display == "S-bryson-a, S-bryson-b" && session.HasConstructionSegments(GroupId(Bryson)),
             "Repair to both halves applies and reads back");
         Assert(session.Changes(GroupId(Bryson)).Any(c => c.Contains("S-bryson") && c.Contains("S-bryson-a") && c.Contains("S-bryson-b")), "Changes tab names repair");
         Assert(session.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null).Applied, "Move of repaired bridge applies");
         Assert(mapEditor.Save() == null, "Save succeeds");
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"].First.First;
-        Assert(item.Properties().Select(p => p.Name).SequenceEqual(new[] { "target", "relationships", "placement", "dependsOn" })
-            && item["relationships"]["constructionSegments"]["segments"].Select(s => (string)s).SequenceEqual(new[] { "S-bryson-a", "S-bryson-b" }),
+        var item = NotNull((JObject?)NotNull(NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).First).First);
+        Assert(item.Properties().Select(p => p.Name).SequenceEqual(CanonicalMemberOrder)
+            && NotNull(NotNull(NotNull(item["relationships"])["constructionSegments"])["segments"]).Select(s => (string?)s).SequenceEqual(BrysonHalves),
             "Save writes relationship in canonical order and segments in ordinal order");
         Assert(session.SetConstructionSegments(GroupId(Bryson), null, null).Applied && Now() == "S-bryson", "Clearing returns native set");
-        var same = session.SetConstructionSegments(GroupId(Bryson), new[] { "S-bryson" }, null);
+        var same = session.SetConstructionSegments(GroupId(Bryson), BrysonNative, null);
         Assert(same.Applied && (same.Unchanged || same.Reverted), "Setting native set stores no modification");
     }
 
@@ -211,8 +208,8 @@ static class ConstructionSegmentTests {
         Assert(f.Engine.Apply(RepairWithMove(), "pack").Outcomes["repair"].Failure == FailureKind.Blocked, "Over retained world retry stays blocked");
         var reloaded = Split();
         foreach (var path in new[] { Bryson, Bryson + "/Abutments", Bryson + "/Steel", Bryson + "/Steel/Plate Girder E (4)" }) {
-            if (reloaded.World.Objects.ContainsKey(path)) f.World.Objects[path] = reloaded.World.Objects[path];
-            if (reloaded.World.PartsAt.ContainsKey(path)) f.World.PartsAt[path] = reloaded.World.PartsAt[path];
+            if (reloaded.World.Objects.TryGetValue(path, out var objects)) f.World.Objects[path] = objects;
+            if (reloaded.World.PartsAt.TryGetValue(path, out var parts)) f.World.PartsAt[path] = parts;
         }
         f.World.SegmentsOf[reloaded.Bridge1] = new[] { "S-bryson" }; f.World.SetActive(reloaded.Bridge1, true);
         f.World.StickySegments = false; f.World.SegmentWrites = 0;
@@ -232,7 +229,7 @@ static class ConstructionSegmentTests {
         var moved = f.Engine.Apply(Doc(SceneMod("move", SceneName, Bryson, SceneObjects.ComponentType, SceneObjects.Structure, new[] { 3500.0, 540, 4400 })));
         Assert(moved.Outcomes["move"].Applied && Ids(f.World.SegmentsOf[f.Bridge1]) == "S-bryson" && f.World.SegmentWrites == 0, "Omitted setting keeps native segments");
         var repair = Doc(Segments("repair", Bryson, "{\"segments\":[\"S-bryson-b\",\"S-bryson-a\"]}"));
-        Assert(f.Engine.Apply(repair).Outcomes["repair"].Applied && f.World.SegmentsOf[f.Bridge1].OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(new[] { "S-bryson-a", "S-bryson-b" })
+        Assert(f.Engine.Apply(repair).Outcomes["repair"].Applied && f.World.SegmentsOf[f.Bridge1].OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(BrysonHalves)
             && f.World.SegmentWrites == 1 && Ids(f.World.SegmentsOf[f.AlmondRoot]) == "S-almond", "Reference replaces set without touching other construction");
         f.Engine.Reenter();
         Assert(f.Engine.Apply(repair).Outcomes["repair"].Applied && f.World.SegmentsOf[f.Bridge1].Length == 2 && f.World.SegmentWrites == 1, "Repeated application writes nothing more");
