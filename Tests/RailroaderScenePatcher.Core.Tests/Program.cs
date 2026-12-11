@@ -32,6 +32,7 @@ class Scene : TestSceneBase, IInspectionScene {
     public double Origin = 100;
     public bool FailApply { get; set; }
     public bool FailRestore { get; set; }
+    public bool ThrowRestore { get; set; }
     public object FailingTarget { get; set; }
     public int ResolveCalls, MutationCalls;
     public readonly List<object> MutationLog = new List<object>();
@@ -56,7 +57,7 @@ class Scene : TestSceneBase, IInspectionScene {
         if (NextApplyFailure != null) { var failure = NextApplyFailure; NextApplyFailure = null; throw failure; }
         if (FailApply || ReferenceEquals(target, FailingTarget)) throw new Exception("injected");
     }
-    public override bool Restore(object target, object snapshot) { if (FailRestore) return false; var box = (Box)target; var placement = (object[])snapshot; box.Position = (double[])placement[0]; box.Rotation = (double[])placement[1]; box.Active = (bool)placement[2]; return true; }
+    public override bool Restore(object target, object snapshot) { if (ThrowRestore) throw new InvalidOperationException("injected restore"); if (FailRestore) return false; var box = (Box)target; var placement = (object[])snapshot; box.Position = (double[])placement[0]; box.Rotation = (double[])placement[1]; box.Active = (bool)placement[2]; return true; }
 }
 class Box { public double[] Position = new double[3], Rotation = new double[4]; public bool Active = true; public double X { get => Position[0]; set => Position[0] = value; } }
 // One peer's world state as the native entry point binds it: an adapter and its engine.

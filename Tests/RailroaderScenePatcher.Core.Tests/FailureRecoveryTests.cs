@@ -63,15 +63,22 @@ static class FailureRecoveryTests {
             && result.Outcomes["fail"].Failure == FailureKind.Restored && result.Outcomes["fail"].Remaining.Count == 0 && p.X == 4, "Each failure mode classified and isolated");
     }
     static void IncompleteCleanupNamesWhatRemainsAndBlocksRetry() {
-        var (scene, p, q, r) = World(); var engine = new PatchEngine(scene);
-        Assert(engine.Apply(Doc(Item("first", "q", 40)), "pack").Outcomes["first"].Applied && q.X == 40, "Earlier work applies");
-        scene.FailingTarget = p; scene.FailRestore = true;
-        var failed = engine.Apply(Doc(Item("move", "p", 90)), "pack").Outcomes["move"];
-        Assert(failed.Failure == FailureKind.IncompleteCleanup && failed.Remaining.Count == 1, "Unverified restoration has remaining state");
-        scene.FailingTarget = null; scene.FailRestore = false; var calls = scene.MutationCalls;
-        var other = engine.Apply(Doc(Item("other", "p", 20) + "," + Item("unrelated", "r", 30)), "other").Outcomes;
-        Assert(other["other"].Failure == FailureKind.Blocked && other["other"].Remaining.SequenceEqual(failed.Remaining) && p.X == 90
-            && other["unrelated"].Applied && r.X == 30 && scene.MutationCalls == calls + 1 && q.X == 40, "Blocked target leaves unrelated and prior work intact");
+        var restorations = new (string Name, Action<Scene> Break, Action<Scene> Mend)[] {
+            ("a restoration that reports failure", s => s.FailRestore = true, s => s.FailRestore = false),
+            ("a restoration that throws", s => s.ThrowRestore = true, s => s.ThrowRestore = false),
+        };
+        foreach (var c in restorations) {
+            var (scene, p, q, r) = World(); var engine = new PatchEngine(scene);
+            Assert(engine.Apply(Doc(Item("first", "q", 40)), "pack").Outcomes["first"].Applied && q.X == 40, c.Name + ": earlier work applies");
+            scene.FailingTarget = p; c.Break(scene);
+            var failed = engine.Apply(Doc(Item("move", "p", 90) + "," + Item("sibling", "r", 60)), "pack").Outcomes;
+            Assert(failed["move"].Failure == FailureKind.IncompleteCleanup && failed["move"].Remaining.Count == 1
+                && failed["sibling"].Applied && r.X == 60, c.Name + ": an unverified restoration has remaining state and leaves its sibling applied");
+            scene.FailingTarget = null; c.Mend(scene); var calls = scene.MutationCalls;
+            var other = engine.Apply(Doc(Item("other", "p", 20) + "," + Item("unrelated", "r", 30)), "other").Outcomes;
+            Assert(other["other"].Failure == FailureKind.Blocked && other["other"].Remaining.SequenceEqual(failed["move"].Remaining) && p.X == 90
+                && other["unrelated"].Applied && r.X == 30 && scene.MutationCalls == calls + 1 && q.X == 40, c.Name + ": the blocked target leaves unrelated and prior work intact");
+        }
     }
     static void ReloadEvaluatesAgainWithoutWithinLoadRetry() {
         var (scene, p, _, _) = World(); var engine = new PatchEngine(scene);
