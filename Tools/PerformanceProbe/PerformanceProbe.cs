@@ -899,9 +899,10 @@ public sealed class PerformanceObserver : MonoBehaviour {
         var samplesPath = audioRequests.PathOf(folder, r.Id, ".samples.jsonl");
         var writer = new StreamWriter(new FileStream(samplesPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read),
             new UTF8Encoding(false));
-        var capture = new AudioCapture(r.Id, scene, path, target, controller, interval, maxSeconds, (JObject)r.Body.DeepClone(),
-            initialIdentity, writer);
+        AudioCapture capture;
         try {
+            capture = new AudioCapture(r.Id, scene, path, target, controller, interval, maxSeconds, (JObject)r.Body.DeepClone(),
+                initialIdentity, writer);
             ProbeFiles.WriteNew(audioRequests.PathOf(folder, r.Id, ".started.json"), new JObject {
                 ["schemaVersion"] = 1, ["status"] = "capturing", ["request"] = capture.request.DeepClone(), ["scene"] = scene,
                 ["path"] = path, ["controllerPath"] = capture.controllerPath, ["instanceId"] = target.GetInstanceID(),

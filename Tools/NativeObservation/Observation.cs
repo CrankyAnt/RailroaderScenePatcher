@@ -202,11 +202,11 @@ public sealed class Observation : MonoBehaviour {
             var snapshot = wrapper["snapshot"] as JObject;
             var board = snapshot?["board"] as JObject;
             var pos = board?["mapPosition"] as JArray;
-            if ((int?)wrapper["schemaVersion"] != 1 || snapshot == null || board == null || pos == null
-                || (string?)snapshot["event"] != "snapshot" || (string?)snapshot["label"] != SnapshotLabel.Baseline.Text
-                || (string?)snapshot["mapId"] != FixtureMap || (int?)board["matches"] != 1 || (bool?)board["eligible"] != true
-                || (string?)board["scene"] != FixtureScene || (string?)board["path"] != BoardPath || (string?)board["component"] != RendererCuller
-                || (string?)board["structure"] != "location-sign-v1" || pos.Count != 3
+            if ((int?)wrapper["schemaVersion"] != 1 || (string?)snapshot?["event"] != "snapshot"
+                || (string?)snapshot?["label"] != SnapshotLabel.Baseline.Text || (string?)snapshot?["mapId"] != FixtureMap
+                || (int?)board?["matches"] != 1 || (bool?)board?["eligible"] != true || (string?)board?["scene"] != FixtureScene
+                || (string?)board?["path"] != BoardPath || (string?)board?["component"] != RendererCuller
+                || (string?)board?["structure"] != "location-sign-v1" || snapshot == null || board == null || pos == null || pos.Count != 3
                 || pos.Any(x => x.Type != JTokenType.Float && x.Type != JTokenType.Integer) || string.IsNullOrEmpty((string?)snapshot["loadId"])
                 || snapshot["sequence"] == null || snapshot["processId"] == null)
                 throw new InvalidDataException("Baseline snapshot identity or coordinates are invalid");
@@ -446,7 +446,7 @@ public sealed class Observation : MonoBehaviour {
         var markerCount = Resources.FindObjectsOfTypeAll(m.GetType()).OfType<Component>()
             .Count(c => c != null && c.gameObject.scene.IsValid() && c.gameObject.scene.isLoaded && Text(Read(c, "id")) == "Mnau");
         if (id != "Mnau" || markerCount != 1) throw new InvalidOperationException("Unexpected marker identity or match count " + markerCount);
-        var sync = Read(post, "_textSynchronizer");
+        var sync = (Component)Value(Read(post, "_textSynchronizer"));
         var location = Read(m, "Location");
         var serial = Read(m, "_location");
         var graph = Read(TypeNamed("Track.Graph"), "Shared");

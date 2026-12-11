@@ -93,8 +93,9 @@ internal static class GeometryCapture {
                 return o;
             }
             var tokenType = token.GetType();
+            var isRemoved = (bool)tokenType.GetProperty("IsRemoved").GetValue(token, null);
             var index = (int)tokenType.GetProperty("Index").GetValue(token, null);
-            var t = new JObject { ["isRemoved"] = (bool)tokenType.GetProperty("IsRemoved").GetValue(token, null), ["index"] = index };
+            var t = new JObject { ["isRemoved"] = isRemoved, ["index"] = index };
             o["token"] = t;
             var manager = tokenType.GetField("Manager").GetValue(token);
             if (manager == null) {
