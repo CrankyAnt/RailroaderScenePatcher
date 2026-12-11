@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
@@ -223,6 +224,7 @@ static class OwnPlacement {
     }
     internal static Placement? Current(IGroupWorld world, PartHolds holds, object target, Placement? recorded) =>
         recorded == null || recorded.Frame != null || holds.Follows(target) ? recorded : InGroup(world, holds, world.ObservePart(target), recorded);
+    [return: NotNullIfNotNull(nameof(recorded))]
     internal static Placement? InGroup(IGroupWorld world, PartHolds holds, PartObservation part, Placement? recorded) =>
         (recorded?.SeparatePart ?? part.Separate) ? recorded : InMap(world, holds, part.Group, recorded);
     internal static Placement? Read(IGroupWorld world, PartHolds holds, object target, object frame, Placement? inMap, Placement? parent) {
@@ -231,6 +233,7 @@ static class OwnPlacement {
         if (holds.Contains(target)) return holds.Recorded(world, holds.GroupOf(target) ?? frame, inMap);
         return parent == null ? inMap : new Placement(inMap.Position, inMap.Rotation) { Frame = parent };
     }
+    [return: NotNullIfNotNull(nameof(desired))]
     internal static Placement? InMap(IGroupWorld world, PartHolds holds, object frame, Placement? desired) =>
         desired == null || desired.Frame != null || desired.Following != null || desired.SeparatePart == true ? desired : holds.InMap(world, frame, desired);
 }

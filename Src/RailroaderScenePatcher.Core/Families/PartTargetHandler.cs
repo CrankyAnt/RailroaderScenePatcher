@@ -88,8 +88,9 @@ public abstract class PartTargetHandler : SceneTargetHandler {
         var switched = World.ActivityRefusal(target) != null;
         var active = state.Active ?? before.Part.Active ?? true;
         if (!switched && active && before.Part.Active != true) World.SetPartActive(target, true);
-        var inMap = OwnPlacement.InGroup(World, Holds, before, desired);
-        if (desired != null && inMap != null) {
+        Placement? inMap = null;
+        if (desired != null) {
+            inMap = OwnPlacement.InGroup(World, Holds, before, desired);
             var serialized = !HasSerializedLocation(target) ? null
                 : Holds.Contains(target) ? Holds.SerializedOf(target)
                 : GroupChecks.InParent(before.GroupState, target);
