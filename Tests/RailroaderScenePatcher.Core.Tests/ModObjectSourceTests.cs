@@ -14,19 +14,18 @@ static class ModObjectSourceTests {
     static readonly string Made = ModObjectTests.Made;
     static readonly string BesideDillsboro = "World/Large Scenery/Dillsboro/" + ModObjects.NameOf(ModObjectTests.Made);
     static readonly double[] AtBryson = { 4493, 12, 5415 };
+    static readonly string[] SourceMemberOrder = { "scene", "path", "component", "structure", "build" };
     const string Dillsboro = "World/Large Scenery/Dillsboro/Dillsboro Station", Bryson = "World/Large Scenery/Bryson/Bryson Station", Shed = "World/Large Scenery/Bryson/Freight Shed";
     static string Target(string path) => "{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + SceneObjects.ComponentType + "\",\"structure\":\"" + SceneObjects.Structure + "\"}";
-    static string Source(string path, string build) => build == null ? Target(path) : Target(path).TrimEnd('}') + ",\"build\":\"" + build + "\"}";
-    static string ModObject(string key, string source, string made, string build = Build) =>
+    static string Source(string path, string? build) => build == null ? Target(path) : Target(path).TrimEnd('}') + ",\"build\":\"" + build + "\"}";
+    static string ModObject(string key, string source, string made, string? build = Build) =>
         "\"" + key + "\":{\"target\":" + Target(made) + ",\"source\":" + Source(source, build) + ",\"placement\":" + FixedPlacement(AtBryson, "[0,0,0,1]") + ",\"dependsOn\":[]}";
     static string Edit(string key, string path) => SceneMod(key, SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure, active: false);
 
-    // What builds mod objects in the controlled group world and knows the model and build of its objects. The identical
-    // instances come in the order of the list, which is the scene's fixed order.
     sealed class Builder : ModObjectHost {
         readonly FakeGroupWorld world;
         public readonly List<KeyValuePair<string, FakeGroup>> Loaded = new List<KeyValuePair<string, FakeGroup>>();
-        public readonly Dictionary<FakeGroup, string> Builds = new Dictionary<FakeGroup, string>();
+        public readonly Dictionary<FakeGroup, string?> Builds = new Dictionary<FakeGroup, string?>();
         public readonly List<object> BuiltFrom = new List<object>();
         public Builder(FakeGroupWorld world) { this.world = world; }
         public override bool SupportsSources => true;
@@ -38,18 +37,17 @@ static class ModObjectSourceTests {
             return made;
         }
         public override void Remove(object modObject) { foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) world.Objects.Remove(pair.Key); }
-        public override string BuildOf(object source) => source is FakeGroup group && Builds.TryGetValue(group, out var build) ? build : null;
+        public override string? BuildOf(object source) => source is FakeGroup group && Builds.TryGetValue(group, out var build) ? build : null;
         public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) =>
             Loaded.Where(p => p.Value != null && BuildOf(p.Value) == build).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
         public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Loaded.Where(p => p.Value != null).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
     }
-    sealed class World {
+    sealed class World : IDisposable {
         public readonly FakeGroupWorld Groups = new FakeGroupWorld();
         public readonly Builder Builder;
         public readonly PatchEngine Engine;
         public readonly Dictionary<string, FakeGroup> At = new Dictionary<string, FakeGroup>();
-        // The loaded map: the named buildings, in the order given, each with its model and build.
-        public World(params (string Path, double X, string Build)[] loaded) {
+        public World(params (string Path, double X, string? Build)[] loaded) {
             var scene = new SceneCapabilities(() => Groups.MapIds, null);
             Builder = new Builder(Groups); scene.ModObjectWorld = Builder;
             foreach (var (path, x, build) in loaded) {
@@ -62,6 +60,7 @@ static class ModObjectSourceTests {
             Engine = new PatchEngine(scene);
         }
         public bool Stands(string path) => Groups.Objects.TryGetValue(path, out var found) && found.Count == 1;
+        public void Dispose() => Groups.Dispose();
     }
 
     internal static void Run() {
@@ -77,9 +76,6 @@ static class ModObjectSourceTests {
         Console.WriteLine("PASS: mod object sources");
     }
 
-    // A part's copy stands beside the group of the part it is built from: beside its original's group, or, with the
-    // original part missing, beside the group of the identical part, never inside that group. A copy so built is as
-    // standalone as one built from its original.
     static void APartCopyStandsBesideTheGroupOfItsSource() {
         const string part = Station + "/Mask", other = Dillsboro + "/Mask";
         var made = "World/Large Scenery/Alarka Jct/" + "Mask [mod object author:pack mod-object-mask]";
@@ -95,8 +91,6 @@ static class ModObjectSourceTests {
             && ModObjects.StandsIn(Made, Station, Dillsboro) == "World/Large Scenery/Dillsboro", "A copy keeps its distance above its source");
     }
 
-    // With its original loaded, the mod object is built from the original, even where an identical instance comes
-    // first in the fixed order.
     static void TheOriginalIsTheSourceWhenItIsLoaded() {
         var world = new World((Dillsboro, 1000, Build), (Station, 733, Build));
         var result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
@@ -104,8 +98,6 @@ static class ModObjectSourceTests {
         Assert(world.Builder.BuiltFrom.Count == 1 && ReferenceEquals(world.Builder.BuiltFrom[0], world.At[Station]), "The mod object is built from its original");
     }
 
-    // With its original missing, the mod object is built from the first identical instance in the fixed order, not
-    // from a nearer one, and not from an instance of another build listed before it.
     static void AMissingOriginalFallsBackToTheFirstIdenticalInstance() {
         var world = new World((Shed, 4490, "v1:2:shed-build"), (Dillsboro, 1000, Build), (Bryson, 4480, Build));
         var result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
@@ -140,8 +132,8 @@ static class ModObjectSourceTests {
         Assert(!outcome.Applied && outcome.Error != null && outcome.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && world.At[Dillsboro].Active, "Target has no fallback");
     }
 
-    static JObject Modifications(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"];
-    static PatchEditingSession Session(World world, string patch = null) {
+    static JObject Modifications(PatchEditingSession session) => NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]);
+    static PatchEditingSession Session(World world, string? patch = null) {
         var editor = new NativeMapEditor();
         var session = new PatchEditingSession(world.Engine, editor, new Store { Patch = patch }, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
         return session;
@@ -151,13 +143,13 @@ static class ModObjectSourceTests {
         var world = new World((Station, 733, Build));
         var session = Session(world);
         var placed = session.PlaceModObject(ModObjectTests.Id(Station), new Placement(AtBryson, new[] { 0.0, 0, 0, 1 }));
-        Assert(placed.Applied && (string)Modifications(session)[Key]["source"]["build"] == Build, "Source keeps its build");
+        Assert(placed.Applied && (string?)NotNull(NotNull(Modifications(session)[Key])["source"])["build"] == Build, "Source keeps its build");
         var fallback = new World((Dillsboro, 1000, Build));
         var later = Session(fallback, Doc(ModObject(Key, Station, Made)));
         fallback.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
         var again = later.PlaceModObject(ModObjectTests.Id(Made), new Placement(new[] { 2084.0, 12, -288 }, new[] { 0.0, 0, 0, 1 }));
-        var second = (JObject)Modifications(later)[Key + "-2"];
-        Assert(again.Applied && second != null && (string)second["source"]["path"] == Station && (string)second["source"]["build"] == Build, "Re-duplicated mod object keeps source and build");
+        var second = (JObject?)Modifications(later)[Key + "-2"];
+        Assert(again.Applied && second != null && (string?)NotNull(second["source"])["path"] == Station && (string?)NotNull(second["source"])["build"] == Build, "Re-duplicated mod object keeps source and build");
         Assert(ReferenceEquals(fallback.Builder.BuiltFrom.Last(), fallback.At[Dillsboro]), "Built from identical instance");
         var unknown = new World((Station, 733, null));
         var plain = Session(unknown);
@@ -175,12 +167,10 @@ static class ModObjectSourceTests {
         var session = new PatchEditingSession(world.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
         var disable = session.Edit(ModObjectTests.Id(Made), null, false);
         session.BeginSave(); session.CompleteNativeSave();
-        var source = (JObject)JObject.Parse(store.Patch)["modifications"][Key]["source"];
-        Assert(disable.Applied && source.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure", "build" }), "Build stands last in source");
+        var source = (JObject?)NotNull(NotNull(JObject.Parse(NotNull(store.Patch))["modifications"])[Key])["source"];
+        Assert(disable.Applied && NotNull(source).Properties().Select(p => p.Name).SequenceEqual(SourceMemberOrder), "Build stands last in source");
     }
 
-    // The plain scene of the engine tests with objects below a station: a build copies the source and what stands below
-    // it to the path the engine gives. Each station has a build; the identical instances come in the order of the list.
     sealed class PartScene : Scene {
         public readonly List<string> Order = new List<string>();
         public readonly Dictionary<string, string> Builds = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -191,7 +181,7 @@ static class ModObjectSourceTests {
             public override bool SupportsSources => true;
             public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => owner.Build(identity, source, placement, markerId);
             public override void Remove(object modObject) => owner.Remove(modObject);
-            public override string BuildOf(object source) => owner.BuildOf(source);
+            public override string? BuildOf(object source) => owner.BuildOf(source);
             public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => owner.Identical(source, build);
             public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => owner.Instances(source);
         }
@@ -200,12 +190,12 @@ static class ModObjectSourceTests {
             capabilities.Add(this);
             return capabilities;
         }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public Box Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (Objects.ContainsKey(identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             var from = Objects.Single(p => p.Value.Contains(source)).Key;
             foreach (var pair in Objects.Where(p => p.Key == from || p.Key.StartsWith(from + "/", StringComparison.Ordinal)).ToArray()) {
                 var box = (Box)pair.Value[0];
-                Objects[identity.Path + pair.Key.Substring(from.Length)] = new List<object> { new Box { Position = (double[])box.Position.Clone(), Rotation = (double[])box.Rotation.Clone() } };
+                Objects[string.Concat(identity.Path, pair.Key.AsSpan(from.Length))] = new List<object> { new Box { Position = (double[])box.Position.Clone(), Rotation = (double[])box.Rotation.Clone() } };
             }
             var made = (Box)Objects[identity.Path][0];
             made.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] }; made.Rotation = (double[])placement.Rotation.Clone();
@@ -217,11 +207,10 @@ static class ModObjectSourceTests {
             foreach (var key in Objects.Keys.Where(k => k == path || k.StartsWith(path + "/", StringComparison.Ordinal)).ToArray()) Objects.Remove(key);
             Removes++;
         }
-        public string BuildOf(object source) { var path = Objects.FirstOrDefault(p => p.Value.Contains(source)).Key; return path != null && Builds.TryGetValue(path, out var build) ? build : null; }
-        public IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) =>
+        public string? BuildOf(object source) { var path = Objects.FirstOrDefault(p => p.Value.Contains(source)).Key; return path != null && Builds.TryGetValue(path, out var build) ? build : null; }
+        public SourceInstance[] Identical(TargetIdentity source, string build) =>
             Order.Where(p => Objects.ContainsKey(p) && Builds.TryGetValue(p, out var b) && b == build).Select(p => new SourceInstance(p, Objects[p][0])).ToArray();
-        public IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Order.Where(p => Objects.ContainsKey(p)).Select(p => new SourceInstance(p, Objects[p][0])).ToArray();
-        // A loaded map with the Dillsboro station and its clock, without Alarka Jct, where the original stood.
+        public SourceInstance[] Instances(TargetIdentity source) => Order.Where(p => Objects.ContainsKey(p)).Select(p => new SourceInstance(p, Objects[p][0])).ToArray();
         public static PartScene WithoutOriginal() {
             var scene = new PartScene { Maps = new[] { "map" } };
             scene.Objects["Dillsboro/Station"] = new List<object> { new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } } };
@@ -255,7 +244,7 @@ static class ModObjectSourceTests {
         var moveClock = session.Edit(At(standing + "/Clock"), new Placement(new[] { 402.0, 7, 3 }, new[] { 0.0, 0, 0, 1 }), null);
         var mods = Modifications(session);
         Assert(disable.Applied && moveClock.Applied && !((Box)scene.Objects[standing][0]).Active && ((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 7, "Edits by standing path apply");
-        Assert(mods.Count == 2 && (string)mods[key]["target"]["path"] == written && (string)mods["clock"]["target"]["path"] == written + "/Clock" && (bool)mods[key]["active"] == false, "Targets stay as written");
+        Assert(mods.Count == 2 && (string?)NotNull(NotNull(mods[key])["target"])["path"] == written && (string?)NotNull(NotNull(mods["clock"])["target"])["path"] == written + "/Clock" && (bool)NotNull(NotNull(mods[key])["active"]) == false, "Targets stay as written");
         Assert(session.Edit(At(written), null, true).Applied && ((Box)scene.Objects[standing][0]).Active, "Edit by written path applies");
         session.BeginSave(); session.CompleteNativeSave();
         var saved = store.Patch;
@@ -273,7 +262,7 @@ static class ModObjectSourceTests {
         var freshSession = new PatchEditingSession(freshEngine, freshEditor, new Store { Patch = only }, LoadedMod.PatcherId, "author/pack"); freshEditor.Session = freshSession;
         var partEdit = freshSession.Edit(At(standing + "/Clock"), new Placement(new[] { 403.0, 8, 3 }, new[] { 0.0, 0, 0, 1 }), null);
         var part = Modifications(freshSession).Properties().SingleOrDefault(p => p.Name != key)?.Value;
-        Assert(partEdit.Applied && part != null && ((JArray)part["dependsOn"]).Select(d => (string)d).SequenceEqual(new[] { key }), "New part edit depends on mod object");
+        Assert(partEdit.Applied && part != null && NotNull((JArray?)part["dependsOn"]).Select(d => (string?)d).SequenceEqual(new[] { key }), "New part edit depends on mod object");
 
         var next = PartScene.WithoutOriginal();
         Assert(new PatchEngine(next.Capabilities()).Apply(saved, "author/pack").Outcomes.Values.All(o => o.Applied)
