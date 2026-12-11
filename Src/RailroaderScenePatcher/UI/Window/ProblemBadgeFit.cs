@@ -14,7 +14,8 @@ internal sealed class ProblemBadgeFit : MonoBehaviour {
 
     internal static void Attach(RectTransform line, string full, string shortened) {
         if (full == shortened) return;
-        var text = line.GetComponent<TMP_Text>() ?? line.GetComponentInChildren<TMP_Text>(true);
+        var text = line.GetComponent<TMP_Text>();
+        if (text == null) text = line.GetComponentInChildren<TMP_Text>(true);
         if (text == null) return;
         var fit = line.Ensure<ProblemBadgeFit>();
         fit.text = text;

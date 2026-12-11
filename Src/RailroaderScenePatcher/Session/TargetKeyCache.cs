@@ -10,7 +10,7 @@ namespace RailroaderScenePatcher.Session;
 internal static class TargetKeyCache {
     static readonly ConditionalWeakTable<GameObject, TargetKey> keys = new ConditionalWeakTable<GameObject, TargetKey>();
     internal static TargetKey? Of(object handle) {
-        var go = handle as GameObject ?? (handle as Component)?.gameObject;
+        var go = GameObjectOf(handle);
         if (go == null) return null;
         if (keys.TryGetValue(go, out var known)) return known;
         TargetKey? read;
@@ -22,6 +22,10 @@ internal static class TargetKeyCache {
         if (read == null) return null;
         keys.Add(go, read);
         return read;
+    }
+    static GameObject? GameObjectOf(object handle) {
+        if (handle is GameObject go) return go;
+        return handle is Component component && component != null ? component.gameObject : null;
     }
     internal static TargetKey? Known(GameObject go) => go != null && keys.TryGetValue(go, out var known) ? known : null;
     static TargetKey? Read(GameObject go) {

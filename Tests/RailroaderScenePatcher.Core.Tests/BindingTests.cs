@@ -57,7 +57,7 @@ static class BindingTests {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";
         var e = entries[0];
-        return e.Bucket + "|" + e.Location.End + "|" + e.Location.Distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + (e.HoldsMarker ? "" : "|foreign");
+        return e.Bucket + "|" + NotNull(e.Location).End + "|" + NotNull(e.Location).Distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + (e.HoldsMarker ? "" : "|foreign");
     }
 
     public static void Run() {

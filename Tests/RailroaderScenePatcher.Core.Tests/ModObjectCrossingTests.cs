@@ -170,7 +170,7 @@ static class ModObjectCrossingTests {
         public FakeMarker SourcePad(int i) => PadsOf[Source][i].Value;
         public FakeCrossingObject? Group(TargetIdentity made) => Unprotected.Objects.TryGetValue(made.Path, out var found) && found.Count == 1 ? (FakeCrossingObject)found[0] : null;
         public string Own(FakeMarker m) {
-            var own = Pads.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket + "|" + r.Location.End + "|" + r.Location.Distance).ToArray();
+            var own = Pads.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket + "|" + NotNull(r.Location).End + "|" + NotNull(r.Location).Distance).ToArray();
             return own.Length == 0 ? "none" : String.Join(",", own);
         }
         public PatchEditingSession Session(out Store store, out NativeMapEditor editor) {

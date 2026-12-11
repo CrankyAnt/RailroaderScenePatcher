@@ -101,7 +101,7 @@ static class ModObjectMarkerTests {
         const string Scene0 = ModObjectMarkerTests.Scene;
         public FakeMarker? Copy(TargetIdentity made) => Markers.Objects.TryGetValue(made.Path, out var found) && found.Count == 1 ? (FakeMarker)found[0] : null;
         public string Own(FakeMarker m) {
-            var own = Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket + "|" + r.Location.End + "|" + r.Location.Distance).ToArray();
+            var own = Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket + "|" + NotNull(r.Location).End + "|" + NotNull(r.Location).Distance).ToArray();
             return own.Length == 0 ? "none" : String.Join(",", own);
         }
         public PatchEditingSession Session(out Store store, out NativeMapEditor editor) {

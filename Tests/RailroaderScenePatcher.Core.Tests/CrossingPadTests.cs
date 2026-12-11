@@ -54,7 +54,7 @@ static class CrossingPadTests {
     static string Entry(FakeMarkerWorld world, FakeMarker marker) {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";
-        var e = entries[0]; return $"{e.Bucket}|{e.Location.End}|{e.Location.Distance.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (e.HoldsMarker ? "" : "|foreign");
+        var e = entries[0]; return $"{e.Bucket}|{NotNull(e.Location).End}|{NotNull(e.Location).Distance.ToString(System.Globalization.CultureInfo.InvariantCulture)}" + (e.HoldsMarker ? "" : "|foreign");
     }
     static string Mesh(FakePadWorld world, FakeMarker pad) => world.Geometry(pad).Signature ?? "none";
 

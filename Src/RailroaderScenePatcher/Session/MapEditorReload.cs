@@ -40,7 +40,8 @@ internal static class MapEditorReload {
                 var problem = current.Session.Reload(choice, () => current.NativeDirty, () => Save(current), () => {
                     if (!ModScenePatchFiles.IsMapEditor || !MapEditorEditingHooks.IsAttached(current)) throw new InvalidOperationException("The active Map Editor changed before reload. Try reloading again.");
                     CaptureLocation(current, mapIdentifier);
-                    var state = StateManager.Shared ?? throw new InvalidOperationException("Native state manager unavailable");
+                    var state = StateManager.Shared;
+                    if (state == null) throw new InvalidOperationException("Native state manager unavailable");
                     relaunching = returns.Active(DateTime.UtcNow);
                     try { MapEditorReloadHook.RunAllowed(() => state.RelaunchEditorWithMap(mapIdentifier)); }
                     catch (Exception e) { relaunching = false; returns.Cancel(); throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }
@@ -75,7 +76,8 @@ internal static class MapEditorReload {
         }, escapeDismisses: false, width: 600, onCancel: dismiss => Select(0, dismiss));
     }
     static void Save(MapEditorAttachment current) {
-        var controller = MapEditorController.Shared ?? throw new InvalidOperationException("Native Map Editor controller unavailable");
+        var controller = MapEditorController.Shared;
+        if (controller == null) throw new InvalidOperationException("Native Map Editor controller unavailable");
         if (!ReferenceEquals(controller.MapEditor, current.MapEditor)) throw new InvalidOperationException("The active Map Editor changed before Save");
         var terrain = controller.TerrainPaintTool;
         try { if (terrain != null) terrain.SaveEditedTiles(); }
@@ -108,7 +110,7 @@ internal static class MapEditorReload {
         return SceneCoordinates.ToMap(selector.CurrentCameraGroundPosition);
     }
     static double[] Coordinates(Vector3 point) => new double[] { point.x, point.y, point.z };
-    internal static void Poll(MapEditorAttachment current) {
+    internal static void Poll(MapEditorAttachment? current) {
         var now = DateTime.UtcNow;
         if (!returns.Active(now)) {
             if (relaunching && current != null) current.Fault.Fail(EditingFailure.ReturnTimedOut);

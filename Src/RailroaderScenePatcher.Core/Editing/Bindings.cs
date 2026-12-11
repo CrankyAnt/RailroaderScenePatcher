@@ -32,11 +32,11 @@ public sealed class MarkerBinding {
     public override string ToString() => Location?.ToString() ?? "detached";
 }
 public sealed class MarkerRegistration {
-    public MarkerRegistration(string bucket, TrackLocation location, bool holdsMarker, object? owner = null, string? ownerName = null, TargetIdentity? ownerIdentity = null) {
+    public MarkerRegistration(string bucket, TrackLocation? location, bool holdsMarker, object? owner = null, string? ownerName = null, TargetIdentity? ownerIdentity = null) {
         Bucket = bucket; Location = location; HoldsMarker = holdsMarker; Owner = owner; OwnerName = ownerName; OwnerIdentity = ownerIdentity;
     }
     public string Bucket { get; }
-    public TrackLocation Location { get; }
+    public TrackLocation? Location { get; }
     public bool HoldsMarker { get; }
     public object? Owner { get; }
     public string? OwnerName { get; }

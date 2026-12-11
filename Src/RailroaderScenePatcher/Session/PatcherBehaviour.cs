@@ -750,7 +750,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         try { Attach(); } catch (Exception e) { editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
         if (fileCheckAfterFocus && applicationFocused && attachment != null) { fileCheckAfterFocus = false; CheckFileVersion(); }
         if (attachment != null && Time.unscaledTime >= nextFileVersionCheck) { nextFileVersionCheck = Time.unscaledTime + 2f; CheckFileVersion(); }
-        MapEditorReload.Poll(attachment!);
+        MapEditorReload.Poll(attachment);
         UpdateShownDefinitions();
         if (attachment != null && Time.unscaledTime >= nextReloadCheck) { reloadRequirement = attachment.Session.ReloadRequirement; nextReloadCheck = Time.unscaledTime + 1f; }
         bool open = presentation != null && presentation.IsOpen;

@@ -16,7 +16,7 @@ internal static class SceneHierarchy {
     internal static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
     internal static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
 
-    internal static Component Get(GameObject go, string type) =>
+    internal static Component? Get(GameObject go, string type) =>
         go.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == type);
 
     internal static string PathOf(Transform t) =>
