@@ -13,7 +13,8 @@ static class FailureRecoveryTests {
     static string Item(string id, string path, double x = 112, string dependsOn = "[]") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + dependsOn + "}";
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
-    static Placement At(double x) => new Placement(new[] { x, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
+    static readonly double[] Identity = { 0.0, 0.0, 0.0, 1.0 };
+    static Placement At(double x) => new Placement(new[] { x, 2.0, 3.0 }, Identity);
     static Box NewBox(double x) => new Box { Position = new[] { x, 2.0, 3.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
 
     internal static void Run() {
@@ -40,15 +41,16 @@ static class FailureRecoveryTests {
             Inventory = new SceneInventory(Scene); Inventory.Refresh();
         }
         static SceneObservation Observation(Box box, string path) => new SceneObservation(box, new TargetIdentity("s", path, "c"), "Board", box.Active,
-            box.Position.ToArray(), box.Rotation.ToArray(), Array.Empty<ObservedBinding>(), new string[0], new string[0], "Fixed placement");
+            box.Position.ToArray(), box.Rotation.ToArray(), Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Fixed placement");
         public InspectedTarget Pin(TargetIdentity target) { Inventory.Refresh(); return Inventory.Pin(Inventory.Entries.Single(e => e.Identity.Path == target.Path)); }
-        public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText);
+        public JObject ScenePatchFile => JObject.Parse(NotNull(Session.ScenePatchFileText));
     }
     sealed class OutputScene : Scene {
+        static readonly string[] TerrainTile = { "terrain tile" };
         public bool Pending;
         public string? Failed;
-        public override DependentOutput Output(object target) => Failed != null ? new DependentOutput(new string[0], new string[0], Failed)
-            : Pending ? new DependentOutput(new string[0], new[] { "terrain tile" }, null) : DependentOutput.None;
+        public override DependentOutput Output(object target) => Failed != null ? new DependentOutput(Array.Empty<string>(), Array.Empty<string>(), Failed)
+            : Pending ? new DependentOutput(Array.Empty<string>(), TerrainTile, null) : DependentOutput.None;
         public override void RetryOutput(object target) { }
     }
 
@@ -102,12 +104,12 @@ static class FailureRecoveryTests {
         var calls = w.Scene.MutationCalls; var groups = w.MapEditor.UndoGroups.Count;
         Assert(w.Session.Edit(P, null, null).Failure == FailureKind.Refused && w.Scene.MutationCalls == calls, "Empty edit refused without mutation");
         w.Scene.FailNextApplies = 1;
-        Assert(w.Session.Edit(P, At(70), null).Failure == FailureKind.Restored && w.P.X == 4 && w.MapEditor.UndoGroups.Count == groups && w.ScenePatchFile["modifications"].Count() == 1, "Failed edit restores");
+        Assert(w.Session.Edit(P, At(70), null).Failure == FailureKind.Restored && w.P.X == 4 && w.MapEditor.UndoGroups.Count == groups && NotNull(w.ScenePatchFile["modifications"]).Count() == 1, "Failed edit restores");
         Assert(w.Session.Edit(P, At(71), null).Applied && w.P.X == 71, "Restored failure accepts immediate retry");
         w.Scene.FailNextApplies = 1; w.Scene.RefuseState = s => s.Placement?.Position[0] != 80; w.Scene.FailRestore = true;
         var incomplete = w.Session.Edit(P, At(80), null); w.Scene.RefuseState = null; w.Scene.FailRestore = false;
         Assert(incomplete.Failure == FailureKind.IncompleteCleanup && incomplete.Remaining.Count > 0 && w.Session.CleanupUnverified(P)
-            && w.Session.RemainingState(P).SequenceEqual(incomplete.Remaining) && (double)w.ScenePatchFile["modifications"]["place-p"]["placement"]["position"][0] == 71, "Incomplete cleanup preserves file");
+            && w.Session.RemainingState(P).SequenceEqual(incomplete.Remaining) && (double)NotNull(NotNull(NotNull(NotNull(NotNull(w.ScenePatchFile["modifications"])["place-p"])["placement"])["position"])[0]) == 71, "Incomplete cleanup preserves file");
         calls = w.Scene.MutationCalls;
         var blocked = w.Session.Edit(P, At(72), null);
         Assert(blocked.Failure == FailureKind.Blocked && blocked.Remaining.SequenceEqual(incomplete.Remaining) && w.Scene.MutationCalls == calls
@@ -131,7 +133,7 @@ static class FailureRecoveryTests {
     }
     static void RemainingStateIsHonestWhenItCannotCompare() {
         var before = new ObjectState(At(4), true);
-        foreach (var (name, prior, read, cap) in new (string, ObjectState, Func<ObjectState>, string)[] {
+        foreach (var (name, prior, read, cap) in new (string, ObjectState?, Func<ObjectState>, string?)[] {
             ("unreadable", before, () => throw new InvalidOperationException("injected read"), null),
             ("unverified capability", before, () => new ObjectState(At(4), true), "mask registration"),
             ("missing prior", null, () => before, null),
@@ -148,7 +150,7 @@ static class FailureRecoveryTests {
         Assert(session.Edit(P, At(70), null).Failure == FailureKind.AwaitingOutput && p.X == 4, "Restored edit with pending output waits");
         var waiting = session.Edit(P, At(71), null);
         Assert(waiting.Failure == FailureKind.AwaitingOutput && waiting.Remaining.Count == 0 && p.X == 4 && !session.CleanupUnverified(P)
-            && RecoveryGuidance.For(session.GuardOutcome(P))?.Kind == FailureKind.AwaitingOutput, "Waiting edit is not incomplete cleanup");
+            && session.GuardOutcome(P) is { } guard && RecoveryGuidance.For(guard)?.Kind == FailureKind.AwaitingOutput, "Waiting edit is not incomplete cleanup");
         scene.Pending = false; Assert(session.Edit(P, At(72), null).Applied && p.X == 72, "Edits resume once output completes");
 
         var engineScene = new OutputScene { Origin = 0 }; engineScene.Objects["p"] = new List<object> { NewBox(4) };

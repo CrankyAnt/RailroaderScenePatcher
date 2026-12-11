@@ -31,23 +31,11 @@ dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/FailureRecoveryTests.cs]
-dotnet_diagnostic.CA1825.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8619.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/FakeMarkerWorld.cs]
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-
-[RailroaderScenePatcher.Core.Tests/FileImportTests.cs]
-dotnet_diagnostic.CA1310.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/InspectionTests.cs]
 dotnet_diagnostic.CS8603.severity = none
@@ -96,9 +84,3 @@ dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/ReplacementMarkerIdTests.cs]
 dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher.Core.Tests/ShapeTests.cs]
-dotnet_diagnostic.CA1845.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8604.severity = none

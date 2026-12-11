@@ -11,7 +11,8 @@ static class FileImportTests {
     static string Item(string id, string path, double x, string more = "") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",0,0],\"rotation\":[0,0,0,1]}" + more + ",\"dependsOn\":[]}";
     static bool Clean(PatchEditingSession session) { var o = session.Outstanding(false); return !o.Contains(PatchEditingSession.NativeData) && !o.Contains(PatchEditingSession.PatchData); }
-    static Placement At(double x) => new Placement(new[] { x, 0.0, 0.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
+    static readonly double[] Identity = { 0.0, 0.0, 0.0, 1.0 };
+    static Placement At(double x) => new Placement(new[] { x, 0.0, 0.0 }, Identity);
     static TargetIdentity Target(string path) => new TargetIdentity("s", path, "c");
 
     sealed class World {
@@ -54,20 +55,20 @@ static class FileImportTests {
         w.Outside(Doc(Item("b", "p", 150))); Assert(w.Session.OpenImport().Applied, "First overview opens");
         w.Session.ChooseImportVersion(1, false); Assert(w.Session.ApplyImport().Applied && w.X("p") == 125, "First Import keeps editor version");
         w.Outside(Doc(Item("b", "r", 150))); Assert(w.Session.OpenImport().Applied, "Second overview opens");
-        var moved = w.Session.Import.Conflicts.SingleOrDefault();
+        var moved = NotNull(w.Session.Import).Conflicts.SingleOrDefault();
         Assert(moved != null && moved.Case == ImportConflictCase.SameObject && moved.Keys.Contains("b") && moved.Keys.Contains("place-p"), "Target moving away from edited object conflicts");
     }
     static void TopLevelChangesAreListed() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
         w.Outside(DocWith(Item("a", "p", 110), "\"futureTop\":{\"x\":3},"));
-        Assert(w.Session.OpenImport().Applied && w.Session.Import.Changes.Single().Kind == ImportChangeKind.New
-            && w.Session.ApplyImport().Applied && w.Session.LastImport.Changes == 1, "Top-level change listed and applied");
+        Assert(w.Session.OpenImport().Applied && NotNull(w.Session.Import).Changes.Single().Kind == ImportChangeKind.New
+            && w.Session.ApplyImport().Applied && NotNull(w.Session.LastImport).Changes == 1, "Top-level change listed and applied");
     }
     static void UnavailableTargetIsIsolated() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
         w.Outside(Doc(Item("a", "p", 117) + "," + Item("gone", "missing", 140)));
         Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied && w.X("p") == 117
-            && w.Session.LastImport.NotApplied.Single().StartsWith("gone") && w.Session.ScenePatchFileText.Contains("\"gone\""), "Unavailable target isolated and retained");
+            && NotNull(w.Session.LastImport).NotApplied.Single().StartsWith("gone", StringComparison.Ordinal) && NotNull(w.Session.ScenePatchFileText).Contains("\"gone\""), "Unavailable target isolated and retained");
     }
     static void DependentsAreAppliedAgain() {
         var w = new World(Doc(Item("base", "p", 110) + "," + Item("dependent", "r", 140).Replace("\"dependsOn\":[]", "\"dependsOn\":[\"base\"]")), "p", "r");
@@ -101,7 +102,7 @@ static class FileImportTests {
         w.History.Undo(); Assert(w.X("q") != 130 && w.X("p") == 115 && w.X("r") == 140, "Undo reverses only session edit");
         w.History.Redo(); Assert(w.X("q") == 130 && s.SaveRefusalBeforeWrite() == null, "Redo reapplies session edit");
         w.History.Save();
-        Assert(w.Store.Patch.Contains("\"b\"") && w.Store.Patch.Contains("place-q") && !s.Outstanding(false).Contains(PatchEditingSession.PatchData), "Save writes imported and session work");
+        Assert(NotNull(w.Store.Patch).Contains("\"b\"") && NotNull(w.Store.Patch).Contains("place-q") && !s.Outstanding(false).Contains(PatchEditingSession.PatchData), "Save writes imported and session work");
     }
     static void ImportEqualToFileIsSaved() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
@@ -117,15 +118,15 @@ static class FileImportTests {
             var w = new World(initial, "p"); var s = w.Session;
             Assert(s.Edit(Target("p"), At(125), null).Applied, "Fixture edit");
             w.Outside(outside);
-            Assert(s.OpenImport().Applied && s.Import.Changes.Count == 0, "Overview opens with conflict");
-            var conflict = s.Import.Conflicts.Single();
+            Assert(s.OpenImport().Applied && NotNull(s.Import).Changes.Count == 0, "Overview opens with conflict");
+            var conflict = NotNull(s.Import).Conflicts.Single();
             Assert(conflict.Case == expectedCase && keys.All(k => conflict.Keys.Contains(k)), "Conflict matches " + expectedCase);
             var refused = s.ApplyImport();
-            Assert(!refused.Applied && refused.Error == s.Import.ApplyRefusal && w.X("p") == 125, "Unresolved conflict refuses ApplyImport");
+            Assert(!refused.Applied && refused.Error == NotNull(s.Import).ApplyRefusal && w.X("p") == 125, "Unresolved conflict refuses ApplyImport");
             s.ChooseImportVersion(conflict.Number, useFile);
             Assert(s.ApplyImport().Applied && w.X("p") == expectedX, "Chosen version applies");
             if (useFile) {
-                Assert(!s.ScenePatchFileText.Contains("place-p") && Clean(s), "File choice replaces editor entry and cleans");
+                Assert(!NotNull(s.ScenePatchFileText).Contains("place-p") && Clean(s), "File choice replaces editor entry and cleans");
                 w.History.Undo(); Assert(w.X("p") == expectedX, "Discarded undo never overwrites imported value");
             } else if (expectedCase == ImportConflictCase.EditedInBoth) {
                 Assert(s.HasSteps("a") && s.Outstanding(false).Contains(PatchEditingSession.PatchData), "Editor choice keeps steps and unsaved status");
@@ -137,7 +138,7 @@ static class FileImportTests {
         var w = new World(Doc(Item("a", "p", 110)), "p"); var s = w.Session;
         Assert(s.Edit(Target("p"), At(125), null).Applied, "Fixture edit");
         w.Outside(Doc(Item("a", "p", 119))); Assert(s.OpenImport().Applied, "Overview opens");
-        s.ChooseImportVersion(s.Import.Conflicts.Single().Number, true);
+        s.ChooseImportVersion(NotNull(s.Import).Conflicts.Single().Number, true);
         Assert(s.ApplyImport().Applied && w.X("p") == 119 && !s.HasSteps("a") && Clean(s), "File choice discards steps and cleans");
         var undo = w.History.UndoGroups.Count;
         w.History.Undo(); Assert(w.X("p") == 119 && w.History.CanRedo && Clean(s), "Undo of discarded step is no-op");
@@ -151,7 +152,7 @@ static class FileImportTests {
         w.Session.ChooseImportVersion(1, true); w.Session.CancelImport();
         Assert(w.Session.Import == null && w.Session.VersionState == FileVersionState.Changed && w.X("p") == 125 && w.Store.Patch == file
             && w.Session.SaveRefusalBeforeWrite() == w.Session.VersionMessage, "Cancel keeps pending choice and refuses Save");
-        Assert(w.Session.OpenImport().Applied && w.Session.Import.Conflicts.Single().UseFile == null, "Reopened overview starts without cancelled choices");
+        Assert(w.Session.OpenImport().Applied && NotNull(w.Session.Import).Conflicts.Single().UseFile == null, "Reopened overview starts without cancelled choices");
     }
     static void SaveIsRefusedWhileImportIsOpen() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
@@ -219,27 +220,27 @@ static class FileImportTests {
     static void UnknownContentSurvivesImportAndSave() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
         w.Outside(DocWith(Item("a", "p", 110) + "," + Item("future", "p", 120, ",\"futureOperation\":true"), "\"futureTop\":{\"x\":3},"));
-        Assert(w.Session.OpenImport().Applied && w.Session.Import.Changes.Any(c => c.Key == "future") && w.Session.ApplyImport().Applied && w.X("p") == 110, "Unknown content imported without execution");
+        Assert(w.Session.OpenImport().Applied && NotNull(w.Session.Import).Changes.Any(c => c.Key == "future") && w.Session.ApplyImport().Applied && w.X("p") == 110, "Unknown content imported without execution");
         w.Session.Edit(Target("p"), At(111), null); w.History.Save();
-        Assert(w.Store.Patch.Contains("futureTop") && w.Store.Patch.Contains("futureOperation"), "Unknown content survives Import and Save");
+        Assert(NotNull(w.Store.Patch).Contains("futureTop") && NotNull(w.Store.Patch).Contains("futureOperation"), "Unknown content survives Import and Save");
     }
     static void SaveDuringSessionCreatesNoConflict() {
         var w = new World(Doc(Item("a", "p", 110)), "p", "r");
         Assert(w.Session.Edit(Target("p"), At(125), null).Applied, "Fixture edit");
         w.History.Save(); w.Outside(Doc(Item("a", "p", 125) + "," + Item("b", "r", 140)));
-        Assert(w.Session.VersionState == FileVersionState.Changed && w.Session.OpenImport().Applied && w.Session.Import.Conflicts.Count == 0 && w.Session.Import.Changes.Single().Key == "b", "Save creates no conflict");
+        Assert(w.Session.VersionState == FileVersionState.Changed && w.Session.OpenImport().Applied && NotNull(w.Session.Import).Conflicts.Count == 0 && NotNull(w.Session.Import).Changes.Single().Key == "b", "Save creates no conflict");
     }
     static void SavedEntryChangedOutsideIsAConflict() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
         Assert(w.Session.Edit(Target("p"), At(125), null).Applied, "Fixture edit");
         w.History.Save(); Assert(!w.Session.Outstanding(false).Contains(PatchEditingSession.PatchData), "Session edit is saved");
         w.Outside(Doc(Item("a", "p", 126)));
-        Assert(w.Session.OpenImport().Applied && w.Session.Import.Conflicts.Single().Case == ImportConflictCase.EditedInBoth, "Saved entry changed outside conflicts");
+        Assert(w.Session.OpenImport().Applied && NotNull(w.Session.Import).Conflicts.Single().Case == ImportConflictCase.EditedInBoth, "Saved entry changed outside conflicts");
     }
     static void RemovedEntriesAreClassified() {
         var w = new World(Doc(Item("a", "p", 110) + "," + Item("b", "r", 140)), "p", "r");
         w.Outside(Doc(Item("a", "p", 110)));
-        Assert(w.Session.OpenImport().Applied && w.Session.Import.Changes.Single().Kind == ImportChangeKind.Removed
+        Assert(w.Session.OpenImport().Applied && NotNull(w.Session.Import).Changes.Single().Kind == ImportChangeKind.Removed
             && w.Session.ApplyImport().Applied && w.Boxes["r"].X == 0 && Clean(w.Session), "Removal classified, applied, and clean");
     }
 }

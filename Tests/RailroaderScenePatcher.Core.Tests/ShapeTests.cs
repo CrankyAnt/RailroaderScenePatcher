@@ -8,10 +8,9 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-// The keyed shape of format version 1: which scene patch files are rejected as a whole and protected from overwrite, and which
-// faults fail only the modification that holds them.
 static class ShapeTests {
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
+    static readonly double[] At130 = { 130.0, 2.0, 3.0 }, At170 = { 170.0, 2.0, 3.0 }, Identity = { 0.0, 0.0, 0.0, 1.0 };
     const string Head = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":";
     static string Target(string path) => "\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"}";
     static string Place(string path, double x = 112) => "{" + Target(path) + ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
@@ -38,7 +37,7 @@ static class ShapeTests {
     static void WholeScenePatchFileIsRejectedAndProtected() {
         var valid = "\"valid\":" + Place("p");
         var cases = new[] {
-            ("an array-form modifications of the earlier shape", Head + "[{\"id\":\"valid\"," + Place("p").Substring(1) + "]}"),
+            ("an array-form modifications of the earlier shape", string.Concat(Head + "[{\"id\":\"valid\",", Place("p").AsSpan(1), "]}")),
             ("an empty array-form modifications", Head + "[]}"),
             ("modifications that is a string", Head + "\"none\"}"),
             ("modifications that is null", Head + "null}"),
@@ -65,7 +64,7 @@ static class ShapeTests {
             var store = new Store { Patch = text }; var mapEditor = new NativeMapEditor();
             var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
             Assert(session.Blocked != null, scenario + ": scene patch editing reports the protected scene patch file");
-            var edit = session.Edit(P, new Placement(new[] { 130.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null);
+            var edit = session.Edit(P, new Placement(At130, Identity), null);
             Assert(!edit.Applied && w.Untouched && mapEditor.Save() == null && store.PatchWrites == 0 && ReferenceEquals(store.Patch, text), scenario + ": an edit is refused and a Save leaves the file's text as it is");
         }
     }
@@ -97,13 +96,11 @@ static class ShapeTests {
             AssertPreserved(w, engine, text, scenario);
         }
 
-        // An addition ID names one addition in its scene patch file: two modifications that use it both fail, the third applies.
         var shared = new World();
         var sharing = new PatchEngine(shared.Scene).Apply(Head + "{\"first\":" + Cover("p", addition) + ",\"second\":" + Cover("q", addition) + ",\"third\":" + Place("q", 160) + "}}");
         Assert(!sharing.Outcomes["first"].Applied && !sharing.Outcomes["second"].Applied
             && sharing.Outcomes["first"].Cause == FailureCause.InvalidDefinition && sharing.Outcomes["third"].Applied && shared.Untouched, "An addition ID that two modifications use fails both");
 
-        // A blank addition key is no ID: two modifications that each hold one fail for the empty key, not for sharing an ID.
         var blank = new World();
         var blankAddition = "{\"additions\":{\" \":{" + Ranges + "}}}";
         var blanks = new PatchEngine(blank.Scene).Apply(Head + "{\"first\":" + Cover("p", blankAddition) + ",\"second\":" + Cover("q", blankAddition) + ",\"third\":" + Place("q", 160) + "}}");
@@ -112,7 +109,6 @@ static class ShapeTests {
                 "A whitespace-only addition key in two modifications fails as an invalid definition");
         Assert(blanks.Outcomes["third"].Applied && blank.Untouched, "The modification beside them still applies");
 
-        // A modification is named by its key. A leftover id member is content of the earlier shape: unsupported, diagnosed, preserved.
         var left = new World();
         var leftover = Head + "{\"old-style\":{\"id\":\"old-style\"," + Place("p").Substring(1) + ",\"good\":" + Place("q", 160) + "}}";
         var leftEngine = new PatchEngine(left.Scene);
@@ -192,16 +188,15 @@ static class ShapeTests {
             Assert(!remove.Applied && w.Untouched && ScenePatchFile.SameContent(session.ScenePatchFileText, doc), name + ": Remove is blocked and preserves file");
         }
     }
-    // Scene patch editing opens the scene patch file, edits the valid modification and saves; the failed modification is written back with the content it had.
     static void AssertPreserved(World w, PatchEngine engine, string text, string scenario) {
         var store = new Store { Patch = text }; var mapEditor = new NativeMapEditor();
         store.Info = store.Info.Replace("\"rr/game >=0.6.2\"", "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"");
         var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
         Assert(session.Blocked == null, scenario + ": the scene patch file opens in scene patch editing: " + session.Blocked);
-        var key = JObject.Parse(text)["modifications"].Children<JProperty>().First().Name;
-        var edit = session.Edit(Q, new Placement(new[] { 170.0, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 }), null);
+        var key = NotNull(JObject.Parse(text)["modifications"]).Children<JProperty>().First().Name;
+        var edit = session.Edit(Q, new Placement(At170, Identity), null);
         Assert(edit.Applied && w.Other.X == 70 && mapEditor.Save() == null && store.PatchWrites == 1, scenario + ": the valid modification is edited and saved: " + edit.Error);
-        var saved = JObject.Parse(store.Patch)["modifications"];
-        Assert(JToken.DeepEquals(saved[key], JObject.Parse(text)["modifications"][key]) && (double)saved["good"]["placement"]["position"][0] == 170, scenario + ": the failed modification is preserved through the Save: " + saved[key]);
+        var saved = NotNull(JObject.Parse(store.Patch)["modifications"]);
+        Assert(JToken.DeepEquals(saved[key], NotNull(JObject.Parse(text)["modifications"])[key]) && (double)NotNull(NotNull(NotNull(NotNull(saved["good"])["placement"])["position"])[0]) == 170, scenario + ": the failed modification is preserved through the Save: " + saved[key]);
     }
 }
