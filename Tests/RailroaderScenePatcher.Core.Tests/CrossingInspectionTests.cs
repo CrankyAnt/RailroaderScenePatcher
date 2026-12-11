@@ -15,7 +15,7 @@ static class CrossingInspectionTests {
         foreach (var segment in world.Segments.Where(s => s.Value.Count == 1)) track.Segment(segment.Key, segment.Value[0]);
         return track;
     }
-    static Tuple<int, string, DetectionSpan[]>[] Circuits(FakeCrossingWorld world, FakeCrossing crossing) =>
+    static Tuple<int, string?, DetectionSpan[]>[] Circuits(FakeCrossingWorld world, FakeCrossing crossing) =>
         world.Circuits(crossing).Select((set, index) => {
             var spans = world.Spans(set);
             var key = CircuitSpanProblems.CircuitKey(world.SpanId(spans[1]), world.AdditionKey(set));
@@ -80,7 +80,7 @@ static class CrossingInspectionTests {
         string? first = null;
         for (var pass = 0; pass < 2; pass++) {
             var coverage = session.Coverage(Crossing);
-            Assert(coverage["Pipr"].Kind == CircuitKind.Tracks && coverage["P6id"].Kind == CircuitKind.Native, "Inspection reads coverage");
+            Assert(coverage["Pipr"]?.Kind == CircuitKind.Tracks && coverage["P6id"]?.Kind == CircuitKind.Native, "Inspection reads coverage");
             f.Scene.CoveredSegments(f.Crossing);
             _ = new FakeCrossingInspection(f.World).Discover().ToArray();
             var findings = Judge(f.World, f.Crossing, CrossingCoverageScene.Structure, null, new DetectionRouteCache(DetectionTrack(f.World)));

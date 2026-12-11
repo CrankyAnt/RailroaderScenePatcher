@@ -33,7 +33,7 @@ static class DetectionCheckTests {
     }
 
     static DetectionSpan?[] With(DetectionSpan?[] spans, int index, DetectionSpan? span) { spans[index] = span; return spans; }
-    static FakeDetectionTrack NoRoute(FakeDetectionTrack track, DetectionSpan span) { track.NoRoutes.Add(FakeDetectionTrack.Key(span.Lower, span.Upper)); return track; }
+    static FakeDetectionTrack NoRoute(FakeDetectionTrack track, DetectionSpan span) { track.NoRoutes.Add(FakeDetectionTrack.Key(NotNull(span.Lower), NotNull(span.Upper))); return track; }
 
     static void FindingsSortEachFaultIntoProblemsInformationAndNotes() {
         const string reason = "Missing script on the crossing object";
@@ -85,7 +85,7 @@ static class DetectionCheckTests {
         Assert(findings.Problems.Count == 0 && findings.Information.Count == 0 && findings.Notes.Count == 0 && Lines(Check(track)) == Lines(findings), "Valid crossing yields no findings repeatably");
         var faulty = Valid(); track.Segment("S1", 40);
         var first = Check(track, faulty); var second = Check(track, faulty);
-        Assert(first.Problems.Count == 1 && Lines(first) == Lines(second) && faulty[0].Upper.Distance == 50 && track.Segments["S1"] == 40, "Faulty inspection repeatable and read-only");
+        Assert(first.Problems.Count == 1 && Lines(first) == Lines(second) && faulty[0].Upper?.Distance == 50 && track.Segments["S1"] == 40, "Faulty inspection repeatable and read-only");
     }
 
     static void InformationIsPartOfTheObservation() {
@@ -114,7 +114,7 @@ static class DetectionCheckTests {
         var inner = new CountingTrack(Track()); var cache = new DetectionRouteCache(inner); var ids = Ids(inner.Inner);
         var first = Check(cache, ids: ids); var routes = inner.Routes; var second = Check(cache, ids: ids);
         Assert(routes == 3 && inner.Routes == routes && Lines(first) == Lines(second), "Cache avoids repeat route searches");
-        inner.Inner.NoRoutes.Add(FakeDetectionTrack.Key(Valid()[2].Lower, Valid()[2].Upper));
+        inner.Inner.NoRoutes.Add(FakeDetectionTrack.Key(NotNull(Valid()[2].Lower), NotNull(Valid()[2].Upper)));
         Assert(Check(cache, ids: ids).Problems.Count == 0, "Cached routes hold until cleared");
         cache.Clear(); var fresh = Check(cache, ids: ids);
         Assert(inner.Routes > routes && fresh.Problems.Count == 1 && fresh.Problems[0].Contains("PB"), "Clear refreshes routes");

@@ -143,7 +143,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
                 throw new InvalidPatchDefinitionException("Bell definition " + identifier + " is unavailable because " + problem + ". Choose another bell sound.");
             return source;
         }
-        internal void Select(GameObject destination, string identifier) {
+        internal void Select(GameObject destination, string? identifier) {
             identifier = identifier ?? CrossingBellChoice.Default;
             var previous = Selection(destination);
             if ((previous?.Identifier ?? CrossingBellChoice.Default) == identifier) return;

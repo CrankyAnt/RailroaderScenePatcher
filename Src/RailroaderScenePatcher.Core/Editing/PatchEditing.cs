@@ -1239,7 +1239,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
             var existing = own.Count == 0 ? null : own[0];
             var current = scene.Read(resolved).Coverage;
-            if (!addition && coverage == null && current?[circuit] != null && current[circuit].Kind != CircuitKind.Added) {
+            if (!addition && coverage == null && current?[circuit] is { Kind: not CircuitKind.Added }) {
                 if (existing != null) PatchEngine.Parse(existing);
                 var circuits = existing?["relationships"]?["crossingCoverage"]?["circuits"] as JObject;
                 if (circuits?.Property(circuit) == null)
@@ -1292,7 +1292,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     static JObject CircuitJson(CircuitCoverage coverage) {
         var value = new JObject();
         if (coverage.Kind == CircuitKind.Detached) { value["detach"] = true; return value; }
-        for (var i = 0; i < 3; i++) value[CircuitCoverage.Roles[i]] = new JObject { ["from"] = LocationJson(coverage.Ranges[i].From), ["to"] = LocationJson(coverage.Ranges[i].To) };
+        var ranges = coverage.Ranges ?? throw new ArgumentException("A native circuit has no track ranges to write", nameof(coverage));
+        for (var i = 0; i < 3; i++) value[CircuitCoverage.Roles[i]] = new JObject { ["from"] = LocationJson(ranges[i].From), ["to"] = LocationJson(ranges[i].To) };
         return value;
     }
 

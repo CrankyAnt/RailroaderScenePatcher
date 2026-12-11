@@ -9,7 +9,7 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.Families.Crossings;
 
 public interface ICircuitTrack : ICircuitRoutes {
-    // The segment that leads into the switch at this node (the game's DecodeSwitchAt "enter"); null where the node is no switch.
+    /// <summary>The segment that leads into the switch at <paramref name="node"/> (the game's DecodeSwitchAt "enter"); null where the node is no switch.</summary>
     string? SwitchStem(string node);
 }
 public sealed class CircuitRoute {
@@ -32,7 +32,6 @@ public sealed class CircuitRoute {
         + "that a train can run along without reversing: not on the two branches of one switch, not on separate tracks, and not too "
         + "far apart." + Again;
 
-    // A route that turns back at a switch counts as no route: no train can run it.
     internal static CircuitRoute? Between(TrackLocation start, TrackLocation end, ICircuitTrack routes, out CircuitFault? fault) {
         fault = null;
         var found = (routes.Route(start, end) ?? Array.Empty<RouteSegment>()).ToList();
@@ -89,8 +88,6 @@ public sealed class CircuitRoute {
         while (shared > 0 && !chain.Skip(chain.Count - shared).Select(s => s.Segment).SequenceEqual(next.Take(shared).Select(s => s.Segment))) shared--;
         chain.AddRange(next.Skip(shared));
     }
-    // A train enters a switch's branches only from its stem and leaves a branch only onto it; a route that runs from one branch
-    // to the other turns back at the switch. The two branch segments where it first does; null where it never does.
     (string Before, string Next)? TurnBack(ICircuitTrack track) {
         for (var i = 1; i < legs.Length; i++) {
             Leg before = legs[i - 1], next = legs[i];
@@ -219,8 +216,10 @@ public sealed class RoadCrossing {
     public double Footprint { get; }
     public double Away { get; }
 }
-// Proposes an island span that covers the road with a margin. The base-game islands are centred on their crossing pad within
-// 0.3 m and are 1.3 to 5.1 m longer than it, so the margins below are a convention, not a game rule.
+/// <summary>
+/// Proposes an island span that covers the road with a margin. The base-game islands are centred on their crossing pad within
+/// 0.3 m and are 1.3 to 5.1 m longer than it, so the margins below are a convention, not a game rule.
+/// </summary>
 public static class IslandProposal {
     public const double PadMargin = 3, RoadMargin = 4, ClickLength = 11, ApproachRoom = 1, MinimumLength = 1;
     const double SmallestSine = 0.17;
@@ -296,8 +295,9 @@ public static class CircuitSpans {
         };
         var value = addition ? CircuitCoverage.Added(picked[0], picked[1], picked[2]) : CircuitCoverage.Tracks(picked[0], picked[1], picked[2]);
         value = InwardSpans.Orient(value, stored, routes);
+        var oriented = value.Ranges ?? picked;
         for (var role = 0; role < 3 && fault == null; role++) {
-            var range = value.Ranges[role];
+            var range = oriented[role];
             var searched = (routes.Route(range.From, range.To) ?? Array.Empty<RouteSegment>()).Where(s => s != null).Select(s => s.Segment).ToList();
             var name = CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]);
             if (searched.Count == 0) {
@@ -307,7 +307,6 @@ public static class CircuitSpans {
                 };
                 break;
             }
-            // The search runs from the span's From end, which is the island end for both approach spans.
             var expected = route.Between(ends[role][0], ends[role][1], out var touching);
             if (role == 1 && searched[0] != (expected.Count == 0 ? null : expected[0])) searched.Reverse();
             while (searched.Count > expected.Count && touching.Contains(searched[0])) searched.RemoveAt(0);

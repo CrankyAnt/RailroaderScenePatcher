@@ -64,9 +64,9 @@ static class InwardSpanTests {
                 var picked = role == 0 ? CircuitCoverage.Tracks(c.Picked, Island, other) : CircuitCoverage.Added(other, Island, c.Picked);
                 var routes = new LineRoutes();
                 var oriented = InwardSpans.Orient(picked, null, routes);
-                var span = oriented.Ranges[role];
+                var span = oriented.TrackRanges()[role];
                 Assert(oriented.Kind == picked.Kind && Same(span, c.Expected), c.Name + " (" + CircuitCoverage.Roles[role] + "): " + Text(span) + ", expected " + Text(c.Expected));
-                Assert(Same(oriented.Ranges[1], island) && oriented.Ranges[1].From.End != oriented.Ranges[1].To.End, c.Name + ": the one-segment island has two different ends: " + Text(oriented.Ranges[1]));
+                Assert(Same(oriented.TrackRanges()[1], island) && oriented.TrackRanges()[1].From.End != oriented.TrackRanges()[1].To.End, c.Name + ": the one-segment island has two different ends: " + Text(oriented.TrackRanges()[1]));
                 var whole = routes.Route(span.From, span.To).Select(s => s.Segment);
                 Assert(routes.Walk(span) == String.Join(",", whole), c.Name + ": the game's walk from lower covers the whole route: " + routes.Walk(span));
                 Assert(span.From.Segment == "S2", c.Name + ": the approach span starts at the island span");
@@ -77,10 +77,10 @@ static class InwardSpanTests {
         var stored = new[] { Span(At("S2", "a", 45), At("S1", "a", 0)), Island, Span(At("S2", "a", 55), At("S4", "a", 120)) };
         var routes = new LineRoutes();
         var kept = InwardSpans.Orient(CircuitCoverage.Tracks(stored[0], stored[1], stored[2]), stored, routes);
-        Assert(kept.Ranges.Zip(stored, (a, b) => a == b).All(x => x) && routes.Asked.Count == 0, "Ranges read from the circuit and left unchanged are written back as stored");
+        Assert(kept.TrackRanges().Zip(stored, (a, b) => a == b).All(x => x) && routes.Asked.Count == 0, "Ranges read from the circuit and left unchanged are written back as stored");
         var changed = InwardSpans.Orient(CircuitCoverage.Tracks(stored[0], stored[1], Span(At("S2", "a", 55), At("S3", "b", 60))), stored, routes);
-        Assert(changed.Ranges[0] == stored[0] && changed.Ranges[1] == stored[1] && Same(changed.Ranges[2], Span(At("S2", "a", 55), At("S3", "a", 0))), "Only the changed range is oriented");
+        Assert(changed.TrackRanges()[0] == stored[0] && changed.TrackRanges()[1] == stored[1] && Same(changed.TrackRanges()[2], Span(At("S2", "a", 55), At("S3", "a", 0))), "Only the changed range is oriented");
         var noRoute = Span(At("S2", "a", 55), At("Sgone", "a", 3));
-        Assert(InwardSpans.Orient(CircuitCoverage.Tracks(stored[0], stored[1], noRoute), null, routes).Ranges[2] == noRoute, "A range without a route is left for Preview to name");
+        Assert(InwardSpans.Orient(CircuitCoverage.Tracks(stored[0], stored[1], noRoute), null, routes).TrackRanges()[2] == noRoute, "A range without a route is left for Preview to name");
     }
 }

@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Scene;
 
 static class BindingLines {
@@ -36,6 +37,11 @@ sealed class MissingValueException : Exception {
     public MissingValueException() : base("Expected a value, found null") { }
     public MissingValueException(string message) : base(message) { }
     public MissingValueException(string message, Exception innerException) : base(message, innerException) { }
+}
+
+static class CoverageValues {
+    public static IReadOnlyList<SpanRange> TrackRanges(this CircuitCoverage? value) => TestAssert.NotNull(TestAssert.NotNull(value).Ranges);
+    public static IReadOnlyList<string> SpanIdList(this CircuitCoverage? value) => TestAssert.NotNull(TestAssert.NotNull(value).SpanIds);
 }
 
 static class TestAssert {

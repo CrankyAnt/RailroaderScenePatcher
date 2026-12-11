@@ -171,7 +171,7 @@ static class CrossingSetupTests {
         Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540), "Initial detection works");
         Assert(session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied && f.Together(Shifted, 90) && StationaryPartsStay(), "Whole move leaves pads, spans, and whistle sign in place");
         var after = session.Coverage(ControllerId()).Circuits.Single();
-        Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIds.SequenceEqual(NativeSpanIds)
+        Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIdList().SequenceEqual(NativeSpanIds)
             && f.Crossing.Circuits.Single().Spans.SequenceEqual(f.NativeSpans) && f.NativeSpans.All(s => f.Crossings.Inner.Registered(s)) && f.Crossings.Inner.Graph.Count == 3 && f.Crossings.Inner.Mutations == 0
             && f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540) && !f.Triggers("Snew", 300), "Move leaves native detection unchanged");
         Assert(session.AddDetection(ControllerId(), "siding", CircuitCoverage.Added(Range("Snew", 308, 550), Range("Snew", 292, 308), Range("Snew", 292, 50))).Applied

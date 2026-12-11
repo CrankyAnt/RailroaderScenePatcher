@@ -26,7 +26,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             if (!(target is GameObject destination) || !CanChooseBell(destination)) throw new InvalidOperationException("Crossing bell sounds are unavailable for this controller.");
             bells.CheckChoice(destination, identifier);
         }
-        public void SetBellDefinition(object target, string identifier) {
+        public void SetBellDefinition(object target, string? identifier) {
             if (target is GameObject destination && CanChooseBell(destination)) bells.Select(destination, identifier);
             else if (identifier != null) throw new InvalidOperationException("Crossing bell sounds are unavailable for this controller.");
         }

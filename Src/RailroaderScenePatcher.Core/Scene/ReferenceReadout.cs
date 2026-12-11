@@ -114,8 +114,9 @@ public static class ReferenceReadout {
         if (value.Kind == CircuitKind.Detached) return "Detached. It does not trigger the crossing";
         var roles = CircuitCoverage.Roles.Select((role, i) => {
             var caption = CircuitCoverage.RoleCaption(role);
-            if (value.Kind == CircuitKind.Native) return caption + " " + Id(ReferenceKind.Span, value.SpanIds[i], spanStatus(value.SpanIds[i]));
-            var range = value.Ranges[i];
+            if (value.SpanIds is { } spanIds) return caption + " " + Id(ReferenceKind.Span, spanIds[i], spanStatus(spanIds[i]));
+            if (value.Ranges is not { } ranges) return caption;
+            var range = ranges[i];
             return caption + " " + Range(range.From, segmentStatus(range.From.Segment), range.To, segmentStatus(range.To.Segment));
         });
         var prefix = value.Kind == CircuitKind.Native ? "The map's own detection spans: " : value.Kind == CircuitKind.Added ? "Added for tracks: " : "Selected tracks: ";
