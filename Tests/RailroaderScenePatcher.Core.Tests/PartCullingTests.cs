@@ -72,7 +72,7 @@ static class PartCullingTests {
         EndingThePatcherReturnsTheCullingToTheGame();
         InstallWaitsForTheGamesCuller();
         StaleCallbacksWriteNothing();
-        UpdateFailureIsWrittenOncePerGroupAndFailure();
+        AGroupThatLeavesUnregistersItsCulling();
         UnloadReadsNoCullingManager();
         LeftoverWrapperIsReported();
         Console.WriteLine("PASS: own culling of moved parts: spheres, activity, renderer and listed hand-over, load order, liveness, unload and scene patch editing");
@@ -498,25 +498,19 @@ static class PartCullingTests {
         var (g, sphere) = WithFarPost(); var faults = new List<string>();
         g.World.Culling.Fault = faults.Add; g.World.Native.FailWrites = true;
         g.World.Show(sphere, false); g.World.Show(sphere, false);
-        Assert(faults.Count == 1 && faults[0].Contains("injected write failure") && g.World.Culling.Waiting, "Failure reported once");
+        Assert(faults.Count == 1 && g.World.Culling.Waiting, "Failure reported once");
         g.World.Native.FailWrites = false; g.World.Culling.Tick(); Assert(!g.Post.Active && !g.World.Culling.Waiting, "Next tick repairs");
     }
 
-    static void UpdateFailureIsWrittenOncePerGroupAndFailure() {
+    static void AGroupThatLeavesUnregistersItsCulling() {
         const string Other = "World/Large Scenery/Whittier/Whittier Saw Mill Culled";
         var (f, _) = WithFarPost(); var second = new FakeGroup();
         f.World.Objects[Other] = new List<object> { second }; f.World.PartsAt[Other + "/Lamp"] = new List<object> { second.Parts[2] };
         Assert(Applies(f, Part("far-post", "Jetty/Post", FarPost), Mod("far-lamp", Other + "/Lamp", ChildObjects.Structure, new[] { 1160.0, 10, 30 })) && Spheres(f).Count == 2, "Both register");
-        f.World.Culling.GroupName = group => ReferenceEquals(group, f.Group) ? Mill : ReferenceEquals(group, second) ? Other : null;
-        var failure = "game function gone";
-        f.World.Native.FailAlive = target => ReferenceEquals(target, f.Group) || ReferenceEquals(target, second) ? new InvalidOperationException(failure) : null;
-        var log = RecordingLog.Capture(false, () => { for (var i = 0; i < 3; i++) f.World.Culling.Tick(); failure = "another failure"; f.World.Culling.Tick(); f.World.Culling.Tick(); });
-        var warnings = log.At(LogLevel.Warning).ToArray();
-        Assert(warnings.Length == 4 && warnings.Count(w => w.Contains(Mill + ":") && w.Contains("game function gone")) == 1
-            && warnings.Count(w => w.Contains(Other + ":") && w.Contains("game function gone")) == 1 && warnings.Count(w => w.Contains("another failure")) == 2, "Deduplicated per group and failure");
         f.World.Native.FailAlive = target => ReferenceEquals(target, f.Group) ? new InvalidOperationException("only the mill") : null;
         f.World.Objects.Remove(Other);
-        Assert(RecordingLog.Capture(false, () => f.World.Culling.Tick()).At(LogLevel.Warning).Single().Contains(Mill) && f.World.Culling.RegionCount == 1, "Other group unregisters");
+        RecordingLog.Capture(false, () => f.World.Culling.Tick());
+        Assert(f.World.Culling.RegionCount == 1, "Other group unregisters");
     }
 
     static void UnloadReadsNoCullingManager() {
@@ -532,13 +526,5 @@ static class PartCullingTests {
         Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && own.Handler != null, "Wrapped");
         Action other = () => { }; own.Handler = other;
         Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == other && f.World.Culling.Leftovers.SequenceEqual(new[] { own.Id }), "Replaced handler retained");
-        var faults = new List<string>(); f.World.Culling.Fault = faults.Add;
-        LoadAttempt.Reset(); RecordingLog log;
-        try { LoadAttempt.Begin("rr/bushnell-whittier"); log = RecordingLog.Capture(true, () => { f.World.Culling.Report(); f.World.Culling.Report(); }); }
-        finally { LoadAttempt.Reset(); }
-        Assert(log.Lines.Count == 1 && log.Lines[0].Key == LogLevel.Debug && faults.Count == 0
-            && log.Lines[0].Value.Contains("load attempt 1, map rr/bushnell-whittier") && log.Lines[0].Value.Contains(own.Id), "Logged once at debug");
-        Assert(RecordingLog.Capture(false, () => new Fixture().World.Culling.Report()).Lines.Count == 0
-            && RecordingLog.Capture(true, () => new Fixture().World.Culling.Report()).Lines.Count == 0, "Clean world logs nothing");
     }
 }

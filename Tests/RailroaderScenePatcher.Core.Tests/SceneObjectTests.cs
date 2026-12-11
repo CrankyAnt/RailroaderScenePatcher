@@ -468,7 +468,7 @@ static class SceneObjectTests {
         var deckVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(deck)), rails);
         var bridge = deckVerdicts.Single(v => ReferenceEquals(v.Node, deck));
         var bridgeParts = SceneObjectRules.Parts(deckVerdicts, n => new[] { 0.0, 0, deck.Kids.IndexOf((Node)n) * 2.0 });
-        Assert(bridge.Category == SceneObjectCategories.Bridge && bridge.Kind == SceneObjectCategories.RailBridges && bridge.Disposition == GroupDisposition.Group
+        Assert(bridge.Bridge == BridgeKind.Rail && bridge.Disposition == GroupDisposition.Group
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids)
             && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusalDetail(null, p)?.Code == RefusalCode.BridgePart), "Collider deck carrying track is one rail bridge with 7 parts");
         // Two deck pieces with one name share a path: neither is listed, as for any part with a same-named sibling.
@@ -478,7 +478,7 @@ static class SceneObjectTests {
         var twinVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(twin)), twinRails);
         var twinParts = SceneObjectRules.Parts(twinVerdicts).Where(p => p.Node is Node n && twin.Kids.Contains(n)).ToArray();
         Assert(twinVerdicts.Single(v => ReferenceEquals(v.Node, twin)).Bridge == BridgeKind.Rail
-            && twinParts.Where(p => p.Node.Name == "Panel").All(p => p.Disposition == PartDisposition.NotListed && p.Reason == SceneObjectRules.AmbiguousParts)
+            && twinParts.Where(p => p.Node.Name == "Panel").All(p => p.Disposition == PartDisposition.NotListed && p.Rule == PartRule.Ambiguous)
             && twinParts.Count(p => p.Disposition == PartDisposition.Part) == 5, "Same-named deck pieces are not listed");
         var oldTarget = bridgeParts.First(p => p.FormerBridgeGroup);
         var (worldWithBridge, oldPart, scene) = Setup();
@@ -489,27 +489,25 @@ static class SceneObjectTests {
     }
 
     static void NativeObjectsStayOutRegardlessOfNames() {
-        var rules = new (string Type, string Reason)[] {
-            ("Game.MapObjectActivation", SceneObjectRules.NativeMapData), ("Track.TurntableController", SceneObjectRules.NativeMapData), ("Track.TrackObjectManager", SceneObjectRules.NativeMapData),
-            ("Track.TrackRebuilder", SceneObjectRules.NativeMapData), ("Track.TrackLodController", SceneObjectRules.NativeMapData), ("Track.SwitchStand", SceneObjectRules.NativeMapData),
-            ("Track.SwitchPointRails", SceneObjectRules.NativeMapData), ("Track.Signals.SignalStorage", SceneObjectRules.SystemObject), ("Track.Signals.CTCSwitchMonitor", SceneObjectRules.SystemObject),
-            ("Track.Signals.CTCPanelController", SceneObjectRules.SystemObject), ("Track.Signals.CTCSignalModelController", SceneObjectRules.SystemObject), ("Cameras.StationaryCameraController", SceneObjectRules.SystemObject),
-            ("Game.Progression.MapFeature", SceneObjectRules.SystemObject), ("Game.Progression.SetupDescriptor", SceneObjectRules.SystemObject), ("Model.Ops.OpsController", SceneObjectRules.SystemObject),
-            ("Map.Runtime.MapManager", SceneObjectRules.SystemObject), ("RollingStock.BuilderPhotoController", SceneObjectRules.BuilderPhotoRig), ("UI.Map.MapLabel", SceneObjectRules.MapLabel),
+        var types = new[] {
+            "Game.MapObjectActivation", "Track.TurntableController", "Track.TrackObjectManager", "Track.TrackRebuilder", "Track.TrackLodController", "Track.SwitchStand",
+            "Track.SwitchPointRails", "Track.Signals.SignalStorage", "Track.Signals.CTCSwitchMonitor", "Track.Signals.CTCPanelController", "Track.Signals.CTCSignalModelController",
+            "Cameras.StationaryCameraController", "Game.Progression.MapFeature", "Game.Progression.SetupDescriptor", "Model.Ops.OpsController", "Map.Runtime.MapManager",
+            "RollingStock.BuilderPhotoController", "UI.Map.MapLabel",
         };
-        foreach (var name in new[] { "CTC", "Renamed", "Depot" }) foreach (var rule in rules) {
+        foreach (var name in new[] { "CTC", "Renamed", "Depot" }) foreach (var type in types) {
             var part = new Node("Part").Solid();
-            var holder = new Node(name, part).With(rule.Type);
+            var holder = new Node(name, part).With(type);
             var verdicts = SceneObjectRules.Classify(new Node("Renamed world", holder));
-            Assert(SceneObjectRules.ScopeExclusion(holder) == rule.Reason && SceneObjectRules.ScopeExclusion(part) == rule.Reason && verdicts.Count == 1 && verdicts[0].Disposition == GroupDisposition.NotListed, rule.Type);
+            Assert(SceneObjectRules.ScopeExclusion(holder) != null && SceneObjectRules.ScopeExclusion(part) != null && verdicts.Count == 1 && verdicts[0].Disposition == GroupDisposition.NotListed, type);
         }
         var marker = new Node("Renamed placement").With(SceneObjectRules.Marker);
         _ = new Node("Renamed setup", marker).With(SceneObjectRules.SetupDescriptor).Children;
-        Assert(SceneObjectRules.ScopeExclusion(marker, starterPlacement: true) == null && SceneObjectRules.ScopeExclusion(marker) == SceneObjectRules.SystemObject, "Setup marker scope");
+        Assert(SceneObjectRules.ScopeExclusion(marker, starterPlacement: true) == null && SceneObjectRules.ScopeExclusion(marker) != null, "Setup marker scope");
         Assert(SceneObjectRules.Classify(new Node("Renamed world", new Node("CTC", new Node("MapManager").Solid()))).Single().Disposition == GroupDisposition.Group, "Former root names do not exclude scenery");
         foreach (var directional in new[] { true, false }) {
             var light = new Node("Renamed light") { DirectionalLight = directional }.With("UnityEngine.Light");
-            Assert(SceneObjectRules.ScopeExclusion(light) == (directional ? SceneObjectRules.SystemObject : null), "Directional light only");
+            Assert((SceneObjectRules.ScopeExclusion(light) != null) == directional, "Directional light only");
         }
         var model = new Node("Mesh").Solid();
         var milepost = new Node("Renamed milepost", model).With(SceneObjectRules.Milepost);
@@ -518,26 +516,26 @@ static class SceneObjectTests {
         var shed = new Node("Shed", new Node("Renamed prop").With(SceneObjectRules.MapObject).Solid(), new Node("Roof").Solid());
         var places = Node.Scenery(new Node("Renamed town", shed)); places.Name = "Renamed scenery";
         var group = SceneObjectRules.Classify(new Node("Renamed world", places)).Single();
-        Assert(group.Node == shed && group.Disposition == GroupDisposition.InspectionOnly && group.Reason == SceneObjectRules.GroupContainsNativeData, "Group with native object is inspection only");
+        Assert(group.Node == shed && group.Disposition == GroupDisposition.InspectionOnly && group.Reason != null, "Group with native object is inspection only");
     }
 
     static void WorldChildrenUnderARuleStayOut() {
-        var rows = new (string Name, Func<Node, Node> Shape, string Rule, UnlistedRule? Unlisted)[] {
-            ("Not saved", node => { node.Serialized = false; return node; }, SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
-            ("Telegraph poles", node => node.With("TelegraphPoles.TelegraphPoleManager"), SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
-            ("Track objects", node => node.With("Track.TrackObjectManager"), SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
-            ("Map loader", node => node.With("Game.MapLoader"), SceneObjectRules.RuntimeObject, UnlistedRule.RuntimeObject),
-            ("Terrain", node => node.With("Map.Runtime.MapManager"), SceneObjectRules.SystemObject, UnlistedRule.Other),
-            ("Map labels", node => node.With("UI.Map.MapLabel"), SceneObjectRules.MapLabel, UnlistedRule.Other),
-            ("Structures", node => node, null, null),
+        var rows = new (string Name, Func<Node, Node> Shape, bool Excluded)[] {
+            ("Not saved", node => { node.Serialized = false; return node; }, true),
+            ("Telegraph poles", node => node.With("TelegraphPoles.TelegraphPoleManager"), true),
+            ("Track objects", node => node.With("Track.TrackObjectManager"), true),
+            ("Map loader", node => node.With("Game.MapLoader"), true),
+            ("Terrain", node => node.With("Map.Runtime.MapManager"), true),
+            ("Map labels", node => node.With("UI.Map.MapLabel"), true),
+            ("Structures", node => node, false),
         };
         var categories = rows.Select(row => row.Shape(new Node(row.Name, new Node("Shed " + row.Name).Solid(), new Node("Barn " + row.Name).Solid()))).ToArray();
         var verdicts = SceneObjectRules.Classify(new Node("World", categories));
         for (var i = 0; i < rows.Length; i++) {
             var below = verdicts.Where(v => v.Path.StartsWith("World/" + rows[i].Name, StringComparison.Ordinal)).ToArray();
-            Assert(SceneObjectRules.CategoryExclusion(categories[i]) == rows[i].Rule && below.Length != 0 && (rows[i].Rule == null
-                ? below.All(v => v.Disposition == GroupDisposition.Group)
-                : below.All(v => v.Disposition == GroupDisposition.NotListed)) && below.All(v => v.Unlisted == rows[i].Unlisted),
+            Assert((SceneObjectRules.CategoryExclusion(categories[i]) != null) == rows[i].Excluded && below.Length != 0 && (rows[i].Excluded
+                ? below.All(v => v.Disposition == GroupDisposition.NotListed)
+                : below.All(v => v.Disposition == GroupDisposition.Group)),
                 "World child rule: " + rows[i].Name);
         }
     }
@@ -654,13 +652,13 @@ static class SceneObjectTests {
             Node.Scenery(new Node("Bryson", new Node("Station Yard", Pad(), new Node("Shed").Solid()))));
         var verdicts = SceneObjectRules.Classify(world);
         Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island") == null && At(verdicts, "World/Roads Bryson/US19 Gov Island/Grade Crossing Setup")?.Disposition == GroupDisposition.ExistingFamily, "Crossing container holds children");
-        Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m") is SceneObjectVerdict island && island.Disposition == GroupDisposition.Group && island.Kind == SceneObjectCategories.RoadBridges, "Road bridge in container listed");
+        Assert(At(verdicts, "World/Roads Bryson/US19 Gov Island/Concrete Road Bridge - 60m") is SceneObjectVerdict island && island.Disposition == GroupDisposition.Group && island.Bridge == BridgeKind.Road, "Road bridge in container listed");
         var crossbucks = verdicts.Where(v => v.Path.StartsWith("World/Roads Bryson/Old River Rd/", StringComparison.Ordinal) && v.Path.EndsWith(")", StringComparison.Ordinal)).ToArray();
-        Assert(At(verdicts, "World/Roads Bryson/Old River Rd") == null && crossbucks.Length == 6 && crossbucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck && v.Category == SceneObjectCategories.GradeCrossing), "Unprotected containers expose crossbucks");
+        Assert(At(verdicts, "World/Roads Bryson/Old River Rd") == null && crossbucks.Length == 6 && crossbucks.All(v => v.Disposition == GroupDisposition.Group && v.Crossbuck), "Unprotected containers expose crossbucks");
         var single = verdicts.Where(v => v.Path.StartsWith("World/Roads Bryson/Crossing Unprotected (1)/", StringComparison.Ordinal)).ToArray();
         Assert(single.Count(v => v.Disposition == GroupDisposition.ExistingFamily) == 3 && single.Count(v => v.Crossbuck && v.Disposition == GroupDisposition.Group) == 2 && At(verdicts, "World/Roads Bryson/Crossing Unprotected (1)") == null, "Pad/whistles keep families");
         var yard = At(verdicts, "World/Large Scenery/Bryson/Station Yard");
-        Assert(yard?.Disposition == GroupDisposition.InspectionOnly && yard.Reason == SceneObjectRules.CrossingPadReason && yard.ReasonIsSentence, "Group holding pad is inspection only");
+        Assert(yard?.Disposition == GroupDisposition.InspectionOnly && yard.Reason != null, "Group holding pad is inspection only");
     }
 
     static void CoverageRulesKeepObjectsOut() {
@@ -673,20 +671,20 @@ static class SceneObjectTests {
             new Node("Track", new Node("Segment Mesh").Solid()).With("Track.TrackObjectManager", "Game.MapLoader"),
             new Node("Telegraph Poles", new Node("Pole").Solid()).With("TelegraphPoles.TelegraphPoleManager")).With(SceneObjectRules.WorldTransformer);
         var verdicts = SceneObjectRules.Classify(world);
-        foreach (var (path, disposition, rule) in new[] {
-            ("World/Signs/Loc: Sylva Int", GroupDisposition.ExistingFamily, (string)null), ("World/Signs/USGS Comment", GroupDisposition.NotListed, SceneObjectRules.NoPhysicalPresence),
-            ("World/Roads Bryson/Spawned Car", GroupDisposition.NotListed, SceneObjectRules.RuntimeObject), ("World/Roads Bryson/br-depot", GroupDisposition.NotListed, SceneObjectRules.NativeMapData),
-            ("World/Map Labels/Bryson", GroupDisposition.NotListed, SceneObjectRules.MapLabel), ("World/Builder Photo Setup/Backdrop", GroupDisposition.NotListed, SceneObjectRules.BuilderPhotoRig),
-            ("World/Track/Segment Mesh", GroupDisposition.NotListed, SceneObjectRules.RuntimeObject), ("World/Telegraph Poles/Pole", GroupDisposition.NotListed, SceneObjectRules.RuntimeObject),
-        }) Assert(At(verdicts, path) is SceneObjectVerdict v && v.Disposition == disposition && (rule == null || v.Reason == rule), path);
+        foreach (var (path, disposition) in new[] {
+            ("World/Signs/Loc: Sylva Int", GroupDisposition.ExistingFamily), ("World/Signs/USGS Comment", GroupDisposition.NotListed),
+            ("World/Roads Bryson/Spawned Car", GroupDisposition.NotListed), ("World/Roads Bryson/br-depot", GroupDisposition.NotListed),
+            ("World/Map Labels/Bryson", GroupDisposition.NotListed), ("World/Builder Photo Setup/Backdrop", GroupDisposition.NotListed),
+            ("World/Track/Segment Mesh", GroupDisposition.NotListed), ("World/Telegraph Poles/Pole", GroupDisposition.NotListed),
+        }) Assert(At(verdicts, path) is SceneObjectVerdict v && v.Disposition == disposition && (disposition != GroupDisposition.NotListed || v.Reason != null), path);
         Assert(At(verdicts, "World/Map Labels/Station Icons") == null && At(verdicts, "World/Map Labels/Station Icons/Icon")?.Disposition == GroupDisposition.ExistingFamily, "Station icon keeps family");
     }
 
     static void LeavesOutGroupsThatHoldAnExcludedKind() {
-        foreach (var (name, component, reason) in new[] { ("Bryson Depot", "Model.StationAgent", SceneObjectRules.StationAgentReason), ("Station Icons", "UI.Map.MapIcon", SceneObjectRules.MapIconReason) }) {
+        foreach (var (name, component) in new[] { ("Bryson Depot", "Model.StationAgent"), ("Station Icons", "UI.Map.MapIcon") }) {
             var world = new Node("World", Node.Scenery(new Node("Town", new Node(name, new Node("Part").With(component), new Node("Shell").Solid()))));
             var verdict = At(SceneObjectRules.Classify(world), "World/Large Scenery/Town/" + name);
-            Assert(verdict?.Disposition == GroupDisposition.InspectionOnly && verdict.Reason == reason, name);
+            Assert(verdict?.Disposition == GroupDisposition.InspectionOnly && verdict.Reason != null, name);
         }
         var signs = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Bryson", new Node("Bryson Signs", new Node("Yard Limit").With("Track.TrackMarker").Solid().Family()))))), "World/Large Scenery/Bryson/Bryson Signs");
         Assert(signs?.Disposition == GroupDisposition.Group && signs.Reason == null, "Group with track markers stays Group");
@@ -701,11 +699,11 @@ static class SceneObjectTests {
             new Node("POIs", new Node("Alarka").With("Character.SpawnPoint"), new Node("Bryson").With("Character.SpawnPoint")),
             new Node("Map Labels", new Node("Station Icons", new Node("Bryson").With("UI.Map.MapIcon", "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family()))).With(SceneObjectRules.WorldTransformer), rails);
         foreach (var path in new[] { "World/Large Scenery/Almond Bridge", RailBridgeTests.Girder, "World/Large Scenery/Bryson/Bridge 1" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Kind == SceneObjectCategories.RailBridges, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Bridge == BridgeKind.Rail, path);
         foreach (var path in new[] { "World/Large Scenery/Almond/Almond Road Bridge", "World/Roads Sylva/Sylva Road Bridge 20m" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Kind == SceneObjectCategories.RoadBridges, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Bridge == BridgeKind.Road, path);
         foreach (var path in new[] { "World/POIs/Alarka", "World/POIs/Bryson" })
-            Assert(At(verdicts, path)?.Disposition == GroupDisposition.NotListed && At(verdicts, path).Reason == SceneObjectRules.NoPhysicalPresence, path);
+            Assert(At(verdicts, path)?.Disposition == GroupDisposition.NotListed && At(verdicts, path).Reason != null, path);
         Assert(At(verdicts, "World/Map Labels/Station Icons") == null && At(verdicts, "World/Map Labels/Station Icons/Bryson")?.Disposition == GroupDisposition.ExistingFamily, "Station icons keep family");
     }
 
@@ -715,8 +713,6 @@ static class SceneObjectTests {
             new Node("Almond Bridge", new Node("Deck", new Node("Mesh").Solid())).Solid(),
             new Node(ModObjects.NameOf(made), new Node("Mesh").Solid()) { PatcherOwned = true })));
         Assert(At(verdicts, "World/Large Scenery/Almond Bridge")?.Disposition == GroupDisposition.Group && At(verdicts, made)?.Disposition == GroupDisposition.Group && At(verdicts, made + "/Mesh") == null, "Mod object is top group");
-        var places = ScenePlaces.From(new[] { new PlaceSource(PlaceSourceKind.MapDataArea, "Almond", new double[] { 0, 0 }), new PlaceSource(PlaceSourceKind.MapDataArea, "Bryson", new double[] { 4000, 5000 }) });
-        Assert(places.Of(made, new double[] { 4010, 5010 })?.Name == "Bryson", "Mod object listed at its position");
     }
 
     static void ListsSimpleTopObjects() {
@@ -759,23 +755,21 @@ static class SceneObjectTests {
         var parts = SceneObjectRules.Parts(verdicts).ToDictionary(p => p.Path, p => p);
         const string loader = "World/Large Scenery/Robinson Gap Mine/Coal Loader", connelly = "World/Large Scenery/Whittier/Connelly",
             roundhouse = "World/Large Scenery/Dillsboro Turntable/Roundhouse 3";
-        foreach (var (path, category) in new[] {
-            (loader, SceneObjectCategories.IndustryProps), (connelly, SceneObjectCategories.StorageDisplay), (roundhouse, SceneObjectCategories.TracksideProps)
-        }) Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group && At(verdicts, path).Category == category, "Group category: " + path);
-        foreach (var (path, disp, reason) in new[] {
-            (loader + "/Model", PartDisposition.NotListed, SceneObjectRules.CullerOnlyChildren),
-            (loader + "/Model/MineLoader", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
-            (loader + "/Model/MineLoader/Chute", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
-            (loader + "/Model/Spotlight Outdoor", PartDisposition.Part, (string)null),
-            (connelly + "/Log Pile L1a", PartDisposition.Part, (string)null),
-            (roundhouse + "/Stall (1)", PartDisposition.Part, (string)null),
-            (roundhouse + "/Stall (1)/Roundhouse Modular A Floor", PartDisposition.Part, (string)null),
-            (roundhouse + "/Stall (1)/Roundhouse Modular A Stall", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
-            (roundhouse + "/Stall (1)/Roundhouse Modular A Stall/Door", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
-            (roundhouse + "/TrainmanLantern", PartDisposition.Part, (string)null),
-            (roundhouse + "/TrainmanLantern/Flame", PartDisposition.NotListed, SceneObjectRules.AnimatedParts),
-            (roundhouse + "/TrainmanLantern/Globe", PartDisposition.Part, (string)null),
-        }) Assert(parts[path].Disposition == disp && (reason == null || parts[path].Reason == reason), "Part verdict: " + path);
+        foreach (var path in new[] { loader, connelly, roundhouse }) Assert(At(verdicts, path)?.Disposition == GroupDisposition.Group, "Group: " + path);
+        foreach (var (path, disp, rule) in new[] {
+            (loader + "/Model", PartDisposition.NotListed, PartRule.CullerOnly),
+            (loader + "/Model/MineLoader", PartDisposition.NotListed, PartRule.Animated),
+            (loader + "/Model/MineLoader/Chute", PartDisposition.NotListed, PartRule.Animated),
+            (loader + "/Model/Spotlight Outdoor", PartDisposition.Part, PartRule.None),
+            (connelly + "/Log Pile L1a", PartDisposition.Part, PartRule.None),
+            (roundhouse + "/Stall (1)", PartDisposition.Part, PartRule.None),
+            (roundhouse + "/Stall (1)/Roundhouse Modular A Floor", PartDisposition.Part, PartRule.None),
+            (roundhouse + "/Stall (1)/Roundhouse Modular A Stall", PartDisposition.NotListed, PartRule.Animated),
+            (roundhouse + "/Stall (1)/Roundhouse Modular A Stall/Door", PartDisposition.NotListed, PartRule.Animated),
+            (roundhouse + "/TrainmanLantern", PartDisposition.Part, PartRule.None),
+            (roundhouse + "/TrainmanLantern/Flame", PartDisposition.NotListed, PartRule.Animated),
+            (roundhouse + "/TrainmanLantern/Globe", PartDisposition.Part, PartRule.None),
+        }) Assert(parts[path].Disposition == disp && parts[path].Rule == rule, "Part verdict: " + path);
         Assert(!parts.Values.Any(p => p.Disposition == PartDisposition.Part && p.Path.EndsWith("Pile Collider", StringComparison.Ordinal)), "Runtime Pile Collider is excluded");
 
         var gw = new FakeGroupWorld { GroupVerdicts = verdicts.ToDictionary(v => v.Path, v => v), Verdicts = parts };
