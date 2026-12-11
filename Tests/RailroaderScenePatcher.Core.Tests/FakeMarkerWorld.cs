@@ -115,7 +115,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
         FakeMarkerShape.CrossingType => "Only Generic track markers are supported",
         _ => null
     };
-    public TrackLocation Location(object target) {
+    public TrackLocation? Location(object target) {
         var m = (FakeMarker)target;
         return String.IsNullOrEmpty(m.Segment) ? null : new TrackLocation(m.Segment, NotNull(m.End), m.Distance);
     }
@@ -181,7 +181,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
             if (m.Follows && m.Subscriptions > 0 && m.ObservedGroup == group) SetTargetActive(m, EnabledGroups.Contains(group));
     }
     void SetTargetActive(FakeMarker m, bool active) { if (m.Held) Activate(m, false); else Activate(m, active); }
-    public GroupActivity GroupActivity(object target) {
+    public GroupActivity? GroupActivity(object target) {
         var m = (FakeMarker)target;
         if (!m.Follows) return null;
         var group = GroupOf(m);

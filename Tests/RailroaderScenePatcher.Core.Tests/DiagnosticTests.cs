@@ -97,7 +97,7 @@ static class DiagnosticTests {
         var inventory = new SceneInventory(scene); inventory.Refresh(); var entry = inventory.Entries.Single();
         var gesture = new PlacementGesture(engine, session, entry.Identity, inventory.PinCompared(entry));
         Check(gesture.Preview(new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied && world.NativeChecks == 0, "Preview runs no native check");
-        Check(gesture.Complete().Applied && world.Position(marker)[0] == 1040 && world.Location(marker).Segment == "Shuo" && world.NativeChecks == 0, "Gizmo release moves marker without a native check");
+        Check(gesture.Complete().Applied && world.Position(marker)[0] == 1040 && world.Location(marker)?.Segment == "Shuo" && world.NativeChecks == 0, "Gizmo release moves marker without a native check");
     }
 
     static void RemoveRepairRestoresTheNativeSerializedReference() {

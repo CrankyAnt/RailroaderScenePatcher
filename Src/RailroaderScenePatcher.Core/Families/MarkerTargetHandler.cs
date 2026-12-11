@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
@@ -144,7 +145,7 @@ namespace RailroaderScenePatcher.Core.Families {
             return null;
         }
 
-        bool Resolvable(TrackLocation location) => location != null && Unresolved(location) == null;
+        bool Resolvable([NotNullWhen(true)] TrackLocation? location) => location != null && Unresolved(location) == null;
 
         MarkerIdHolders Holders(object target) => world.IdHolders(target)?.With(world.Registrations(target));
 
@@ -181,7 +182,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var location = state.Marker == null ? before : state.Marker.Location;
             var follower = world.GroupActivity(target) != null;
             if (follower && state.Active == true) CheckRelationships(target, state);
-            var disabled = state.Active == false || (follower && state.Active == null && state.LeavesActivity && world.GroupActivity(target).Held);
+            var disabled = state.Active == false || (follower && state.Active == null && state.LeavesActivity && world.GroupActivity(target)?.Held == true);
             var active = follower ? (disabled ? false : (bool?)null) : state.Active ?? world.Active(target);
             var following = state.Placement?.Following != null;
             var activeBefore = world.Active(target);
@@ -238,7 +239,7 @@ namespace RailroaderScenePatcher.Core.Families {
                 world.RefreshDependents(target);
             }
             if (group != null) {
-                var release = active != false && world.GroupActivity(target).Held;
+                var release = active != false && world.GroupActivity(target)?.Held == true;
                 if (release) world.HoldDisabled(target, false);
                 if (rebind || release || GroupProblem(target) != null) world.ObserveGroup(target);
             } else if (active == true && !world.Active(target)) world.SetActive(target, true);
@@ -280,8 +281,7 @@ namespace RailroaderScenePatcher.Core.Families {
             var location = world.Location(target);
             var entries = (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Where(e => e.Owner == null || ReferenceEquals(e.Owner, target))
                 .Where(e => !(leftBehind && e.HoldsMarker && (world.SegmentLengths(e.Bucket) ?? Array.Empty<double>()).Count == 0)).ToList();
-            var expected = world.Registers(target) && Resolvable(location);
-            if (!expected) return entries.Count == 0 ? null : "game still lists " + entries.Count + " track location(s) for this marker";
+            if (!world.Registers(target) || !Resolvable(location)) return entries.Count == 0 ? null : "game still lists " + entries.Count + " track location(s) for this marker";
             if (acceptPeerBucket && entries.Count == 0 && PeerOwnsBucket(target, location)) return null;
             if (entries.Count != 1) return "game lists " + entries.Count + " track location(s) for this marker (expected 1)";
             var entry = entries[0];

@@ -230,7 +230,7 @@ public interface IStarterPlacementWorld : ITrackMarkerWorld {
     double[] Position(TrackLocation at);
     StarterSetups Setups();
     object Marker(object target);
-    TrackLocation PlacementLocation(object marker);
+    TrackLocation? PlacementLocation(object marker);
     double CutLength(IReadOnlyList<string> cars);
     void SetWreck(StarterCarPlacement placement, bool wreck);
 }

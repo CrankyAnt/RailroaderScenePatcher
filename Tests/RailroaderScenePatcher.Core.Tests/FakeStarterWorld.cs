@@ -24,7 +24,7 @@ sealed class FakeStarterWorld : FakeMarkerWorld, IStarterPlacementWorld {
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>
         identity.Component == "Track.TrackMarker" && identity.Structure == StarterPlacementScene.Structure && Objects.TryGetValue(identity.Path, out var found) ? found : Array.Empty<object>();
     public StarterSetups Setups() => FailSetups ? StarterSetups.Unreadable("placements unavailable") : new StarterSetups(Placements.ToList());
-    public TrackLocation PlacementLocation(object marker) => Location(marker);
+    public TrackLocation? PlacementLocation(object marker) => Location(marker);
     public object Marker(object target) => FailMarker ? throw new InvalidOperationException("marker unreadable") : target;
     public void SetWreck(StarterCarPlacement placement, bool wreck) {
         if (FailWreckWrites) throw new InvalidOperationException("injected: the wreck cannot be written");

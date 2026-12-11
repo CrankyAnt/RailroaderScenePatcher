@@ -250,7 +250,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         IEnumerable<string> MapIds { get; }
         IReadOnlyList<object> Resolve(TargetIdentity identity);
         string PatternProblem(object marker);
-        TrackLocation Location(object marker);
+        TrackLocation? Location(object marker);
         IReadOnlyList<double> SegmentLengths(string segment);
         IReadOnlyList<MarkerRegistration> Registrations(object marker);
         MarkerIdHolders IdHolders(object marker);
@@ -266,7 +266,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         bool Active(object marker);
         void SetPlacement(object marker, double[] position, double[] rotation);
         void SetActive(object marker, bool active);
-        GroupActivity GroupActivity(object marker);
+        GroupActivity? GroupActivity(object marker);
         void ObserveGroup(object marker);
         void HoldDisabled(object marker, bool hold);
         void AfterVerifiedState(object marker);
