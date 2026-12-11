@@ -32,7 +32,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         if (bells) bellEnableRefusal = reconfigureBell == null ? new Refusal(RefusalCode.GameBuild, "The patcher can't restore the bell sound when you enable the bell in this game build: " + (reconfigureUnavailable ?? "crossing bells are unavailable")) : null;
     }
     static Refusal? bellEnableRefusal = new(RefusalCode.Members, "Existing crossing bells are unavailable");
-    static bool Loaded(GameObject g) => SceneHierarchy.Loaded(g);
+    static bool Loaded(GameObject? g) => SceneHierarchy.Loaded(g);
     static T[] All<T>(GameObject root) where T : Component => root.GetComponentsInChildren<T>(true).Where(c => c != null).ToArray();
     static bool Inside(GameObject root, GameObject? child) => child != null && child.transform.IsChildOf(root.transform);
     internal static GameObject? ControllerOf(GameObject? go) {
@@ -76,12 +76,12 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         facts.FollowsTrackGroup = followers.Any(TrackMarkerAccess.FollowsTrackGroup);
         return facts;
     }
-    static Refusal? EditingRefusal(GameObject go) {
+    static Refusal? EditingRefusal(GameObject? go) {
         if (missingMembers != null) return new Refusal(RefusalCode.Members, "existing crossing equipment cannot be edited on this game build: " + missingMembers);
         return Loaded(go) ? null : new Refusal(RefusalCode.Scene, "its scene is not loaded");
     }
     internal static Refusal? MastRefusal(GameObject go) => EditingRefusal(go) ?? ExistingEquipmentPattern.MastRefusal(Facts(go), keys ?? Array.Empty<string>());
-    internal static string? MastProblem(GameObject go) => MastRefusal(go)?.Detail;
+    internal static string? MastProblem(GameObject? go) => (go == null ? EditingRefusal(go) : MastRefusal(go))?.Detail;
     internal static Refusal? BellRefusal(GameObject go) {
         if (EditingRefusal(go) is { } refusal) return refusal;
         var owner = ControllerOf(go);

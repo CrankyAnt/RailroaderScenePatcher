@@ -115,9 +115,9 @@ internal sealed class ModObjectWorld : ModObjectHost {
         var controller = destination as GameObject;
         if (controller == null || controller.GetComponents<GradeCrossingController>().Length != 1)
             throw new InvalidOperationException("The recorded crossing controller is unavailable.");
-        if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
         var problem = CrossingDeviceWorld.MastProblem(from);
         if (problem != null) throw new InvalidOperationException(problem);
+        if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
         if (SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
         var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
         var at = NativeInventory.ScenePosition(map, NativeInventory.MovesWithOrigin(controller.transform));
@@ -431,7 +431,13 @@ internal sealed class ModObjectWorld : ModObjectHost {
                 for (var child = prop.childCount - 1; child >= 0; child--) UnityEngine.Object.DestroyImmediate(prop.GetChild(child).gameObject);
             }
         });
-        StandBuilt(from, made, source => paired && Array.IndexOf(sources, source.transform) is int at && at >= 0 ? ((Transform)copies[at]).gameObject : null);
+        GameObject? CopyOf(GameObject source) {
+            var at = paired ? Array.IndexOf(sources, source.transform) : -1;
+            if (at < 0) return null;
+            var copy = copies[at];
+            return copy != null ? copy.gameObject : null;
+        }
+        StandBuilt(from, made, CopyOf);
     }
 
     static void StandBuilt(GameObject from, GameObject made, Func<GameObject, GameObject?> twin) {

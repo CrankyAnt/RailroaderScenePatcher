@@ -42,7 +42,13 @@ public sealed class GizmoController : SceneGizmoBase {
     }
 
     Binding Bound => binding ?? throw new InvalidOperationException("The gizmo has not been initialized");
-    object Target => target ?? throw new InvalidOperationException("The gizmo has no object");
+    object Target {
+        get {
+            var held = target;
+            if (held == null || held is UnityEngine.Object native && native == null) throw new InvalidOperationException("The gizmo has no object");
+            return held;
+        }
+    }
 
     internal override bool Active => !stopping && gesture?.Active == true;
     internal static bool IsDragging { get { var gizmo = current; return gizmo != null && gizmo.Active; } }
@@ -98,9 +104,10 @@ public sealed class GizmoController : SceneGizmoBase {
         return matches[0];
     });
 
-    Placement ShownPlacement(object at) {
+    Placement? ShownPlacement(object at) {
         var bound = Bound;
-        var recorded = bound.Scene.Read(at).Placement ?? throw new InvalidOperationException("The object has no placement");
+        var recorded = bound.Scene.Read(at).Placement;
+        if (recorded == null) return null;
         var root = bound.Scene.InMap(at, recorded);
         groupPiece = GroupPlacement.Read(at as GameObject, RequiredIdentity, bound.TrackPlaced);
         return DisplayPlacement(root);
@@ -114,8 +121,8 @@ public sealed class GizmoController : SceneGizmoBase {
             if (current != null) throw new EditRefusalException("Close the other Scene Patcher gizmo first");
             var editor = RequireController();
             target = Checked(scene, inspected);
-            var placement = ShownPlacement(Target);
-            shown = placement;
+            shown = ShownPlacement(Target);
+            var placement = shown ?? throw new InvalidOperationException("The object has no placement");
             var position = MapToWorld(placement);
             RequireIdleNativeGizmo(editor);
             if (MapEditorAccess.CancelBoxDrag(editor)) MapEditorAccess.RefreshWindowSelection(editor);
