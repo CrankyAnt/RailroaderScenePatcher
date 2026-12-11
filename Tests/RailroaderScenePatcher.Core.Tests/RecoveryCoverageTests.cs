@@ -23,21 +23,18 @@ static class RecoveryCoverageTests {
         f.World.FailSetSpansOnce = true; f.World.StickyDestroy = true;
         var panel = new Scene { Observations = () => new[] { new SceneObservation(f.Crossing, Crossing, "Crossing", true, new double[] { 5, 0, 7 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new[] { "Owned spans " + OwnedAnywhere(f) }, new string[0], "Crossing coverage") } };
         var inventory = new SceneInventory(panel); inventory.Refresh();
-        var feedback = new EditFeedback();
-        Outcome failed = null;
-        feedback.Run("Crossing coverage", RecoveryGuidance.DetectionAddition, null, inventory, inventory.Entries.Single(), _ => failed = session.AddDetection(Crossing, "spur", Extra("Sspur")), _ => null);
-        Assert(feedback.Recovery?.Kind == FailureKind.IncompleteCleanup && failed.Failure == FailureKind.IncompleteCleanup && OwnedAnywhere(f) == 6 && failed.Remaining.Count > 0, "Failed addition reports incomplete cleanup and residue");
+        var failed = session.AddDetection(Crossing, "spur", Extra("Sspur"));
+        Assert(failed.Failure == FailureKind.IncompleteCleanup && OwnedAnywhere(f) == 6 && failed.Remaining.Count > 0, "Failed addition reports incomplete cleanup and residue");
         var modifications = (JObject)JObject.Parse(session.ScenePatchFileText!)["modifications"];
         Assert(modifications.Count == 1 && ((JObject)modifications.Properties().Single().Value["relationships"]["crossingCoverage"]["additions"]).Properties().Select(p => p.Name).SequenceEqual(new[] { "siding" }), "File keeps only completed addition");
         f.World.StickyDestroy = false;
         var created = f.World.Created;
         Assert(session.AddDetection(Crossing, "spur", Extra("Sspur")).Failure == FailureKind.Blocked && f.World.Created == created, "Construction waits for cleanup verification");
         inventory.CheckFreshness(); Assert(inventory.IsStale, "Leftover spans mark inspection stale");
-        var inspected = inventory.Entries.Single();
-        Outcome recheck = null;
-        Assert(!feedback.Run("Modification", "Recheck", null, inventory, inspected, inspection => recheck = session.Recheck(Crossing)) && recheck == null, "Stale pin refuses Recheck");
-        inventory.Refresh(); inspected = InventoryPresentationState.CurrentSelection(inventory, inspected);
-        Assert(feedback.Run("Modification", "Recheck", null, inventory, inspected, inspection => recheck = session.Recheck(Crossing)), "Refreshed Recheck succeeds");
+        var staleCode = RefusalCode.None;
+        try { inventory.Pin(inventory.Entries.Single()); } catch (RefusalException e) { staleCode = e.Code; }
+        Assert(staleCode == RefusalCode.StaleInventory && OwnedAnywhere(f) == 6, "A stale inspection cannot pin the Recheck");
+        var recheck = session.Recheck(Crossing);
         Assert(recheck.Applied && OwnedAnywhere(f) == 3 && f.Crossing.Circuits.Count == 3 && ReferenceEquals(f.Crossing.Circuits[2], kept) && kept.Spans.SequenceEqual(keptSpans)
             && f.World.Created == created && DetectsBothWays(f, f.Crossing, "Snew"), "Recheck clears residue and keeps saved addition");
         Assert(session.AddDetection(Crossing, "spur", Extra("Sspur")).Applied && OwnedAnywhere(f) == 6 && f.Crossing.Circuits.Count == 4, "Retry builds second addition once");

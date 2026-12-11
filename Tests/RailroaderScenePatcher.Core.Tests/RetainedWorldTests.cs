@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 // Retained-world reconciliation: a later load attempt over the same local map keeps the patcher state of the objects that
@@ -65,7 +66,7 @@ static class RetainedWorldTests {
         scene.FailApply = false; scene.FailRestore = false;
         Assert(peer.Enter("map", "rebuilt-graph") == WorldEntry.Reentered && peer.LastReentry.Retained == 1 && peer.LastReentry.Released == 0, "Re-entry keeps the target that still stands under its identity");
         var guarded = peer.Engine.Apply(Doc(Item("move-board", "board")), "pack");
-        Assert(!guarded.Outcomes["move-board"].Applied && guarded.Outcomes["move-board"].Error.Contains("could not be verified") && scene.MutationCalls == 1, "The unverified-cleanup guard of a retained target carries over into the new load attempt");
+        Assert(!guarded.Outcomes["move-board"].Applied && guarded.Outcomes["move-board"].Failure == FailureKind.Blocked && scene.MutationCalls == 1, "The unverified-cleanup guard of a retained target carries over into the new load attempt");
         var replacement = new Box { Position = new[] { 1.0, 1.0, 1.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         scene.Objects["board"] = new List<object> { replacement };
         peer.Unload();
@@ -102,7 +103,7 @@ static class RetainedWorldTests {
         Assert(report.Retained == 1 && report.Released == 0 && report.Failures.Count == 1 && report.Failures[0].Contains("s/board"), "An object that cannot be checked is kept and reported for its target: " + String.Join("; ", report.Failures));
         Assert(peer.ReentryError == null && peer.Engine != null, "The world and its patcher state stay available");
         var guarded = peer.Engine.Apply(Doc(Item("move-board", "board")), "pack");
-        Assert(!guarded.Outcomes["move-board"].Applied && guarded.Outcomes["move-board"].Error.Contains("could not be verified"), "The kept state includes the unverified-cleanup guard");
+        Assert(!guarded.Outcomes["move-board"].Applied && guarded.Outcomes["move-board"].Failure == FailureKind.Blocked, "The kept state includes the unverified-cleanup guard");
         peer.Unload(); peer.Enter("map", "graph");
         Assert(peer.LastReentry.Failures.Count == 0 && peer.LastReentry.Retained == 1, "The next load attempt checks the object again");
     }
@@ -133,7 +134,7 @@ static class RetainedWorldTests {
         Assert(!peer.Engine.Apply(json, "pack").Outcomes["later"].Applied, "The missing target fails in the first load attempt");
         scene.Objects["later"] = new List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
         peer.Enter("map", "graph");
-        Assert(peer.Engine.Apply(json, "pack").Outcomes["later"].Error.Contains("already failed"), "A repeated callback in the same load attempt does not retry the failure");
+        Assert(peer.Engine.Apply(json, "pack").Outcomes["later"].Failure == FailureKind.AlreadyFailed, "A repeated callback in the same load attempt does not retry the failure");
         peer.Unload(); peer.Enter("map", "graph");
         var again = peer.Engine.Apply(json, "pack");
         Assert(again.Outcomes["later"].Applied && again.Outcomes["move-board"].Applied && board.X == 112 && board.Position[1] == 2, "A new load attempt retries the failure and reapplies the absolute placement without accumulating an offset");

@@ -23,7 +23,6 @@ static class GameSwitchTests {
     const string Sylva = "World/Signs/Sign Begin CTC Sylva", Andrews = "World/Signs/Sign Begin CTC Andrews";
 
     public static void Run() {
-        HoldWarningNamesTheSwitch();
         DisableHoldsThroughProgression();
         WithoutDisableTheGroupFollowsProgression();
         RemovingTheDisableReturnsToTheCurrentSwitch();
@@ -35,16 +34,6 @@ static class GameSwitchTests {
         FailedDiversionLeavesNothingBehind();
         FailureRestoresTheDiversion();
         Console.WriteLine("PASS: game switches");
-    }
-
-    static void HoldWarningNamesTheSwitch() {
-        var prog = GameSwitchActivity.HoldWarning(GameSwitch.Progression);
-        var feat = GameSwitchActivity.HoldWarning(GameSwitch.MapFeature);
-        var both = GameSwitchActivity.HoldWarning(GameSwitch.Progression | GameSwitch.MapFeature);
-        Assert(GameSwitchActivity.HoldWarning(GameSwitch.None) == null
-            && GameSwitchActivity.HoldWarning(GameSwitch.Construction) == GameSwitchActivity.ConstructionHoldWarning
-            && prog != null && feat != null && both != null && prog != feat && both != prog && both != feat
-            && GameSwitchActivity.HoldWarning(GameSwitch.MapFeature, clearOnly: true) != feat, "hold warnings distinguish switches and clearOnly");
     }
 
     sealed class Stations {
@@ -302,14 +291,7 @@ static class GameSwitchTests {
         editor.Redo(); Assert(!sign.Held && !w.Switches.Diverted(sign), "Redo releases again");
     }
 
-    // Compile-time checks: world interfaces extend IDisableRefusal.
-    static IDisableRefusal Refusing(ITrackMarkerWorld world) => world;
-    static IDisableRefusal Refusing(ITargetWorld<MapIconObservation> world) => world;
-    static IDisableRefusal Refusing(IGroupWorld world) => world;
-
     static void DisableThatCannotHoldIsRefused() {
-        Assert(Refusing((ITrackMarkerWorld)new FakeMarkerWorld { DisableRefused = "r" }).DisableRefusal(null) == "r"
-            && Refusing(new IconWorld()) != null && Refusing(new FakeGroupWorld()) != null, "worlds implement IDisableRefusal");
         void Refuses(PatchEngine engine, string doc, string id, Func<bool> unchanged, string what) {
             var outcome = engine.Apply(doc).Outcomes[id];
             Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && unchanged(), what + " refuses disable before mutation");

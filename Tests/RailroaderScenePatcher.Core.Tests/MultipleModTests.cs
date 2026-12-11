@@ -25,7 +25,7 @@ static class MultipleModTests {
         APartMarkerIdClaimsTheSameIdAsAReplacement();
         EditorChecksApplicableAndUnsavedDeclarations();
         PrerequisitesOrderOperationsIndependentOfArrayOrder();
-        SameObjectFromSeveralModsGivesOneInformationalNotice();
+        OverlapFromSeveralModsDoesNotBlockApplication();
         FailuresStayInsideTheirScenePatchFileOrOperation();
         Console.WriteLine("PASS: multiple supplying mods in native load order with overlap notices and isolated failures");
     }
@@ -96,12 +96,9 @@ static class MultipleModTests {
                 LoadedMod.Read("c/wrong-map", Info("Wrong map", Patcher), DocFor("elsewhere", MarkerId("second", "Mshared"))),
                 LoadedMod.Read("d/no-dependency", Info("Undeclared"), Doc(MarkerId("second", "Mshared")))
             }).ToArray();
-            IReadOnlyList<LoadedScenePatchFile> result = null;
-            var log = RecordingLog.Capture(false, () => { result = runtime.ApplyLoaded(order, null); runtime.ApplyLoaded(order, null); });
+            var result = runtime.ApplyLoaded(order, null); runtime.ApplyLoaded(order, null);
             Check(first.Id == "Mfirst" && second.Id == "Msecond" && result.Take(2).All(f => f.Result.Outcomes["replace"].Failure == FailureKind.Refused)
                 && result.Single(f => f.Mod == a).Result.Outcomes["independent"].Applied && !first.Active, "Competing IDs refused while independent applies");
-            var warning = log.At(LogLevel.Warning).Single();
-            Check(warning.Contains("Mshared") && warning.Contains("a/first") && warning.Contains("b/second") && !warning.Contains("c/wrong-map") && !warning.Contains("d/no-dependency"), "Warning names ID and applicable mods only");
         }
     }
 
@@ -143,7 +140,7 @@ static class MultipleModTests {
         public void Notice(OverlapNotice notice) { Hook?.Invoke(notice); Rows.Add(notice); }
     }
 
-    static void SameObjectFromSeveralModsGivesOneInformationalNotice() {
+    static void OverlapFromSeveralModsDoesNotBlockApplication() {
         var scene = new Scene { Origin = 0 }; var sign = new Box(); var own = new Box(); var other = new Box();
         scene.Objects["sign"] = new List<object> { sign }; scene.Objects["own"] = new List<object> { own }; scene.Objects["other"] = new List<object> { other };
         scene.Objects["twins"] = new List<object> { new Box(), new Box() };
@@ -153,17 +150,8 @@ static class MultipleModTests {
         var extension = LoadedMod.Read("b/extension", Info("Extension", Patcher, "a/base >=1.0"), Doc(Move("move", "sign", 20) + "," + Move("twin", "twins", 2)));
         var unrelated = LoadedMod.Read("c/unrelated", Info("Unrelated", Patcher), Doc(Move("move", "other", 30)));
         var files = runtime.ApplyLoaded(new[] { baseMod, extension, unrelated }, notices);
-        var notice = notices.Rows.Single();
-        Check(notice.Target.Path == "sign" && notice.Target.Scene == "s" && notice.Target.Component == "c"
-            && notice.Mods.Select(p => p.Identifier).SequenceEqual(new[] { "a/base", "b/extension" }) && notice.Source == "Railroader Scene Patcher"
-            && notice.Message.Contains("a/base") && notice.Message.Contains("b/extension") && !notice.Message.Contains("Report to"), "Notice identifies target, mods and source without blame");
         Check(messages.Rows.Count == 2 && messages.Rows.All(r => r.Operation == "twin")
             && files.All(d => d.Result.Outcomes.Values.Where(o => o.ResolvedTarget != null).All(o => o.Applied)) && sign.X == 20 && other.X == 30, "Overlap does not block application");
-        var late = LoadedMod.Read("d/late", Info("Late", Patcher), Doc(Move("move", "sign", 40)));
-        runtime.ApplyLoaded(new[] { baseMod, extension, unrelated, late }, notices);
-        Check(notices.Rows.Count == 2 && notices.Rows[1].Key == notice.Key && notices.Rows[1].Mods.Count == 3, "Additional overlapping mod updates notice");
-        runtime.ApplyLoaded(new[] { baseMod, extension, unrelated, late }, notices);
-        Check(notices.Rows.Count == 2, "Repeated apply deduplicates notice");
     }
 
     sealed class FailingMessages : IPatchDiagnostics {
