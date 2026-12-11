@@ -30,7 +30,7 @@ static class ModObjectTests {
         readonly FakeGroupWorld world;
         public int Builds, Removes;
         public Builder(FakeGroupWorld world) { this.world = world; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (world.Objects.TryGetValue(identity.Path, out var standing) && standing.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var part = source as FakePart;
             var from = part?.Group ?? (FakeGroup)source;
@@ -284,7 +284,7 @@ static class ModObjectTests {
     sealed class BoardBuilder : IModObjectScene {
         readonly FakeBoardWorld world;
         public BoardBuilder(FakeBoardWorld world) { this.world = world; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (world.Resolve(identity).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var from = (FakeBoard)source;
             return world.Add(new FakeBoard { Scene = identity.Scene, Path = identity.Path, Position = (double[])placement.Position.Clone(), Rotation = (double[])placement.Rotation.Clone(), Masks = from.Masks, Flattens = from.Flattens, Parent = from.Parent });
@@ -352,7 +352,7 @@ static class ModObjectTests {
     sealed class BridgeBuilder : IModObjectScene {
         readonly FakeBridgeWorld world;
         public BridgeBuilder(FakeBridgeWorld world) { this.world = world; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (world.Objects.ContainsKey(identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             var from = (FakeBridge)source;
             var made = new FakeBridge { Position = new[] { placement.Position[0] - world.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone(),
@@ -398,7 +398,7 @@ static class ModObjectTests {
             Owned.Remove(target);
         }
         public override bool Unsettled(object target) => false;
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             var from = Objects.Single(p => p.Value.Contains(source)).Key;
             foreach (var pair in Objects.Where(p => p.Key == from || p.Key.StartsWith(from + "/", StringComparison.Ordinal)).ToArray()) {
                 var box = (Box)pair.Value[0];
@@ -505,7 +505,7 @@ static class ModObjectTests {
         public readonly List<string> RemovedPaths = new List<string>();
         readonly Dictionary<object, string> pathsByObject = new Dictionary<object, string>();
         public bool ThrowOnRemove;
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             var box = new Box { Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone() };
             Objects[identity.Path] = new List<object> { box }; pathsByObject[box] = identity.Path;
             return box;

@@ -46,7 +46,7 @@ static class CrossingSetupTests {
     sealed class Builder : IModObjectScene {
         readonly Fixture f;
         public Builder(Fixture f) { this.f = f; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (f.World.Objects.TryGetValue(identity.Path, out var there) && there.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var from = (FakeGroup)source;
             var copy = new FakeGroup { Position = new[] { placement.Position[0] - f.World.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone(), RootCulling = null };

@@ -29,7 +29,7 @@ static class ModObjectSourceTests {
         public readonly List<object> BuiltFrom = new List<object>();
         public Builder(FakeGroupWorld world) { this.world = world; }
         public override bool SupportsSources => true;
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (world.Objects.TryGetValue(identity.Path, out var standing) && standing.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var made = new FakeGroup { Position = new[] { placement.Position[0] - world.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone() };
             world.Objects[identity.Path] = new List<object> { made };
@@ -179,7 +179,7 @@ static class ModObjectSourceTests {
             readonly PartScene owner;
             public Host(PartScene owner) { this.owner = owner; }
             public override bool SupportsSources => true;
-            public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => owner.Build(identity, source, placement, markerId);
+            public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) => owner.Build(identity, source, placement, markerId);
             public override void Remove(object modObject) => owner.Remove(modObject);
             public override string? BuildOf(object source) => owner.BuildOf(source);
             public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => owner.Identical(source, build);
@@ -190,7 +190,7 @@ static class ModObjectSourceTests {
             capabilities.Add(this);
             return capabilities;
         }
-        public Box Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public Box Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (Objects.ContainsKey(identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             var from = Objects.Single(p => p.Value.Contains(source)).Key;
             foreach (var pair in Objects.Where(p => p.Key == from || p.Key.StartsWith(from + "/", StringComparison.Ordinal)).ToArray()) {

@@ -175,7 +175,7 @@ static class ExistingEquipmentTests {
             var mast = controller.Add(new FakePart { Id = ModObjects.NameOf(identity.Path), Offset = placement.Position.Zip(origin, (x, y) => x - y).ToArray() });
             fixture.World.PartsAt[identity.Path] = new List<object> { mast }; Copies.Add(identity.Path, mast); return mast;
         }
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => throw new InvalidOperationException("Expected a mast copy.");
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) => throw new InvalidOperationException("Expected a mast copy.");
         public override void Remove(object modObject) {
             var mast = (FakePart)modObject; var path = Copies.Single(pair => pair.Value == mast).Key;
             mast.Group.Parts.Remove(mast); fixture.World.PartsAt.Remove(path); Copies.Remove(path);

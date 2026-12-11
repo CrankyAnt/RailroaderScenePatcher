@@ -51,7 +51,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
     }
     static readonly Dictionary<GameObject, string> pathNames = new Dictionary<GameObject, string>();
     internal static string PathName(Transform t) => pathNames.Count != 0 && pathNames.TryGetValue(t.gameObject, out var name) ? name : t.name;
-    public override void Name(object modObject, string name) {
+    public override void Name(object modObject, string? name) {
         var made = modObject as GameObject;
         if (made == null || !standing.Contains(made)) throw new InvalidOperationException("The patcher can only rename a mod object it built.");
         pathNames.Keys.Where(go => go == null).ToList().ForEach(go => pathNames.Remove(go));
@@ -77,7 +77,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
     }
     static float Checked(double value) => Math.Abs(value) <= Single.MaxValue && !Double.IsNaN(value) ? (float)value : throw new InvalidOperationException("A coordinate exceeds the game's numeric precision.");
 
-    public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, Array.Empty<string>());
+    public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) => Build(identity, source, placement, markerId, Array.Empty<string>());
     static List<TrackMarker> Pads(GameObject crossing) =>
         crossing.GetComponentsInChildren<TrackMarker>(true).Where(m => m != null && m.gameObject != crossing && IsPad(m)).ToList();
     static bool IsPad(TrackMarker marker) => marker.GetComponent<TrackCurveMeshBuilder>() != null;
@@ -153,7 +153,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
             throw;
         }
     }
-    public override object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
+    public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId, IReadOnlyList<string> partMarkerIds) =>
         Build(identity, source, placement, markerId, partMarkerIds, null);
     GameObject Build(TargetIdentity identity, object source, Placement placement, string? markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation>? locations, TrackLocation? padLocation = null) {
         var from = source as GameObject;

@@ -41,8 +41,8 @@ internal sealed class SpatialCandidate {
 
 internal sealed class SpatialSelectionScene : ISelectionScene {
     readonly IInspectionScene inventory;
-    readonly Func<IReadOnlyList<SceneObservation>>? entries;
-    internal SpatialSelectionScene(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>>? entries = null) { this.inventory = inventory; this.entries = entries; }
+    readonly Func<IReadOnlyList<SceneObservation>?>? entries;
+    internal SpatialSelectionScene(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>?>? entries = null) { this.inventory = inventory; this.entries = entries; }
     public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
         if (identity.Kind != SelectionKind.SceneObject || identity.Target is not { } wanted) return Discover(identity.Kind);
         var found = new List<SelectionCandidate>();
@@ -196,7 +196,7 @@ internal sealed class SpatialSelection {
     bool withdrawn;
     internal ConfirmedSelection? Confirmed => withdrawn ? null : session.Confirmed;
 
-    internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>>? entries = null,
+    internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>?>? entries = null,
         Func<SceneObservation, ObjectMarkingGroupPiece?>? groupPlacement = null) {
         scene = new SpatialSelectionScene(inventory, entries);
         session = new SelectionSession(scene);

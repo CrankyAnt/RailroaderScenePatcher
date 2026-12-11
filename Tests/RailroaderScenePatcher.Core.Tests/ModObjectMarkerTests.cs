@@ -31,7 +31,7 @@ static class ModObjectMarkerTests {
     }
     sealed class Builder : ModObjectHost {
         readonly FakeMarkerWorld world;
-        public readonly List<string> BuiltWith = new List<string>();
+        public readonly List<string?> BuiltWith = new List<string?>();
         public readonly List<object> BuiltFrom = new List<object>();
         public readonly Dictionary<FakeMarker, string> Builds = new Dictionary<FakeMarker, string>();
         public readonly List<KeyValuePair<string, FakeMarker>> Loaded = new List<KeyValuePair<string, FakeMarker>>();
@@ -42,7 +42,7 @@ static class ModObjectMarkerTests {
             Loaded.Where(p => BuildOf(p.Value) == build).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
         public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Loaded.Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
         public Builder(FakeMarkerWorld world) { this.world = world; }
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (world.Objects.TryGetValue(identity.Path, out var standing) && standing.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
             var from = (FakeMarker)source;
             BuiltWith.Add(markerId); BuiltFrom.Add(source);

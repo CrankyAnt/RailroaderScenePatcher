@@ -12,11 +12,11 @@ namespace RailroaderScenePatcher.Core.Editing;
 
 public interface IModObjectScene {
     /// <summary>Builds a mod object that leaves nothing behind when it fails. A marker copy receives its marker ID before it starts.</summary>
-    object Build(TargetIdentity identity, object source, Placement placement, string markerId);
+    object Build(TargetIdentity identity, object source, Placement placement, string? markerId);
     void Remove(object modObject);
 }
 public abstract class ModObjectHost : IModObjectScene {
-    public abstract object Build(TargetIdentity identity, object source, Placement placement, string markerId);
+    public abstract object Build(TargetIdentity identity, object source, Placement placement, string? markerId);
     public abstract void Remove(object modObject);
 
     public virtual bool SupportsSources => false;
@@ -25,7 +25,7 @@ public abstract class ModObjectHost : IModObjectScene {
     public virtual IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Array.Empty<SourceInstance>();
 
     public virtual IReadOnlyList<object> PartMarkers(object source) => Array.Empty<object>();
-    public virtual object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
+    public virtual object Build(TargetIdentity identity, object source, Placement placement, string? markerId, IReadOnlyList<string> partMarkerIds) =>
         throw new InvalidOperationException(ModObjects.Unavailable);
 
     public virtual bool SupportsPads => false;
@@ -43,7 +43,7 @@ public abstract class ModObjectHost : IModObjectScene {
         throw new InvalidOperationException(ModObjects.Unavailable);
 
     public virtual bool SupportsNames => false;
-    public virtual void Name(object modObject, string name) => throw new InvalidOperationException(ModObjects.NamesUnavailable);
+    public virtual void Name(object modObject, string? name) => throw new InvalidOperationException(ModObjects.NamesUnavailable);
     public virtual string? NameOf(object modObject) => null;
 }
 public sealed class SourceInstance {

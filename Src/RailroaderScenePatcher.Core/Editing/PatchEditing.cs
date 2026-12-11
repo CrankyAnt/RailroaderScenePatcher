@@ -1117,7 +1117,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     void NameModObject(object target, JObject? entry) {
         if (entry?[ModObjects.SourceMember] == null || !(entry["target"] is JObject made) || made["structure"]?.Type != JTokenType.String || !ModObjects.TakesTeleportName((string)made["structure"]!)) return;
         var token = entry[ModObjects.TeleportNameMember];
-        engine.Name(target, token?.Type == JTokenType.String ? (string)token! : null!);
+        engine.Name(target, token?.Type == JTokenType.String ? (string?)token : null);
     }
 
     public string? MarkerIdOf(TargetIdentity target) {

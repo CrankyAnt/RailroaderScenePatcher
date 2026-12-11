@@ -92,7 +92,7 @@ static class StationMapIconTests {
     sealed class IconBuilder : IModObjectScene {
         readonly IconWorld world;
         public IconBuilder(IconWorld world) { this.world = world; }
-        public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (world.Objects.ContainsKey(identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             var made = new FakeIcon { Position = world.ToScene(placement.Position), Rotation = (double[])placement.Rotation.Clone(), Parent = ((FakeIcon)source).Parent };
             world.Add(identity.Path, made); world.Registered.Add(made);

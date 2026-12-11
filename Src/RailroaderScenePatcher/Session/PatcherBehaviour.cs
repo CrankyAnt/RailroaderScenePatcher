@@ -263,7 +263,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             PrepareRuntime(value);
             if (inMapEditor) {
                 inventory = NewInventory();
-                worldChoice.Start(new SpatialSelection(native!, () => inventory?.Entries!, row =>
+                worldChoice.Start(new SpatialSelection(native!, () => inventory?.Entries, row =>
                     row != null && Selected != null && ReferenceEquals(row.Handle, Selected.Handle) && TargetIdentity.SameObject(row.Identity, Selected.Identity)
                         ? InspectedGroupPiece(Selected) : ReadGroupPiece(row)));
                 try {

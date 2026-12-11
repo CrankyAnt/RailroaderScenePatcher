@@ -716,7 +716,7 @@ public sealed class PatchEngine {
             built = target.Structure == CrossingPadScene.Structure && parsed.State.Marker?.Location is TrackLocation padLocation
                 ? pads.BuildPad(target, template, placement, markerId!, padLocation)
                 : pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, parsed.PartTrackLocations!);
-        } else built = partSources.Count != 0 ? modHost!.Build(target, template, placement, markerId!, parsed.PartMarkerIds) : builder.Build(target, template, placement, markerId!);
+        } else built = partSources.Count != 0 ? modHost!.Build(target, template, placement, markerId, parsed.PartMarkerIds) : builder.Build(target, template, placement, markerId);
         if (built == null) throw new InvalidOperationException(ModObjects.Unavailable);
         standingRoots[ModObjects.MarkOf(root) ?? throw new InvalidOperationException(ModObjects.TargetShape)] = root;
         BuiltFor(scenePatchFileKey)[parsed.Id] = built;
@@ -764,7 +764,7 @@ public sealed class PatchEngine {
     internal void Name(object modObject, string? name) {
         var names = ModObjects.Host(scene);
         if (names == null || !names.SupportsNames) throw new InvalidOperationException(ModObjects.NamesUnavailable);
-        names.Name(modObject, name!);
+        names.Name(modObject, name);
         if (name != null && names.NameOf(modObject) != name) throw new InvalidOperationException("The mod object's name didn't match the expected name.");
     }
 

@@ -64,7 +64,7 @@ static class ModObjectCrossingTests {
         }
         public override object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
             Build(identity, source, placement, null, ids, locations);
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) => Build(identity, source, placement, markerId, null);
         public override object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
             BuildStandalonePad(identity, source, placement, id, location);
         FakeMarker Pad(string path, string id, double[] position, TrackLocation? location = null) {
@@ -82,7 +82,7 @@ static class ModObjectCrossingTests {
             StandaloneRegistrationsAtActivation.Add(pad.Id + "|" + world.Own(pad));
             return pad;
         }
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string>? partMarkerIds) =>
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId, IReadOnlyList<string>? partMarkerIds) =>
             Build(identity, source, placement, markerId, partMarkerIds, null);
         object Build(TargetIdentity identity, object source, Placement placement, string? markerId, IReadOnlyList<string>? partMarkerIds, IReadOnlyList<TrackLocation>? locations) {
             if (source is FakeMarker) return BuildStandalonePad(identity, source, placement, NotNull(markerId), null);

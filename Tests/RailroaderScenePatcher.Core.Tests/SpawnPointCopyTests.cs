@@ -43,7 +43,7 @@ static class SpawnPointCopyTests {
         }
         public Spawn? At(string path) => Spawns.Objects.TryGetValue(path, out var found) && found.Count == 1 ? (Spawn)found[0] : null;
         public Spawn? Copy => Marks.Keys.SingleOrDefault();
-        public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) {
             if (At(identity.Path) != null) throw new InvalidOperationException(ModObjects.Taken);
             var from = (Spawn)source;
             var made = new Spawn { Position = new[] { placement.Position[0] - Spawns.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone(),
@@ -64,7 +64,7 @@ static class SpawnPointCopyTests {
         IEnumerable<SourceInstance> Instances() =>
             (ListsCopies ? Marks.Keys.Select(c => new SourceInstance("World/POIs/" + c.Name, c)) : Enumerable.Empty<SourceInstance>())
                 .Concat(Loaded.Where(p => At(p.Key) != null).Select(p => new SourceInstance(p.Key, p.Value)));
-        public override void Name(object modObject, string name) { var copy = (Spawn)modObject; copy.Name = name ?? Marks[copy]; }
+        public override void Name(object modObject, string? name) { var copy = (Spawn)modObject; copy.Name = name ?? Marks[copy]; }
         public override string NameOf(object modObject) => ((Spawn)modObject).Name;
         public IReadOnlyList<int> MapPriorities(string scene) => Loaded.Where(p => At(p.Key) != null).Select(p => p.Value.Priority).ToArray();
         public int Priority(object spawnPoint) => ((Spawn)spawnPoint).Priority;
