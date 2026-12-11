@@ -16,6 +16,9 @@ static class CrossbuckTests {
     const string OldRiver = "World/Roads Bryson/Old River Rd/Crossing Unprotected", Own = "World/Roads Bryson/Crossing Unprotected (1)",
         Nantahala = "World/Large Scenery/Nantahala/Crossing Unprotected";
     static readonly string[] OldRiverIds = { "Mbkd", "M0sh", "Mgdu" };
+    static readonly string[] SortedOldRiverIds = { "M0sh", "Mbkd", "Mgdu" };
+    static readonly string[] CanonicalTargetProperties = { "scene", "path", "component", "structure", "padMarkerId" };
+    static readonly string[] MapIds = { "map" };
     static readonly TargetIdentity Identity = new TargetIdentity(Scene, OldRiver + "/Sign-Crossing0 (1)", SceneObjects.ComponentType, SceneObjects.Structure, "Mbkd");
     static readonly string IdentityKey = Key(OldRiver + "/Sign-Crossing0 (1)", "Mbkd");
 
@@ -71,14 +74,17 @@ static class CrossbuckTests {
             && ReferenceEquals(reload.Scene.Resolve(oldTarget).SingleOrDefault(), existing.ResolvedTarget), "Stored and dependent edits resolve expected crossbucks across pad repair");
     }
 
-    static Node Pad(string id) => new Node("Crossing Pad").With("Track.TrackMarker", "Track.TrackCurveMeshBuilder").Solid().Family().Id(id);
+    static Node Pad(string? id) {
+        var pad = new Node("Crossing Pad").With("Track.TrackMarker", "Track.TrackCurveMeshBuilder").Solid().Family();
+        return id is null ? pad : pad.Id(id);
+    }
     static Node Whistle(string side) => new Node("Whistle Sign " + side).With("Track.TrackMarker", "Track.TrackRelativePosition").Solid().Family();
     static Node Buck(string name) => new Node(name, new Node("Sign-Crossing0", new Node("SignCrossing_LOD0").Solid().Lod(), new Node("SignCrossing_LOD1").Solid().Lod())).With("Helpers.Culling.RendererCuller");
-    static Node Crossing(string name, string pad) => new Node(name, Pad(pad), Whistle("E"), Whistle("W"), Buck("Sign-Crossing0 (1)"), Buck("Sign-Crossing0 (2)"));
-    static Node World(params string[] oldRiverIds) => new Node("World",
+    static Node Crossing(string name, string? pad) => new Node(name, Pad(pad), Whistle("E"), Whistle("W"), Buck("Sign-Crossing0 (1)"), Buck("Sign-Crossing0 (2)"));
+    static Node World(params string?[] oldRiverIds) => new Node("World",
         new Node("Roads Bryson", new Node("Old River Rd", oldRiverIds.Select(id => Crossing("Crossing Unprotected", id)).ToArray()), Crossing("Crossing Unprotected (1)", "Mown")),
         Node.Scenery(new Node("Nantahala", Crossing("Crossing Unprotected", "Mnan"), new Node("Nantahala Station", new Node("Depot").Solid()))));
-    static SceneObjectVerdict At(IEnumerable<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
+    static SceneObjectVerdict? At(IEnumerable<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 
     static void InventoryListsEachCrossbuckOnce() {
         var verdicts = SceneObjectRules.Classify(World(OldRiverIds));
@@ -98,8 +104,8 @@ static class CrossbuckTests {
     static void CrossbucksKnowTheirPadMarkerId() {
         var verdicts = SceneObjectRules.Classify(World(OldRiverIds));
         foreach (var buck in new[] { "/Sign-Crossing0 (1)", "/Sign-Crossing0 (2)" })
-            Check(verdicts.Where(v => v.Path == OldRiver + buck).Select(v => v.PadMarkerId).OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(new[] { "M0sh", "Mbkd", "Mgdu" }), "Shared path collects three padMarkerIds");
-        Check(At(verdicts, Own + "/Sign-Crossing0 (1)").PadMarkerId == "Mown" && At(verdicts, Nantahala + "/Sign-Crossing0 (1)") != null, "Unique path crossbucks keep plain path");
+            Check(verdicts.Where(v => v.Path == OldRiver + buck).Select(v => v.PadMarkerId).OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(SortedOldRiverIds), "Shared path collects three padMarkerIds");
+        Check(NotNull(At(verdicts, Own + "/Sign-Crossing0 (1)")).PadMarkerId == "Mown" && At(verdicts, Nantahala + "/Sign-Crossing0 (1)") != null, "Unique path crossbucks keep plain path");
         var none = SceneObjectRules.Classify(World(null, "M0sh"));
         Check(none.Count(v => v.Path == OldRiver + "/Sign-Crossing0 (2)" && v.PadMarkerId == null) == 1, "Missing pad marker ID yields null");
     }
@@ -110,7 +116,7 @@ static class CrossbuckTests {
             base.CrossbucksAt(scene, path).Select(pad => LivePads.TryGetValue(pad.Crossbuck, out var marker)
                 ? new CrossbuckPadIdentity(pad.Crossbuck, pad.OriginalId, marker.Id) : pad).ToArray();
     }
-    sealed class Fixture {
+    sealed class Fixture : IDisposable {
         internal readonly CrossbuckWorld World = new CrossbuckWorld();
         internal readonly Dictionary<string, FakeGroup> Bucks = new Dictionary<string, FakeGroup>();
         internal readonly List<FakeGroup> Others = new List<FakeGroup>();
@@ -131,7 +137,7 @@ static class CrossbuckTests {
                 if (!World.Objects.TryGetValue(verdict.Path, out var at)) World.Objects[verdict.Path] = at = new List<object>();
                 at.Add(buck);
                 if (!World.CrossbuckIds.TryGetValue(verdict.Path, out var ids)) World.CrossbuckIds[verdict.Path] = ids = new List<CrossbuckPadIdentity>();
-                ids.Add(new CrossbuckPadIdentity(buck, verdict.PadMarkerId, verdict.PadMarkerId));
+                ids.Add(new CrossbuckPadIdentity(buck, verdict.PadMarkerId, NotNull(verdict.PadMarkerId)));
             }
             foreach (var other in verdicts.Where(v => v.Disposition == GroupDisposition.ExistingFamily)) {
                 var held = new FakeGroup { Position = new[] { 500 + (x += 10), 0, 20 } };
@@ -141,18 +147,19 @@ static class CrossbuckTests {
             World.Mutations = 0;
             Scene = new SceneObjects(World);
         }
+        public void Dispose() => Scene.Dispose();
         internal string State() => String.Join(";", Bucks.Values.Concat(Others).Select(g => String.Join(",", g.Position) + "/" + String.Join(",", g.Rotation) + "/" + g.Active + "/" + String.Join(",", g.Parts.SelectMany(p => p.Offset))));
     }
 
-    static string Key(string path, string padMarkerId = null) => padMarkerId == null ? path : path + "|" + padMarkerId;
-    static string Modification(string id, string path, double x = 1500, string extra = "", bool placement = true, string pad = null) =>
+    static string Key(string path, string? padMarkerId = null) => padMarkerId == null ? path : path + "|" + padMarkerId;
+    static string Modification(string id, string path, double x = 1500, string extra = "", bool placement = true, string? pad = null) =>
         $"\"{id}\":{{\"target\":{{\"scene\":\"{Scene}\",\"path\":\"{path}\",\"component\":\"UnityEngine.Transform\",\"structure\":\"scene-object-v1\"{(pad == null ? "" : ",\"padMarkerId\":\"" + pad + "\"")}}}" +
         (placement ? "," + FixedPlacement(new[] { x, 0, 25 }, new[] { 0, 0.707107, 0, 0.707107 }) : "") + extra + ",\"dependsOn\":[]}";
     static Outcome ApplyOne(Fixture fixture, string item) => new PatchEngine(fixture.Scene).Apply(Doc(item)).Outcomes.Values.Single();
 
     static void PadMarkerIdentityResolvesOneCrossbuck() {
         var fixture = new Fixture(); var buck = fixture.Bucks[Key(OldRiver + "/Sign-Crossing0 (1)", "M0sh")];
-        TargetIdentity Id(string path, string pad = null) => new TargetIdentity(Scene, path, SceneObjects.ComponentType, SceneObjects.Structure, pad);
+        TargetIdentity Id(string path, string? pad = null) => new TargetIdentity(Scene, path, SceneObjects.ComponentType, SceneObjects.Structure, pad);
         Check(fixture.Scene.Resolve(Id(OldRiver + "/Sign-Crossing0 (1)", "M0sh")).Single() == buck && fixture.Scene.Resolve(Id(OldRiver + "/Sign-Crossing0 (1)")).Count == 3
             && fixture.Scene.Resolve(Id(Own + "/Sign-Crossing0 (2)")).Single() == fixture.Bucks[Own + "/Sign-Crossing0 (2)"], "Resolve distinguishes shared and unshared paths");
         var result = new PatchEngine(fixture.Scene).Apply(Doc(Modification("shared", OldRiver + "/Sign-Crossing0 (1)"), Modification("unknown", OldRiver + "/Sign-Crossing0 (1)", pad: "Mzzz"), Modification("m0sh", OldRiver + "/Sign-Crossing0 (1)", pad: "M0sh")));
@@ -179,7 +186,7 @@ static class CrossbuckTests {
     }
 
     static void MoveChangesOnlyThatCrossbuck() {
-        foreach (var (path, pad) in new[] { (OldRiver + "/Sign-Crossing0 (2)", "Mbkd"), (Own + "/Sign-Crossing0 (1)", (string)null) }) {
+        foreach (var (path, pad) in new[] { (OldRiver + "/Sign-Crossing0 (2)", "Mbkd"), (Own + "/Sign-Crossing0 (1)", (string?)null) }) {
             var fixture = new Fixture(); var key = Key(path, pad); var buck = fixture.Bucks[key]; var models = buck.Parts.SelectMany(p => p.Offset).ToArray();
             string Rest() => String.Join(";", fixture.Bucks.Where(pair => pair.Key != key).Select(pair => String.Join(",", pair.Value.Position) + pair.Value.Active)) + fixture.Others.Select(o => String.Join(",", o.Position) + o.Active).Aggregate("", (a, b) => a + b);
             var others = Rest();
@@ -229,18 +236,18 @@ static class CrossbuckTests {
         var store = new Store(); var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(fixture.Scene), mapEditor, store); mapEditor.Session = session;
         var moved = new Placement(new[] { 1500.0, 0, 25 }, new[] { 0, 0.707107, 0, 0.707107 });
         Check(session.Edit(Identity, moved, null).Applied && buck.Position[0] == 500 && session.Edit(Identity, null, false).Applied && !buck.Active, "Move and disable apply");
-        var item = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First; var target = (JObject)item["target"];
-        Check((string)target["path"] == OldRiver + "/Sign-Crossing0 (1)" && (string)target["padMarkerId"] == "Mbkd" && (string)target["structure"] == SceneObjects.Structure
-            && item["placement"] != null && (bool)item["active"] == false && target.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure", "padMarkerId" }), "File records crossbuck identity in canonical property order");
+        var item = NotNull((JObject?)NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Single().First); var target = NotNull((JObject?)item["target"]);
+        Check((string?)target["path"] == OldRiver + "/Sign-Crossing0 (1)" && (string?)target["padMarkerId"] == "Mbkd" && (string?)target["structure"] == SceneObjects.Structure
+            && item["placement"] != null && (bool)NotNull(item["active"]) == false && target.Properties().Select(p => p.Name).SequenceEqual(CanonicalTargetProperties), "File records crossbuck identity in canonical property order");
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
         void Persistence(bool dirty, string[] outstanding, string step) => Check(mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding), step + ": dirty=" + mapEditor.IsDirty);
         Persistence(true, all, "After edits");
         mapEditor.Undo(); Check(buck.Active && buck.Position[0] == 500, "Undo enables"); Persistence(true, all, "After Undo disable");
-        mapEditor.Undo(); Check(buck.Position.SequenceEqual(position), "Undo restores placement"); Persistence(false, new string[0], "After Undo all");
+        mapEditor.Undo(); Check(buck.Position.SequenceEqual(position), "Undo restores placement"); Persistence(false, Array.Empty<string>(), "After Undo all");
         mapEditor.Redo(); Check(buck.Position[0] == 500, "Redo move"); mapEditor.Redo(); Check(!buck.Active, "Redo disable"); Persistence(true, all, "After Redo");
-        Check(mapEditor.Save() == null && !mapEditor.IsDirty && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Save updates metadata and formatVersion 1");
-        Persistence(false, new string[0], "After Save");
-        var reloaded = new Fixture(); var replay = new PatchEngine(reloaded.Scene).Apply(store.Patch); var again = reloaded.Bucks[IdentityKey];
+        Check(mapEditor.Save() == null && !mapEditor.IsDirty && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)NotNull(JObject.Parse(NotNull(store.Patch))["formatVersion"]) == 1, "Save updates metadata and formatVersion 1");
+        Persistence(false, Array.Empty<string>(), "After Save");
+        var reloaded = new Fixture(); var replay = new PatchEngine(reloaded.Scene).Apply(NotNull(store.Patch)); var again = reloaded.Bucks[IdentityKey];
         Check(replay.Outcomes.Values.Single().Applied && again.Position[0] == 500 && !again.Active && again.Parts.Count == 3 && reloaded.Bucks.Count == 10
             && reloaded.Bucks.Where(pair => pair.Key != IdentityKey).All(pair => pair.Value.Active), "Reload reproduces target crossbuck edits only");
         Check(session.Remove(Identity).Applied && buck.Position.SequenceEqual(position) && buck.Active, "Remove restores native state");
@@ -248,9 +255,9 @@ static class CrossbuckTests {
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var strictEditor = new NativeMapEditor(); var kept = new PatchEditingSession(new PatchEngine(new Fixture().Scene), strictEditor, strict); strictEditor.Session = kept;
         Check(kept.Edit(Identity, moved, null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency constraint retained");
-        var row = new SceneObservation(buck, Identity, SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new string[0], new string[0], "Move this crossbuck",
+        var row = new SceneObservation(buck, Identity, SceneObjectRules.Family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Move this crossbuck",
             new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
-        var copied = JObject.Parse(PatchEditingSession.CopyId(new[] { "map" }, row))["target"];
-        Check((string)copied["path"] == OldRiver + "/Sign-Crossing0 (1)" && (string)copied["padMarkerId"] == "Mbkd", "Copy ID includes raw path and padMarkerId");
+        var copied = NotNull(JObject.Parse(PatchEditingSession.CopyId(MapIds, row))["target"]);
+        Check((string?)copied["path"] == OldRiver + "/Sign-Crossing0 (1)" && (string?)copied["padMarkerId"] == "Mbkd", "Copy ID includes raw path and padMarkerId");
     }
 }
