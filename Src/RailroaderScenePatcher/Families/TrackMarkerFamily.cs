@@ -154,13 +154,13 @@ namespace RailroaderScenePatcher.Families {
             return referrers;
         }
 
-        internal static ReferenceScan Referrers(IEnumerable<MonoBehaviour> owners, Action<object, ReferenceField, object?, Exception> observe = null) {
+        internal static ReferenceScan Referrers(IEnumerable<MonoBehaviour> owners, Action<object, ReferenceField, object?, Exception?>? observe = null) {
             var walk = ReferrerWalk(observe);
             foreach (var owner in owners) walk.Add(owner);
             return walk.Finish();
         }
 
-        internal static ReferenceScan.Walk ReferrerWalk(Action<object, ReferenceField, object?, Exception> observe = null) =>
+        internal static ReferenceScan.Walk ReferrerWalk(Action<object, ReferenceField, object?, Exception?>? observe = null) =>
             ReferenceScan.Begin(TrackMarkerAccess.ReferenceFields, item => item is TrackMarker m && m != null, Describe, observe);
 
         internal static HolderIndex SetupHolders() => HolderIndex.Lazy(() => SetupPlacementMarkers(Loaded));

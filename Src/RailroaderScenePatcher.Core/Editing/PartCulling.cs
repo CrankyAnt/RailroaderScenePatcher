@@ -23,7 +23,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             kind == CullerKind.Simple ? visible : kind == CullerKind.GameObject && distanceBandMode ? band <= visibleBand : visible && band <= visibleBand;
     }
     public static class ListedObjects {
-        public static IReadOnlyList<object> Union(IEnumerable<object?>? listed, IEnumerable<object?>? handedOver) {
+        public static IReadOnlyList<object> Union(IEnumerable<object?>? listed, IEnumerable<object>? handedOver) {
             var all = new List<object>();
             foreach (var item in (listed ?? Enumerable.Empty<object>()).Concat(handedOver ?? Enumerable.Empty<object>()))
                 if (item != null && !all.Any(other => ReferenceEquals(other, item))) all.Add(item);

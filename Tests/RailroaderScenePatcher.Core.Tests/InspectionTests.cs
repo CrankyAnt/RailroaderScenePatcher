@@ -309,7 +309,7 @@ static class InspectionTests {
             ("public readonly, const or static", false, false, true, false, false),
             ("static with SerializeField", false, false, false, true, false)
         }) Check(ReferenceScan.IsSerialized(writableInstance, notSerialized, isPublic, serializeField) == serialized, "Serialized field: " + field);
-        Check(new ReferenceField("f", true, () => null).Serialized && !new ReferenceField("f", true, () => null, false).Serialized
+        Check(new ReferenceField("f", true, () => new object()).Serialized && !new ReferenceField("f", true, () => new object(), false).Serialized
             && ReferenceField.ForOwner("f", true, o => null).Serialized && !ReferenceField.ForOwner("f", true, o => null, false).Serialized, "Serialized flag");
         foreach (var (activeSelf, listedByCuller, cullerShows, enabled) in new[] {
             (true, false, false, true), (false, false, false, false), (true, true, true, true),

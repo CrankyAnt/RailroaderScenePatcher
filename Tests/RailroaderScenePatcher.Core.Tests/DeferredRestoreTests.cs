@@ -75,7 +75,7 @@ static class DeferredRestoreTests {
         var otherComponent = RestoreTargets.Read(new[] { Mod("a", Doc("map", Segments("x", Target(Bryson, component: "Some.Other"), "{\"segments\":[\"S-bryson-a\"]}"))) }, Maps, Array.Empty<string>());
         Assert(otherComponent.ConstructionSegments(SceneName, Bryson, Components).Count == 0, "A target naming a component the object does not carry does not count");
         Assert(RestoreTargets.Empty.ConstructionSegments(SceneName, Bryson, Components).Count == 0, "The empty set holds no settings");
-        var broken = RestoreTargets.Read(new LoadedMod?[] { null, Mod("a", null), Mod("b", repair) }, Maps, Array.Empty<string>());
+        var broken = RestoreTargets.Read(new[] { Mod("a", null), Mod("b", repair) }, Maps, Array.Empty<string>());
         Assert(broken.ConstructionSegments(SceneName, Bryson, Components).Count == 1, "A missing or unreadable mod does not hide the mods after it");
     }
 }

@@ -157,7 +157,7 @@ static class DiagnosticTests {
         var attribution = new WarningAttribution(row, box, "Graph unavailable");
         Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Requires applied operation");
         runtime.Apply(ScenePatchFile, ModSource);
-        Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => false) && !runtime.Reconcile(ModSource, "move", new WarningAttribution(row, box, null), warnings, () => true), "Requires verified repair and unavailable early route");
+        Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => false) && !runtime.Reconcile(ModSource, "move", new WarningAttribution(row, box, ""), warnings, () => true), "Requires verified repair and unavailable early route");
         warnings.Rows[0] = new CurrentWarning(row.Token, "System", "marker-id", "Sign", "Changed warning");
         Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Updated warning remains");
         warnings.Rows[0] = row; warnings.Rows.Add(new CurrentWarning(new object(), row.Source, row.Key, row.Originator, row.Description));

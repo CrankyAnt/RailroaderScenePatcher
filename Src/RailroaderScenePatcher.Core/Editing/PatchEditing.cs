@@ -1627,7 +1627,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return (!a.SeparatePart.HasValue || a.SeparatePart == b.SeparatePart) && (a.Position == null || SamePosition(a.Position, b.Position)) && (a.Rotation == null || SameRotation(a.Rotation, b.Rotation));
     }
 
-    public static bool SamePosition(IReadOnlyList<double>? a, IReadOnlyList<double>? b) => PlacementMath.Near(a, b, .0005);
+    public static bool SamePosition(IReadOnlyList<double> a, IReadOnlyList<double>? b) => PlacementMath.Near(a, b, .0005);
 
     public static bool SameRotation(IReadOnlyList<double>? a, IReadOnlyList<double>? b) {
         if (a == null || b == null || a.Count != 4 || b.Count != 4) return false;

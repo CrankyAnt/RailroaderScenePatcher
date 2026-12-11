@@ -373,7 +373,7 @@ static class BindingTests {
         var cases = new (string name, Action<FakeMarkerWorld, FakeMarker> inject, bool incomplete)[] {
             ("unreadable relevant field", (w, _) => w.Owners.Add(new FakeOwner { Name = "Consumer", Fields = { new ReferenceField("cached", true, () => throw new InvalidOperationException("field read injected")) } }), true),
             ("unenumerable list", (w, _) => w.Owners.Add(new FakeOwner { Name = "Consumer", Fields = { new ReferenceField("markers", true, () => new BrokenList()) } }), true),
-            ("unavailable fields", (w, _) => w.Owners.Add(new FakeOwner { Name = "Consumer", Fields = null }), true),
+            ("unavailable fields", (w, _) => w.Owners.Add(new FakeOwner { Name = "Consumer", FieldsFailure = new InjectedFailureException("fields unavailable") }), true),
             ("foreign holder", (w, m) => w.Owners.Add(new FakeOwner { Name = "Consumer", Fields = { new ReferenceField("marker", true, () => m) } }), false),
             ("holder in a list", (w, m) => w.Owners.Add(new FakeOwner { Name = "Consumer", Fields = { new ReferenceField("markers", true, () => new List<object> { m }) } }), false),
             ("another object relative position", (w, m) => w.Owners.Add(new FakeOwner { Name = "TrackRelativePosition elsewhere", Fields = { new ReferenceField("_marker", true, () => m) } }), false),

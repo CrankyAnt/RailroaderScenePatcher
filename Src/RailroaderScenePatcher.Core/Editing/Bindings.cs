@@ -104,13 +104,13 @@ namespace RailroaderScenePatcher.Core.Editing {
     }
     public sealed class ReferenceField {
         readonly Func<object, object?>? readOwner;
-        public ReferenceField(string name, bool relevant, Func<object?> read, bool serialized = true) { Serialized = serialized; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
+        public ReferenceField(string name, bool relevant, Func<object> read, bool serialized = true) { Serialized = serialized; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
         ReferenceField(string name, bool relevant, Func<object, object?> readOwner, bool serialized) { Serialized = serialized; Name = name; Relevant = relevant; this.readOwner = readOwner ?? throw new ArgumentNullException(nameof(readOwner)); }
         // One field shared by every owner of a type: the reader takes the owner, so no per-owner closure is needed.
         public static ReferenceField ForOwner(string name, bool relevant, Func<object, object?> readOwner, bool serialized = true) => new ReferenceField(name, relevant, readOwner, serialized);
         public string Name { get; }
         public bool Relevant { get; }
-        public Func<object?> Read { get; }
+        public Func<object> Read { get; }
         internal object? ReadValue(object owner) => readOwner != null ? readOwner(owner) : Read();
         // Unity-serialized fields hold the scene state the map ships with; non-serialized fields hold runtime state.
         public bool Serialized { get; }
@@ -124,21 +124,21 @@ namespace RailroaderScenePatcher.Core.Editing {
         readonly List<string> unreadable = new List<string>();
         ReferenceScan() { }
         // Observer sees every field once in owner/field order so callers avoid a second pass.
-        public static ReferenceScan Of(IEnumerable<object> owners, Func<object, IEnumerable<ReferenceField>?> fields, Func<object, bool> isTarget, Func<object, string> label,
-            Action<object, ReferenceField, object?, Exception> observe = null) {
+        public static ReferenceScan Of(IEnumerable<object> owners, Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label,
+            Action<object, ReferenceField, object?, Exception?>? observe = null) {
             var walk = Begin(fields, isTarget, label, observe);
             foreach (var owner in owners) walk.Add(owner);
             return walk.Finish();
         }
-        public static Walk Begin(Func<object, IEnumerable<ReferenceField>?> fields, Func<object, bool> isTarget, Func<object, string> label,
-            Action<object, ReferenceField, object?, Exception> observe = null) => new Walk(fields, isTarget, label, observe);
+        public static Walk Begin(Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label,
+            Action<object, ReferenceField, object?, Exception?>? observe = null) => new Walk(fields, isTarget, label, observe);
         public sealed class Walk {
-            readonly Func<object, IEnumerable<ReferenceField>?> fields;
+            readonly Func<object, IEnumerable<ReferenceField>> fields;
             readonly Func<object, bool> isTarget;
             readonly Func<object, string> label;
-            readonly Action<object, ReferenceField, object?, Exception> observe;
+            readonly Action<object, ReferenceField, object?, Exception?>? observe;
             ReferenceScan scan = new ReferenceScan();
-            internal Walk(Func<object, IEnumerable<ReferenceField>?> fields, Func<object, bool> isTarget, Func<object, string> label, Action<object, ReferenceField, object?, Exception> observe) {
+            internal Walk(Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label, Action<object, ReferenceField, object?, Exception?>? observe) {
                 this.fields = fields; this.isTarget = isTarget; this.label = label; this.observe = observe;
             }
             public void Add(object owner) {

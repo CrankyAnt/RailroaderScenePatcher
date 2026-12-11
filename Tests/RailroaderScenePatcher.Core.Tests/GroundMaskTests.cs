@@ -419,7 +419,7 @@ static class GroundMaskTests {
         foreach (var (components, expected) in new[] {
             (board, true), (new[] { "UnityEngine.Transform", "Track.TrackMarker", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
             (new[] { RectangleMask }, false), (new[] { "Helpers.Culling.RendererCuller", RectangleMask }, false),
-            ((string[]?)null, false), (new[] { "Track.TrackMarker", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
+            (Array.Empty<string>(), false), (new[] { "Track.TrackMarker", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
         }) Assert(GroundMasks.HeldByBoard(components) == expected, "HeldByBoard");
     }
 

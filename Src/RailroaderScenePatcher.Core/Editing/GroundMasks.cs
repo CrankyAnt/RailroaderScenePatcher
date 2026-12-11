@@ -38,13 +38,13 @@ namespace RailroaderScenePatcher.Core.Editing {
         const double CentreTolerance = 0.1, AxisToleranceDegrees = 0.1;
         readonly IGroundMaskWorld world;
         readonly TerrainOutput output;
-        public static bool HeldByBoard(IEnumerable<string>? components) {
+        public static bool HeldByBoard(IEnumerable<string> components) {
             var types = components?.Where(type => type != null).ToArray();
             return types != null && types.Contains(LocationSigns.CullerType) && types.Contains(CircleMask) && !types.Any(type => type.StartsWith("Track.", StringComparison.Ordinal));
         }
         const string CircleMask = "Map.Runtime.MaskComponents.CircleMapMask";
         // Board-held masks are rebuilt by the board family when the board itself is the edited target.
-        public static bool MovedByEdit(bool heldByTarget, IEnumerable<string>? holderComponents) => !(heldByTarget && HeldByBoard(holderComponents));
+        public static bool MovedByEdit(bool heldByTarget, IEnumerable<string> holderComponents) => !(heldByTarget && HeldByBoard(holderComponents));
         public GroundMasks(IGroundMaskWorld world) { this.world = world ?? throw new ArgumentNullException(nameof(world)); output = new TerrainOutput(world); }
         internal IReadOnlyList<GroundMaskState> Observe(object scope) => world.Masks(scope) ?? Array.Empty<GroundMaskState>();
         internal void Follow(object target, object scope, IReadOnlyList<GroundMaskState>? before) {

@@ -291,7 +291,7 @@ namespace RailroaderScenePatcher.Core.Families {
             return null;
         }
 
-        internal static bool Near(IReadOnlyList<double>? a, IReadOnlyList<double>? b) => PlacementMath.Near(a, b);
+        internal static bool Near(IReadOnlyList<double>? a, IReadOnlyList<double> b) => PlacementMath.Near(a, b);
     }
 
     /// <summary>

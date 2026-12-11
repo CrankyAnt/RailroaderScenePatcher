@@ -3,7 +3,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
-using System.Diagnostics.CodeAnalysis;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -27,7 +26,9 @@ enum FakeMarkerShape { Generic, CrossingPad, CrossingType }
 
 sealed class FakeOwner {
     public required string Name; public FakeMarker? Colocated;
-    [AllowNull] public List<ReferenceField> Fields = new List<ReferenceField>();
+    public List<ReferenceField> Fields = new List<ReferenceField>();
+    public Exception? FieldsFailure;
+    public IEnumerable<ReferenceField> ReadFields() => FieldsFailure is null ? Fields : throw FieldsFailure;
 }
 
 sealed class BrokenList : System.Collections.ArrayList {
@@ -107,7 +108,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
             new ReferenceField("targetAngle", false, () => throw new InvalidOperationException("irrelevant value field injected")) } });
     }
     public virtual string PatternProblem(object target) =>
-        ((FakeMarker)target).Pattern ?? Structure(target) ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).Fields, i => i is FakeMarker, o => ((FakeOwner)o).Name)
+        ((FakeMarker)target).Pattern ?? Structure(target) ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).ReadFields(), i => i is FakeMarker, o => ((FakeOwner)o).Name)
             .Refusal(target, (o, field) => ((FakeOwner)o).Colocated == target && field == "_marker", o => ((FakeOwner)o).Name);
     protected static string? Structure(object target) => ((FakeMarker)target).Shape switch {
         FakeMarkerShape.CrossingPad => "Edit this marker through its crossing pad",
