@@ -16,14 +16,16 @@ static class CrossingJoinTests {
     static readonly string File = Doc(Reroute + "," + Siding);
     static readonly string[] NativeSpanIds = { "Pcyi", "Pipr", "Pws9", "Pdlh", "P6id", "P1db", "Qa", "Qi", "Qb" };
 
-    sealed class World {
+    sealed class World : IDisposable {
         public readonly FakeCrossingWorld Coverage = new FakeCrossingWorld();
-        public FakeCrossing Crossing, Other;
+        FakeCrossing? crossing, other;
+        public FakeCrossing Crossing { get => crossing ?? throw new MissingValueException(); set => crossing = value; }
+        public FakeCrossing Other { get => other ?? throw new MissingValueException(); set => other = value; }
         public readonly LocalPeer Local;
         public readonly TestDiagnostics Diagnostics = new TestDiagnostics();
-        PatchRuntime runtime;
+        PatchRuntime? runtime;
         public int Scenes;
-        public object Graph;
+        public object? Graph;
         public World() {
             Build();
             Local = new LocalPeer(() => { Scenes++; return new CrossingCoverageScene(Coverage, Capability.Unchecked); });
@@ -36,8 +38,9 @@ static class CrossingJoinTests {
             Coverage.Objects[CrossingPath] = new List<object> { Crossing }; Coverage.Objects[OtherPath] = new List<object> { Other };
         }
         public void Leave() { Coverage.SceneUnloaded(); Local.Unload(); }
-        public ScenePatchFileResult Join(string file = null) { Build(); return Callback(Graph = new object(), file); }
-        public ScenePatchFileResult Callback(object graph, string file = null) {
+        public void Dispose() => Local.Dispose();
+        public ScenePatchFileResult Join(string? file = null) { Build(); return Callback(Graph = new object(), file); }
+        public ScenePatchFileResult Callback(object graph, string? file = null) {
             if (Local.Enter("map", graph) != WorldEntry.Repeated || runtime == null) runtime = new PatchRuntime(NotNull(Local.Engine), Diagnostics, "0.5.0", "0.6.3");
             return runtime.Apply(file ?? File, new PatchSource(Pack, "Pack", "1.0.0"));
         }
@@ -45,9 +48,9 @@ static class CrossingJoinTests {
         bool Nowhere(string segment) => !new[] { 500.0, 300, 100 }.Any(d => Coverage.Detects(Crossing, segment, d));
         public List<FakeSpan> OwnedSpans => Coverage.Graph.Values.Where(s => s.Owned).ToList();
         public string OwnedIds => String.Join(",", OwnedSpans.Select(s => s.Id).OrderBy(id => id, StringComparer.Ordinal));
-        public string DetectionProblem => !Both("Snew") ? "the selected track does not detect" : !Both("Sspur") ? "the added track does not detect" : !new[] { 300.0, 195, 100 }.All(d => Coverage.Detects(Crossing, "Sother", d)) ? "the retained circuit does not detect"
+        public string? DetectionProblem => !Both("Snew") ? "the selected track does not detect" : !Both("Sspur") ? "the added track does not detect" : !new[] { 300.0, 195, 100 }.All(d => Coverage.Detects(Crossing, "Sother", d)) ? "the retained circuit does not detect"
             : !Nowhere("Sold") ? "the old route still detects" : null;
-        public string SetProblem {
+        public string? SetProblem {
             get {
                 if (Crossing.Circuits.Count != 3 || Crossing.Circuits.Count(c => c.Addition != null) != 1) return "the crossing evaluates " + Crossing.Circuits.Count + " circuits";
                 if (OwnedSpans.Count != 6 || OwnedSpans.Any(s => s.Destroyed)) return OwnedSpans.Count + " owned spans are registered: " + OwnedIds;
@@ -56,8 +59,8 @@ static class CrossingJoinTests {
                 return Other.Circuits.Count != 1 ? "the other crossing changed" : null;
             }
         }
-        public string Problem => DetectionProblem ?? SetProblem;
-        public string Leftover => OwnedSpans.Count != 0 ? "owned spans remain: " + OwnedIds : null;
+        public string? Problem => DetectionProblem ?? SetProblem;
+        public string? Leftover => OwnedSpans.Count != 0 ? "owned spans remain: " + OwnedIds : null;
         public string Counters => Coverage.Mutations + "/" + Coverage.Created + "/" + Scenes + "/" + Diagnostics.Failures.Count;
     }
     static string Errors(ScenePatchFileResult result) => result.Error ?? String.Join("; ", result.Outcomes.Where(o => !o.Value.Applied).Select(o => o.Key + ": " + o.Value.Error));
@@ -86,7 +89,7 @@ static class CrossingJoinTests {
     static void RepeatedCallbacksDuplicateNothing() {
         var peer = new World(); Assert(Applied(peer.Join()), "Join applies");
         var before = peer.Counters; var circuits = peer.Crossing.Circuits.ToArray();
-        for (var i = 0; i < 3; i++) Assert(Applied(peer.Callback(peer.Graph)) && peer.Problem == null, "Repeated callback reconciles");
+        for (var i = 0; i < 3; i++) Assert(Applied(peer.Callback(NotNull(peer.Graph))) && peer.Problem == null, "Repeated callback reconciles");
         Assert(peer.Counters == before && peer.Crossing.Circuits.SequenceEqual(circuits) && peer.Local.Reentries == 0, "Repeated callbacks mutate nothing");
     }
 
@@ -112,7 +115,7 @@ static class CrossingJoinTests {
     static void EachSupplyingModIsReconstructedUnderItsOwnIdentities() {
         var peer = new World(); peer.Coverage.Segments["Sloop"] = new List<double> { 600 };
         var other = Doc(Modification("siding", "\"crossingCoverage\":{\"additions\":{" + Tracks("siding", "Sloop") + "}}"));
-        string Twice() {
+        string? Twice() {
             var second = NotNull(peer.Local.Engine).Apply(other, "other/pack");
             if (!Applied(second)) return Errors(second);
             if (peer.OwnedSpans.Count != 9 || peer.Crossing.Circuits.Count != 4 || peer.OwnedSpans.Any(s => s.Id.EndsWith(".2", StringComparison.Ordinal))) return "owned spans: " + peer.OwnedIds;

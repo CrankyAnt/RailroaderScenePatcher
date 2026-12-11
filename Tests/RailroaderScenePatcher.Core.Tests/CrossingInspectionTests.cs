@@ -15,13 +15,13 @@ static class CrossingInspectionTests {
         foreach (var segment in world.Segments.Where(s => s.Value.Count == 1)) track.Segment(segment.Key, segment.Value[0]);
         return track;
     }
-    static IEnumerable<Tuple<int, string, DetectionSpan[]>> Circuits(FakeCrossingWorld world, FakeCrossing crossing) =>
+    static Tuple<int, string, DetectionSpan[]>[] Circuits(FakeCrossingWorld world, FakeCrossing crossing) =>
         world.Circuits(crossing).Select((set, index) => {
             var spans = world.Spans(set);
             var key = CircuitSpanProblems.CircuitKey(world.SpanId(spans[1]), world.AdditionKey(set));
             return Tuple.Create(index, key, spans.Select(s => new DetectionSpan(world.SpanId(s), world.Range(s).From, world.Range(s).To)).ToArray());
         }).ToArray();
-    static DetectionFindings[] Judge(FakeCrossingWorld world, FakeCrossing crossing, string structure, string coverageRefusal, IDetectionTrack track) {
+    static DetectionFindings[] Judge(FakeCrossingWorld world, FakeCrossing crossing, string structure, string? coverageRefusal, IDetectionTrack track) {
         if (!CircuitSpanChecks.Judges(true, structure, coverageRefusal, null, out var refusal)) return Array.Empty<DetectionFindings>();
         var segments = new HashSet<string>(world.Segments.Keys, StringComparer.Ordinal);
         return Circuits(world, crossing).Select(c => CircuitSpanChecks.Findings(c.Item1, c.Item2, c.Item3, segments, track, refusal)).ToArray();
@@ -43,7 +43,7 @@ static class CrossingInspectionTests {
         track.NoRoutes.Add(FakeDetectionTrack.Key(f.World.Range(pipr).From, f.World.Range(pipr).To));
         var identity = new TargetIdentity(Crossing.Scene, Crossing.Path, Crossing.Component, null);
         foreach (var target in new[] { identity, Crossing }) {
-            string coverageError = null;
+            string? coverageError = null;
             try { session.Coverage(target); } catch (Exception e) { coverageError = e.Message; }
             Assert(coverageError == reason, "Coverage read refuses with pattern reason: " + coverageError);
             var preview = session.PreviewCoverage(target, "Pipr", Selected());
@@ -52,7 +52,7 @@ static class CrossingInspectionTests {
                 && addition.Error != null && addition.Error.Contains(reason) && addition.Lines.Count == 0, "Previews refuse with pattern reason");
             Assert(session.Cover(target, "Pipr", Selected()).Failure == FailureKind.Refused && session.AddDetection(target, "siding", Extra()).Failure == FailureKind.Refused, "Coverage edits refused");
         }
-        Assert(f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0 && session.ScenePatchFileText!.Contains("\"modifications\": {}"), "Refused edits change nothing");
+        Assert(f.World.Mutations == 0 && f.Native && mapEditor.UndoGroups.Count == 0 && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}"), "Refused edits change nothing");
         var findings = Judge(f.World, f.Crossing, identity.Structure, reason, track);
         var information = findings.SelectMany(x => x.Information).ToArray();
         Assert(findings.Length == 2 && findings.All(x => x.Problems.Count == 0 && x.Notes.Count == 0) && information.Length == 2
@@ -77,12 +77,12 @@ static class CrossingInspectionTests {
         var file = session.ScenePatchFileText; var saved = store.Patch; var info = store.Info;
         var undo = mapEditor.UndoGroups.ToArray(); var redo = mapEditor.RedoGroups.ToArray(); var changeCount = mapEditor.ChangeCount;
         var changes = session.Changes(Crossing).ToArray(); var incomplete = session.IncompleteOperation;
-        string first = null;
+        string? first = null;
         for (var pass = 0; pass < 2; pass++) {
             var coverage = session.Coverage(Crossing);
             Assert(coverage["Pipr"].Kind == CircuitKind.Tracks && coverage["P6id"].Kind == CircuitKind.Native, "Inspection reads coverage");
             f.Scene.CoveredSegments(f.Crossing);
-            new FakeCrossingInspection(f.World).Discover().ToArray();
+            _ = new FakeCrossingInspection(f.World).Discover().ToArray();
             var findings = Judge(f.World, f.Crossing, CrossingCoverageScene.Structure, null, new DetectionRouteCache(DetectionTrack(f.World)));
             var lines = Lines(findings);
             Assert(findings.SelectMany(x => x.Problems).Count() == 1 && lines.Contains("Pdlh"), "Inspection lists detection problem");
