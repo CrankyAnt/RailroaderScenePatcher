@@ -132,7 +132,7 @@ static class CrossingObjectMoveTests {
         public override bool SupportsMarkerId => true; public override IEnumerable<string> MapIds => tree.MapIds;
         public override Capability Capability => Capability.Unchecked;
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) => Array.Empty<object>();
-        public override void Preflight(object target) { } public override object Capture(object target) => null;
+        public override void Preflight(object target) { } public override object Capture(object target) => target;
         public override ObjectState Read(object target) => new ObjectState(null, null);
         public override void Apply(object target, ObjectState state) { } public override bool Restore(object target, object snapshot) => true;
         public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => tree.All.Where(n => n.PadId == id).Select(n => n.Path).ToList();

@@ -25,6 +25,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string NoEdits = "You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.";
         public const string NoActivity = "Disabling this crossing would take its pads off the track. Enable or disable its crossbucks separately.";
         readonly ICrossingObjectWorld world;
+        static readonly object Unmoved = new object();
         readonly WholeMove? crossing;
         public CrossingObjectScene(ICrossingObjectWorld world, Capability capability, WholeMove? crossing = null) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.crossing = crossing; }
         public bool MovesCrossing => crossing != null;
@@ -74,7 +75,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             var refusal = state.Placement == null ? null : crossing.Refusal(target);
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
-        public override object Capture(object target) => crossing?.Capture(target);
+        public override object Capture(object target) => crossing?.Capture(target) ?? Unmoved;
         public override ObjectState Read(object target) => new ObjectState(Placed(target), world.Active(target), null, null);
         public override void Apply(object target, ObjectState state) {
             if (state?.Active != null && state.Active.Value != world.Active(target)) throw new InvalidOperationException(crossing == null ? NoEdits : NoActivity);
@@ -82,7 +83,6 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             if (crossing == null) { if (!Placements.Same(state.Placement, Placed(target))) throw new InvalidOperationException(NoEdits); return; }
             if (!crossing.At(target, state.Placement)) crossing.Move(target, state.Placement);
         }
-        // Without WholeMove Apply is a no-op, so Restore succeeds immediately.
-        public override bool Restore(object target, object snapshot) => crossing == null || snapshot == null || crossing.Restore(target, snapshot);
+        public override bool Restore(object target, object snapshot) => crossing == null || crossing.Restore(target, snapshot);
     }
 }
