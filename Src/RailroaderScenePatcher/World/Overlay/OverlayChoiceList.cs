@@ -210,7 +210,6 @@ internal sealed class OverlayChoiceList {
     }
 }
 
-// The look of the native dropdown, read from the game's own dropdown prefab. A part that prefab does not give keeps the look of the world labels.
 internal sealed class OverlayChoiceStyle {
     internal readonly struct Look {
         internal readonly Sprite? Sprite;
@@ -255,7 +254,6 @@ internal sealed class OverlayChoiceStyle {
         if (menu == null) return;
         var scroll = menu.GetComponentInChildren<ScrollRect>(true);
         if (scroll != null) {
-            // The popup background is the nearest painted image around the rows, below the dropdown's own button.
             for (var node = scroll.transform; node != null && node != menu.transform; node = node.parent) {
                 var image = node.GetComponent<Image>();
                 if (image == null || !image.enabled || image.color.a < .5f) continue;
