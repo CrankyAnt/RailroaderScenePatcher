@@ -13,6 +13,10 @@ namespace SceneFactsDump;
 
 internal sealed class ObjectIdentity
 {
+    const string NullReference = "Object reference not set to an instance of an object.";
+
+    enum ComponentMatch { Same, Differs, UnnamedType }
+
     internal sealed class OfflineIndex
     {
         internal readonly JObject Header;
@@ -71,8 +75,8 @@ internal sealed class ObjectIdentity
                     var names = (JArray?)row["path"];
                     var indexes = (JArray?)row["childIndexes"];
                     var id = (string?)row["id"];
-                    if (names == null || indexes == null || id == null
-                        || names.Count != indexes.Count + 1 || !long.TryParse(id, out var numericId)
+                    if (names == null || indexes == null) throw new InvalidDataException(NullReference);
+                    if (id == null || names.Count != indexes.Count + 1 || !long.TryParse(id, out var numericId)
                         || numericId == 0 || !ids.Add(id) || !(row["components"] is JArray))
                         throw new InvalidDataException("Invalid or duplicate offline GameObject identity.");
                     var key = Key(names[0], indexes);
@@ -120,7 +124,8 @@ internal sealed class ObjectIdentity
             {
                 if (names.Count == 256)
                     throw new InvalidDataException("Identity hierarchy exceeds 256 levels.");
-                if (nativeOwnerDepth < 0 && activationType != null && node.GetComponent(activationType) is Component owner)
+                var owner = nativeOwnerDepth < 0 && activationType != null ? node.GetComponent(activationType) : null;
+                if (owner != null)
                 {
                     nativeOwnerDepth = names.Count;
                     nativeId = Native.Read(owner, "<Key>k__BackingField") as string;
@@ -197,7 +202,15 @@ internal sealed class ObjectIdentity
                 row["reason"] = "the duplicate path has a different local pose";
                 return;
             }
-            if (!(match["components"] is JArray expected) || !ComponentsMatch(go, expected))
+            var componentMatch = match["components"] is JArray expected ? ComponentsMatch(go, expected) : ComponentMatch.Differs;
+            if (componentMatch == ComponentMatch.UnnamedType)
+            {
+                row["status"] = "unverified";
+                row["joinable"] = false;
+                row["reason"] = nameof(NullReferenceException) + ": " + NullReference;
+                return;
+            }
+            if (componentMatch == ComponentMatch.Differs)
             {
                 row["reason"] = "runtime component types differ from the serialized object";
                 return;
@@ -233,24 +246,25 @@ internal sealed class ObjectIdentity
     static float Number(JArray pose, int part, int axis) =>
         (float)(pose[part][axis] ?? throw new InvalidDataException("Invalid offline duplicate path pose."));
 
-    bool ComponentsMatch(GameObject go, JArray expected)
+    ComponentMatch ComponentsMatch(GameObject go, JArray expected)
     {
         components.Clear();
         go.GetComponents(components);
-        if (components.Count > 256 || components.Count != expected.Count || components.Any(value => value == null)) return false;
+        if (components.Count > 256 || components.Count != expected.Count || components.Any(value => value == null))
+            return ComponentMatch.Differs;
         var actual = components.Select(component => component.GetType()).ToList();
         foreach (var token in expected)
         {
             var name = (string?)token;
-            if (name == null) return false;
+            if (name == null) return ComponentMatch.UnnamedType;
             var index = name.Contains(":")
                 ? actual.FindIndex(type => type.Assembly.GetName().Name + ":" + type.FullName == name)
                 : actual.FindIndex(type => type.Name == name && type.Namespace != null
                     && type.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal));
-            if (index < 0) return false;
+            if (index < 0) return ComponentMatch.Differs;
             actual.RemoveAt(index);
         }
-        return true;
+        return ComponentMatch.Same;
     }
 
     internal JObject For(int id)

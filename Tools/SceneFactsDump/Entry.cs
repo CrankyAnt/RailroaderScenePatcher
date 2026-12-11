@@ -126,7 +126,12 @@ public sealed class Driver : MonoBehaviour, IDisposable
         if (pending != null) Fail("Helper stopped before the request completed");
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        requests = null;
+        output = null;
+    }
 
     void OnDestroy() => Dispose();
 

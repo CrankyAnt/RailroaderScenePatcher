@@ -127,7 +127,11 @@ internal sealed class Snapshot : IDisposable
         queue.CompleteAdding();
     }
 
-    public void Dispose() => write.ContinueWith(_ => queue.Dispose(), TaskScheduler.Default);
+    public void Dispose()
+    {
+        queue.CompleteAdding();
+        write.ContinueWith(_ => queue.Dispose(), TaskScheduler.Default);
+    }
 
     static GameObject[] Candidates()
     {
@@ -136,7 +140,7 @@ internal sealed class Snapshot : IDisposable
         return candidates;
     }
 
-    IEnumerator<KeyValuePair<int, GameObject>> SceneMembers(GameObject[] candidates, IDictionary<int, SceneCount> scenes)
+    IEnumerator<KeyValuePair<int, GameObject?>> SceneMembers(GameObject[] candidates, IDictionary<int, SceneCount> scenes)
     {
         var count = 0;
         foreach (var go in candidates)
@@ -151,7 +155,7 @@ internal sealed class Snapshot : IDisposable
                     if (!scenes.TryGetValue(scene.handle, out var info))
                         scenes[scene.handle] = info = new SceneCount(scene);
                     info.Count++;
-                    yield return new KeyValuePair<int, GameObject>(id, go);
+                    yield return new KeyValuePair<int, GameObject?>(id, go);
                     continue;
                 }
             }
@@ -169,11 +173,12 @@ internal sealed class Snapshot : IDisposable
             while (objects.MoveNext())
             {
                 var pair = objects.Current;
-                if (pair.Value != null)
+                var go = pair.Value;
+                if (go != null)
                 {
-                    initial.Add(pair);
-                    identities.Add(pair.Key, pair.Value);
-                    before.Add(pair.Key, pair.Value, omissions);
+                    initial.Add(new KeyValuePair<int, GameObject>(pair.Key, go));
+                    identities.Add(pair.Key, go);
+                    before.Add(pair.Key, go, omissions);
                 }
                 yield return null;
             }
@@ -288,7 +293,8 @@ internal sealed class Snapshot : IDisposable
             while (objects.MoveNext())
             {
                 var pair = objects.Current;
-                if (pair.Value != null) after.Add(pair.Key, pair.Value, omissions);
+                var go = pair.Value;
+                if (go != null) after.Add(pair.Key, go, omissions);
                 yield return null;
             }
         }
@@ -542,7 +548,7 @@ internal sealed class Snapshot : IDisposable
         return result;
     }
 
-    JObject? MeshFacts(Mesh mesh, string path)
+    JObject? MeshFacts(Mesh? mesh, string path)
     {
         if (mesh == null) return null;
         return new JObject { ["sharedMesh"] = reader.Value(mesh, path + "/sharedMesh"),
