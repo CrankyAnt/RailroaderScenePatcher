@@ -80,7 +80,7 @@ internal static class CompactRail {
 
 internal sealed class FullWindowRecord {
     string? saved;
-    internal void Keep(string record) { saved = record; }
+    internal void Keep(string? record) { saved = record; }
     internal string? Rewrite(string current) => saved != null && current != saved ? saved : null;
 }
 

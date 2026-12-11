@@ -165,6 +165,7 @@ public static class SceneObjectRules {
         _ => null,
     };
     public static string? ScopeExclusion(IHierarchyNode node, bool starterPlacement = false) => ScopeText(ScopeOf(node, starterPlacement));
+    internal static ScopeRule Scope(IHierarchyNode node) => ScopeOf(node);
     static SceneObjectVerdict OutOfScope(IHierarchyNode node, string path, ScopeRule scope) =>
         new SceneObjectVerdict(node, path, GroupDisposition.NotListed, ScopeText(scope), runtimeObject: scope == ScopeRule.RuntimeObject);
     static ScopeRule ScopeOf(IHierarchyNode node, bool starterPlacement = false) {

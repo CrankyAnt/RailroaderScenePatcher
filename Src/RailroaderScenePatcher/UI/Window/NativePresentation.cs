@@ -112,7 +112,7 @@ internal sealed class NativePresentation : IDisposable {
     internal bool Compact => compact.Compact;
     internal bool CompactOutlinerShown => compact.OutlinerShown;
     internal float CompactOutlinerHeight => compact.OutlinerHeight;
-    internal Action<string> CompactSwitched { get => compact.Switched; set => compact.Switched = value; }
+    internal Action<string>? CompactSwitched { get => compact.Switched; set => compact.Switched = value; }
     internal bool FirstOpen => !hadSavedBounds;
     internal float ContentWidth => window == null ? DefaultWidth : Mathf.Max(0, ((RectTransform)window.transform).rect.width - 24);
     internal bool IsOpen => !disposed && window != null && window.NativeWindow.IsShown;
