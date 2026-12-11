@@ -10,38 +10,14 @@ using Newtonsoft.Json.Linq;
 using Railroader.Modding;
 using UnityEngine;
 
-namespace AudioCapture;
-
-public sealed class AudioCaptureEntry : IModEntryPoint, IWorldLifecycle {
-    AudioCaptureBehaviour? behaviour;
-
-    public void OnModLoad(IModContext context) {
-        var host = new GameObject("GameTest audio capture");
-        UnityEngine.Object.DontDestroyOnLoad(host);
-        var added = host.AddComponent<AudioCaptureBehaviour>();
-        behaviour = added;
-        added.Configure(context.ModDirectory);
-    }
-
-    public void OnWorldLoad() { var current = behaviour; if (current != null) current.WorldLoaded = true; }
-    public void OnWorldUnload() { var current = behaviour; if (current != null) current.WorldUnloaded(); }
-    public void OnModUnload() {
-        var current = behaviour;
-        if (current == null) return;
-        current.WorldUnloaded();
-        UnityEngine.Object.Destroy(current.gameObject);
-        behaviour = null;
-    }
-}
-
-public sealed class AudioListenerTap : MonoBehaviour {
+internal sealed class AudioListenerTap : MonoBehaviour {
     WaveCapture? capture;
 
     internal void Attach(WaveCapture? value) => Volatile.Write(ref capture, value);
     void OnAudioFilterRead(float[] data, int channels) => Volatile.Read(ref capture)?.Enqueue(data, channels);
 }
 
-public sealed class AudioCaptureBehaviour : MonoBehaviour, IDisposable {
+internal sealed class AudioCaptureBehaviour : MonoBehaviour, IDisposable {
     const string Tag = "[GameTest AudioCapture] ";
     const string Prefix = "AudioCapture-";
     const string RequestSuffix = ".request.json";
@@ -233,5 +209,7 @@ public sealed class AudioCaptureBehaviour : MonoBehaviour, IDisposable {
     public void Dispose() {
         AudioSettings.OnAudioConfigurationChanged -= AudioConfigurationChanged;
         WorldUnloaded();
+        requestDirectory = null;
+        evidenceDirectory = null;
     }
 }
