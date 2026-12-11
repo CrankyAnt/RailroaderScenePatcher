@@ -38,8 +38,8 @@ internal static class UiAccess {
 
     internal static void RequireMapLabels() => MemberCheck.Require(hasMapLabels, typeof(MapBuilder), "_mapLabels or TrackGroupIdFor");
     internal static void RequireMapIcons() => MemberCheck.Require(hasMapIcons, typeof(MapBuilder), "_mapIcons");
-    [MethodImpl(MethodImplOptions.NoInlining)] internal static Dictionary<MapLabel, string>? MapLabels(MapBuilder? builder) => builder != null ? builder._mapLabels : null;
-    [MethodImpl(MethodImplOptions.NoInlining)] internal static string TrackGroupIdFor(MapLabel label) => MapBuilder.TrackGroupIdFor(label);
+    [MethodImpl(MethodImplOptions.NoInlining)] internal static Dictionary<MapLabel, string?>? MapLabels(MapBuilder? builder) => builder != null ? builder._mapLabels : null;
+    [MethodImpl(MethodImplOptions.NoInlining)] internal static string? TrackGroupIdFor(MapLabel label) => MapBuilder.TrackGroupIdFor(label);
     [MethodImpl(MethodImplOptions.NoInlining)] internal static HashSet<MapIcon>? MapIcons(MapBuilder? builder) => builder != null ? builder._mapIcons : null;
 
     internal static void RequirePressClaimGate() {

@@ -36,8 +36,6 @@ internal static class SceneCoordinates {
 
     internal static Vector3 MapPosition(Transform transform) => ToMap(transform.position, MovesWithOrigin(transform));
 
-    internal static Vector3 MapPosition(Vector3 scene, bool movesWithOrigin) => ToMap(scene, movesWithOrigin);
-
     internal static Vector3 ToMap(Vector3 scene, bool movesWithOrigin = true) =>
         movesWithOrigin ? Convert(scene.x, scene.y, scene.z, Offset(), toScene: false) : scene;
 

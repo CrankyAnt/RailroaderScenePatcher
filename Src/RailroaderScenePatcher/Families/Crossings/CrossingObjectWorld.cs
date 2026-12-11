@@ -59,7 +59,7 @@ internal sealed class CrossingObjectWorld : ModFamily, ICrossingObjectWorld {
         crossing is GameObject go && go != null ? PadMarkers(go).Select(OriginalMarkerId).OfType<string>().Where(id => id.Length != 0).ToArray() : Array.Empty<string>();
     public double[] Position(object crossing) {
         var go = (GameObject)crossing;
-        return SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(go.transform.position, SceneCoordinates.MovesWithOrigin(go.transform)));
+        return SceneHierarchy.Coordinates(SceneCoordinates.ToMap(go.transform.position, SceneCoordinates.MovesWithOrigin(go.transform)));
     }
     public double[] Rotation(object crossing) => SceneHierarchy.Coordinates(((GameObject)crossing).transform.rotation);
     public bool Active(object crossing) => ((GameObject)crossing).activeSelf;

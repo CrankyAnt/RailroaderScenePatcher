@@ -340,7 +340,7 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
         return ((GameObject)target).GetComponentsInChildren<MapLabel>(true).Where(l => l != null && registered.ContainsKey(l));
     }
 
-    static Dictionary<MapLabel, string> RegisteredLabels(MapBuilder builder) =>
+    static Dictionary<MapLabel, string?> RegisteredLabels(MapBuilder builder) =>
         UiAccess.MapLabels(builder) ?? throw new InvalidOperationException("The map's label registrations are unavailable");
 
     public void RefreshDependents(object target) {
@@ -417,7 +417,7 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
 
     public double[] Position(object target) {
         var transform = ((GameObject)target).transform;
-        return SceneHierarchy.Coordinates(SceneCoordinates.Finite(SceneCoordinates.MapPosition(transform.position, MovesWithOrigin(transform))));
+        return SceneHierarchy.Coordinates(SceneCoordinates.Finite(SceneCoordinates.ToMap(transform.position, MovesWithOrigin(transform))));
     }
 
     public double[] Rotation(object target) => SceneHierarchy.Coordinates(((GameObject)target).transform.rotation);

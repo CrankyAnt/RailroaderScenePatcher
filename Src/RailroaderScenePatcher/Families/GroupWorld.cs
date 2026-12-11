@@ -506,11 +506,11 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
                 if (Counts(pile)) { var r = CullingAccess.BulkCullingRadius(pile); for (var i = 0; i < 8; i++) points.Add(pile.transform.position + Sign(i) * r); shapes++; }
         if (shapes == 0) foreach (var light in part.GetComponentsInChildren<Light>(true)) if (Counts(light)) points.Add(light.transform.position);
         var moves = SceneCoordinates.MovesWithOrigin(part);
-        return points.Select(point => { var map = SceneCoordinates.MapPosition(point, moves); return (IReadOnlyList<double>)new double[] { map.x, map.y, map.z }; }).ToArray();
+        return points.Select(point => { var map = SceneCoordinates.ToMap(point, moves); return (IReadOnlyList<double>)new double[] { map.x, map.y, map.z }; }).ToArray();
     }
     public IReadOnlyList<double> Anchor(object target) {
         var part = PartObject(target).transform;
-        var map = SceneCoordinates.MapPosition(part.position, SceneCoordinates.MovesWithOrigin(part));
+        var map = SceneCoordinates.ToMap(part.position, SceneCoordinates.MovesWithOrigin(part));
         return new double[] { map.x, map.y, map.z };
     }
     internal static IEnumerable<Vector3> Corners(Collider collider) {
@@ -539,7 +539,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         for (var i = 0; i < 8; i++) yield return matrix.MultiplyPoint3x4(local.center + Vector3.Scale(local.extents, Sign(i)));
     }
     static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
-    static double[] Map(Vector3 scene, Transform owner) { var p = SceneCoordinates.MapPosition(scene, SceneCoordinates.MovesWithOrigin(owner)); return new double[] { p.x, p.y, p.z }; }
+    static double[] Map(Vector3 scene, Transform owner) { var p = SceneCoordinates.ToMap(scene, SceneCoordinates.MovesWithOrigin(owner)); return new double[] { p.x, p.y, p.z }; }
     static double[]? Registered(CullingManager.Token? token, Transform owner) {
         if (token == null || token.IsRemoved) return null;
         var index = token.Index;
