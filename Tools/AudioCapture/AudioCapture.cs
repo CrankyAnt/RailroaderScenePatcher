@@ -10,44 +10,48 @@ using Newtonsoft.Json.Linq;
 using Railroader.Modding;
 using UnityEngine;
 
+namespace AudioCapture;
+
 public sealed class AudioCaptureEntry : IModEntryPoint, IWorldLifecycle {
-    AudioCaptureBehaviour behaviour;
+    AudioCaptureBehaviour? behaviour;
 
     public void OnModLoad(IModContext context) {
         var host = new GameObject("GameTest audio capture");
         UnityEngine.Object.DontDestroyOnLoad(host);
-        behaviour = host.AddComponent<AudioCaptureBehaviour>();
-        behaviour.Configure(context.ModDirectory);
+        var added = host.AddComponent<AudioCaptureBehaviour>();
+        behaviour = added;
+        added.Configure(context.ModDirectory);
     }
 
-    public void OnWorldLoad() { if (behaviour != null) behaviour.WorldLoaded = true; }
-    public void OnWorldUnload() { if (behaviour != null) behaviour.WorldUnloaded(); }
+    public void OnWorldLoad() { var current = behaviour; if (current != null) current.WorldLoaded = true; }
+    public void OnWorldUnload() { var current = behaviour; if (current != null) current.WorldUnloaded(); }
     public void OnModUnload() {
-        if (behaviour == null) return;
-        behaviour.WorldUnloaded();
-        UnityEngine.Object.Destroy(behaviour.gameObject);
+        var current = behaviour;
+        if (current == null) return;
+        current.WorldUnloaded();
+        UnityEngine.Object.Destroy(current.gameObject);
         behaviour = null;
     }
 }
 
 public sealed class AudioListenerTap : MonoBehaviour {
-    WaveCapture capture;
+    WaveCapture? capture;
 
-    internal void Attach(WaveCapture value) => Volatile.Write(ref capture, value);
+    internal void Attach(WaveCapture? value) => Volatile.Write(ref capture, value);
     void OnAudioFilterRead(float[] data, int channels) => Volatile.Read(ref capture)?.Enqueue(data, channels);
 }
 
-public sealed class AudioCaptureBehaviour : MonoBehaviour {
+public sealed class AudioCaptureBehaviour : MonoBehaviour, IDisposable {
     const string Tag = "[GameTest AudioCapture] ";
     const string Prefix = "AudioCapture-";
     const string RequestSuffix = ".request.json";
     static readonly Regex LabelPattern = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z");
-    string requestDirectory, evidenceDirectory;
-    AudioListener listener;
-    AudioListenerTap tap;
-    WaveCapture capture;
-    JObject lastResult;
-    string lastError;
+    string? requestDirectory, evidenceDirectory;
+    AudioListener? listener;
+    AudioListenerTap? tap;
+    WaveCapture? capture;
+    JObject? lastResult;
+    string? lastError;
     float nextPoll, lastAudioTime;
     int rate;
     internal bool WorldLoaded { get; set; }
@@ -65,55 +69,59 @@ public sealed class AudioCaptureBehaviour : MonoBehaviour {
     }
 
     static string ReadDirectory(JObject config, string key) {
-        string path = (string)config[key];
-        if (!Path.IsPathRooted(path ?? "") || !Directory.Exists(path))
+        string? path = (string?)config[key];
+        if (path == null || !Path.IsPathRooted(path) || !Directory.Exists(path))
             throw new DirectoryNotFoundException("Missing " + key + ": " + path);
         return Path.GetFullPath(path);
     }
 
     void Update() {
         float now = Time.unscaledTime;
-        if (capture != null) {
+        var active = capture;
+        if (active != null) {
             try {
-                if (listener == null || !listener.isActiveAndEnabled || AudioSettings.outputSampleRate != rate)
+                var heard = listener;
+                if (heard == null || !heard.isActiveAndEnabled || AudioSettings.outputSampleRate != rate)
                     throw new InvalidOperationException("The audio listener or output rate changed during capture.");
-                long framesBefore = capture.Frames;
-                capture.Drain();
-                if (capture.Frames != framesBefore) lastAudioTime = now;
-                if (capture.AtLimit) Finish();
+                long framesBefore = active.Frames;
+                active.Drain();
+                if (active.Frames != framesBefore) lastAudioTime = now;
+                if (active.AtLimit) Finish(active);
                 else if (now - lastAudioTime >= 5)
                     throw new InvalidOperationException("Unity delivered no audio samples for five seconds.");
             } catch (Exception e) {
                 Fail(e);
             }
         }
-        if (requestDirectory == null || now < nextPoll) return;
+        var requestRoot = requestDirectory;
+        var evidenceRoot = evidenceDirectory;
+        if (requestRoot == null || evidenceRoot == null || now < nextPoll) return;
         nextPoll = now + 0.2f;
         try {
-            var requests = new DirectoryInfo(requestDirectory).EnumerateFiles(Prefix + "*" + RequestSuffix);
+            var requests = new DirectoryInfo(requestRoot).EnumerateFiles(Prefix + "*" + RequestSuffix);
             foreach (var request in requests.OrderBy(file => file.LastWriteTimeUtc).ThenBy(file => file.Name))
-                Process(request);
+                Process(request, requestRoot, evidenceRoot);
         } catch (Exception e) {
             Debug.LogError(Tag + "request polling failed: " + e.Message);
         }
     }
 
-    void Process(FileInfo request) {
+    void Process(FileInfo request, string requestRoot, string evidenceRoot) {
         string id = request.Name.Substring(Prefix.Length, request.Name.Length - Prefix.Length - RequestSuffix.Length);
         if (!Guid.TryParseExact(id, "N", out var guid) || id != guid.ToString("N")) return;
-        string resultPath = Path.Combine(requestDirectory, Prefix + id + ".result.json");
+        string resultPath = Path.Combine(requestRoot, Prefix + id + ".result.json");
         if (File.Exists(resultPath)) return;
         JObject result;
         try {
             var body = JObject.Parse(File.ReadAllText(request.FullName));
-            if ((int?)body["schemaVersion"] != 1 || (string)body["id"] != id)
+            if ((int?)body["schemaVersion"] != 1 || (string?)body["id"] != id)
                 throw new InvalidDataException("Request schema or ID does not match.");
             var issued = (DateTimeOffset?)body["issuedUtc"];
             var age = DateTimeOffset.UtcNow - issued;
             if (age == null || age.Value.TotalSeconds > 120 || age.Value.TotalSeconds < -10)
                 throw new InvalidDataException("Request timestamp is missing or outside the permitted time window.");
-            switch ((string)body["action"]) {
-                case "start": result = StartCapture(body, id); break;
+            switch ((string?)body["action"]) {
+                case "start": result = StartCapture(body, id, evidenceRoot); break;
                 case "stop": result = StopCapture(); break;
                 default: throw new InvalidDataException("Expected action start or stop.");
             }
@@ -128,10 +136,10 @@ public sealed class AudioCaptureBehaviour : MonoBehaviour {
         File.Move(temporary, resultPath);
     }
 
-    JObject StartCapture(JObject body, string id) {
+    JObject StartCapture(JObject body, string id, string evidenceRoot) {
         if (!WorldLoaded) throw new InvalidOperationException("Load a world before recording.");
         if (capture != null) throw new InvalidOperationException("A capture is already recording.");
-        string label = (string)body["label"];
+        string? label = (string?)body["label"];
         if (label == null || !LabelPattern.IsMatch(label))
             throw new InvalidDataException("Use 1–64 ASCII letters, digits, underscores or hyphens, starting with a letter or digit.");
         double seconds = (double?)body["seconds"] ?? 3600;
@@ -142,13 +150,16 @@ public sealed class AudioCaptureBehaviour : MonoBehaviour {
         if (listeners.Length != 1)
             throw new InvalidOperationException("Expected one active AudioListener, found " + listeners.Length);
 
-        string path = Path.Combine(evidenceDirectory, label + "-" + id + ".wav");
+        string path = Path.Combine(evidenceRoot, label + "-" + id + ".wav");
         rate = AudioSettings.outputSampleRate;
-        capture = new WaveCapture(path, rate, seconds);
+        var started = new WaveCapture(path, rate, seconds);
+        capture = started;
         try {
-            listener = listeners[0];
-            tap = listener.gameObject.AddComponent<AudioListenerTap>();
-            tap.Attach(capture);
+            var chosen = listeners[0];
+            listener = chosen;
+            var added = chosen.gameObject.AddComponent<AudioListenerTap>();
+            tap = added;
+            added.Attach(started);
         } catch (Exception e) {
             Fail(e);
             throw;
@@ -161,34 +172,37 @@ public sealed class AudioCaptureBehaviour : MonoBehaviour {
     }
 
     JObject StopCapture() {
-        if (capture != null) {
-            try { Finish(); }
+        var active = capture;
+        if (active != null) {
+            try { Finish(active); }
             catch (Exception e) { Fail(e); }
         }
-        if (lastResult == null) throw new InvalidOperationException(lastError ?? "No capture has been started.");
-        return (JObject)lastResult.DeepClone();
+        var result = lastResult;
+        if (result == null) throw new InvalidOperationException(lastError ?? "No capture has been started.");
+        return (JObject)result.DeepClone();
     }
 
     void Detach() {
-        if (tap != null) {
-            tap.Attach(null);
-            Destroy(tap);
+        var current = tap;
+        if (current != null) {
+            current.Attach(null);
+            Destroy(current);
         }
         tap = null;
         listener = null;
     }
 
-    void Finish() {
+    void Finish(WaveCapture active) {
         Detach();
-        capture.Finish();
-        long frames = capture.Frames;
+        active.Finish();
+        long frames = active.Frames;
         double seconds = frames / (double)WaveCapture.OutputRate;
         lastResult = new JObject {
-            ["state"] = "stopped", ["wav"] = capture.Path,
+            ["state"] = "stopped", ["wav"] = active.Path,
             ["frames"] = frames, ["seconds"] = seconds
         };
         capture = null;
-        Debug.Log(Tag + "saved " + (string)lastResult["wav"] + " (" +
+        Debug.Log(Tag + "saved " + active.Path + " (" +
             seconds.ToString("0.000", CultureInfo.InvariantCulture) + " s)");
     }
 
@@ -208,12 +222,15 @@ public sealed class AudioCaptureBehaviour : MonoBehaviour {
 
     internal void WorldUnloaded() {
         WorldLoaded = false;
-        if (capture == null) return;
-        try { Finish(); }
+        var active = capture;
+        if (active == null) return;
+        try { Finish(active); }
         catch (Exception e) { Fail(e); }
     }
 
-    void OnDestroy() {
+    void OnDestroy() => Dispose();
+
+    public void Dispose() {
         AudioSettings.OnAudioConfigurationChanged -= AudioConfigurationChanged;
         WorldUnloaded();
     }

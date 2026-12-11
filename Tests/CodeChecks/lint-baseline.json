@@ -1,8 +1,6 @@
 {
   "analyzers": {
     "Tests/RailroaderScenePatcher.Core.Tests/Program.cs": ["CS8604"],
-    "Tools/AudioCapture/AudioCapture.cs": ["CA1001", "CA1050", "CS8600", "CS8618", "CS8625"],
-    "Tools/AudioCapture/WaveCapture.cs": ["CS8618"],
     "Tools/CameraHelper/CameraCore.cs": ["CA1051", "CA1825", "CA1861", "CS8600", "CS8602", "CS8603", "CS8604", "CS8618", "CS8625", "CS8629", "IDE0161"],
     "Tools/CameraHelper/CameraHelper.cs": ["CA1050", "CA1825", "CA1861", "CS8600", "CS8602", "CS8604", "CS8618", "CS8625"],
     "Tools/NativeObservation/Observation.cs": ["CA1050", "CA1305", "CA1822", "CS8600", "CS8602", "CS8603", "CS8604", "CS8618", "CS8625"],

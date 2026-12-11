@@ -4,7 +4,8 @@ using System;
 using System.IO;
 using System.Text;
 
-// One producer on Unity's audio thread, one consumer on the main thread.
+namespace AudioCapture;
+
 internal sealed class WaveCapture : IDisposable {
     internal const int OutputRate = 48000;
     const int QueueSize = 1 << 20;
@@ -17,8 +18,8 @@ internal sealed class WaveCapture : IDisposable {
     readonly BinaryWriter writer;
     int head, queued, channels;
     bool accepting = true;
-    string failure;
-    float[] previous;
+    string? failure;
+    float[]? previous;
     long inputFrames;
 
     internal string Path { get; }
@@ -35,7 +36,6 @@ internal sealed class WaveCapture : IDisposable {
             FileAccess.Write, FileShare.None, 65536));
     }
 
-    // Copy only. Do not write files, allocate buffers or call Unity from here.
     internal void Enqueue(float[] samples, int channelCount) {
         lock (gate) {
             if (!accepting || failure != null) return;
@@ -58,7 +58,6 @@ internal sealed class WaveCapture : IDisposable {
     }
 
     internal void Drain() {
-        // Bound each update even when the producer continues to add samples.
         for (int budget = QueueSize; budget > 0 && !AtLimit;) {
             int count, channelCount;
             lock (gate) {
@@ -79,26 +78,25 @@ internal sealed class WaveCapture : IDisposable {
     }
 
     void WriteBlock(int count, int channelCount) {
-        if (previous == null) {
+        var last = previous;
+        if (last == null) {
             WriteHeader(channelCount, 0);
-            previous = new float[channelCount];
+            last = previous = new float[channelCount];
         }
         for (int offset = 0; offset < count && !AtLimit; offset += channelCount) {
-            // Keep interpolation phase across callback boundaries. At 48 kHz
-            // each output sample is the current input sample.
             long inputTime = inputFrames * OutputRate;
             while (!AtLimit && Frames * inputRate <= inputTime) {
                 double fraction = 1 - (inputTime - Frames * inputRate) / (double)OutputRate;
                 for (int channel = 0; channel < channelCount; channel++) {
                     var current = block[offset + channel];
                     var sample = fraction == 1 ? current :
-                        previous[channel] + (current - previous[channel]) * fraction;
+                        last[channel] + (current - last[channel]) * fraction;
                     sample = double.IsNaN(sample) ? 0 : Math.Max(-1, Math.Min(1, sample));
                     writer.Write((short)Math.Min(32767, Math.Round(sample * 32768)));
                 }
                 Frames++;
             }
-            Array.Copy(block, offset, previous, 0, channelCount);
+            Array.Copy(block, offset, last, 0, channelCount);
             inputFrames++;
         }
     }
