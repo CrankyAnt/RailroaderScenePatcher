@@ -26,7 +26,7 @@ static class DuplicateMarkerIdTests {
         Console.WriteLine("PASS: duplicate marker IDs are named and their unsafe edits are refused before mutation");
     }
 
-    static void AssertRefused(FakeMarkerIdWorld w, Outcome outcome, string before, string file, string scenario) {
+    static void AssertRefused(FakeMarkerIdWorld w, Outcome outcome, string before, string? file, string scenario) {
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused, scenario + " refused: " + outcome.Error);
         Assert(w.Registrations() == before && w.Markers.Mutations == 0 && w.Session.ScenePatchFileText == file && !w.MapEditor.CanUndo, scenario + ": unchanged");
     }
@@ -42,13 +42,13 @@ static class DuplicateMarkerIdTests {
             ("disable whistle", () => w.Session.Edit(Marker(FakeMarkerIdWorld.WhistlePaths[1]), null, false)),
             ("rebind whistle", () => w.Session.Bind(Marker(FakeMarkerIdWorld.WhistlePaths[0]), MarkerBinding.At(new TrackLocation("Sb", "a", 30)))),
             ("follow whistle", () => w.Session.Follow(Marker(FakeMarkerIdWorld.WhistlePaths[2]), FollowAnchor.Endpoint("N1"))),
-        }) AssertRefused(w, attempt(), before, file!, name);
+        }) AssertRefused(w, attempt(), before, file, name);
 
         Assert(w.Session.Bind(Marker(FakeMarkerIdWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))).Applied && w.Unrelated.End == "b", "Unique marker binds");
 
         var f = new FakeMarkerIdWorld();
         f.Markers.Groups["Sb"] = "bryson"; f.Markers.EnabledGroups.Add("bryson"); f.Markers.LoadFollower(f.Whistles[1]);
-        AssertRefused(f, f.Session.Edit(Marker(FakeMarkerIdWorld.WhistlePaths[1]), null, false), f.Registrations(), f.Session.ScenePatchFileText!, "group follower disable");
+        AssertRefused(f, f.Session.Edit(Marker(FakeMarkerIdWorld.WhistlePaths[1]), null, false), f.Registrations(), f.Session.ScenePatchFileText, "group follower disable");
         Assert(!f.Whistles[1].Held && f.Whistles[1].Active && f.Whistles[1].Subscriptions == 1, "Group subscription preserved");
     }
 
@@ -117,7 +117,7 @@ static class DuplicateMarkerIdTests {
         var w = new FakeMarkerIdWorld();
         var elsewhere = new FakeMarker { Id = "Mown", Segment = "Sjdl", End = "b", Distance = 30 };
         w.Markers.Unloaded[elsewhere] = "OtherScene/World/Signs/Elsewhere"; w.Markers.Buckets["Sjdl"]["Mown"] = ("b", 30, elsewhere);
-        AssertRefused(w, w.Session.Bind(Marker(FakeMarkerIdWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))), w.Registrations(), w.Session.ScenePatchFileText!,
+        AssertRefused(w, w.Session.Bind(Marker(FakeMarkerIdWorld.UnrelatedPath), MarkerBinding.At(new TrackLocation("Nnew", "b", 7))), w.Registrations(), w.Session.ScenePatchFileText,
             "unloaded owner");
         Assert(ReferenceEquals(w.Markers.Buckets["Sjdl"]["Mown"].owner, elsewhere), "Unloaded owner keeps registration");
     }
@@ -142,13 +142,12 @@ static class DuplicateMarkerIdTests {
 
     static void WriteRefusesARestoreThatWouldReRegisterAHolder() {
         FakeMarkerWorld Breaking(bool dropReg) {
-            bool drop = dropReg, stale = !dropReg; FakeMarkerWorld created = null;
-            return created = new FakeMarkerWorld {
-                OnSetPlacement = m => {
-                    if (drop) { drop = false; foreach (var b in created.Buckets.Values.Where(b => b.TryGetValue(m.Id, out var e) && ReferenceEquals(e.owner, m)).ToList()) b.Remove(m.Id); throw new InvalidOperationException("registration lost"); }
-                    if (stale) { stale = false; m.CachedGroup = "stale"; throw new InvalidOperationException("cache lost"); }
-                }
+            bool drop = dropReg, stale = !dropReg; var created = new FakeMarkerWorld();
+            created.OnSetPlacement = m => {
+                if (drop) { drop = false; foreach (var b in created.Buckets.Values.Where(b => b.TryGetValue(m.Id, out var e) && ReferenceEquals(e.owner, m)).ToList()) b.Remove(m.Id); throw new InvalidOperationException("registration lost"); }
+                if (stale) { stale = false; m.CachedGroup = "stale"; throw new InvalidOperationException("cache lost"); }
             };
+            return created;
         }
         foreach (var registration in new[] { true, false }) {
             string Others(FakeMarkerIdWorld t) => String.Join(" ", t.Whistles.Skip(1).Select(m => String.Join(",", t.Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket))));

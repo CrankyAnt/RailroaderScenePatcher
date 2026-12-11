@@ -13,11 +13,12 @@ static class StarterWreckTests {
     const string WreckPath = "Setups/Starter Equipment Setup/starter-ewh-wreck", HopperPath = "Setups/Starter Equipment Setup/starter-ewh-int2";
     static readonly TargetIdentity Wreck = new TargetIdentity("level4", WreckPath, "Track.TrackMarker", StarterPlacementScene.Structure),
         Hopper = new TargetIdentity("level4", HopperPath, "Track.TrackMarker", StarterPlacementScene.Structure);
+    static readonly string[] SecondSetupHopperCars = { "rr/gb-gondola3" };
     static string At(string s, string e, double d) => StarterTrackLocationTests.At(s, e, d);
     static string Starter(string id, string path, string members, string setup = "ewh-steam") =>
         "\"" + id + "\":{\"target\":{\"scene\":\"level4\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"starter-placement-v1\"},\"starterPlacement\":{\"setup\":\"" + setup + "\"" + (members.Length == 0 ? "" : "," + members) + "},\"dependsOn\":[]}";
     static string Entry(FakeStarterWorld w, FakeMarker m) => StarterTrackLocationTests.Entry(w, m);
-    static (FakeStarterWorld world, FakeMarker hopper, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null) =>
+    static (FakeStarterWorld world, FakeMarker hopper, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string? patch = null) =>
         StarterTrackLocationTests.Session(patch, apply: true);
     static JObject Only(PatchEditingSession session) => StarterTrackLocationTests.Only(session);
 
@@ -40,7 +41,7 @@ static class StarterWreckTests {
         var result = new PatchEngine(scene).Apply(Doc(Starter("hopper-wreck", HopperPath, "\"wreck\":true") + "," + Starter("no-wreck", WreckPath, "\"wreck\":false")));
         Check(result.Error == null && result.Outcomes.Values.All(o => o.Applied) && world.WreckOf(hopper) && !world.WreckOf(wreck) && !world.WreckOf(shed)
             && Entry(world, hopper) == "S2|a|90" && Entry(world, wreck) == "S1|a|50" && hopper.Position[0] == 20 && hopper.Active
-            && scene.Read(hopper).Starter.Wreck == true && scene.Read(hopper).Starter.Setup == "ewh-steam" && scene.Read(shed).Starter.Wreck == false,
+            && NotNull(scene.Read(hopper).Starter).Wreck == true && NotNull(scene.Read(hopper).Starter).Setup == "ewh-steam" && NotNull(scene.Read(shed).Starter).Wreck == false,
             "On/off/omitted wreck values apply and read back without altering locations or objects");
 
         (world, _, _, hopper, scene) = StarterTrackLocationTests.Setup();
@@ -48,10 +49,10 @@ static class StarterWreckTests {
         Check(both.Applied && Entry(world, hopper) == "S2|a|80" && world.WreckOf(hopper), "Track location and wreck set together");
     }
     static void InvalidWrecksAndReaderMismatchesAreRefused() {
-        var cases = new (string Id, string Members, string SetupName, Action<FakeStarterWorld> Prep, RefusalCode? Code)[] {
+        var cases = new (string Id, string Members, string SetupName, Action<FakeStarterWorld>? Prep, RefusalCode? Code)[] {
             ("text", "\"wreck\":\"yes\"", "ewh-steam", null, null), ("null", "\"wreck\":null", "ewh-steam", null, null), ("bare", "", "ewh-steam", null, null),
             ("none", "\"wreck\":true", "ewh-steam", w => w.Placements.RemoveAt(2), RefusalCode.NoReader),
-            ("several", "\"wreck\":true", "ewh-steam", w => w.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, w.Objects[HopperPath][0], new[] { "rr/gb-gondola3" }, false)), RefusalCode.SeveralReaders),
+            ("several", "\"wreck\":true", "ewh-steam", w => w.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, w.Objects[HopperPath][0], SecondSetupHopperCars, false)), RefusalCode.SeveralReaders),
             ("other", "\"wreck\":true", "ewh-diesel", null, null), ("unreadable", "\"wreck\":true", "ewh-steam", w => w.FailSetups = true, RefusalCode.Setups),
         };
         foreach (var c in cases) {
@@ -84,7 +85,7 @@ static class StarterWreckTests {
 
         var (w2, h2, session, mapEditor, _) = Session(); w2.ThrowAfterWreck = true;
         var failed = session.SetStarterWreck(Hopper, true);
-        Check(!failed.Applied && failed.Failure == FailureKind.Restored && !w2.WreckOf(h2) && session.ScenePatchFileText.Contains("\"modifications\": {}") && !mapEditor.CanUndo,
+        Check(!failed.Applied && failed.Failure == FailureKind.Restored && !w2.WreckOf(h2) && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}") && !mapEditor.CanUndo,
             "Failed edit restores wreck and records nothing");
     }
     static void UnverifiedWreckRestorationBlocksTheRetry() {
@@ -118,17 +119,17 @@ static class StarterWreckTests {
         Check(session.StarterWreck(Hopper) == false && session.StarterWreck(Wreck) == true && !session.HasStarterWreck(Hopper), "Native wreck settings shown");
         var set = session.SetStarterWreck(Hopper, true); var item = Only(session);
         Check(set.Applied && !set.Reverted && world.WreckOf(hopper) && session.StarterWreck(Hopper) == true
-            && ((JProperty)item.Parent).Name == "starter-ewh-int2" && (string)item["starterPlacement"]["setup"] == "ewh-steam"
-            && item["starterPlacement"]["wreck"]?.Type == JTokenType.Boolean && (bool)item["starterPlacement"]["wreck"]
-            && item["starterPlacement"]["track"] == null && item["placement"] == null && item["active"] == null && item["relationships"] == null
+            && NotNull((JProperty?)item.Parent).Name == "starter-ewh-int2" && (string?)NotNull(item["starterPlacement"])["setup"] == "ewh-steam"
+            && NotNull(item["starterPlacement"])["wreck"]?.Type == JTokenType.Boolean && (bool)NotNull(NotNull(item["starterPlacement"])["wreck"])
+            && NotNull(item["starterPlacement"])["track"] == null && item["placement"] == null && item["active"] == null && item["relationships"] == null
             && session.HasStarterWreck(Hopper) && session.Changes(Hopper).Count == 1
             && mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData) && Entry(world, hopper) == "S2|a|90",
             "Wreck edit writes canonical entry without moving marker");
-        Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80)).Applied && (bool)Only(session)["starterPlacement"]["wreck"] && session.Changes(Hopper).Count == 2, "Placing marker preserves wreck");
+        Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80)).Applied && (bool)NotNull(NotNull(Only(session)["starterPlacement"])["wreck"]) && session.Changes(Hopper).Count == 2, "Placing marker preserves wreck");
         mapEditor.Undo(); Check(Entry(world, hopper) == "S2|a|90" && world.WreckOf(hopper), "Undo placement keeps wreck");
-        mapEditor.Undo(); Check(!world.WreckOf(hopper) && session.ScenePatchFileText.Contains("\"modifications\": {}") && !mapEditor.IsDirty && session.StarterWreck(Hopper) == false, "Undo restores native wreck and clean state");
+        mapEditor.Undo(); Check(!world.WreckOf(hopper) && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}") && !mapEditor.IsDirty && session.StarterWreck(Hopper) == false, "Undo restores native wreck and clean state");
         mapEditor.Redo(); Check(world.WreckOf(hopper) && mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData), "Redo reapplies wreck");
-        Check(mapEditor.Save() == null && !mapEditor.IsDirty && store.Patch.Contains("\"wreck\": true"), "Save persists wreck");
+        Check(mapEditor.Save() == null && !mapEditor.IsDirty && NotNull(store.Patch).Contains("\"wreck\": true"), "Save persists wreck");
         mapEditor.Undo(); Check(!world.WreckOf(hopper) && mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData), "Undo after Save is dirty");
         mapEditor.Redo(); Check(world.WreckOf(hopper) && !mapEditor.IsDirty, "Redo back to saved state is clean");
         var off = session.SetStarterWreck(Wreck, false); var steps = mapEditor.UndoGroups.Count;
@@ -143,7 +144,7 @@ static class StarterWreckTests {
             && session.StarterWreck(Hopper) == null, "No-reader marker refused");
 
         (world, hopper, session, mapEditor, _) = Session();
-        world.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, hopper, new[] { "rr/gb-gondola3" }, false));
+        world.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, hopper, SecondSetupHopperCars, false));
         var multi = session.SetStarterWreck(Hopper, true);
         world.FailSetups = true; var unreadable = session.SetStarterWreck(Hopper, true);
         Check(!multi.Applied && multi.Failure == FailureKind.Refused && world.WreckWrites == 0 && !mapEditor.CanUndo
@@ -152,11 +153,11 @@ static class StarterWreckTests {
     static void RemovalReturnsTheUnderlyingWreck() {
         var (world, hopper, session, mapEditor, _) = Session();
         session.SetStarterWreck(Hopper, true); var back = session.SetStarterWreck(Hopper, false);
-        Check(back.Applied && back.Reverted && !world.WreckOf(hopper) && session.ScenePatchFileText.Contains("\"modifications\": {}") && !session.HasStarterWreck(Hopper), "Native value removes wreck");
+        Check(back.Applied && back.Reverted && !world.WreckOf(hopper) && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}") && !session.HasStarterWreck(Hopper), "Native value removes wreck");
         mapEditor.Undo(); Check(world.WreckOf(hopper), "Undo restores wreck");
         Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80)).Applied && session.SetStarterWreck(Hopper, false).Reverted
-            && !world.WreckOf(hopper) && Entry(world, hopper) == "S2|a|80" && Only(session)["starterPlacement"]["wreck"] == null && Only(session)["starterPlacement"]["track"] != null, "Reverting wreck keeps track");
-        mapEditor.Undo(); Check(session.ClearStarterTrack(Hopper).Applied && world.WreckOf(hopper) && Entry(world, hopper) == "S2|a|90" && (bool)Only(session)["starterPlacement"]["wreck"], "Clearing track keeps wreck");
+            && !world.WreckOf(hopper) && Entry(world, hopper) == "S2|a|80" && NotNull(Only(session)["starterPlacement"])["wreck"] == null && NotNull(Only(session)["starterPlacement"])["track"] != null, "Reverting wreck keeps track");
+        mapEditor.Undo(); Check(session.ClearStarterTrack(Hopper).Applied && world.WreckOf(hopper) && Entry(world, hopper) == "S2|a|90" && (bool)NotNull(NotNull(Only(session)["starterPlacement"])["wreck"]), "Clearing track keeps wreck");
         Check(session.Remove(Hopper).Applied && !world.WreckOf(hopper) && Entry(world, hopper) == "S2|a|90", "Remove returns native wreck");
         mapEditor.Undo(); Check(world.WreckOf(hopper), "Undo restores removed wreck");
 
@@ -167,7 +168,7 @@ static class StarterWreckTests {
     }
     sealed class Editor {
         public FakeStarterWorld World; public FakeMarker Hopper; public PatchEditingSession Session; public ActionMapEditor History; public Store Store; NativeDirtyTracker tracker;
-        public Editor(string patch = null, string info = null) {
+        public Editor(string? patch = null, string? info = null) {
             var (world, _, _, hopper, scene) = StarterTrackLocationTests.Setup(); World = world; Hopper = hopper;
             var engine = new PatchEngine(scene); if (patch != null) engine.Apply(patch, "author/pack");
             Store = new Store { Patch = patch }; if (info != null) Store.Info = info; History = new ActionMapEditor();
@@ -177,13 +178,13 @@ static class StarterWreckTests {
         public bool NativeDirty => tracker.Observe(History.ChangeCount, false);
         public IReadOnlyList<string> Outstanding => Session.Outstanding(NativeDirty);
         public bool Clean => !NativeDirty && Outstanding.Count == 0 && !Session.IsDirty(NativeDirty);
-        public string Save() { var message = History.Save(); if (message == null) tracker.Saved(History.ChangeCount); return message; }
+        public string? Save() { var message = History.Save(); if (message == null) tracker.Saved(History.ChangeCount); return message; }
     }
     static void ARevertedWreckLeavesTheSessionClean() {
         var e = new Editor();
         Check(e.Clean && e.Session.SetStarterWreck(Hopper, true).Applied && !e.Clean && e.Outstanding.Contains(PatchEditingSession.PatchData), "Tick leaves patch outstanding");
         var back = e.Session.SetStarterWreck(Hopper, false);
-        Check(back.Applied && back.Reverted && e.Session.ScenePatchFileText.Contains("\"modifications\": {}") && e.Clean, "Tick and untick leave session clean");
+        Check(back.Applied && back.Reverted && NotNull(e.Session.ScenePatchFileText).Contains("\"modifications\": {}") && e.Clean, "Tick and untick leave session clean");
         e.History.Undo(); Check(e.World.WreckOf(e.Hopper) && !e.Clean, "Undo of untick is dirty");
         e.History.Undo(); Check(!e.World.WreckOf(e.Hopper) && e.Clean, "Undo of tick is clean");
         e.History.Redo(); e.History.Redo(); Check(!e.World.WreckOf(e.Hopper) && e.Clean, "Redo of both steps is clean");
@@ -198,15 +199,15 @@ static class StarterWreckTests {
         reopened.History.Undo(); Check(reopened.World.WreckOf(reopened.Hopper) && reopened.Clean, "Reopened undo returns clean");
     }
     static void SaveWritesTheCanonicalMemberAndRaisesTheMinimum() {
-        void AssertMin(string existingInfo, bool hasTrack, string expectedDep, string forbidden = null) {
+        void AssertMin(string existingInfo, bool hasTrack, string expectedDep, string? forbidden = null) {
             var (_, _, session, mapEditor, store) = Session();
             store.Info = existingInfo; session.SetStarterWreck(Hopper, true);
             if (hasTrack) session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80));
             Check(session.MinimumPatcherVersion == StarterPlacementScene.RequiredVersion && mapEditor.Save() == null
                 && store.Info.Contains(expectedDep) && (forbidden == null || !store.Info.Contains(forbidden)), "Dependency constraint matches");
-            var saved = JObject.Parse(store.Patch); var item = (JObject)saved["modifications"].Single().First;
-            Check((int)saved["formatVersion"] == 1 && String.Join(",", item.Properties().Select(p => p.Name)) == "target,starterPlacement,dependsOn"
-                && String.Join(",", ((JObject)item["starterPlacement"]).Properties().Select(p => p.Name)) == (hasTrack ? "setup,track,wreck" : "setup,wreck"), "Canonical member order written");
+            var saved = JObject.Parse(NotNull(store.Patch)); var item = NotNull((JObject?)NotNull(saved["modifications"]).Single().First);
+            Check((int)NotNull(saved["formatVersion"]) == 1 && String.Join(",", item.Properties().Select(p => p.Name)) == "target,starterPlacement,dependsOn"
+                && String.Join(",", NotNull((JObject?)item["starterPlacement"]).Properties().Select(p => p.Name)) == (hasTrack ? "setup,track,wreck" : "setup,wreck"), "Canonical member order written");
         }
         AssertMin("{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}", true, "crankyant/scene-patcher >=" + StarterPlacementScene.RequiredVersion);
         AssertMin("{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}", false, "crankyant/scene-patcher >=" + StarterPlacementScene.RequiredVersion);
@@ -215,13 +216,13 @@ static class StarterWreckTests {
         var reordered = "{\"modifications\":{\"starter-int2\":{\"dependsOn\":[],\"starterPlacement\":{\"wreck\":true,\"track\":{\"distance\":80,\"end\":\"a\",\"segment\":\"S2\"},\"setup\":\"ewh-steam\"},\"target\":{\"structure\":\"starter-placement-v1\",\"component\":\"Track.TrackMarker\",\"path\":\"" + HopperPath + "\",\"scene\":\"level4\"}}},\"sourceMap\":{\"mapId\":\"map\"},\"formatVersion\":1}";
         var (_, _, s2, m2, st2) = Session(reordered);
         Check(!s2.Outstanding(m2.NativeDirty).Contains(PatchEditingSession.PatchData) && s2.PlaceStarter(Hopper, new TrackLocation("S2", "a", 85)).Applied && m2.Save() == null, "Reordered file loads clean and saves");
-        var written = (JObject)JObject.Parse(st2.Patch)["modifications"]["starter-int2"];
-        Check(String.Join(",", ((JObject)written["starterPlacement"]).Properties().Select(p => p.Name)) == "setup,track,wreck", "Saved reordered file uses canonical order");
+        var written = NotNull((JObject?)NotNull(JObject.Parse(NotNull(st2.Patch))["modifications"])["starter-int2"]);
+        Check(String.Join(",", NotNull((JObject?)written["starterPlacement"]).Properties().Select(p => p.Name)) == "setup,track,wreck", "Saved reordered file uses canonical order");
 
         var (_, _, s3, m3, st3) = Session();
         s3.SetStarterWreck(Hopper, true); s3.SetStarterWreck(Wreck, false); Check(m3.Save() == null, "Save succeeds");
         var (world, wreck, _, hopper, scene) = StarterTrackLocationTests.Setup();
-        var reloaded = new PatchEngine(scene).Apply(st3.Patch);
+        var reloaded = new PatchEngine(scene).Apply(NotNull(st3.Patch));
         Check(reloaded.Outcomes.Values.All(o => o.Applied) && world.WreckOf(hopper) && !world.WreckOf(wreck), "Reloaded world applies saved wreck settings");
     }
 }

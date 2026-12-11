@@ -9,20 +9,22 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class StarterPlacementTests {
-    sealed class Marker { public string Name; public override string ToString() => Name; }
+    sealed class Marker { public required string Name; public override string ToString() => Name; }
     static readonly Marker Wreck = new Marker { Name = "starter-ewh-wreck" }, Shed = new Marker { Name = "starter-ewh-shed1" },
         Hopper = new Marker { Name = "starter-ewh-int2" }, Retired = new Marker { Name = "starter-old" }, Sign = new Marker { Name = "Whistle Sign" };
+    static readonly string[] WreckCars = { "rr/ls-262-g16" }, ShedCars = { "rr/ls-460-t17" }, HopperCars = { "rr/gb-gondola3", "rr/gb-gondola02" },
+        RetiredCars = { "rr/ne-caboose01" }, RetiredShedCars = { "rr/xm-boxcar05" };
     static StarterSetups Setups() => new StarterSetups(new[] {
-        new StarterCarPlacement("ewh-steam", true, 0, 3, Wreck, new[] { "rr/ls-262-g16" }, true),
-        new StarterCarPlacement("ewh-steam", true, 1, 3, Shed, new[] { "rr/ls-460-t17" }, false),
-        new StarterCarPlacement("ewh-steam", true, 2, 3, Hopper, new[] { "rr/gb-gondola3", "rr/gb-gondola02" }, false),
-        new StarterCarPlacement("old-setup", false, 0, 2, Retired, new[] { "rr/ne-caboose01" }, false),
-        new StarterCarPlacement("old-setup", false, 1, 2, Shed, new[] { "rr/xm-boxcar05" }, true),
+        new StarterCarPlacement("ewh-steam", true, 0, 3, Wreck, WreckCars, true),
+        new StarterCarPlacement("ewh-steam", true, 1, 3, Shed, ShedCars, false),
+        new StarterCarPlacement("ewh-steam", true, 2, 3, Hopper, HopperCars, false),
+        new StarterCarPlacement("old-setup", false, 0, 2, Retired, RetiredCars, false),
+        new StarterCarPlacement("old-setup", false, 1, 2, Shed, RetiredShedCars, true),
     });
 
     sealed class SetupScene : FakeInspectionScene {
         public readonly List<(Marker Marker, bool Enabled, string Segment, bool? Resolves)> Markers = new List<(Marker, bool, string, bool?)>();
-        public StarterSetups Setups;
+        public required StarterSetups Setups;
         public override IEnumerable<SceneObservation> Discover() {
             foreach (var (marker, enabled, segment, resolves) in Markers) {
                 var family = Setups.Family(marker, "Generic track marker");
@@ -33,9 +35,9 @@ static class StarterPlacementTests {
                 bindings.AddRange(reading.Readers);
                 var problem = BindingRules.Problem(reading.Need, enabled, "Marker", segment, resolves);
                 var lines = new List<string>(); if (problem != null) lines.Add(problem); if (reading.Note != null) lines.Add(reading.Note);
-                var defects = BindingRules.Problems(enabled, lines.Where(l => !BindingRules.IsNote(l)), reading.Need == BindingNeed.ReadAnyway ? lines.Where(l => !BindingRules.IsNote(l)) : new string[0]);
+                var defects = BindingRules.Problems(enabled, lines.Where(l => !BindingRules.IsNote(l)), reading.Need == BindingNeed.ReadAnyway ? lines.Where(l => !BindingRules.IsNote(l)) : Array.Empty<string>());
                 yield return new SceneObservation(marker, new TargetIdentity("level4", "Setups/Starter Equipment Setup/" + marker.Name, "Track.TrackMarker", starter ? null : "track-marker-v1"), family, enabled,
-                    new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings), new string[0], defects,
+                    new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings), Array.Empty<string>(), defects,
                     starter ? StarterPlacements.Operations : "Track binding", new SceneObservationDetails { Enabled = enabled, Notes = lines.Where(BindingRules.IsNote).ToArray() });
             }
         }
@@ -86,8 +88,8 @@ static class StarterPlacementTests {
             && setups.Readers(Retired).Count == 0 && setups.Readers(Sign).Count == 0,
             "Readers include only active setups and all their cars");
         var two = new StarterSetups(new[] {
-            new StarterCarPlacement("ewh-steam", true, 0, 1, Wreck, new[] { "rr/ls-262-g16" }, true),
-            new StarterCarPlacement("ewh-diesel", true, 4, 5, Wreck, new string[0], false),
+            new StarterCarPlacement("ewh-steam", true, 0, 1, Wreck, WreckCars, true),
+            new StarterCarPlacement("ewh-diesel", true, 4, 5, Wreck, Array.Empty<string>(), false),
         });
         var twoReaders = two.Readers(Wreck);
         Check(twoReaders.Count == 2 && twoReaders[0].Contains("ewh-steam") && twoReaders[1].Contains("ewh-diesel"), "Active readers listed in order");
@@ -98,8 +100,8 @@ static class StarterPlacementTests {
         foreach (var used in new[] { Wreck, Shed, Hopper })
             Check(setups.Use(used) == StarterUse.Used && setups.Family(used, "Generic track marker") == StarterPlacements.Family, "Active setup marker gets Starter family");
         var cases = new[] {
-            (setups, Retired, false, (StarterUse?)StarterUse.Unused, (string)null), (setups, Sign, false, (StarterUse?)StarterUse.None, "Generic track marker"),
-            (setups, Retired, true, null, (string)null), (setups, Sign, true, null, (string)null),
+            (setups, Retired, false, (StarterUse?)StarterUse.Unused, (string?)null), (setups, Sign, false, (StarterUse?)StarterUse.None, "Generic track marker"),
+            (setups, Retired, true, null, (string?)null), (setups, Sign, true, null, (string?)null),
             (setups, Wreck, true, null, StarterPlacements.Family), (StarterSetups.Unreadable("x"), Sign, true, null, "Generic track marker"),
         };
         foreach (var (s, marker, shares, use, family) in cases) {
