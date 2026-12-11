@@ -34,7 +34,7 @@ static class MarkerGroupTests {
             if (!(target is FakeMarker m)) { base.SetPartPlacement(target, placement); return; }
             m.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] }; m.Rotation = placement.Rotation;
         }
-        public override bool Below(object target, object above) => target is FakeMarker m ? above is FakeGroup g && MarkersBelow.TryGetValue(g, out var ms) && ms.Contains(m) : base.Below(target, above);
+        public override bool Below(object? target, object above) => target is FakeMarker m ? above is FakeGroup g && MarkersBelow.TryGetValue(g, out var ms) && ms.Contains(m) : base.Below(target, above);
         public override bool Alive(object handle) => handle is FakeMarker m ? MarkersBelow.Values.Any(ms => ms.Contains(m)) : base.Alive(handle);
         public override void SetPlacement(object target, Placement placement) {
             var group = (FakeGroup)target;
@@ -62,7 +62,7 @@ static class MarkerGroupTests {
         public readonly PatchEngine Engine;
         public readonly SceneCapabilities Scene;
         public readonly TrackPlacedObjects Placed = new TrackPlacedObjects();
-        public readonly TrackScene Tracks = new TrackScene();
+        public readonly FakeTrackScene Tracks = new FakeTrackScene();
         public Fixture() {
             World.GroupVerdicts = Map.Verdicts.Where(v => v.Path != null).GroupBy(v => v.Path).ToDictionary(g => g.Key, g => g.First());
             Signs.Position = new[] { Home[0] - World.Origin, Home[1], Home[2] };

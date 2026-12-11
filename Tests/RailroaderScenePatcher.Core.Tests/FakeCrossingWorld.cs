@@ -8,12 +8,12 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-class FakeSpan { public string Id; public SpanRange Range; public bool Owned, Destroyed; public string[] Route; }
-class FakeCircuit { public FakeSpan[] Spans; public string Addition; }
-class FakeCrossing {
+sealed class FakeSpan { public required string Id; public required SpanRange Range; public bool Owned, Destroyed; public string[]? Route; }
+sealed class FakeCircuit { public required FakeSpan[] Spans; public string? Addition; }
+sealed class FakeCrossing {
     public List<FakeCircuit> Circuits = new List<FakeCircuit>();
     public double[] Position = { 5, 0, 7 }, Rotation = { 0, 0, 0, 1 };
-    public string Pattern;
+    public string? Pattern;
     public bool SceneLoaded = true;
 }
 class FakeCrossingWorld : ICrossingCoverageWorld {
@@ -35,7 +35,7 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
         if (identity.Component != CrossingCoverageScene.ComponentType || (identity.Structure != null && identity.Structure != CrossingCoverageScene.Structure)) return Array.Empty<object>();
         return Objects.TryGetValue(identity.Path, out var found) ? found.Where(o => !(o is FakeCrossing c) || c.SceneLoaded).ToList() : new List<object>();
     }
-    public string PatternProblem(object controller) => CrossingOf(controller).Pattern;
+    public string? PatternProblem(object controller) => CrossingOf(controller).Pattern;
     public bool Unsettled(object controller) => !CrossingOf(controller).SceneLoaded;
     public IReadOnlyList<object> Circuits(object controller) => CrossingOf(controller).Circuits.ToArray();
     public IReadOnlyList<object> Spans(object circuit) => ((FakeCircuit)circuit).Spans;
@@ -49,18 +49,18 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
     public IReadOnlyList<double> SegmentLengths(string segment) => Segments.TryGetValue(segment, out var lengths) ? lengths : new List<double>();
     public object CreateSpan(object controller, string id, SpanRange range) {
         Mutations++;
-        if (FailCreateAfter == 0) throw new Exception("span creation injected");
+        if (FailCreateAfter == 0) throw new InjectedFailureException("span creation injected");
         if (FailCreateAfter > 0) FailCreateAfter--;
         var span = new FakeSpan { Id = id, Range = range, Owned = true };
         if (SkipRegisterOnCreate) { SkipRegisterOnCreate = false; Created++; return span; }
-        if (Graph.ContainsKey(id)) throw new Exception("duplicate span id " + id);
+        if (Graph.ContainsKey(id)) throw new InjectedFailureException("duplicate span id " + id);
         Graph[id] = span; Created++; return span;
     }
     public object CreateCircuit(object controller, string key) {
-        if (FailCreateCircuit) { FailCreateCircuit = false; throw new Exception("circuit creation injected"); }
+        if (FailCreateCircuit) { FailCreateCircuit = false; throw new InjectedFailureException("circuit creation injected"); }
         return new FakeCircuit { Spans = new FakeSpan[3], Addition = key };
     }
-    public string AdditionKey(object circuit) => ((FakeCircuit)circuit).Addition;
+    public string? AdditionKey(object circuit) => ((FakeCircuit)circuit).Addition;
     public void DestroySpan(object span) {
         Mutations++; var s = (FakeSpan)span;
         if (StickyDestroy) return;
@@ -70,11 +70,11 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
     public void SceneUnloaded() { foreach (var span in Graph.Values.Where(s => s.Owned).ToList()) { Graph.Remove(span.Id); span.Destroyed = true; } }
     public void SetSpans(object circuit, object approachA, object island, object approachB) {
         Mutations++; ((FakeCircuit)circuit).Spans = new[] { (FakeSpan)approachA, (FakeSpan)island, (FakeSpan)approachB };
-        if (FailSetSpansOnce) { FailSetSpansOnce = false; throw new Exception("span reference injected"); }
+        if (FailSetSpansOnce) { FailSetSpansOnce = false; throw new InjectedFailureException("span reference injected"); }
     }
     public void SetCircuits(object controller, IReadOnlyList<object> circuits) {
         Mutations++;
-        if (FailSetCircuits) { FailSetCircuits = false; CrossingOf(controller).Circuits.Clear(); throw new Exception("circuit list injected"); }
+        if (FailSetCircuits) { FailSetCircuits = false; CrossingOf(controller).Circuits.Clear(); throw new InjectedFailureException("circuit list injected"); }
         CrossingOf(controller).Circuits = circuits.Cast<FakeCircuit>().ToList();
     }
     public readonly HashSet<object> Made = new HashSet<object>();
@@ -88,7 +88,7 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
     static bool Inside(SpanRange r, string segment, double distance) =>
         r.From.Segment == segment && r.To.Segment == segment && distance >= Math.Min(r.From.Distance, r.To.Distance) && distance <= Math.Max(r.From.Distance, r.To.Distance);
 }
-class FakeCrossingInspection : FakeInspectionScene {
+sealed class FakeCrossingInspection : FakeInspectionScene {
     readonly FakeCrossingWorld world;
     public FakeCrossingInspection(FakeCrossingWorld world) { this.world = world; }
     public override IEnumerable<string> MapIds => world.MapIds;

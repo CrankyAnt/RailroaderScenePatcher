@@ -7,21 +7,6 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-// A controlled scene whose track segment locations and endpoints have native poses in map coordinates.
-class TrackScene : Scene, ITrackPoseScene {
-    // Whether a target resolved earlier is still the object of its identity, answered without searching the scene.
-    public Func<object, TargetIdentity, bool> Live;
-    public override bool HasLiveness => true;
-    public override bool IsLive(object target, TargetIdentity identity) => Live != null && Live(target, identity);
-    public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
-    public int PoseQueries;
-    public TrackPose TrackPose(FollowAnchor anchor) {
-        PoseQueries++;
-        if (!Poses.TryGetValue(anchor.ToString(), out var pose)) throw new InvalidOperationException("Track anchor " + anchor + " does not resolve");
-        return pose;
-    }
-    public TrackLocation TrackAt(double[] position) => null;
-}
 static class FollowingPlacementTests {
     static readonly double S = Math.Sqrt(0.5);
     // Rotation of 90 degrees about the vertical axis: the track's forward axis turns from +z to +x and its +x offset to -z.
@@ -32,8 +17,8 @@ static class FollowingPlacementTests {
     static string Follow(string id, string anchor, string offset = "[2,0,0]", string rotation = "[0,0,0,1]", string path = "p", string extra = "") =>
         Item(id, FollowingPlacementJson(anchor, offset, rotation), path, extra);
     static readonly string SegmentTrack = TrackLocationAnchor("S1"), NodeTrack = TrackNodeAnchor("N1");
-    static (TrackScene scene, Box box) Setup() {
-        var scene = new TrackScene(); var box = new Box { Position = new[] { 5.0, 6, 7 }, Rotation = new[] { 0.0, 0, 0, 1 } };
+    static (FakeTrackScene scene, Box box) Setup() {
+        var scene = new FakeTrackScene(); var box = new Box { Position = new[] { 5.0, 6, 7 }, Rotation = new[] { 0.0, 0, 0, 1 } };
         scene.Objects["p"] = new List<object> { box };
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 200.0, 1, 0 }, Quarter);
         scene.Poses["node:N1"] = new TrackPose(new[] { 300.0, 2, 50 }, new[] { 0.0, 0, 0, 1 });
@@ -103,7 +88,7 @@ static class FollowingPlacementTests {
         session.ReconcileFollowingAndPads();
         Assert(scene.ResolveCalls > searches, "non-live target re-searched immediately");
     }
-    static (TrackScene scene, Box box, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null) {
+    static (FakeTrackScene scene, Box box, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null) {
         var (scene, box) = Setup();
         var store = new Store { Patch = patch }; var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;

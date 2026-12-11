@@ -140,7 +140,7 @@ static class RoadBridgeTests {
             return scene;
         }
         public double[] At(object handle) => ((handle is FakeGroup group ? World.Observe(group).Root.Placement : World.ObservePart(handle).Part.Placement) ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
-        double[] Sphere(FakeGroup group) => group.Cullers[0].Registered == null ? null : new[] { group.Cullers[0].Registered[0] + World.Origin, group.Cullers[0].Registered[1], group.Cullers[0].Registered[2] };
+        double[] Sphere(FakeGroup group) => group.Cullers[0].Registered is not { } registered ? null : new[] { registered[0] + World.Origin, registered[1], registered[2] };
         public double[] Culls() => Sphere(Group);
         public bool CollidersFollow() => World.Observe(Group).Colliders.Count == 3 && World.Observe(Group).Colliders.All(c => c.BoundsFollow && c.Enabled);
         // The bridge's mask holds one registration in the terrain system, at the place, with its long side turned yaw

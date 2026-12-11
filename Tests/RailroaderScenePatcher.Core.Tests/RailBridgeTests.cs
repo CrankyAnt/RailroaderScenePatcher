@@ -67,7 +67,7 @@ static class RailBridgeTests {
         mapEditor.Undo(); Assert(Near(f.At(f.Beam), BeamWithBridge), "Undo of removal holds girder again");
         Assert(mapEditor.Save() == null, "Save succeeds");
         var fresh = new Bridges();
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && Near(fresh.At(fresh.Beam), BeamWithBridge) && Near(fresh.Culls(), BridgeTarget) && fresh.Bridge1.Colliders.Count == 2, "Reload reproduces bridge and girder");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && Near(fresh.At(fresh.Beam), BeamWithBridge) && Near(fresh.Culls(), BridgeTarget) && fresh.Bridge1.Colliders.Count == 2, "Reload reproduces bridge and girder");
         var held = new Bridges(); var heldEditor = new NativeMapEditor(); var heldSession = new PatchEditingSession(held.Engine, heldEditor, new Store()); heldEditor.Session = heldSession;
         Assert(heldSession.Edit(PartId(Bryson + "/Steel"), null, false).Applied && !held.Steel.Active, "Disable of steel applies");
         held.World.Controller(held.Steel, true);
@@ -196,14 +196,14 @@ static class RailBridgeTests {
         Assert(Own(f.AlmondSteel) != null && Own(f.Bolt) != null && f.World.Culling.Desired(f.AlmondSteel) != null && f.World.Culling.Desired(f.AlmondAbutments) != null
             && f.World.Diverted(f.AlmondSteel) && f.World.Diverted(f.AlmondAbutments), "Moved steel and bolt have own spheres and diverted controller writes");
         f.World.Controller(f.AlmondSteel, false);
-        f.World.Show(Own(f.AlmondSteel), false); f.World.Show(Own(f.AlmondSteel), true);
+        FakeGroupWorld.Show(Own(f.AlmondSteel), false); FakeGroupWorld.Show(Own(f.AlmondSteel), true);
         Assert(!f.AlmondSteel.Active, "Steel stays hidden when own sphere comes into view");
         f.World.Controller(f.AlmondSteel, true);
         Assert(f.AlmondSteel.Active, "Controller shows steel while sphere is in view");
-        f.World.Show(Own(f.AlmondSteel), false); Assert(!f.AlmondSteel.Active, "Out of view, own culling hides steel");
-        f.World.Show(Own(f.AlmondSteel), true); Assert(f.AlmondSteel.Active, "In view again, steel shows as controller chose");
+        FakeGroupWorld.Show(Own(f.AlmondSteel), false); Assert(!f.AlmondSteel.Active, "Out of view, own culling hides steel");
+        FakeGroupWorld.Show(Own(f.AlmondSteel), true); Assert(f.AlmondSteel.Active, "In view again, steel shows as controller chose");
         f.World.Controller(f.AlmondAbutments, false);
-        f.World.Show(Own(f.Bolt), false); f.World.Show(Own(f.Bolt), true);
+        FakeGroupWorld.Show(Own(f.Bolt), false); FakeGroupWorld.Show(Own(f.Bolt), true);
         Assert(!f.AlmondAbutments.Active, "Abutments above moved bolt stay as controller chose");
         Assert(f.Engine.Apply(Doc(PartMod("hide-steel", Almond + "/Steel", far, false))).Outcomes["hide-steel"].Applied && !f.AlmondSteel.Active && Own(f.AlmondSteel) == null,
             "Disabled culled steel holds no own sphere");
@@ -222,7 +222,7 @@ static class RailBridgeTests {
         Assert(f.Engine.Apply(Doc(PartMod("move-steel", Almond + "/Steel", far))).Outcomes["move-steel"].Applied, "Steel moves outside root sphere");
         var own = f.World.Native.Registered.Single(r => r.Owner == f.AlmondSteel);
         Assert(!f.AlmondSteel.Active && f.World.Diverted(f.AlmondSteel), "Out of view, own culling holds steel off and takes controller writes");
-        f.World.Controller(f.AlmondSteel, false); f.World.Show(own, true);
+        f.World.Controller(f.AlmondSteel, false); FakeGroupWorld.Show(own, true);
         Assert(!f.AlmondSteel.Active, "Controller hide while out of view persists in view");
         f.World.Controller(f.AlmondSteel, true);
         Assert(f.AlmondSteel.Active, "Controller show shows steel in view");
@@ -233,7 +233,7 @@ static class RailBridgeTests {
         foreach (var target in new[] { GroupId(Bryson), PartId(Bryson + "/Steel") }) {
             var group = target.Structure == SceneObjects.Structure;
             var f = new Bridges();
-            var tracks = new TrackScene();
+            var tracks = new FakeTrackScene();
             tracks.Poses["S1|a|10"] = new TrackPose(new[] { 2391.0, 534, 4315 }, Upright);
             f.Scene.Tracks = tracks;
             var editor = new NativeMapEditor(); var store = new Store();
@@ -246,7 +246,7 @@ static class RailBridgeTests {
             Assert(moved.Applied && Near(f.At(f.Steel), expected) && Near(f.At(f.Bridge1), group ? expected : BridgeSerialized), target.Path + " moves with track");
             Assert(editor.Save() == null && store.Patch.Contains("\"mode\": \"following\""), target.Path + " saves following placement");
             var fresh = new Bridges(); fresh.Scene.Tracks = tracks;
-            var reloaded = fresh.Engine.Apply(store.Patch).Outcomes.Values.Single();
+            var reloaded = fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single();
             Assert(reloaded.Applied && Near(fresh.At(fresh.Steel), expected) && Near(fresh.At(fresh.Bridge1), group ? expected : BridgeSerialized), target.Path + " reloads at saved offset");
         }
     }

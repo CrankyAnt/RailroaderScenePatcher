@@ -51,7 +51,7 @@ static class DetectionAdditionTests {
         var added = f.Crossing.Circuits[2];
         Assert(OwnedAnywhere(f) == 3 && added.Spans.All(s => s.Owned && f.World.Registered(s) && f.World.Covers(s) && s.Id.StartsWith("CrankyAnt.ScenePatcher.added.siding.", StringComparison.Ordinal)), "Owned spans registered with addition identity");
         Assert(DetectsBothWays(f, f.Crossing, "Snew") && DetectsBothWays(f, f.Crossing, "Sold") && f.RetainedDetectsBothWays && DetectsNowhere(f, f.Crossing, "Snear")
-            && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && f.Spans(f.Retained) == "Pdlh,P6id,P1db", "Detection covers selected and native tracks only");
+            && Fixture.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && Fixture.Spans(f.Retained) == "Pdlh,P6id,P1db", "Detection covers selected and native tracks only");
         var observed = f.Scene.Read(f.Crossing).Coverage; var key = DetectionAddition.Key("", "siding");
         Assert(observed.Circuits.Count == 3 && observed["Pipr"].Kind == CircuitKind.Native && observed["P6id"].Kind == CircuitKind.Native
             && observed[key]?.Kind == CircuitKind.Added && observed[key].Ranges[0].To.Distance == 550 && observed[key].Ranges[1].From.Segment == "Snew"
@@ -107,7 +107,7 @@ static class DetectionAdditionTests {
         Assert(g.Crossing.Circuits.Count == 4 && g.World.Created == 6, "Repeating one mod keeps other addition");
         var h = new Fixture(); Apply(h, Add("add", Addition("b", "Sspur") + "," + Addition("a")));
         var i = new Fixture(); Apply(i, Add("add", Addition("a") + "," + Addition("b", "Sspur")));
-        Assert(h.Crossing.Circuits.Count == 4 && h.Spans(h.Crossing.Circuits[2]) == i.Spans(i.Crossing.Circuits[2]) && h.Spans(h.Crossing.Circuits[2]).Contains("added.a."), "Added circuit order is canonical");
+        Assert(h.Crossing.Circuits.Count == 4 && Fixture.Spans(h.Crossing.Circuits[2]) == Fixture.Spans(i.Crossing.Circuits[2]) && Fixture.Spans(h.Crossing.Circuits[2]).Contains("added.a."), "Added circuit order is canonical");
     }
 
     static void AdditionDependenciesResolveRegardlessOfOrder() {
@@ -150,7 +150,7 @@ static class DetectionAdditionTests {
         var engine = new PatchEngine(f.Scene);
         var result = engine.Apply(Doc(Add("add", Addition("siding")) + "," + Add("dependent", Addition("spur", "Sspur"), OtherPath, "[\"add\"]")));
         Assert(!result.Outcomes["add"].Applied && result.Outcomes["add"].Failure == FailureKind.IncompleteCleanup && result.Outcomes["add"].Remaining.Count > 0, "Stuck spans report incomplete cleanup");
-        Assert(f.Crossing.Circuits.Count == 2 && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && DetectsNowhere(f, f.Crossing, "Snew")
+        Assert(f.Crossing.Circuits.Count == 2 && Fixture.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && DetectsNowhere(f, f.Crossing, "Snew")
             && !result.Outcomes["dependent"].Applied && f.Other.Circuits.Count == 1 && f.Scene.Read(f.Crossing).Coverage.Residue.Count == 3, "Residue tracked; dependent skipped");
         f.World.StickyDestroy = false; f.World.Mutations = 0;
         var retry = engine.Apply(Doc(Add("retry", Addition("siding")))).Outcomes["retry"];
@@ -185,7 +185,7 @@ static class DetectionAdditionTests {
         var deletePreview = session.PreviewAddition(Crossing, "siding", null);
         Assert(deletePreview.Error == null && !deletePreview.Unchanged && deletePreview.Lines.Any(l => l.Contains("siding")), "Delete preview valid");
         Assert(session.DeleteDetection(Crossing, "siding").Applied && f.Crossing.Circuits.Count == 1 && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted)
-            && DetectsNowhere(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 3 && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && DetectsBothWays(f, f.Crossing, "Sold")
+            && DetectsNowhere(f, f.Crossing, "Snew") && OwnedAnywhere(f) == 3 && Fixture.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && DetectsBothWays(f, f.Crossing, "Sold")
             && f.Scene.Read(f.Crossing).Coverage["P6id"].Kind == CircuitKind.Detached && f.Scene.Read(f.Crossing).Coverage.Residue.Count == 0
             && f.Other.Circuits.Count == 2 && DetectsBothWays(f, f.Other, "Sspur") && Entries(session, id) == 1 && Coverage(session, id)["circuits"]["P6id"] != null && Coverage(session, id)["additions"] == null, "Delete removes only target addition");
         Assert(!session.DeleteDetection(Crossing, "siding").Applied && !session.DeleteDetection(Crossing, "Pipr").Applied, "Deleting absent addition or native circuit refused");

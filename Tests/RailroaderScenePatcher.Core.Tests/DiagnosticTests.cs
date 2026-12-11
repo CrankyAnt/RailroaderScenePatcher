@@ -62,7 +62,7 @@ static class DiagnosticTests {
     sealed class SerializedWorld : FakeMarkerWorld {
         public int NativeChecks;
         public readonly NativeMarker Native = new NativeMarker { _location = new SerializedLocation { segmentId = "Shuo", distance = 58.69453f, end = NativeEnd.A } };
-        public override void SetLocation(object target, TrackLocation value) {
+        public override void SetLocation(object target, TrackLocation? value) {
             if (value == null) Native.Location = null;
             else if (Segments.ContainsKey(value.Segment)) Native.Location = new NativeLocation(new NativeSegment { Id = value.Segment }, (float)value.Distance, value.End == "a" ? NativeEnd.A : NativeEnd.B);
             else { Native._location = new SerializedLocation { segmentId = value.Segment, distance = (float)value.Distance, end = value.End == "a" ? NativeEnd.A : NativeEnd.B }; Native.InvalidateCache(); Native.OnLocationChanged?.Invoke(); }

@@ -38,7 +38,7 @@ static class CrossingJoinTests {
         public void Leave() { Coverage.SceneUnloaded(); Local.Unload(); }
         public ScenePatchFileResult Join(string file = null) { Build(); return Callback(Graph = new object(), file); }
         public ScenePatchFileResult Callback(object graph, string file = null) {
-            if (Local.Enter("map", graph) != WorldEntry.Repeated || runtime == null) runtime = new PatchRuntime(Local.Engine, Diagnostics, "0.5.0", "0.6.3");
+            if (Local.Enter("map", graph) != WorldEntry.Repeated || runtime == null) runtime = new PatchRuntime(NotNull(Local.Engine), Diagnostics, "0.5.0", "0.6.3");
             return runtime.Apply(file ?? File, new PatchSource(Pack, "Pack", "1.0.0"));
         }
         bool Both(string segment) => new[] { 500.0, 300, 100 }.All(d => Coverage.Detects(Crossing, segment, d));
@@ -94,18 +94,18 @@ static class CrossingJoinTests {
         var host = new World(); var client = new World(); host.Join(); client.Join();
         var ids = client.OwnedIds; var hostState = host.Counters; var old = client.Crossing; client.Leave();
         Assert(client.Leftover == null && host.Problem == null && host.Counters == hostState, "Leave unloads client additions without affecting host");
-        var rejoined = client.Join(); var reentry = client.Local.LastReentry;
+        var rejoined = client.Join(); var reentry = NotNull(client.Local.LastReentry);
         Assert(client.Local.Reentries == 1 && reentry.Released == 1 && reentry.Retained == 0 && reentry.Failures.Count == 0 && client.Scenes == 1, "Rejoin releases destroyed crossing cleanly");
         Assert(Applied(rejoined) && client.Problem == null && client.OwnedIds == ids && !ReferenceEquals(client.Crossing, old) && old.Circuits.Count == 3
             && client.Diagnostics.Failures.Count == 0 && host.Counters == hostState, "Rebuilt crossing patched once without touching old crossing or host");
         client.Leave(); client.Join(); client.Leave();
-        Assert(Applied(client.Join()) && client.Problem == null && client.OwnedIds == ids && client.Local.LastReentry.Failures.Count == 0, "Further reconnects keep one set");
+        Assert(Applied(client.Join()) && client.Problem == null && client.OwnedIds == ids && NotNull(client.Local.LastReentry).Failures.Count == 0, "Further reconnects keep one set");
     }
 
     static void ARetainedWorldKeepsItsOneSet() {
         var peer = new World(); peer.Join(); var before = peer.Counters; var ids = peer.OwnedIds;
         peer.Local.Unload(); var again = peer.Callback(new object());
-        Assert(peer.Local.LastReentry.Retained == 1 && peer.Local.LastReentry.Released == 0 && Applied(again) && peer.Problem == null
+        Assert(NotNull(peer.Local.LastReentry).Retained == 1 && NotNull(peer.Local.LastReentry).Released == 0 && Applied(again) && peer.Problem == null
             && peer.Counters == before && peer.OwnedIds == ids, "Retained crossing reconciles without writes or rebuilds");
     }
 
@@ -113,7 +113,7 @@ static class CrossingJoinTests {
         var peer = new World(); peer.Coverage.Segments["Sloop"] = new List<double> { 600 };
         var other = Doc(Modification("siding", "\"crossingCoverage\":{\"additions\":{" + Tracks("siding", "Sloop") + "}}"));
         string Twice() {
-            var second = peer.Local.Engine.Apply(other, "other/pack");
+            var second = NotNull(peer.Local.Engine).Apply(other, "other/pack");
             if (!Applied(second)) return Errors(second);
             if (peer.OwnedSpans.Count != 9 || peer.Crossing.Circuits.Count != 4 || peer.OwnedSpans.Any(s => s.Id.EndsWith(".2", StringComparison.Ordinal))) return "owned spans: " + peer.OwnedIds;
             return new[] { 500.0, 300, 100 }.All(d => peer.Coverage.Detects(peer.Crossing, "Sloop", d)) ? peer.DetectionProblem : "the other mod's track does not detect";
@@ -129,14 +129,14 @@ static class CrossingJoinTests {
         Assert(!result.Outcomes["siding"].Applied && result.Outcomes["siding"].Failure == FailureKind.Refused && result.Outcomes["reroute"].Applied
             && noTrack.OwnedSpans.Count == 3 && noTrack.Crossing.Circuits.Count == 2, "Missing track refuses only addition on that peer");
         var twin = new World(); twin.Local.Enter("map", new object()); twin.Coverage.Objects[CrossingPath].Add(new FakeCrossing());
-        result = twin.Local.Engine.Apply(File, Pack);
+        result = NotNull(twin.Local.Engine).Apply(File, Pack);
         Assert(result.Outcomes.Values.All(o => !o.Applied && o.Error.Contains(PatchEngine.TargetAmbiguous)) && twin.Coverage.Mutations == 0 && host.Counters == hostState && host.Problem == null, "Ambiguous crossing changes nothing and keeps host intact");
     }
 
     static void AnEarlyCheckKeepsCoverageOfACrossingWhoseSceneIsNotLoaded() {
         var peer = new World(); peer.Join(); var before = peer.Counters;
         peer.Local.Unload(); peer.Crossing.SceneLoaded = false; peer.Local.Prepare("map");
-        Assert(peer.Local.LastReentry.Retained == 1 && peer.Local.LastReentry.Released == 0 && peer.Local.LastReentry.Failures.Count == 0 && peer.SetProblem == null, "Early check retains unloaded crossing");
+        Assert(NotNull(peer.Local.LastReentry).Retained == 1 && NotNull(peer.Local.LastReentry).Released == 0 && NotNull(peer.Local.LastReentry).Failures.Count == 0 && peer.SetProblem == null, "Early check retains unloaded crossing");
         peer.Crossing.SceneLoaded = true;
         Assert(Applied(peer.Callback(new object())) && peer.Problem == null && peer.Counters == before && peer.Local.Reentries == 1, "World-load callback joins early attempt without mutations");
     }

@@ -9,47 +9,6 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-// One bridge root with child colliders, and one separate track-owned trestle beside it.
-class FakeCollider {
-    public string Id; public double[] Offset; public bool Enabled = true, ChainActive = true;
-    public string Shape = "BoxCollider size=1,1,1";
-}
-class FakeBridge {
-    public double[] Position = { 50, 5, 7 }, Rotation = { 0, 0, 0, 1 };
-    public bool Active = true, ParentActive = true;
-    public List<FakeCollider> Colliders = new List<FakeCollider> {
-        new FakeCollider { Id = "Steel#1", Offset = new[] { 0.0, 2.0, 0.0 } },
-        new FakeCollider { Id = "Abutments#2", Offset = new[] { 10.0, 0.0, 0.0 }, Shape = "MeshCollider mesh=7" }
-    };
-}
-// Controlled world: map coordinates are world coordinates plus Origin on X.
-class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
-    public double[] TrestlePosition = { 60, 4, 7 };
-    // Failure injections.
-    public bool DesyncOnPlacement, MoveTrestleOnPlacement, StaleBoundsOnPlacement, KeepDesync;
-    FakeCollider desynced; double[] desyncOffset;
-    bool staleBounds;
-    public FakeBridgeWorld() { Origin = 1000; }
-    public override BridgeObservation Observe(object target) {
-        var bridge = (FakeBridge)target;
-        var colliders = bridge.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, c.ChainActive,
-            bridge.ParentActive && bridge.Active && c.ChainActive, c.Offset, new double[] { 0, 0, 0, 1 }, !staleBounds));
-        return new BridgeObservation(new ObjectState(new Placement(ToMap(bridge.Position), (double[])bridge.Rotation.Clone()), bridge.Active),
-            bridge.ParentActive && bridge.Active, colliders, "trestle " + String.Join(",", TrestlePosition));
-    }
-    protected override void ApplyActive(object target, bool active) => ((FakeBridge)target).Active = active;
-    protected override void ApplyPlacement(object target, Placement placement) {
-        var bridge = (FakeBridge)target;
-        bridge.Position = ToScene(placement.Position);
-        bridge.Rotation = (double[])placement.Rotation.Clone();
-        // A placement change always resynchronises an earlier desync unless the injection keeps it.
-        if (desynced != null && !KeepDesync) { desynced.Offset = desyncOffset; desynced = null; }
-        // Placement injections fire once; a moved trestle keeps moving and cannot be restored.
-        staleBounds = StaleBoundsOnPlacement; StaleBoundsOnPlacement = false;
-        if (DesyncOnPlacement && desynced == null) { desynced = bridge.Colliders[0]; desyncOffset = desynced.Offset; desynced.Offset = new[] { 3.0, 3.0, 3.0 }; DesyncOnPlacement = false; }
-        if (MoveTrestleOnPlacement) TrestlePosition = new[] { TrestlePosition[0] + 5, TrestlePosition[1], TrestlePosition[2] };
-    }
-}
 static class BridgeTests {
     const string BridgePath = "World/Large Scenery/Ela/Ela Bridge";
     static readonly double[] Turned = { 0, 0.130526, 0, 0.991445 };

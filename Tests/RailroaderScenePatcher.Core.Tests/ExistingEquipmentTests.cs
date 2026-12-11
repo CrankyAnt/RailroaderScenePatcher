@@ -211,8 +211,8 @@ static class ExistingEquipmentTests {
         Assert(!f.Culler.Lists.Contains(f.Outer1) && f.Culler.Lists.Contains(f.Outer2) && f.World.Culling.HandedOver(f.Culler).Contains(f.Outer1)
             && f.World.Native.Registered.Count == 1 && f.World.Culling.Regions(f.Controller).Select(r => r.Owner).SequenceEqual(new object[] { f.Mast1 }), "Outer1 handed over to own sphere");
         f.Culler.Shows = false; Assert(f.Outer1.Active && f.Mast1.Active, "Visible own sphere keeps mast active");
-        f.World.Show(own, false); Assert(!f.Mast1.Active, "Out-of-view own sphere culls mast");
-        f.World.Show(own, true); Assert(f.Mast1.Active && f.Outer1.Active, "Back-in-view own sphere shows mast");
+        FakeGroupWorld.Show(own, false); Assert(!f.Mast1.Active, "Out-of-view own sphere culls mast");
+        FakeGroupWorld.Show(own, true); Assert(f.Mast1.Active && f.Outer1.Active, "Back-in-view own sphere shows mast");
         Assert(Apply(f, Mast("far-mast", position: Near1)).Applied && f.World.Native.Registered.Count == 0 && f.Culler.Lists.Contains(f.Outer1) && f.Culler.Lists.Count == 2, "Returning inside culler releases own sphere");
         var g = new Fixture(); var (_, mapEditor, session) = Session(g);
         bool OnlyTheMast() => g.World.Native.Registered.Count == 1 && g.World.Native.Registered.Single().Owner == g.Mast1 && g.World.Culling.Regions(g.Controller).Count == 1;

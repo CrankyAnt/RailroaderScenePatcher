@@ -89,7 +89,7 @@ static class GroupActivityTests {
         Assert(!refused["enable"].Applied && refused["enable"].Failure == FailureKind.Refused && refused["enable"].RefusalCode == RefusalCode.GroupEnable
             && !sign.Active && sign.Position[0] == 20 && refused["independent"].Applied && !other.Active, "explicit enable of follower refused before mutation; independent applies");
     }
-    static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null, TrackScene tracks = null) {
+    static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null, FakeTrackScene tracks = null) {
         var (world, sign, other, markers) = Setup();
         var capabilities = new SceneCapabilities(() => world.MapIds) { Tracks = tracks };
         capabilities.Add(markers);
@@ -136,7 +136,7 @@ static class GroupActivityTests {
         Assert(session.Recheck(Sign).Applied && s2.Held && !s2.Active && session.ClearActivity(Sign).Applied && !s2.Held && s2.Active, "Recheck unblocks");
     }
     static void FollowingPlacementKeepsGroupActivity() {
-        var tracks = new TrackScene();
+        var tracks = new FakeTrackScene();
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         var (world, sign, _, session, _, _) = Session(tracks: tracks);
         Assert(session.Follow(Sign, FollowAnchor.Endpoint("N1")).Applied && Subscription(sign) == "ela|1" && sign.Active, "Follow keeps group subscription");
@@ -158,7 +158,7 @@ static class GroupActivityTests {
         var engine = new PatchEngine(freshScene);
         for (var i = 0; i < 2; i++) Assert(engine.Apply(store.Patch).Outcomes.Values.Single().Applied, "reload " + i);
         Assert(!freshSign.Active && Subscription(freshSign) == "extension|1|held" && freshSign.Activations == 0 && fresh.Buckets.Values.Sum(b => b.Count) == 1, "reload converges without activating");
-        Assert(Session(store.Patch.Replace(SignPath, "World/Absent")).session.MinimumPatcherVersion == "0.5.0", "unloaded target keeps 0.5.0");
+        Assert(Session(NotNull(store.Patch).Replace(SignPath, "World/Absent")).session.MinimumPatcherVersion == "0.5.0", "unloaded target keeps 0.5.0");
     }
     static void OmittedActivityKeepsAnotherModsDisable() {
         var (world, sign, _, scene) = Setup();

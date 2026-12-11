@@ -9,10 +9,6 @@ using RailroaderScenePatcher.Core.Runtime;
 
 // Retained-world reconciliation: a later load attempt over the same local map keeps the patcher state of the objects that
 // still stand under their identities and releases the state of objects that were reconstructed.
-class ThrowingScene : PeerScene {
-    public bool ThrowOnResolve;
-    public override IReadOnlyList<object> Resolve(TargetIdentity identity) => ThrowOnResolve ? throw new InvalidOperationException("scene not readable") : base.Resolve(identity);
-}
 static class RetainedWorldTests {
     static string Item(string id, string path, double x = 112) => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[" + x + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
     static PeerScene World(out Box board) {

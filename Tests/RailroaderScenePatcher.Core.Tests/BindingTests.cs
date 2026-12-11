@@ -93,7 +93,7 @@ static class BindingTests {
         var pad = new FakeMarker { Id = "Mpad", Segment = "S377", End = "a", Distance = 9, Position = new double[] { 25, 1, 2 }, Shape = FakeMarkerShape.CrossingPad };
         var crossingMarker = new FakeMarker { Id = "Mcrs", Segment = "S377", End = "b", Distance = 4, Position = new double[] { 26, 1, 2 }, Shape = FakeMarkerShape.CrossingType };
         foreach (var (path, m) in new[] { (WhistlePath, whistle), (PadPath, pad), (CrossingMarkerPath, crossingMarker) }) { world.Objects[path] = new List<object> { m }; world.Load(m); world.Relative(m); }
-        var tracks = new TrackScene();
+        var tracks = new FakeTrackScene();
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         var capabilities = new SceneCapabilities(() => world.MapIds) { Tracks = tracks };
         capabilities.Add(new TrackMarkerScene(world, Capability.Unchecked));
@@ -359,7 +359,7 @@ static class BindingTests {
             Assert(ReferenceScan.CanHold(type, typeof(FakeMarker)), "CanHold " + type);
         foreach (var type in new[] { typeof(int), typeof(string), typeof(IList<int>), typeof(List<string>), typeof(double[]), typeof(FakeOwner), typeof(IList<FakeOwner>) })
             Assert(!ReferenceScan.CanHold(type, typeof(FakeMarker)), "!CanHold " + type);
-        Assert(!(new GenericOnlyList<object>() is System.Collections.IList) && !(new GenericOnlyList<FakeMarker>() is System.Collections.IList), "generic-only test containers");
+        Assert(!((object)new GenericOnlyList<object>() is System.Collections.IList) && !((object)new GenericOnlyList<FakeMarker>() is System.Collections.IList), "generic-only test containers");
 
         var (cleanWorld, cleanSign, _, cleanScene) = Setup();
         cleanWorld.Owners.Add(new FakeOwner { Name = "Counter", Fields = { Declared("counts", typeof(IList<int>), () => throw new InvalidOperationException("irrelevant")) } });

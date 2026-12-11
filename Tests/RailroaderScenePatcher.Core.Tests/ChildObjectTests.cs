@@ -298,10 +298,10 @@ static class ChildObjectTests {
         var outside = new[] { 1600.0, 10, 20 };
         var f = new Fixture(membership: true); var (store, editor, session) = Session(f);
         Assert(session.Edit(PartId("Jetty"), new Placement(outside, JettyTurn), null).Applied && editor.Save() == null, "Edit and save");
-        var placement = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value["placement"];
+        var placement = (JObject)JObject.Parse(NotNull(store.Patch))["modifications"].Children<JProperty>().Single().Value["placement"];
         Assert((bool?)placement["separatePart"] == true && Near(placement["position"].Values<double>().ToArray(), outside), "Records separatePart");
         var reload = new Fixture(membership: true);
-        Assert(reload.Engine.Apply(store.Patch).Outcomes.Values.Single().Applied && reload.Engine.Apply(Doc(Group("mill", GroupTarget, GroupTurn))).Outcomes["mill"].Applied
+        Assert(reload.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single().Applied && reload.Engine.Apply(Doc(Group("mill", GroupTarget, GroupTurn))).Outcomes["mill"].Applied
             && Near(reload.MapOf(reload.Jetty).Position, outside) && SameTurn(reload.MapOf(reload.Jetty).Rotation, JettyTurn)
             && Near(reload.MapOf(reload.Platform).Position, InGroup(GroupTarget, GroupTurn, new[] { 0.0, 0, 5 })), "Separate stays; member moves");
     }
@@ -318,12 +318,12 @@ static class ChildObjectTests {
             if (placedByPatch) Assert(f.Engine.Apply(Doc(Part("ramp", "Culled/Ramp", outside).Replace("\"mode\":\"fixed\"", "\"mode\":\"fixed\",\"separatePart\":true"))).Outcomes["ramp"].Applied, "Patch places ramp");
             else { f.Ramp.Offset = new[] { 404.0, 0, 0 }; f.World.MapSeparate.Add(f.Ramp); }
             Assert(f.World.Renders(f.Ramp) && f.World.Renders(f.Platform) && f.Engine.Apply(Doc(Activity(false))).Outcomes["mill"].Applied && !f.World.Renders(f.Platform), "Disable hides member");
-            f.World.See(f.Group, culler, false); Assert(f.World.Renders(f.Ramp) && Near(f.MapOf(f.Ramp).Position, outside), "Separate ignores holder hide");
+            FakeGroupWorld.See(f.Group, culler, false); Assert(f.World.Renders(f.Ramp) && Near(f.MapOf(f.Ramp).Position, outside), "Separate ignores holder hide");
             var sphere = f.World.Native.Registered.Single(r => r.Owner == f.Ramp && r.Culler == culler);
-            f.World.Show(sphere, false); Assert(!f.World.Renders(f.Ramp), "Own sphere culls ramp");
-            f.World.Show(sphere, true); f.Group.Active = false; Assert(!f.World.Renders(f.Ramp), "Game switch hides ramp");
+            FakeGroupWorld.Show(sphere, false); Assert(!f.World.Renders(f.Ramp), "Own sphere culls ramp");
+            FakeGroupWorld.Show(sphere, true); f.Group.Active = false; Assert(!f.World.Renders(f.Ramp), "Game switch hides ramp");
             f.Group.Active = true; Assert(f.Engine.Apply(Doc(Activity(true))).Outcomes["mill"].Applied && f.World.Renders(f.Ramp) && !f.World.Renders(f.Platform), "Enable restores culling");
-            f.World.See(f.Group, culler, true); Assert(f.World.Renders(f.Platform), "Member reappears");
+            FakeGroupWorld.See(f.Group, culler, true); Assert(f.World.Renders(f.Platform), "Member reappears");
         }
     }
 
@@ -465,10 +465,10 @@ static class ChildObjectTests {
         Assert(edits.Edit(PartId("Lamp"), new Placement(new[] { 1095.0, 12, 20 }, Identity), null).Applied && !g.Lamp.Active, "Initial move keeps off");
         g.Lamp.Active = true;
         Assert(edits.Edit(PartId("Lamp"), new Placement(new[] { 1094.0, 12, 20 }, Identity), null).Applied && g.Lamp.Active && editor.Save() == null, "Second move keeps on");
-        var saved = JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value;
+        var saved = JObject.Parse(NotNull(store.Patch))["modifications"].Children<JProperty>().Single().Value;
         Assert(saved["placement"] != null && saved["active"] == null, "No active key written");
         var reloaded = new Fixture(); reloaded.Lamp.Switched = true; reloaded.Lamp.Active = false;
-        Assert(reloaded.Engine.Apply(store.Patch).Outcomes.Values.Single().Applied && !reloaded.Lamp.Active && Near(reloaded.MapOf(reloaded.Lamp).Position, new[] { 1094.0, 12, 20 }), "Reload preserves culler state");
+        Assert(reloaded.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single().Applied && !reloaded.Lamp.Active && Near(reloaded.MapOf(reloaded.Lamp).Position, new[] { 1094.0, 12, 20 }), "Reload preserves culler state");
     }
 
     static void EditOfAPartWithAChildLeavesTheInventoryCurrent() {

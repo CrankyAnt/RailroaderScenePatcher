@@ -66,7 +66,7 @@ static class CoverageTests {
         Assert(observed["Pipr"].Kind == CircuitKind.Tracks && observed["P6id"].Kind == CircuitKind.Detached, "File distinguishes selected and detached");
         f = new Fixture();
         Assert(ApplyOne(f, Cover("reroute", Tracks("Pipr")), "reroute").Applied && f.Scene.Read(f.Crossing).Coverage["P6id"].Kind == CircuitKind.Native
-            && f.Spans(f.Retained) == "Pdlh,P6id,P1db" && f.Scene.Read(f.Other).Coverage["Qi"].Kind == CircuitKind.Native, "Omitted circuits and crossings keep native coverage");
+            && Fixture.Spans(f.Retained) == "Pdlh,P6id,P1db" && f.Scene.Read(f.Other).Coverage["Qi"].Kind == CircuitKind.Native, "Omitted circuits and crossings keep native coverage");
         foreach (var invalid in new[] { "", Detached("Pipr").Replace("true", "false"), Detached("Pipr").Replace("}", ",\"island\":" + Range("Snew", 1, 2) + "}"),
                 Tracks("Pipr").Replace(",\"approachB\":" + Range("Snew", 292, 50), ""), "\"Pipr\":null", "\"Pipr\":{}" }) {
             f = new Fixture(); var refused = ApplyOne(f, Cover("bad", invalid), "bad");
@@ -80,14 +80,14 @@ static class CoverageTests {
         var f = new Fixture(); Assert(f.OldRouteDetects && f.RetainedDetectsBothWays && !f.NewRouteDetectsBothWays, "Initial detection state");
         Assert(ApplyOne(f, Cover("reroute", Tracks("Pipr")), "reroute").Applied, "Reroute applies");
         Assert(f.NewRouteDetectsBothWays && !f.OldRouteDetects && f.OldRouteStillOccupied && f.OldSpans.All(s => f.World.Registered(s) && f.World.Covers(s)), "Selected tracks trigger; old spans remain registered");
-        Assert(f.RetainedDetectsBothWays && f.Spans(f.Retained) == "Pdlh,P6id,P1db" && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted) && f.Crossing.Circuits.Count == 2, "Retained circuit and order preserved");
+        Assert(f.RetainedDetectsBothWays && Fixture.Spans(f.Retained) == "Pdlh,P6id,P1db" && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted) && f.Crossing.Circuits.Count == 2, "Retained circuit and order preserved");
         Assert(f.OwnedRegistered == 3 && f.Rerouted.Spans.All(s => s.Owned && s.Id.StartsWith("CrankyAnt.ScenePatcher.Pipr.", StringComparison.Ordinal))
             && f.Crossing.Position.SequenceEqual(new double[] { 5, 0, 7 }) && f.Scene.Read(f.Crossing).Coverage["Pipr"].Ranges[2].To.Distance == 50, "Owned spans created without moving crossing");
     }
     static void DetachStopsDetectionAndKeepsOthers() {
         var f = new Fixture();
         Assert(ApplyOne(f, Cover("detach", Detached("Pipr")), "detach").Applied && f.Crossing.Circuits.Count == 1 && ReferenceEquals(f.Crossing.Circuits[0], f.Retained)
-            && !f.OldRouteDetects && f.OldRouteStillOccupied && f.RetainedDetectsBothWays && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && f.OwnedRegistered == 0, "Detach stops detection while retaining others");
+            && !f.OldRouteDetects && f.OldRouteStillOccupied && f.RetainedDetectsBothWays && Fixture.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9" && f.OwnedRegistered == 0, "Detach stops detection while retaining others");
         f = new Fixture(); var all = ApplyOne(f, Cover("all", Detached("Pipr") + "," + Detached("P6id")), "all");
         Assert(!all.Applied && all.Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native, "Detaching every circuit refused");
         f = new Fixture(); var split = Apply(f, Cover("first", Detached("P6id")) + "," + Cover("second", Detached("Pipr"), deps: "[\"first\"]"));
@@ -137,7 +137,7 @@ static class CoverageTests {
             f => f.World.Graph.Remove("Pws9")
         }) {
             var f = new Fixture(); setup(f); var outcome = ApplyOne(f, Cover("reroute", Tracks("Pipr")), "reroute");
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9", "Preflight refusal leaves coverage unchanged");
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && Fixture.Spans(f.Rerouted) == "Pcyi,Pipr,Pws9", "Preflight refusal leaves coverage unchanged");
         }
     }
     static void FailureAfterMutationRestoresCoverage() {

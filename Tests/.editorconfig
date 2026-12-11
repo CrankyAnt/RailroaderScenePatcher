@@ -3,13 +3,6 @@
 # Shrink-only legacy analyzer baseline generated from Tests/CodeChecks/lint-baseline.json.
 # Do not add files or diagnostics here; remove entries as legacy files are cleaned up.
 
-[RailroaderScenePatcher.Core.Tests/BaseMapFixture.cs]
-dotnet_diagnostic.CA1859.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
 [RailroaderScenePatcher.Core.Tests/BindingTests.cs]
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CS8600.severity = none
@@ -85,14 +78,6 @@ dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher.Core.Tests/CoverageKit.cs]
-dotnet_diagnostic.CA1001.severity = none
-dotnet_diagnostic.CA1822.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/CoverageTests.cs]
@@ -227,25 +212,9 @@ dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8619.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
-[RailroaderScenePatcher.Core.Tests/FakeCrossingWorld.cs]
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.CA2201.severity = none
-dotnet_diagnostic.CS8618.severity = none
-
-[RailroaderScenePatcher.Core.Tests/FakeInspectionScene.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8618.severity = none
-
 [RailroaderScenePatcher.Core.Tests/FakeMarkerWorld.cs]
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.CA2201.severity = none
-dotnet_diagnostic.CS8601.severity = none
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-
-[RailroaderScenePatcher.Core.Tests/FakeTargetWorld.cs]
-dotnet_diagnostic.CS8618.severity = none
 
 [RailroaderScenePatcher.Core.Tests/FamilyLifecycleContractTests.cs]
 dotnet_diagnostic.CA1861.severity = none
@@ -464,14 +433,7 @@ dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.CS8629.severity = none
 
 [RailroaderScenePatcher.Core.Tests/Program.cs]
-dotnet_diagnostic.CA1825.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.CA2201.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/RailBridgeTests.cs]
 dotnet_diagnostic.CA1001.severity = none
@@ -644,8 +606,4 @@ dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.CA1001.severity = none
 dotnet_diagnostic.CA1825.severity = none
 dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher.Core.Tests/TestFakes.cs]
-dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none

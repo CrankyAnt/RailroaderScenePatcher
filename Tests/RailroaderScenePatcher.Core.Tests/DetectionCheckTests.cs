@@ -8,17 +8,6 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Controlled track for the detection checks: segments by ID and length. The game's route search finds a route for
-// every span unless the fixture lists the span's ends under NoRoutes.
-class FakeDetectionTrack : IDetectionTrack {
-    public readonly Dictionary<string, double> Segments = new Dictionary<string, double>(StringComparer.Ordinal);
-    // The spans, by "lower|upper" key, between whose ends the game's route search finds no route.
-    public readonly HashSet<string> NoRoutes = new HashSet<string>(StringComparer.Ordinal);
-    public FakeDetectionTrack Segment(string id, double length) { Segments[id] = length; return this; }
-    public double? SegmentLength(string segment) => Segments.TryGetValue(segment, out var length) ? length : (double?)null;
-    public static string Key(TrackLocation from, TrackLocation to) => from + "|" + to;
-    public bool HasRoute(TrackLocation lower, TrackLocation upper) => !NoRoutes.Contains(Key(lower, upper));
-}
 static class DetectionCheckTests {
     static TrackLocation At(string segment, string end, double distance) => new TrackLocation(segment, end, distance);
     static FakeDetectionTrack Track() => new FakeDetectionTrack().Segment("S1", 100).Segment("S2", 200).Segment("S3", 100);

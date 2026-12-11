@@ -8,14 +8,13 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Compact synthetic scene fixture covering every patcher family and structural edge case
-// without pinning Railroader map inventories or row counts.
 sealed class BaseMapObject {
     public bool Listed;
-    public string Path, Family, Structure, Expected, Text, Cue;
-    public string[] Components;
-    public double[] At;
-    public Node Node;
+    public required string Path, Expected;
+    public string? Family, Structure, Text, Cue;
+    public required string[] Components;
+    public required double[] At;
+    public Node? Node;
     public string Name => Path.Substring(Path.LastIndexOf('/') + 1);
     public bool TopSceneObject => Listed && Family == SceneObjectRules.Family;
     public bool ChildObject => Listed && Family == SceneObjectRules.ChildFamily;
@@ -24,19 +23,16 @@ sealed class BaseMapObject {
     public BaseMapObject Shows(string cue) { Cue = cue; return this; }
 }
 
-// Game data the name-free rules read, given per node as the cue the game object shows.
 sealed class TestEvidence : ISceneEvidence {
     readonly Dictionary<IHierarchyNode, SceneBox> boxes = new Dictionary<IHierarchyNode, SceneBox>();
     readonly Dictionary<IHierarchyNode, string[]> tags = new Dictionary<IHierarchyNode, string[]>();
     readonly List<SpanEvidence> spans = new List<SpanEvidence>();
     readonly List<TrackEvidence> track = new List<TrackEvidence>();
-    // The rules hand over the unpatched view of a node; the cues are given per live node.
-    public SceneBox BoxOf(IHierarchyNode node) => boxes.TryGetValue(UnpatchedState.Live(node), out var box) ? box : null;
-    public IReadOnlyList<string> PropTags(IHierarchyNode node) => tags.TryGetValue(UnpatchedState.Live(node), out var found) ? found : null;
+    public SceneBox? BoxOf(IHierarchyNode node) => boxes.TryGetValue(UnpatchedState.Live(node), out var box) ? box : null;
+    public IReadOnlyList<string>? PropTags(IHierarchyNode node) => tags.TryGetValue(UnpatchedState.Live(node), out var found) ? found : null;
     public IReadOnlyList<SpanEvidence> Spans => spans;
     public IReadOnlyList<TrackEvidence> Track => track;
 
-    // Measured game data: a box with the given footprint and height, and the nearest rail and spans at the given distances from it.
     public void Measure(Node node, double x, double z, double foot, double height, double rail, params (string Kind, double Distance)[] near) {
         boxes[node] = new SceneBox(new[] { x - foot / 2, 0, z - foot / 2 }, new[] { x + foot / 2, height, z + foot / 2 });
         double[][] Along(double distance) => new[] { new[] { x - 1, 0.3, z + foot / 2 + distance }, new[] { x + 1, 0.3, z + foot / 2 + distance } };
@@ -89,14 +85,14 @@ sealed class BaseMapFixture {
         type == "UnityEngine.Light" || type.EndsWith("Collider", StringComparison.Ordinal)
         || (type.EndsWith("Renderer", StringComparison.Ordinal) && !SceneObjectRules.EffectRenderers.Contains(type) && type != "UnityEngine.CanvasRenderer");
 
-    static BaseMapObject Obj(string path, string family, string structure, double x, double z, string expected, params string[] components) =>
+    static BaseMapObject Obj(string path, string family, string? structure, double x, double z, string expected, params string[] components) =>
         new BaseMapObject { Listed = true, Path = path, Family = family, Structure = structure, At = new[] { x, z }, Expected = expected, Components = components };
     static BaseMapObject Child(string path, double x, double z, params string[] components) =>
         new BaseMapObject { Listed = true, Path = path, Family = SceneObjectRules.ChildFamily, Structure = BaseMapObject.Part, At = new[] { x, z }, Expected = "", Components = components };
     static BaseMapObject Unlisted(string path, double x, double z, params string[] components) =>
         new BaseMapObject { Listed = false, Path = path, At = new[] { x, z }, Expected = "", Components = components };
 
-    static IEnumerable<PlaceSource> SyntheticPlaces() => new[] {
+    static PlaceSource[] SyntheticPlaces() => new[] {
         new PlaceSource(PlaceSourceKind.MapDataArea, "Alarka", new[] { 4144.0, -3108 }),
         new PlaceSource(PlaceSourceKind.MapDataPassengerStop, "Alarka", new[] { 4193.0, -3133 }),
         new PlaceSource(PlaceSourceKind.MapDataArea, "Alarka Jct", new[] { 1604.0, 1659 }),
@@ -129,14 +125,13 @@ sealed class BaseMapFixture {
         new PlaceSource(PlaceSourceKind.MapDataPassengerStop, "Wilmot", new[] { 16483.0, 2296 }),
     };
 
-    static IEnumerable<BaseMapObject> SyntheticObjects() {
+    static BaseMapObject[] SyntheticObjects() {
         const string sc = SceneObjectRules.Family, sStruct = SceneObjects.Structure,
             brysonCrossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett",
             alarkaCrossing = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)",
             nantahalaCrossing = "World/Large Scenery/Nantahala/Crossing Unprotected",
             oldRiver = "World/Roads Bryson/Old River Rd/Crossing Unprotected";
         return new[] {
-            // Area progression containers under World/Large Scenery.
             Unlisted("World/Large Scenery/Alarka", 4350, -3310, SceneObjectRules.AreaProgression),
             Unlisted("World/Large Scenery/Alarka Jct", 1730, 1290, SceneObjectRules.AreaProgression),
             Unlisted("World/Large Scenery/Almond", -6320, -1340, SceneObjectRules.AreaProgression),
@@ -145,7 +140,6 @@ sealed class BaseMapFixture {
             Unlisted("World/Large Scenery/Nantahala", -15586, -10599, SceneObjectRules.AreaProgression),
             Unlisted("World/Large Scenery/Sylva", 25075, -681, SceneObjectRules.AreaProgression),
 
-            // Stations and depots with child parts / ground masks.
             Obj("World/Large Scenery/Alarka Jct/Alarka Jct Station", sc, sStruct, 1733, 1473, "Stations / Flag stops @ Alarka Jct", Mesh).Shows("flag stop"),
             Child("World/Large Scenery/Alarka Jct/Alarka Jct Station/Mask", 1732, 1473, RectMask, Mesh),
             Obj("World/Large Scenery/Alarka/Alarka Depot", sc, sStruct, 4180, -3133, "Stations / Depots @ Alarka", Mesh, Clock),
@@ -153,13 +147,11 @@ sealed class BaseMapFixture {
             Obj("World/Large Scenery/Nantahala/Nantahala Station", sc, sStruct, -15586, -10599, "Stations / Flag stops @ Nantahala", Mesh).Shows("flag stop"),
             Child("World/Large Scenery/Nantahala/Nantahala Station/Hall", -15586, -10599, Mesh),
 
-            // GroupHolder container (Bryson Yard) holding multiple independent lights.
             Obj("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade", sc, sStruct, 4168, 5317, "Lights / Lamp posts @ Bryson", Culler, Mesh),
             Child("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade/Bulb", 4168, 5317, Mesh, Light),
             Obj("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade (1)", sc, sStruct, 4801, 5576, "Lights / Lamp posts @ Bryson", Culler, Mesh),
             Child("World/Large Scenery/Bryson/Bryson Yard/Tall Post Shade (1)/Bulb", 4801, 5575, Mesh, Light),
 
-            // Rail bridges, road bridges, dedicated Bridge family, and bridge construction scenery.
             Obj("World/Large Scenery/Almond/Almond Road Bridge", sc, sStruct, -6338, -1095, "Bridge / Road bridges @ Almond", RectMask, Culler, Mesh),
             Obj("World/Large Scenery/Almond Bridge", sc, sStruct, -6206, 608, "Bridge / Rail bridges @ Almond", Simple, Construction, Mesh),
             Child("World/Large Scenery/Almond Bridge/Deck", -6206, 608, Mesh),
@@ -167,7 +159,6 @@ sealed class BaseMapFixture {
             Obj("World/Large Scenery/Ela/Ela Bridge", SceneFamilies.Bridge, BridgeScene.Structure, 8616, 7275, "Bridge / Rail bridges @ Ela", Culler),
             Obj("World/Large Scenery/Ela/Ela Bridge Scenery", SceneFamilies.BridgeConstruction, ConstructionSceneryScene.Structure, 8617, 7278, "Bridge / Rail bridges @ Ela", Construction),
 
-            // Marker groups and their child track markers.
             Obj("World/Large Scenery/Bryson/Bryson Signs", sc, null, 4400, 5345, "Signs / Other signs @ Bryson", Simple),
             Obj("World/Large Scenery/Bryson/Bryson Signs/Speed Sign (2)", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 5323, 5736, "Signs / Speed signs @ Bryson", TextSync, Marker, Relative, Culler).Says("25"),
             Obj("World/Large Scenery/Bryson/Bryson Signs/Yard Limit", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 4957, 5589, "Signs / Yard limit signs @ Bryson", Marker, Relative, Culler),
@@ -177,7 +168,6 @@ sealed class BaseMapFixture {
             Obj("World/Large Scenery/Sylva/Sylva Signs", sc, null, 24333, -922, "Signs / Yard limit signs @ Sylva"),
             Obj("World/Large Scenery/Sylva/Sylva Signs/Yard Limit Trackside", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 24333, -922, "Signs / Yard limit signs @ Sylva", Marker, Relative, Culler, Text),
 
-            // Protected grade crossing with bell, 3 pads, 2 masts, and detection spans.
             Obj(brysonCrossing, SceneFamilies.CrossingController, CrossingCoverageScene.Structure, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Crossing, KvObj, GlobalKv, GoCuller),
             Obj(brysonCrossing + "/Crossing Bell", SceneFamilies.CrossingBell, ExistingEquipmentScene.BellStructure, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Bell),
             Obj(brysonCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 4387, 5376, "Grade crossing / Crossings with signals @ Bryson", Marker, Relative, Pad),
@@ -188,7 +178,6 @@ sealed class BaseMapFixture {
             Obj(brysonCrossing + "/Track 1 East", SceneFamilies.TrackSpan, null, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Span),
             Obj(brysonCrossing + "/Track 1 Island", SceneFamilies.TrackSpan, null, 4387, 5379, "Grade crossing / Crossings with signals @ Bryson", Span),
 
-            // Unprotected crossings (Alarka Jct, Nantahala, and shared-path Old River Rd).
             Obj(alarkaCrossing + "/Crossing Pad", SceneFamilies.CrossingPad, CrossingPadScene.Structure, 1620, 1211, "Grade crossing / Crossings without signals @ Alarka Jct", Marker, Relative, Pad),
             Obj(alarkaCrossing + "/Sign-Crossing0 (1)", sc, sStruct, 1617, 1216, "Grade crossing / Crossings without signals @ Alarka Jct", Culler, Mesh),
             Obj(alarkaCrossing + "/Sign-Crossing0 (2)", sc, sStruct, 1623, 1206, "Grade crossing / Crossings without signals @ Alarka Jct", Culler, Mesh),
@@ -205,7 +194,6 @@ sealed class BaseMapFixture {
             Obj(oldRiver + "/Whistle Sign E", SceneFamilies.TrackMarker, null, 6913, 5504, "Signs / Whistle signs @ Bryson", Marker, Relative, Culler),
             Obj(oldRiver + "/Whistle Sign E", SceneFamilies.TrackMarker, null, 5680, 5737, "Signs / Whistle signs @ Bryson", Marker, Relative, Culler),
 
-            // Mileposts, location signs, markers (including refused), spawn points, map icons, starters.
             Obj("World/Mile Posts/T-45.1 Origin", SceneFamilies.Milepost, MilepostScene.Structure, 25581, 364, "Signs / Mileposts @ Sylva", Culler, TextSync, Marker, Relative, Milepost),
             Obj("World/Mile Posts/T-47", SceneFamilies.Milepost, MilepostScene.Structure, 23406, -1036, "Signs / Mileposts @ Dillsboro", Culler, TextSync, Marker, Relative, Milepost),
             Obj("World/Large Scenery/Alarka Signs/Speed Sign", SceneFamilies.TrackMarker, TrackMarkerScene.Structure, 1206, 1177, "Signs / Speed signs @ Alarka Jct", TextSync, Marker, Relative, Culler).Says("25"),
@@ -225,7 +213,6 @@ sealed class BaseMapFixture {
             Obj("World/Map Labels/Station Icons/Alarka Jct Station", SceneFamilies.StationMapIcon, StationMapIconRules.Structure, 1735, 1474, "Station map icon @ Alarka Jct", Rect, Canvas, MapIcon),
             Obj("Setups/Starter Equipment Setup/starter-ewh-btrk1", StarterPlacements.Family, StarterPlacementScene.Structure, 12278, 5770, "Starter placement @ Whittier", Marker),
 
-            // Shared-path directional pairs (Alarka branch, Cochran, Andrews, Sylva, E Sylva).
             Obj("World/Signs/Speed - Alarka Branch", SceneFamilies.TrackMarker, null, 2286, -1678, "Signs / Speed signs @ Alarka", TextSync, Marker, Relative, Culler).Says("25"),
             Obj("World/Signs/Speed - Alarka Branch", SceneFamilies.TrackMarker, null, 1859, 775, "Signs / Speed signs @ Alarka Jct", TextSync, Marker, Relative, Culler).Says("25"),
             Obj("World/Signs/Loc: Cochran", SceneFamilies.LocationSign, null, 2250, -474, "Signs / Location signs @ Cochran", Culler, CircleMask, TextSync),
@@ -239,7 +226,7 @@ sealed class BaseMapFixture {
         };
     }
 
-    public BaseMapFixture(IEnumerable<BaseMapObject> extra = null) {
+    public BaseMapFixture(IEnumerable<BaseMapObject>? extra = null) {
         MapData.AddRange(SyntheticPlaces());
         Objects.AddRange(SyntheticObjects());
         if (extra != null) Objects.AddRange(extra);
@@ -278,7 +265,7 @@ sealed class BaseMapFixture {
         var crossingSpan = false;
         if (o.Family == SceneFamilies.TrackSpan)
             for (var parent = node.Parent; parent != null; parent = parent.Parent) crossingSpan |= parent.Components.Contains(SceneObjectRules.CrossingController);
-        return SceneObjectRules.ClassOf(node, o.Family, crossingSpan, Evidence);
+        return SceneObjectRules.ClassOf(node, NotNull(o.Family), crossingSpan, Evidence);
     }
     public string Outcome(BaseMapObject o) => ClassOf(o) + " @ " + (Places.Of(o.Path, o.At)?.Name ?? "no place");
 
@@ -286,18 +273,18 @@ sealed class BaseMapFixture {
         var roots = Verdicts.Where(v => v.Disposition == GroupDisposition.Group || v.Disposition == GroupDisposition.InspectionOnly)
             .GroupBy(v => v.Path).ToDictionary(g => g.Key, g => g.First());
         var controllers = new HashSet<string>(Objects.Where(o => o.Listed && o.Family == SceneFamilies.CrossingController).Select(o => o.Path));
-        string Above(string path, Func<string, bool> found) {
+        string? Above(string path, Func<string, bool> found) {
             for (var slash = path.LastIndexOf('/'); slash > 0; slash = path.LastIndexOf('/')) { path = path.Substring(0, slash); if (found(path)) return path; }
             return null;
         }
         source = new Dictionary<SceneObservation, BaseMapObject>();
         var rows = new List<SceneObservation>();
         foreach (var o in Objects.Where(o => o.Listed)) {
-            SceneObjectVerdict root = null;
+            SceneObjectVerdict? root = null;
             if (o.TopSceneObject) roots.TryGetValue(o.Path, out root);
             var structure = root?.Disposition == GroupDisposition.Group ? SceneObjects.Structure : o.Structure;
             var row = new SceneObservation(new object(), new TargetIdentity("BushnellWhittier-MapManager", o.Path, "UnityEngine.Transform", structure),
-                o.Family, true, new[] { o.At[0], 0, o.At[1] }, new double[] { 0, 0, 0, 1 },
+                NotNull(o.Family), true, new[] { o.At[0], 0, o.At[1] }, new double[] { 0, 0, 0, 1 },
                 Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", new SceneObservationDetails {
                     InspectionOnly = root?.Disposition == GroupDisposition.InspectionOnly ? root.Reason : null,
                     GroupPath = o.ChildObject ? Above(o.Path, roots.ContainsKey) : null, Category = root?.Category, Kind = root?.Kind,

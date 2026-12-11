@@ -106,9 +106,9 @@ static class GameSwitchTests {
         editor.Redo(); Assert(!f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.Progression, "Redo holds off");
         f.Progression(f.Cochran, false); f.Progression(f.Cochran, true); Assert(!f.Cochran.Active, "Redo blocks progression");
         editor.Undo(); Assert(f.Cochran.Active && f.Warned(f.Cochran) == GameSwitch.None, "Undo while on switches on");
-        editor.Redo(); Assert(editor.Save() == null && (bool?)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value["active"] == false, "Save writes disable");
+        editor.Redo(); Assert(editor.Save() == null && (bool?)JObject.Parse(NotNull(store.Patch))["modifications"].Children<JProperty>().Single().Value["active"] == false, "Save writes disable");
         var fresh = new Stations(); fresh.Progression(fresh.Cochran, false);
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !fresh.Cochran.Active && fresh.Warned(fresh.Cochran) == GameSwitch.Progression, "reload holds disable");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && !fresh.Cochran.Active && fresh.Warned(fresh.Cochran) == GameSwitch.Progression, "reload holds disable");
         fresh.Progression(fresh.Cochran, true); Assert(!fresh.Cochran.Active, "reload blocks progression");
         fresh.Progression(fresh.Alarka, false); fresh.Progression(fresh.Alarka, true); Assert(fresh.Alarka.Active, "control follows progression");
     }
@@ -222,7 +222,7 @@ static class GameSwitchTests {
         Assert(!icon.Active && !w.Registered.Contains(icon) && w.Switches.Activity.HeldAgainst(icon) == GameSwitch.Progression, "Redo holds the icon off the map with the warning");
         Assert(editor.Save() == null, "Save succeeds");
         var fresh = IconFixture(out var reloaded, out var freshControl, out var freshEngine);
-        Assert(freshEngine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "The reloaded world applies the icon's disable");
+        Assert(freshEngine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "The reloaded world applies the icon's disable");
         fresh.Switches.Write(reloaded, false); fresh.Switches.Write(reloaded, true);
         Assert(!reloaded.Active && !fresh.Registered.Contains(reloaded), "Progression after the reload does not put the disabled icon on the map");
         outcome = new PatchEditingSession(freshEngine, new NativeMapEditor(), new Store { Patch = store.Patch, Info = store.Info }).Remove(IconId(CochranIcon));
@@ -269,7 +269,7 @@ static class GameSwitchTests {
         editor.Redo(); Assert(!sign.Active && w.Registrations(sign).Count == 0 && w.Switches.Activity.HeldAgainst(sign) == GameSwitch.MapFeature, "Redo holds sign off");
         w.Switches.Write(signals, false); w.Switches.Write(signals, true); Assert(!sign.Active && editor.Save() == null, "later unlock keeps off and saves");
         var fresh = MarkerFixture(out var reloaded, out var freshControl, out var freshSignals, out var freshEngine);
-        Assert(freshEngine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "reload disables sign");
+        Assert(freshEngine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && !reloaded.Active, "reload disables sign");
         fresh.Switches.Write(freshSignals, true);
         Assert(!reloaded.Active && fresh.Registrations(reloaded).Count == 0 && freshControl.Active, "reload unlock skips disabled sign");
         var cleared = new PatchEditingSession(freshEngine, new NativeMapEditor(), new Store { Patch = store.Patch, Info = store.Info }).ClearActivity(MarkerId(Sylva));

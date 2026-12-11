@@ -137,9 +137,9 @@ static class PartCullingTests {
         var g = Plain(); var root = Root(g);
         Assert(Applies(g, Part("far-jetty", "Jetty", new[] { 1160.0, 10, 20 }), Part("post", "Jetty/Post", new[] { 1101.0, 10, 20 })), "Post back inside root");
         var jetty = Spheres(g).Single(); Assert(jetty.Owner == g.Jetty, "Post needs no sphere");
-        g.World.Show(jetty, false); Assert(g.Jetty.Active && g.Post.Active && g.Group.Active, "Root sphere shows both");
-        g.World.See(g.Group, root, false); g.World.Show(jetty, true); Assert(g.Jetty.Active && !g.Post.Active && g.Group.Active, "Jetty sphere shows jetty only");
-        g.World.Show(jetty, false); Assert(!g.Group.Active, "Both hidden hides group");
+        FakeGroupWorld.Show(jetty, false); Assert(g.Jetty.Active && g.Post.Active && g.Group.Active, "Root sphere shows both");
+        FakeGroupWorld.See(g.Group, root, false); FakeGroupWorld.Show(jetty, true); Assert(g.Jetty.Active && !g.Post.Active && g.Group.Active, "Jetty sphere shows jetty only");
+        FakeGroupWorld.Show(jetty, false); Assert(!g.Group.Active, "Both hidden hides group");
         var h = Plain();
         Assert(Applies(h, Part("far-jetty", "Jetty", new[] { 1160.0, 10, 20 }), Part("post", "Jetty/Post", new[] { 1100.0, 10, 5020 })) && Spheres(h).Count == 2 && Spheres(h).Any(s => s.Owner == h.Post) && Spheres(h).Any(s => s.Owner == h.Jetty), "Post outside both gets own");
     }
@@ -148,10 +148,10 @@ static class PartCullingTests {
         var f = new Fixture(); var root = Root(f); var own = OnJetty(f); own.Simple = true;
         var (_, _, session) = Session(f);
         Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && Spheres(f).Count == 0 && own.Radius == 10 && own.Handler != null && root.Handler != null, "Own simple culler kept and wrapped");
-        f.World.See(f.Group, own, false); Assert(!f.Jetty.Active && f.Group.Active, "Own culler hides jetty");
-        f.World.See(f.Group, root, false); Assert(!f.Group.Active, "Both hidden hides group");
-        f.World.See(f.Group, own, true); Assert(f.Jetty.Active && f.Group.Active && !f.Platform.Active, "Own culler keeps group active");
-        f.World.See(f.Group, root, true);
+        FakeGroupWorld.See(f.Group, own, false); Assert(!f.Jetty.Active && f.Group.Active, "Own culler hides jetty");
+        FakeGroupWorld.See(f.Group, root, false); Assert(!f.Group.Active, "Both hidden hides group");
+        FakeGroupWorld.See(f.Group, own, true); Assert(f.Jetty.Active && f.Group.Active && !f.Platform.Active, "Own culler keeps group active");
+        FakeGroupWorld.See(f.Group, root, true);
         Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == null && root.Handler == null && f.World.Culling.Leftovers.Count == 0, "Remove restores handlers");
     }
 
@@ -162,7 +162,7 @@ static class PartCullingTests {
         var own = Spheres(f).Single();
         string Now() => (f.Group.Active ? "root " : "") + (f.Jetty.Active ? "jetty " : "") + (rail.Active ? "rail " : "") + (f.Post.Active ? "post " : "") + (f.Platform.Active ? "platform" : "");
         foreach (var (rootOn, ownOn, expected) in new[] { (false, false, ""), (false, true, "root jetty post "), (true, false, "root jetty rail platform"), (true, true, "root jetty rail post platform") }) {
-            f.World.See(f.Group, root, rootOn); f.World.Show(own, ownOn);
+            FakeGroupWorld.See(f.Group, root, rootOn); FakeGroupWorld.Show(own, ownOn);
             Assert(expected == "" ? !f.Group.Active : Now() == expected, $"({rootOn},{ownOn}) -> {Now()}");
         }
     }
@@ -175,7 +175,7 @@ static class PartCullingTests {
         Assert(session.Edit(PartId("Jetty/Post"), null, false).Applied && !f.Post.Active && Spheres(f).Count == 0, "Disabling releases sphere");
         var (g, sphere) = WithFarPost();
         Assert(g.World.Culling.SetDesired(g.Post, false), "Owned by culling");
-        g.World.Show(sphere, false); g.World.Show(sphere, true);
+        FakeGroupWorld.Show(sphere, false); FakeGroupWorld.Show(sphere, true);
         Assert(!g.Post.Active && g.Jetty.Active, "Undesired part stays off");
 
         var (d, _) = WithFarPost(); var root = Root(d); var (_, _, ds) = Session(d);
@@ -187,13 +187,13 @@ static class PartCullingTests {
     static void ObservedActivityIsTheModdersValue() {
         var (f, own) = WithFarPost(); var root = Root(f); var (_, _, session) = Session(f);
         var inventory = new SceneInventory(f); inventory.Refresh();
-        f.World.Show(own, false);
+        FakeGroupWorld.Show(own, false);
         Assert(!f.Post.Active && f.Parts.Read(f.Post).Active == true && f.World.Observe(f.Group).Parts.Single(p => ReferenceEquals(p.Handle, f.Post)).ActiveSelf, "Part reads modder activity");
-        f.World.See(f.Group, root, false);
+        FakeGroupWorld.See(f.Group, root, false);
         Assert(!f.Group.Active && f.World.Observe(f.Group).Root.Active == true, "Group reads modder activity");
         inventory.CheckFreshness();
         Assert(!inventory.IsStale && session.Edit(PartId("Ramp"), new Placement(new[] { 1103.0, 10, 20 }, Identity), null).Applied, "Not stale while culled");
-        f.World.See(f.Group, root, true); f.World.Show(Spheres(f).Single(), true);
+        FakeGroupWorld.See(f.Group, root, true); FakeGroupWorld.Show(Spheres(f).Single(), true);
         inventory.CheckFreshness(); Assert(f.Post.Active && f.Platform.Active, "Camera shows both again");
     }
 
@@ -228,7 +228,7 @@ static class PartCullingTests {
     static void RendererCullersKeepTheirCulling() {
         var f = new Fixture(); var own = OnJetty(f);
         Assert(Applies(f, Part("far-jetty", "Jetty", new[] { 1160.0, 10, 20 })) && own.Renders.Count == 2 && own.Radius == 10
-            && Near(own.Registered, new[] { 160.0, 10, 20 }) && Spheres(f).Single().Kind == CullerKind.Simple && !f.World.Plan.HandOvers.Any(), "Part renderer culler stays local");
+            && Near(own.Registered, new[] { 160.0, 10, 20 }) && Spheres(f).Single().Kind == CullerKind.Simple && !NotNull(f.World.Plan).HandOvers.Any(), "Part renderer culler stays local");
 
         var g = Plain();
         var container = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Serialized = 100, Renders = { g.Platform.Renderer, g.Jetty.Renderer, g.Post.Renderer } };
@@ -237,7 +237,7 @@ static class PartCullingTests {
         var simple = Spheres(g).Single(s => s.Kind == CullerKind.Simple); var renderer = Spheres(g).Single(s => s.Kind == CullerKind.Renderer);
         Assert(container.Renders.Count == 1 && container.Renders[0] == g.Platform.Renderer && container.Radius == 100, "Moved renderers left container");
         foreach (var (sOn, rOn, draws) in new[] { (false, true, false), (true, false, false), (true, true, true) }) {
-            g.World.Show(simple, sOn); g.World.Show(renderer, rOn);
+            FakeGroupWorld.Show(simple, sOn); FakeGroupWorld.Show(renderer, rOn);
             Assert((g.Group.Active && g.Jetty.Active && g.Jetty.Renderer.Enabled) == draws, $"Draws({sOn},{rOn})");
         }
         container.Shows = false;
@@ -257,8 +257,8 @@ static class PartCullingTests {
         var after = HideLamp("hide-lamp-after");
         Assert(!after.Applied && after.Failure == FailureKind.Refused && after.Error == before.Error && f.Parts.Read(f.Lamp).Active == null, "Refusal unchanged");
         var sphere = Spheres(f).Single(s => s.Kind == CullerKind.GameObject);
-        f.World.Show(sphere, false); Assert(!f.Lamp.Active && f.Ramp.Active, "Sphere hides lamp");
-        f.World.Show(sphere, true); Assert(f.Lamp.Active, "Sphere shows lamp");
+        FakeGroupWorld.Show(sphere, false); Assert(!f.Lamp.Active && f.Ramp.Active, "Sphere hides lamp");
+        FakeGroupWorld.Show(sphere, true); Assert(f.Lamp.Active, "Sphere shows lamp");
         lamps.Lists.Add(f.Platform);
         Assert(Applies(f, Part("far-lamp", "Lamp", new[] { 1170.0, 12, 30 })) && lamps.Lists.SequenceEqual(new[] { f.Ramp, f.Platform }) && f.World.Culling.HandedOver(lamps).SequenceEqual(new object[] { f.Lamp }), "External list untouched");
         lamps.Shows = false;
@@ -268,9 +268,9 @@ static class PartCullingTests {
         var g = Plain(); var root = Root(g);
         var unmoved = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { g.Ramp }, Radius = 6, Serialized = 6 }; g.Group.Cullers.Add(unmoved);
         Assert(Applies(g, Part("far-post", "Jetty/Post", FarPost)), "Other part moves");
-        unmoved.Shows = false; g.Ramp.Active = false; g.World.See(g.Group, root, false); g.World.See(g.Group, root, true);
+        unmoved.Shows = false; g.Ramp.Active = false; FakeGroupWorld.See(g.Group, root, false); FakeGroupWorld.See(g.Group, root, true);
         Assert(!g.Ramp.Active && g.Platform.Active && unmoved.Lists.Single() == g.Ramp, "Unmoved listed part stays its culler's");
-        Assert(Applies(g, Part("far-post", "Jetty/Post", new[] { 1170.0, 10, 14 })) && !g.Ramp.Active && !g.World.Plan.Nodes.Any(n => n.Handle == g.Ramp), "Later edit leaves it to culler");
+        Assert(Applies(g, Part("far-post", "Jetty/Post", new[] { 1170.0, 10, 14 })) && !g.Ramp.Active && !NotNull(g.World.Plan).Nodes.Any(n => n.Handle == g.Ramp), "Later edit leaves it to culler");
     }
 
     static void MovedPartBelowListedObjectShows() {
@@ -284,14 +284,14 @@ static class PartCullingTests {
                 Assert(Spheres(f).Count == 1 && !Spheres(f).Any(s => s.Owner == f.Jetty) && Near(f.World.Native.Sphere(own).ToArray(), new[] { 1160.0, 10, 14, Math.Sqrt(0.75) })
                     && f.World.Culling.Regions(f.Group).Select(r => r.Owner).SequenceEqual(new object[] { f.Post }), "Empty parent uses part sphere only");
                 lister.Shows = false; Assert(f.Jetty.Active && f.Post.Active, "Post sphere keeps jetty on");
-                f.World.Show(own, false); Assert(!f.Jetty.Active, "Hidden own sphere hides jetty");
-                f.World.Show(own, true); Assert(f.Jetty.Active && f.Post.Active, "Visible own sphere restores");
+                FakeGroupWorld.Show(own, false); Assert(!f.Jetty.Active, "Hidden own sphere hides jetty");
+                FakeGroupWorld.Show(own, true); Assert(f.Jetty.Active && f.Post.Active, "Visible own sphere restores");
             } else {
                 var standIn = Spheres(f).Single(s => s.Owner == f.Jetty);
                 Assert(Near(f.World.Native.Sphere(standIn).ToArray(), new[] { 1100.0, 10, 20, 8 }), "Stand-in uses culler sphere");
-                f.World.Show(standIn, false); Assert(f.Jetty.Active && f.Post.Active, "Post sphere shows");
-                f.World.Show(own, false); Assert(!f.Jetty.Active, "Both hidden hides jetty");
-                f.World.Show(standIn, true); Assert(f.Jetty.Active && !f.Post.Active, "Stand-in only hides post");
+                FakeGroupWorld.Show(standIn, false); Assert(f.Jetty.Active && f.Post.Active, "Post sphere shows");
+                FakeGroupWorld.Show(own, false); Assert(!f.Jetty.Active, "Both hidden hides jetty");
+                FakeGroupWorld.Show(standIn, true); Assert(f.Jetty.Active && !f.Post.Active, "Stand-in only hides post");
                 lister.Shows = false;
             }
             Assert(Applies(f, Part("far-post", "Jetty/Post", new[] { 1101.0, 10, 14 })) && Spheres(f).Count == 0 && lister.Lists.Single() == f.Jetty && !f.Jetty.Active, "Return restores list and state");
@@ -319,7 +319,7 @@ static class PartCullingTests {
         var gs = Spheres(g).SingleOrDefault(s => s.Owner == g.Jetty);
         Assert(gs != null && Near(g.World.Native.Sphere(gs).ToArray(), new[] { 1100.0, 10, 20, 8 }) && !Spheres(g).Any(s => s.Owner == g.Post)
             && gl.Lists.Count == 0 && g.World.Culling.HandedOver(gl).Single() == g.Jetty, "Keeps stand-in for game sphere");
-        gl.Shows = false; g.World.Show(gs, false); Assert(g.Jetty.Active && g.Post.Active, "Simple sphere keeps post shown");
+        gl.Shows = false; FakeGroupWorld.Show(gs, false); Assert(g.Jetty.Active && g.Post.Active, "Simple sphere keeps post shown");
 
         var h = Plain(); h.Jetty.Empty = true; var hl = Lister(h); var (_, mapEditor, session) = Session(h);
         Assert(session.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && Spheres(h).Single().Owner == h.Post && hl.Lists.Count == 0, "Edit hands over");
@@ -341,8 +341,8 @@ static class PartCullingTests {
             var own = Spheres(f).Single(s => s.Owner == frame); var jetty = Spheres(f).Single(s => s.Owner == f.Jetty);
             Assert(owners.Count == 3 && owners.Contains(f.Post) && !owners.Contains(pin)
                 && Near(f.World.Native.Sphere(own).ToArray(), new[] { 1100.0, 10, 20, 2 }) && wide.Lists.Count == 0 && narrow.Lists.Count == 0, "Stand-ins order independent");
-            f.World.Show(own, false); Assert(frame.Active && pin.Active, "Wide stand-in shows pin");
-            f.World.Show(jetty, false); Assert(!pin.Active, "Both hidden hides pin");
+            FakeGroupWorld.Show(own, false); Assert(frame.Active && pin.Active, "Wide stand-in shows pin");
+            FakeGroupWorld.Show(jetty, false); Assert(!pin.Active, "Both hidden hides pin");
         }
     }
 
@@ -370,18 +370,18 @@ static class PartCullingTests {
                 && Near(f.World.Native.Sphere(far).Take(3).ToArray(), new[] { 1100.0, 10, 5020 }) && Near(f.World.Native.Sphere(post).Take(3).ToArray(), FarPost), "Spheres at parts");
             if (!emptyReturning) {
                 lister.Shows = false;
-                f.World.Show(post, false); Assert(f.Jetty.Active && rail.Active && !f.Post.Active, "One sphere keeps jetty on");
-                f.World.Show(far, false); Assert(!f.Jetty.Active, "Both hidden hides jetty");
-                f.World.Show(post, true); f.World.Show(far, true);
+                FakeGroupWorld.Show(post, false); Assert(f.Jetty.Active && rail.Active && !f.Post.Active, "One sphere keeps jetty on");
+                FakeGroupWorld.Show(far, false); Assert(!f.Jetty.Active, "Both hidden hides jetty");
+                FakeGroupWorld.Show(post, true); FakeGroupWorld.Show(far, true);
             }
             var stays = returning == "Post" ? rail : f.Post;
             Assert(Applies(f, Part("far-post", "Jetty/Post", returning == "Post" ? new[] { 1101.0, 10, 14 } : FarPost), Part("far-rail", "Jetty/Rail", returning == "Rail" ? new[] { 1099.0, 10, 14 } : new[] { 1100.0, 10, 5020 })), returning + " returns");
             var left = Spheres(f).SingleOrDefault(s => s.Owner == stays);
             var controller = emptyReturning ? left : Spheres(f).SingleOrDefault(s => s.Owner == f.Jetty);
             Assert(left != null && controller != null && Spheres(f).Count == (emptyReturning ? 1 : 2) && lister.Lists.Count == 0 && f.World.Culling.HandedOver(lister).Single() == f.Jetty, "Stand-in iff returned has presence");
-            if (!emptyReturning) f.World.Show(left, false);
-            f.World.Show(controller, false); Assert(!f.Jetty.Active && f.World.Culling.HandedOver().Single().Item3 == false, "Hand-over hides");
-            f.World.Show(controller, true); Assert(f.Jetty.Active && f.World.Culling.HandedOver().Single().Item3, "Hand-over shows");
+            if (!emptyReturning) FakeGroupWorld.Show(left, false);
+            FakeGroupWorld.Show(controller, false); Assert(!f.Jetty.Active && f.World.Culling.HandedOver().Single().Item3 == false, "Hand-over hides");
+            FakeGroupWorld.Show(controller, true); Assert(f.Jetty.Active && f.World.Culling.HandedOver().Single().Item3, "Hand-over shows");
         }
     }
 
@@ -392,9 +392,9 @@ static class PartCullingTests {
             Lister(f);
             Assert(Applies(f, Part("far-jetty", "Jetty", new[] { 1160.0, 10, 20 }), Part("far-post", "Jetty/Post", new[] { 1100.0, 10, 5020 })), "Both move out");
             var gate = Spheres(f).Single(s => s.Owner == f.Jetty && s.Kind == CullerKind.GameObject); var post = Spheres(f).Single(s => s.Owner == f.Post);
-            f.World.Show(gate, false); Assert(f.Jetty.Active && f.Post.Active && f.Group.Active, "Post sphere keeps jetty on");
-            f.World.Show(post, false); Assert(!f.Jetty.Active, "Both hidden hides jetty");
-            f.World.Show(gate, true); Assert(f.Jetty.Active && !f.Post.Active, "Gate only hides post");
+            FakeGroupWorld.Show(gate, false); Assert(f.Jetty.Active && f.Post.Active && f.Group.Active, "Post sphere keeps jetty on");
+            FakeGroupWorld.Show(post, false); Assert(!f.Jetty.Active, "Both hidden hides jetty");
+            FakeGroupWorld.Show(gate, true); Assert(f.Jetty.Active && !f.Post.Active, "Gate only hides post");
         }
     }
 
@@ -403,8 +403,8 @@ static class PartCullingTests {
         Assert(Applies(f, Part("far-post", "Jetty/Post", FarPost)), "Applies");
         var own = Spheres(f).SingleOrDefault(s => s.Owner == f.Post);
         Assert(own != null && own.Culler == root && own.Kind == CullerKind.Simple, "Gets simple sphere stand-in");
-        f.World.See(f.Group, root, false); Assert(f.Group.Active && f.Jetty.Active && f.Post.Active && !f.Platform.Active, "Simple sphere hides platform only");
-        f.World.Show(own, false); Assert(!f.Group.Active, "Both hidden hides group");
+        FakeGroupWorld.See(f.Group, root, false); Assert(f.Group.Active && f.Jetty.Active && f.Post.Active && !f.Platform.Active, "Simple sphere hides platform only");
+        FakeGroupWorld.Show(own, false); Assert(!f.Group.Active, "Both hidden hides group");
     }
 
     static (Func<string, Node> At, IReadOnlyList<SceneObjectVerdict> verdicts, string[] parts) BuildExtractWorld(IEnumerable<string[]> rows, IEnumerable<string> listed, bool markAll) {
@@ -451,12 +451,12 @@ static class PartCullingTests {
         var container = new FakeCuller { Id = ".|Helpers.Culling.RendererCuller", Simple = false, Radius = 100, Serialized = 100, Renders = { f.Platform.Renderer, f.Jetty.Renderer, f.Post.Renderer } }; f.Group.Cullers.Add(container);
         Assert(Applies(f, Part("far-lamp", "Lamp", new[] { 1160.0, 12, 30 }), Part("far-jetty", "Jetty", new[] { 6100.0, 10, 20 }))
             && lamps.Lists.Count == 1 && container.Renders.Count == 1 && root.Handler != null && Spheres(f).Count > 0, "Own culling active");
-        f.World.See(f.Group, root, false); Assert(f.Group.Active, "Moved parts keep root on");
+        FakeGroupWorld.See(f.Group, root, false); Assert(f.Group.Active, "Moved parts keep root on");
         f.Scene.Dispose();
         Assert(Spheres(f).Count == 0 && f.World.Culling.RegionCount == 0 && root.Handler == null && lamps.Lists.Count == 2 && lamps.Lists.Count(l => l == f.Lamp) == 1 && container.Renders.Count == 3 && !f.Group.Active, "Dispose restores game culling");
-        f.World.See(f.Group, root, true); f.World.See(f.Group, root, false); Assert(!f.Group.Active, "Game handler active");
+        FakeGroupWorld.See(f.Group, root, true); FakeGroupWorld.See(f.Group, root, false); Assert(!f.Group.Active, "Game handler active");
         var (g, _) = WithFarPost(); var other = Root(g);
-        g.World.Culling.Unload(); g.World.See(g.Group, other, false);
+        g.World.Culling.Unload(); FakeGroupWorld.See(g.Group, other, false);
         Assert(!g.Group.Active, "Unowned handler forwards to game");
     }
 
@@ -467,13 +467,13 @@ static class PartCullingTests {
             var calls = fx.World.Native.ManagerCalls + fx.World.Native.Writes;
             fx.World.Culling.Tick(); fx.World.Culling.Tick();
             Assert(fx.World.Native.ManagerCalls + fx.World.Native.Writes == calls && fx.World.Culling.Waiting, "Idle while asleep");
-            fx.World.Start(culler); fx.World.Culling.Tick();
+            FakeGroupWorld.Start(culler); fx.World.Culling.Tick();
             Assert(!fx.World.Culling.Waiting, "Installed on start");
             afterWake();
         }
         var f = Plain(); var root = Root(f); root.Started = false;
         WaitStart(f, root, Part("far-post", "Jetty/Post", FarPost), () => Assert(root.Handler == null && f.Post.Active, "Root waits"),
-            () => { Assert(root.Handler != null, "Root wrapped"); f.World.See(f.Group, root, false); Assert(f.Group.Active && !f.Platform.Active, "Operates"); });
+            () => { Assert(root.Handler != null, "Root wrapped"); FakeGroupWorld.See(f.Group, root, false); Assert(f.Group.Active && !f.Platform.Active, "Operates"); });
         var g = new Fixture(); var own = OnJetty(g); own.Simple = true; own.Started = false;
         WaitStart(g, own, Part("far-jetty", "Jetty", new[] { 1160.0, 10, 20 }), () => Assert(own.Handler == null && Root(g).Handler != null, "Part waits"),
             () => Assert(own.Handler != null, "Part wrapped"));
@@ -488,16 +488,16 @@ static class PartCullingTests {
 
     static void StaleCallbacksWriteNothing() {
         var (f, own) = WithFarPost(); var (_, _, session) = Session(f); var writes = f.World.Native.Writes;
-        f.World.Native.ManagersGone = true; f.World.Show(own, false); f.World.Native.ManagersGone = false;
+        f.World.Native.ManagersGone = true; FakeGroupWorld.Show(own, false); f.World.Native.ManagersGone = false;
         Assert(f.World.Native.Writes == writes && f.Post.Active, "Gone manager ignored");
-        f.Group.Parts.Remove(f.Post); f.World.Show(own, false); f.Group.Parts.Add(f.Post);
+        f.Group.Parts.Remove(f.Post); FakeGroupWorld.Show(own, false); f.Group.Parts.Add(f.Post);
         Assert(f.World.Native.Writes == writes, "Destroyed part ignored");
         Assert(session.Edit(PartId("Jetty/Post"), new Placement(FarPost, Identity), null).Applied && session.Remove(PartId("Jetty/Post")).Applied && own.Removed, "Removal releases");
-        writes = f.World.Native.Writes; f.World.Show(own, false);
+        writes = f.World.Native.Writes; FakeGroupWorld.Show(own, false);
         Assert(f.World.Native.Writes == writes && f.Post.Active, "Removed registration ignored");
         var (g, sphere) = WithFarPost(); var faults = new List<string>();
         g.World.Culling.Fault = faults.Add; g.World.Native.FailWrites = true;
-        g.World.Show(sphere, false); g.World.Show(sphere, false);
+        FakeGroupWorld.Show(sphere, false); FakeGroupWorld.Show(sphere, false);
         Assert(faults.Count == 1 && g.World.Culling.Waiting, "Failure reported once");
         g.World.Native.FailWrites = false; g.World.Culling.Tick(); Assert(!g.Post.Active && !g.World.Culling.Waiting, "Next tick repairs");
     }

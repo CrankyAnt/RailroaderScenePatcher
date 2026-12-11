@@ -21,7 +21,7 @@ sealed class ActionMapEditor : NativeMapEditor, INativeHistoryActions {
 
 sealed class MemoryFiles : IModFiles {
     public readonly Dictionary<string, byte[]> Data = new Dictionary<string, byte[]>();
-    public Action<string> AfterWrite, BeforeRead;
+    public Action<string>? AfterWrite, BeforeRead;
     public int BackupReads, Writes;
     public bool Exists(string path) => Data.ContainsKey(path);
     public byte[] Read(string path) { BeforeRead?.Invoke(path); return Data[path].ToArray(); }
@@ -33,12 +33,12 @@ sealed class MemoryFiles : IModFiles {
 }
 
 sealed class BackupStore : Store, IVersionBackupStorage {
-    public string Backup;
-    public Action BeforeBackup;
+    public string? Backup;
+    public Action? BeforeBackup;
     public bool FailReserve;
     public string ReserveVersionBackup() => FailReserve ? throw new IOException("reserve failed") : "Data/scene-patches.json.backup-test";
     public string RelativeVersionBackup(string path) => path;
-    public string VersionFingerprint() => Patch;
+    public string? VersionFingerprint() => Patch;
     public string BackupScenePatchFile() => BackupScenePatchFile(ReserveVersionBackup());
     public string BackupScenePatchFile(string path) { BeforeBackup?.Invoke(); Backup = Patch; return path; }
     public void RemoveVersionBackupIfUnchanged(string path) { Backup = null; }
@@ -55,7 +55,7 @@ sealed class EditSessionWorld {
     public PatchEngine Engine;
     public PatchEditingSession Session;
     public bool AtUnderlying => Box.X == -93 && Box.Position[1] == 8 && Box.Position[2] == 9 && Box.Rotation.SequenceEqual(new[] { 0.0, 1.0, 0.0, 0.0 }) && Box.Active;
-    public EditSessionWorld(string patch = null, string info = null, IStorage files = null, string[] maps = null, string[] mapPatches = null, string scenePatchFileKey = "") {
+    public EditSessionWorld(string? patch = null, string? info = null, IStorage? files = null, string[]? maps = null, string[]? mapPatches = null, string scenePatchFileKey = "") {
         if (maps != null) Scene.Maps = maps;
         if (mapPatches != null) Scene.MapPatches = mapPatches;
         Scene.Objects["p"] = new List<object> { Box };
@@ -68,25 +68,26 @@ sealed class EditSessionWorld {
         Session = new PatchEditingSession(Engine, MapEditor, files ?? Store, scenePatchFileKey: scenePatchFileKey);
         MapEditor.Session = Session;
     }
-    public JObject Saved => JObject.Parse(Store.Patch);
-    public JObject ScenePatchFile => JObject.Parse(Session.ScenePatchFileText!);
+    public JObject Saved => JObject.Parse(NotNull(Store.Patch));
+    public JObject ScenePatchFile => JObject.Parse(NotNull(Session.ScenePatchFileText));
 }
 class Store : IStorage {
-    public string Patch, Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}";
+    public string? Patch;
+    public string Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}";
     public bool FailPatch, FailInfo, FailRead;
     public int PatchWrites, InfoWrites;
-    public string ReadScenePatchFile() => FailRead ? throw new IOException("read failed") : Patch;
-    public void WriteScenePatchFile(string text) { if (FailPatch) throw new IOException("patch write injected"); Patch = text; PatchWrites++; }
+    public string? ReadScenePatchFile() => FailRead ? throw new IOException("read failed") : Patch;
+    public void WriteScenePatchFile(string? text) { if (FailPatch) throw new IOException("patch write injected"); Patch = text; PatchWrites++; }
     public void DeleteScenePatchFile() => WriteScenePatchFile(null);
     public string ReadModInfo() => Info;
     public void WriteModInfo(string text) { if (FailInfo) throw new IOException("metadata write injected"); Info = text; InfoWrites++; }
 }
 sealed class FaultyFiles : DiskFiles {
-    public string FailWrite, FailReplace;
+    public string? FailWrite, FailReplace;
     public int? ReplaceFailures;
     public bool RefuseReplace;
     public readonly List<string> Log = new List<string>();
-    static bool Hit(string prefix, string path) => prefix != null && Path.GetFileName(path).StartsWith(prefix, StringComparison.Ordinal);
+    static bool Hit(string? prefix, string path) => prefix != null && Path.GetFileName(path).StartsWith(prefix, StringComparison.Ordinal);
     public override void Write(string path, byte[] bytes) {
         if (!Hit(FailWrite, path)) { base.Write(path, bytes); return; }
         File.WriteAllBytes(path, bytes.Take(bytes.Length / 2).ToArray());
@@ -102,14 +103,15 @@ sealed class FaultyFiles : DiskFiles {
     }
 }
 class NativeMapEditor : INativeHistory {
-    sealed class Group { public string Name; public List<Action> Actions = new List<Action>(); }
+    sealed class Group { public required string Name; public List<Action> Actions = new List<Action>(); }
     readonly List<Group> undo = new List<Group>(), redo = new List<Group>();
-    Group current; bool undoing, redoing;
+    Group? current; bool undoing, redoing;
+    PatchEditingSession? session;
     public int ChangeCount, CleanCount, MaxLevels = 50, NativeValue, NativeWrites, TerrainWrites, Alerts;
     public bool FailNative, ThrowInNativeAction;
-    public PatchEditingSession Session;
-    public Action HistoryStarted { get; set; }
-    public Action HistoryFinished { get; set; }
+    public PatchEditingSession Session { get => session ?? throw new MissingValueException(); set => session = value; }
+    public Action? HistoryStarted { get; set; }
+    public Action? HistoryFinished { get; set; }
     public IReadOnlyList<object> UndoGroups => undo;
     public IReadOnlyList<object> RedoGroups => redo;
     protected static IReadOnlyList<Action> ActionsOf(object group) => ((Group)group).Actions.ToArray();
@@ -123,11 +125,12 @@ class NativeMapEditor : INativeHistory {
         if (own) End();
     }
     void End() {
-        if (current.Actions.Count > 0) {
-            if (undoing) redo.Add(current);
-            else if (redoing) undo.Add(current);
-            else { undo.Add(current); redo.Clear(); ChangeCount++; if (undo.Count > MaxLevels) undo.RemoveAt(0); }
-            Session?.HistoryChanged();
+        var group = NotNull(current);
+        if (group.Actions.Count > 0) {
+            if (undoing) redo.Add(group);
+            else if (redoing) undo.Add(group);
+            else { undo.Add(group); redo.Clear(); ChangeCount++; if (undo.Count > MaxLevels) undo.RemoveAt(0); }
+            session?.HistoryChanged();
         }
         current = null;
     }
@@ -169,10 +172,10 @@ class NativeMapEditor : INativeHistory {
     }
 }
 sealed class SettingsFile : ISettingsStore {
-    internal string Text;
+    internal string? Text;
     internal int Writes;
     internal bool FailRead, FailWrite;
-    public string Read() => FailRead ? throw new IOException("locked") : Text;
+    public string? Read() => FailRead ? throw new IOException("locked") : Text;
     public void Write(string text) { if (FailWrite) throw new IOException("read-only"); Text = text; Writes++; }
 }
 sealed class RecordingLog : ILogOutput {

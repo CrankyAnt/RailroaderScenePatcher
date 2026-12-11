@@ -13,15 +13,14 @@ abstract class TestSceneBase : SceneTargetHandler {
     public override Capability Capability => capability;
 }
 class Scene : TestSceneBase, IInspectionScene {
-    // The map patches in the map context, as while the native map editor edits a map patch.
-    public string[] MapPatches = new string[0];
+    public string[] MapPatches = Array.Empty<string>();
     public override IEnumerable<string> MapPatchIds => MapPatches;
-    public Func<IEnumerable<SceneObservation>> Observations;
+    public Func<IEnumerable<SceneObservation>>? Observations;
     public virtual IEnumerable<SceneObservation> Discover() => Observations == null ? Array.Empty<SceneObservation>() : Observations();
     public virtual IEnumerable<SceneObservation> DiscoverInSteps() => Discover();
-    public virtual SceneObservation Observe(object handle, TargetIdentity identity) =>
+    public virtual SceneObservation? Observe(object handle, TargetIdentity identity) =>
         Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
-    public virtual IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => null;
+    public virtual IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity) => null;
     public virtual bool Present(object handle) => false;
     public virtual IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
     public virtual object? HolderOf(object handle) => null;
@@ -33,62 +32,62 @@ class Scene : TestSceneBase, IInspectionScene {
     public bool FailApply { get; set; }
     public bool FailRestore { get; set; }
     public bool ThrowRestore { get; set; }
-    public object FailingTarget { get; set; }
+    public object? FailingTarget { get; set; }
     public int ResolveCalls, MutationCalls;
     public readonly List<object> MutationLog = new List<object>();
-    public Action BeforeCapture;
+    public Action? BeforeCapture;
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) { ResolveCalls++; return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>(); }
     public override void Preflight(object target) { }
     public bool FailRead { get; set; }
     public int FailNextApplies;
-    // The next write throws this exception after it changed the object, as a reflected game call throws.
-    public Exception NextApplyFailure;
+    public Exception? NextApplyFailure;
     public override object Capture(object target) { BeforeCapture?.Invoke(); var box = (Box)target; return new object[] { (double[])box.Position.Clone(), (double[])box.Rotation.Clone(), box.Active }; }
-    public Action BeforeRead;
-    public override ObjectState Read(object target) { var hook = BeforeRead; BeforeRead = null; hook?.Invoke(); if (FailRead) throw new Exception("injected read"); var box = (Box)target; return new ObjectState(new Placement(new[] { box.Position[0] + Origin, box.Position[1], box.Position[2] }, (double[])box.Rotation.Clone()), box.Active); }
-    // Refuses a write before it changes anything, such as a restoration that cannot start.
-    public Func<ObjectState, bool> RefuseState;
+    public Action? BeforeRead;
+    public override ObjectState Read(object target) { var hook = BeforeRead; BeforeRead = null; hook?.Invoke(); if (FailRead) throw new InjectedFailureException("injected read"); var box = (Box)target; return new ObjectState(new Placement(new[] { box.Position[0] + Origin, box.Position[1], box.Position[2] }, (double[])box.Rotation.Clone()), box.Active); }
+    public Func<ObjectState, bool>? RefuseState;
     public override void Apply(object target, ObjectState state) {
         MutationCalls++; MutationLog.Add(target); var box = (Box)target;
-        if (RefuseState?.Invoke(state) == true) throw new Exception("injected refusal before the write");
+        if (RefuseState?.Invoke(state) == true) throw new InjectedFailureException("injected refusal before the write");
         if (state.Placement != null) { box.Position = new[] { state.Placement.Position[0] - Origin, state.Placement.Position[1], state.Placement.Position[2] }; box.Rotation = (double[])state.Placement.Rotation.Clone(); }
         if (state.Active != null) box.Active = state.Active.Value;
-        if (FailNextApplies > 0) { FailNextApplies--; throw new Exception("injected once"); }
+        if (FailNextApplies > 0) { FailNextApplies--; throw new InjectedFailureException("injected once"); }
         if (NextApplyFailure != null) { var failure = NextApplyFailure; NextApplyFailure = null; throw failure; }
-        if (FailApply || ReferenceEquals(target, FailingTarget)) throw new Exception("injected");
+        if (FailApply || ReferenceEquals(target, FailingTarget)) throw new InjectedFailureException("injected");
     }
     public override bool Restore(object target, object snapshot) { if (ThrowRestore) throw new InvalidOperationException("injected restore"); if (FailRestore) return false; var box = (Box)target; var placement = (object[])snapshot; box.Position = (double[])placement[0]; box.Rotation = (double[])placement[1]; box.Active = (bool)placement[2]; return true; }
 }
 class Box { public double[] Position = new double[3], Rotation = new double[4]; public bool Active = true; public double X { get => Position[0]; set => Position[0] = value; } }
-// One peer's world state as the native entry point binds it: an adapter and its engine.
 sealed class PeerWorld : IDisposable {
-    public SceneTargetHandler Scene; public PatchEngine Engine;
+    public required SceneTargetHandler Scene; public required PatchEngine Engine;
     public void Dispose() { (Scene as IDisposable)?.Dispose(); }
 }
 sealed class LocalPeer : IDisposable {
+    static readonly object NoAttempt = new object();
     readonly LocalWorldBinding<PeerWorld> binding;
     public int Reentries;
-    public ReentryResult LastReentry;
+    public ReentryResult? LastReentry;
     public LocalPeer(Func<SceneTargetHandler> createScene) {
         binding = new LocalWorldBinding<PeerWorld>(() => { var scene = createScene() ?? throw new InvalidOperationException("Scene capability unavailable"); return new PeerWorld { Scene = scene, Engine = new PatchEngine(scene) }; }, w => w.Dispose(),
             w => { Reentries++; LastReentry = w.Engine.Reenter(); });
     }
-    public SceneTargetHandler Scene => binding.State?.Scene;
-    public PatchEngine Engine => binding.State?.Engine;
+    public SceneTargetHandler? Scene => binding.State?.Scene;
+    public PatchEngine? Engine => binding.State?.Engine;
     public string Error => binding.Error;
     public string ReentryError => binding.ReentryError;
-    // True when the callback starts a new load attempt; the graph instance is not part of these keys.
-    public bool Enter(object world) => binding.Enter(world, null) != WorldEntry.Repeated;
+    public bool Enter(object world) => binding.Enter(world, NoAttempt) != WorldEntry.Repeated;
     public WorldEntry Enter(object world, object graph) => binding.Enter(world, graph);
     public PeerWorld Prepare(object world) => binding.Prepare(world);
     public void Unload() { binding.EndAttempt(); }
-    // Null when this world has no engine, so nothing resolves or mutates.
-    public ScenePatchFileResult Apply(string json, string scenePatchFileKey) => binding.State?.Engine.Apply(json, scenePatchFileKey);
+    public ScenePatchFileResult? Apply(string json, string scenePatchFileKey) => binding.State?.Engine.Apply(json, scenePatchFileKey);
     public void Dispose() { binding.Dispose(); }
 }
 class PeerScene : Scene, IDisposable {
     public bool Disposed;
     public void Dispose() { Disposed = true; }
+}
+sealed class ThrowingScene : PeerScene {
+    public bool ThrowOnResolve;
+    public override IReadOnlyList<object> Resolve(TargetIdentity identity) => ThrowOnResolve ? throw new InvalidOperationException("scene not readable") : base.Resolve(identity);
 }
 static class LocalWorldTests {
     static string Item(string id, string path) => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
@@ -111,44 +110,44 @@ static class LocalWorldTests {
         clientScene.Maps = new[] { "another-map" };
         var host = new LocalPeer(() => hostScene); var client = new LocalPeer(() => clientScene);
         host.Enter("host"); client.Enter("client");
-        var clientResult = client.Apply(json, "pack");
-        Assert(host.Apply(json, "pack").Outcomes["move-board"].Applied && hostBoard.X == 112, "Host applies in its matching map context");
+        var clientResult = NotNull(client.Apply(json, "pack"));
+        Assert(NotNull(host.Apply(json, "pack")).Outcomes["move-board"].Applied && hostBoard.X == 112, "Host applies in its matching map context");
         Assert(clientResult.Error != null && clientScene.ResolveCalls == 0 && clientBoard.X == 1, "Client map mismatch rejects before its own target resolution without affecting the host");
         var uncheckedScene = Peer(0, out var uncheckedBoard); uncheckedScene.Capability = Capability.Unchecked;
         var incompatibleScene = Peer(0, out var incompatibleBoard); incompatibleScene.Capability = Capability.Incompatible;
         var uncheckedPeer = new LocalPeer(() => uncheckedScene); var incompatiblePeer = new LocalPeer(() => incompatibleScene);
         uncheckedPeer.Enter("a"); incompatiblePeer.Enter("b");
-        Assert(uncheckedPeer.Apply(json, "pack").Outcomes["move-board"].Applied && uncheckedBoard.X == 112, "An unchecked build alone does not refuse local application");
-        Assert(incompatiblePeer.Apply(json, "pack").Error != null && incompatibleBoard.X == 1 && incompatibleScene.MutationCalls == 0, "Concrete incompatibility refuses only on the affected peer");
+        Assert(NotNull(uncheckedPeer.Apply(json, "pack")).Outcomes["move-board"].Applied && uncheckedBoard.X == 112, "An unchecked build alone does not refuse local application");
+        Assert(NotNull(incompatiblePeer.Apply(json, "pack")).Error != null && incompatibleBoard.X == 1 && incompatibleScene.MutationCalls == 0, "Concrete incompatibility refuses only on the affected peer");
         var ambiguousScene = Peer(0, out _); ambiguousScene.Objects["board"].Add(new Box());
         var ambiguousPeer = new LocalPeer(() => ambiguousScene); ambiguousPeer.Enter("c");
-        Assert(!ambiguousPeer.Apply(json, "pack").Outcomes["move-board"].Applied && ambiguousScene.MutationCalls == 0, "Each peer requires its own unique target identity before mutation");
+        Assert(!NotNull(ambiguousPeer.Apply(json, "pack")).Outcomes["move-board"].Applied && ambiguousScene.MutationCalls == 0, "Each peer requires its own unique target identity before mutation");
     }
     static void RetainedWorldReentryReconcilesWithoutRepeatingTheLoad() {
         var created = 0;
         var scene = Peer(100, out var board); var missing = Doc(Item("move-board", "board") + "," + Item("absent", "later"));
         var peer = new LocalPeer(() => { created++; return scene; });
-        peer.Enter("same-map"); var first = peer.Apply(missing, "pack");
+        peer.Enter("same-map"); var first = NotNull(peer.Apply(missing, "pack"));
         Assert(first.Outcomes["move-board"].Applied && !first.Outcomes["absent"].Applied, "Initial load applies available work and isolates a failure");
         scene.Origin = 140; scene.Objects["later"] = new List<object> { new Box() };
         Assert(!peer.Enter("same-map") && created == 1 && !scene.Disposed, "A repeated world-load callback for the retained world keeps its binding");
-        var again = peer.Apply(missing, "pack");
+        var again = NotNull(peer.Apply(missing, "pack"));
         Assert(again.Outcomes["move-board"].Applied && board.X == -28 && board.Position[1] == 2, "Re-entry reconciles the absolute map placement under the current origin without accumulating an offset");
         Assert(!again.Outcomes["absent"].Applied && again.Outcomes["absent"].Error.Contains("already failed"), "A failure is not retried automatically within the retained load");
         var guarded = Peer(0, out var guardedBoard); guarded.FailApply = true; guarded.FailRestore = true;
         var guardedPeer = new LocalPeer(() => guarded); guardedPeer.Enter("w");
         guardedPeer.Apply(Doc(Item("move-board", "board")), "pack"); guarded.FailApply = false; guarded.FailRestore = false;
         guardedPeer.Enter("w");
-        var retry = guardedPeer.Apply(Doc(Item("other", "board")), "pack");
+        var retry = NotNull(guardedPeer.Apply(Doc(Item("other", "board")), "pack"));
         Assert(!retry.Outcomes["other"].Applied && retry.Outcomes["other"].Error.Contains("Cleanup"), "Unverified cleanup stays guarded through retained-world re-entry");
     }
     static void ChangedWorldStartsAFreshLoadAndReleasesThePrevious() {
         var scenes = new List<PeerScene>(); var boards = new List<Box>();
         var peer = new LocalPeer(() => { var s = Peer(0, out var b); boards.Add(b); if (scenes.Count == 0) s.Objects.Remove("board"); scenes.Add(s); return s; });
         peer.Enter("first-world");
-        Assert(!peer.Apply(Doc(Item("move-board", "board")), "pack").Outcomes["move-board"].Applied, "The target is missing in the first world");
+        Assert(!NotNull(peer.Apply(Doc(Item("move-board", "board")), "pack")).Outcomes["move-board"].Applied, "The target is missing in the first world");
         Assert(peer.Enter("second-world") && scenes[0].Disposed && scenes.Count == 2, "A different world releases the previous world's owned state and binds a new scene");
-        var result = peer.Apply(Doc(Item("move-board", "board")), "pack");
+        var result = NotNull(peer.Apply(Doc(Item("move-board", "board")), "pack"));
         Assert(result.Outcomes["move-board"].Applied && boards[1].X == 112 && scenes[1].MutationCalls == 1, "A new world is a new load attempt that applies to its own objects");
         peer.Dispose();
         Assert(scenes[1].Disposed && peer.Scene == null, "Releasing the peer releases its current world binding");
@@ -161,18 +160,17 @@ static class LocalWorldTests {
         var refused = peer.Apply(Doc(Item("move-board", "board")), "pack");
         Assert(refused == null && scene.ResolveCalls == 0, "Without the capability nothing resolves or mutates");
         Assert(!peer.Enter("early-world") && attempts == 1, "The same retained world does not repeat capability initialization");
-        Assert(peer.Enter("next-world") && peer.Error == null && peer.Apply(Doc(Item("move-board", "board")), "pack").Outcomes["move-board"].Applied && board.X == 112, "A later world rechecks prerequisites and applies");
+        Assert(peer.Enter("next-world") && peer.Error == null && NotNull(peer.Apply(Doc(Item("move-board", "board")), "pack")).Outcomes["move-board"].Applied && board.X == 112, "A later world rechecks prerequisites and applies");
     }
     static void HostAndClientEachApplyTheSameScenePatchFileToTheirOwnScene() {
         var hostScene = Peer(100, out var hostBoard); var clientScene = Peer(-250, out var clientBoard);
         var host = new LocalPeer(() => hostScene); var client = new LocalPeer(() => clientScene);
         Assert(host.Enter("host-world") && client.Enter("client-world"), "Each peer binds its own initial local world");
         var json = Doc(Item("move-board", "board"));
-        var hostResult = host.Apply(json, "pack"); var clientResult = client.Apply(json, "pack");
+        var hostResult = NotNull(host.Apply(json, "pack")); var clientResult = NotNull(client.Apply(json, "pack"));
         Assert(hostResult.Error == null && hostResult.Outcomes["move-board"].Applied, "Host applies the scene patch file locally");
         Assert(clientResult.Error == null && clientResult.Outcomes["move-board"].Applied, "Client applies the same scene patch file locally");
         Assert(ReferenceEquals(hostResult.Outcomes["move-board"].ResolvedTarget, hostBoard) && ReferenceEquals(clientResult.Outcomes["move-board"].ResolvedTarget, clientBoard), "Each peer resolves its own scene object");
-        // Each peer's local coordinates differ by its own origin; both express map position 112.
         Assert(hostBoard.X == 12 && clientBoard.X == 362, "Each peer converts the same map placement through its own local origin");
         Assert(hostScene.MutationCalls == 1 && clientScene.MutationCalls == 1, "No peer mutates another peer's scene");
     }
@@ -180,10 +178,10 @@ static class LocalWorldTests {
 static class CoreEngineTests {
     static void AssertWriteProtected(string json) {
         var scenePatchFile = ScenePatchFile.Load(json);
-        try { scenePatchFile.Write(); throw new Exception("Protected scene patch file was writable"); }
+        try { scenePatchFile.Write(); throw new TestFailureException("Protected scene patch file was writable"); }
         catch (InvalidOperationException) { Assert(!scenePatchFile.CanWrite, "Protected scene patch file must expose its read failure"); }
     }
-    static void AssertWholeScenePatchFileRejected(string json, string scenario) {
+    static void AssertWholeScenePatchFileRejected(string? json, string scenario) {
         var scene = new Scene(); var box = new Box { Position = new[] { 7.0, 8.0, 9.0 }, Rotation = new[] { 1.0, 0.0, 0.0, 0.0 } };
         scene.Objects["p"] = new List<object> { box };
         var result = new PatchEngine(scene).Apply(json);
@@ -260,7 +258,6 @@ static class CoreEngineTests {
         AssertWholeScenePatchFileRejected(Doc(validIndependent).Replace("\"formatVersion\":1", "\"formatVersion\":2"), "Unsupported scene patch file version with a valid entry");
         AssertWholeScenePatchFileRejected(Doc(validIndependent).Substring(0, Doc(validIndependent).Length - 1), "Unreadable truncated scene patch file containing a valid entry");
         AssertWholeScenePatchFileRejected(null, "Unreadable null input");
-        // The attempt trace of each engine stage is debug output: with debug off nothing is built or written.
         var observedEngine = new PatchEngine(scene);
         var quiet = RecordingLog.Capture(false, () => observedEngine.Apply(Doc(Item("missing-target", "missing") + "," + Item("independent", "p")), "fixture"));
         Assert(quiet.Lines.Count == 0, "Debug off writes no attempt trace");
@@ -271,24 +268,25 @@ static class CoreEngineTests {
         });
         var traces = traced.At(LogLevel.Debug).Where(l => l.StartsWith(PatchEngine.AttemptTrace, StringComparison.Ordinal))
             .Select(l => Newtonsoft.Json.Linq.JObject.Parse(l.Substring(PatchEngine.AttemptTrace.Length))).ToList();
-        Assert(traces.Count(t => (string)t["stage"] == "resolve" && (string)t["id"] == "missing-target") == 1, "Trace distinguishes the one initial failed resolution from a replay");
-        Assert(traces.Count(t => (string)t["stage"] == "retry-blocked" && (string)t["id"] == "missing-target") == 1, "Trace demonstrates the same-load failed retry was blocked");
-        Assert(!traces.Any(t => (string)t["stage"] == "mutation" && (string)t["id"] == "missing-target"), "Trace does not report mutation for a missing or previously failed identity");
-        Assert(traces.Count(t => (string)t["stage"] == "mutation" && (string)t["id"] == "independent") == 2, "Independent valid operation remains observable on both dispatches");
+        Assert(traces.Count(t => (string?)t["stage"] == "resolve" && (string?)t["id"] == "missing-target") == 1, "Trace distinguishes the one initial failed resolution from a replay");
+        Assert(traces.Count(t => (string?)t["stage"] == "retry-blocked" && (string?)t["id"] == "missing-target") == 1, "Trace demonstrates the same-load failed retry was blocked");
+        Assert(!traces.Any(t => (string?)t["stage"] == "mutation" && (string?)t["id"] == "missing-target"), "Trace does not report mutation for a missing or previously failed identity");
+        Assert(traces.Count(t => (string?)t["stage"] == "mutation" && (string?)t["id"] == "independent") == 2, "Independent valid operation remains observable on both dispatches");
         Assert(traces.All(t => t["engineRuntimeId"] != null), "Each trace names its engine for the attempt summary");
     }
 }
 
-class Program {
-    static System.Reflection.MethodInfo SuiteMethod(Type t) {
+sealed class Program {
+    static System.Reflection.MethodInfo? SuiteMethod(Type t) {
         var run = t.GetMethod("Run", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         return run != null && run.GetParameters().Length == 0 && run.ReturnType == typeof(void) ? run : null;
     }
+    static IEnumerable<(Type Type, System.Reflection.MethodInfo Run)> Suites() {
+        foreach (var t in typeof(Program).Assembly.GetTypes())
+            if (t.IsClass && t.Name.EndsWith("Tests", StringComparison.Ordinal) && SuiteMethod(t) is { } run) yield return (t, run);
+    }
     static int Main(string[] args) {
-        var suites = typeof(Program).Assembly.GetTypes()
-            .Where(t => t.IsClass && t.Name.EndsWith("Tests", StringComparison.Ordinal))
-            .Select(t => (Type: t, Run: SuiteMethod(t)))
-            .Where(x => x.Run != null)
+        var suites = Suites()
             .OrderBy(x => x.Type.FullName, StringComparer.Ordinal)
             .ToArray();
         if (args.Length != 0) {
@@ -297,7 +295,7 @@ class Program {
             if (selected.Run == null) return 2;
             suites = new[] { selected };
         }
-        var failed = new List<string>();
+        var failed = new List<string?>();
         foreach (var (type, run) in suites) {
             try { run.Invoke(null, null); Console.WriteLine("PASS: " + type.FullName); }
             catch (Exception e) {

@@ -202,7 +202,7 @@ static class SharedPathTargetTests {
         var map = new BaseMapFixture();
         var listed = map.Objects.Where(o => o.Listed).ToArray();
         var shared = listed.GroupBy(o => o.Path + "\n" + o.Family).Where(g => g.Count() > 1).ToArray();
-        var kinds = shared.SelectMany(g => g).GroupBy(o => o.Family).ToDictionary(g => g.Key, g => g.Count());
+        var kinds = shared.SelectMany(g => g).GroupBy(o => NotNull(o.Family)).ToDictionary(g => g.Key, g => g.Count());
         foreach (var family in new[] { "Location sign", "Generic track marker", "Crossing pad marker", SceneObjectRules.Family })
             Check(kinds.ContainsKey(family) && kinds[family] >= 2, "Synthetic fixture covers shared-path family: " + family);
         // The key: a marker ID for an object with a track marker, a pad marker ID for a crossbuck, else the map position.

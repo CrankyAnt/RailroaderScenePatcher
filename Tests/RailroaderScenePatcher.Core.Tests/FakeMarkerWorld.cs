@@ -8,41 +8,33 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// One scene object holding a Generic track marker. Its serialized location is the binding; the graph holds its registration.
-class FakeMarker {
-    public string Id;
-    public string Segment, End = "a"; public double Distance;
+sealed class FakeMarker {
+    public required string Id;
+    public string? Segment; public string End = "a"; public double Distance;
     public double[] Position = { 20, 1, 2 }, Rotation = { 0, 0, 0, 1 };
     public bool Active = true;
-    public string Pattern;
-    // The structural facts the native adapter copies from the object; null leaves only Pattern and the reference scan.
+    public string? Pattern;
     public FakeMarkerShape? Shape;
-    // A consumer cache derived from the bound segment, such as a map label's cached track group.
-    public string CachedGroup;
-    // A TrackRelativePosition whose target is this object and whose activity follows the bound track group.
+    public string? CachedGroup;
     public bool Follows, Observing, Held;
-    public string ObservedGroup;
+    public string? ObservedGroup;
     public int Subscriptions;
-    // Every activation of the object, so a transient activation cannot hide behind a final inactive snapshot.
     public int Activations;
 }
 
 enum FakeMarkerShape { Generic, CrossingPad, CrossingType }
 
-// A loaded component scanned for direct references: its fields, each relevant when it can hold a marker.
-class FakeOwner {
-    public string Name; public FakeMarker Colocated;
+sealed class FakeOwner {
+    public required string Name; public FakeMarker? Colocated;
     public List<ReferenceField> Fields = new List<ReferenceField>();
 }
 
-// A list whose enumeration fails, as a native list can during a scan.
-class BrokenList : System.Collections.ArrayList {
+sealed class BrokenList : System.Collections.ArrayList {
     public override System.Collections.IEnumerator GetEnumerator() => throw new InvalidOperationException("list enumeration injected");
     public override int Count => throw new InvalidOperationException("list enumeration injected");
 }
 
-// A list that implements only the generic IList<T>, as a field declared IList<T> can hold.
-class GenericOnlyList<T> : IList<T> {
+sealed class GenericOnlyList<T> : IList<T> {
     readonly List<T> items = new List<T>();
     public bool FailEnumeration;
     public T this[int index] { get => items[index]; set => items[index] = value; }
@@ -60,8 +52,7 @@ class GenericOnlyList<T> : IList<T> {
     public void RemoveAt(int index) => items.RemoveAt(index);
 }
 
-// Inspection of the marker objects with copied values, as the native inventory observes them.
-class FakeMarkerInspection : FakeInspectionScene {
+sealed class FakeMarkerInspection : FakeInspectionScene {
     readonly FakeMarkerWorld world;
     public FakeMarkerInspection(FakeMarkerWorld world) { this.world = world; }
     public override IEnumerable<string> MapIds => world.MapIds;
@@ -72,8 +63,7 @@ class FakeMarkerInspection : FakeInspectionScene {
     }));
 }
 
-// Snap targets with copied geometry, as the native spatial selection offers them.
-class FakeSnapTracks : ISnapScene {
+sealed class FakeSnapTracks : ISnapScene {
     public string[] Maps = { "map" };
     public IEnumerable<string> MapIds => Maps;
     public List<SnapGeometry> Items = new List<SnapGeometry>();
@@ -82,11 +72,9 @@ class FakeSnapTracks : ISnapScene {
     public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) => Discover(identity.Kind);
 }
 
-// Reusable controlled marker world base implementing ITrackMarkerWorld: owns segments, named-location buckets,
-// group-driven activity, marker IDs, mod-object tracking, and virtual hooks for family-specific test doubles.
 class FakeMarkerWorld : ITrackMarkerWorld {
-    public string DisableRefused;
-    public string DisableRefusal(object target) => DisableRefused;
+    public string? DisableRefused;
+    public string? DisableRefusal(object target) => DisableRefused;
     public string[] Maps = { "map" };
     public IEnumerable<string> MapIds => Maps;
     public Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
@@ -97,16 +85,15 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     public readonly HashSet<object> Made = new HashSet<object>();
     public double Origin = 1000;
     public int Mutations;
-    // Failure injections and hooks.
     public bool ThrowAfterLocation, SkipRegister, StickyRegistration, FailRestoreLocation, SkipDependentRefresh;
-    public Action<FakeMarker> OnSetPlacement;
-    public Dictionary<string, string> Groups = new Dictionary<string, string> { ["Sjdl"] = "alarka", ["S9sc"] = "ela", ["Nnew"] = "extension" };
-    string GroupOf(FakeMarker m) => m.Segment != null && Groups.TryGetValue(m.Segment, out var g) ? g : null;
+    public Action<FakeMarker>? OnSetPlacement;
+    public Dictionary<string, string?> Groups = new Dictionary<string, string?> { ["Sjdl"] = "alarka", ["S9sc"] = "ela", ["Nnew"] = "extension" };
+    string? GroupOf(FakeMarker m) => m.Segment != null && Groups.TryGetValue(m.Segment, out var g) ? g : null;
     public void RefreshDependents(object target) { Mutations++; if (SkipDependentRefresh) { SkipDependentRefresh = false; return; } var m = (FakeMarker)target; m.CachedGroup = GroupOf(m); }
-    public virtual string DependentProblem(object target) { var m = (FakeMarker)target; return m.CachedGroup == GroupOf(m) ? null : "the map label caches track group " + m.CachedGroup; }
+    public virtual string? DependentProblem(object target) { var m = (FakeMarker)target; return m.CachedGroup == GroupOf(m) ? null : "the map label caches track group " + m.CachedGroup; }
     public virtual void AfterVerifiedState(object target) { }
     public virtual bool StillIdentifies(object target, TargetIdentity identity) => false;
-    public virtual string PlacementProblem(object target) => PatternProblem(target);
+    public virtual string? PlacementProblem(object target) => PatternProblem(target);
     public virtual bool IsModObject(object target) => Made.Contains(target);
     public virtual IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != "Track.TrackMarker" || (identity.Structure != null && identity.Structure != TrackMarkerScene.Structure)) return Array.Empty<object>();
@@ -137,7 +124,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
             b.Value[m.Id].owner is FakeMarker owner && owner.Id == m.Id ? owner : null, b.Value[m.Id].owner is FakeMarker named && named.Id == m.Id ? NameOf(named) : null)).ToList();
     }
     public Dictionary<FakeMarker, string> Unloaded = new Dictionary<FakeMarker, string>();
-    string NameOf(FakeMarker m) {
+    string? NameOf(FakeMarker m) {
         var path = Objects.FirstOrDefault(o => o.Value.Contains(m)).Key;
         return path ?? (Unloaded.TryGetValue(m, out var name) ? name : null);
     }
@@ -146,12 +133,12 @@ class FakeMarkerWorld : ITrackMarkerWorld {
         return new MarkerIdHolders(id, Objects.SelectMany(o => o.Value.Cast<FakeMarker>().Where(m => m.Id == id).Select(m => new MarkerIdHolder(m, o.Key, Registers(m)))));
     }
     public bool Registers(object target) => ((FakeMarker)target).Active;
-    public virtual void SetLocation(object target, TrackLocation location) {
+    public virtual void SetLocation(object target, TrackLocation? location) {
         Mutations++;
         var m = (FakeMarker)target;
-        if (FailRestoreLocation && location != null && location.Segment == "Sjdl") throw new Exception("injected restore failure");
+        if (FailRestoreLocation && location != null && location.Segment == "Sjdl") throw new InjectedFailureException("injected restore failure");
         m.Segment = location?.Segment; m.End = location?.End ?? "a"; m.Distance = location?.Distance ?? 0;
-        if (ThrowAfterLocation) { ThrowAfterLocation = false; throw new Exception("injected after location"); }
+        if (ThrowAfterLocation) { ThrowAfterLocation = false; throw new InjectedFailureException("injected after location"); }
     }
     public void Unregister(object target) { Mutations++; if (StickyRegistration) return; foreach (var b in Buckets.Values) b.Remove(((FakeMarker)target).Id); }
     public void Register(object target) {
@@ -163,7 +150,8 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     }
     bool Valid(FakeMarker m) => !String.IsNullOrEmpty(m.Segment) && Segments.TryGetValue(m.Segment, out var l) && l.Count == 1 && m.Distance >= 0 && m.Distance <= l[0];
     void Add(FakeMarker m) {
-        if (!Buckets.TryGetValue(m.Segment, out var bucket)) Buckets.Add(m.Segment, bucket = new Dictionary<string, (string, double, object)>());
+        var segment = NotNull(m.Segment);
+        if (!Buckets.TryGetValue(segment, out var bucket)) Buckets.Add(segment, bucket = new Dictionary<string, (string, double, object)>());
         bucket[m.Id] = (m.End, m.Distance, m);
     }
     public void Load(FakeMarker m) { if (m.Active && Valid(m)) Add(m); m.CachedGroup = GroupOf(m); }
@@ -209,17 +197,17 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     }
     public virtual void HoldDisabled(object target, bool hold) {
         Mutations++;
-        if (FailHold == hold) throw new Exception("hold injected");
+        if (FailHold == hold) throw new InjectedFailureException("hold injected");
         ((FakeMarker)target).Held = hold;
     }
     public void LoadFollower(FakeMarker m) { m.Follows = true; ObserveGroup(m); Load(m); Mutations = 0; m.Activations = 0; }
     public List<string> MapObjects = new List<string>();
-    public string FailMarkerId;
+    public string? FailMarkerId;
     public IEnumerable<string> MapObjectIds => MapObjects;
     public string MarkerId(object target) => ((FakeMarker)target).Id;
     public void SetMarkerId(object target, string id) {
         Mutations++;
-        if (id == FailMarkerId) throw new Exception("marker ID write injected");
+        if (id == FailMarkerId) throw new InjectedFailureException("marker ID write injected");
         ((FakeMarker)target).Id = id;
     }
     public void UnregisterOwn(object target) {
@@ -235,10 +223,9 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     }
 }
 
-// A marker world with the native adapter's target confirmation and placement-only check: the structural rule and no consumer scan.
-class PlacementCheckedMarkerWorld : FakeMarkerWorld {
+sealed class PlacementCheckedMarkerWorld : FakeMarkerWorld {
     public int PlacementChecks;
     public override bool StillIdentifies(object target, TargetIdentity identity) =>
         identity.Component == "Track.TrackMarker" && Objects.TryGetValue(identity.Path, out var found) && found.Contains(target) && Structure(target) == null;
-    public override string PlacementProblem(object target) { PlacementChecks++; return ((FakeMarker)target).Pattern ?? Structure(target); }
+    public override string? PlacementProblem(object target) { PlacementChecks++; return ((FakeMarker)target).Pattern ?? Structure(target); }
 }

@@ -38,7 +38,7 @@ static class NativeDirtyTests {
         history.HistoryStarted = () => { dirty.BeginHistoryExecution(); dirty.Observe(history.ChangeCount, false); }; history.HistoryFinished = dirty.EndHistoryExecution;
         Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
         dirty.Observe(history.ChangeCount, false);
-        store.Patch = store.Patch.Replace("\"modifications\"", "\"retained\":true,\"modifications\"");
+        store.Patch = NotNull(store.Patch).Replace("\"modifications\"", "\"retained\":true,\"modifications\"");
         session.CheckFileVersion(); Assert(session.UseFileVersion().Applied, "Fixture version choice failed");
         history.Undo(); Assert(!session.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Undo does not dirty title");
         history.Redo(); Assert(!session.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Redo does not dirty title");
