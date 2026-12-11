@@ -14,6 +14,17 @@ namespace PerformanceProbe;
 
 internal enum ProbeState { Idle, Recording, Disabled }
 
+internal static class ProbeStates {
+    static readonly string[] Names = ["idle", "recording", "disabled"];
+
+    internal static string Text(this ProbeState state) => Names[(int)state];
+
+    internal static ProbeState Parse(string text) {
+        var index = Array.IndexOf(Names, text);
+        return index >= 0 ? (ProbeState)index : throw new ArgumentOutOfRangeException(nameof(text), text, "unknown probe state");
+    }
+}
+
 internal enum Outcome { Complete, Incomplete }
 
 internal static class Outcomes {
