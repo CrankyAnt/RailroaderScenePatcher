@@ -57,13 +57,14 @@ static class BindingTests {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";
         var e = entries[0];
-        return e.Bucket + "|" + NotNull(e.Location).End + "|" + NotNull(e.Location).Distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + (e.HoldsMarker ? "" : "|foreign");
+        return e.Bucket + "|" + e.ObservedLocation.End + "|" + e.ObservedLocation.Distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + (e.HoldsMarker ? "" : "|foreign");
     }
 
     public static void Run() {
         SetBindsLocationAndRegistration();
         DependentConsumersFollowTheBinding();
         DisabledMarkerKeepsBindingAndDetectsReferenceChange();
+        RegistrationWithoutSegmentKeepsEndAndDistanceInReferences();
         BindingProposalResolvesNearestAndTies();
         OmissionLeavesRelationshipUntouched();
         DetachClearsLocationAndRegistration();
@@ -551,11 +552,28 @@ static class BindingTests {
         Assert(reopened.Blocked == null && reopened.Bind(Sign, MarkerBinding.Detached).Applied && s2.Segment == null, "saved file reopens for editing");
     }
 
+    static void RegistrationWithoutSegmentKeepsEndAndDistanceInReferences() {
+        const string scene = "BushnellWhittier-MapManager";
+        SceneObservation Scan(string end, double distance) {
+            var rows = ObservedReference.MarkerRegistrations(new[] { new MarkerRegistration("S8e0", new ObservedTrackLocation(null, end, distance), true) },
+                new HashSet<string>(StringComparer.Ordinal) { "S8e0" }).ToArray();
+            return new SceneObservation(new object(), new TargetIdentity(scene, "World/Signs/Speed", "Track.TrackMarker"),
+                "Generic track marker", false, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(),
+                "Track binding", new SceneObservationDetails { MarkerId = "Mg6m", ConnectionReferences = rows });
+        }
+        var before = Scan("b", 113.109);
+        foreach (var (change, after, expected) in new[] {
+            ("nothing", Scan("b", 113.109), "identity"),
+            ("end", Scan("a", 113.109), "references"),
+            ("distance", Scan("b", 98.5), "references") })
+            Assert(before.Difference(after) == expected, "Registration without a segment shows a change of " + change + " as " + expected);
+    }
+
     static void DisabledMarkerKeepsBindingAndDetectsReferenceChange() {
         const string scene = "BushnellWhittier-MapManager";
         var fontana = new TargetIdentity(scene, "World/Signs/Speed - Fontana South Curve (3)", "Track.TrackMarker");
         var stored = new TrackLocation("z5w8si", "b", 78.668);
-        var reg = new MarkerRegistration("S8e0", new TrackLocation("S8e0", "b", 113.109), false, new object(), ownerIdentity: fontana);
+        var reg = new MarkerRegistration("S8e0", new ObservedTrackLocation("S8e0", "b", 113.109), false, new object(), ownerIdentity: fontana);
         var graph = new HashSet<string>(StringComparer.Ordinal) { "S8e0" };
         SceneObservation Scan(ISet<string> ids) {
             var rows = ObservedReference.MarkerRegistrations(new[] { reg }, ids).ToArray();

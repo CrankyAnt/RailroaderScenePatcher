@@ -122,7 +122,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     public IReadOnlyList<double> SegmentLengths(string segment) => Segments.TryGetValue(segment, out var lengths) ? lengths : new List<double>();
     public IReadOnlyList<MarkerRegistration> Registrations(object target) {
         var m = (FakeMarker)target;
-        return Buckets.Where(b => b.Value.ContainsKey(m.Id)).Select(b => new MarkerRegistration(b.Key, new TrackLocation(b.Key, b.Value[m.Id].end, b.Value[m.Id].distance), ReferenceEquals(b.Value[m.Id].owner, m),
+        return Buckets.Where(b => b.Value.ContainsKey(m.Id)).Select(b => new MarkerRegistration(b.Key, new ObservedTrackLocation(b.Key, b.Value[m.Id].end, b.Value[m.Id].distance), ReferenceEquals(b.Value[m.Id].owner, m),
             b.Value[m.Id].owner is FakeMarker owner && owner.Id == m.Id ? owner : null, b.Value[m.Id].owner is FakeMarker named && named.Id == m.Id ? NameOf(named) : null)).ToList();
     }
     public Dictionary<FakeMarker, string> Unloaded = new Dictionary<FakeMarker, string>();

@@ -26,7 +26,7 @@ static class StarterTrackLocationTests {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";
         var e = entries[0];
-        return e.Bucket + "|" + NotNull(e.Location).End + "|" + NotNull(e.Location).Distance.ToString(CultureInfo.InvariantCulture) + (e.HoldsMarker ? "" : "|foreign");
+        return e.Bucket + "|" + e.ObservedLocation.End + "|" + e.ObservedLocation.Distance.ToString(CultureInfo.InvariantCulture) + (e.HoldsMarker ? "" : "|foreign");
     }
     internal static (FakeStarterWorld world, FakeMarker wreck, FakeMarker shed, FakeMarker hopper, StarterPlacementScene scene) Setup() {
         var world = new FakeStarterWorld(); world.Segments.Clear();

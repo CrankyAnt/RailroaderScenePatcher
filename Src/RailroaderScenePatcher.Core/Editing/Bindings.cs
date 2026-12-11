@@ -18,8 +18,19 @@ public sealed class TrackLocation {
     internal const double DistanceTolerance = 0.001;
     internal static bool Same(TrackLocation? a, TrackLocation? b) =>
         a == null ? b == null : b != null && a.Segment == b.Segment && a.End == b.End && Math.Abs(a.Distance - b.Distance) <= DistanceTolerance;
-    public override string ToString() => Segment + "|" + End + "|" + Distance.ToString("R", CultureInfo.InvariantCulture);
-    public string Display => Segment + " / " + (End ?? "").ToLowerInvariant() + " / " + ShownNumber.Text(Distance);
+    public override string ToString() => Text(Segment, End, Distance);
+    public string Display => DisplayOf(Segment, End, Distance);
+    internal static string Text(string? segment, string end, double distance) => segment + "|" + end + "|" + distance.ToString("R", CultureInfo.InvariantCulture);
+    internal static string DisplayOf(string? segment, string end, double distance) => segment + " / " + (end ?? "").ToLowerInvariant() + " / " + ShownNumber.Text(distance);
+}
+public sealed class ObservedTrackLocation {
+    public ObservedTrackLocation(string? segment, string end, double distance) { Segment = segment; End = end; Distance = distance; }
+    internal static ObservedTrackLocation? Of(TrackLocation? location) => location == null ? null : new ObservedTrackLocation(location.Segment, location.End, location.Distance);
+    public string? Segment { get; }
+    public string End { get; }
+    public double Distance { get; }
+    public override string ToString() => TrackLocation.Text(Segment, End, Distance);
+    public string Display => TrackLocation.DisplayOf(Segment, End, Distance);
 }
 public sealed class MarkerBinding {
     public static readonly MarkerBinding Detached = new MarkerBinding(null);
@@ -32,10 +43,12 @@ public sealed class MarkerBinding {
     public override string ToString() => Location?.ToString() ?? "detached";
 }
 public sealed class MarkerRegistration {
-    public MarkerRegistration(string bucket, TrackLocation? location, bool holdsMarker, object? owner = null, string? ownerName = null, TargetIdentity? ownerIdentity = null) {
-        Bucket = bucket; Location = location; HoldsMarker = holdsMarker; Owner = owner; OwnerName = ownerName; OwnerIdentity = ownerIdentity;
+    public MarkerRegistration(string bucket, ObservedTrackLocation observedLocation, bool holdsMarker, object? owner = null, string? ownerName = null, TargetIdentity? ownerIdentity = null) {
+        Bucket = bucket; ObservedLocation = observedLocation; HoldsMarker = holdsMarker; Owner = owner; OwnerName = ownerName; OwnerIdentity = ownerIdentity;
+        Location = observedLocation.Segment is { } segment ? new TrackLocation(segment, observedLocation.End, observedLocation.Distance) : null;
     }
     public string Bucket { get; }
+    public ObservedTrackLocation ObservedLocation { get; }
     public TrackLocation? Location { get; }
     public bool HoldsMarker { get; }
     public object? Owner { get; }
@@ -92,12 +105,12 @@ public sealed class MarkerIdHolders {
         if (!Duplicate) return Array.Empty<string>();
         var lines = new List<string> { "Duplicate marker ID " + Id + " is used by " + Holders.Count + " scene markers. " + Reason + (offer ? " " + ReplacementMarkerIds.Offer : "") };
         foreach (var holder in Ordered(self)) {
-            var own = registrations.Where(e => ReferenceEquals(e.Owner, holder.Handle)).Select(e => e.Location?.Display ?? e.Bucket).ToArray();
+            var own = registrations.Where(e => ReferenceEquals(e.Owner, holder.Handle)).Select(e => e.ObservedLocation.Display).ToArray();
             lines.Add((ReferenceEquals(holder.Handle, self) ? "This marker" : holder.Name) + " is " + Activity(holder) + " and "
                 + (own.Length == 0 ? "has no registration under " + Id + "." : "has the registration under " + Id + " at " + String.Join(" and ", own) + "."));
         }
         foreach (var entry in registrations.Where(e => e.Owner == null))
-            lines.Add("An object that is not a scene marker has the registration under " + Id + " at " + (entry.Location?.Display ?? entry.Bucket) + ".");
+            lines.Add("An object that is not a scene marker has the registration under " + Id + " at " + entry.ObservedLocation.Display + ".");
         return lines;
     }
 }

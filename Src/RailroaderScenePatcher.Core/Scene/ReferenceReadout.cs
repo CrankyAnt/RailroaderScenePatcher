@@ -192,7 +192,7 @@ public sealed class ObservedReference {
     public ReferenceStatus Status { get; }
     public ReferenceKind Kind { get; private set; }
     public string? Id { get; private set; }
-    public TrackLocation? Location { get; private set; }
+    public ObservedTrackLocation? Location { get; private set; }
     public TargetIdentity? Target { get; private set; }
     public string Empty { get; }
     public bool IsBinding { get; private set; }
@@ -201,7 +201,7 @@ public sealed class ObservedReference {
     public static ObservedReference ForId(string caption, ReferenceKind kind, string id, ReferenceStatus status, bool isBinding = false) =>
         new ObservedReference(caption, status, "None") { Kind = kind, Id = id, IsBinding = isBinding };
     public static ObservedReference ForLocation(string caption, TrackLocation? location, ReferenceStatus status, string empty = "Unknown", bool isBinding = false) =>
-        new ObservedReference(caption, status, empty) { Location = location, IsBinding = isBinding };
+        new ObservedReference(caption, status, empty) { Location = ObservedTrackLocation.Of(location), IsBinding = isBinding };
     public static ObservedReference ForTarget(string caption, TargetIdentity? target, ReferenceStatus status, string empty = "None") =>
         new ObservedReference(caption, status, empty) { Target = target };
     public static ObservedReference ForCircuitSpan(int circuit, CircuitRole role, TargetIdentity? span) =>
@@ -210,7 +210,7 @@ public sealed class ObservedReference {
 
     public string Display(bool stale = false) {
         var current = ReferenceReadout.Current(Status, stale);
-        if (Location != null) return ReferenceReadout.Location(Location, current);
+        if (Location != null) return ReferenceReadout.Location(Location.Segment, Location.End, Location.Distance, current);
         if (Target != null) return ReferenceReadout.Target(Target, current);
         if (Id != null) return ReferenceReadout.Id(Kind, Id, current, captionNamesKind: true);
         return Empty;
@@ -222,7 +222,8 @@ public sealed class ObservedReference {
         other != null && Caption == other.Caption && Status == other.Status && Kind == other.Kind
         && Id == other.Id && Empty == other.Empty && IsBinding == other.IsBinding
         && SameLocation(Location, other.Location) && TargetIdentity.SameText(Target, other.Target);
-    internal static bool SameLocation(TrackLocation? a, TrackLocation? b) {
+    internal static bool SameLocation(TrackLocation? a, TrackLocation? b) => SameLocation(ObservedTrackLocation.Of(a), ObservedTrackLocation.Of(b));
+    static bool SameLocation(ObservedTrackLocation? a, ObservedTrackLocation? b) {
         if (ReferenceEquals(a, b)) return true;
         if (a == null || b == null) return false;
         return (a.Segment ?? "") == (b.Segment ?? "") && (a.End ?? "") == (b.End ?? "") && a.Distance.Equals(b.Distance);
@@ -240,10 +241,10 @@ public sealed class ObservedReference {
             yield break;
         }
         foreach (var registration in registrations) {
-            var location = registration.Location;
-            var status = location?.Segment is { Length: > 0 } segment ? ReferenceReadout.Membership(segment, loadedSegments) : ReferenceStatus.Unverified;
-            yield return ForLocation("Registered track location", location, status);
-            if (registration.Bucket != null && !String.Equals(registration.Bucket, location?.Segment, StringComparison.Ordinal))
+            var location = registration.ObservedLocation;
+            var status = location.Segment is { Length: > 0 } segment ? ReferenceReadout.Membership(segment, loadedSegments) : ReferenceStatus.Unverified;
+            yield return new ObservedReference("Registered track location", status, "Unknown") { Location = location };
+            if (registration.Bucket != null && !String.Equals(registration.Bucket, location.Segment, StringComparison.Ordinal))
                 yield return ForId("Registration bucket", ReferenceKind.Segment, registration.Bucket, ReferenceStatus.Observed);
             yield return ForTarget("Registration owner", registration.OwnerIdentity, ReferenceStatus.Observed, "Unknown");
         }

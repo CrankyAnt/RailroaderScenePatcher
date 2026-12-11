@@ -57,10 +57,10 @@ internal sealed class FakeMarkerIdWorld : IDisposable {
     void Add(string path, FakeMarker m) { Markers.Objects[path] = new List<object> { m }; Markers.Load(m); Markers.Relative(m); }
 
     public string Registrations() => String.Join(" ", new[] { Speed, Yard, Unrelated }.Concat(Whistles).Select(m =>
-        m.Id + ":" + m.Active + ":" + m.Segment + ":" + String.Join(",", Markers.Registrations(m).Select(r => r.Bucket + "|" + NotNull(r.Location).End + "|" + NotNull(r.Location).Distance + (r.HoldsMarker ? "" : "|" + (r.OwnerName ?? "foreign"))))));
+        m.Id + ":" + m.Active + ":" + m.Segment + ":" + String.Join(",", Markers.Registrations(m).Select(r => r.Bucket + "|" + r.ObservedLocation.End + "|" + r.ObservedLocation.Distance + (r.HoldsMarker ? "" : "|" + (r.OwnerName ?? "foreign"))))));
 
     public string Own(FakeMarker m) {
-        var own = Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket + "|" + NotNull(r.Location).End + "|" + NotNull(r.Location).Distance).ToArray();
+        var own = Markers.Registrations(m).Where(r => r.HoldsMarker).Select(r => r.Bucket + "|" + r.ObservedLocation.End + "|" + r.ObservedLocation.Distance).ToArray();
         return own.Length == 0 ? "none" : String.Join(",", own);
     }
 

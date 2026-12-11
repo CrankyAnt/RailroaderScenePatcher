@@ -94,7 +94,7 @@ static class MarkerGroupTests {
         public double[] Root() => NotNull(World.Observe(Signs).Root.Placement).Position;
         public double[] At(FakeMarker marker) => Markers.Position(marker);
         public string Bindings() => String.Join("; ", new[] { Speed, Yard, Yard1 }.Select(m => m.Id + "=" + m.Segment + "|" + m.End + "|" + m.Distance.ToString("R", CultureInfo.InvariantCulture)
-            + " registered " + String.Join(",", Markers.Registrations(m).Select(r => r.Bucket + "|" + NotNull(r.Location).End + "|" + NotNull(r.Location).Distance.ToString("R", CultureInfo.InvariantCulture))) + " cache " + m.CachedGroup));
+            + " registered " + String.Join(",", Markers.Registrations(m).Select(r => r.Bucket + "|" + r.ObservedLocation.End + "|" + r.ObservedLocation.Distance.ToString("R", CultureInfo.InvariantCulture))) + " cache " + m.CachedGroup));
         public bool Together(double[] root, double degrees = 0, FakeMarker? except = null) {
             var turn = Turn.Yaw(degrees);
             bool Stands(IReadOnlyList<double> at, IReadOnlyList<double> facing, double[] offset, double[] rotation) {

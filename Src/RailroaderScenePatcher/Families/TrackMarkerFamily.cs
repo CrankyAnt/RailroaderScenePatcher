@@ -259,7 +259,7 @@ namespace RailroaderScenePatcher.Families {
                 var seg = at.segment;
                 var holder = owner as TrackMarker;
                 var ownerObject = holder != null && holder.id == id ? holder.gameObject : null;
-                result.Add(new MarkerRegistration(bucket.Key, seg == null ? null : new TrackLocation(seg.id, End(at.end), at.distance), ReferenceEquals(owner, m),
+                result.Add(new MarkerRegistration(bucket.Key, new ObservedTrackLocation(seg == null ? null : seg.id, End(at.end), at.distance), ReferenceEquals(owner, m),
                     ownerObject, ownerObject == null ? null : Name(ownerObject),
                     ownerObject == null ? null : new TargetIdentity(ownerObject.scene.name, SceneHierarchy.PathOf(ownerObject.transform), MarkerType)));
             }

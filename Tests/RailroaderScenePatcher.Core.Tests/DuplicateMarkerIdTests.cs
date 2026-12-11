@@ -94,7 +94,7 @@ static class DuplicateMarkerIdTests {
 
     static void PadHoldersRefuseActivityBindingAndFollowing() {
         var (world, pad, other, caps, editor, session) = FakeMarkerIdWorld.PadWorld(padActive: true);
-        string Registered() => String.Join(" ", new[] { pad, other }.Select(m => m.Active + ":" + String.Join(",", world.Registrations(m).Select(r => r.Bucket + "|" + NotNull(r.Location).Distance))));
+        string Registered() => String.Join(" ", new[] { pad, other }.Select(m => m.Active + ":" + String.Join(",", world.Registrations(m).Select(r => r.Bucket + "|" + r.ObservedLocation.Distance))));
         var before = Registered();
         var load = new PatchEngine(caps).Apply(Doc(String.Join(",",
             FakeMarkerIdWorld.PadItem("disable-pad", FakeMarkerIdWorld.PadPath, "\"active\":false"),

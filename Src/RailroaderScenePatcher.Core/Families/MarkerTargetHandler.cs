@@ -293,7 +293,7 @@ internal sealed class MarkerRelationship {
         var entry = entries[0];
         if (!entry.HoldsMarker) return "marker ID points to another object";
         if (entry.Bucket != location.Segment || !TrackLocation.Same(entry.Location, location))
-            return "game lists " + (entry.Location?.Display ?? entry.Bucket) + ", expected " + location.Display;
+            return "game lists " + entry.ObservedLocation.Display + ", expected " + location.Display;
         return null;
     }
 

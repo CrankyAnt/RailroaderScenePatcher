@@ -33,7 +33,7 @@ static class MilepostTests {
         var entries = world.Registrations(marker);
         if (entries.Count != 1) return entries.Count + " entries";
         var e = entries[0];
-        return e.Bucket + "|" + NotNull(e.Location).End + "|" + NotNull(e.Location).Distance.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return e.Bucket + "|" + e.ObservedLocation.End + "|" + e.ObservedLocation.Distance.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
     static string Kept(FakeMilepostWorld world, FakeMarker m) { var p = world.Posts[m]; return p.Prefix + "|" + p.Origin + "|" + p.Mileage + "|" + p.Text + "|" + p.Model; }
     public static void Run() {
