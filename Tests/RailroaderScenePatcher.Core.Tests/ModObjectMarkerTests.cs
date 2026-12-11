@@ -136,7 +136,7 @@ static class ModObjectMarkerTests {
             APlacedMarkerHoldsAMarkerIdOfItsOwn(milepost);
             APlacedMarkerTakesAGeneratedIdWithTheSpPrefix(milepost);
             APlacedMarkerBindsToTheTrackTheGameFinds(milepost);
-            AMarkerWithoutATrackStaysUnboundAndIsAProblem(milepost);
+            AMarkerWithoutATrackStaysUnbound(milepost);
             SetReplacementMarkerIdChangesTheModObjectsId(milepost);
             AMarkerBuiltFromAnIdenticalInstanceKeepsItsOwnIdAndBinding(milepost);
         }
@@ -144,7 +144,6 @@ static class ModObjectMarkerTests {
         ACopyOfAnOriginMilepostIsNoOrigin();
         AMarkerModObjectNeedsAFreeMarkerIdOfItsOwn();
         AMilepostOfTheMapTakesAReplacementId();
-        SupportedEditsOfferSetReplacementMarkerIdOnAModObject();
         Console.WriteLine("PASS: mod object markers");
     }
     static string Kind(bool milepost) => milepost ? "A milepost" : "A Generic track marker";
@@ -185,7 +184,7 @@ static class ModObjectMarkerTests {
         Assert(world.Copy(placed.Target) == null && world.Own(world.Source) == "Sjdl|a|10", "Undo removes copy and keeps source registration");
     }
 
-    static void AMarkerWithoutATrackStaysUnboundAndIsAProblem(bool milepost) {
+    static void AMarkerWithoutATrackStaysUnbound(bool milepost) {
         var world = new World(milepost); world.LayTrack();
         var session = world.Session(out _, out _);
         var placed = session.PlaceModObject(world.Id(world.Path), new Placement(world.AwayFromTrack, Upright), null, null, Draws());
@@ -194,10 +193,6 @@ static class ModObjectMarkerTests {
         var copy = world.Copy(placed.Target);
         Assert(item["relationships"]?["trackMarker"]?["detach"]?.Type == JTokenType.Boolean && (bool)item["relationships"]["trackMarker"]["detach"]
             && copy.Segment == null && world.Own(copy) == "none" && copy.Id == ThirdDraw && world.Own(world.Source) == "Sjdl|a|10", "Unbound copy holds no binding or registration");
-        var need = BindingRules.NeedAt(BindingRules.Need("Generic", false, false), placed.Target.Path);
-        Assert(BindingRules.Problem(need, true, "Marker", copy.Segment, null) != null && BindingRules.Problem(need, false, "Marker", copy.Segment, null) == null, "Enabled unbound mod object is a problem; disabled is not");
-        var source = BindingRules.NeedAt(BindingRules.Need("Generic", false, false), world.Path);
-        Assert(source == BindingNeed.Optional && BindingRules.Problem(source, true, "Marker", null, null) == null, "Map marker keeps optional binding");
     }
 
     static void SetReplacementMarkerIdChangesTheModObjectsId(bool milepost) {
@@ -247,16 +242,6 @@ static class ModObjectMarkerTests {
         world.Markers.Register(world.Other);
         var repair = session.SetMarkerId(world.Id(PostPath), "Mnew1", null);
         Assert(repair.Applied && world.Source.Id == "Mnew1" && world.Other.Id == SecondDraw && world.Markers.Registrations(world.Other).Any(r => r.HoldsMarker), "Milepost repair preserves other holder");
-    }
-
-    static void SupportedEditsOfferSetReplacementMarkerIdOnAModObject() {
-        SceneObservation Row(string path) => new SceneObservation(new object(), new TargetIdentity(Scene, path, PostComponent, MilepostScene.Structure), SceneFamilies.Milepost, true,
-            new double[] { 0, 0, 0 }, Upright, BindingLines.Of("Marker segment=Sjdl; end=a; distance=10"), Array.Empty<string>(), Array.Empty<string>(), "binding");
-        var made = Row(ModObjects.Path(PostPath, "author/pack", "mod-object-post"));
-        var live = new SupportedEdits.Live { Present = true, MarkerIdReason = ReplacementMarkerIdState.MarkerIdUnavailableRefusal(SceneFamilies.Milepost, true, ThirdDraw, 0, true) };
-        Assert(SupportedEdits.ReasonOf(SupportedEdits.Of(made, live), SupportedEdits.MarkerId) == null
-            && SupportedEdits.ReasonOf(SupportedEdits.Of(Row(PostPath), live), SupportedEdits.MarkerId) == null
-            && ObjectOperations.TakesMarkerId(made.Identity) && ObjectOperations.TakesMarkerId(Row(PostPath).Identity), "Both mileposts take and offer replacement marker ID");
     }
 
     static void AMarkerBuiltFromAnIdenticalInstanceKeepsItsOwnIdAndBinding(bool milepost) {

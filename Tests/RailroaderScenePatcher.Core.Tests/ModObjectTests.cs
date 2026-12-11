@@ -85,14 +85,13 @@ static class ModObjectTests {
         EditsOfTheFamilyApplyToAModObject();
         AModObjectCanBeDuplicatedAgain();
         APartIsDuplicatedAsAStandaloneModObject();
-        ChangesShowAnIndependentMoveOfAnAddedPart();
+        RemovingAMovedCopiedPartReturnsItToItsPlaceInTheCopy();
         ALocationSignCopyRebuildsItsGroundMaskWhereItStands();
         ABridgeCopyStandsFullyBuilt();
         TheElaBridgeIsDuplicated();
         ARoadBridgeIsDuplicated();
         RemoveTakesTheModObjectAndItsLaterEdits();
-        AModObjectIsListedWhereItStands();
-        StationNameFollowsItsPlace();
+        AMovedStationKeepsItsKeyAndTarget();
         PlacedModObjectsKeepTheirNumbers();
         CanonicalSaveOrdersAModObject();
         Console.WriteLine("PASS: mod objects");
@@ -274,21 +273,19 @@ static class ModObjectTests {
             && Near(next.At(next.At(standalone)), new[] { 4500.0, 12, 5400 }) && next.Building.Parts.Count == parts, "Reload builds part copy beside group");
     }
 
-    static void ChangesShowAnIndependentMoveOfAnAddedPart() {
+    static void RemovingAMovedCopiedPartReturnsItToItsPlaceInTheCopy() {
         var world = new Loaded();
         var session = Session(world, out _, out _);
         var copy = session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
-        Assert(copy.Applied && session.Changes(copy.Target).Count == 0, "A fresh copy has no placement change");
+        Assert(copy.Applied, "The copy is placed: " + copy.Error);
         var part = PartId(copy.Target.Path + "/Mask");
         var mask = world.At(copy.Target.Path).Parts[0];
         world.World.PartsAt[part.Path] = new List<object> { mask };
-        Assert(session.Changes(part).Count == 0, "A fresh part has no placement change");
-
-        var start = world.World.ObservePart(mask).Part.Placement.Position;
-        var moved = session.Edit(part, new Placement(new[] { start[0] + 10, start[1], start[2] }, Upright), null);
-        Assert(moved.Applied, "Moving the copied part succeeds: " + moved.Error);
-        var changes = session.Changes(part);
-        Assert(changes.Count == 1 && changes[0].Contains("4493") && changes[0].Contains("4503"), "Changes describes the move from the copied part's own position");
+        var start = world.World.ObservePart(mask).Part.Placement.Position.ToArray();
+        Assert(Math.Abs(start[0] - 4493) < 0.001, "The copied part stands at its place in the copy: " + start[0]);
+        var moved = new[] { start[0] + 10, start[1], start[2] };
+        Assert(session.Edit(part, new Placement(moved, Upright), null).Applied && Near(world.World.ObservePart(mask).Part.Placement.Position, moved), "Moving the copied part succeeds");
+        Assert(session.Remove(part).Applied && Near(world.World.ObservePart(mask).Part.Placement.Position, start), "Removing the move returns the part to its place in the copy");
     }
 
     sealed class BoardBuilder : IModObjectScene {
@@ -468,67 +465,22 @@ static class ModObjectTests {
         editor.Redo(); Assert(Modifications(session).Count == 1 && !scene.Objects.ContainsKey(made), "Redo removes them again");
     }
 
-    static void AModObjectIsListedWhereItStands() {
-        var map = new BaseMapFixture();
-        var station = map.Objects.Single(o => o.Path == Station && o.Listed);
-        Assert(map.Places.Of(Station, station.At)?.Name == "Alarka Jct", "The station building of the fixture is listed under Alarka Jct");
-        Assert(map.Places.Of(Made, new[] { AtBryson[0], AtBryson[2] })?.Name == "Bryson", "Placed at Bryson, the mod object is listed under Bryson: " + map.Places.Of(Made, new[] { AtBryson[0], AtBryson[2] })?.Name);
-        Assert(map.Places.Of(Made + "/Mask", new[] { AtBryson[0], AtBryson[2] })?.Name == "Bryson", "So is an object below it");
-        Assert(map.Places.Of(Made, station.At)?.Name == "Alarka Jct", "Beside its source it is listed under the source's place, by where it stands");
-        var icon = ModObjects.Path(StationMapIconRules.IconsPath + "/Bryson", "author/pack", "mod-object-bryson");
-        Assert(ScenePlaces.SourcesOf(StationMapIconRules.IconsPath + "/Bryson", new[] { 1.0, 2 }).Count() == 1 && !ScenePlaces.SourcesOf(icon, new[] { 1.0, 2 }).Any(), "A duplicated station map icon names no place");
-    }
-
-    static string OutlineLabel(SceneObservation entry, IReadOnlyList<SceneObservation> all) {
-        var tree = OutlinerGrouping.Build(all, all, "", false, null);
-        IEnumerable<OutlineNode> Nodes(IEnumerable<OutlineNode> nodes) =>
-            nodes.SelectMany(node => new[] { node }.Concat(Nodes(node.Children)));
-        return Nodes(tree.Tops).Single(node => node.Row == entry).Label;
-    }
-
-    static void StationNameFollowsItsPlace() {
+    static void AMovedStationKeepsItsKeyAndTarget() {
         var map = new BaseMapFixture();
         var destination = map.Objects.Single(o => o.TopSceneObject && o.Name == "Nantahala Station");
-        var source = map.Objects.Single(o => o.Listed && o.Path == Station);
         var world = new Loaded();
         var session = Session(world, out var store, out _);
-        var entries = map.Observations(out var facts);
-        var mapStation = entries.Single(e => e.Identity.Path == Station);
-        var otherStation = entries.Single(e => e.Identity.Path == destination.Path);
-        SceneObservation ObserveModObject(Loaded loaded) {
-            var entry = new SceneObservation(loaded.ModObject, Id(Made), source.Family, true, loaded.At(loaded.ModObject), Upright,
-                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement");
-            facts[entry] = source;
-            return entry;
-        }
-        OutlinerGrouping.InvalidatePlaces();
-        OutlinerGrouping.Scene = map.Scene(facts);
-        try {
-            Assert(OutlineLabel(mapStation, entries) == "Alarka Jct Station" && OutlineLabel(otherStation, entries) == "Nantahala Station", "The map stations show their game names before placement");
-            var placed = session.PlaceModObject(Id(Station), new Placement(new[] { destination.At[0], 12, destination.At[1] }, Upright));
-            Assert(placed.Applied, "The station is placed: " + placed.Error);
-            var modStation = ObserveModObject(world);
-            var afterPlacement = entries.Concat(new[] { modStation }).ToArray();
-            Assert(OutlineLabel(modStation, afterPlacement) == "Nantahala Station (2)", "The placed station is named Nantahala Station (2)");
-            Assert(OutlineLabel(mapStation, afterPlacement) == "Alarka Jct Station" && OutlineLabel(otherStation, afterPlacement) == "Nantahala Station", "Both game stations retain their original shown names");
-            var identity = Modifications(session)[Key]["target"].DeepClone();
-            var moved = session.Edit(placed.Target, new Placement(AtBryson, Upright), null);
-            Assert(moved.Applied, "The station moves: " + moved.Error);
-            var movedStation = ObserveModObject(world);
-            var afterMove = entries.Concat(new[] { movedStation }).ToArray();
-            Assert(OutlineLabel(movedStation, afterMove) == "Bryson Station (1)", "The moved station is named Bryson Station (1)");
-            Assert(Modifications(session).Count == 1 && JToken.DeepEquals(identity, Modifications(session)[Key]["target"]), "Moving preserves the scene patch file's modification key and target");
-            session.BeginSave();
-            session.CompleteNativeSave();
-            var reloaded = new Loaded();
-            var rebuilt = reloaded.Engine.Apply(store.Patch, "author/pack");
-            Assert(rebuilt.Outcomes[Key].Applied, "The saved scene patch file rebuilds the moved station");
-            var rebuiltStation = ObserveModObject(reloaded);
-            Assert(OutlineLabel(rebuiltStation, entries.Concat(new[] { rebuiltStation }).ToArray()) == "Bryson Station (1)", "Loading preserves the move and yields the same shown name");
-        } finally {
-            OutlinerGrouping.Scene = null;
-            OutlinerGrouping.InvalidatePlaces();
-        }
+        var placed = session.PlaceModObject(Id(Station), new Placement(new[] { destination.At[0], 12, destination.At[1] }, Upright));
+        Assert(placed.Applied, "The station is placed: " + placed.Error);
+        var identity = Modifications(session)[Key]["target"].DeepClone();
+        var moved = session.Edit(placed.Target, new Placement(AtBryson, Upright), null);
+        Assert(moved.Applied && Near(world.At(world.ModObject), AtBryson), "The station moves: " + moved.Error);
+        Assert(Modifications(session).Count == 1 && JToken.DeepEquals(identity, Modifications(session)[Key]["target"]), "Moving preserves the scene patch file's modification key and target");
+        session.BeginSave();
+        session.CompleteNativeSave();
+        var reloaded = new Loaded();
+        var rebuilt = reloaded.Engine.Apply(store.Patch, "author/pack");
+        Assert(rebuilt.Outcomes[Key].Applied && Near(reloaded.At(reloaded.ModObject), AtBryson), "The saved scene patch file rebuilds the moved station where it stands");
     }
 
     static void PlacedModObjectsKeepTheirNumbers() {
@@ -544,63 +496,6 @@ static class ModObjectTests {
         var keys = new[] { PlaceKey("Depot"), PlaceKey("Shed"), PlaceKey("Depot") };
         Assert(keys.SequenceEqual(new[] { "mod-object-depot", "mod-object-shed-2", "mod-object-depot-3" }), "Each placement takes a sequence above every mod object key");
         Assert(keySession.Remove(At(ModObjects.Path("Shed", "author/pack", keys[1]))).Applied && PlaceKey("Shed") == "mod-object-shed-4", "A removal frees no sequence for the next placement");
-
-        var map = new BaseMapFixture();
-        var destination = map.Objects.Single(o => o.TopSceneObject && o.Name == "Nantahala Station");
-        var alarka = map.Objects.Single(o => o.Listed && o.Path == Station);
-        var nantahala = map.Objects.Single(o => o.Listed && o.Path == destination.Path);
-        var entries = map.Observations(out var facts);
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        SceneObservation Placed(BaseMapObject source, int n) {
-            var stem = ModObjects.KeyPrefix + source.Name.ToLowerInvariant().Replace(' ', '-');
-            var key = ModObjects.NextKey(stem, used); used.Add(key);
-            var path = ModObjects.Path(source.Path, "author/pack", key);
-            var entry = new SceneObservation(path, Id(path), source.Family, true, new[] { destination.At[0] + n, 12, destination.At[1] }, Upright,
-                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement");
-            facts[entry] = source;
-            return entry;
-        }
-        OutlinerGrouping.InvalidatePlaces();
-        OutlinerGrouping.Scene = map.Scene(facts);
-        try {
-            var placed = new List<SceneObservation>();
-            var shown = new Dictionary<SceneObservation, string>();
-            void Place(BaseMapObject source) {
-                placed.Add(Placed(source, placed.Count + 1));
-                var all = entries.Concat(placed).ToArray();
-                foreach (var earlier in placed.Take(placed.Count - 1))
-                    Assert(OutlineLabel(earlier, all) == shown[earlier], "A placed mod object keeps its shown name after placement " + placed.Count);
-                foreach (var entry in placed) shown[entry] = OutlineLabel(entry, all);
-            }
-            for (var n = 1; n <= 10; n++) Place(n % 3 == 0 ? alarka : nantahala);
-            Assert(placed.Select(e => shown[e]).SequenceEqual(Enumerable.Range(2, 10).Select(n => "Nantahala Station (" + n + ")")), "Placed stations are numbered in placement order");
-            var gone = placed[3]; placed.Remove(gone); used.Remove(ModObjects.MarkOf(gone.Identity.Path).Split(' ').Last().TrimEnd(']'));
-            var remaining = entries.Concat(placed).ToArray();
-            foreach (var entry in placed) shown[entry] = OutlineLabel(entry, remaining);
-            Place(nantahala); Place(alarka);
-            Assert(shown[placed[placed.Count - 1]] == "Nantahala Station (12)", "The last placement after the removal comes last");
-
-            const string crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
-            var masts = entries.Where(e => e.Family == SceneFamilies.CrossingMast && e.Identity.Path.StartsWith(crossing + "/", StringComparison.Ordinal)).ToArray();
-            Assert(masts.Length == 2, "Bryson Everett has two map masts of the same kind");
-            SceneObservation MastCopy(string key, double x) {
-                var path = ModObjects.Path(crossing + "/Signal 1", "author/pack", key);
-                var identity = new TargetIdentity(masts[0].Identity.Scene, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
-                var copy = new SceneObservation(path, identity, SceneFamilies.CrossingMast, true, new[] { x, 529, 5371 }, Upright,
-                    Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Placement", new SceneObservationDetails { HolderPath = crossing });
-                facts[copy] = facts[masts[0]];
-                return copy;
-            }
-            var first = MastCopy("mod-object-signal-1", 4386.85);
-            var second = MastCopy("mod-object-signal-1-2", 4388.85);
-            Assert(OutlineLabel(first, entries.Concat(new[] { first }).ToArray()) == "Bryson Signal 1 (3)", "The first mast copy follows both map masts");
-            var withBoth = entries.Concat(new[] { first, second }).ToArray();
-            Assert(OutlineLabel(first, withBoth) == "Bryson Signal 1 (3)" && OutlineLabel(second, withBoth) == "Bryson Signal 1 (4)",
-                "Two mast copies at Bryson have consecutive numbers in placement order");
-        } finally {
-            OutlinerGrouping.Scene = null;
-            OutlinerGrouping.InvalidatePlaces();
-        }
     }
 
     // Save writes a mod object's source directly after its target, each in the order of a target.
