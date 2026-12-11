@@ -18,10 +18,11 @@ static class CrossingSetupTests {
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
     static readonly double[] Identity = { 0, 0, 0, 1 }, Quarter = Turn.Yaw(90);
     static readonly double[] Home = { 1100, 10, 20 }, Shifted = { 1110, 10, 25 };
+    static readonly string[] NativeSpanIds = { "T1E", "T1I", "T1W" };
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static TargetIdentity ControllerId(string path = Crossing) => new TargetIdentity(SceneName, path, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
     static readonly TargetIdentity Mast1Id = new TargetIdentity(SceneName, Mast1Path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
-    static string Move(string id, double[] position, double[] rotation = null, string mode = "fixed", bool? active = null) =>
+    static string Move(string id, double[]? position, double[]? rotation = null, string mode = "fixed", bool? active = null) =>
         $"\"{id}\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{Crossing}\",\"component\":\"{CrossingCoverageScene.ComponentType}\",\"structure\":\"{CrossingCoverageScene.Structure}\"}}" +
         (position == null ? "" : mode == "fixed" ? "," + FixedPlacement(position, rotation) : $",\"placement\":{{\"mode\":\"{mode}\",\"position\":[{String.Join(",", position.Select(v => v.ToString("R", CultureInfo.InvariantCulture)))}],\"rotation\":[{String.Join(",", (rotation ?? Identity).Select(v => v.ToString("R", CultureInfo.InvariantCulture)))}]}}") +
         (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
@@ -38,8 +39,8 @@ static class CrossingSetupTests {
             if (identity.Component != CrossingCoverageScene.ComponentType || (identity.Structure != null && identity.Structure != CrossingCoverageScene.Structure)) return Array.Empty<object>();
             return groups.Objects.TryGetValue(identity.Path, out var found) ? found.Where(Of.ContainsKey).ToArray() : Array.Empty<object>();
         }
-        public override double[] Position(object controller) => groups.Observe(controller).Root.Placement.Position;
-        public override double[] Rotation(object controller) => groups.Observe(controller).Root.Placement.Rotation;
+        public override double[] Position(object controller) => NotNull(groups.Observe(controller).Root.Placement).Position;
+        public override double[] Rotation(object controller) => NotNull(groups.Observe(controller).Root.Placement).Rotation;
     }
 
     sealed class Builder : IModObjectScene {
@@ -75,7 +76,7 @@ static class CrossingSetupTests {
         }
     }
 
-    sealed class Fixture {
+    sealed class Fixture : IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly Crossings Crossings;
         public readonly FakeGroup Controller = new FakeGroup { RootCulling = null };
@@ -115,27 +116,28 @@ static class CrossingSetupTests {
             Scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked, new WholeMove(World, Holds)));
             Engine = new PatchEngine(Scene);
         }
-        public double[] At(FakePart part) => World.ObservePart(part).Part.Placement.Position;
-        public double[] Facing(FakePart part) => World.ObservePart(part).Part.Placement.Rotation;
-        public double[] Root(FakeGroup group = null) => World.Observe(group ?? Controller).Root.Placement.Position;
-        public string Where(FakeGroup group = null) => "root=" + N(Root(group)) + "; " + String.Join("; ", (group ?? Controller).Parts.Select(p => p.Id + "=" + N(At(p))));
-        public bool Together(double[] root, double degrees = 0, FakeGroup group = null) {
+        public void Dispose() { Scene.Dispose(); World.Dispose(); }
+        public double[] At(FakePart part) => NotNull(World.ObservePart(part).Part.Placement).Position;
+        public double[] Facing(FakePart part) => NotNull(World.ObservePart(part).Part.Placement).Rotation;
+        public double[] Root(FakeGroup? group = null) => NotNull(World.Observe(group ?? Controller).Root.Placement).Position;
+        public string Where(FakeGroup? group = null) => "root=" + N(Root(group)) + "; " + String.Join("; ", (group ?? Controller).Parts.Select(p => p.Id + "=" + N(At(p))));
+        public bool Together(double[] root, double degrees = 0, FakeGroup? group = null) {
             var turn = Turn.Yaw(degrees); var parts = (group ?? Controller).Parts;
             bool Stands(int index, double[] offset) { var t = Turn.Rotate(turn, offset); return Near(At(parts[index]), new[] { root[0] + t[0], root[1] + t[1], root[2] + t[2] }) && SameTurn(Facing(parts[index]), turn); }
             return Stands(1, new[] { -6.0, 0, 4 }) && Stands(2, new[] { -6.0, 3, 4 }) && Stands(4, new[] { 6.0, 0, -4 }) && Stands(5, new[] { 0.0, 0, 0 });
         }
-        public bool Kept(double[] place = null, FakeGroup group = null) {
+        public bool Kept(double[]? place = null, FakeGroup? group = null) {
             place = place ?? Home; var parts = (group ?? Controller).Parts;
             bool Stands(int index, double[] offset) => Near(At(parts[index]), new[] { place[0] + offset[0], place[1] + offset[1], place[2] + offset[2] }) && SameTurn(Facing(parts[index]), Identity);
             return Stands(6, new[] { 0.0, 0, -3 }) && Stands(7, new[] { 0.0, 0, 3 }) && Stands(8, new[] { 0.0, 0, 0 }) && Stands(9, new[] { 0.0, 0, 0 }) && Stands(10, new[] { 0.0, 0, 0 }) && Stands(11, new[] { 400.0, 0, 60 });
         }
-        public bool Triggers(string segment, double distance, FakeCrossing crossing = null) => Crossings.Inner.Detects(crossing ?? Crossing, segment, distance);
+        public bool Triggers(string segment, double distance, FakeCrossing? crossing = null) => Crossings.Inner.Detects(crossing ?? Crossing, segment, distance);
         public PatchEditingSession Session(out Store store, out NativeMapEditor editor) {
             store = new Store(); editor = new NativeMapEditor();
             var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
             return session;
         }
-        public FakeGroup Copy(TargetIdentity made) => World.Objects.TryGetValue(made.Path, out var found) && found.Count == 1 ? (FakeGroup)found[0] : null;
+        public FakeGroup? Copy(TargetIdentity made) => World.Objects.TryGetValue(made.Path, out var found) && found.Count == 1 ? (FakeGroup)found[0] : null;
     }
 
     internal static void Run() {
@@ -169,7 +171,7 @@ static class CrossingSetupTests {
         Assert(f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540), "Initial detection works");
         Assert(session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied && f.Together(Shifted, 90) && StationaryPartsStay(), "Whole move leaves pads, spans, and whistle sign in place");
         var after = session.Coverage(ControllerId()).Circuits.Single();
-        Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIds.SequenceEqual(new[] { "T1E", "T1I", "T1W" })
+        Assert(after.Key == before.Key && after.Value.Kind == CircuitKind.Native && after.Value.SpanIds.SequenceEqual(NativeSpanIds)
             && f.Crossing.Circuits.Single().Spans.SequenceEqual(f.NativeSpans) && f.NativeSpans.All(s => f.Crossings.Inner.Registered(s)) && f.Crossings.Inner.Graph.Count == 3 && f.Crossings.Inner.Mutations == 0
             && f.Triggers("Sold", 300) && f.Triggers("Sold", 60) && f.Triggers("Sold", 540) && !f.Triggers("Snew", 300), "Move leaves native detection unchanged");
         Assert(session.AddDetection(ControllerId(), "siding", CircuitCoverage.Added(Range("Snew", 308, 550), Range("Snew", 292, 308), Range("Snew", 292, 50))).Applied
@@ -182,8 +184,8 @@ static class CrossingSetupTests {
         var f = new Fixture(); var session = f.Session(out _, out _); var held = new[] { 1090.0, 10, 26 };
         Assert(session.Edit(Mast1Id, new Placement(held, Identity), null).Applied && session.Edit(ControllerId(), new Placement(Shifted, Quarter), null).Applied
             && Near(f.At(f.Mast1), new[] { 1116.0, 10, 35 }) && SameTurn(f.Facing(f.Mast1), Quarter) && Near(f.At(f.Gate1), new[] { 1116.0, 13, 35 }), "Held mast and gate move and turn with setup");
-        var item = JObject.Parse(session.ScenePatchFileText)["modifications"].Children<JProperty>().Select(p => (JObject)p.Value).Single(m => (string)m["target"]["structure"] == ExistingEquipmentScene.MastStructure);
-        Assert(Near(item["placement"]["position"].Select(v => (double)v).ToArray(), held) && Near(f.At(f.Mast2), new[] { 1106.0, 10, 19 }) && SameTurn(f.Facing(f.Mast2), Quarter) && Near(f.At(f.Bell), Shifted) && f.Kept(), "File keeps relative mast placement while other parts move");
+        var item = NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Children<JProperty>().Select(p => (JObject)p.Value).Single(m => (string?)NotNull(m["target"])["structure"] == ExistingEquipmentScene.MastStructure);
+        Assert(Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), held) && Near(f.At(f.Mast2), new[] { 1106.0, 10, 19 }) && SameTurn(f.Facing(f.Mast2), Quarter) && Near(f.At(f.Bell), Shifted) && f.Kept(), "File keeps relative mast placement while other parts move");
     }
 
     static void AMovedSetupKeepsItsCulling() {
@@ -240,15 +242,15 @@ static class CrossingSetupTests {
         editor.Undo(); Assert(f.Together(Shifted) && f.Kept(), "Undo reverts rotation");
         editor.Undo(); Assert(Near(f.Root(), Home) && f.Together(Home) && f.Kept(), "Undo reverts move");
         editor.Redo(); editor.Redo(); Assert(f.Together(Shifted, 90) && f.Kept() && editor.Save() == null, "Redo reapplies both and saves");
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single().Value;
-        Assert((string)item["target"]["structure"] == CrossingCoverageScene.Structure && (string)item["target"]["path"] == Crossing && (string)item["placement"]["mode"] == "fixed"
-            && item["active"] == null && item["relationships"] == null && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), Shifted), "File stores fixed placement only");
+        var item = (JObject)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single().Value;
+        Assert((string?)NotNull(item["target"])["structure"] == CrossingCoverageScene.Structure && (string?)NotNull(item["target"])["path"] == Crossing && (string?)NotNull(item["placement"])["mode"] == "fixed"
+            && item["active"] == null && item["relationships"] == null && Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), Shifted), "File stores fixed placement only");
         var fresh = new Fixture();
-        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90) && fresh.Kept() && fresh.Triggers("Sold", 300), "Reload reproduces whole move");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Together(Shifted, 90) && fresh.Kept() && fresh.Triggers("Sold", 300), "Reload reproduces whole move");
         var first = fresh.Where();
-        Assert(fresh.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Where() == first && fresh.Controller.Parts.Count == 12, "Repeat apply is idempotent");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && fresh.Where() == first && fresh.Controller.Parts.Count == 12, "Repeat apply is idempotent");
         fresh.World.Origin = 1010;
-        Assert(new PatchEngine(Later(fresh)).Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && Near(fresh.Root(), Shifted), "Different origin reaches same map placement");
+        Assert(new PatchEngine(Later(fresh)).Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && Near(fresh.Root(), Shifted), "Different origin reaches same map placement");
         Assert(session.Remove(ControllerId()).Applied && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Remove restores scene placement");
     }
     static SceneCapabilities Later(Fixture f) {
@@ -267,9 +269,9 @@ static class CrossingSetupTests {
             && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Duplicate rotates without touching source");
         editor.Undo(); editor.Undo(); Assert(f.Together(built, 0, copy) && f.Kept(built, copy), "Undo returns duplicate");
         editor.Redo(); editor.Redo();
-        var item = ((JObject)JObject.Parse(session.ScenePatchFileText)["modifications"]).Properties().Select(p => (JObject)p.Value).Single(v => (string)v["target"]["path"] == placed.Target.Path);
-        Assert((string)item["source"]["path"] == Crossing && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), moved) && editor.Save() == null, "File saves duplicate move");
-        var fresh = new Fixture(); var reload = fresh.Engine.Apply(store.Patch, "author/pack"); var loaded = fresh.Copy(placed.Target);
+        var item = NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Properties().Select(p => (JObject)p.Value).Single(v => (string?)NotNull(v["target"])["path"] == placed.Target.Path);
+        Assert((string?)NotNull(item["source"])["path"] == Crossing && Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), moved) && editor.Save() == null, "File saves duplicate move");
+        var fresh = new Fixture(); var reload = fresh.Engine.Apply(NotNull(store.Patch), "author/pack"); var loaded = fresh.Copy(placed.Target);
         Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && loaded != null && fresh.Together(moved, 90, loaded) && fresh.Together(Home), "Reload rebuilds moved duplicate");
     }
 }

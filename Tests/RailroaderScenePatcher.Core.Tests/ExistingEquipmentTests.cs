@@ -16,22 +16,31 @@ static class ExistingEquipmentTests {
     const string SceneName = "BushnellWhittier-MapManager", Crossing = "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett";
     const string Mast1Path = Crossing + "/Signal 1/Signal 1", Mast2Path = Crossing + "/Signal 2/Signal 2", BellPath = Crossing + "/Crossing Bell";
     static readonly double[] Identity = { 0, 0, 0, 1 }, Near1 = { 1090, 10, 26 }, Far = { 1400, 10, 20 }, Quarter = Turn.Yaw(90);
+    static readonly string[] MastKeys = { "lights", "gates" };
     static readonly TargetIdentity BellId = new TargetIdentity(SceneName, BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellStructure);
     static TargetIdentity MastId(string path = Mast1Path) => new TargetIdentity(SceneName, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure);
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, string component, string structure, double[] position = null, double[] rotation = null, bool? active = null) =>
+    static string Mod(string id, string path, string component, string structure, double[]? position = null, double[]? rotation = null, bool? active = null) =>
         $"\"{id}\":{{\"target\":{{\"scene\":\"{SceneName}\",\"path\":\"{path}\",\"component\":\"{component}\",\"structure\":\"{structure}\"}}" +
         (position == null ? "" : "," + FixedPlacement(position, rotation)) + (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + ",\"dependsOn\":[]}";
-    static string Mast(string id, string path = Mast1Path, double[] position = null, double[] rotation = null, bool? active = null) =>
+    static string Mast(string id, string path = Mast1Path, double[]? position = null, double[]? rotation = null, bool? active = null) =>
         Mod(id, path, ExistingEquipmentScene.MastComponent, ExistingEquipmentScene.MastStructure, position, rotation, active);
-    static string Bell(string id, double[] position = null, double[] rotation = null, bool? active = null) =>
+    static string Bell(string id, double[]? position = null, double[]? rotation = null, bool? active = null) =>
         Mod(id, BellPath, ExistingEquipmentScene.BellComponent, ExistingEquipmentScene.BellStructure, position, rotation, active);
 
-    internal sealed class Fixture : FakeInspectionScene {
+    internal sealed class Fixture : FakeInspectionScene, IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
-        public FakeGroup Controller;
-        public FakePart Outer1, Mast1, Gate1, Outer2, Mast2, Bell;
-        public FakeCuller Culler;
+        FakeGroup? controller;
+        FakePart? outer1, mast1, gate1, outer2, mast2, bell;
+        FakeCuller? culler;
+        public FakeGroup Controller { get => controller ?? throw new MissingValueException(); set => controller = value; }
+        public FakePart Outer1 { get => outer1 ?? throw new MissingValueException(); set => outer1 = value; }
+        public FakePart Mast1 { get => mast1 ?? throw new MissingValueException(); set => mast1 = value; }
+        public FakePart Gate1 { get => gate1 ?? throw new MissingValueException(); set => gate1 = value; }
+        public FakePart Outer2 { get => outer2 ?? throw new MissingValueException(); set => outer2 = value; }
+        public FakePart Mast2 { get => mast2 ?? throw new MissingValueException(); set => mast2 = value; }
+        public FakePart Bell { get => bell ?? throw new MissingValueException(); set => bell = value; }
+        public FakeCuller Culler { get => culler ?? throw new MissingValueException(); set => culler = value; }
         public readonly PartHolds Holds = new PartHolds();
         public readonly SceneCapabilities Scene;
         public readonly PatchEngine Engine;
@@ -41,6 +50,7 @@ static class ExistingEquipmentTests {
             Scene.Add(ExistingEquipmentScene.Masts(World, Holds)); Scene.Add(ExistingEquipmentScene.Bells(World, Holds));
             Engine = new PatchEngine(Scene);
         }
+        public void Dispose() { Scene.Dispose(); World.Dispose(); }
         void Build() {
             Controller = new FakeGroup(); Controller.Parts.Clear(); Controller.Cullers.Clear(); Controller.RootCulling = null;
             Outer1 = Controller.Add(new FakePart { Id = "Signal 1#1", Offset = new[] { -6.0, 0, 4 }, Empty = true });
@@ -64,7 +74,7 @@ static class ExistingEquipmentTests {
         SceneObservation Of(object handle) {
             var part = (FakePart)handle; var state = World.ObservePart(part).Part; var path = World.PartsAt.Single(p => p.Value.Contains(part)).Key; var bell = part == Bell;
             return new SceneObservation(part, new TargetIdentity(SceneName, path, bell ? ExistingEquipmentScene.BellComponent : ExistingEquipmentScene.MastComponent, bell ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure),
-                bell ? ExistingEquipmentScene.BellFamily : ExistingEquipmentScene.MastFamily, state.Active == true, state.Placement.Position, state.Placement.Rotation, Array.Empty<ObservedBinding>(), new string[0], new string[0], "equipment");
+                bell ? ExistingEquipmentScene.BellFamily : ExistingEquipmentScene.MastFamily, state.Active == true, NotNull(state.Placement).Position, NotNull(state.Placement).Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "equipment");
         }
         public override SceneObservation Observe(object handle, TargetIdentity identity) => Of(handle);
         public override IEnumerable<SceneObservation> ObserveRelated(object handle, TargetIdentity identity) => new[] { Of(handle) };
@@ -74,7 +84,7 @@ static class ExistingEquipmentTests {
 
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) => Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
     static string Where(Fixture f) => String.Join("; ", f.Controller.Parts.Select(p => p.Id + "=" + N(f.MapOf(p).Position.Select(v => Math.Round(v, 3)))));
-    static (Store, NativeMapEditor, PatchEditingSession) Session(Fixture f, Store store = null) {
+    static (Store, NativeMapEditor, PatchEditingSession) Session(Fixture f, Store? store = null) {
         store = store ?? new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         return (store, mapEditor, session);
@@ -132,13 +142,13 @@ static class ExistingEquipmentTests {
         Assert(!tooFar.Applied && tooFar.Failure == FailureKind.Refused, "Mast beyond 100 m refused");
         var placed = session.PlaceModObject(MastId(), new Placement(new double[] { 1500, 10, 20 }, Identity));
         Assert(placed.Applied && world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf((FakePart)placed.ResolvedTarget).Position, new double[] { 1500, 10, 20 }), "Mast placed 100 m away joins nearest controller");
-        Assert((string)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["destinationController"]["path"] == MastCopyWorld.OtherPath, "File records destinationController");
+        Assert((string?)NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).First).First)["destinationController"])["path"] == MastCopyWorld.OtherPath, "File records destinationController");
         history.Undo(); Assert(world.Copies.Count == 0, "Undo removes mast copy");
         world.Other.Position[0] += 20; f.Controller.Position[0] += 290;
         history.Redo(); Assert(world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other, "Redo uses recorded controller");
         var fresh = new Fixture(); var reload = new MastCopyWorld(fresh); fresh.Controller.Position[0] += 380;
-        Assert(history.Save() == null && fresh.Engine.Apply(store.Patch, session.ScenePatchFileKey).Outcomes.Values.Single().Applied && reload.Copies.Count == 1 && reload.Copies.Single().Value.Group == reload.Other, "Reload uses recorded controller");
-        fresh.Engine.Apply(store.Patch, session.ScenePatchFileKey);
+        Assert(history.Save() == null && fresh.Engine.Apply(NotNull(store.Patch), session.ScenePatchFileKey).Outcomes.Values.Single().Applied && reload.Copies.Count == 1 && reload.Copies.Single().Value.Group == reload.Other, "Reload uses recorded controller");
+        fresh.Engine.Apply(NotNull(store.Patch), session.ScenePatchFileKey);
         Assert(reload.Copies.Count == 1, "Repeat load keeps one mast copy");
     }
 
@@ -148,7 +158,7 @@ static class ExistingEquipmentTests {
         Assert(placed.Applied && world.Copies.Single().Value.Group == world.Other, "Placed mast joins other crossing");
         var newPosition = new[] { 1080.0, 10, 20 };
         Assert(session.Edit(placed.Target, new Placement(newPosition, Quarter), null).Applied && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf(world.Copies.Single().Value).Position, newPosition), "Moved mast keeps destination controller");
-        Assert((string)JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["destinationController"]["path"] == MastCopyWorld.OtherPath, "File keeps destinationController");
+        Assert((string?)NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).First).First)["destinationController"])["path"] == MastCopyWorld.OtherPath, "File keeps destinationController");
     }
 
     sealed class MastCopyWorld : ModObjectHost {
@@ -165,9 +175,9 @@ static class ExistingEquipmentTests {
             fixture.Scene.Add(new CrossingCoverageScene(crossings, Capability.Unchecked)); fixture.Scene.ModObjectWorld = this;
         }
         public override IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() =>
-            fixture.World.Objects.Select(pair => (new TargetIdentity(SceneName, pair.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure), fixture.World.Observe(pair.Value[0]).Root.Placement.Position));
+            fixture.World.Objects.Select(pair => (new TargetIdentity(SceneName, pair.Key, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure), NotNull(fixture.World.Observe(pair.Value[0]).Root.Placement).Position));
         public override object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) {
-            var controller = (FakeGroup)destination; var origin = fixture.World.Observe(controller).Root.Placement.Position;
+            var controller = (FakeGroup)destination; var origin = NotNull(fixture.World.Observe(controller).Root.Placement).Position;
             var mast = controller.Add(new FakePart { Id = ModObjects.NameOf(identity.Path), Offset = placement.Position.Zip(origin, (x, y) => x - y).ToArray() });
             fixture.World.PartsAt[identity.Path] = new List<object> { mast }; Copies.Add(identity.Path, mast); return mast;
         }
@@ -183,7 +193,7 @@ static class ExistingEquipmentTests {
         Assert(Apply(f, Mast("move-mast", position: Near1, rotation: Quarter)).Applied, "Mast move applies");
         Assert(Near(f.MapOf(f.Mast1).Position, Near1) && SameTurn(f.MapOf(f.Mast1).Rotation, Quarter) && Near(f.MapOf(f.Gate1).Position, new[] { 1090.0, 13, 26 }) && SameTurn(f.MapOf(f.Gate1).Rotation, Quarter), "Mast and gate move and turn together");
         Assert(Near(f.MapOf(f.Outer1).Position, new[] { 1094.0, 10, 24 }) && Near(f.MapOf(f.Mast2).Position, new[] { 1106.0, 10, 16 })
-            && Near(f.MapOf(f.Bell).Position, new[] { 1100.0, 10, 20 }) && Near(f.World.Observe(f.Controller).Root.Placement.Position, new[] { 1100.0, 10, 20 }), "Unedited objects stay");
+            && Near(f.MapOf(f.Bell).Position, new[] { 1100.0, 10, 20 }) && Near(NotNull(f.World.Observe(f.Controller).Root.Placement).Position, new[] { 1100.0, 10, 20 }), "Unedited objects stay");
         Assert(f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }) && f.World.Native.Registered.Count == 0, "Inside-culler move keeps culler list and adds no sphere");
     }
 
@@ -211,8 +221,8 @@ static class ExistingEquipmentTests {
         Assert(!f.Culler.Lists.Contains(f.Outer1) && f.Culler.Lists.Contains(f.Outer2) && f.World.Culling.HandedOver(f.Culler).Contains(f.Outer1)
             && f.World.Native.Registered.Count == 1 && f.World.Culling.Regions(f.Controller).Select(r => r.Owner).SequenceEqual(new object[] { f.Mast1 }), "Outer1 handed over to own sphere");
         f.Culler.Shows = false; Assert(f.Outer1.Active && f.Mast1.Active, "Visible own sphere keeps mast active");
-        FakeGroupWorld.Show(own, false); Assert(!f.Mast1.Active, "Out-of-view own sphere culls mast");
-        FakeGroupWorld.Show(own, true); Assert(f.Mast1.Active && f.Outer1.Active, "Back-in-view own sphere shows mast");
+        FakeGroupWorld.Show(NotNull(own), false); Assert(!f.Mast1.Active, "Out-of-view own sphere culls mast");
+        FakeGroupWorld.Show(NotNull(own), true); Assert(f.Mast1.Active && f.Outer1.Active, "Back-in-view own sphere shows mast");
         Assert(Apply(f, Mast("far-mast", position: Near1)).Applied && f.World.Native.Registered.Count == 0 && f.Culler.Lists.Contains(f.Outer1) && f.Culler.Lists.Count == 2, "Returning inside culler releases own sphere");
         var g = new Fixture(); var (_, mapEditor, session) = Session(g);
         bool OnlyTheMast() => g.World.Native.Registered.Count == 1 && g.World.Native.Registered.Single().Owner == g.Mast1 && g.World.Culling.Regions(g.Controller).Count == 1;
@@ -279,7 +289,7 @@ static class ExistingEquipmentTests {
         follows.World.Controller(follows.Outer1, false); Assert(follows.Mast1.Active && !follows.Outer1.Active, "Unheld mast follows outer off");
         follows.World.Controller(follows.Outer1, true); Assert(follows.Outer1.Active && follows.Mast1.Active, "Unheld mast follows outer on");
         var group = new Fixture(); var (_, editor, session) = Session(group);
-        group.World.PartRefused = Refusal.Custom("This mast cannot be edited: " + ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights" } }, FollowsTrackGroup = true }, new[] { "lights", "gates" }));
+        group.World.PartRefused = Refusal.Custom("This mast cannot be edited: " + ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights" } }, FollowsTrackGroup = true }, MastKeys));
         var refused = Apply(group, Mast("mast-off", active: false));
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && group.World.Mutations == 0 && group.Mast1.Active, "Track-group follower disable refused");
         var before = session.ScenePatchFileText;
@@ -316,8 +326,8 @@ static class ExistingEquipmentTests {
         mapEditor.Undo(); Assert(Near(f.MapOf(f.Mast1).Position, new[] { 1094.0, 10, 24 }) && f.World.Native.Registered.Count == 0 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }), "Undo move restores culler");
         mapEditor.Redo(); mapEditor.Redo();
         Assert(mapEditor.Save() == null, "Save succeeds");
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"].Children<JProperty>().Single(p => (string)p.Value["target"]["path"] == Mast1Path).Value;
-        Assert((string)item["target"]["structure"] == ExistingEquipmentScene.MastStructure && (string)item["target"]["component"] == ExistingEquipmentScene.MastComponent && (string)item["placement"]["mode"] == "fixed" && (bool)item["active"] == false
+        var item = (JObject)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single(p => (string?)NotNull(p.Value["target"])["path"] == Mast1Path).Value;
+        Assert((string?)NotNull(item["target"])["structure"] == ExistingEquipmentScene.MastStructure && (string?)NotNull(item["target"])["component"] == ExistingEquipmentScene.MastComponent && (string?)NotNull(item["placement"])["mode"] == "fixed" && (bool)NotNull(item["active"]) == false
             && item["equipment"] == null && item["coverage"] == null && item["trackMarker"] == null, "File records physical placement and activity only");
         Assert(session.Remove(MastId()).Applied && Near(f.MapOf(f.Gate1).Position, new[] { 1094.0, 13, 24 }) && f.World.Native.Registered.Count == 0 && f.Culler.Lists.SequenceEqual(new[] { f.Outer1, f.Outer2 }), "Remove restores gate and culling");
     }
@@ -388,7 +398,7 @@ static class ExistingEquipmentTests {
         var (_, _, session) = Session(f);
         var again = session.PlaceModObject(placed.Target, new Placement(new[] { 1495.0, 10, 20 }, Identity));
         Assert(again.Applied && world.Copies.Count == 2, "Another file duplicates the mast copy after re-entry");
-        var source = JObject.Parse(session.ScenePatchFileText)["modifications"].First.First["source"];
-        Assert((string)source["path"] == Mast1Path, "The duplicate names the native mast as its source");
+        var source = NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).First).First)["source"]);
+        Assert((string?)source["path"] == Mast1Path, "The duplicate names the native mast as its source");
     }
 }
