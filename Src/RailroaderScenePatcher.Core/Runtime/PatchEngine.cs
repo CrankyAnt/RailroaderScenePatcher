@@ -950,7 +950,7 @@ public sealed class PatchEngine {
 
     static ObjectState Overlay(ObjectState under, ObjectState mod) =>
         new ObjectState(mod.Placement ?? under.Placement, mod.Active ?? under.Active, mod.Marker ?? under.Marker,
-            CrossingCoverage.Overlay(under.Coverage!, mod.Coverage!), StarterSetting.Overlay(under.Starter, mod.Starter), mod.CrossingBell ?? under.CrossingBell)
+            CrossingCoverage.Overlay(under.Coverage, mod.Coverage), StarterSetting.Overlay(under.Starter, mod.Starter), mod.CrossingBell ?? under.CrossingBell)
             .WithSegments(ConstructionSegments.Overlay(under.Segments, mod.Segments))
             .WithMarkerId(mod.MarkerId ?? under.MarkerId).WithPadLength(mod.PadLength ?? under.PadLength);
 

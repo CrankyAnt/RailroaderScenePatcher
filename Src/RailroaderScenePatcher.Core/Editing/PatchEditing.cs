@@ -958,7 +958,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (items.Any(i => !ReferenceEquals(i, item) && TargetKey(i) == key)) return null;
             prior = scene.Read(target);
             desired = following ? FollowDesired(target, parsed) : prior;
-            if (prior.Active != desired.Active || prior.MarkerId != desired.MarkerId || prior.CrossingBell != desired.CrossingBell || !MarkerBinding.Same(prior.Marker, desired.Marker) || !CrossingCoverage.Same(prior.Coverage!, desired.Coverage!) || !StarterSetting.Same(prior.Starter, desired.Starter)) return null;
+            if (prior.Active != desired.Active || prior.MarkerId != desired.MarkerId || prior.CrossingBell != desired.CrossingBell || !MarkerBinding.Same(prior.Marker, desired.Marker) || !CrossingCoverage.Same(prior.Coverage, desired.Coverage) || !StarterSetting.Same(prior.Starter, desired.Starter)) return null;
             scene.PreflightPlacement(target);
         } catch (Exception) { return null; }
         var outcome = new Outcome { ResolvedTarget = target, Target = parsed.Identity, UpdatesPadGeometry = !following };
@@ -988,7 +988,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     ObjectState FollowDesired(object target, PatchEngine.Modification parsed) {
         var underlying = engine.Underlying(target);
         var marker = engine.StoredBinding(target, parsed.State.Marker!) ?? underlying.Marker;
-        return engine.Evaluate(new ObjectState(parsed.State.Placement, parsed.State.Active ?? underlying.Active, marker, CrossingCoverage.Overlay(underlying.Coverage!, parsed.State.Coverage!), StarterSetting.Overlay(underlying.Starter, parsed.State.Starter)).WithMarkerId(parsed.State.MarkerId ?? underlying.MarkerId).WithPadLength(parsed.State.PadLength ?? underlying.PadLength));
+        return engine.Evaluate(new ObjectState(parsed.State.Placement, parsed.State.Active ?? underlying.Active, marker, CrossingCoverage.Overlay(underlying.Coverage, parsed.State.Coverage), StarterSetting.Overlay(underlying.Starter, parsed.State.Starter)).WithMarkerId(parsed.State.MarkerId ?? underlying.MarkerId).WithPadLength(parsed.State.PadLength ?? underlying.PadLength));
     }
 
     static string? TargetKey(JObject item) {
@@ -1859,7 +1859,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     static JObject TargetJson(TargetIdentity target) => target.ToJson();
 
     internal static bool Same(ObjectState? a, ObjectState? b) {
-        if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.PadLength != b.PadLength || a.CrossingBell != b.CrossingBell || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage!, b.Coverage!) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
+        if (a == null || b == null || a.Active != b.Active || a.MarkerId != b.MarkerId || a.PadLength != b.PadLength || a.CrossingBell != b.CrossingBell || a.Placement == null || b.Placement == null || !MarkerBinding.Same(a.Marker, b.Marker) || !CrossingCoverage.Same(a.Coverage, b.Coverage) || !StarterSetting.Same(a.Starter, b.Starter) || !ConstructionSegments.Same(a.Segments, b.Segments)) return false;
         if (b.Placement.SeparatePart.HasValue && a.Placement.SeparatePart != b.Placement.SeparatePart) return false;
         return PlacementMath.SamePlacement(a.Placement, b.Placement);
     }
