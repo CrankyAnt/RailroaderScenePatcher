@@ -2,14 +2,3 @@
 # SPDX-License-Identifier: MIT
 # Shrink-only legacy analyzer baseline generated from Tests/CodeChecks/lint-baseline.json.
 # Do not add files or diagnostics here; remove entries as legacy files are cleaned up.
-
-[NativeObservation/Observation.cs]
-dotnet_diagnostic.CA1050.severity = none
-dotnet_diagnostic.CA1305.severity = none
-dotnet_diagnostic.CA1822.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none

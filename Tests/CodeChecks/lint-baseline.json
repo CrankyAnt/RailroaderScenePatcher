@@ -1,7 +1,6 @@
 {
   "analyzers": {
-    "Tests/RailroaderScenePatcher.Core.Tests/Program.cs": ["CS8604"],
-    "Tools/NativeObservation/Observation.cs": ["CA1050", "CA1305", "CA1822", "CS8600", "CS8602", "CS8603", "CS8604", "CS8618", "CS8625"]
+    "Tests/RailroaderScenePatcher.Core.Tests/Program.cs": ["CS8604"]
   },
   "comments": {
   },

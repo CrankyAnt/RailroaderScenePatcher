@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net472</TargetFramework><LangVersion>9.0</LangVersion></PropertyGroup>
+  <PropertyGroup><TargetFramework>net472</TargetFramework></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Src/RailroaderScenePatcher/RailroaderScenePatcher.csproj" Private="false" />
     <ProjectReference Include="../../Src/RailroaderScenePatcher.Core/RailroaderScenePatcher.Core.csproj" Private="false" />
