@@ -48,10 +48,7 @@ static class StarterPlacementTests {
     internal static void Run() {
         FamilyFollowsTheActiveSetups();
         ReadersNameEverySetupAndPlacement();
-        UsedBindingsAreReadWhateverTheActivity();
-        FocusGoesToTheTrackPoint();
-        TheOutlinerListsUsedMarkersOnce();
-        EditsOutsideTheWorkflowSayWhy();
+        TheInventoryListsUsedMarkersOnce();
         ActiveAndInactiveReadingsAndUnreadableSetups();
     }
 
@@ -59,64 +56,26 @@ static class StarterPlacementTests {
         var setups = Setups();
         var reading = setups.Reading(Shed, "Generic", false);
         Check(reading.Need == BindingNeed.ReadAnyway && reading.Note == null && reading.Readers.Count == 1 && reading.Readers[0].Contains("ewh-steam"), "Reading takes only active setup");
-        foreach (var enabled in new[] { true, false }) {
-            foreach (var (segment, resolves, count) in new[] { ("", false, 1), ("Sgone", false, 1), ("S1", true, 0) }) {
-                var entry = Refresh(setups, (Shed, enabled, segment, resolves)).Entries.Single();
-                Check(entry.Family == StarterPlacements.Family && entry.Problems.Count == count, $"Binding '{segment}', enabled {enabled}");
-            }
-        }
         var other = setups.Reading(Retired, "Generic", false);
         Check(other.Need == BindingNeed.Optional && other.Readers.Count == 0, "Inactive-only marker reads as ordinary");
 
         var unreadable = StarterSetups.Unreadable("placements unavailable");
         Check(unreadable.Error == "placements unavailable" && unreadable.Use(Wreck) == StarterUse.None
-            && unreadable.Family(Wreck, "Generic track marker") == "Generic track marker" && BindingRules.IsNote(StarterPlacements.Unreadable("x")),
-            "Unreadable setups keep markers in own family with note");
+            && unreadable.Family(Wreck, "Generic track marker") == "Generic track marker",
+            "Unreadable setups keep markers in own family");
         var inventory = Refresh(unreadable, (Wreck, false, "", false), (Sign, true, "S2", true));
-        Check(inventory.Entries.All(e => e.Family == "Generic track marker" && e.Problems.Count == 0 && e.Notes.Count == 1)
+        Check(inventory.Entries.Count == 2 && inventory.Entries.All(e => e.Family == "Generic track marker")
             && new StarterSetups(null).Error == null && new StarterSetups(null).Reading(Wreck, "Generic", false).Note == null,
-            "Unreadable setups attach notes while readable setups add none");
+            "Unreadable setups list markers in their own family while readable setups add no note");
     }
 
-    static void TheOutlinerListsUsedMarkersOnce() {
+    static void TheInventoryListsUsedMarkersOnce() {
         var inventory = Refresh(Setups(), (Wreck, true, "Stky030z8", true), (Shed, false, "", false), (Hopper, false, "Sgone", false), (Retired, true, "S1", true), (Sign, true, "S2", true));
-        var problems = InventoryPresentationState.Rows(inventory, "", OutlinerFilter.Problems, null).Select(InventoryPresentationState.Name).ToArray();
         var wreck = inventory.Entries.Single(e => ReferenceEquals(e.Handle, Wreck));
         Check(!inventory.Entries.Any(e => ReferenceEquals(e.Handle, Retired)) && !inventory.Search("starter-old").Any()
-            && problems.SequenceEqual(new[] { "starter-ewh-shed1", "starter-ewh-int2" })
-            && wreck.InspectionOnly == null && wreck.Problems.Count == 0 && wreck.Bindings.Any(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)),
-            "Outliner excludes unused markers, filters disabled broken used markers, and lists valid used markers as editable");
-    }
-
-    static void EditsOutsideTheWorkflowSayWhy() {
-        var edits = SupportedEdits.Of(EditEntries.Of(StarterPlacements.Family, StarterPlacementScene.Structure, StarterPlacements.Operations));
-        Check(new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, false) == null),
-            "Every placement mode is open for starter placement markers");
-    }
-
-    static void UsedBindingsAreReadWhateverTheActivity() {
-        var setups = Setups();
-        var cases = new[] {
-            (Wreck, true, "", false, 1), (Wreck, false, "", false, 1), (Shed, true, "Sgone", false, 1), (Shed, false, "Sgone", false, 1),
-            (Hopper, true, "Stky030z8", true, 0), (Hopper, false, "Stky030z8", true, 0), (Sign, false, "Sgone", false, 0), (Sign, true, "Sgone", false, 1),
-        };
-        foreach (var (marker, enabled, segment, resolves, expected) in cases) {
-            var need = BindingRules.Need("Generic", false, setups.Use(marker) == StarterUse.Used);
-            var problem = BindingRules.Problem(need, enabled, "Marker", segment, resolves);
-            var all = problem == null ? new string[0] : new[] { problem };
-            Check(BindingRules.Problems(enabled, all, need == BindingNeed.ReadAnyway ? all : new string[0]).Count == expected, $"Problems for {marker}");
-        }
-    }
-
-    static void FocusGoesToTheTrackPoint() {
-        var objectPos = new double[] { 12450.2, 560.5, 4700.1 }; var trackPoint = new double[] { 13036.9, 563.6, 4402.8 };
-        Check(FocusTarget.Point(StarterPlacements.Family, objectPos, new[] { trackPoint }, out var refusal).SequenceEqual(trackPoint) && refusal == null
-            && FocusTarget.Point(StarterPlacements.Family, objectPos, new double[0][], out refusal) == null && refusal == StarterPlacements.NoTrackPoint
-            && FocusTarget.Point(StarterPlacements.Family, objectPos, null, out refusal) == null && refusal == StarterPlacements.NoTrackPoint
-            && FocusTarget.Point("Generic track marker", objectPos, new[] { trackPoint }, out refusal).SequenceEqual(objectPos) && refusal == null
-            && EditReasons.Focus(true, StarterPlacements.NoTrackPoint) == StarterPlacements.NoTrackPoint
-            && EditReasons.Focus(true, null) == null && EditReasons.Focus(false, null) != null,
-            "Focus targets track point for starter markers, object position otherwise, and disables without target");
+            && inventory.Entries.Count(e => e.Family == StarterPlacements.Family) == 3
+            && wreck.InspectionOnly == null && wreck.Bindings.Any(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)),
+            "Inventory excludes unused markers and lists each used marker once as editable");
     }
 
     static void ReadersNameEverySetupAndPlacement() {

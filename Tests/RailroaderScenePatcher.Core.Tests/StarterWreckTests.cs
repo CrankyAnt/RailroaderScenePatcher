@@ -48,18 +48,18 @@ static class StarterWreckTests {
         Check(both.Applied && Entry(world, hopper) == "S2|a|80" && world.WreckOf(hopper), "Track location and wreck set together");
     }
     static void InvalidWrecksAndReaderMismatchesAreRefused() {
-        var cases = new (string Id, string Members, string SetupName, Action<FakeStarterWorld> Prep)[] {
-            ("text", "\"wreck\":\"yes\"", "ewh-steam", null), ("null", "\"wreck\":null", "ewh-steam", null), ("bare", "", "ewh-steam", null),
-            ("none", "\"wreck\":true", "ewh-steam", w => w.Placements.RemoveAt(2)),
-            ("several", "\"wreck\":true", "ewh-steam", w => w.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, w.Objects[HopperPath][0], new[] { "rr/gb-gondola3" }, false))),
-            ("other", "\"wreck\":true", "ewh-diesel", null), ("unreadable", "\"wreck\":true", "ewh-steam", w => w.FailSetups = true),
+        var cases = new (string Id, string Members, string SetupName, Action<FakeStarterWorld> Prep, RefusalCode? Code)[] {
+            ("text", "\"wreck\":\"yes\"", "ewh-steam", null, null), ("null", "\"wreck\":null", "ewh-steam", null, null), ("bare", "", "ewh-steam", null, null),
+            ("none", "\"wreck\":true", "ewh-steam", w => w.Placements.RemoveAt(2), RefusalCode.NoReader),
+            ("several", "\"wreck\":true", "ewh-steam", w => w.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, w.Objects[HopperPath][0], new[] { "rr/gb-gondola3" }, false)), RefusalCode.SeveralReaders),
+            ("other", "\"wreck\":true", "ewh-diesel", null, null), ("unreadable", "\"wreck\":true", "ewh-steam", w => w.FailSetups = true, RefusalCode.Setups),
         };
         foreach (var c in cases) {
             var (world, wreck, _, hopper, scene) = StarterTrackLocationTests.Setup();
             c.Prep?.Invoke(world); world.Mutations = 0;
             var outcome = new PatchEngine(scene).Apply(Doc(Starter(c.Id, HopperPath, c.Members, c.SetupName))).Outcomes[c.Id];
             Check(!outcome.Applied && outcome.Cause == FailureCause.InvalidDefinition && outcome.Failure == FailureKind.Refused
-                && world.Mutations == 0 && world.WreckWrites == 0 && Entry(world, hopper) == "S2|a|90"
+                && (c.Code == null || outcome.RefusalCode == c.Code) && world.Mutations == 0 && world.WreckWrites == 0 && Entry(world, hopper) == "S2|a|90"
                 && (!world.Placements.Any(p => ReferenceEquals(p.Marker, wreck)) || world.Placements.First(p => ReferenceEquals(p.Marker, wreck)).Wreck),
                 $"{c.Id} refused without mutation");
         }
@@ -140,14 +140,14 @@ static class StarterWreckTests {
         world.Placements.RemoveAt(2);
         var noReader = session.SetStarterWreck(Hopper, true);
         Check(!noReader.Applied && noReader.Failure == FailureKind.Refused && session.ScenePatchFileText == before && world.WreckWrites == 0 && !mapEditor.CanUndo
-            && session.StarterWreck(Hopper) == null && StarterPlacements.WreckRefusal(null, world.Setups().Readers(hopper))?.Code == RefusalCode.NoReader, "No-reader marker refused");
+            && session.StarterWreck(Hopper) == null, "No-reader marker refused");
 
         (world, hopper, session, mapEditor, _) = Session();
         world.Placements.Add(new StarterCarPlacement("ewh-diesel", true, 0, 1, hopper, new[] { "rr/gb-gondola3" }, false));
-        var multi = session.SetStarterWreck(Hopper, true); var lines = world.Setups().Readers(hopper);
+        var multi = session.SetStarterWreck(Hopper, true);
         world.FailSetups = true; var unreadable = session.SetStarterWreck(Hopper, true);
-        Check(!multi.Applied && multi.Failure == FailureKind.Refused && world.WreckWrites == 0 && !mapEditor.CanUndo && StarterPlacements.WreckRefusal(null, lines)?.Code == RefusalCode.SeveralReaders
-            && !unreadable.Applied && unreadable.Failure == FailureKind.Refused && StarterPlacements.WreckRefusal("placements unavailable", lines)?.Code == RefusalCode.Setups, "Multi-reader and unreadable refusals match codes");
+        Check(!multi.Applied && multi.Failure == FailureKind.Refused && world.WreckWrites == 0 && !mapEditor.CanUndo
+            && !unreadable.Applied && unreadable.Failure == FailureKind.Refused, "Multi-reader and unreadable setups refuse");
     }
     static void RemovalReturnsTheUnderlyingWreck() {
         var (world, hopper, session, mapEditor, _) = Session();
