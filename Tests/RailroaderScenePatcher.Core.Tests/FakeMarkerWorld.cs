@@ -107,7 +107,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
             new ReferenceField("_marker", true, () => m),
             new ReferenceField("targetAngle", false, () => throw new InvalidOperationException("irrelevant value field injected")) } });
     }
-    public virtual string PatternProblem(object target) =>
+    public virtual string? PatternProblem(object target) =>
         ((FakeMarker)target).Pattern ?? Structure(target) ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).ReadFields(), i => i is FakeMarker, o => ((FakeOwner)o).Name)
             .Refusal(target, (o, field) => ((FakeOwner)o).Colocated == target && field == "_marker", o => ((FakeOwner)o).Name);
     protected static string? Structure(object target) => ((FakeMarker)target).Shape switch {

@@ -39,13 +39,13 @@ namespace RailroaderScenePatcher.World {
         protected void RequireController() {
             controller = MapEditorController.Shared;
             if (controller == null || !ReferenceEquals(controller.MapEditor, attachment.MapEditor))
-                throw new EditRefusal("The Map Editor changed");
+                throw new EditRefusalException("The Map Editor changed");
         }
 
         protected void RequireIdleNativeGizmo() {
             var native = MapEditorAccess.NativeVisual(controller.TransformGizmo);
             if (native == null) throw new InvalidOperationException("The Map Editor gizmo is unavailable");
-            if (native.IsDragging) throw new EditRefusal("Release the Map Editor gizmo before opening a Scene Patcher gizmo.");
+            if (native.IsDragging) throw new EditRefusalException("Release the Map Editor gizmo before opening a Scene Patcher gizmo.");
         }
 
         protected void AttachVisual(string hookId, TransformGizmoMode mode, Vector3 position, Quaternion rotation, Func<GizmoConstraint, bool> constraintFilter = null) {

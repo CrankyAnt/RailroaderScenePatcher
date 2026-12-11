@@ -332,10 +332,10 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
             if (state.MarkerId != null || state.Placement != null || state.Active != null) Relationship.CheckRelationships(target, Own(state, null));
             return;
         }
-        if (track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-        var unresolved = Relationship.Unresolved(track.Location);
+        var location = track.Location ?? throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
+        var unresolved = Relationship.Unresolved(location);
         if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved);
-        var problem = CutProblem(setups, reader, marker, track.Location);
+        var problem = CutProblem(setups, reader, marker, location);
         if (problem != null) throw new InvalidPatchDefinitionException(problem);
         Relationship.CheckRelationships(target, Own(state, track));
     }

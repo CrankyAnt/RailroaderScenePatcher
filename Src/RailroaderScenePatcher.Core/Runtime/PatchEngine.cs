@@ -207,7 +207,7 @@ public sealed class Outcome {
     internal bool GroupedMarkerIdConflict { get; set; }
     internal bool IncludesReportingGuidance { get; set; }
     public IReadOnlyList<string> Remaining { get; internal set; } = Array.Empty<string>();
-    public string Notice { get; internal set; } = null!;
+    public string? Notice { get; internal set; }
 }
 
 public sealed class ReentryResult {
@@ -718,7 +718,7 @@ public sealed class PatchEngine {
                 : pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, parsed.PartTrackLocations!);
         } else built = partSources.Count != 0 ? modHost!.Build(target, template, placement, markerId!, parsed.PartMarkerIds) : builder.Build(target, template, placement, markerId!);
         if (built == null) throw new InvalidOperationException(ModObjects.Unavailable);
-        standingRoots[ModObjects.MarkOf(root)] = root;
+        standingRoots[ModObjects.MarkOf(root) ?? throw new InvalidOperationException(ModObjects.TargetShape)] = root;
         BuiltFor(scenePatchFileKey)[parsed.Id] = built;
         Track(parsed.Identity, built);
         try { Prepare(parsed, built, template); }

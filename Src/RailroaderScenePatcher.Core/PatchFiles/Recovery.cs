@@ -74,7 +74,7 @@ public static class RemainingState {
 internal static class ObjectStateFormatter {
     static string Numbers(IReadOnlyList<double>? values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
     static string Activity(bool? active, string whenNull) => active == null ? whenNull : active.Value ? "Yes" : "No";
-    static string Binding(MarkerBinding? binding) => binding == null ? "none" : binding.IsDetached ? "detached" : binding.Location.Display;
+    static string Binding(MarkerBinding? binding) => binding == null ? "none" : binding.Location?.Display ?? "detached";
 
     internal static List<string> RemainingLines(ObjectState before, ObjectState? now) {
         var lines = new List<string>();

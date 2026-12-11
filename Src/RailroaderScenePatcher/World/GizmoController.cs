@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.World {
         }
 
         internal void Rebind(InspectedTarget inspection) {
-            if (!Shown || Active) throw new EditRefusal("The gizmo is hidden or already being dragged");
+            if (!Shown || Active) throw new EditRefusalException("The gizmo is hidden or already being dragged");
             target = Checked(inspection); inspected = inspection;
             shown = ShownPlacement();
             Pose();
@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.World {
             return true;
         }
 
-        object Checked(InspectedTarget inspection) => EditRefusal.Check(() => {
+        object Checked(InspectedTarget inspection) => EditRefusalException.Check(() => {
             var matches = scene.Matching(identity);
             var unresolved = PatchEngine.InspectedUnresolved(identity, matches);
             if (unresolved != null) throw new InvalidOperationException(unresolved);
@@ -94,7 +94,7 @@ namespace RailroaderScenePatcher.World {
             this.inputBlocked = inputBlocked; this.beginEdit = beginEdit; this.trackPlaced = trackPlaced;
             dragFault = new DragFault(attachment.Fault);
             try {
-                if (current != null) throw new EditRefusal("Close the other Scene Patcher gizmo first");
+                if (current != null) throw new EditRefusalException("Close the other Scene Patcher gizmo first");
                 RequireController();
                 target = Checked(inspected);
                 shown = ShownPlacement();

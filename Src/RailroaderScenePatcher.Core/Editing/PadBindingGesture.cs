@@ -2,43 +2,44 @@
 // SPDX-License-Identifier: MIT
 using System;
 
-namespace RailroaderScenePatcher.Core.Editing {
-    public interface IPadBindingPreview : IDisposable {
-        void Rebuild(TrackLocation location);
+namespace RailroaderScenePatcher.Core.Editing;
+
+public interface IPadBindingPreview : IDisposable {
+    void Rebuild(TrackLocation location);
+}
+
+public sealed class PadBindingGesture {
+    readonly Func<IPadBindingPreview> openPreview;
+    IPadBindingPreview? preview;
+    TrackLocation? pending;
+    TrackLocation shown;
+    int? rebuiltFrame;
+    bool ended;
+
+    public PadBindingGesture(TrackLocation start, Func<IPadBindingPreview> openPreview) {
+        shown = start;
+        this.openPreview = openPreview;
     }
 
-    public sealed class PadBindingGesture {
-        readonly Func<IPadBindingPreview> openPreview;
-        IPadBindingPreview preview;
-        TrackLocation pending, shown;
-        int? rebuiltFrame;
-        bool ended;
+    public void Move(TrackLocation location) => pending = location;
 
-        public PadBindingGesture(TrackLocation start, Func<IPadBindingPreview> openPreview) {
-            shown = start;
-            this.openPreview = openPreview;
-        }
+    public void PreviewFrame(int frame) {
+        if (ended || pending == null || rebuiltFrame == frame || PadDistance.Same(shown, pending)) return;
+        rebuiltFrame = frame;
+        if (preview == null) preview = openPreview();
+        preview.Rebuild(pending);
+        shown = pending;
+    }
 
-        public void Move(TrackLocation location) => pending = location;
+    /// <summary>Ends the gesture and returns the last point it moved to, even when the release arrived before that point was previewed; null when it never moved.</summary>
+    public TrackLocation? Complete() {
+        Cancel();
+        return pending;
+    }
 
-        public void PreviewFrame(int frame) {
-            if (ended || pending == null || rebuiltFrame == frame || PadDistance.Same(shown, pending)) return;
-            rebuiltFrame = frame;
-            if (preview == null) preview = openPreview();
-            preview.Rebuild(pending);
-            shown = pending;
-        }
-
-        // Release can arrive before the last point has been previewed.
-        public TrackLocation Complete() {
-            Cancel();
-            return pending;
-        }
-
-        public void Cancel() {
-            if (ended) return;
-            ended = true;
-            preview?.Dispose();
-        }
+    public void Cancel() {
+        if (ended) return;
+        ended = true;
+        preview?.Dispose();
     }
 }

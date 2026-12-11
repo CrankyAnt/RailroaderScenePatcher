@@ -1023,7 +1023,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         binding = StoredBinding(target, binding);
         return Change(binding == null ? "Clear track binding" : "Edit track binding", target, inspected, existing =>
             SetRelationship(target, existing, "trackMarker",
-                binding == null ? null : binding.IsDetached ? new JObject { ["detach"] = true } : LocationJson(binding.Location),
+                binding == null ? null : binding.Location is { } location ? LocationJson(location) : new JObject { ["detach"] = true },
                 "This mod doesn't set a track binding for this object"),
             null, "bind-");
     }
@@ -1058,7 +1058,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var outcome = ChangeMarkerId(target, id, inspected);
         if (outcome.Applied && id != null) {
             if (marker != null) generatedMarkerIds.Remove(marker);
-            outcome.Notice = IdPrefix.Learn(generated!, id);
+            outcome.Notice = IdPrefix.Learn(generated, id);
         }
         return outcome;
     }

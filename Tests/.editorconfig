@@ -3,8 +3,5 @@
 # Shrink-only legacy analyzer baseline generated from Tests/CodeChecks/lint-baseline.json.
 # Do not add files or diagnostics here; remove entries as legacy files are cleaned up.
 
-[RailroaderScenePatcher.Core.Tests/FakeMarkerWorld.cs]
-dotnet_diagnostic.CS8604.severity = none
-
 [RailroaderScenePatcher.Core.Tests/Program.cs]
 dotnet_diagnostic.CS8604.severity = none

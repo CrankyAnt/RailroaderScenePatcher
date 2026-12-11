@@ -504,7 +504,7 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
             var plan = Refresh(target);
             var current = world.Observe(target);
             masks?.Follow(target, target, masked);
-            return TrackPlacedObjects.Moved(kept) == null && GroupChecks.SamePlacement(current.Root.Placement, root.Placement) && current.Root.Active == root.Active && GroupChecks.Layout(captured, current, Fixed(kept), groupMove: true) == null
+            return !TrackPlacedObjects.AnyMoved(kept) && GroupChecks.SamePlacement(current.Root.Placement, root.Placement) && current.Root.Active == root.Active && GroupChecks.Layout(captured, current, Fixed(kept), groupMove: true) == null
                 && GroupChecks.Colliders(captured, current) == null && GroupChecks.Culling(current, root.Active != false, plan) == null && current.RootCulling == captured.RootCulling;
         } catch { return false; }
     }

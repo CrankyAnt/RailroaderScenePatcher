@@ -68,9 +68,9 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
         return new PadBindingGesture(start, () => {
             var target = inspected ?? throw new InvalidOperationException("No object is inspected");
             var guard = attachment()!.Session.GuardOutcome(target.Identity);
-            if (guard != null) throw new EditRefusal(guard.Error);
+            if (guard != null) throw new EditRefusalException(guard.Error);
             var observed = capabilities()!.Observe(target.Handle, target.Identity);
-            if (!target.Matches(observed)) throw new EditRefusal(InspectedTarget.Changed(target, observed));
+            if (!target.Matches(observed)) throw new EditRefusalException(InspectedTarget.Changed(target, observed));
             return padWorld.Preview(target.Handle);
         });
     }

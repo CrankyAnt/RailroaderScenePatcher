@@ -7,7 +7,7 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-// Game components that toggle object activity: TrackConstructionScenery, ProgressionEntityObjectController, MapFeature.
+/// <summary>The game components that switch an object's activity: TrackConstructionScenery, ProgressionEntityObjectController and MapFeature.</summary>
 [Flags]
 public enum GameSwitch {
     None = 0,

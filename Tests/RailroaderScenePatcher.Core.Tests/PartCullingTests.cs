@@ -102,7 +102,7 @@ static class PartCullingTests {
             Assert(Applies(f, Part("far-jetty", "Jetty", new[] { 1100 + distance, 10, 20 })), "Move " + distance);
             var own = f.World.Observe(f.Group).Cullers.Single(c => c.Id == root.Id).Regions.Single();
             Assert(ReferenceEquals(own.Owner, f.Jetty) && Near(own.Centre, new[] { 1100.5 + distance, 10, 20 }) && Math.Abs(own.Radius - 1.2247) < 0.001 && root.Radius == 10 && root.Serialized == 10,
-                "Own sphere bounds at " + distance + ": " + N(own.Centre) + " r=" + own.Radius);
+                "Own sphere bounds at " + distance + ": " + N(NotNull(own.Centre)) + " r=" + own.Radius);
         }
         var two = new Fixture();
         Assert(Applies(two, Part("far-jetty", "Jetty", new[] { 6100.0, 10, 20 }), Part("far-ramp", "Ramp", new[] { 1100.0, 10, 5020 })) && two.Group.Cullers.All(c => c.Radius == 10), "Culler keeps radius");

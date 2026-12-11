@@ -684,7 +684,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         var deleting = prepared.Addition != null && prepared.Value == null;
         session.Edit(CoveragePlace, prepared.Addition != null ? RecoveryGuidance.DetectionAddition : "Crossing coverage", (edit, inspection) => {
             if (coverageCircuit != prepared.Circuit || newAddition != draftId || !prepared.Matches(draft.Stamp) || prepared.Stamp != session.ChangeStamp())
-                throw new EditRefusal("The track, the circuit route or the island span changed. Click Preview again before you apply.");
+                throw new EditRefusalException("The track, the circuit route or the island span changed. Click Preview again before you apply.");
             if (prepared.Addition == null) return edit.Cover(identity, prepared.Circuit, prepared.Value, inspection);
             return deleting ? edit.DeleteDetection(identity, prepared.Addition, inspection)
                 : edit.AddDetection(identity, prepared.Addition, prepared.Value!, inspection);

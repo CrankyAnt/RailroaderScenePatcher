@@ -164,7 +164,7 @@ static class ReplacementMarkerIdTests {
             var edit = w.Session.SetMarkerId(Marker(YardPath), editId, null);
             Assert(!edit.Applied && edit.Failure == FailureKind.Refused && edit.Error.Contains(expected) && w.Registrations() == before && w.Markers.Mutations == 0 && w.Session.ScenePatchFileText == text && !w.MapEditor.IsDirty && !w.MapEditor.CanUndo, "Edit refuses " + editId);
         }
-        Assert(ReplacementMarkerIds.Problem("flare:12").Contains("flare:") && ReplacementMarkerIds.Problem("Mg6m-yard") == null, "Static problem check");
+        Assert(NotNull(ReplacementMarkerIds.Problem("flare:12")).Contains("flare:") && ReplacementMarkerIds.Problem("Mg6m-yard") == null, "Static problem check");
 
         var unread = new FakeMarkerIdWorld(); unread.Markers.MapObjects = null; var uBefore = unread.Registrations();
         var loadUnread = unread.Engine.Apply(Doc(Item("yard", YardPath, "\"markerId\":\"Mg6m-yard\""))).Outcomes["yard"];

@@ -60,7 +60,6 @@ public interface ITrackPoseScene {
     TrackPose TrackPose(FollowAnchor anchor);
     TrackLocation? TrackAt(double[] position);
 }
-// Quaternions in x, y, z, w order, as the game stores them.
 internal static class QuaternionMath {
     internal static double Length(IReadOnlyList<double> q) => Math.Sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
     internal static double[] Normalize(IReadOnlyList<double> q) { var l = Length(q); return new[] { q[0] / l, q[1] / l, q[2] / l, q[3] / l }; }

@@ -119,7 +119,7 @@ static class CrossingPadTests {
         BeginWithPreview().Cancel();
         Assert(Mesh(world, pad) == Baseline && Entry(world, pad) == "Sj7c|a|185.9477" && session.ScenePatchFileText == before && !editor.CanUndo, "Cancel restores mesh, binding, file and history");
         var completed = BeginWithPreview(); completed.Move(Loc(190));
-        var outcome = session.Bind(Pad, MarkerBinding.At(completed.Complete()));
+        var outcome = session.Bind(Pad, MarkerBinding.At(NotNull(completed.Complete())));
         Assert(outcome.Applied && Entry(world, pad) == "Sj7c|a|190" && Mesh(world, pad) == "Sj7c|a|190@1020~curved" && editor.UndoGroups.Count == 1, "Release binds latest point");
         editor.Undo(); Assert(Entry(world, pad) == "Sj7c|a|185.9477" && session.ScenePatchFileText == before, "Undo restores binding and file");
     }

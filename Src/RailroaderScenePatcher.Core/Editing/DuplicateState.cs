@@ -37,7 +37,6 @@ internal sealed class DuplicateState {
         internal double CrossArm { get; }
         internal double CrossThickness { get; }
     }
-    // Matches UITooltipController.UpdateCallout offset at EffectiveCanvasScale, clamped inside screen without flipping sides.
     internal static PointerMarkLayout PointerMark(double[] pointer, double scale, Func<int, (double Width, double Height)> measure, double screenWidth, double screenHeight) {
         if (!(scale > 0) || Double.IsInfinity(scale)) scale = 1;
         double Px(double units) => Math.Max(1, Math.Round(units * scale));

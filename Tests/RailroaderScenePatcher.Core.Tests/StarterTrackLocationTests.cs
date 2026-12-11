@@ -81,7 +81,7 @@ static class StarterTrackLocationTests {
         var read = scene.Read(hopper);
         Check(result.Error == null && result.Outcomes["move-hopper"].Applied && Entry(world, hopper) == "S2|a|80" && hopper.Position[0] == 20 && hopper.Active
             && Entry(world, wreck) == "S1|a|50" && shedResult.Applied && shed.Segment == "S2" && shed.End == "b" && shed.Distance == 60
-            && world.Registrations(shed).Count == 0 && !shed.Active && NotNull(read.Starter).Setup == "ewh-steam" && NotNull(NotNull(read.Starter).Track).Location.Display == "S2 / a / 80",
+            && world.Registrations(shed).Count == 0 && !shed.Active && NotNull(read.Starter).Setup == "ewh-steam" && NotNull(NotNull(NotNull(read.Starter).Track).Location).Display == "S2 / a / 80",
             "Starter placements apply, preserve omitted markers and object state, keep disabled unregistered, and read back");
     }
     static void InvalidPlacementsAndReaderMismatchesAreRefused() {

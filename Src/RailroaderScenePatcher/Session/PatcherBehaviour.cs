@@ -1403,15 +1403,15 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         Queue(GizmoPlace, "Gizmo", pin => {
             var standing = worldChoice.Gizmo;
             if (standing == null || !standing.Holding) { StartGizmo(mode, pin); return; }
-            try { standing.Rebind(EditRefusal.Check(() => pin(Selected!))); standing.SetMode(mode); }
+            try { standing.Rebind(EditRefusalException.Check(() => pin(Selected!))); standing.SetMode(mode); }
             catch (Exception e) { worldChoice.CloseGizmo(); GizmoUnavailable(e); }
         }, retryOnHistoryChange: true, kind: RequestKind.Gizmo);
     }
 
     void StartGizmo(global::UI.Gizmos.TransformGizmoMode mode, Func<SceneObservation, InspectedTarget> pin) {
         try {
-            if (!Editable || worldChoice.Selection?.Pending != null || attachment == null) throw new EditRefusal("To use the gizmo, inspect an object you can edit in the Map Editor. Confirm or cancel any pending world selection.");
-            var inspection = EditRefusal.Check(() => pin(Selected!));
+            if (!Editable || worldChoice.Selection?.Pending != null || attachment == null) throw new EditRefusalException("To use the gizmo, inspect an object you can edit in the Map Editor. Confirm or cancel any pending world selection.");
+            var inspection = EditRefusalException.Check(() => pin(Selected!));
             var root = new GameObject("CrankyAnt Scene Patcher transform gizmo");
             root.transform.SetParent(transform, false);
             var opened = worldChoice.OpenGizmo(root);
@@ -1431,8 +1431,8 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     internal void GizmoUnavailable(Exception e) {
-        var reason = e is EditRefusal ? e.Message : PatcherLog.Reason(e, useBaseException: true)!;
-        if (!(e is EditRefusal)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path!);
+        var reason = e is EditRefusalException ? e.Message : PatcherLog.Reason(e, useBaseException: true)!;
+        if (!(e is EditRefusalException)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path!);
         feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(e));
     }
 

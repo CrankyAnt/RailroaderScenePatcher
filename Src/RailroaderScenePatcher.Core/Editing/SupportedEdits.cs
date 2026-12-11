@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -42,15 +43,16 @@ internal static class SupportedEdits {
         internal string? StartersError { get; set; }
         internal bool? HoldsConstructionSegments { get; set; }
     }
-    // A crossing controller switched off mid-cycle can leave its gates down; pads and grouped markers leave the track when disabled
-    // and join it when enabled (Track/TrackMarker.cs OnDisable and OnEnable). The reason names the direction the Activity action offers.
     internal const string CrossingNoActivity = "Disabling it can leave its gates down",
         CrossingObjectActivity = "Disabling it would take its crossing pads off the track", MarkerActivity = "Disabling it would take its track markers off the track",
         CrossingObjectEnable = "Enabling it would put its crossing pads on the track", MarkerEnable = "Enabling it would put its track markers on the track";
     internal static bool EditsBinding(string structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
     internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
     internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
-    internal static bool FollowsGroup(SceneObservation? entry) => entry != null && entry.Bindings.Any(b => b.IndexOf("follows track group", StringComparison.OrdinalIgnoreCase) >= 0 || b.IndexOf("targetActiveFollowsTrackGroup=True", StringComparison.OrdinalIgnoreCase) >= 0);
+    internal const string TrackRelativeGroup = "Track-relative", FollowsTrackGroupKey = "targetActiveFollowsTrackGroup";
+    internal static ObservedBinding FollowsTrackGroupBinding(bool follows) => ObservedBinding.Of(TrackRelativeGroup, (FollowsTrackGroupKey, follows.ToString(CultureInfo.InvariantCulture)));
+    internal static bool FollowsGroup(SceneObservation? entry) => entry != null && entry.OtherBindings.Any(binding => binding.Group == TrackRelativeGroup
+        && binding.Values.Any(value => value.Key == FollowsTrackGroupKey && Boolean.TryParse(value.Value, out var follows) && follows));
     internal static bool HoldsSegments(SceneObservation? entry, Live? live = null) =>
         entry != null && (entry.Identity.Structure == ConstructionSceneryScene.Structure
             || entry.Identity.Structure == SceneObjects.Structure && (live?.HoldsConstructionSegments ?? entry.ConnectionReferences.Any(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)));
