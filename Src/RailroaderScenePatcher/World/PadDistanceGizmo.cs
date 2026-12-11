@@ -22,7 +22,7 @@ namespace RailroaderScenePatcher.World {
         PadBindingGesture gesture;
         Func<TrackLocation, PadBindingGesture> beginGesture;
         Action<TrackLocation> moved;
-        Action<TrackLocation, TrackLocation> released;
+        Action<TrackLocation, TrackLocation?> released;
         Action<Exception> cancelled;
 
         internal static bool IsShown => current?.Shown == true;
@@ -35,7 +35,7 @@ namespace RailroaderScenePatcher.World {
         internal TrackLocation Location => live ?? start;
 
         internal void Initialize(MapEditorAttachment attachment, NativeTrackPoses track, TargetIdentity identity, TrackLocation start,
-            Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation> released, Action<Exception> cancelled) {
+            Func<TrackLocation, PadBindingGesture> beginGesture, Action<TrackLocation> moved, Action<TrackLocation, TrackLocation?> released, Action<Exception> cancelled) {
             this.attachment = attachment; this.track = track; this.identity = identity; this.start = start;
             this.beginGesture = beginGesture; this.moved = moved; this.released = released; this.cancelled = cancelled;
             try {
@@ -95,7 +95,7 @@ namespace RailroaderScenePatcher.World {
 
         void Finish(bool commit, Exception problem = null) {
             dragging = false;
-            TrackLocation final = null;
+            TrackLocation? final = null;
             try {
                 if (commit) final = gesture.Complete();
                 else gesture?.Cancel();

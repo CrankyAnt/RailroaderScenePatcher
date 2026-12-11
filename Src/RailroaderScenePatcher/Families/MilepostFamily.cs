@@ -53,7 +53,7 @@ namespace RailroaderScenePatcher.Families {
 
         public override string? PlacementProblem(object target) => MilepostRefusal(target as GameObject, null, null, true)?.Detail;
 
-        internal static Refusal MilepostRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) {
+        internal static Refusal? MilepostRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) {
             if (!availableForCheck && !Loaded(go)) return new Refusal(RefusalCode.Scene, "This object is not loaded, so you can't edit its milepost");
             var components = go.GetComponents<Component>();
             if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the milepost object");

@@ -83,8 +83,8 @@ namespace RailroaderScenePatcher.Families {
         }
 
         protected void ObserveMarkerRefusal(GameObject go, FamilyObservationContext context, FamilyObservationDetails details,
-            string unavailableDetail, string operationsText, Func<GameObject, ReferenceScan, HolderIndex, Refusal> check) {
-            Refusal refusal = new Refusal(RefusalCode.State, unavailableDetail);
+            string unavailableDetail, string operationsText, Func<GameObject, ReferenceScan, HolderIndex, Refusal?> check) {
+            Refusal? refusal = new Refusal(RefusalCode.State, unavailableDetail);
             context.Read(() => refusal = context.ReferrerError != null
                 ? new Refusal(RefusalCode.References, "the patcher couldn't check which objects use this marker: " + context.ReferrerError)
                 : check(go, context.MarkerReferrers, context.Setups));
@@ -202,14 +202,14 @@ namespace RailroaderScenePatcher.Families {
                 marker == null ? null : marker.type.ToString()));
         }
 
-        internal static Refusal ProblemRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool enabling = false, bool placementOnly = false) {
+        internal static Refusal? ProblemRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool enabling = false, bool placementOnly = false) {
             if (!Loaded(go) && !(enabling && go != null && go.scene.IsValid())) return new Refusal(RefusalCode.Scene, "The track marker's scene isn't loaded");
             var refusal = CheckGenericMarkerShape(go, out var m);
             if (refusal != null) return refusal;
             return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", placementOnly);
         }
 
-        internal static Refusal ConsumersRefusal(GameObject go, Component markerComponent, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null, string groupActivityRefusal = null, Func<TrackMarker, Refusal> setupCheck = null) {
+        internal static Refusal? ConsumersRefusal(GameObject go, Component markerComponent, ReferenceScan references, HolderIndex setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool> allowedListener = null, string groupActivityRefusal = null, Func<TrackMarker, Refusal> setupCheck = null) {
             var m = markerComponent as TrackMarker ?? throw new InvalidOperationException("The object has no track marker");
             if (String.IsNullOrWhiteSpace(m.id)) return new Refusal(RefusalCode.Structure, "The marker has no ID, so the patcher cannot find its track location");
             if (TrackMarkerAccess.LocationChangedHandlers(m) is Delegate listeners && listeners.GetInvocationList().Any(l => allowedListener == null || !allowedListener(l))) return new Refusal(RefusalCode.Structure, "Another object switches this object on and off with the track group. The patcher can't update the marker safely");

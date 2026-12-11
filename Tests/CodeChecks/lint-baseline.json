@@ -61,7 +61,7 @@
     "Src/RailroaderScenePatcher/World/Overlay/OverlayLabel.cs": ["CS8618", "IDE0161"],
     "Src/RailroaderScenePatcher/World/Overlay/OverlayPool.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/World/Overlay/OverlayShapes.cs": ["IDE0161"],
-    "Src/RailroaderScenePatcher/World/PadDistanceGizmo.cs": ["CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
+    "Src/RailroaderScenePatcher/World/PadDistanceGizmo.cs": ["CS8603", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/PartCullingHost.cs": ["CS8603", "CS8618", "IDE0161"],
     "Src/RailroaderScenePatcher/World/PlacingGhost.cs": ["CA1825", "CS8602", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/PlacingMark.cs": ["IDE0161"],

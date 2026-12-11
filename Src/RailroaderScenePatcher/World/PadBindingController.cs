@@ -81,7 +81,7 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
         acts.FieldsShown();
     }
 
-    void Released(TrackLocation start, TrackLocation location) {
+    void Released(TrackLocation start, TrackLocation? location) {
         var before = padDragFields;
         padDragFields = null; padGizmoKey = null; world.MarkGizmoEnded();
         PadBindingWindow.ReleasePad(fields, before, start, location, acts.ApplyBinding);
