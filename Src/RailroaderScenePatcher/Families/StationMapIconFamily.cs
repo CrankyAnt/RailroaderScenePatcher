@@ -47,6 +47,7 @@ internal sealed class StationMapIconFamily : UnityTargetWorld<MapIconObservation
         if (map == null) return null;
         var held = go.GetComponent<MapIcon>();
         if (held == null) return false;
-        return UiAccess.MapIcons(map) is { } icons ? icons.Contains(held) : null;
+        var icons = UiAccess.MapIcons(map) ?? throw new InvalidOperationException("The map's icon registrations are unavailable");
+        return icons.Contains(held);
     }
 }

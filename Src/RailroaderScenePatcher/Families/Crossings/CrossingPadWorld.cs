@@ -39,6 +39,8 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
     }
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
+    readonly bool prepared;
+    internal const string PreviewUnavailable = "Crossing pad editing is unavailable";
 
     public override FamilyId FamilyId => FamilyId.CrossingPad;
     public override bool RegisterEarly => false;
@@ -49,13 +51,15 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         if (!checkPrerequisites) return;
         CrossingAccess.RequirePadBuilderMembers();
         CullingAccess.RequireManagerQueue();
+        prepared = true;
     }
     internal new static CrossingPadWorld Descriptor() => new CrossingPadWorld(checkPrerequisites: false);
     public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
         var pads = new CrossingPadWorld { KnownReferrers = context.KnownReferrers };
         var modWorld = context.Capabilities.ModObjectWorld as ModObjectWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
+        var handler = new CrossingPadScene(pads, Capability.Unchecked, context.GroundMasks);
         modWorld.PadWorld = pads;
-        return new CrossingPadScene(pads, Capability.Unchecked, context.GroundMasks);
+        return handler;
     }
     public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
         var go = target.gameObject;
@@ -97,7 +101,10 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         if (builder == null) throw new InvalidOperationException("The object no longer has a crossing-pad builder");
         return builder;
     }
-    internal static IPadBindingPreview Preview(object target) => new DragPreview(Builder(target));
+    internal IPadBindingPreview Preview(object target) {
+        if (!prepared) throw new InvalidOperationException(PreviewUnavailable);
+        return new DragPreview(Builder(target));
+    }
     static bool BeyondSegment(ArgumentException failure) => failure.Message.Contains("is greater than length");
 
     sealed class DragPreview : IPadBindingPreview {

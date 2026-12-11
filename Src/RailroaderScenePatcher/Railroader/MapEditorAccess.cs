@@ -150,7 +150,11 @@ internal static class MapEditorAccess {
         return span != null && (span.OwnsPointer || span.EndpointAssign != null);
     }
 
-    internal static bool HasCurrentCamera(CameraSelector? selector) => selector != null && ReadCurrentCamera(selector) != null;
+    internal static bool HasCurrentCamera(CameraSelector? selector) {
+        if (selector == null) return false;
+        var camera = ReadCurrentCamera(selector);
+        return camera is UnityEngine.Object unityCamera ? unityCamera != null : camera != null;
+    }
     internal static bool IsCameraBusy(CameraSelector? selector) => selector == null || ReadCameraBusy(selector);
     [MethodImpl(MethodImplOptions.NoInlining)] static object? ReadCurrentCamera(CameraSelector selector) => selector._currentCamera;
     [MethodImpl(MethodImplOptions.NoInlining)] static bool ReadCameraBusy(CameraSelector selector) => selector._initializationScope != null || selector._pendingJump != null;

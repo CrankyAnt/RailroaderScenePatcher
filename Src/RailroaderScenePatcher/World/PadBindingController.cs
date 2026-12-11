@@ -65,13 +65,15 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
 
     PadBindingGesture BeginDrag(TrackLocation start) {
         var inspected = selected();
+        var padWorld = capabilities()?.ModObjectWorld is ModObjectWorld mods ? mods.PadWorld : null;
         return new PadBindingGesture(start, () => {
             var target = inspected ?? throw new InvalidOperationException("No object is inspected");
             var guard = attachment()!.Session.GuardOutcome(target.Identity);
             if (guard != null) throw new EditRefusalException(guard.Error);
             var observed = capabilities()!.Observe(target.Handle, target.Identity);
             if (!target.Matches(observed)) throw new EditRefusalException(InspectedTarget.Changed(target, observed));
-            return CrossingPadWorld.Preview(target.Handle);
+            if (padWorld == null) throw new EditRefusalException(CrossingPadWorld.PreviewUnavailable);
+            return padWorld.Preview(target.Handle);
         });
     }
 
