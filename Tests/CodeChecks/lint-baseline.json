@@ -1,6 +1,5 @@
 {
   "analyzers": {
-    "Src/RailroaderScenePatcher/EntryPoint.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Families/BridgeConstructionFamily.cs": ["CS8603", "CS8604", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/BridgeFamily.cs": ["CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Families/Crossings/CircuitRouteWorld.cs": ["CA1859", "CS8604", "CS8625", "IDE0161"],
@@ -38,13 +37,7 @@
     "Src/RailroaderScenePatcher/Railroader/TrackGraphAccess.cs": ["CA1859", "CS8602", "CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/TrackMarkerAccess.cs": ["CS8602", "CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/UiAccess.cs": ["CS8601", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Session/Editing.cs": ["IDE0161"],
-    "Src/RailroaderScenePatcher/Session/LogOutputs.cs": ["IDE0161"],
-    "Src/RailroaderScenePatcher/Session/MapEditorReload.cs": ["IDE0161"],
-    "Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs": ["CA1001", "CA1859", "CS8603", "CS8618", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Session/PreferencesModsTab.cs": ["CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Session/SceneHierarchy.cs": ["CS8618", "IDE0161"],
-    "Src/RailroaderScenePatcher/Session/TargetKeyCache.cs": ["CS8600", "CS8603", "CS8604", "IDE0161"],
+    "Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs": ["CA1001"],
     "Src/RailroaderScenePatcher/World/CoverageRoutes.cs": ["CS8603", "CS8604", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/GizmoController.cs": ["CS8602", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/InspectionInputBlocker.cs": ["CS8601", "CS8602", "CS8618", "CS8625", "IDE0161"],
@@ -81,7 +74,6 @@
     "Tools/VisualPartsViewer/ViewerWindow.cs": ["CA1305", "CS8618", "CS8625", "IDE0161"]
   },
   "comments": {
-    "Src/RailroaderScenePatcher/EntryPoint.cs": 1,
     "Src/RailroaderScenePatcher/Families/BridgeConstructionFamily.cs": 1,
     "Src/RailroaderScenePatcher/Families/BridgeFamily.cs": 6,
     "Src/RailroaderScenePatcher/Families/Crossings/CircuitRouteWorld.cs": 6,
@@ -117,13 +109,6 @@
     "Src/RailroaderScenePatcher/Railroader/TrackGraphAccess.cs": 1,
     "Src/RailroaderScenePatcher/Railroader/TrackMarkerAccess.cs": 2,
     "Src/RailroaderScenePatcher/Railroader/UiAccess.cs": 3,
-    "Src/RailroaderScenePatcher/Session/Editing.cs": 4,
-    "Src/RailroaderScenePatcher/Session/LogOutputs.cs": 5,
-    "Src/RailroaderScenePatcher/Session/MapEditorReload.cs": 7,
-    "Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs": 6,
-    "Src/RailroaderScenePatcher/Session/PreferencesModsTab.cs": 5,
-    "Src/RailroaderScenePatcher/Session/SceneHierarchy.cs": 5,
-    "Src/RailroaderScenePatcher/Session/TargetKeyCache.cs": 2,
     "Src/RailroaderScenePatcher/World/CoverageRoutes.cs": 5,
     "Src/RailroaderScenePatcher/World/GizmoController.cs": 1,
     "Src/RailroaderScenePatcher/World/InspectionInputBlocker.cs": 11,
