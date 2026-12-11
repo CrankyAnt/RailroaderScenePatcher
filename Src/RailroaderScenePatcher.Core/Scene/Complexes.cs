@@ -49,14 +49,15 @@ public static class Complexes {
     /// <summary>Groups objects; the outermost group wins, bridge constructions take their switched targets, crossings drop whistle signs, and synchronizers don't group piles.</summary>
     public static IReadOnlyList<Complex> Of(IReadOnlyList<GroupObject?> objects) {
         if (objects == null) throw new ArgumentNullException(nameof(objects));
-        var crossings = new HashSet<object>(objects.OfType<GroupObject>().Where(o => o.CrossingController).Select(o => o.Node));
-        var tops = new HashSet<object>(objects.OfType<GroupObject>().Where(o => o.TopSceneObject).Select(o => o.Node));
+        var populated = objects.OfType<GroupObject>().ToList();
+        var crossings = new HashSet<object>(populated.Where(o => o.CrossingController).Select(o => o.Node));
+        var tops = new HashSet<object>(populated.Where(o => o.TopSceneObject).Select(o => o.Node));
         var switched = new Dictionary<object, object>();
-        foreach (var controller in objects.OfType<GroupObject>().Where(o => o.ConstructionController))
+        foreach (var controller in populated.Where(o => o.ConstructionController))
             foreach (var target in controller.Targets) if (!switched.ContainsKey(target)) switched[target] = controller.Node;
-        var nodes = new HashSet<object>(objects.OfType<GroupObject>().Select(o => o.Node));
+        var nodes = new HashSet<object>(populated.Select(o => o.Node));
         var holders = new Dictionary<object, object>();
-        foreach (var controller in objects.OfType<GroupObject>().Where(o => o.ConstructionController))
+        foreach (var controller in populated.Where(o => o.ConstructionController))
             for (var t = 0; t < controller.Targets.Count && t < controller.TargetsAbove.Count; t++) {
                 if (nodes.Contains(controller.Targets[t])) continue;
                 var holder = controller.TargetsAbove[t].FirstOrDefault(node => node != null && nodes.Contains(node));
