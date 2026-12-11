@@ -21,7 +21,7 @@ internal sealed class WorldMapIcon {
         image.raycastTarget = false;
     }
 
-    internal bool On(OverlayCanvas surface) => canvas != null && ReferenceEquals(canvas, surface);
+    internal bool On(OverlayCanvas surface) { var drawn = canvas; return drawn != null && ReferenceEquals(drawn, surface); }
 
     internal bool Show(GameObject icon, Vector3 scene) {
         var shown = Place(icon, scene);
@@ -36,15 +36,16 @@ internal sealed class WorldMapIcon {
         var source = Image(icon);
         if (camera == null || source == null) return false;
         var sprite = source.sprite;
+        if (sprite == null) return false;
         var area = sprite.textureRect;
-        if (area.width <= 0 || area.height <= 0 || sprite.texture == null) return false;
+        var texture = sprite.texture;
+        if (area.width <= 0 || area.height <= 0 || texture == null) return false;
         var clip = camera.projectionMatrix * camera.worldToCameraMatrix * new Vector4(scene.x, scene.y, scene.z, 1);
         var view = camera.pixelRect;
         var placed = StationMapIconRules.WorldIcon(new ClipPoint(clip.x, clip.y, clip.z, clip.w),
             ScreenRect.FromEdges(view.xMin, Screen.height - view.yMax, view.xMax, Screen.height - view.yMin), area.width / area.height);
         if (!placed.HasValue) return false;
         var screen = Rect.MinMaxRect((float)placed.Value.X, (float)placed.Value.Y, (float)placed.Value.Right, (float)placed.Value.Bottom);
-        var texture = sprite.texture;
         var uv = new Rect(area.x / texture.width, area.y / texture.height, area.width / texture.width, area.height / texture.height);
         OverlayCanvas.Place(rect, screen);
         if (image.texture != texture) image.texture = texture;

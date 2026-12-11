@@ -47,7 +47,13 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
     bool choiceWheelShield;
     string? gateProblem, claimProblem;
     internal string? WorldInputProblem => gateProblem ?? claimProblem;
-    internal bool Available => isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy && nativeWindow != null && nativeWindow.gameObject.activeInHierarchy && EventSystem.current != null;
+    internal bool Available {
+        get {
+            var root = canvasRoot;
+            var window = nativeWindow;
+            return isActiveAndEnabled && root != null && root.activeInHierarchy && window != null && window.gameObject.activeInHierarchy && EventSystem.current != null;
+        }
+    }
 
     sealed class Regions {
         internal Regions(RectTransform toggle, RectTransform panel, RectTransform drag) {
@@ -116,10 +122,11 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         if (canvasRoot == null) return;
         var manager = WindowManager.Shared;
         if (manager == null) return;
-        if (nativeWindow != null && nativeWindow.transform.parent == manager.transform) return;
+        var window = nativeWindow;
+        if (window != null && window.transform.parent == manager.transform) return;
         if (ReferenceEquals(failedManager, manager)) return;
-        if (nativeWindow != null) {
-            var old = nativeWindow.gameObject;
+        if (window != null) {
+            var old = window.gameObject;
             old.transform.SetParent(null, false);
             old.SetActive(false); Destroy(old);
         }
@@ -140,7 +147,10 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         region.GetComponent<CanvasRenderer>().cullTransparentMesh = false;
         return (RectTransform)region.transform;
     }
-    internal bool Owns(GameObject target) => canvasRoot != null && target != null && target.transform.IsChildOf(canvasRoot.transform);
+    internal bool Owns(GameObject target) {
+        var root = canvasRoot;
+        return root != null && target != null && target.transform.IsChildOf(root.transform);
+    }
     internal void SetRegions(bool open, Rect window, Rect button) {
         panelOpen = open; panel = window; toggle = button;
         var shield = inspectShield;
@@ -250,9 +260,11 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = GizmoShown = false;
         if (worldHooks) WorldInputHooks.OverlayShielded = false;
         WorldClick = candidate = confirmed = null; InspectionClick = null;
-        SetNativeWindow(false, panel); if (canvasRoot != null) canvasRoot.SetActive(false);
+        SetNativeWindow(false, panel);
+        var root = canvasRoot;
+        if (root != null) root.SetActive(false);
     }
-    void OnEnable() { if (canvasRoot != null) canvasRoot.SetActive(true); }
+    void OnEnable() { var root = canvasRoot; if (root != null) root.SetActive(true); }
     internal void Release() {
         RefreshRegions = null;
         ResolveInspectionClick = null;
@@ -265,13 +277,15 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
             WorldInputHooks.Release();
         }
         WorldClick = candidate = confirmed = null; InspectionClick = null;
-        if (nativeWindow != null) {
-            var root = nativeWindow.gameObject;
-            if (root.activeInHierarchy) nativeWindow.CloseWindow();
+        var window = nativeWindow;
+        if (window != null) {
+            var root = window.gameObject;
+            if (root.activeInHierarchy) window.CloseWindow();
             root.transform.SetParent(null, false);
             root.SetActive(false); Destroy(root); nativeWindow = null; nativeWindowBounds = null;
         }
-        if (canvasRoot != null) { canvasRoot.SetActive(false); Destroy(canvasRoot); canvasRoot = null; }
+        var regionsRoot = canvasRoot;
+        if (regionsRoot != null) { regionsRoot.SetActive(false); Destroy(regionsRoot); canvasRoot = null; }
     }
     void OnDestroy() { Release(); }
 }

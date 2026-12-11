@@ -36,7 +36,7 @@ internal sealed class PlacingMark {
         return target;
     }
 
-    internal bool On(OverlayCanvas surface) => canvas != null && ReferenceEquals(canvas, surface);
+    internal bool On(OverlayCanvas surface) { var drawn = canvas; return drawn != null && ReferenceEquals(drawn, surface); }
 
     internal (double Width, double Height) Measure(string text, int fontSize) {
         var size = canvas.TextSize(text, fontSize, 0);

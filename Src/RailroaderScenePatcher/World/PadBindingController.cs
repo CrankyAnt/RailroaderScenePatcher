@@ -28,12 +28,13 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
     int endsFrame = -1;
     BindingEnds? ends;
 
-    internal bool Shown => padGizmo?.Shown == true;
-    internal bool Dragging => padGizmo?.Active == true;
+    internal bool Shown { get { var gizmo = padGizmo; return gizmo != null && gizmo.Shown; } }
+    internal bool Dragging { get { var gizmo = padGizmo; return gizmo != null && gizmo.Active; } }
     bool IsPad => selected()?.Identity.Structure == CrossingPadScene.Structure;
 
     internal void Arm() {
-        if (padGizmo != null && padGizmo.Closed) padGizmo = null;
+        var standing = padGizmo;
+        if (standing != null && standing.Closed) padGizmo = null;
         if (Dragging) return;
         if (!PadBindingWindow.ShowsPadGizmo(IsPad, reads.ConnectionsOpen(), reads.EditBlock() == null, world.Selection?.Pending != null, reads.Guided())
             || attachment() is not { } map || world.Poses is not { } poses || reads.Busy()) { Cancel(); padGizmoKey = null; return; }
@@ -43,7 +44,8 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
         if (start == null) { Cancel(); padGizmoKey = null; return; }
         var key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(selected()) + "|" + reads.ChangeStamp() + "|" + start.Segment;
         if (key == padGizmoKey) {
-            if (padGizmo != null && !PadDistance.Same(padGizmo.Location, start)) try { padGizmo.Retarget(start); } catch { Cancel(); }
+            var shown = padGizmo;
+            if (shown != null && !PadDistance.Same(shown.Location, start)) try { shown.Retarget(start); } catch { Cancel(); }
             return;
         }
         Cancel();
@@ -58,10 +60,10 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
 
     internal void Cancel() {
         var standing = padGizmo; padGizmo = null; padGizmoKey = null;
-        standing?.Close();
+        if (standing != null) standing.Close();
     }
 
-    internal void CancelDrag() => padGizmo?.Cancel();
+    internal void CancelDrag() { var gizmo = padGizmo; if (gizmo != null) gizmo.Cancel(); }
 
     PadBindingGesture BeginDrag(TrackLocation start) {
         var inspected = selected();
@@ -91,8 +93,10 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
         acts.RequestRefresh();
     }
 
-    internal bool EditBlocks() => PadBindingWindow.PadGizmoBlocks(padGizmo?.HandleUnderPointer == true, Dragging,
+    internal bool EditBlocks() => PadBindingWindow.PadGizmoBlocks(HandleUnderPointer(), Dragging,
         IsPad && reads.ConnectionsOpen() && reads.FieldEdited());
+
+    bool HandleUnderPointer() { var gizmo = padGizmo; return gizmo != null && gizmo.HandleUnderPointer; }
 
     void Cancelled(Exception? problem) {
         if (padDragFields != null) { Array.Copy(padDragFields, fields, fields.Length); padDragFields = null; acts.FieldsShown(); }

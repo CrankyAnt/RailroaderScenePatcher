@@ -196,7 +196,7 @@ public sealed class GizmoController : SceneGizmoBase {
                 if (notify) binding?.Finished(result, (message, StatusTone.Plain));
             } else if (notify) binding?.Finished(result, result?.Error == null ? ("Drag cancelled. Previous placement restored.", StatusTone.Plain)
                 : ("Gizmo drag cancellation failed: " + result.Error, StatusTone.Bad));
-        } finally { if (gameObject != null) Destroy(gameObject); }
+        } finally { var self = gameObject; if (self != null) Destroy(self); }
     }
 
     void Pose() {

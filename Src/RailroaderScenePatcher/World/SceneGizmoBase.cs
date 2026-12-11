@@ -60,8 +60,9 @@ public abstract class SceneGizmoBase : MonoBehaviour {
         RegisterCurrent();
         var shown = gameObject.AddComponent<TransformGizmo>();
         visual = shown;
-        shown.Camera = Camera.main;
-        if (shown.Camera == null) throw new InvalidOperationException("The Map Editor camera is unavailable");
+        var camera = Camera.main;
+        shown.Camera = camera;
+        if (camera == null) throw new InvalidOperationException("The Map Editor camera is unavailable");
         shown.Space = TransformGizmoSpace.Local; shown.Mode = mode; shown.Visible = true;
         if (constraintFilter != null) shown.ConstraintFilter = constraintFilter;
         shown.SetPose(position, rotation);

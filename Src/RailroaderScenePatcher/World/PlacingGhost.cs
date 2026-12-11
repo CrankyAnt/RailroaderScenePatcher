@@ -71,12 +71,14 @@ internal sealed class PlacingGhost {
             var profile = CrossingAccess.MeshProfile(pad);
             if (profile == null) return false;
             var filter = profile.meshFilter;
-            if (filter == null || filter.sharedMesh == null) return false;
+            if (filter == null) return false;
+            var shape = filter.sharedMesh;
+            if (shape == null) return false;
             var curves = CrossingAccess.GetCurves(pad);
             if (curves == null || curves.Count == 0) return false;
             var offset = -NativeInventory.MapPosition(pad.transform);
             for (var i = 0; i < curves.Count; i++) curves[i] = curves[i].OffsetBy(offset);
-            var mesh = CurveMeshGenerator.GenerateMeshAlongCurves(filter.sharedMesh, curves, profile.forwardAxis, profile.vertexScale);
+            var mesh = CurveMeshGenerator.GenerateMeshAlongCurves(shape, curves, profile.forwardAxis, profile.vertexScale);
             if (mesh == null) return false;
             generated.Add(mesh);
             mesh.hideFlags = HideFlags.HideAndDontSave;

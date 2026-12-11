@@ -62,11 +62,12 @@ internal sealed class PartCullingHost : ICullingHost {
         internal readonly Transform Owner; internal readonly CullerKind Kind; internal readonly Action<bool> Changed;
         internal CullingManager.Token? Token; internal CullingManager? Manager; internal Vector3 Local;
         internal bool DistanceBandMode; internal int VisibleBand; internal bool Released;
-        internal bool Live => LiveToken != null;
-        internal CullingManager.Token? LiveToken {
+        internal bool Live => Held != null;
+        internal (CullingManager.Token Token, CullingManager Manager)? Held {
             get {
                 var token = Token;
-                return !Released && token != null && !token.IsRemoved && Manager != null ? token : null;
+                var manager = Manager;
+                return !Released && token != null && !token.IsRemoved && manager != null ? (token, manager) : null;
             }
         }
         public void CullingSphereStateChanged(bool isVisible, int distanceBand) {
@@ -74,8 +75,9 @@ internal sealed class PartCullingHost : ICullingHost {
             Changed(CullingActivity.Shows(Kind, DistanceBandMode, isVisible, distanceBand, VisibleBand));
         }
         public void RequestUpdateCullingPosition() {
-            if (LiveToken is not { } token || Owner == null) return;
-            try { token.UpdatePosition(Owner.TransformPoint(Local)); } catch (ArgumentException) { }
+            var owner = Owner;
+            if (Held is not { } held || owner == null) return;
+            try { held.Token.UpdatePosition(owner.TransformPoint(Local)); } catch (ArgumentException) { }
         }
     }
     static Vector3 Scene(IReadOnlyList<double> map, Transform owner) => NativeInventory.ScenePosition(new Vector3((float)map[0], (float)map[1], (float)map[2]), NativeInventory.MovesWithOrigin(owner));
@@ -105,25 +107,27 @@ internal sealed class PartCullingHost : ICullingHost {
     public bool Live(object registration) => ((Registration)registration).Live;
     public void Move(object registration, IReadOnlyList<double> centre, double radius) {
         var own = (Registration)registration;
-        if (own.LiveToken is not { } token || own.Owner == null) return;
-        var scene = Scene(centre, own.Owner);
-        own.Local = own.Owner.InverseTransformPoint(scene);
-        try { token.UpdatePosition(scene, (float)radius); } catch (ArgumentException) { own.Released = true; }
+        var owner = own.Owner;
+        if (own.Held is not { } held || owner == null) return;
+        var scene = Scene(centre, owner);
+        own.Local = owner.InverseTransformPoint(scene);
+        try { held.Token.UpdatePosition(scene, (float)radius); } catch (ArgumentException) { own.Released = true; }
     }
     public void Release(object registration) {
         var own = (Registration)registration;
-        var token = own.LiveToken;
+        var held = own.Held;
         own.Released = true;
-        if (token == null) return;
-        try { token.Dispose(); } catch (ArgumentException) { }
+        if (held is not { } live) return;
+        try { live.Token.Dispose(); } catch (ArgumentException) { }
     }
     public IReadOnlyList<double>? Sphere(object registration) {
         var own = (Registration)registration;
-        if (own.LiveToken is not { } token || own.Owner == null) return null;
-        var spheres = CullingAccess.Spheres(own.Manager);
-        var index = token.Index;
+        var owner = own.Owner;
+        if (own.Held is not { } held || owner == null) return null;
+        var spheres = CullingAccess.Spheres(held.Manager);
+        var index = held.Token.Index;
         if (spheres == null || index < 0 || index >= spheres.Length) return null;
-        var map = NativeInventory.MapPosition(spheres[index].position, NativeInventory.MovesWithOrigin(own.Owner));
+        var map = NativeInventory.MapPosition(spheres[index].position, NativeInventory.MovesWithOrigin(owner));
         return new double[] { map.x, map.y, map.z, spheres[index].radius };
     }
     public void SetActive(object node, bool active) { var go = (GameObject)node; if (go.activeSelf != active) go.SetActive(active); }

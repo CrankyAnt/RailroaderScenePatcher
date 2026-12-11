@@ -416,7 +416,8 @@ internal sealed class ModObjectWorld : ModObjectHost {
         Step("night lights", () => {
             for (var i = 0; paired && i < copies.Length; i++) {
                 if (!(copies[i] is NightLightController copyLight) || !(sources[i] is NightLightController sourceLight)) continue;
-                if (copyLight.light != null && SceneryAccess.TryLightIntensityMultiplier(sourceLight, out var full)) copyLight.light.intensity = full;
+                var light = copyLight.light;
+                if (light != null && SceneryAccess.TryLightIntensityMultiplier(sourceLight, out var full)) light.intensity = full;
             }
         });
         Step("game roles", () => {

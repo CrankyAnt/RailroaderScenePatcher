@@ -265,7 +265,8 @@ internal sealed class OverlayChoiceStyle {
             if (bar != null) {
                 var tint = bar.transition == Selectable.Transition.ColorTint ? bar.colors.normalColor * bar.colors.colorMultiplier : Color.white;
                 var trackImage = bar.GetComponent<Image>();
-                var handleImage = bar.handleRect == null ? null : bar.handleRect.GetComponent<Image>();
+                var handleRect = bar.handleRect;
+                var handleImage = handleRect == null ? null : handleRect.GetComponent<Image>();
                 if (handleImage != null && (handleImage.color * tint).a >= .2f) {
                     Handle = new Look(handleImage, handleImage.color * tint);
                     Track = trackImage != null && trackImage.enabled ? new Look(trackImage, trackImage.color) : new Look(Color.clear);
@@ -278,7 +279,7 @@ internal sealed class OverlayChoiceStyle {
         var item = menu.GetComponentInChildren<global::UI.DropdownMenuItem>(true);
         if (item == null) return;
         var button = item.GetComponentInChildren<Button>(true);
-        if (button != null && button.transition == Selectable.Transition.ColorTint && button.targetGraphic is Image backdrop) {
+        if (button != null && button.transition == Selectable.Transition.ColorTint && button.targetGraphic is Image backdrop && backdrop != null) {
             var colors = button.colors;
             var normal = backdrop.color * colors.normalColor * colors.colorMultiplier;
             var lit = backdrop.color * colors.highlightedColor * colors.colorMultiplier;

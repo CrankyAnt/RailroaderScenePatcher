@@ -108,7 +108,8 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     }
 
     static TMP_FontAsset? NativeFont() {
-        if (nativeFont != null) return nativeFont;
+        var known = nativeFont;
+        if (known != null) return known;
         try {
             foreach (var asset in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
                 if (asset != null && asset.name == NativeFontName) return nativeFont = asset;

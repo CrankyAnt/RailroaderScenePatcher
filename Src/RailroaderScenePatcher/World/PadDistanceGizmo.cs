@@ -147,7 +147,8 @@ public sealed class PadDistanceGizmo : SceneGizmoBase {
         stopping = true;
         var cleanup = ReleaseHost();
         if (cleanup.Count != 0) attachment?.Fault.Fail(EditingFailure.GizmoCleanup, String.Join("; ", cleanup), null);
-        if (gameObject != null) Destroy(gameObject);
+        var self = gameObject;
+        if (self != null) Destroy(self);
     }
 
     System.Collections.Generic.KeyValuePair<Vector3, Quaternion> Pose(TrackLocation location) {
