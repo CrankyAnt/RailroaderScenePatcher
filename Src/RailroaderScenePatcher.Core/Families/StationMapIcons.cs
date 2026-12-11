@@ -33,12 +33,12 @@ public static class StationMapIconRules {
 }
 
 public sealed class MapIconObservation {
-    public MapIconObservation(ObjectState root, bool activeInHierarchy, object parent, bool? registered) {
+    public MapIconObservation(ObjectState root, bool activeInHierarchy, object? parent, bool? registered) {
         Root = root ?? throw new ArgumentNullException(nameof(root)); ActiveInHierarchy = activeInHierarchy; Parent = parent; Registered = registered;
     }
     public ObjectState Root { get; }
     public bool ActiveInHierarchy { get; }
-    public object Parent { get; }
+    public object? Parent { get; }
     public bool? Registered { get; }
 }
 

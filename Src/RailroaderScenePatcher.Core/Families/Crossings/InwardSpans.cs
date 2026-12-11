@@ -12,14 +12,14 @@ namespace RailroaderScenePatcher.Core.Families.Crossings;
 /// speed limit in mph (TrackSegment.speedLimit; 0 where the segment sets none).
 /// </summary>
 public sealed class RouteSegment {
-    public RouteSegment(string segment, double length, string nodeA, string nodeB, int speedLimit = 0) { Segment = segment; Length = length; NodeA = nodeA; NodeB = nodeB; SpeedLimit = speedLimit; }
+    public RouteSegment(string segment, double length, string? nodeA, string? nodeB, int speedLimit = 0) { Segment = segment; Length = length; NodeA = nodeA; NodeB = nodeB; SpeedLimit = speedLimit; }
     public string Segment { get; }
     public int SpeedLimit { get; }
     public double Length { get; }
-    public string NodeA { get; }
-    public string NodeB { get; }
-    internal string Node(string end) => end == "a" ? NodeA : NodeB;
-    internal bool Contains(string node) => node != null && (node == NodeA || node == NodeB);
+    public string? NodeA { get; }
+    public string? NodeB { get; }
+    internal string? Node(string end) => end == "a" ? NodeA : NodeB;
+    internal bool Contains(string? node) => node != null && (node == NodeA || node == NodeB);
 }
 /// <summary>The segments of the game's route search between two span ends, in travel order (TrackSpan's FindPoints); empty when it finds none.</summary>
 public interface ICircuitRoutes {
@@ -72,8 +72,8 @@ public static class InwardSpans {
         route != null && route.Count > 0 && route.All(segment => segment != null) && route[0].Segment == from.Segment && route[route.Count - 1].Segment == to.Segment;
     static TrackLocation Outward(TrackLocation at, RouteSegment segment, RouteSegment neighbour) =>
         neighbour.Contains(segment.Node(at.End)) ? At(segment, at.End == "a" ? "b" : "a", segment.Length - at.Distance) : at;
-    static string Shared(RouteSegment segment, RouteSegment neighbour) => neighbour.Contains(segment.NodeA) ? segment.NodeA : segment.NodeB;
-    static double ToNode(TrackLocation at, RouteSegment segment, string node) => node == segment.NodeA ? FromA(at, segment) : segment.Length - FromA(at, segment);
+    static string? Shared(RouteSegment segment, RouteSegment neighbour) => neighbour.Contains(segment.NodeA) ? segment.NodeA : segment.NodeB;
+    static double ToNode(TrackLocation at, RouteSegment segment, string? node) => node == segment.NodeA ? FromA(at, segment) : segment.Length - FromA(at, segment);
     static double FromA(TrackLocation at, RouteSegment segment) => at.End == "a" ? at.Distance : segment.Length - at.Distance;
     static TrackLocation At(RouteSegment segment, string end, double distance) => new TrackLocation(segment.Segment, end, Math.Round(distance, 3));
 }

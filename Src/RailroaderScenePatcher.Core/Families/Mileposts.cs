@@ -12,10 +12,10 @@ namespace RailroaderScenePatcher.Core.Families;
 public sealed class MilepostState {
     public const string NotCached = "not cached";
     public static string CachedAs(string? origin) => "cached as " + (origin ?? "no origin milepost");
-    public MilepostState(string prefix, bool origin, double mileage, string? text, string renderedText, string model, string originCache, bool activeInHierarchy) {
+    public MilepostState(string? prefix, bool origin, double mileage, string? text, string renderedText, string model, string originCache, bool activeInHierarchy) {
         Prefix = prefix; Origin = origin; Mileage = mileage; Text = text; RenderedText = renderedText; Model = model; OriginCache = originCache; ActiveInHierarchy = activeInHierarchy;
     }
-    public string Prefix { get; }
+    public string? Prefix { get; }
     public bool Origin { get; }
     public double Mileage { get; }
     public string? Text { get; }

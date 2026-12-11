@@ -89,7 +89,7 @@ public interface ICurrentWarnings {
 internal sealed class NativeMarkerWarnings {
     readonly Dictionary<object, CurrentWarning> restored = new();
 
-    internal void Verified(object target, bool locationValid, bool active, ICurrentWarnings warnings, Func<CurrentWarning> nativeCheck) {
+    internal void Verified(object target, bool locationValid, bool active, ICurrentWarnings warnings, Func<CurrentWarning?> nativeCheck) {
         if (!locationValid) { if (active && nativeCheck() is CurrentWarning row) restored[target] = row; return; }
         if (!restored.TryGetValue(target, out var original)) return;
         if (PatchRuntime.Exact(warnings, original) is not CurrentWarning current) return;

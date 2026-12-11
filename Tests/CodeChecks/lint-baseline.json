@@ -1,10 +1,5 @@
 {
   "analyzers": {
-    "Src/RailroaderScenePatcher/Families/Crossings/CrossingDetectionTrack.cs": ["CS8604"],
-    "Src/RailroaderScenePatcher/Families/LocationSignFamily.cs": ["CS8604"],
-    "Src/RailroaderScenePatcher/Families/MilepostFamily.cs": ["CS8604"],
-    "Src/RailroaderScenePatcher/Families/StationMapIconFamily.cs": ["CS8604"],
-    "Src/RailroaderScenePatcher/Families/TrackMarkerFamily.cs": ["CS8603", "CS8604"],
     "Src/RailroaderScenePatcher/World/CoverageRoutes.cs": ["CS8603", "CS8604", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/GizmoController.cs": ["CS8602", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/InspectionInputBlocker.cs": ["CS8601", "CS8602", "CS8618", "CS8625", "IDE0161"],

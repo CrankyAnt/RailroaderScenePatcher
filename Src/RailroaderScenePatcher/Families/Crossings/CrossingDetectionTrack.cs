@@ -50,7 +50,7 @@ internal sealed class CrossingDetectionTrack : IDetectionTrack, ICircuitTrack {
         graph.FindPoints(Clamped(from), Clamped(to), 10f, "Scene Patcher", new List<Vector3>(), segments);
         return segments.Select(Of).ToArray();
     }
-    public string? SwitchStem(string node) {
+    public string? SwitchStem(string? node) {
         var found = String.IsNullOrWhiteSpace(node) ? null : graph.GetNode(node);
         return found != null && graph.DecodeSwitchAt(found, out var enter, out _, out _) ? enter?.id : null;
     }

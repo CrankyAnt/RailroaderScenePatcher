@@ -10,7 +10,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings;
 
 public interface ICircuitTrack : ICircuitRoutes {
     /// <summary>The segment that leads into the switch at <paramref name="node"/> (the game's DecodeSwitchAt "enter"); null where the node is no switch.</summary>
-    string? SwitchStem(string node);
+    string? SwitchStem(string? node);
 }
 public sealed class CircuitRoute {
     sealed class Leg {
@@ -103,7 +103,7 @@ public sealed class CircuitRoute {
             + $"from one branch of a switch onto the other.{action}";
         return new CircuitFault(CircuitFaultKind.TurnsBack, text, turn.Before, turn.Next);
     }
-    static string Other(RouteSegment segment, string node) => segment.NodeA == node ? segment.NodeB : segment.NodeA;
+    static string? Other(RouteSegment segment, string? node) => segment.NodeA == node ? segment.NodeB : segment.NodeA;
     static double FromA(TrackLocation at, RouteSegment segment) => at.End == "b" ? segment.Length - at.Distance : at.Distance;
     static CircuitRoute? Chain(List<RouteSegment> chain, TrackLocation start, TrackLocation end) {
         if (chain.Count == 0 || chain[0].Segment != start.Segment || chain[chain.Count - 1].Segment != end.Segment) return null;

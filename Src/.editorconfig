@@ -3,22 +3,6 @@
 # Shrink-only legacy analyzer baseline generated from Tests/CodeChecks/lint-baseline.json.
 # Do not add files or diagnostics here; remove entries as legacy files are cleaned up.
 
-[RailroaderScenePatcher/Families/Crossings/CrossingDetectionTrack.cs]
-dotnet_diagnostic.CS8604.severity = none
-
-[RailroaderScenePatcher/Families/LocationSignFamily.cs]
-dotnet_diagnostic.CS8604.severity = none
-
-[RailroaderScenePatcher/Families/MilepostFamily.cs]
-dotnet_diagnostic.CS8604.severity = none
-
-[RailroaderScenePatcher/Families/StationMapIconFamily.cs]
-dotnet_diagnostic.CS8604.severity = none
-
-[RailroaderScenePatcher/Families/TrackMarkerFamily.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-
 [RailroaderScenePatcher/World/CoverageRoutes.cs]
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none

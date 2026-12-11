@@ -20,9 +20,9 @@ sealed class TrackNet : ICircuitTrack {
     }
     readonly Dictionary<string, string> stems = new Dictionary<string, string> { ["N1"] = "S1", ["N2"] = "S3", ["N3"] = "S3" };
     RouteSegment? Segment(string id) => segments.FirstOrDefault(s => s.Segment == id);
-    public string? SwitchStem(string node) => stems.TryGetValue(node, out var stem) ? stem : null;
+    public string? SwitchStem(string? node) => node != null && stems.TryGetValue(node, out var stem) ? stem : null;
     static double FromA(TrackLocation at, RouteSegment s) => at.End == "a" ? at.Distance : s.Length - at.Distance;
-    static string Other(RouteSegment s, string node) => s.NodeA == node ? s.NodeB : s.NodeA;
+    static string? Other(RouteSegment s, string? node) => s.NodeA == node ? s.NodeB : s.NodeA;
     public IReadOnlyList<RouteSegment> Route(TrackLocation from, TrackLocation to) {
         RouteSegment? first = Segment(from.Segment), last = Segment(to.Segment);
         if (first == null || last == null) return Array.Empty<RouteSegment>();
@@ -32,7 +32,7 @@ sealed class TrackNet : ICircuitTrack {
     }
     List<RouteSegment>? Shortest(RouteSegment first, RouteSegment last, TrackLocation from, TrackLocation to, bool throughStemOnly) {
         List<RouteSegment>? best = null; var shortest = Double.PositiveInfinity;
-        void Walk(List<RouteSegment> path, string node, double length) {
+        void Walk(List<RouteSegment> path, string? node, double length) {
             var here = path[path.Count - 1];
             foreach (var next in segments.Where(s => s != here && (s.NodeA == node || s.NodeB == node) && !path.Contains(s))) {
                 var stem = SwitchStem(node);
@@ -65,7 +65,7 @@ sealed class TrackNet : ICircuitTrack {
 sealed class LooseSegments : ICircuitTrack {
     readonly Dictionary<string, double> lengths;
     public LooseSegments(Dictionary<string, double> lengths) { this.lengths = lengths; }
-    public string? SwitchStem(string node) => null;
+    public string? SwitchStem(string? node) => null;
     public IReadOnlyList<RouteSegment> Route(TrackLocation from, TrackLocation to) =>
         from.Segment == to.Segment && lengths.TryGetValue(from.Segment, out var length) ? new[] { new RouteSegment(from.Segment, length, from.Segment + "-a", from.Segment + "-b") } : Array.Empty<RouteSegment>();
 }
