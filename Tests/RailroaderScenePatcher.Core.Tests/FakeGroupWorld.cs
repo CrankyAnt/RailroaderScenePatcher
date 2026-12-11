@@ -273,7 +273,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         if (HideSpheresOnApply) { HideSpheresOnApply = false; foreach (var registration in Native.Registered.ToList()) Show(registration, false); }
         Constructions.Settle(group.Parts.Where(p => p.Constructed).Cast<object>().Concat(group.Constructed ? new object[] { group } : Array.Empty<object>()));
     }
-    public IReadOnlyList<IReadOnlyList<double>> Presence(object target, IReadOnlyList<object> without) {
+    public IReadOnlyList<IReadOnlyList<double>> Presence(object target, IReadOnlyList<object>? without) {
         var part = (FakePart)target; var corners = new List<IReadOnlyList<double>>();
         var counted = part.Group.Parts.Where(p => (p == part || IsBelow(p, part)) && (without == null || !without.Any(w => w == p || (w is FakePart above && IsBelow(p, above))))).ToList();
         foreach (var p in counted.Where(p => p.Renders || p.Collides)) {

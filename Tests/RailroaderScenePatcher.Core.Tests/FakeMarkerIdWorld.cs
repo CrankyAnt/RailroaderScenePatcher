@@ -42,7 +42,7 @@ internal sealed class FakeMarkerIdWorld : IDisposable {
         Whistles = WhistleSegments.Select((s, i) => new FakeMarker { Id = "Mkft", Segment = s, End = "a", Distance = 5 + i, Position = new double[] { 80 + i, 1, 2 } }).ToArray();
         Add(SpeedPath, Speed); Add(YardPath, Yard); Add(UnrelatedPath, Unrelated);
         for (var i = 0; i < Whistles.Length; i++) Add(WhistlePaths[i], Whistles[i]);
-        Markers.MapObjects.Add("water-tower-1");
+        NotNull(Markers.MapObjects).Add("water-tower-1");
         Markers.Buckets["Sps"] = new Dictionary<string, (string, double, object)> { ["passengerStop:ela:Sps"] = ("a", 1, new object()) };
         Tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         Capabilities = new SceneCapabilities(() => Markers.MapIds) { Tracks = Tracks };

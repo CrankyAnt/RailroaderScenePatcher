@@ -87,7 +87,7 @@ static class ModObjectMarkerTests {
             Markers.Objects["World/Large Scenery/Alarka Signs/Yard Limit"] = new List<object> { Other };
             if (Markers is FakeMilepostWorld posts) foreach (var m in new[] { Source, Twin }) posts.Posts[m] = new FakeMilepostWorld.Post { Mileage = 47, Text = "47", Rendered = "47" };
             foreach (var m in (original ? new[] { Source, Other, Twin } : new[] { Other, Twin })) { Markers.Load(m); Markers.Relative(m); }
-            Markers.MapObjects.Add("water-tower-1");
+            NotNull(Markers.MapObjects).Add("water-tower-1");
             Scene = new SceneCapabilities(() => Markers.MapIds) { ModObjectWorld = Builder = new Builder(Markers), Tracks = Lookup };
             Scene.Add(milepost ? (SceneTargetHandler)new MilepostScene((FakeMilepostWorld)Markers, ((FakeMilepostWorld)Markers).Milepost, Capability.Unchecked) : new TrackMarkerScene(Markers, Capability.Unchecked));
             Engine = new PatchEngine(Scene);

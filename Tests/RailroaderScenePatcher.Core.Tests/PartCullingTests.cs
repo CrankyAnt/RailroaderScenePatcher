@@ -346,11 +346,11 @@ static class PartCullingTests {
 
     static void PresenceMayBeEmptyAndTheAnchorStandsInForIt() {
         var f = Plain(); f.Jetty.Empty = true; f.Post.Empty = true;
-        Assert(f.World.Presence(f.Jetty, Array.Empty<object>()).Count == 0 && f.World.Presence(f.Post, Array.Empty<object>()).Count == 0, "Empty has no corners");
-        f.Post.Lights = true; Assert(f.World.Presence(f.Jetty, Array.Empty<object>()).Count == 1 && Near(f.World.Presence(f.Jetty, Array.Empty<object>())[0], new[] { 1101.0, 10, 14 }), "Light is point");
-        f.Jetty.Renders = true; Assert(f.World.Presence(f.Jetty, Array.Empty<object>()).Count == 8, "Renderer overrides light");
+        Assert(f.World.Presence(f.Jetty, null).Count == 0 && f.World.Presence(f.Post, null).Count == 0, "Empty has no corners");
+        f.Post.Lights = true; Assert(f.World.Presence(f.Jetty, null).Count == 1 && Near(f.World.Presence(f.Jetty, null)[0], new[] { 1101.0, 10, 14 }), "Light is point");
+        f.Jetty.Renders = true; Assert(f.World.Presence(f.Jetty, null).Count == 8, "Renderer overrides light");
         f.Jetty.Empty = true; f.Post.Empty = true; f.Post.Collides = true;
-        Assert(f.World.Presence(f.Jetty, Array.Empty<object>()).Count == 8 && f.World.Presence(f.Jetty, new object[] { f.Post }).Count == 0, "Collider cube minus excluded");
+        Assert(f.World.Presence(f.Jetty, null).Count == 8 && f.World.Presence(f.Jetty, new object[] { f.Post }).Count == 0, "Collider cube minus excluded");
         var g = Plain(); g.Post.Empty = true;
         Assert(Applies(g, Part("far-post", "Jetty/Post", FarPost)) && Spheres(g).Single() is FakeRegistration own
             && own.Owner == g.Post && Near(g.World.Native.Sphere(own).ToArray(), new[] { 1160.0, 10, 14, 0 }), "Zero-radius sphere at anchor");

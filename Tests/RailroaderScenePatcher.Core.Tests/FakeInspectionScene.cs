@@ -20,7 +20,7 @@ class FakeInspectionScene : IInspectionScene {
 
     public virtual IEnumerable<string> MapIds => Maps;
     public virtual IEnumerable<SceneObservation> Discover() => Objects;
-    public virtual IEnumerable<SceneObservation> DiscoverInSteps() => Discover();
+    public virtual IEnumerable<SceneObservation?> DiscoverInSteps() => Discover();
     public virtual SceneObservation? Observe(object handle, TargetIdentity identity) =>
         Discover().FirstOrDefault(o => ReferenceEquals(o.Handle, handle) && o.Identity.Component == identity.Component);
     public virtual IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity) => null;

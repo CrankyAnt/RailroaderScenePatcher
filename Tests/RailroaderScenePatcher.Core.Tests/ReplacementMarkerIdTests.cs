@@ -94,7 +94,7 @@ static class ReplacementMarkerIdTests {
 
     static void GenerateSkipsEveryIdTheWorldAndTheFileUse() {
         var w = new FakeMarkerIdWorld();
-        w.Markers.MapObjects.Add("SP_Mmapob1"); w.Markers.Buckets["Sps"]["SP_Mforeig"] = ("a", 1, new object());
+        NotNull(w.Markers.MapObjects).Add("SP_Mmapob1"); w.Markers.Buckets["Sps"]["SP_Mforeig"] = ("a", 1, new object());
         var other = new FakeMarker { Id = "SP_Mscene1", Segment = "Sa", End = "b", Distance = 30, Position = new double[] { 90, 1, 2 } };
         w.Markers.Objects["World/Large Scenery/Signs/Other"] = new List<object> { other }; w.Markers.Load(other); w.Markers.Relative(other);
         Assert(w.Session.SetMarkerId(Marker(SpeedPath), "SP_Mfile01", null).Applied, "Speed sign takes replacement ID");
@@ -117,7 +117,7 @@ static class ReplacementMarkerIdTests {
         var unread = new FakeMarkerIdWorld(); unread.Markers.MapObjects = null;
         Assert(unread.Session.GenerateMarkerId(Marker(YardPath), Draws("SP_Mfree01"), out var reason) == null && reason == ReplacementMarkerIds.GeneratedMapObjectsUnknown, "Unread map objects stop after one draw");
         Assert(new FakeMarkerIdWorld().Session.GenerateMarkerId(Marker("World/Missing"), Draws("SP_Mfree01"), out reason) == null && reason != null && !reason.Contains("SP_Mfree01"), "Missing target stops before using draw");
-        var full = new FakeMarkerIdWorld(); full.Markers.MapObjects.Add("SP_Mmapob1");
+        var full = new FakeMarkerIdWorld(); NotNull(full.Markers.MapObjects).Add("SP_Mmapob1");
         Assert(full.Session.GenerateMarkerId(Marker(YardPath), Draws(Enumerable.Repeat("SP_Mmapob1", ReplacementMarkerIds.GenerationAttempts).ToArray()), out reason) == null && reason == ReplacementMarkerIds.NoUnusedId, "Exhausted attempts fail");
         Assert(ReplacementMarkerIds.Generate(Draws("SP_Mfree01"), _ => ReplacementMarkerIds.NotSupported, out reason) == null && reason == ReplacementMarkerIds.NotSupported, "Unsupported target stops");
     }

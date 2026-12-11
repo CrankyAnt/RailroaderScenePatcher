@@ -116,8 +116,8 @@ static class InspectionTests {
 
     sealed class Stepped : FakeInspectionScene {
         public Action<int>? BeforeObservation;
-        public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
-        public override IEnumerable<SceneObservation> DiscoverInSteps() {
+        public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().OfType<SceneObservation>();
+        public override IEnumerable<SceneObservation?> DiscoverInSteps() {
             for (var i = 0; i < Objects.Count; i++) { yield return null; BeforeObservation?.Invoke(i); yield return Objects[i]; }
         }
     }
@@ -126,8 +126,8 @@ static class InspectionTests {
     sealed class PartScene : FakeInspectionScene {
         public readonly List<Part> Parts = new List<Part>(); public readonly List<string> Reads = new List<string>(); public Part? FailingRead;
         Part Use(Part p, string what) { if (p.Gone) throw new InvalidOperationException("Gone: " + p.Name); Reads.Add(what + " " + p.Name); return p; }
-        public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().Where(o => o != null);
-        public override IEnumerable<SceneObservation> DiscoverInSteps() {
+        public override IEnumerable<SceneObservation> Discover() => DiscoverInSteps().OfType<SceneObservation>();
+        public override IEnumerable<SceneObservation?> DiscoverInSteps() {
             var referrers = new Dictionary<Part, List<string>>();
             return DiscoveryWalk.Steps(() => Parts.ToArray(), p => !p.Gone,
                 p => { if (ReferenceEquals(p, FailingRead)) return false; var t = Use(p, "read").Refers; if (t != null) { if (!referrers.TryGetValue(t, out var r)) referrers.Add(t, r = new List<string>()); r.Add("Referenced by " + p.Name); } return true; },

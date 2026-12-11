@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -10,7 +11,7 @@ using RailroaderScenePatcher.Core.Scene;
 
 sealed class FakeMarker {
     public required string Id;
-    public string? Segment; public string End = "a"; public double Distance;
+    public string? Segment; public string? End = "a"; public double Distance;
     public double[] Position = { 20, 1, 2 }, Rotation = { 0, 0, 0, 1 };
     public bool Active = true;
     public string? Pattern;
@@ -26,7 +27,7 @@ enum FakeMarkerShape { Generic, CrossingPad, CrossingType }
 
 sealed class FakeOwner {
     public required string Name; public FakeMarker? Colocated;
-    public List<ReferenceField> Fields = new List<ReferenceField>();
+    [AllowNull] public List<ReferenceField> Fields = new List<ReferenceField>();
 }
 
 sealed class BrokenList : System.Collections.ArrayList {
@@ -115,7 +116,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     };
     public TrackLocation Location(object target) {
         var m = (FakeMarker)target;
-        return String.IsNullOrEmpty(m.Segment) ? null : new TrackLocation(m.Segment, m.End, m.Distance);
+        return String.IsNullOrEmpty(m.Segment) ? null : new TrackLocation(m.Segment, NotNull(m.End), m.Distance);
     }
     public IReadOnlyList<double> SegmentLengths(string segment) => Segments.TryGetValue(segment, out var lengths) ? lengths : new List<double>();
     public IReadOnlyList<MarkerRegistration> Registrations(object target) {
@@ -152,7 +153,7 @@ class FakeMarkerWorld : ITrackMarkerWorld {
     void Add(FakeMarker m) {
         var segment = NotNull(m.Segment);
         if (!Buckets.TryGetValue(segment, out var bucket)) Buckets.Add(segment, bucket = new Dictionary<string, (string, double, object)>());
-        bucket[m.Id] = (m.End, m.Distance, m);
+        bucket[m.Id] = (NotNull(m.End), m.Distance, m);
     }
     public void Load(FakeMarker m) { if (m.Active && Valid(m)) Add(m); m.CachedGroup = GroupOf(m); }
     public double[] Position(object target) { var m = (FakeMarker)target; return new[] { m.Position[0] + Origin, m.Position[1], m.Position[2] }; }
@@ -201,9 +202,9 @@ class FakeMarkerWorld : ITrackMarkerWorld {
         ((FakeMarker)target).Held = hold;
     }
     public void LoadFollower(FakeMarker m) { m.Follows = true; ObserveGroup(m); Load(m); Mutations = 0; m.Activations = 0; }
-    public List<string> MapObjects = new List<string>();
+    public List<string>? MapObjects = new List<string>();
     public string? FailMarkerId;
-    public IEnumerable<string> MapObjectIds => MapObjects;
+    public IEnumerable<string>? MapObjectIds => MapObjects;
     public string MarkerId(object target) => ((FakeMarker)target).Id;
     public void SetMarkerId(object target, string id) {
         Mutations++;
