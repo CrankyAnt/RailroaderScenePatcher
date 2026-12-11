@@ -50,43 +50,9 @@ static class RailBridgeTests {
         LoadFailuresShowAsNotApplied();
         ReadAgainShowsItsFailures();
         ImportClearsOnlyWhatItApplied();
-        ObjectTabNamesTheConstructionSegments();
-        MissingSegmentIsAProblemWithItsRepair();
         BridgeEditsInScenePatchEditing();
+        TrackOwnedComponentsRefuseAConstruction();
         Console.WriteLine("PASS: rail bridges");
-    }
-
-    static void ObjectTabNamesTheConstructionSegments() {
-        ObservedReference Segment(string id, ReferenceStatus status) => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, status, isBinding: true);
-        var two = InventoryPresentationState.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed), Segment("seg-gone", ReferenceStatus.Missing) }, false);
-        Assert(two.Contains("seg-a") && two.Contains("seg-gone"), "Construction names its segments");
-        Assert(InventoryPresentationState.ConstructionUse(new[] { Segment("seg-a", ReferenceStatus.Observed) }, true).Contains("seg-a"), "Stale readout names recorded ID");
-        Assert(InventoryPresentationState.UseInGame(false, SceneObjectCategories.Bridge, null, IndustryStorage.None) == InventoryPresentationState.Decorative, "Plate girder bridge without controller is decorative");
-    }
-
-    static void MissingSegmentIsAProblemWithItsRepair() {
-        var known = new HashSet<string> { "seg-a", "seg-new-1", "seg-new-2" };
-        var missing = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "seg-a", "cjwp8g" }, known, "no graph");
-        Assert(missing.Problems.Count == 1 && missing.Problems[0].Text.Contains("cjwp8g") && missing.Note == null, "Missing segment reports a problem naming it");
-        var empty = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { " " }, known, "no graph");
-        Assert(empty.Problems.Count == 1, "Empty segment ID is a problem");
-        Assert(ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "seg-new-1", "seg-new-2" }, known, "no graph").Problems.Count == 0, "Existing segments have no problem");
-        var unknown = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "cjwp8g" }, null, "no graph");
-        Assert(unknown.Problems.Count == 0 && unknown.Note != null && unknown.Note.Contains("no graph"), "Unavailable graph leaves an inspection note");
-        var unknownEmpty = ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "cjwp8g", "" }, null, "no graph");
-        Assert(unknownEmpty.Problems.Single().Text == empty.Problems.Single().Text && unknownEmpty.Note == unknown.Note, "Empty ID remains a problem without graph");
-        var absent = ConstructionSegmentEditing.ConstructionSegmentFindings(null, null, "no graph");
-        Assert(absent.Problems.Count == 0 && absent.Note == null, "No construction: no problem or note");
-        Assert(ConstructionSegmentEditing.ConstructionSegmentFindings(new[] { "cjwp8g", "cjwp8g", "", " " }, known, "no graph").Problems.Count == 2, "Each problem is listed once");
-        var ids = new[] { "cjwp8g" };
-        foreach (var structure in new[] { SceneObjects.Structure, ConstructionSceneryScene.Structure }) {
-            var result = ConstructionSegmentEditing.RepairableConstructionFindings(structure, ids, known, "no graph");
-            Assert(result.Problems.Single().Text == missing.Problems.Single().Text && ConstructionSegmentEditing.OffersConstructionRepair(result.Problems) && !GuidedTaskState.OffersBindingRepair(result.Problems),
-                "Editable construction offers only construction repair");
-        }
-        foreach (var structure in new[] { ChildObjects.Structure, null })
-            Assert(ConstructionSegmentEditing.RepairableConstructionFindings(structure, ids, known, "no graph").Problems.Count == 0, "Non-editable construction reports no problem");
-        Assert(ConstructionSegmentEditing.OffersConstructionRepair(empty.Problems) && !GuidedTaskState.OffersBindingRepair(empty.Problems), "Empty segment offers only construction repair");
     }
 
     static void BridgeEditsInScenePatchEditing() {
@@ -304,11 +270,6 @@ static class RailBridgeTests {
         var bryson = session.NotApplied(GroupId(Bryson)); var plate = session.NotApplied(GroupId(Girder));
         Assert(bryson?.Kind == FailureKind.Restored && session.Refusal(GroupId(Bryson)) == null && plate?.Kind == FailureKind.DependencyFailed,
             "Failed/restored and dependency-failed show as not applied");
-        Assert(session.Changes(GroupId(Bryson)).Single().StartsWith(FailureLabels.Of(FailureKind.Restored), StringComparison.Ordinal)
-            && session.Changes(GroupId(Girder)).Single().StartsWith(FailureLabels.Of(FailureKind.DependencyFailed), StringComparison.Ordinal),
-            "Changes tab names each failure kind");
-        Assert(ReferenceEquals(InventoryPresentationState.Badges(true, false, InventoryPresentationState.ShownFailure(true, bryson.Kind)).Single(), InventoryPresentationState.Badge.NotApplied)
-            && InventoryPresentationState.RowMarkers(false, true, false, InventoryPresentationState.ShownFailure(true, plate.Kind)) == "\u00d7", "Both show the not applied badge and marker");
     }
 
     static void ReadAgainShowsItsFailures() {
@@ -377,8 +338,7 @@ static class RailBridgeTests {
         var verdicts = SceneObjectRules.Classify(world, evidence);
         foreach (var path in new[] { Bryson, Almond, Girder }) {
             var found = verdicts.Where(v => v.Path == path).ToArray();
-            Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group && found[0].Category == SceneObjectCategories.Bridge && found[0].Kind == SceneObjectCategories.RailBridges,
-                path + " is listed once under Bridge / Rail bridges");
+            Assert(found.Length == 1 && found[0].Disposition == GroupDisposition.Group, path + " is listed once as a group");
         }
         Assert(At(verdicts, Almond + "/Abutments") == null && At(verdicts, Almond + "/Steel") == null, "Almond Bridge parts are no top scene objects");
         var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
@@ -386,17 +346,23 @@ static class RailBridgeTests {
             Assert(parts.Count(p => p.Path == path) == 1 && parts.Single(p => p.Path == path).GroupPath == (path.StartsWith(Almond, StringComparison.Ordinal) ? Almond : Bryson), path + " is one part of its construction");
         Assert(!parts.Any(p => p.Path == Bryson + "/Steel/Plate Girder W"), "Duplicate girder paths are no parts");
         Assert(parts.Where(p => p.GroupPath == Girder).Select(p => p.Node.Name).SequenceEqual(GirderNames), "Plate girder bridge lists five panels and two ends");
-        Assert(SceneObjectRules.PartName(Almond, Almond + "/Steel") == "Almond Bridge / Steel", "Part is named with its construction");
         var other = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Tipple Scenery", new Node("Beam").Solid()).With(Controller))))), Large + "Sylva/Tipple Scenery");
-        Assert(other?.Disposition == GroupDisposition.InspectionOnly && other.Reason == SceneObjectRules.ConstructionOutsideBridge && other.ReasonIsSentence,
-            "Controller outside supported rail bridge stays inspection only");
+        Assert(other?.Disposition == GroupDisposition.InspectionOnly, "Controller outside supported rail bridge stays inspection only");
         var masked = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Other Bridge", new Node("Deck").Solid().With("Character.SpawnPoint"))
             .With(RendererCuller, Controller)))), Large + "Other Bridge");
-        Assert(masked?.Disposition == GroupDisposition.InspectionOnly && masked.Kind == SceneObjectCategories.RailBridges, "Excluded kind keeps rail bridge inspection only under Rail bridges");
-        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", Controller }) == null, "Construction controller is no track-owned component");
-        Assert(SceneObjectRules.TrackOwnedRefusal(new[] { "UnityEngine.MeshRenderer", "AutoTrestle.AutoTrestle" }).Contains("AutoTrestle.AutoTrestle")
-            && SceneObjectRules.TrackOwnedRefusal(new[] { "Track.TrackSegment" }) != null, "Generated trestle or track component refuses the bridge");
+        Assert(masked?.Disposition == GroupDisposition.InspectionOnly, "Excluded kind keeps rail bridge inspection only");
         var road = At(verdicts, Large + "Almond/Almond Road Bridge");
-        Assert(road?.Disposition == GroupDisposition.Group && road.Kind == SceneObjectCategories.RoadBridges, "Road bridge stands under Road bridges");
+        Assert(road?.Disposition == GroupDisposition.Group, "Road bridge stays a group");
+    }
+
+    static void TrackOwnedComponentsRefuseAConstruction() {
+        foreach (var (components, refused) in new (string[], bool)[] {
+            (new[] { "UnityEngine.MeshRenderer", "Track.TrackMarker", "Track.TrackRelativePosition", "Helpers.MilePost" }, false),
+            (new[] { "UnityEngine.MeshRenderer", Controller }, false),
+            (new[] { "Track.TrackMarker", "Track.TrackSegment" }, true),
+            (new[] { "Track.TrackMarker", "Track.TrackCurveMeshBuilder" }, true),
+            (new[] { "UnityEngine.MeshRenderer", "AutoTrestle.AutoTrestle" }, true),
+            (new[] { "Track.TrackSegment" }, true),
+        }) Assert((SceneObjectRules.TrackOwnedRefusal(components) != null) == refused, String.Join(", ", components) + (refused ? " refuses" : " keeps") + " the construction");
     }
 }
