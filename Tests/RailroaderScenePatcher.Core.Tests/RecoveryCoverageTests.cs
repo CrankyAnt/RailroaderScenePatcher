@@ -11,6 +11,7 @@ using RailroaderScenePatcher.Core.Scene;
 using static CoverageKit;
 
 static class RecoveryCoverageTests {
+    static readonly string[] CompletedAddition = { "siding" };
     public static void Run() {
         InterruptedAdditionReconcilesBeforeConstruction();
         InterruptedWorldLoadAdditionNamesItsResidue();
@@ -21,12 +22,12 @@ static class RecoveryCoverageTests {
         Assert(session.AddDetection(Crossing, "siding", Extra()).Applied && OwnedAnywhere(f) == 3, "First addition applies");
         var kept = f.Crossing.Circuits[2]; var keptSpans = kept.Spans.ToArray();
         f.World.FailSetSpansOnce = true; f.World.StickyDestroy = true;
-        var panel = new Scene { Observations = () => new[] { new SceneObservation(f.Crossing, Crossing, "Crossing", true, new double[] { 5, 0, 7 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new[] { "Owned spans " + OwnedAnywhere(f) }, new string[0], "Crossing coverage") } };
+        var panel = new Scene { Observations = () => new[] { new SceneObservation(f.Crossing, Crossing, "Crossing", true, new double[] { 5, 0, 7 }, new double[] { 0, 0, 0, 1 }, Array.Empty<ObservedBinding>(), new[] { "Owned spans " + OwnedAnywhere(f) }, Array.Empty<string>(), "Crossing coverage") } };
         var inventory = new SceneInventory(panel); inventory.Refresh();
         var failed = session.AddDetection(Crossing, "spur", Extra("Sspur"));
         Assert(failed.Failure == FailureKind.IncompleteCleanup && OwnedAnywhere(f) == 6 && failed.Remaining.Count > 0, "Failed addition reports incomplete cleanup and residue");
-        var modifications = (JObject)JObject.Parse(session.ScenePatchFileText!)["modifications"];
-        Assert(modifications.Count == 1 && ((JObject)modifications.Properties().Single().Value["relationships"]["crossingCoverage"]["additions"]).Properties().Select(p => p.Name).SequenceEqual(new[] { "siding" }), "File keeps only completed addition");
+        var modifications = NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]);
+        Assert(modifications.Count == 1 && NotNull((JObject?)NotNull(NotNull(modifications.Properties().Single().Value["relationships"])["crossingCoverage"])["additions"]).Properties().Select(p => p.Name).SequenceEqual(CompletedAddition), "File keeps only completed addition");
         f.World.StickyDestroy = false;
         var created = f.World.Created;
         Assert(session.AddDetection(Crossing, "spur", Extra("Sspur")).Failure == FailureKind.Blocked && f.World.Created == created, "Construction waits for cleanup verification");
@@ -45,7 +46,7 @@ static class RecoveryCoverageTests {
         FaultInjection.Arm(FaultInjection.BetweenAdditionSteps);
         var failed = session.AddDetection(Crossing, "siding", Extra());
         Assert(failed.Failure == FailureKind.IncompleteCleanup && OwnedAnywhere(f) == 3 && f.Crossing.Circuits.Count == 2 && failed.Remaining.Count > 0, "Interrupted addition leaves spans and residue");
-        Assert(FaultInjection.Armed == null && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Fault disarms and file stays empty");
+        Assert(FaultInjection.Armed == null && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}"), "Fault disarms and file stays empty");
         Assert(session.Recheck(Crossing).Applied && f.Native && OwnedAnywhere(f) == 0, "Recheck removes interrupted spans");
         Assert(session.AddDetection(Crossing, "siding", Extra()).Applied && OwnedAnywhere(f) == 3 && f.Crossing.Circuits.Count == 3, "Retry builds addition once");
         var g = new Fixture();

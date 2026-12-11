@@ -7,6 +7,8 @@ using RailroaderScenePatcher.Core.Runtime;
 
 
 static class LogModeTests {
+    static readonly string[] DeduplicatedDeliveredRows = { "Warning mod/a: First problem.", "Notice World/Depot: Possible incompatibility." };
+
     internal static void Run() {
         AbsolutePaths();
         UndeliveredRows();
@@ -60,7 +62,7 @@ static class LogModeTests {
     static void UndeliveredRows() {
         var window = new Window(); var rows = new NativeRows(window);
         var delivered = RecordingLog.Capture(true, () => { rows.Warning("w1", "mod/a", "First problem."); rows.Notice("n1", "World/Depot", "Possible incompatibility."); rows.Warning("w1", "mod/a", "First problem."); });
-        Assert(window.Rows.SequenceEqual(new[] { "Warning mod/a: First problem.", "Notice World/Depot: Possible incompatibility." }) && !delivered.PlayerLines.Any(), "Delivered rows deduplicate without player lines");
+        Assert(window.Rows.SequenceEqual(DeduplicatedDeliveredRows) && !delivered.PlayerLines.Any(), "Delivered rows deduplicate without player lines");
 
         foreach (var _ in new[] { 0, 1 }) {
             window = new Window { Ready = false }; rows = new NativeRows(window);

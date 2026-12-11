@@ -9,7 +9,8 @@ using RailroaderScenePatcher.Core.Runtime;
 
 static class ReloadDecisionTests {
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
-    static Placement PlacementAt(double x) => new Placement(new[] { x, 2.0, 3.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
+    static readonly double[] Identity = { 0.0, 0.0, 0.0, 1.0 };
+    static Placement PlacementAt(double x) => new Placement(new[] { x, 2.0, 3.0 }, Identity);
 
     internal static void Run() {
         KeepEditorPreservesUnknownNumber(); FileVersionUpdatesPlacement(); ReloadDiscardsWorkTracksUnsavedState();
@@ -49,7 +50,7 @@ static class ReloadDecisionTests {
         Assert(w.Session.Reload(ReloadChoice.Cancel, () => w.MapEditor.NativeDirty, () => w.MapEditor.Save(), () => reloads++) == null
             && reloads == 0 && w.MapEditor.NativeWrites == 0 && w.MapEditor.IsDirty && w.Box.X == 12, "Cancel keeps work");
         Assert(w.Session.Reload(ReloadChoice.Save, () => w.MapEditor.NativeDirty, () => w.MapEditor.Save(), () => reloads++) == null
-            && reloads == 1 && !w.MapEditor.IsDirty && w.Saved["modifications"].Count() == 1 && w.MapEditor.NativeValue == 7, "Save reloads after writing all");
+            && reloads == 1 && !w.MapEditor.IsDirty && NotNull(w.Saved["modifications"]).Count() == 1 && w.MapEditor.NativeValue == 7, "Save reloads after writing all");
         w.Session.Edit(P, PlacementAt(130), null); var writes = w.Store.PatchWrites;
         Assert(w.Session.Reload(ReloadChoice.Discard, () => w.MapEditor.NativeDirty, () => w.MapEditor.Save(), () => reloads++) == null
             && reloads == 2 && w.Store.PatchWrites == writes && w.MapEditor.IsDirty, "Discard reloads without saving");

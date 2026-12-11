@@ -8,12 +8,13 @@ using RailroaderScenePatcher.Core.Runtime;
 
 static class NativeDirtyTests {
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
+    static readonly double[] Identity = { 0.0, 0.0, 0.0, 1.0 };
     static readonly Placement At120 = new Placement(new[] { 120.0, 0.0, 0.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
 
     static (ActionMapEditor history, Store store, PatchEditingSession session, NativeDirtyTracker dirty) Setup(
-        bool withBox = false, int maxLevels = 50, string patch = null, bool preEdit = false, bool initialDirty = false) {
+        bool withBox = false, int maxLevels = 50, string? patch = null, bool preEdit = false, bool initialDirty = false) {
         var scene = new Scene();
-        if (withBox) scene.Objects["p"] = new List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
+        if (withBox) scene.Objects["p"] = new List<object> { new Box { Rotation = Identity } };
         var history = new ActionMapEditor { MaxLevels = maxLevels }; var store = new Store { Patch = patch };
         var session = new PatchEditingSession(new PatchEngine(scene), history, store); history.Session = session;
         if (preEdit) history.NativeEdit(1);
@@ -51,7 +52,7 @@ static class NativeDirtyTests {
     }
     static void FailedHistoryKeepsNativeWorkOutstanding() {
         var (history, _, session, _) = Setup();
-        session.BeginHistoryExecution(); history.NativeEdit(1); session.AlignNativeCleanHistory(); session.EndHistoryExecution(new Exception("history failure"));
+        session.BeginHistoryExecution(); history.NativeEdit(1); session.AlignNativeCleanHistory(); session.EndHistoryExecution(new InjectedFailureException("history failure"));
         Assert(session.Outstanding(false).Contains(PatchEditingSession.NativeData) && session.IncompleteOperation != null, "Failed history stays unrecovered");
     }
     static void InitiallyDirtyClearsOnUndoToNativeCleanCount() {
@@ -99,7 +100,7 @@ static class NativeDirtyTests {
         Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
         store.Patch = DocWith("", "\"retained\":true,");
         session.CheckFileVersion(); Assert(session.UseFileVersion().Applied, "Fixture version choice failed");
-        session.BeginHistoryExecution(); session.EndHistoryExecution(new Exception("native history failure"));
+        session.BeginHistoryExecution(); session.EndHistoryExecution(new InjectedFailureException("native history failure"));
         var warning = session.IncompleteOperation; var exit = session.ExitWarning(false);
         Assert(warning != null && exit != null, "Failed history leaves an incomplete operation");
         history.Undo(); Assert(session.IncompleteOperation == warning && session.ExitWarning(false) == exit && history.CanRedo, "Undo of a discarded step keeps the incomplete operation");

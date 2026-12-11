@@ -11,6 +11,7 @@ using RailroaderScenePatcher.Core.Runtime;
 
 static class FileVersionTests {
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
+    static readonly double[] Identity = { 0.0, 0.0, 0.0, 1.0 };
     static readonly Placement At120 = new Placement(new[] { 120.0, 0.0, 0.0 }, new[] { 0.0, 0.0, 0.0, 1.0 });
     static string ModDoc(string path, string id = "same-id") =>
         Doc("\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
@@ -78,7 +79,7 @@ static class FileVersionTests {
         var store = new Store { Patch = Doc() }; var (_, box, _, session) = Session(store, withBox: true);
         store.Patch = Doc("\"missing\":{\"target\":{\"scene\":\"s\",\"path\":\"missing\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]},\"valid\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
         session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && !box.Active && !session.LastVersionApplication!.Outcomes["missing"].Applied && session.LastVersionApplication.Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
+        Assert(session.UseFileVersion().Applied && !box.Active && !NotNull(session.LastVersionApplication).Outcomes["missing"].Applied && NotNull(session.LastVersionApplication).Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
     }
     static void RepairCanBecomeReadableOrAbsent() {
         var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
@@ -100,8 +101,8 @@ static class FileVersionTests {
     static void RepairBackupsKeepTheBytesOfEveryWriter() {
         var byteOrderMark = new byte[] { 0xef, 0xbb, 0xbf, 0x7b, 0x78 }; var utf16 = new byte[] { 0xff, 0xfe, 0x7b }; var broken = Encoding.UTF8.GetBytes("{broken");
         foreach (var (name, bytes, arm, applies, check) in new (string, byte[], Action<MemoryFiles, ModStorage>, bool, Func<MemoryFiles, PatchEditingSession, string?, bool>)[] {
-            ("byte order mark", byteOrderMark, (_, _) => { }, true, (files, session, _) => files.Read(session.LastBackup).SequenceEqual(byteOrderMark)),
-            ("UTF-16", utf16, (_, _) => { }, true, (files, session, _) => files.Read(session.LastBackup).SequenceEqual(utf16)),
+            ("byte order mark", byteOrderMark, (_, _) => { }, true, (files, session, _) => files.Read(NotNull(session.LastBackup)).SequenceEqual(byteOrderMark)),
+            ("UTF-16", utf16, (_, _) => { }, true, (files, session, _) => files.Read(NotNull(session.LastBackup)).SequenceEqual(utf16)),
             ("another writer replaces the backup and the write fails", broken,
                 (files, _) => files.AfterWrite = path => { if (IsBackup(path)) { files.Data[path] = Encoding.UTF8.GetBytes("another writer"); throw new InvalidOperationException("write failed"); } },
                 false, (files, session, first) => Backups(files).Contains("another writer") && session.BackupPreview != first),
@@ -121,7 +122,7 @@ static class FileVersionTests {
     }
     static bool Retried(MemoryFiles files, PatchEditingSession session) {
         session.CheckFileVersion();
-        return session.KeepEditorVersion().Applied && files.Read(session.LastBackup).SequenceEqual(Encoding.UTF8.GetBytes("{changed"));
+        return session.KeepEditorVersion().Applied && files.Read(NotNull(session.LastBackup)).SequenceEqual(Encoding.UTF8.GetBytes("{changed"));
     }
     static void DeletedFileCanBeRestored() {
         var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
@@ -136,17 +137,17 @@ static class FileVersionTests {
         Assert(!engine.Apply(store.Patch, "author/mod").Outcomes["same-id"].Applied && !engine.Apply(ModDoc("p"), "author/mod").Outcomes["same-id"].Applied, "Runtime does not auto-retry failed ID");
         var session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
         store.Patch = ModDoc("p"); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && session.LastVersionApplication!.Outcomes["same-id"].Applied && !box.Active, "Chosen correction retries failed entry");
+        Assert(session.UseFileVersion().Applied && NotNull(session.LastVersionApplication).Outcomes["same-id"].Applied && !box.Active, "Chosen correction retries failed entry");
 
         scene = new Scene { FailNextApplies = 1, FailRestore = true };
-        scene.Objects["p"] = new List<object> { new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } } };
+        scene.Objects["p"] = new List<object> { new Box { Rotation = Identity } };
         var other = new Box { Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } }; scene.Objects["q"] = new List<object> { other };
         engine = new PatchEngine(scene);
         Assert(!engine.Apply(ModDoc("p"), "author/mod").Outcomes["same-id"].Applied, "Injected cleanup failure fails");
         scene.FailRestore = false; store = new Store { Patch = ModDoc("missing") };
         session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
         store.Patch = ModDoc("q"); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && !session.LastVersionApplication!.Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
+        Assert(session.UseFileVersion().Applied && !NotNull(session.LastVersionApplication).Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
     }
     static void FailedReadWithThrowingReserveCancelsCleanupAndImport() {
         var store = new BackupStore { Patch = Doc(), Info = WithPatcher };

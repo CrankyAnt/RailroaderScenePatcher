@@ -42,18 +42,18 @@ static class DiagnosticTests {
     }
 
     public enum NativeEnd { A, B }
-    public sealed class NativeSegment { public string Id; }
+    public sealed class NativeSegment { public required string Id; }
     public sealed class NativeLocation {
         public NativeLocation(NativeSegment segment, float distance, NativeEnd end) { Segment = segment; Distance = distance; End = end; }
         public NativeSegment Segment; public float Distance; public NativeEnd End;
     }
-    public struct SerializedLocation { public string segmentId; public float distance; public NativeEnd end; }
+    public struct SerializedLocation { public string? segmentId; public float distance; public NativeEnd end; }
     public sealed class NativeMarker {
         public SerializedLocation _location;
-        public Action OnLocationChanged = null;
+        public Action? OnLocationChanged { get; set; }
         public int Invalidations;
         public void InvalidateCache() { Invalidations++; }
-        public NativeLocation Location {
+        public NativeLocation? Location {
             get => null;
             set { _location = value == null ? default(SerializedLocation) : new SerializedLocation { segmentId = value.Segment.Id, distance = value.Distance, end = value.End }; InvalidateCache(); OnLocationChanged?.Invoke(); }
         }
@@ -216,7 +216,7 @@ static class DiagnosticTests {
         var messages = new TestDiagnostics(); var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         var runtime = new PatchRuntime(engine, messages, "0.5.0", "game-build");
         const string json = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"replacement\",\"end\":\"a\",\"distance\":10}}}}}";
-        runtime.BeforeNativeCheck(json.Substring(0, json.Length - 2) + ",\"\":{}}}", ModSource, SignTarget);
+        runtime.BeforeNativeCheck(string.Concat(json.AsSpan(0, json.Length - 2), ",\"\":{}}}"), ModSource, SignTarget);
         Check(marker.Segment == "missing", "Invalid complete file blocks early repair");
         Check(runtime.BeforeNativeCheck(json, ModSource, SignTarget).Outcomes["repair"].Applied && marker.Segment == "replacement" && world.Registrations(marker).Count == 1 && messages.Rows.Count == 0, "Early repair applies cleanly");
         runtime.Apply(json, ModSource); Check(world.Registrations(marker).Count == 1, "Load converges without duplicate registrations");

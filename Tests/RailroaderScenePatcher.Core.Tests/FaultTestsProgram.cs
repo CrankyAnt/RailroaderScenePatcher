@@ -3,7 +3,6 @@
 #if SCENE_PATCHER_FAULTS
 using System;
 
-// The entry point of the fault build: it runs only the fault suites, which the normal core test run cannot reach.
 static class FaultTestsProgram {
     static int Main(string[] args) {
         if (args.Length != 0) {

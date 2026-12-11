@@ -10,6 +10,7 @@ using RailroaderScenePatcher.Core.Runtime;
 
 static class MultipleModTests {
     const string Patcher = "crankyant/scene-patcher >=0.5.0";
+    static readonly string[] FailedAndDependentOperations = { "after", "fail" };
 
     static string Info(string name, params string[] required) =>
         "{\"name\":\"" + name + "\",\"version\":\"1.0\",\"dependencies\":{\"required\":[" + String.Join(",", required.Select(r => "\"" + r + "\"")) + "]}}";
@@ -136,7 +137,7 @@ static class MultipleModTests {
 
     sealed class Notices : IOverlapNotices {
         public readonly List<OverlapNotice> Rows = new List<OverlapNotice>();
-        public Action<OverlapNotice> Hook;
+        public Action<OverlapNotice>? Hook;
         public void Notice(OverlapNotice notice) { Hook?.Invoke(notice); Rows.Add(notice); }
     }
 
@@ -176,7 +177,7 @@ static class MultipleModTests {
         var partial = files[1].Result;
         Check(earlier.X == 1 && partial.Outcomes["ok"].Applied && independent.X == 2 && !partial.Outcomes["fail"].Applied && failing.X == 6 && !partial.Outcomes["after"].Applied && dependent.X == 0, "Failures restore target and withhold dependents");
         Check(files[2].Result.Error != null && files[2].Result.Outcomes.Count == 0 && files[3].Result == null && files[3].Skipped != null && later.X == 5 && shared.X == 5, "Unreadable files isolate without stopping later mods");
-        Check(messages.Rows.Select(r => r.Operation).OrderBy(x => x).SequenceEqual(new[] { "after", "fail" }), "Only failed operation and dependent emit diagnostics");
+        Check(messages.Rows.Select(r => r.Operation).OrderBy(x => x).SequenceEqual(FailedAndDependentOperations), "Only failed operation and dependent emit diagnostics");
 
         shared = new Box(); failing = new Box(); later = new Box();
         scene = new Scene { Origin = 0 };

@@ -8,8 +8,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// The test-only fault injection route. A normal build has no switch; a build with -p:SceneFaults=true arms each point
-// once, and the failure it produces takes the same failure handling as a real one.
 static class FaultInjectionTests {
 #if SCENE_PATCHER_FAULTS
     internal static void Run() {
