@@ -33,7 +33,7 @@ static class CanonicalSaveTests {
     public static void Run() {
         ReadWithoutEditIsSaved(); NumberLiteralsSurviveSave(); EditAndInverseAreSavedAndAnEditIsOutstanding();
         WithoutScenePatchFileSavedWhileEmpty(); CanonicalOrderRoundTrips();
-        EngineOrderIsIndependentOfTextOrder(); ExternalChangeGuard(); RemoveLastWithCleanup(); RemoveAllAndKeepEmptyFile();
+        EngineOrderIsIndependentOfTextOrder(); RecheckRestoresTheDependencyOrderOfOneTarget(); ExternalChangeGuard(); RemoveLastWithCleanup(); RemoveAllAndKeepEmptyFile();
         EmptyFileCleanupNamesUnknownContent(); OutsideChangesProtectEachFile(); CleanupChecksDocumentAgainOnSave();
         CleanupReportsPartialSaveAndCanRetry(); DependenciesCompareAsSortedLists(); EqualContentOfTexts(); SurrogatePairsSortByTheirCodeUnits();
         Console.WriteLine("PASS: Saved rule, canonical Save byte for byte, order-independent application and the external-change guard");
@@ -257,6 +257,19 @@ static class CanonicalSaveTests {
             return (String.Join(",", w.Scene.MutationLog.Select(t => ReferenceEquals(t, w.Box) ? "p" : ReferenceEquals(t, w.Other) ? "q" : "r")), w.Box.X + "|" + w.Other.X + "|" + w.Third.X);
         }).ToArray();
         Assert(runs[0] == ("r,p,p,r,q", "50|60|80") && runs[1] == runs[0], "Canonical and reordered files apply in same ordinal+dependency order");
+    }
+    static void RecheckRestoresTheDependencyOrderOfOneTarget() {
+        var w = new World(Doc(Mod("b", "p", "[120,2,3]") + "," + Mod("a", "p", "[130,2,3]", "[\"b\"]")));
+        Assert(w.Applied.Outcomes.Values.All(o => o.Applied) && w.Box.X == 30, "The dependent's placement applies last: " + w.Box.X);
+        w.Box.Position = new[] { 77.0, 2, 3 };
+        var recheck = w.Session.Recheck(P);
+        Assert(recheck.Applied && w.Box.X == 30, "Recheck restores the dependent's placement, not its prerequisite's: " + w.Box.X);
+
+        const string Shared = "\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"markerId\":\"DUP\",\"dependsOn\":[]";
+        var claimed = new World(Doc("\"first\":{" + Shared + "}", "\"second\":{" + Shared + "}", Mod("third", "p", "[120,2,3]", "[\"first\"]")));
+        Assert(claimed.Applied.Outcomes["third"].Failure == FailureKind.DependencyFailed && claimed.Box.X == -93, "A dependent of a shared marker ID claim does not apply: " + claimed.Box.X);
+        claimed.Box.Position = new[] { 77.0, 2, 3 };
+        Assert(claimed.Session.Recheck(P).Applied && claimed.Box.X != 20, "Recheck takes nothing from the dependent of a shared marker ID claim: " + claimed.Box.X);
     }
     static void ExternalChangeGuard() {
         var canonical = Doc(Mod("a", "p", "[112,2,3]") + "," + Mod("z", "q", "[160,2,3]"));
