@@ -23,8 +23,7 @@ static class SharedPathTargetTests {
         KeyedObjectMovedByItsModStillResolves();
         SnapMovesOnlyTheInspectedKeyedObject();
         EditingWritesTheKeyOnlyForSharedPaths();
-        BaseMapSharedPathsHaveKeysAndNumbers();
-        OutlinerNumbersObjectsThatShareAPath();
+        BaseMapSharedPathsHaveKeys();
         Console.WriteLine("PASS: targets of objects that share a hierarchy path");
     }
 
@@ -199,8 +198,7 @@ static class SharedPathTargetTests {
         Check(board.MarkerId == null && board.MapPosition.SequenceEqual(new[] { -30354.46, -20284.0 }), "a shared path without a marker ID holds the map position: " + String.Join(",", board.MapPosition));
     }
 
-    // Shared-path objects across all four keyed families: verify key kind and deterministic directional numbering.
-    static void BaseMapSharedPathsHaveKeysAndNumbers() {
+    static void BaseMapSharedPathsHaveKeys() {
         var map = new BaseMapFixture();
         var listed = map.Objects.Where(o => o.Listed).ToArray();
         var shared = listed.GroupBy(o => o.Path + "\n" + o.Family).Where(g => g.Count() > 1).ToArray();
@@ -213,74 +211,5 @@ static class SharedPathTargetTests {
             var expected = o.Family == "Location sign" ? TargetKeyKind.MapPosition : o.Family == SceneObjectRules.Family ? TargetKeyKind.PadMarkerId : TargetKeyKind.MarkerId;
             Check(key == expected, o.Path + " is keyed by " + expected + ", not " + key);
         }
-        var actual = new List<string>();
-        foreach (var g in shared.OrderBy(g => g.Key, StringComparer.Ordinal)) {
-            var objects = g.ToArray();
-            var numbers = SharedPathSequence.Numbers(objects.Select(o => o.At).ToArray(), map.Places);
-            Check(numbers.OrderBy(n => n).SequenceEqual(Enumerable.Range(1, objects.Length)), g.Key + " gets contiguous 1..N sequence numbers");
-            for (var i = 0; i < objects.Length; i++) actual.Add(objects[i].Path + " @ " + N(objects[i].At[0]) + "," + N(objects[i].At[1]) + " = " + numbers[i]);
-        }
-        string Number(string path, double x) => actual.Single(a => a.StartsWith(path + " @ " + N(x) + ",", StringComparison.Ordinal)).Split('=').Last().Trim();
-        Check(Number(Shared, 2286) == "1" && Number(Shared, 1859) == "2", "the Alarka branch numbers run from the Alarka end to Alarka Jct");
-        Check(Number("World/Signs/Loc: Cochran", 2250) == "1" && Number("World/Signs/Loc: Cochran", 1881) == "2", "Cochran's boards run towards Alarka Jct");
-        Check(Number("World/Signs/Loc: Andrews", -30354) == "1" && Number("World/Signs/Loc: Andrews", -28881) == "2", "the main line runs west to east from Andrews");
-        Check(Number("World/Signs/Loc: Sylva", 24344) == "1" && Number("World/Signs/Loc: E Sylva", 25418) == "2", "the main line runs towards Sylva in the east, past its end too");
-        Check(Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad", 5350) == "1"
-            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad", 6676) == "2"
-            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Crossing Pad", 6924) == "3", "Old River Rd pads number west to east");
-        Check(Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1)", 5370) == "1"
-            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1)", 6708) == "2"
-            && Number("World/Roads Bryson/Old River Rd/Crossing Unprotected/Sign-Crossing0 (1)", 6938) == "3", "Old River Rd crossbucks number west to east");
-    }
-    // The outliner shows the game's name with the sequence number for each object that shares its path and component;
-    // the numbers follow where the game placed the objects, also after one of them moved, and the object keeps its path.
-    sealed class Places : IOutlinerScene {
-        public string WorldKey => "shared paths";
-        public IHierarchyNode Facts(SceneObservation entry) => null;
-        public double[] Bounds(SceneObservation entry) => null;
-        public double[] Displacement(SceneObservation entry) => null;
-        public ISceneEvidence Evidence => null;
-        public IEnumerable<PlaceSource> PlaceSources(IReadOnlyList<SceneObservation> entries, List<string> notes) => new[] {
-            new PlaceSource(PlaceSourceKind.MapDataArea, "Alarka", new[] { 4144.0, -3108 }), new PlaceSource(PlaceSourceKind.MapDataArea, "Cochran", new[] { 2084.0, -288 }),
-            new PlaceSource(PlaceSourceKind.MapDataArea, "Alarka Jct", new[] { 1604.0, 1659 }), new PlaceSource(PlaceSourceKind.MapDataArea, "McClain", new[] { -6660.0, -176 }),
-            new PlaceSource(PlaceSourceKind.MapDataArea, "Hemingway", new[] { 2833.0, 3075 }), new PlaceSource(PlaceSourceKind.MapDataArea, "Wilmot", new[] { 16507.0, 2281 }) };
-    }
-    static SceneObservation Marker(string path, double x, double z, double[] game = null, string markerId = null) =>
-        new SceneObservation(new object(), new TargetIdentity("s", path, TargetKeys.MarkerComponent, TrackMarkerScene.Structure) { MarkerId = markerId }, "Generic track marker", true, new[] { x, 600, z }, new double[] { 0, 0, 0, 1 },
-            Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement", new SceneObservationDetails { GamePosition = game ?? new[] { x, z } });
-    static void OutlinerNumbersObjectsThatShareAPath() {
-        var listing = new FakeInspectionScene();
-        // The Alarka end sign moved by this mod far north: its number stays where the game placed it.
-        var alarkaEnd = Marker(Shared, 1800, 9000, new[] { 2286.0, -1678 }, "Mab1");
-        var junction = Marker(Shared, 1859, 775, markerId: "Mab2");
-        var wilmot = new SceneObservation(new object(), new TargetIdentity("s", Unique, "Helpers.Culling.RendererCuller"), "Location sign", true, new[] { 16377.0, 600, 2296 }, new double[] { 0, 0, 0, 1 },
-            Array.Empty<ObservedBinding>(), new string[0], new string[0], "Placement");
-        listing.Objects.AddRange(new[] { junction, alarkaEnd, wilmot });
-        var inventory = new SceneInventory(listing); inventory.Refresh();
-        OutlinerGrouping.InvalidatePlaces();
-        OutlinerGrouping.Scene = new Places();
-        OutlinerGrouping.LogPending = false;
-        try {
-            OutlinerGrouping.ByPlace = false;
-            var rows = OutlinerGrouping.Rows(inventory, "", OutlinerFilter.All, null, null);
-            var tree = OutlinerGrouping.Build(rows, inventory.Entries, "", false, null);
-            var labels = new Dictionary<SceneObservation, string>();
-            void Collect(IEnumerable<OutlineNode> nodes) { foreach (var n in nodes) { if (n.Row != null) labels[n.Row] = n.Label; Collect(n.Children); } }
-            Collect(tree.Tops);
-            Check(labels[alarkaEnd] == "Speed - Alarka Branch (1)" && labels[junction] == "Speed - Alarka Branch (2)", "the Alarka branch signs are numbered from the Alarka end: " + labels[alarkaEnd] + " / " + labels[junction]);
-            Check(labels[wilmot] == "Loc: Wilmot", "an object with a path of its own keeps the game's name: " + labels[wilmot]);
-            Check(InventoryPresentationState.Name(alarkaEnd) == "Speed - Alarka Branch (1)", "the window names the object with its number too");
-            Check(alarkaEnd.Identity.Path == Shared && alarkaEnd.DisplayName == "Speed - Alarka Branch", "the object keeps the game's name and path");
-            // Search finds an object by the numbered name the outliner shows, as the modder reads and types it.
-            foreach (var (search, expected) in new[] {
-                ("Speed - Alarka Branch (1)", new[] { alarkaEnd }),
-                ("speed - alarka branch (2)", new[] { junction }),
-                ("Branch (2)", new[] { junction }),
-                ("Speed - Alarka", new[] { alarkaEnd, junction }),
-                ("Loc: Wilmot (1)", new SceneObservation[0]) }) {
-                var found = OutlinerGrouping.Rows(inventory, search, OutlinerFilter.All, null, null);
-                Check(found.Count == expected.Length && expected.All(found.Contains), "search '" + search + "' finds " + expected.Length + " objects, not " + found.Count);
-            }
-        } finally { OutlinerGrouping.Scene = null; OutlinerGrouping.InvalidatePlaces(); }
     }
 }

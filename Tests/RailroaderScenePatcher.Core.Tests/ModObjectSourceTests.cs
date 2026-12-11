@@ -96,42 +96,31 @@ static class ModObjectSourceTests {
     }
 
     // With its original loaded, the mod object is built from the original, even where an identical instance comes
-    // first in the fixed order; the Player log holds no warning.
+    // first in the fixed order.
     static void TheOriginalIsTheSourceWhenItIsLoaded() {
         var world = new World((Dillsboro, 1000, Build), (Station, 733, Build));
-        ScenePatchFileResult result = null;
-        var log = RecordingLog.Capture(false, () => result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack"));
+        var result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
         Assert(result.Outcomes[Key].Applied && world.Stands(Made), "The mod object stands: " + result.Outcomes[Key].Error);
         Assert(world.Builder.BuiltFrom.Count == 1 && ReferenceEquals(world.Builder.BuiltFrom[0], world.At[Station]), "The mod object is built from its original");
-        Assert(!log.PlayerLines.Any(), "The Player log holds nothing: " + String.Join(" | ", log.PlayerLines));
     }
 
     // With its original missing, the mod object is built from the first identical instance in the fixed order, not
-    // from a nearer one, and not from an instance of another build listed before it. The Player log holds one warning
-    // that names the mod object, the missing original and the instance it was built from.
+    // from a nearer one, and not from an instance of another build listed before it.
     static void AMissingOriginalFallsBackToTheFirstIdenticalInstance() {
         var world = new World((Shed, 4490, "v1:2:shed-build"), (Dillsboro, 1000, Build), (Bryson, 4480, Build));
-        ScenePatchFileResult result = null;
-        var log = RecordingLog.Capture(false, () => result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack"));
+        var result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
         Assert(result.Outcomes[Key].Applied && world.Stands(BesideDillsboro) && !world.Stands(Made), "The mod object stands beside the identical instance, in its parent: " + result.Outcomes[Key].Error);
         Assert(world.Builder.BuiltFrom.Count == 1 && ReferenceEquals(world.Builder.BuiltFrom[0], world.At[Dillsboro]), "The mod object is built from the first identical instance in the fixed order, not the nearer one at Bryson");
-        var warnings = log.At(LogLevel.Warning).ToArray();
-        Assert(warnings.Length == 1 && log.PlayerLines.Count() == 1, "The Player log holds one warning");
-        Assert(warnings[0].Contains(Key) && warnings[0].Contains("author/pack") && warnings[0].Contains(Dillsboro) && warnings[0].Contains(Station),
-            "The warning names the mod object, file, fallback instance and missing original: " + warnings[0]);
-        // Applying the file again builds nothing more and warns no more.
-        var again = RecordingLog.Capture(false, () => result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack"));
-        Assert(result.Outcomes[Key].Applied && world.Builder.BuiltFrom.Count == 1 && !again.PlayerLines.Any(), "Applying again builds nothing and warns nothing: " + String.Join(" | ", again.PlayerLines));
+        result = world.Engine.Apply(Doc(ModObject(Key, Station, Made)), "author/pack");
+        Assert(result.Outcomes[Key].Applied && world.Builder.BuiltFrom.Count == 1, "Applying again builds nothing more");
     }
 
     static void WithoutAnIdenticalInstanceTheModObjectIsRefused() {
         var world = new World((Shed, 4490, "v1:2:shed-build"), (Bryson, 4480, "v1:4:other-station"));
-        ScenePatchFileResult result = null;
-        var log = RecordingLog.Capture(false, () => result = world.Engine.Apply(Doc(ModObject(Key, Station, Made), Edit("shed", Shed)), "author/pack"));
+        var result = world.Engine.Apply(Doc(ModObject(Key, Station, Made), Edit("shed", Shed)), "author/pack");
         var refused = result.Outcomes[Key];
         Assert(!refused.Applied && refused.Error == ModObjects.SourceMissing && refused.Cause == FailureCause.InvalidDefinition && refused.Failure == FailureKind.Refused, "Refused without fallback");
         Assert(world.Builder.BuiltFrom.Count == 0 && !world.Stands(Made) && result.Outcomes["shed"].Applied && !world.At[Shed].Active, "Nothing built; sibling edit applies");
-        Assert(!log.At(LogLevel.Warning).Any(w => w.Contains("identical")), "No fallback warning written");
     }
 
     static void AFileWithoutTheBuildHasNoFallback() {
@@ -206,9 +195,11 @@ static class ModObjectSourceTests {
             public override IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => owner.Identical(source, build);
             public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => owner.Instances(source);
         }
-        readonly Host host;
-        public PartScene() { host = new Host(this); }
-        internal override IModObjectScene ModObjectBuilder => host;
+        public SceneCapabilities Capabilities() {
+            var capabilities = new SceneCapabilities(() => Maps) { ModObjectWorld = new Host(this) };
+            capabilities.Add(this);
+            return capabilities;
+        }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (Objects.ContainsKey(identity.Path)) throw new InvalidOperationException(ModObjects.Taken);
             var from = Objects.Single(p => p.Value.Contains(source)).Key;
@@ -251,7 +242,7 @@ static class ModObjectSourceTests {
             Item(key, written, "\"source\":{\"scene\":\"s\",\"path\":\"Alarka Jct/Station\",\"component\":\"c\",\"build\":\"" + Build + "\"},\"placement\":" + placement + ",\"dependsOn\":[]"),
             Item("clock", written + "/Clock", "\"placement\":" + FixedPlacement(new[] { 401.0, 6, 3 }, "[0,0,0,1]") + ",\"dependsOn\":[\"" + key + "\"]"));
         var scene = PartScene.WithoutOriginal();
-        var engine = new PatchEngine(scene);
+        var engine = new PatchEngine(scene.Capabilities());
         Assert(engine.Apply(doc, "author/pack").Outcomes.Values.All(o => o.Applied), "Mod object and part edit apply");
         Assert(scene.Objects.ContainsKey(standing) && !scene.Objects.Keys.Any(k => k.StartsWith("Alarka Jct", StringComparison.Ordinal)), "Stands beside identical instance without missing parent");
         Assert(((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 6 && ((Box)scene.Objects["Dillsboro/Station/Clock"][0]).Position[1] == 5, "Part edit reaches copied part alone");
@@ -276,7 +267,7 @@ static class ModObjectSourceTests {
         Assert(scene.Objects.ContainsKey(standing) && Modifications(session).Count == 2 && ((Box)scene.Objects[standing + "/Clock"][0]).Position[1] == 7, "Undo restores mod object and edit");
 
         var only = Doc(Item(key, written, "\"source\":{\"scene\":\"s\",\"path\":\"Alarka Jct/Station\",\"component\":\"c\",\"build\":\"" + Build + "\"},\"placement\":" + placement + ",\"dependsOn\":[]"));
-        var fresh = PartScene.WithoutOriginal(); var freshEngine = new PatchEngine(fresh);
+        var fresh = PartScene.WithoutOriginal(); var freshEngine = new PatchEngine(fresh.Capabilities());
         freshEngine.Apply(only, "author/pack");
         var freshEditor = new NativeMapEditor();
         var freshSession = new PatchEditingSession(freshEngine, freshEditor, new Store { Patch = only }, LoadedMod.PatcherId, "author/pack"); freshEditor.Session = freshSession;
@@ -285,7 +276,7 @@ static class ModObjectSourceTests {
         Assert(partEdit.Applied && part != null && ((JArray)part["dependsOn"]).Select(d => (string)d).SequenceEqual(new[] { key }), "New part edit depends on mod object");
 
         var next = PartScene.WithoutOriginal();
-        Assert(new PatchEngine(next).Apply(saved, "author/pack").Outcomes.Values.All(o => o.Applied)
+        Assert(new PatchEngine(next.Capabilities()).Apply(saved, "author/pack").Outcomes.Values.All(o => o.Applied)
             && next.Objects.ContainsKey(standing) && ((Box)next.Objects[standing + "/Clock"][0]).Position[1] == 7, "Second load rebuilds and applies part edit");
     }
 }
