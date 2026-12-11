@@ -11,10 +11,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Lake surfaces: the Whittier Log Pond and Fontana Lake (1) and (2) join the Scene object and Child object families with their
-// parts, the log pond keeps showing the sawmill's storage, and each lake's culling follows it. Controlled hierarchies
-// follow the Railroader 0.6.3 scene: the log pond's root holds its water mesh (a LakePolygon with a mesh renderer) and
-// its logs (a Scenery.LogPond without a renderer of its own); a Fontana lake is one water mesh with a renderer culler.
 static class LakeSurfaceTests {
     const string LogPond = "World/Large Scenery/Whittier/Whittier Log Pond", Water = LogPond + "/Whittier Saw Mill Log Pond", Logs = LogPond + "/LogPond",
         Fontana1 = "World/Rivers/Fontana Lake (1)", Fontana2 = "World/Rivers/Fontana Lake (2)";
@@ -26,7 +22,7 @@ static class LakeSurfaceTests {
         new Node("Rivers",
             new Node("Fontana Lake (1)").With(Lake, Renderer, Culler).Solid(),
             new Node("Fontana Lake (2)").With(Lake, Renderer, Culler).Solid()));
-    static SceneObjectVerdict At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
+    static SceneObjectVerdict? At(IReadOnlyList<SceneObjectVerdict> verdicts, string path) => verdicts.SingleOrDefault(v => v.Path == path);
 
     public static void Run() {
         InventoryListsLakeSurfacesWithTheirParts();
@@ -45,15 +41,10 @@ static class LakeSurfaceTests {
         Assert(parts.Count(p => p.Path == Water) == 1 && parts.Count(p => p.Path == Logs) == 1, "The water mesh and the logs are each one part of the log pond: " + String.Join(", ", parts.Select(p => p.Path)));
         Assert(parts.Where(p => p.Path.StartsWith(LogPond + "/", StringComparison.Ordinal)).All(p => p.GroupPath == LogPond), "The log pond's parts belong to its group");
         Assert(!parts.Any(p => p.GroupPath == Fontana1 || p.GroupPath == Fontana2), "A Fontana lake is one object without parts");
-        // The logs have no renderer or collider in the scene: they count as physical presence, as a storage pile does,
-        // so a log pond root that holds only its logs is still a listed group.
         var bare = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Whittier", new Node("Whittier Log Pond", new Node("LogPond").With("Scenery.LogPond")))))), LogPond);
         Assert(bare?.Disposition == GroupDisposition.Group, "The logs alone give the log pond physical presence: " + bare?.Disposition + " " + bare?.Reason);
     }
 
-    // A lake surface whose water mesh is part of a static batch would stay drawn at its old place while its transform
-    // moves, and every transform check would pass. A move is refused before any mutation with the reason; an activity
-    // edit still applies.
     static void StaticBatchRefusesAMove() {
         var reason = SceneObjectRules.StaticBatchRefusal("Fontana Lake (1)");
         var f = new Lakes(); f.World.PlacementRefused[f.Fontana] = reason;
@@ -69,20 +60,18 @@ static class LakeSurfaceTests {
         var store = new Store(); var mapEditor = new NativeMapEditor(); var editing = new PatchEditingSession(session.Engine, mapEditor, store); mapEditor.Session = editing;
         var edit = editing.Edit(GroupId(Fontana1), new Placement(FontanaTarget, Upright), null);
         Assert(!edit.Applied && session.World.Mutations == 0 && !mapEditor.IsDirty, "In scene patch editing the move is refused and nothing is outstanding: " + edit.Error);
-        // A gizmo drag sets the placement itself; the gesture is refused when it starts, before any preview moves the
-        // object. The inspectable group of the part tests stands in for a batched lake surface.
         var g = new ChildObjectTests.Fixture(); g.World.PlacementRefused[g.Group] = reason;
         var gStore = new Store(); var gEditor = new NativeMapEditor(); var gSession = new PatchEditingSession(g.Engine, gEditor, gStore); gEditor.Session = gSession;
         var inventory = new SceneInventory(g.Scene); inventory.Refresh();
-        string refused = null;
-        try { new PlacementGesture(g.Engine, gSession, new TargetIdentity(SceneName, "World/Large Scenery/Whittier/Whittier Saw Mill", SceneObjects.ComponentType, SceneObjects.Structure),
+        string? refused = null;
+        try { _ = new PlacementGesture(g.Engine, gSession, new TargetIdentity(SceneName, "World/Large Scenery/Whittier/Whittier Saw Mill", SceneObjects.ComponentType, SceneObjects.Structure),
             inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, g.Group)))); }
         catch (InvalidOperationException e) { refused = e.Message; }
         Assert(refused != null && g.World.Mutations == 0, "A gizmo gesture on a batched lake is refused before it moves anything: " + refused);
     }
 
     const string SceneName = "BushnellWhittier-MapManager";
-    sealed class Lakes {
+    sealed class Lakes : IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Pond = new FakeGroup { Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
         public readonly FakeGroup Fontana = new FakeGroup { Position = new[] { -400.0, 5, 300 }, Parts = new List<FakePart>(), Cullers = new List<FakeCuller>(), RootCulling = null };
@@ -105,15 +94,16 @@ static class LakeSurfaceTests {
             scene.Add(new SceneObjects(World, holds: holds)); scene.Add(new ChildObjects(World, holds));
             Engine = new PatchEngine(scene);
         }
+        public void Dispose() { Scene.Dispose(); World.Dispose(); }
         public double[] At(FakePart part) => (World.ObservePart(part).Part.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
         public double[] At(FakeGroup group) => (World.Observe(group).Root.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
-        public double[] Culls() => FontanaCuller.Registered == null ? null : new[] { FontanaCuller.Registered[0] + World.Origin, FontanaCuller.Registered[1], FontanaCuller.Registered[2] };
-        public string Where() => "pond=" + N(At(Pond)) + "; water=" + N(At(WaterMesh)) + "; logs=" + N(At(LogsPart)) + "; fontana=" + N(At(Fontana)) + "; culls=" + (Culls() == null ? "none" : N(Culls()));
+        public double[]? Culls() => FontanaCuller.Registered == null ? null : new[] { FontanaCuller.Registered[0] + World.Origin, FontanaCuller.Registered[1], FontanaCuller.Registered[2] };
+        public string Where() => "pond=" + N(At(Pond)) + "; water=" + N(At(WaterMesh)) + "; logs=" + N(At(LogsPart)) + "; fontana=" + N(At(Fontana)) + "; culls=" + (Culls() is { } culls ? N(culls) : "none");
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, string structure, double[] position = null, bool? active = null) =>
+    static string Mod(string id, string path, string structure, double[]? position = null, bool? active = null) =>
         SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, active: active);
-    static string GroupMod(string id, string path, double[] position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
+    static string GroupMod(string id, string path, double[]? position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, PondTarget = { 1350, 10, 60 }, FontanaTarget = { 700, 5, 420 }, LogsTarget = { 1300, 7, -800 };

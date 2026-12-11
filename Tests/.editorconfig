@@ -178,19 +178,6 @@ dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
-[RailroaderScenePatcher.Core.Tests/GroundMaskTests.cs]
-dotnet_diagnostic.CA1001.severity = none
-dotnet_diagnostic.CA1822.severity = none
-dotnet_diagnostic.CA1825.severity = none
-dotnet_diagnostic.CA1826.severity = none
-dotnet_diagnostic.CA1852.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8601.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
 [RailroaderScenePatcher.Core.Tests/GroupActivityTests.cs]
 dotnet_diagnostic.CS8600.severity = none
 dotnet_diagnostic.CS8603.severity = none
@@ -214,14 +201,6 @@ dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8619.severity = none
-dotnet_diagnostic.CS8625.severity = none
-
-[RailroaderScenePatcher.Core.Tests/LakeSurfaceTests.cs]
-dotnet_diagnostic.CA1001.severity = none
-dotnet_diagnostic.CA1806.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/LogModeTests.cs]

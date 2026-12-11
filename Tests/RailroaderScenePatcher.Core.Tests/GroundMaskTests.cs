@@ -12,47 +12,49 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 sealed class HeldMaskTerrain : IGroundMaskWorld {
-    internal object Holder;
-    internal Func<ObjectState> Read;
+    internal object? Holder;
+    internal Func<ObjectState>? Read;
     internal string HolderName = "Mask";
     internal double[] Offset = { 0, 0, 0 };
-    internal double[] Registered;
+    internal double[]? Registered;
     internal int Rebuilds;
     internal bool FailRebuild, Built;
-    public event Action<double[], double[]> TileBuilt;
-    ObjectState Now => Read();
+    Action<double[], double[]>? tileBuilt;
+    public event Action<double[], double[]> TileBuilt { add => tileBuilt += value; remove => tileBuilt -= value; }
+    ObjectState Now => NotNull(Read)();
     double[] Place => (Now.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.Select((v, i) => v + Offset[i]).ToArray();
     bool Active => Now.Active != false;
     void Sync() { if (!Active) Registered = null; else if (Registered == null) Registered = Place; }
     static double[] Axis(Placement at) { var f = Turn.Rotate(at.Rotation, new[] { 0.0, 0, 1 }); var l = Math.Sqrt(f[0] * f[0] + f[2] * f[2]); return new[] { f[0] / l, 0, f[2] / l }; }
-    double[] registeredAxis;
+    double[]? registeredAxis;
     public IReadOnlyList<GroundMaskState> Masks(object target) {
-        if (!ReferenceEquals(target, Holder)) return new GroundMaskState[0];
+        if (!ReferenceEquals(target, Holder)) return Array.Empty<GroundMaskState>();
         Sync();
         var at = Now.Placement;
-        if (Registered != null && registeredAxis == null) registeredAxis = Axis(at);
+        if (Registered != null && registeredAxis == null) registeredAxis = Axis(NotNull(at));
         if (Registered == null) registeredAxis = null;
-        var registrations = Registered == null ? new GroundMaskRegistration[0] : new[] { new GroundMaskRegistration(Registered, registeredAxis) };
-        return new[] { new GroundMaskState("mask", HolderName, Active, true, Place, Axis(at), 1, registrations, 0, Place) };
+        var registrations = Registered == null ? Array.Empty<GroundMaskRegistration>() : new[] { new GroundMaskRegistration(Registered, registeredAxis) };
+        return new[] { new GroundMaskState("mask", HolderName, Active, true, Place, Axis(NotNull(at)), 1, registrations, 0, Place) };
     }
     public void Rebuild(object target, string id) {
         if (FailRebuild) throw new InvalidOperationException("mask injected");
-        Rebuilds++; Registered = Place; registeredAxis = Axis(Now.Placement); Built = false;
+        Rebuilds++; Registered = Place; registeredAxis = Axis(NotNull(Now.Placement)); Built = false;
     }
     public bool TileLoaded(double[] position) => true;
     public void InvalidateTile(double[] position) { Built = false; }
     public bool TerrainIdle => Built;
     double ITerrainWorld.Now => 0;
-    internal void BuildTiles(IEnumerable<double[]> places) { Built = true; foreach (var p in places) TileBuilt?.Invoke(new[] { Math.Floor(p[0]), 0, Math.Floor(p[2]) }, new[] { Math.Floor(p[0]) + 1, 0, Math.Floor(p[2]) + 1 }); }
+    internal void BuildTiles(IEnumerable<double[]> places) { Built = true; foreach (var p in places) tileBuilt?.Invoke(new[] { Math.Floor(p[0]), 0, Math.Floor(p[2]) }, new[] { Math.Floor(p[0]) + 1, 0, Math.Floor(p[2]) + 1 }); }
 }
 
 static class GroundMaskTests {
     const string SceneName = "BushnellWhittier-MapManager", Station = "World/Large Scenery/Rhodo/Rhodo Station", Foundation = Station + "/Foundation", Bench = Station + "/Bench",
         RectangleMask = "Map.Runtime.MaskComponents.RectangleMapMask";
     static readonly double[] Upright = { 0, 0, 0, 1 }, Serialized = { 1100, 10, 20 }, Near = { 1110, 10, 20 }, Far = { 1700, 12, 40 };
+    static readonly string[] RetriedTiles = { "3,0", "3,0" }, MaskHolderComponents = { "UnityEngine.Transform", "Map.Runtime.MaskComponents.CircleMapMask" }, LightComponents = { "UnityEngine.Light" };
     static readonly TargetIdentity StationId = new TargetIdentity(SceneName, Station, SceneObjects.ComponentType, SceneObjects.Structure);
 
-    sealed class Stop {
+    sealed class Stop : IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeMaskWorld Terrain;
         public readonly GroundMasks Masks;
@@ -60,7 +62,7 @@ static class GroundMaskTests {
         public readonly FakePart Slab, Seat;
         public readonly FakeMask Mask;
         public readonly PatchEngine Engine;
-        public Stop(bool onPart = false, bool flattens = false, double[] curveOffset = null) {
+        public Stop(bool onPart = false, bool flattens = false, double[]? curveOffset = null) {
             Terrain = new FakeMaskWorld(World); Masks = new GroundMasks(Terrain);
             Slab = Group.Add(new FakePart { Id = "Foundation#1", Offset = new[] { 0.0, 0, 4 } });
             Seat = Group.Add(new FakePart { Id = "Bench#2", Offset = new[] { 3.0, 0, 0 } });
@@ -71,10 +73,11 @@ static class GroundMaskTests {
             Terrain.BuildTiles();
             Engine = new PatchEngine(Scene(this));
         }
+        public void Dispose() { Masks.Dispose(); World.Dispose(); }
         public double[] At(object handle) => ((handle is FakeGroup group ? World.Observe(group).Root.Placement : World.ObservePart(handle).Part.Placement) ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
         public bool RegisteredOnceAt(double[] centre, double yaw) =>
-            Terrain.Store.Count == 1 && Mask.Keys.Count == 1 && Close(Terrain.Store[Mask.Keys[0]].Centre, centre) && Close(Terrain.Store[Mask.Keys[0]].Axis, new[] { Math.Sin(yaw * Math.PI / 180), 0, Math.Cos(yaw * Math.PI / 180) });
-        public string Where() => "group " + N(At(Group)) + "; " + String.Join("; ", Terrain.Store.Values.Select(r => "registration " + N(r.Centre) + " axis " + N(r.Axis)));
+            Terrain.Store.Count == 1 && Mask.Keys.Count == 1 && Close(Terrain.Store[Mask.Keys[0]].Centre, centre) && TestAssert.Near(Terrain.Store[Mask.Keys[0]].Axis, new[] { Math.Sin(yaw * Math.PI / 180), 0, Math.Cos(yaw * Math.PI / 180) });
+        public string Where() => "group " + N(At(Group)) + "; " + String.Join("; ", Terrain.Store.Values.Select(r => "registration " + N(r.Centre) + " axis " + N(NotNull(r.Axis))));
     }
 
     static SceneCapabilities Scene(Stop f) {
@@ -84,12 +87,12 @@ static class GroundMaskTests {
     }
 
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, string structure, double[] position = null, bool? active = null, double yaw = 0, double[] rotation = null) =>
+    static string Mod(string id, string path, string structure, double[]? position = null, bool? active = null, double yaw = 0, double[]? rotation = null) =>
         SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, position == null ? null : rotation ?? Turn.Yaw(yaw), active);
-    static string GroupMod(string id, double[] position = null, bool? active = null, double yaw = 0, double[] rotation = null) => Mod(id, Station, SceneObjects.Structure, position, active, yaw, rotation);
-    static string PartMod(string id, string path, double[] position = null, bool? active = null, double yaw = 0) => Mod(id, path, ChildObjects.Structure, position, active, yaw);
+    static string GroupMod(string id, double[]? position = null, bool? active = null, double yaw = 0, double[]? rotation = null) => Mod(id, Station, SceneObjects.Structure, position, active, yaw, rotation);
+    static string PartMod(string id, string path, double[]? position = null, bool? active = null, double yaw = 0) => Mod(id, path, ChildObjects.Structure, position, active, yaw);
     static string MarkerMod(string id, string path, double x) => SceneMod(id, "BushnellWhittier", path, "Track.TrackMarker", "track-marker-v1", new[] { x, 1, 2 });
-    static (Store, NativeMapEditor, PatchEditingSession) Session(Stop f, Store store = null) {
+    static (Store, NativeMapEditor, PatchEditingSession) Session(Stop f, Store? store = null) {
         store = store ?? new Store(); var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         return (store, mapEditor, session);
@@ -298,7 +301,7 @@ static class GroundMaskTests {
             && output.Completed[0].Contains("x=1100,") && output.Outstanding[0].Contains("x=1700,")
             && f.Masks.Failures.Count() == 1 && Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 30), "Timed-out write identifiable");
         Assert(mapEditor.Save() == null && !session.Output(StationId).Settled, "Save keeps unsettled state");
-        Assert(session.RetryOutput(StationId).Applied && session.RetryOutput(StationId).Applied && f.Terrain.Invalidated.SequenceEqual(new[] { "3,0", "3,0" }) && session.Output(StationId).Error == null && !session.Output(StationId).Settled && f.RegisteredOnceAt(Far, 30), "Retry invalidates outstanding tile");
+        Assert(session.RetryOutput(StationId).Applied && session.RetryOutput(StationId).Applied && f.Terrain.Invalidated.SequenceEqual(RetriedTiles) && session.Output(StationId).Error == null && !session.Output(StationId).Settled && f.RegisteredOnceAt(Far, 30), "Retry invalidates outstanding tile");
         f.Terrain.BuildTiles(); f.Masks.Poll();
         Assert(session.Output(StationId).Settled && session.Output(StationId).Completed.Count == 2 && !f.Masks.Failures.Any() && !session.RetryOutput(StationId).Applied, "Retry settles");
     }
@@ -313,10 +316,10 @@ static class GroundMaskTests {
         mapEditor.Redo(); Assert(Close(f.At(f.Group), Far) && f.RegisteredOnceAt(Far, 70) && session.Output(StationId).Outstanding.Count == 2, "Redo tracks terrain"); Persistence(true, all, "Dirty");
         f.Terrain.BuildTiles(); f.Masks.Poll();
         Assert(session.Output(StationId).Settled && session.Remove(StationId).Applied && Close(f.At(f.Group), Serialized) && f.RegisteredOnceAt(Serialized, 30), "Settle and remove");
-        mapEditor.Undo(); Assert(f.RegisteredOnceAt(Far, 70) && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)JObject.Parse(store.Patch)["formatVersion"] == 1, "Undo removal and save");
+        mapEditor.Undo(); Assert(f.RegisteredOnceAt(Far, 70) && mapEditor.Save() == null && store.Info.Contains("crankyant/scene-patcher >=0.5.0") && (int)NotNull(JObject.Parse(NotNull(store.Patch))["formatVersion"]) == 1, "Undo removal and save");
         Persistence(false, none, "After Save");
         var fresh = new Stop(flattens: flattens);
-        Assert(fresh.Engine.Apply(store.Patch).Outcomes.Values.Single().Applied && fresh.RegisteredOnceAt(Far, 70) && fresh.Engine.Apply(store.Patch).Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 70), "Reload and reapply");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.Single().Applied && fresh.RegisteredOnceAt(Far, 70) && fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && fresh.RegisteredOnceAt(Far, 70), "Reload and reapply");
         var strict = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
         var (_, strictEditor, kept) = Session(new Stop(flattens: flattens), strict);
         Assert(kept.Edit(StationId, new Placement(Far, Upright), null).Applied && strictEditor.Save() == null && strict.Info.Contains(">=0.9.0") && !strict.Info.Contains(">=0.5.0"), "Stricter dependency kept");
@@ -348,11 +351,11 @@ static class GroundMaskTests {
         Assert(parts[rhodo + "Station"].Disposition == PartDisposition.NotListed && parts[rhodo + "Station"].Reason == SceneObjectRules.NoPhysicalPresence, "Prop instance excluded");
         Assert(verdicts.SingleOrDefault(v => v.Path == "World/Large Scenery/Hemingway/Hemingway flagstopstation")?.Disposition == GroupDisposition.ExistingFamily, "Hemingway keeps marker family");
         Assert(!SceneObjectRules.Exclusions.Any(e => e.Component.StartsWith(SceneObjectRules.GroundMasks, StringComparison.Ordinal))
-            && SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Transform", "Map.Runtime.MaskComponents.CircleMapMask" })
-            && !SceneObjectRules.HoldsGroundMask(new[] { "UnityEngine.Light" }) && !SceneObjectRules.HoldsGroundMask(null), "HoldsGroundMask rules");
+            && SceneObjectRules.HoldsGroundMask(MaskHolderComponents)
+            && !SceneObjectRules.HoldsGroundMask(LightComponents) && !SceneObjectRules.HoldsGroundMask(null), "HoldsGroundMask rules");
     }
 
-    internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, SceneTargetHandler Scene)> setup, string move, string holderName = "Mask", double[] offset = null) {
+    internal static void HeldMaskFollowsItsHolder(string family, Func<GroundMasks, (object Holder, SceneTargetHandler Scene)> setup, string move, string holderName = "Mask", double[]? offset = null) {
         (object Holder, SceneTargetHandler Scene, HeldMaskTerrain Terrain, GroundMasks Masks) Fresh() {
             var terrain = new HeldMaskTerrain { HolderName = holderName, Offset = offset ?? new double[3] }; var masks = new GroundMasks(terrain);
             var (holder, scene) = setup(masks);
@@ -360,18 +363,18 @@ static class GroundMaskTests {
             terrain.Masks(holder);
             return (holder, scene, terrain, masks);
         }
-        var f = Fresh(); var serialized = f.Terrain.Registered.ToArray();
+        var f = Fresh(); var serialized = NotNull(f.Terrain.Registered).ToArray();
         var outcome = new PatchEngine(f.Scene).Apply(move).Outcomes.Values.Single();
         var now = (f.Scene.Read(f.Holder).Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.Select((v, i) => v + (offset?[i] ?? 0)).ToArray();
-        Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && Close(f.Terrain.Registered, now) && !Close(now, serialized), family + " carries mask");
+        Assert(outcome.Applied && f.Terrain.Rebuilds == 1 && TestAssert.Near(f.Terrain.Registered, now) && !Close(now, serialized), family + " carries mask");
         var output = f.Scene.Output(f.Holder);
         Assert(output.Outstanding.Count == 2 && output.Error == null, family + " reports terrain output");
         f.Terrain.BuildTiles(new[] { serialized, now }); f.Masks.Poll();
         Assert(f.Scene.Output(f.Holder).Settled, family + " output settles");
-        var g = Fresh(); var place = (g.Scene.Read(g.Holder).Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray(); var registered = g.Terrain.Registered.ToArray();
+        var g = Fresh(); var place = (g.Scene.Read(g.Holder).Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray(); var registered = NotNull(g.Terrain.Registered).ToArray();
         g.Terrain.FailRebuild = true;
         var failed = new PatchEngine(g.Scene).Apply(move).Outcomes.Values.Single();
-        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Close(g.Scene.Read(g.Holder).Placement?.Position, place) && Close(g.Terrain.Registered, registered), family + " restores failed rebuild");
+        Assert(!failed.Applied && failed.Failure == FailureKind.Restored && TestAssert.Near(g.Scene.Read(g.Holder).Placement?.Position, place) && TestAssert.Near(g.Terrain.Registered, registered), family + " restores failed rebuild");
     }
 
     static (FakeMarkerWorld world, FakeMarker marker) MarkerSetup(string path, string id) {
@@ -416,7 +419,7 @@ static class GroundMaskTests {
         foreach (var (components, expected) in new[] {
             (board, true), (new[] { "UnityEngine.Transform", "Track.TrackMarker", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
             (new[] { RectangleMask }, false), (new[] { "Helpers.Culling.RendererCuller", RectangleMask }, false),
-            ((string[])null, false), (new[] { "Track.TrackMarker", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
+            ((string[]?)null, false), (new[] { "Track.TrackMarker", "Helpers.Culling.RendererCuller", "Map.Runtime.MaskComponents.CircleMapMask" }, false),
         }) Assert(GroundMasks.HeldByBoard(components) == expected, "HeldByBoard");
     }
 
@@ -425,7 +428,7 @@ static class GroundMaskTests {
         public readonly List<double[]> Registered = new List<double[]>();
         public bool Flattens; public int Rebuilds;
         public MarkerTerrain(FakeMarkerWorld world, FakeMarker marker) { this.world = world; this.marker = marker; Registered.Add(world.Position(marker)); }
-        public IReadOnlyList<GroundMaskState> Masks(object target) => !ReferenceEquals(target, marker) ? new GroundMaskState[0] : new[] {
+        public IReadOnlyList<GroundMaskState> Masks(object target) => !ReferenceEquals(target, marker) ? Array.Empty<GroundMaskState>() : new[] {
             new GroundMaskState("mask", "Mask", true, Flattens, world.Position(marker), new[] { 0.0, 0, 1 }, 1, Registered.Select(r => new GroundMaskRegistration(r, new[] { 0.0, 0, 1 })), 0, world.Position(marker)) };
         public void Rebuild(object target, string id) { Rebuilds++; Registered.Clear(); Registered.Add(world.Position(marker)); }
         public bool TileLoaded(double[] position) => true;
