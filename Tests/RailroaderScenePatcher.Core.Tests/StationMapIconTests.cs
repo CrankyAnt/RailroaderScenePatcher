@@ -11,9 +11,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Station map icons: the map icons below World/Map Labels/Station Icons form the Station map icon family, each with
-// physical placement and Enabled. Controlled hierarchies follow the Railroader 0.6.3 scene: the Station Icons holder
-// holds one object per station with a UI.Map.MapIcon, an image and a box collider; map labels stand beside it.
 static class StationMapIconTests {
     const string SceneName = "level4", IconsPath = StationMapIconRules.IconsPath, Bryson = IconsPath + "/Bryson", Cochran = IconsPath + "/Cochran", Whittier = IconsPath + "/Whittier";
     static Node Icon(string name) => new Node(name, new Node("Text").With("TMPro.TextMeshProUGUI")).With(StationMapIconRules.Component, "UnityEngine.Canvas", "UnityEngine.UI.Image", "UnityEngine.BoxCollider").Solid().Family();
@@ -30,8 +27,6 @@ static class StationMapIconTests {
         Console.WriteLine("PASS: station map icons");
     }
 
-    // The Station Icons holder is no group: its icons keep their own family, each once. The map label
-    // beside it stays out, and nothing in the holder is inspection only.
     static void InventoryListsEveryStationMapIconOnce() {
         var verdicts = SceneObjectRules.Classify(World());
         Assert(!verdicts.Any(v => v.Path == IconsPath), "The Station Icons scene object that only holds other groups has no verdict of its own: " + String.Join(", ", verdicts.Where(v => v.Path == IconsPath).Select(v => v.Disposition + " " + v.Reason)));
@@ -44,7 +39,6 @@ static class StationMapIconTests {
 
     }
 
-    // Only map icons below the Station Icons holder are station map icons; the capability resolves no other target.
     static void OnlyStationIconsAreListed() {
         var cases = new[] {
             (Icon: Icon("Renamed station"), World: true, Signal: false, Runtime: false, Listed: true),
@@ -67,7 +61,6 @@ static class StationMapIconTests {
         Assert(f.Scene.Resolve(Id(Bryson)).Count == 1, "A station map icon resolves");
         Assert(f.Scene.Resolve(new TargetIdentity(SceneName, Bryson, SceneObjects.ComponentType, SceneObjects.Structure)).Count == 0
             && f.Scene.Resolve(new TargetIdentity(SceneName, Bryson, StationMapIconRules.Component, ChildObjects.Structure)).Count == 0, "Another component or structure does not resolve");
-        // A group elsewhere that holds a map icon is not moved as a whole, without a ticket.
         var held = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Icon").With(StationMapIconRules.Component), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
         Assert(held.Disposition == GroupDisposition.InspectionOnly, "A group with a map icon elsewhere is inspection only");
@@ -76,10 +69,7 @@ static class StationMapIconTests {
         Assert(spot.Disposition == GroupDisposition.InspectionOnly, "A group with a station click spot is inspection only");
     }
 
-    // One station map icon in the controlled world: its placement in scene coordinates, its activity, the object it
-    // stands in and whether that object is active.
     internal sealed class FakeIcon { public double[] Position = { 0, 0, 0 }, Rotation = { 0, 0, 0, 1 }; public bool Active = true, ParentActive = true; public object Parent = "Station Icons"; }
-    // The game's side: the origin offset between scene and map coordinates, the map's icon registry, and injected faults.
     internal sealed class IconWorld : FakeTargetWorld<MapIconObservation> {
         public readonly HashSet<object> Registered = new HashSet<object>();
         public bool MapPresent = true, DropRegistration;
@@ -93,15 +83,12 @@ static class StationMapIconTests {
             var icon = (FakeIcon)target;
             icon.Position = ToScene(placement.Position); icon.Rotation = (double[])placement.Rotation.Clone();
         }
-        // The icon registers with the map when it becomes active with its parents and leaves it when it is disabled.
         protected override void ApplyActive(object target, bool active) {
             var icon = (FakeIcon)target; icon.Active = active;
             if (!MapPresent) return;
             if (active && icon.ParentActive && !DropRegistration) Registered.Add(icon); else Registered.Remove(icon);
         }
     }
-    // What builds a mod object in the controlled icon world: a new icon in the same holder, which registers with the
-    // map as an icon does when it becomes active. No station names it and no switch of the game holds it.
     sealed class IconBuilder : IModObjectScene {
         readonly IconWorld world;
         public IconBuilder(IconWorld world) { this.world = world; }
@@ -127,7 +114,7 @@ static class StationMapIconTests {
         Assert(session.Edit(Id(made), null, false).Applied && !icon.Active && !f.World.Registered.Contains(icon), "A duplicated icon is disabled like any station map icon");
         Assert(session.Remove(Id(made)).Applied && !f.World.Objects.ContainsKey(made) && f.World.Registered.Contains(f.BrysonIcon), "Remove modification removes the duplicated icon and leaves the source");
     }
-    internal sealed class Icons {
+    internal sealed class Icons : IDisposable {
         public readonly IconWorld World = new IconWorld();
         public readonly FakeIcon BrysonIcon = new FakeIcon { Position = new[] { 900.0, 80, 400 } }, CochranIcon = new FakeIcon { Position = new[] { -300.0, 80, 1200 } };
         public readonly StationMapIconScene Scene;
@@ -142,9 +129,10 @@ static class StationMapIconTests {
         }
         public double[] At(FakeIcon icon) => (World.Observe(icon).Root.Placement ?? throw new InvalidOperationException("The fake has no placement")).Position.ToArray();
         public string Where() => "bryson=" + N(At(BrysonIcon)) + " active=" + BrysonIcon.Active + " registered=" + World.Registered.Contains(BrysonIcon) + "; cochran=" + N(At(CochranIcon)) + " active=" + CochranIcon.Active;
+        public void Dispose() => Capabilities.Dispose();
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, double[] position = null, bool? active = null, string structure = StationMapIconRules.Structure, string extra = "") =>
+    static string Mod(string id, string path, double[]? position = null, bool? active = null, string structure = StationMapIconRules.Structure, string extra = "") =>
         structure == null
             ? "\"" + id + "\":{\"target\":{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + StationMapIconRules.Component + "\"}" +
               (position == null ? "" : "," + FixedPlacement(position)) + (active == null ? "" : ",\"active\":" + (active.Value ? "true" : "false")) + (String.IsNullOrEmpty(extra) ? "" : "," + extra) + ",\"dependsOn\":[]}"

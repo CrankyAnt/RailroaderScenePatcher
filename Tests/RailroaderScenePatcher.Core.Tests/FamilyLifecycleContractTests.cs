@@ -10,23 +10,20 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-// Shared PatchEngine / PatchEditingSession lifecycle contract verified once per family handler:
-// map mismatch, preflight and dependsOn refusal, rollback on failure, IncompleteCleanup -> Blocked -> Recheck,
-// Undo / Redo / Remove / Save (min-version bump + strict >=0.9.0 retention) / reload-applies-once.
 static class FamilyLifecycleContractTests {
     sealed class ContractWorld {
-        public SceneTargetHandler Handler;
-        public TargetIdentity Target;
-        public Func<string, string, string> Mod;
-        public Func<PatchEditingSession, Outcome> Edit;
-        public Func<bool> IsSerialized;
-        public Func<bool> IsEdited;
+        public required SceneTargetHandler Handler;
+        public required TargetIdentity Target;
+        public required Func<string, string, string> Mod;
+        public required Func<PatchEditingSession, Outcome> Edit;
+        public required Func<bool> IsSerialized;
+        public required Func<bool> IsEdited;
         public string MinVersion = "0.5.0";
-        public Action InjectPreflightRefusal;
-        public Action InjectRestoredFailure;
-        public Action InjectIncompleteCleanup;
-        public Action UnblockCleanup;
-        public Action Settle;
+        public required Action InjectPreflightRefusal;
+        public required Action InjectRestoredFailure;
+        public required Action InjectIncompleteCleanup;
+        public required Action UnblockCleanup;
+        public Action? Settle;
         public FailureKind ExpectedFailure = FailureKind.Restored;
     }
 
@@ -37,6 +34,9 @@ static class FamilyLifecycleContractTests {
     }
 
     static readonly double[] Upright = { 0, 0, 0, 1 };
+    static readonly double[] BoardMoved = { 25772.99, 633.4856, 393.795837 }, BoardTurned = { 0, 0.258819, 0, 0.965926 };
+    static readonly double[] SteelOffset = { 0.0, 2.0, 0.0 };
+    static readonly string[] ElaSegments = { "S-ela" }, ElaBSegments = { "S-ela-b" };
 
     static string WrapDeps(string mod, string deps) =>
         deps == "[]" ? mod : mod.Replace("\"dependsOn\":[]", "\"dependsOn\":" + deps);
@@ -50,14 +50,12 @@ static class FamilyLifecycleContractTests {
     static void Verify(ContractRow row) {
         string Tag(string check) => row.Name + ": " + check;
 
-        // 1. Map mismatch leaves scene untouched.
         {
             var w = row.Create();
             var result = new PatchEngine(w.Handler).Apply(DocFor("other-map", w.Mod("m", "[]")));
             Assert(result.Error != null && result.Outcomes.Count == 0 && w.IsSerialized(), Tag("map mismatch leaves scene untouched"));
         }
 
-        // 2. Preflight refusal leaves scene and file untouched (runtime + editing session).
         {
             var w = row.Create();
             w.InjectPreflightRefusal();
@@ -74,14 +72,12 @@ static class FamilyLifecycleContractTests {
                 Tag("session preflight refusal leaves scene and file untouched"));
         }
 
-        // 3. Unsatisfied dependsOn refuses without mutating scene.
         {
             var w = row.Create();
             var outcome = new PatchEngine(w.Handler).Apply(Doc(w.Mod("m", "[\"missing-dep\"]"))).Outcomes["m"];
             Assert(!outcome.Applied && w.IsSerialized(), Tag("missing dependsOn leaves scene untouched"));
         }
 
-        // 4. Failed mutation restores original state and blocks same-load retry.
         {
             var w = row.Create();
             var engine = new PatchEngine(w.Handler);
@@ -95,7 +91,6 @@ static class FamilyLifecycleContractTests {
                 Tag("same-load retry after failure is blocked"));
         }
 
-        // 5. IncompleteCleanup blocks subsequent runtime and session retries (FailureKind.Blocked) until Recheck.
         {
             var w = row.Create();
             var engine = new PatchEngine(w.Handler);
@@ -120,7 +115,6 @@ static class FamilyLifecycleContractTests {
             Assert(after.Applied && w.IsEdited(), Tag("edit succeeds after Recheck (got " + after.Error + ")"));
         }
 
-        // 6. Undo / Redo / Remove / Save (min-version bump + strict >=0.9.0 retention) / reload-applies-once.
         {
             var w = row.Create();
             var store = new Store(); var mapEditor = new NativeMapEditor();
@@ -136,10 +130,9 @@ static class FamilyLifecycleContractTests {
             mapEditor.Undo(); w.Settle?.Invoke();
             Assert(w.IsEdited(), Tag("Undo of Remove reapplies edit"));
             Assert(mapEditor.Save() == null && !mapEditor.IsDirty, Tag("Save succeeds"));
-            Assert((int)JObject.Parse(store.Patch)["formatVersion"] == 1, Tag("Save writes formatVersion 1"));
+            Assert((int)NotNull(JObject.Parse(NotNull(store.Patch))["formatVersion"]) == 1, Tag("Save writes formatVersion 1"));
             Assert(store.Info.Contains("crankyant/scene-patcher >=" + w.MinVersion), Tag("Save bumps dependency to >=" + w.MinVersion));
 
-            // Strict >=0.9.0 retention.
             var sw = row.Create();
             var strictStore = new Store { Info = "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.9.0\"]}}" };
             var strictEditor = new NativeMapEditor();
@@ -149,13 +142,12 @@ static class FamilyLifecycleContractTests {
             Assert(strictEditor.Save() == null && strictStore.Info.Contains(">=0.9.0") && !strictStore.Info.Contains(">=" + sw.MinVersion),
                 Tag("Save retains stricter >=0.9.0 dependency"));
 
-            // Reload applies once and repeated application is idempotent.
             var rw = row.Create();
             var reloadEngine = new PatchEngine(rw.Handler);
-            var reload = reloadEngine.Apply(store.Patch); rw.Settle?.Invoke();
+            var reload = reloadEngine.Apply(NotNull(store.Patch)); rw.Settle?.Invoke();
             Assert(reload.Error == null && reload.Outcomes.Count == 1 && reload.Outcomes.Values.Single().Applied && rw.IsEdited(),
                 Tag("reload applies saved patch"));
-            var repeat = reloadEngine.Apply(store.Patch); rw.Settle?.Invoke();
+            var repeat = reloadEngine.Apply(NotNull(store.Patch)); rw.Settle?.Invoke();
             Assert(repeat.Error == null && repeat.Outcomes.Values.Single().Applied && rw.IsEdited(),
                 Tag("repeated application converges"));
         }
@@ -168,7 +160,7 @@ static class FamilyLifecycleContractTests {
             var board = world.Add(new FakeBoard { Path = path });
             world.BuildTiles();
             var serialized = board.Position.ToArray();
-            double[] moved = { 25772.99, 633.4856, 393.795837 }, turned = { 0, 0.258819, 0, 0.965926 };
+            double[] moved = BoardMoved, turned = BoardTurned;
             var handler = new LocationSigns(world);
             var target = new TargetIdentity(scene, path, LocationSigns.CullerType, LocationSigns.Structure);
             return new ContractWorld {
@@ -201,7 +193,7 @@ static class FamilyLifecycleContractTests {
                 InjectPreflightRefusal = () => world.Refused = "bridge unavailable",
                 InjectRestoredFailure = () => world.ThrowAfterPlacement = true,
                 InjectIncompleteCleanup = () => { world.DesyncOnPlacement = true; world.KeepDesync = true; },
-                UnblockCleanup = () => { world.KeepDesync = false; bridge.Colliders[0].Offset = new[] { 0.0, 2.0, 0.0 }; },
+                UnblockCleanup = () => { world.KeepDesync = false; bridge.Colliders[0].Offset = SteelOffset; },
             };
         }),
 
@@ -380,13 +372,13 @@ static class FamilyLifecycleContractTests {
                 Handler = new ConstructionSceneryScene(world), Target = target,
                 Mod = (id, deps) => "\"" + id + "\":{\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"" + ConstructionSceneryScene.ComponentType
                     + "\",\"structure\":\"" + ConstructionSceneryScene.Structure + "\"},\"relationships\":{\"constructionSegments\":{\"segments\":[\"S-ela-b\"]}},\"dependsOn\":" + deps + "}",
-                Edit = s => s.SetConstructionSegments(target, new[] { "S-ela-b" }, null),
+                Edit = s => s.SetConstructionSegments(target, ElaBSegments, null),
                 IsSerialized = () => world.Ids.SequenceEqual(new[] { "S-ela" }),
                 IsEdited = () => world.Ids.SequenceEqual(new[] { "S-ela-b" }),
                 InjectPreflightRefusal = () => world.Refused = "controller scene unloaded",
                 InjectRestoredFailure = () => world.FailOnce = true,
                 InjectIncompleteCleanup = () => world.Sticky = true,
-                UnblockCleanup = () => { world.Sticky = false; world.Ids = new[] { "S-ela" }; },
+                UnblockCleanup = () => { world.Sticky = false; world.Ids = ElaSegments; },
             };
         }),
 

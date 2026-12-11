@@ -16,7 +16,6 @@ static class MilepostTests {
     static string Place(double x, double qy = 0, double qw = 1) => ",\"placement\":{\"mode\":\"fixed\",\"position\":[" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",1,2],\"rotation\":[0," + qy.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",0," + qw.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]}";
     static string At(string segment, string end, double distance) => "{\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
     const string Detach = "{\"detach\":true}";
-    // T-46 is the origin of prefix T on Stvw; T-47 stands on Stky0cg9c, as in the Boot02 milepost trial.
     static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, MilepostScene scene) Setup() {
         var world = new FakeMilepostWorld();
         world.Segments["Stvw"] = new List<double> { 120 }; world.Segments["Stky0cg9c"] = new List<double> { 400 };
@@ -176,20 +175,20 @@ static class MilepostTests {
     }
     static readonly TargetIdentity Post46 = new TargetIdentity("BushnellWhittier", T46, "Helpers.MilePost", MilepostScene.Structure);
     static readonly TargetIdentity Post47 = new TargetIdentity("BushnellWhittier", T47, "Helpers.MilePost", MilepostScene.Structure);
-    static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string patch = null) {
+    static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, PatchEditingSession session, NativeMapEditor mapEditor, Store store) Session(string? patch = null) {
         var (world, t46, t47, scene) = Setup();
         var store = new Store { Patch = patch }; var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(scene), mapEditor, store); mapEditor.Session = session;
         return (world, t46, t47, session, mapEditor, store);
     }
-    static Newtonsoft.Json.Linq.JObject Only(PatchEditingSession session) => (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.Linq.JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First;
+    static Newtonsoft.Json.Linq.JObject Only(PatchEditingSession session) => NotNull((Newtonsoft.Json.Linq.JObject?)NotNull(Newtonsoft.Json.Linq.JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Single().First);
     static void EditingSetsPlacementAndBindingWithUndoRedo() {
         var (world, t46, t47, session, mapEditor, _) = Session();
         world.OriginCache["T"] = t46;
         Assert(session.Bind(Post46, MarkerBinding.At(new TrackLocation("Stky0cg9c", "b", 266.9192))).Applied && Entry(world, t46) == "Stky0cg9c|b|266.9192" && t46.Position[0] == 20, "edit binds without moving");
         var item = Only(session);
-        Assert((string)item["target"]["structure"] == "milepost-v1" && (string)item["target"]["component"] == "Helpers.MilePost"
-            && (string)item["relationships"]["trackMarker"]["segment"] == "Stky0cg9c" && item["placement"] == null && session.MinimumPatcherVersion == "0.5.0", "file records binding and 0.5.0");
+        Assert((string?)NotNull(item["target"])["structure"] == "milepost-v1" && (string?)NotNull(item["target"])["component"] == "Helpers.MilePost"
+            && (string?)NotNull(NotNull(item["relationships"])["trackMarker"])["segment"] == "Stky0cg9c" && item["placement"] == null && session.MinimumPatcherVersion == "0.5.0", "file records binding and 0.5.0");
         Assert(session.Edit(Post46, new Placement(new[] { 1030.0, 1, 2 }, new[] { 0.0, 1, 0, 0 }), null).Applied && t46.Position[0] == 30 && Entry(world, t46) == "Stky0cg9c|b|266.9192"
             && Only(session)["placement"] != null && Only(session)["relationships"] != null, "placement edit keeps binding");
         Assert(session.Edit(Post46, null, false).Applied && !t46.Active && t46.Held && world.Registrations(t46).Count == 0, "disable holds post");
@@ -198,7 +197,7 @@ static class MilepostTests {
         mapEditor.Undo(); Assert(t46.Segment == "Stky0cg9c" && !t46.Active && t46.Held, "Undo detach");
         mapEditor.Undo(); Assert(t46.Active && !t46.Held && Entry(world, t46) == "Stky0cg9c|b|266.9192", "Undo disable");
         mapEditor.Undo(); Assert(t46.Position[0] == 20 && t46.Rotation[3] == 1 && Entry(world, t46) == "Stky0cg9c|b|266.9192", "Undo placement");
-        mapEditor.Undo(); Assert(Entry(world, t46) == "Stvw|b|51.20403" && session.ScenePatchFileText.Contains("\"modifications\": {}"), "Undo binding");
+        mapEditor.Undo(); Assert(Entry(world, t46) == "Stvw|b|51.20403" && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}"), "Undo binding");
         for (var i = 0; i < 4; i++) mapEditor.Redo();
         Assert(t46.Segment == null && t46.Position[0] == 30 && !t46.Active && t46.Held && ReferenceEquals(world.OriginCache["T"], t46) && Kept(world, t46) == "T|True|46|46|post-mesh"
             && Entry(world, t47) == "Stky0cg9c|b|266.9192" && t47.Position[0] == 60, "Redo reapplies without touching other");
@@ -235,7 +234,6 @@ static class MilepostTests {
         mapEditor.Redo(); Assert(u48.Active, "Redo enables sleeping post");
         Assert(session.Remove(post48).Applied && !u48.Active && w2.Posts[u48].Mileage == 48 && w2.Posts[u48].Text == "48", "Remove restores inactive state keeping mileage and text");
     }
-    // Helpers.MilePost.UpdateMileage is empty and TextSynchronizer copies a stored string, so following track changes neither value.
     static void AFollowingMilepostKeepsItsMileValueAndText() {
         var (world, _, t47, scene) = Setup();
         var tracks = new FakeTrackPoses(new TrackPose(new[] { 1200.0, 1, 2 }, new[] { 0.0, 0, 0, 1 }));

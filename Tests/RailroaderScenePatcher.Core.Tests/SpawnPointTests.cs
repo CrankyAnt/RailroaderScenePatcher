@@ -57,7 +57,7 @@ static class SpawnPointTests {
             && world.Mutations == 1 && early.EarlyRouteUnavailable != null, "Only fixed, dependency-free spawn point modification applies early");
         world.Refused = "The scene spawn point's scene isn't loaded.";
         var refused = new PatchEngine(scene).BeforeNewGameStart(Doc(Spawn("move-alarka", 5220)), "");
-        Assert(!refused.Outcomes.Any() && world.Mutations == 1 && refused.EarlyRouteUnavailable != null, "Unready target is left untouched without failure");
+        Assert(refused.Outcomes.Count == 0 && world.Mutations == 1 && refused.EarlyRouteUnavailable != null, "Unready target is left untouched without failure");
         world.Refused = null;
         Assert(engine.Apply(Doc(Spawn("move-alarka", 5220)), "").Outcomes["move-alarka"].Applied && Math.Abs(spawn.Position[0] - 4220) < 1e-9, "World-load apply runs every modification");
     }
@@ -70,7 +70,7 @@ static class SpawnPointTests {
         var (world, _, scene) = Setup();
         var engine = new PatchEngine(scene);
         world.Objects["World/POIs/Twin"] = new List<object> { new FakeSpawn(), new FakeSpawn() };
-        Assert(!engine.Apply(DocFor("other", Spawn("other-map"))).Outcomes.Any() && world.Mutations == 0, "Other map touches nothing");
+        Assert(engine.Apply(DocFor("other", Spawn("other-map"))).Outcomes.Count == 0 && world.Mutations == 0, "Other map touches nothing");
         foreach (var (id, mod) in new[] {
             ("missing", Spawn("missing", path: "World/POIs/Nowhere")),
             ("twin", Spawn("twin", path: "World/POIs/Twin")),
