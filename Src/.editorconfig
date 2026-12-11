@@ -85,15 +85,6 @@ dotnet_diagnostic.IDE0161.severity = none
 [RailroaderScenePatcher.Core/Editing/WorldMarkingDiagnostics.cs]
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher.Core/Families/BridgeConstruction.cs]
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/Bridges.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
 [RailroaderScenePatcher.Core/Families/Crossings/CircuitWarnings.cs]
 dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8629.severity = none
@@ -147,74 +138,6 @@ dotnet_diagnostic.IDE0161.severity = none
 [RailroaderScenePatcher.Core/Families/Crossings/InwardSpans.cs]
 dotnet_diagnostic.CA1716.severity = none
 dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/ITargetWorld.cs]
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/LocationSigns.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/MarkerPattern.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/MarkerTargetHandler.cs]
-dotnet_diagnostic.CA1051.severity = none
-dotnet_diagnostic.CA1826.severity = none
-dotnet_diagnostic.CS8601.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/Mileposts.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/PartTargetHandler.cs]
-dotnet_diagnostic.CA1051.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/PlacementTargetHandler.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/SceneTargetHandler.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/SpawnPoints.cs]
-dotnet_diagnostic.CA1825.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/StationMapIcons.cs]
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/TrackMarkers.cs]
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8601.severity = none
-dotnet_diagnostic.CS8602.severity = none
-dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
-dotnet_diagnostic.IDE0161.severity = none
-
-[RailroaderScenePatcher.Core/Families/WholeMoves.cs]
-dotnet_diagnostic.CA1859.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
 [RailroaderScenePatcher/EntryPoint.cs]

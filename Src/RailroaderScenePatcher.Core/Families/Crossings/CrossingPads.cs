@@ -128,8 +128,8 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                 if (token != null && geometry.CurveToken != null && token == geometry.CurveToken) return false;
                 return geometry.Curves != world.SourceCurves(target);
             }
-            public override string Restored(object target, object captured) {
-                var before = (PadGeometry)captured;
+            public override string? Restored(object target, object? captured) {
+                if (captured is not PadGeometry before) return "the pad geometry was unavailable when the patcher captured it";
                 var after = world.Geometry(target);
                 if (before.Generated && after?.Signature != before.Signature) return "the regenerated pad geometry " + (after?.Signature ?? "none") + " differs from the captured geometry " + before.Signature;
                 return null;

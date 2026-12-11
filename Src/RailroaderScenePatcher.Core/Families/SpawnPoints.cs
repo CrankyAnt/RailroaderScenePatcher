@@ -9,112 +9,112 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-namespace RailroaderScenePatcher.Core.Families {
-    // Scene spawn points (World/POIs); native Map.json spawns are edited in Map Editor.
-    public static class SpawnPoints {
-        public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
-        public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
-        public const string Dependency = "Player start, rescue, and teleport use this spawn point's position when they run. The game offers active spawn points. A start setup can use this one even when it's disabled.";
-        const string Group = "Spawn point", NameKey = "name", PriorityKey = "priority", SetupGroup = "Start", SetupKey = "setup";
-        public static ObservedBinding NameBinding(string name) => ObservedBinding.Of(Group, (NameKey, name));
-        public static ObservedBinding PriorityBinding(int priority) => ObservedBinding.Of(Group, (PriorityKey, priority.ToString(CultureInfo.InvariantCulture)));
-        public static ObservedBinding? SetupBinding(string identifier) => String.IsNullOrWhiteSpace(identifier) ? null : ObservedBinding.Of(SetupGroup, (SetupKey, identifier));
-        static IEnumerable<string> Values(IEnumerable<ObservedBinding> bindings, string group, string key) =>
-            bindings.Where(binding => binding.Group == group).SelectMany(binding => binding.Values).Where(value => value.Key == key).Select(value => value.Value);
-        public static string TeleportName(SceneObservation entry) {
-            if (entry == null || entry.Family != Family || !ModObjects.IsPath(entry.Identity.Path)) return null;
-            var name = Values(entry.OtherBindings, Group, NameKey).FirstOrDefault();
-            return String.IsNullOrEmpty(name) || name == ModObjects.NameOf(entry.Identity.Path) ? null : name;
+namespace RailroaderScenePatcher.Core.Families;
+
+/// <summary>Scene spawn points under World/POIs; native Map.json spawns are edited in the Map Editor.</summary>
+public static class SpawnPoints {
+    public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
+    public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
+    public const string Dependency = "Player start, rescue, and teleport use this spawn point's position when they run. The game offers active spawn points. A start setup can use this one even when it's disabled.";
+    const string Group = "Spawn point", NameKey = "name", PriorityKey = "priority", SetupGroup = "Start", SetupKey = "setup";
+    public static ObservedBinding NameBinding(string name) => ObservedBinding.Of(Group, (NameKey, name));
+    public static ObservedBinding PriorityBinding(int priority) => ObservedBinding.Of(Group, (PriorityKey, priority.ToString(CultureInfo.InvariantCulture)));
+    public static ObservedBinding? SetupBinding(string identifier) => String.IsNullOrWhiteSpace(identifier) ? null : ObservedBinding.Of(SetupGroup, (SetupKey, identifier));
+    static IEnumerable<string> Values(IEnumerable<ObservedBinding> bindings, string group, string key) =>
+        bindings.Where(binding => binding.Group == group).SelectMany(binding => binding.Values).Where(value => value.Key == key).Select(value => value.Value);
+    public static string? TeleportName(SceneObservation entry) {
+        if (entry == null || entry.Family != Family || !ModObjects.IsPath(entry.Identity.Path)) return null;
+        var name = Values(entry.OtherBindings, Group, NameKey).FirstOrDefault();
+        return String.IsNullOrEmpty(name) || name == ModObjects.NameOf(entry.Identity.Path) ? null : name;
+    }
+    static int? Priority(IEnumerable<ObservedBinding> bindings) =>
+        Int32.TryParse(Values(bindings, Group, PriorityKey).FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : (int?)null;
+    public static SpawnRank Rank(SceneObservation selected, IEnumerable<SceneObservation>? entries) {
+        if (selected == null) throw new ArgumentNullException(nameof(selected));
+        if (!selected.Active) return SpawnRank.Inactive;
+        var priority = Priority(selected.OtherBindings);
+        if (priority == null || entries == null) return SpawnRank.Alone;
+        var others = entries.Where(entry => entry != null && entry.Family == Family && entry.Active && !ReferenceEquals(entry, selected) && entry.Identity.Path != selected.Identity.Path)
+            .Select(entry => Priority(entry.OtherBindings)).ToArray();
+        return new SpawnRank(true, others.Count(other => other == priority), others.Count(other => other > priority), others.Count(other => other == null));
+    }
+    static string Count(int count, string one) => count.ToString(CultureInfo.InvariantCulture) + " " + one + (count == 1 ? "" : "s");
+    public static IReadOnlyList<string> Uses(IEnumerable<ObservedBinding> bindings, int? nativeSpawns, SpawnRank? rank = null) {
+        rank ??= SpawnRank.Alone;
+        var active = rank.Active;
+        var lines = bindings.ToArray();
+        var name = Values(lines, Group, NameKey).FirstOrDefault() ?? "its object name";
+        var priority = Values(lines, Group, PriorityKey).FirstOrDefault();
+        var uses = new List<string>();
+        if (active && priority != null && rank.HigherPriority == 0 && nativeSpawns.GetValueOrDefault() == 0) {
+            var hidden = rank.UnreadPriority;
+            var start = rank.SamePriority > 0
+                ? "a new game without a start setup starts at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "), including this one. The game can choose any of them."
+                    + (hidden > 0 ? " The priority of " + Count(hidden, "other active spawn point") + " couldn't be read, so the game might start there instead." : "")
+                : "a new game without a start setup starts here, at the active spawn point with the highest priority (" + priority + ")"
+                    + (hidden == 0 ? "." : hidden == 1 ? ", unless the other active spawn point whose priority couldn't be read has a higher one."
+                        : ", unless one of the " + Count(hidden, "other active spawn point") + " whose priority couldn't be read has a higher one.");
+            uses.Add(nativeSpawns == null ? "New game: the map's native spawns couldn't be read. If the map declares none, " + start
+                : "New game: the map declares no native spawns, so " + start);
         }
-        static int? Priority(IEnumerable<ObservedBinding> bindings) =>
-            Int32.TryParse(Values(bindings, Group, PriorityKey).FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : (int?)null;
-        public static SpawnRank Rank(SceneObservation selected, IEnumerable<SceneObservation>? entries) {
-            if (selected == null) throw new ArgumentNullException(nameof(selected));
-            if (!selected.Active) return SpawnRank.Inactive;
-            var priority = Priority(selected.OtherBindings);
-            if (priority == null || entries == null) return SpawnRank.Alone;
-            var others = entries.Where(entry => entry != null && entry.Family == Family && entry.Active && !ReferenceEquals(entry, selected) && entry.Identity.Path != selected.Identity.Path)
-                .Select(entry => Priority(entry.OtherBindings)).ToArray();
-            return new SpawnRank(true, others.Count(other => other == priority), others.Count(other => other > priority), others.Count(other => other == null));
-        }
-        static string Count(int count, string one) => count.ToString(CultureInfo.InvariantCulture) + " " + one + (count == 1 ? "" : "s");
-        public static IReadOnlyList<string> Uses(IEnumerable<ObservedBinding> bindings, int? nativeSpawns, SpawnRank rank = null) {
-            rank = rank ?? SpawnRank.Alone;
-            var active = rank.Active;
-            var lines = bindings.ToArray();
-            var name = Values(lines, Group, NameKey).FirstOrDefault() ?? "its object name";
-            var priority = Values(lines, Group, PriorityKey).FirstOrDefault();
-            var uses = new List<string>();
-            if (active && priority != null && rank.HigherPriority == 0 && nativeSpawns.GetValueOrDefault() == 0) {
-                var hidden = rank.UnreadPriority;
-                var start = rank.SamePriority > 0
-                    ? "a new game without a start setup starts at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "), including this one. The game can choose any of them."
-                        + (hidden > 0 ? " The priority of " + Count(hidden, "other active spawn point") + " couldn't be read, so the game might start there instead." : "")
-                    : "a new game without a start setup starts here, at the active spawn point with the highest priority (" + priority + ")"
-                        + (hidden == 0 ? "." : hidden == 1 ? ", unless the other active spawn point whose priority couldn't be read has a higher one."
-                            : ", unless one of the " + Count(hidden, "other active spawn point") + " whose priority couldn't be read has a higher one.");
-                uses.Add(nativeSpawns == null ? "New game: the map's native spawns couldn't be read. If the map declares none, " + start
-                    : "New game: the map declares no native spawns, so " + start);
-            }
-            uses.Add(active ? "Rescue: the game moves a stuck player to the closest active spawn point."
-                : "Rescue: the game moves a stuck player to the closest active spawn point. This spawn point is disabled, so the game skips it.");
-            uses.Add(active ? "Teleport: the /tp console command lists this spawn point as " + name + " and teleports you to its position."
-                : "Teleport: the /tp console command lists only active spawn points. This spawn point is disabled, so the command doesn't list it.");
-            var setups = Values(lines, SetupGroup, SetupKey).ToArray();
-            var disabledToo = " This also applies when this spawn point is disabled.";
-            var setupStart = "Start setup: a new company game using " + String.Join(", ", setups) + " starts here when the setup is applied to a company that has no cars and no balance yet";
-            uses.Add(setups.Length == 0 ? "No start setup names this spawn point."
-                : nativeSpawns == null ? setupStart + ". The map's native spawns couldn't be read; if the map declares any, the game might start there instead." + disabledToo
-                : nativeSpawns > 0 ? "Start setup: named by " + String.Join(", ", setups) + ". The map declares " + Count(nativeSpawns.Value, "native spawn")
-                    + ", so it isn't known whether a new company game using this setup starts here or at a native spawn."
-                : setupStart + "." + disabledToo);
-            return uses;
-        }
+        uses.Add(active ? "Rescue: the game moves a stuck player to the closest active spawn point."
+            : "Rescue: the game moves a stuck player to the closest active spawn point. This spawn point is disabled, so the game skips it.");
+        uses.Add(active ? "Teleport: the /tp console command lists this spawn point as " + name + " and teleports you to its position."
+            : "Teleport: the /tp console command lists only active spawn points. This spawn point is disabled, so the command doesn't list it.");
+        var setups = Values(lines, SetupGroup, SetupKey).ToArray();
+        var disabledToo = " This also applies when this spawn point is disabled.";
+        var setupStart = "Start setup: a new company game using " + String.Join(", ", setups) + " starts here when the setup is applied to a company that has no cars and no balance yet";
+        uses.Add(setups.Length == 0 ? "No start setup names this spawn point."
+            : nativeSpawns == null ? setupStart + ". The map's native spawns couldn't be read; if the map declares any, the game might start there instead." + disabledToo
+            : nativeSpawns > 0 ? "Start setup: named by " + String.Join(", ", setups) + ". The map declares " + Count(nativeSpawns.Value, "native spawn")
+                + ", so it isn't known whether a new company game using this setup starts here or at a native spawn."
+            : setupStart + "." + disabledToo);
+        return uses;
+    }
+}
+
+/// <summary>Spawn point priorities; duplicated spawn points take priority below all map spawns so they never override the New Game start or the /tp order.</summary>
+public interface ISpawnPointPriorities {
+    /// <summary>The priorities of the map spawn points in <paramref name="scene"/>, excluding mod objects.</summary>
+    IReadOnlyList<int> MapPriorities(string scene);
+    int Priority(object spawnPoint);
+    void SetPriority(object spawnPoint, int priority);
+}
+
+public static class SpawnPointCopies {
+    public const string Unavailable = "The patcher can't duplicate this spawn point because it can't read the other spawn points' priorities.";
+    public static int Priority(IEnumerable<int> mapPriorities, int sourcePriority) {
+        var lowest = (mapPriorities ?? Enumerable.Empty<int>()).DefaultIfEmpty(sourcePriority).Min();
+        return lowest == Int32.MinValue ? Int32.MinValue : lowest - 1;
+    }
+}
+
+public sealed class SpawnRank {
+    public static readonly SpawnRank Alone = new SpawnRank(true, 0, 0, 0), Inactive = new SpawnRank(false, 0, 0, 0);
+    public SpawnRank(bool active, int samePriority, int higherPriority, int unreadPriority) {
+        Active = active; SamePriority = samePriority; HigherPriority = higherPriority; UnreadPriority = unreadPriority;
+    }
+    public bool Active { get; }
+    public int SamePriority { get; }
+    public int HigherPriority { get; }
+    public int UnreadPriority { get; }
+}
+
+/// <summary>Spawn point handler; the game reads the spawn transform on demand, so no collider or culling updates are needed.</summary>
+public sealed class SpawnPointScene : PlacementTargetHandler<ObjectState> {
+    public SpawnPointScene(ITargetWorld<ObjectState> world, Capability capability, GroundMasks? masks = null)
+        : base(world, capability, masks) { }
+
+    public override FamilyId FamilyId => FamilyId.SpawnPoint;
+    protected override ObjectState RootOf(ObjectState observation) => observation;
+
+    protected override void PreflightObserved(object target, ObjectState current) {
+        if (!PlacementMath.IsFinite(current.Placement))
+            throw new RefusalException(RefusalCode.State, "The spawn point's map coordinates are unavailable.");
     }
 
-    // Duplicated spawn points take priority below all map spawns so they never override New Game start or /tp order.
-    public interface ISpawnPointPriorities {
-        // Excludes mod objects.
-        IReadOnlyList<int> MapPriorities(string scene);
-        int Priority(object spawnPoint);
-        void SetPriority(object spawnPoint, int priority);
-    }
-
-    public static class SpawnPointCopies {
-        public const string Unavailable = "The patcher can't duplicate this spawn point because it can't read the other spawn points' priorities.";
-        public static int Priority(IEnumerable<int> mapPriorities, int sourcePriority) {
-            var lowest = (mapPriorities ?? Enumerable.Empty<int>()).DefaultIfEmpty(sourcePriority).Min();
-            return lowest == Int32.MinValue ? Int32.MinValue : lowest - 1;
-        }
-    }
-
-    public sealed class SpawnRank {
-        public static readonly SpawnRank Alone = new SpawnRank(true, 0, 0, 0), Inactive = new SpawnRank(false, 0, 0, 0);
-        public SpawnRank(bool active, int samePriority, int higherPriority, int unreadPriority) {
-            Active = active; SamePriority = samePriority; HigherPriority = higherPriority; UnreadPriority = unreadPriority;
-        }
-        public bool Active { get; }
-        public int SamePriority { get; }
-        public int HigherPriority { get; }
-        public int UnreadPriority { get; }
-    }
-
-    // Game reads spawn transform on demand, so no collider or culling updates are needed.
-    public sealed class SpawnPointScene : PlacementTargetHandler<ObjectState> {
-        public SpawnPointScene(ITargetWorld<ObjectState> world, Capability capability, GroundMasks? masks = null)
-            : base(world, capability, masks) { }
-
-        public override FamilyId FamilyId => FamilyId.SpawnPoint;
-        protected override ObjectState RootOf(ObjectState observation) => observation;
-
-        protected override void PreflightObserved(object target, ObjectState current) {
-            if (!PlacementMath.IsFinite(current.Placement))
-                throw new RefusalException(RefusalCode.State, "The spawn point's map coordinates are unavailable.");
-        }
-
-        protected override void VerifyAfterApply(object target, ObjectState before, Placement expectedPlacement, bool expectedActive, ObjectState after) {
-            if (VerifyRoot(after, expectedPlacement, expectedActive) != null)
-                throw new InvalidOperationException("The spawn point's placement or activity didn't match the edit.");
-        }
+    protected override void VerifyAfterApply(object target, ObjectState before, Placement? expectedPlacement, bool expectedActive, ObjectState after) {
+        if (VerifyRoot(after, expectedPlacement, expectedActive) != null)
+            throw new InvalidOperationException("The spawn point's placement or activity didn't match the edit.");
     }
 }

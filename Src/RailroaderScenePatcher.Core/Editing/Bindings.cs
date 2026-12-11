@@ -256,7 +256,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         MarkerIdHolders IdHolders(object marker);
         bool Registers(object marker);
         // Writes serialized location and dependent caches without changing graph registration.
-        void SetLocation(object marker, TrackLocation location);
+        void SetLocation(object marker, TrackLocation? location);
         void RefreshDependents(object marker);
         string? DependentProblem(object marker);
         void Unregister(object marker);

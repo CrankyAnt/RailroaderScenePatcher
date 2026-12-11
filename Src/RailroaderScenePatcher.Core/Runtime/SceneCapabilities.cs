@@ -78,7 +78,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public override bool IsLive(object target, TargetIdentity identity) => Live != null && target != null && Live(target, identity);
     public override TargetKey? KeyOf(object target) => target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null : Keys(target);
     public override Placement? FramePlacement(object target) => TryOwner(target, out var owner) ? owner.FramePlacement(target) : null;
-    internal override object MarkerGroup(object target) => TryOwner(target, out var owner) ? owner.MarkerGroup(target) : null!;
+    internal override object? MarkerGroup(object target) => TryOwner(target, out var owner) ? owner.MarkerGroup(target) : null;
     public override Placement Recorded(object target, Placement inMap) => TryOwner(target, out var owner) ? owner.Recorded(target, inMap) : inMap;
     public override Placement InMap(object target, Placement recorded) => TryOwner(target, out var owner) ? owner.InMap(target, recorded) : recorded;
     internal override bool IsCrossingPad(object target) => TryOwner(target, out var owner) && owner.IsCrossingPad(target);
@@ -119,7 +119,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     internal override void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) => Owner(target).CheckEarlyRelationships(target, state, priorRenames);
     public override void ApplyFollowUpdate(object target, ObjectState state) => Owner(target).ApplyFollowUpdate(target, state);
     public override void PreflightPlacement(object target) => Owner(target).PreflightPlacement(target);
-    public override string DerivedProblem(object target, ObjectState desired) => Owner(target).DerivedProblem(target, desired);
+    public override string? DerivedProblem(object target, ObjectState desired) => Owner(target).DerivedProblem(target, desired);
     public override void RetryOutput(object target) => Owner(target).RetryOutput(target);
     public override TrackLocation StoredBinding(object target, TrackLocation location) => Owner(target).StoredBinding(target, location);
     public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) => Owner(target).StarterCut(target, location);

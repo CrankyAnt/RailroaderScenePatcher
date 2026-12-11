@@ -292,7 +292,7 @@ namespace RailroaderScenePatcher.Families {
                 Registrations(target).Any(entry => entry.HoldsMarker));
         }
 
-        public void SetLocation(object target, TrackLocation value) =>
+        public void SetLocation(object target, TrackLocation? value) =>
             NativeMarkerLocation.Write(MarkerOf(target), value, value == null ? null : Segment(value.Segment));
 
         public void AfterVerifiedState(object target) {

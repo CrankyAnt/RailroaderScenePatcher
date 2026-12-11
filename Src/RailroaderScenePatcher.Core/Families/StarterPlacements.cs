@@ -98,7 +98,7 @@ public sealed class StarterCut {
 public static class StarterCutRule {
     public const double Step = 1.5, CarRadius = 0.75, CarHalfWidth = 1.0, MaxVerticalSeparation = 4.0, BodyStep = 0.5;
 
-    // Mirrors TrainController.CanPlaceAt 1.5m step sampling along the cut length.
+    /// <summary>The track points a cut covers, sampled in the 1.5 m steps of the game's TrainController.CanPlaceAt.</summary>
     public static IReadOnlyList<TrackLocation> Checked(IStarterPlacementWorld track, TrackLocation front, double length) {
         var found = new List<TrackLocation>();
         var at = front;
@@ -235,6 +235,7 @@ public interface IStarterPlacementWorld : ITrackMarkerWorld {
     void SetWreck(StarterCarPlacement placement, bool wreck);
 }
 
+/// <summary>Starter placement markers; a new-game setup reads only the marker's track location (Game.State/CompanyModeSetup.cs), so placement and activity are the modder's choice.</summary>
 public sealed class StarterPlacementScene : MarkerTargetHandler {
     public const string Structure = "starter-placement-v1", RequiredVersion = "0.5.0";
     readonly IStarterPlacementWorld starterWorld;
@@ -309,7 +310,6 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
         }
     }
 
-    // A new-game setup reads only the marker's track location (Game.State/CompanyModeSetup.cs), so placement and activity are the modder's choice.
     static ObjectState Own(ObjectState? state, MarkerBinding? track) => new ObjectState(state?.Placement, state?.Active, track).WithMarkerId(state?.MarkerId);
     public override void ApplyFollowUpdate(object target, ObjectState state) => Relationship.Apply(target, Own(state, null), true);
 
