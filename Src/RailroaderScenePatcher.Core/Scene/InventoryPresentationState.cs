@@ -101,8 +101,6 @@ internal sealed class InventoryPresentationState {
 
     internal static bool Passes(SceneObservation entry, OutlinerFilter filter, Func<SceneObservation, bool>? changed) =>
         filter == OutlinerFilter.All || (filter == OutlinerFilter.Problems ? entry.Problems.Count != 0 : filter == OutlinerFilter.Disabled ? !entry.Enabled : changed != null && changed(entry));
-    internal static IReadOnlyList<SceneObservation> Rows(SceneInventory? inventory, string? search, OutlinerFilter filter, Func<SceneObservation, bool>? changed) =>
-        inventory == null ? Array.Empty<SceneObservation>() : inventory.Search(search).Where(entry => Passes(entry, filter, changed)).ToArray();
     internal const string NoEditableObjectsTerm = "No objects the patcher can edit";
     internal const string NoEditableObjects = "The patcher found no editable objects. The game creates all the objects it checks on this map while the map runs.";
     internal static string? EmptyListReason(SceneInventory? inventory) {

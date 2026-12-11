@@ -5,6 +5,5 @@
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
     <InternalsVisibleTo Include="RailroaderScenePatcher" />
-    <InternalsVisibleTo Include="RailroaderScenePatcher.Core.Tests" />
   </ItemGroup>
 </Project>

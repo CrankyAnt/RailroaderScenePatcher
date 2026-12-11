@@ -331,7 +331,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public bool ImportOutdated { get => imports.ImportOutdated; set => imports.ImportOutdated = value; }
     public ImportResult? LastImport => imports.LastImport;
     public bool HasSteps(string key) => imports.HasSteps(key);
-    internal string[] SnapshotStepKeys() => imports.SnapshotStepKeys();
     public Outcome OpenImport() => imports.OpenImport(Blocked, scenePatchFile, saved, CheckFileVersion);
     public void CancelImport() => imports.CancelImport();
     public void ChooseImportVersion(int conflict, bool useFile) => imports.ChooseImportVersion(conflict, useFile);
@@ -807,8 +806,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return lines;
         } catch (InvalidOperationException) { return Array.Empty<string>(); }
     }
-
-    public static IReadOnlyList<string> ChangeLines(ObjectState state, ObjectState before) => ObjectStateFormatter.ChangeLines(state, before, state?.Placement!, false);
 
     public FollowingPlacement? FollowingOf(TargetIdentity target) {
         if (scenePatchFile == null) return null;
