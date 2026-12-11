@@ -10,11 +10,6 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-sealed class GameNullReferenceException : NullReferenceException {
-    public GameNullReferenceException() { }
-    public GameNullReferenceException(string message) : base(message) { }
-    public GameNullReferenceException(string message, Exception innerException) : base(message, innerException) { }
-}
 sealed class FakeBoard {
     public string Scene = "BushnellWhittier-MapManager", Path = LocationSigns.SylvaPath;
     public double[] Position = { 25692.9766, 633.4856, 441.8128 }, Rotation = { 0.0, 0.0, 0.0, 1.0 };

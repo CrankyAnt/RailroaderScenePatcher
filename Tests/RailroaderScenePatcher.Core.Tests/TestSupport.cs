@@ -26,6 +26,12 @@ sealed class InjectedFailureException : Exception {
     public InjectedFailureException(string message, Exception innerException) : base(message, innerException) { }
 }
 
+sealed class GameNullReferenceException : NullReferenceException {
+    public GameNullReferenceException() { }
+    public GameNullReferenceException(string message) : base(message) { }
+    public GameNullReferenceException(string message, Exception innerException) : base(message, innerException) { }
+}
+
 sealed class MissingValueException : Exception {
     public MissingValueException() : base("Expected a value, found null") { }
     public MissingValueException(string message) : base(message) { }

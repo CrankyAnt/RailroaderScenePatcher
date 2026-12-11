@@ -4,16 +4,7 @@
 # Do not add files or diagnostics here; remove entries as legacy files are cleaned up.
 
 [RailroaderScenePatcher.Core.Tests/CrossingObjectMoveTests.cs]
-dotnet_diagnostic.CA1001.severity = none
-dotnet_diagnostic.CA1825.severity = none
-dotnet_diagnostic.CA1859.severity = none
-dotnet_diagnostic.CA1861.severity = none
-dotnet_diagnostic.CS8600.severity = none
-dotnet_diagnostic.CS8602.severity = none
 dotnet_diagnostic.CS8603.severity = none
-dotnet_diagnostic.CS8604.severity = none
-dotnet_diagnostic.CS8618.severity = none
-dotnet_diagnostic.CS8625.severity = none
 
 [RailroaderScenePatcher.Core.Tests/DeferredRestoreTests.cs]
 dotnet_diagnostic.CS8625.severity = none

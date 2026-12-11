@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System;
+using System.Diagnostics.CodeAnalysis;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -30,17 +31,9 @@ static class ExistingEquipmentTests {
 
     internal sealed class Fixture : FakeInspectionScene, IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
-        FakeGroup? controller;
-        FakePart? outer1, mast1, gate1, outer2, mast2, bell;
-        FakeCuller? culler;
-        public FakeGroup Controller { get => controller ?? throw new MissingValueException(); set => controller = value; }
-        public FakePart Outer1 { get => outer1 ?? throw new MissingValueException(); set => outer1 = value; }
-        public FakePart Mast1 { get => mast1 ?? throw new MissingValueException(); set => mast1 = value; }
-        public FakePart Gate1 { get => gate1 ?? throw new MissingValueException(); set => gate1 = value; }
-        public FakePart Outer2 { get => outer2 ?? throw new MissingValueException(); set => outer2 = value; }
-        public FakePart Mast2 { get => mast2 ?? throw new MissingValueException(); set => mast2 = value; }
-        public FakePart Bell { get => bell ?? throw new MissingValueException(); set => bell = value; }
-        public FakeCuller Culler { get => culler ?? throw new MissingValueException(); set => culler = value; }
+        public FakeGroup Controller;
+        public FakePart Outer1, Mast1, Gate1, Outer2, Mast2, Bell;
+        public FakeCuller Culler;
         public readonly PartHolds Holds = new PartHolds();
         public readonly SceneCapabilities Scene;
         public readonly PatchEngine Engine;
@@ -51,6 +44,7 @@ static class ExistingEquipmentTests {
             Engine = new PatchEngine(Scene);
         }
         public void Dispose() { Scene.Dispose(); World.Dispose(); }
+        [MemberNotNull(nameof(Controller), nameof(Outer1), nameof(Mast1), nameof(Gate1), nameof(Outer2), nameof(Mast2), nameof(Bell), nameof(Culler))]
         void Build() {
             Controller = new FakeGroup(); Controller.Parts.Clear(); Controller.Cullers.Clear(); Controller.RootCulling = null;
             Outer1 = Controller.Add(new FakePart { Id = "Signal 1#1", Offset = new[] { -6.0, 0, 4 }, Empty = true });

@@ -141,7 +141,7 @@
     "Src/RailroaderScenePatcher/World/SceneGizmoBase.cs": ["CA1051", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/SpatialSelection.cs": ["CA1822", "CA1825", "CS8600", "CS8601", "CS8603", "CS8604", "CS8618", "CS8619", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/WorldMapIcon.cs": ["CS8603", "IDE0161"],
-    "Tests/RailroaderScenePatcher.Core.Tests/CrossingObjectMoveTests.cs": ["CA1001", "CA1825", "CA1859", "CA1861", "CS8600", "CS8602", "CS8603", "CS8604", "CS8618", "CS8625"],
+    "Tests/RailroaderScenePatcher.Core.Tests/CrossingObjectMoveTests.cs": ["CS8603"],
     "Tests/RailroaderScenePatcher.Core.Tests/DeferredRestoreTests.cs": ["CS8625"],
     "Tests/RailroaderScenePatcher.Core.Tests/FakeMarkerWorld.cs": ["CS8603", "CS8604"],
     "Tests/RailroaderScenePatcher.Core.Tests/Program.cs": ["CS8604"],

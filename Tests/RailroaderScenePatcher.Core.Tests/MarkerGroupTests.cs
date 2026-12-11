@@ -25,8 +25,8 @@ static class MarkerGroupTests {
 
     sealed class Groups : FakeGroupWorld {
         public readonly Dictionary<FakeGroup, List<FakeMarker>> MarkersBelow = new Dictionary<FakeGroup, List<FakeMarker>>();
-        public override object MarkerGroup(object target) => MarkersBelow.FirstOrDefault(pair => target is FakeMarker marker && pair.Value.Contains(marker)).Key;
-        public override Placement MarkerParentPlacement(object target) => PlacementOf(MarkerGroup(target));
+        public override object? MarkerGroup(object target) => MarkersBelow.Where(pair => target is FakeMarker marker && pair.Value.Contains(marker)).Select(pair => (object)pair.Key).FirstOrDefault();
+        public override Placement? MarkerParentPlacement(object target) => MarkerGroup(target) is { } group ? PlacementOf(group) : null;
         public override IReadOnlyList<double> Anchor(object target) => target is FakeMarker ? PlacementOf(target).Position : base.Anchor(target);
         public override Placement PlacementOf(object target) => target is FakeMarker m
             ? new Placement(new[] { m.Position[0] + Origin, m.Position[1], m.Position[2] }, m.Rotation) : NotNull(Observe(target).Root.Placement);
