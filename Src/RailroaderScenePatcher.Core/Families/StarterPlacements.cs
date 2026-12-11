@@ -218,12 +218,6 @@ public static class StarterPlacements {
     public const string NoReader = "No new-game car placement in an active setup reads this marker, so it is not a starter placement marker";
     public static string SeveralReaders(IReadOnlyList<string> places) =>
         places.Count + " new-game car placements read this marker (" + String.Join("; ", places) + "); a starter placement can change only one car placement, so it cannot be used for this marker";
-    public static string? PlaceOf(string? readerLine) {
-        if (readerLine == null || !readerLine.StartsWith(ReaderPrefix, StringComparison.Ordinal)) return readerLine;
-        var rest = readerLine.Substring("Read by ".Length);
-        var colon = rest.IndexOf(':');
-        return colon < 0 ? rest : rest.Substring(0, colon);
-    }
     public const string NotAStarter = "A new-game setup doesn't use this marker to place cars, so you can't set its starter placement";
     public static string Reader(StarterCarPlacement placement) =>
         ReaderPrefix + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count + ": cars "
