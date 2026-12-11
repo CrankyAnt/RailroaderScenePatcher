@@ -5,7 +5,7 @@ using System;
 namespace RailroaderScenePatcher.Core.Runtime;
 
 public enum WorldEntry { Started, Reentered, Repeated }
-public sealed class LocalWorldBinding<T> : IDisposable where T : class {
+public sealed class LocalWorldBinding<T> where T : class {
     readonly Func<T> create;
     readonly Action<T> release, reenter;
     readonly Action? opening;
@@ -66,7 +66,6 @@ public sealed class LocalWorldBinding<T> : IDisposable where T : class {
         if (state != null) release(state);
     }
     public void Release() { Discard(); ReentryError = null; }
-    public void Dispose() { Release(); }
 }
 
 public sealed class WorldOwnedFlag {

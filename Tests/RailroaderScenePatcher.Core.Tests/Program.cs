@@ -79,7 +79,7 @@ sealed class LocalPeer : IDisposable {
     public PeerWorld? Prepare(object world) => binding.Prepare(world);
     public void Unload() { binding.EndAttempt(); }
     public ScenePatchFileResult? Apply(string json, string scenePatchFileKey) => binding.State?.Engine.Apply(json, scenePatchFileKey);
-    public void Dispose() { binding.Dispose(); }
+    public void Dispose() { binding.Release(); }
 }
 class PeerScene : Scene, IDisposable {
     public bool Disposed;

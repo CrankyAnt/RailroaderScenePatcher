@@ -223,9 +223,6 @@ dotnet_diagnostic.CS8618.severity = none
 dotnet_diagnostic.CS8625.severity = none
 dotnet_diagnostic.IDE0161.severity = none
 
-[RailroaderScenePatcher/Session/PatcherLifecycle.cs]
-dotnet_diagnostic.CA1001.severity = none
-
 [RailroaderScenePatcher/World/CoverageRoutes.cs]
 dotnet_diagnostic.CS8603.severity = none
 dotnet_diagnostic.CS8604.severity = none

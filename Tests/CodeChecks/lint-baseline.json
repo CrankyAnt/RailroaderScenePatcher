@@ -37,7 +37,6 @@
     "Src/RailroaderScenePatcher/Railroader/TrackGraphAccess.cs": ["CA1859", "CS8602", "CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/TrackMarkerAccess.cs": ["CS8602", "CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/UiAccess.cs": ["CS8601", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
-    "Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs": ["CA1001"],
     "Src/RailroaderScenePatcher/World/CoverageRoutes.cs": ["CS8603", "CS8604", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/GizmoController.cs": ["CS8602", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/World/InspectionInputBlocker.cs": ["CS8601", "CS8602", "CS8618", "CS8625", "IDE0161"],
