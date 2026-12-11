@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public abstract void Remove(object modObject);
 
         public virtual bool SupportsSources => false;
-        public virtual string BuildOf(object source) => null;
+        public virtual string? BuildOf(object source) => null;
         public virtual IReadOnlyList<SourceInstance> Identical(TargetIdentity source, string build) => Array.Empty<SourceInstance>();
         public virtual IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Array.Empty<SourceInstance>();
 
@@ -110,7 +110,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static string PartMarkerIdCount(int pads, int ids) =>
             "Invalid mod object: partMarkerIds must contain a marker ID for each crossing pad of the source. The source has " + pads + " pads, and partMarkerIds has " + ids + " IDs.";
         // Appends mod-object mark so save/multiplayer key-value objects do not collide with the source's ID.
-        public static string OwnGlobalId(string sourceId, string path) {
+        public static string? OwnGlobalId(string? sourceId, string path) {
             var mark = MarkOf(path);
             return String.IsNullOrEmpty(sourceId) || mark == null ? sourceId : sourceId + " " + mark;
         }

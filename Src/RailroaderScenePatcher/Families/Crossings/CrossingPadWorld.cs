@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
     // Queuing the culling token updates native visibility after rebuilding the mesh and moving its sphere.
     internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         // Last generated geometry inputs per builder, valid while its mesh matches.
-        sealed class Record { internal string Signature, Curves, CurveToken; internal TrackLocation Source; internal double[] Origin; internal double Length; }
+        sealed class Record { internal string Signature; internal string? Curves, CurveToken; internal TrackLocation Source; internal double[] Origin; internal double Length; }
         // Cache renderer content signature by array reference (Generate always allocates a new array).
         sealed class Seen { internal Renderer[] Renderers; internal string Signature; }
         readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
@@ -63,7 +63,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
 
         protected override bool Belongs(GameObject g) => g.GetComponent<TrackCurveMeshBuilder>() != null;
         public override string PatternProblem(object target) => PadProblem(target as GameObject, CurrentReferrers(), SetupHolders());
-        public override string PlacementProblem(object target) => PadProblem(target as GameObject, null, null, true);
+        public override string? PlacementProblem(object target) => PadProblem(target as GameObject, null, null, true);
         internal static Refusal PadRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false) {
             if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
             var markers = go.GetComponents<TrackMarker>();
@@ -235,7 +235,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return (all[index].position - expected).magnitude <= 0.01f && Math.Abs(all[index].radius - CrossingAccess.BoundsRadius(builder)) <= 0.01f;
         }
         // GetCurves logs an error on unresolved locations; only call when resolvable.
-        public string SourceCurves(object target) {
+        public string? SourceCurves(object target) {
             var location = ResolvedLocation(target);
             if (!location.HasValue || location.Value.segment == null) return null;
             var text = new StringBuilder();
@@ -250,7 +250,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return result;
         }
         // Hashes cached segment curves and node connections within half-pad + 1 m without building curves.
-        public string CurveToken(object target) {
+        public string? CurveToken(object target) {
             var location = ResolvedLocation(target);
             if (!location.HasValue) return null;
             var start = location.Value.segment;

@@ -234,7 +234,7 @@ namespace RailroaderScenePatcher.World {
 
         // Structural signature of components, meshes, materials, and PropInstance IDs (ignoring names and runtime children).
         // Prefixing child count lets Identical skip size-mismatched objects without hashing.
-        public override string BuildOf(object source) {
+        public override string? BuildOf(object source) {
             var from = source as GameObject;
             if (from == null) return null;
             try {

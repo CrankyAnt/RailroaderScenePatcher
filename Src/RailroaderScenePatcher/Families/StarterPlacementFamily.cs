@@ -106,7 +106,7 @@ namespace RailroaderScenePatcher.Families {
             return Of(Walk(() => Graph().LocationByMoving(start, (float)distance, true, false)));
         }
 
-        public string Unplaceable(TrackLocation at) {
+        public string? Unplaceable(TrackLocation at) {
             var segment = Segment(at.Segment);
             if (segment == null) return "No track at that location.";
             return Walk(() => segment.Available) ? null : "Track not available.";

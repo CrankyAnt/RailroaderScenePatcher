@@ -40,7 +40,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual bool HasLiveness => false;
         public virtual bool IsLive(object target, TargetIdentity identity) => false;
         public virtual bool SupportsTargetKeys => false;
-        public virtual TargetKey KeyOf(object target) => null;
+        public virtual TargetKey? KeyOf(object target) => null;
         // Objects that match the identity, its marker ID or map position included: a keyed identity singles out one of
         // the objects that share its path. Keyed targets match strictly, never nearest.
         public IReadOnlyList<object> Matching(TargetIdentity identity) {
@@ -101,8 +101,8 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual bool SupportsMarkerId => false;
         public virtual IReadOnlyList<string> MarkerIdUsers(object target, string id) => Array.Empty<string>();
         public virtual bool RewritesRegistration(object target, ObjectState state) => false;
-        public virtual string MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.NotSupported;
-        public virtual string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.NotSupported;
+        public virtual string? MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.NotSupported;
+        public virtual string? NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.NotSupported;
         internal virtual void PreflightMarkerId(object target, string id) => Preflight(target);
 
         public virtual bool SupportsCrossingBellChoice => false;

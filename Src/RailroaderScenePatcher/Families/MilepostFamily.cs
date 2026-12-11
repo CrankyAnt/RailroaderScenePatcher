@@ -51,7 +51,7 @@ namespace RailroaderScenePatcher.Families {
         public override string PatternProblem(object target) => MarkerCheckReadiness(target as GameObject) ??
             MilepostRefusal(target as GameObject, CurrentReferrers(), SetupHolders(), availableForCheck: VisibleForCheck(target as GameObject))?.Detail;
 
-        public override string PlacementProblem(object target) => MilepostRefusal(target as GameObject, null, null, true)?.Detail;
+        public override string? PlacementProblem(object target) => MilepostRefusal(target as GameObject, null, null, true)?.Detail;
 
         internal static Refusal MilepostRefusal(GameObject go, ReferenceScan references, HolderIndex setups, bool placementOnly = false, bool availableForCheck = false) {
             if (!availableForCheck && !Loaded(go)) return new Refusal(RefusalCode.Scene, "This object is not loaded, so you can't edit its milepost");

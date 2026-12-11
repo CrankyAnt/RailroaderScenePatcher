@@ -34,10 +34,10 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
     public sealed class ModStorage : IStorage, IVersionBackupStorage {
         public static readonly Encoding Utf8 = new UTF8Encoding(false, true);
         readonly IModFiles files;
-        readonly Action<string> patchWritten;
+        readonly Action<string>? patchWritten;
         readonly Action<int> pause;
         public const int ReplaceAttempts = 5;
-        public ModStorage(string root, IModFiles files = null, Action<string> patchWritten = null, Action<int> pause = null) {
+        public ModStorage(string root, IModFiles files = null, Action<string>? patchWritten = null, Action<int> pause = null) {
             Root = root ?? throw new ArgumentNullException(nameof(root));
             this.files = files ?? new DiskFiles(); this.patchWritten = patchWritten;
             this.pause = pause ?? (milliseconds => System.Threading.Thread.Sleep(milliseconds));
@@ -79,7 +79,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
         readonly Dictionary<string, byte[]> backups = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         public string ReserveVersionBackup() => PatchPath + ".backup-" + Guid.NewGuid().ToString("N");
         public string RelativeVersionBackup(string path) => "Data/" + Path.GetFileName(path);
-        public string VersionFingerprint() {
+        public string? VersionFingerprint() {
             AnnouncePending();
             return files.Exists(PatchPath) ? Convert.ToBase64String(Digest(files.Read(PatchPath))) : null;
         }

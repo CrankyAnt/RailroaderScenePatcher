@@ -17,7 +17,7 @@ public interface IVersionBackupStorage {
     string RelativeVersionBackup(string path);
     string BackupScenePatchFile(string path);
     void RemoveVersionBackupIfUnchanged(string path);
-    string VersionFingerprint();
+    string? VersionFingerprint();
     bool VersionBackupExists(string path);
 }
 

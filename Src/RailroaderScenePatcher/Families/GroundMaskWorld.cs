@@ -25,7 +25,7 @@ namespace RailroaderScenePatcher.Families {
             TerrainMaskAccess.RequireGroundMaskMembers();
             availability.Take(this);
         }
-        internal static void Release(GroundMaskWorld world) => availability.Release(world);
+        internal static void Release(GroundMaskWorld? world) => availability.Release(world);
         internal static bool Holds(GameObject go) => go != null && Components(go).Length != 0;
         // Scene-disabled masks (e.g. Whittier Road Bridge) never register, so exclude them from holders and terrain output.
         internal static IReadOnlyList<GameObject> Holders(GameObject go, out bool flattens) {

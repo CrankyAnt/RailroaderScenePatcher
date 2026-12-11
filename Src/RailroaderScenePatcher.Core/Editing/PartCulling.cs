@@ -23,7 +23,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             kind == CullerKind.Simple ? visible : kind == CullerKind.GameObject && distanceBandMode ? band <= visibleBand : visible && band <= visibleBand;
     }
     public static class ListedObjects {
-        public static IReadOnlyList<object> Union(IEnumerable<object>? listed, IEnumerable<object>? handedOver) {
+        public static IReadOnlyList<object> Union(IEnumerable<object?>? listed, IEnumerable<object?>? handedOver) {
             var all = new List<object>();
             foreach (var item in (listed ?? Enumerable.Empty<object>()).Concat(handedOver ?? Enumerable.Empty<object>()))
                 if (item != null && !all.Any(other => ReferenceEquals(other, item))) all.Add(item);
@@ -281,7 +281,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Hook returns false to relinquish ownership to the game; Unhook returns false if superseded (stays pass-through).
         object Hook(object simpleCuller, bool replace, Func<bool> changed);
         bool Unhook(object simpleCuller, object hook);
-        object Register(object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed);
+        object? Register(object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed);
         bool Live(object registration);
         void Move(object registration, IReadOnlyList<double> centre, double radius);
         void Release(object registration);
@@ -298,7 +298,7 @@ namespace RailroaderScenePatcher.Core.Editing {
 
     public sealed class PartCullingController {
         readonly ICullingHost host;
-        sealed class RegionState { internal PlannedRegion Plan; internal object Registration; internal bool Shows = true, Released; internal List<object> Renderers = new List<object>(); }
+        sealed class RegionState { internal PlannedRegion Plan; internal object? Registration; internal bool Shows = true, Released; internal List<object> Renderers = new List<object>(); }
         sealed class NodeState { internal PlannedNode Plan; internal bool Desired; }
         sealed class HookState { internal PlannedHook Plan; internal object Token; internal bool Removed; }
         sealed class RendererState { internal object Culler; internal List<object> Original; internal Dictionary<object, string> Holder = new Dictionary<object, string>(ByIdentity.Instance); }

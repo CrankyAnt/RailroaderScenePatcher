@@ -14,10 +14,30 @@ static class BindingLines {
     public static ObservedBinding[] Of(IEnumerable<string> lines) => lines.Select(line => ObservedBinding.Sentence(line)).ToArray();
 }
 
+sealed class TestFailureException : Exception {
+    public TestFailureException() { }
+    public TestFailureException(string message) : base(message) { }
+    public TestFailureException(string message, Exception innerException) : base(message, innerException) { }
+}
+
+sealed class InjectedFailureException : Exception {
+    public InjectedFailureException() { }
+    public InjectedFailureException(string message) : base(message) { }
+    public InjectedFailureException(string message, Exception innerException) : base(message, innerException) { }
+}
+
+sealed class MissingValueException : Exception {
+    public MissingValueException() : base("Expected a value, found null") { }
+    public MissingValueException(string message) : base(message) { }
+    public MissingValueException(string message, Exception innerException) : base(message, innerException) { }
+}
+
 static class TestAssert {
-    public static void Assert(bool value, string message) { if (!value) throw new Exception(message); }
-    public static void Check(bool value, string message) { if (!value) throw new Exception(message); }
-    public static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) =>
+    public static void Assert(bool value, string message) { if (!value) throw new TestFailureException(message); }
+    public static void Check(bool value, string message) { if (!value) throw new TestFailureException(message); }
+    public static T NotNull<T>(T? value) where T : class => value ?? throw new MissingValueException();
+    public static T NotNull<T>(T? value) where T : struct => value ?? throw new MissingValueException();
+    public static bool Near(IReadOnlyList<double>? a, IReadOnlyList<double>? b, double tolerance = 0.001) =>
         a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     public static bool Close(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) =>
         Near(a, b, tolerance);
@@ -32,18 +52,17 @@ static class PatchJson {
         "{\"formatVersion\":" + version + ",\"sourceMap\":{\"mapId\":\"" + map + "\"}," + extra + "\"modifications\":{" + items + "}}";
     public static string Vec(IReadOnlyList<double> values) =>
         "[" + String.Join(",", values.Select(v => v.ToString(CultureInfo.InvariantCulture))) + "]";
-    public static string FixedPlacement(double[] position, double[] rotation = null) =>
+    public static string FixedPlacement(double[] position, double[]? rotation = null) =>
         "\"placement\":{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + Vec(rotation ?? new[] { 0.0, 0, 0, 1 }) + "}";
     public static string FixedPlacement(double[] position, string rotationJson) =>
         "{\"mode\":\"fixed\",\"position\":" + Vec(position) + ",\"rotation\":" + rotationJson + "}";
-    // Following placement JSON: a placement member holding a follow anchor, offset and rotation.
     public static string TrackLocationAnchor(string segment, string end = "a", double distance = 10) =>
         "{\"type\":\"track\",\"segment\":\"" + segment + "\",\"end\":\"" + end + "\",\"distance\":" + distance.ToString(CultureInfo.InvariantCulture) + "}";
     public static string TrackNodeAnchor(string node) => "{\"type\":\"track\",\"node\":\"" + node + "\"}";
     public static string FollowingPlacementJson(string anchor, string offset = "[0,0,0]", string rotation = "[0,0,0,1]") =>
         "\"placement\":{\"mode\":\"following\",\"anchor\":" + anchor + ",\"offset\":" + offset + ",\"rotation\":" + rotation + "}";
     public static string SceneMod(string id, string scene, string path, string component, string structure,
-        double[] position = null, double[] rotation = null, bool? active = null, string extra = "", string deps = "[]") {
+        double[]? position = null, double[]? rotation = null, bool? active = null, string extra = "", string deps = "[]") {
         var parts = new List<string> {
             "\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"" + component + "\",\"structure\":\"" + structure + "\"}"
         };

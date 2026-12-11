@@ -9,7 +9,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
 
     // Read returns null while the settings file does not exist.
     public interface ISettingsStore {
-        string Read();
+        string? Read();
         void Write(string text);
     }
 }

@@ -25,12 +25,12 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string NoEdits = "You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.";
         public const string NoActivity = "Disabling this crossing would take its pads off the track. Enable or disable its crossbucks separately.";
         readonly ICrossingObjectWorld world;
-        readonly WholeMove crossing;
-        public CrossingObjectScene(ICrossingObjectWorld world, Capability capability, WholeMove crossing = null) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.crossing = crossing; }
+        readonly WholeMove? crossing;
+        public CrossingObjectScene(ICrossingObjectWorld world, Capability capability, WholeMove? crossing = null) { this.world = world ?? throw new ArgumentNullException(nameof(world)); Capability = capability; this.crossing = crossing; }
         public bool MovesCrossing => crossing != null;
         public override DependentOutput Output(object target) => crossing?.Output(target) ?? DependentOutput.None;
         public override void RetryOutput(object target) => crossing?.RetryOutput(target);
-        public static TargetIdentity Identity(string scene, string path, string padMarkerId = null) => new TargetIdentity(scene, path, ComponentType, Structure, String.IsNullOrEmpty(padMarkerId) ? null : padMarkerId);
+        public static TargetIdentity Identity(string scene, string path, string? padMarkerId = null) => new TargetIdentity(scene, path, ComponentType, Structure, String.IsNullOrEmpty(padMarkerId) ? null : padMarkerId);
         // Counts crossing objects by grouping directly-contained pads via holderOf (or non-empty mod objects without pads).
         public static int Observed(IEnumerable<SceneObservation> entries, TargetIdentity target, Func<object, object?>? holderOf = null) {
             if (entries == null || target == null || target.Component != ComponentType || target.Structure != Structure) return 0;

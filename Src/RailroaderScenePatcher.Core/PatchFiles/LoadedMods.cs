@@ -9,7 +9,7 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.PatchFiles {
     public sealed class LoadedMod {
         public const string PatcherId = "crankyant/scene-patcher";
-        public LoadedMod(PatchSource source, string json, IEnumerable<string> dependencies, bool editTarget = false, string error = null) {
+        public LoadedMod(PatchSource source, string json, IEnumerable<string>? dependencies, bool editTarget = false, string error = null) {
             Source = source ?? throw new ArgumentNullException(nameof(source)); Json = json; EditTarget = editTarget; Error = error;
             Dependencies = (dependencies ?? Enumerable.Empty<string>()).Where(d => !String.IsNullOrWhiteSpace(d)).Distinct(StringComparer.Ordinal).ToArray();
         }

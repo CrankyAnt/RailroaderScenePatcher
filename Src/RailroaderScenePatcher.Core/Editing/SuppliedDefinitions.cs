@@ -23,7 +23,7 @@ internal sealed class SuppliedDefinitions {
         var current = Copy(scenePatchFiles);
         if (current.Count != baseline.Count) { Stale = true; return; }
         foreach (var mod in current) {
-            if (!baseline.TryGetValue(mod.Key, out var known) || known.Value != mod.Value.Value || !ScenePatchFile.SameContent(known.Key!, mod.Value.Key!)) {
+            if (!baseline.TryGetValue(mod.Key, out var known) || known.Value != mod.Value.Value || !ScenePatchFile.SameContent(known.Key, mod.Value.Key)) {
                 Stale = true;
                 return;
             }

@@ -59,7 +59,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             return SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && g.GetComponent<GradeCrossingController>() != null
                 && NativeSceneObjects.ScopeExclusion(g) == null).Cast<object>().ToArray();
         }
-        public string PatternProblem(object target) => Problem(target as GameObject);
+        public string? PatternProblem(object target) => Problem(target as GameObject);
         // Valid-but-unloaded scene indicates load/unload in progress (distinct from a destroyed object).
         public bool Unsettled(object target) => target is GameObject go && go != null && go.scene.IsValid() && !go.scene.isLoaded;
         internal static Refusal ProblemRefusal(GameObject go) {
@@ -81,7 +81,7 @@ namespace RailroaderScenePatcher.Families.Crossings {
             }
             return null;
         }
-        internal static string Problem(GameObject go) => ProblemRefusal(go)?.Detail;
+        internal static string? Problem(GameObject go) => ProblemRefusal(go)?.Detail;
         List<GradeCrossingController.CircuitSet> Sets(object target) => ControllerOf(target).circuitSets ?? throw new InvalidOperationException("The crossing controller has no circuit list");
         public IReadOnlyList<object> Circuits(object target) => Sets(target).Cast<object>().ToArray();
         public IReadOnlyList<object> Spans(object circuit) {
@@ -169,8 +169,8 @@ namespace RailroaderScenePatcher.Families.Crossings {
             additions.Add(set, key);
             return set;
         }
-        public string AdditionKey(object circuit) => AdditionOf(circuit);
-        internal static string AdditionOf(object circuit) => circuit != null && additions.TryGetValue(circuit, out var key) ? key : null;
+        public string? AdditionKey(object circuit) => AdditionOf(circuit);
+        internal static string? AdditionOf(object circuit) => circuit != null && additions.TryGetValue(circuit, out var key) ? key : null;
         public void SetSpans(object circuit, object approachA, object island, object approachB) {
             var a = approachA as TrackSpan;
             var mid = island as TrackSpan;

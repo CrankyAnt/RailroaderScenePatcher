@@ -32,7 +32,7 @@ namespace RailroaderScenePatcher.Core.Families {
         }
 
         // Why a new scene marker made from the source cannot hold the id, or null.
-        internal string NewMarkerIdRefusal(object source, string id) {
+        internal string? NewMarkerIdRefusal(object source, string id) {
             var problem = ReplacementMarkerIds.Problem(id);
             if (problem != null) return problem;
             if (id != world.MarkerId(source)) return Unavailable(source, id);
@@ -50,9 +50,9 @@ namespace RailroaderScenePatcher.Core.Families {
         internal bool RewritesRegistration(object target, ObjectState state) =>
             state != null && (state.Active.HasValue || state.Marker != null || state.Placement?.Following != null || world.DependentProblem(target) != null);
 
-        internal string MarkerIdRefusal(object target, string id) => Unavailable(target, id);
+        internal string? MarkerIdRefusal(object target, string id) => Unavailable(target, id);
 
-        string Unavailable(object target, string id) {
+        string? Unavailable(object target, string id) {
             var problem = ReplacementMarkerIds.Problem(id);
             if (problem != null) return problem;
             var user = world.IdUsers(id, target).FirstOrDefault();
@@ -291,7 +291,7 @@ namespace RailroaderScenePatcher.Core.Families {
             return null;
         }
 
-        internal static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b) => PlacementMath.Near(a, b);
+        internal static bool Near(IReadOnlyList<double>? a, IReadOnlyList<double>? b) => PlacementMath.Near(a, b);
     }
 
     /// <summary>
@@ -323,8 +323,8 @@ namespace RailroaderScenePatcher.Core.Families {
 
         public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => Relationship.IdUsers(target, id);
         public override bool RewritesRegistration(object target, ObjectState state) => Relationship.RewritesRegistration(target, state);
-        public override string MarkerIdRefusal(object target, string id) => Relationship.MarkerIdRefusal(target, id);
-        public override string NewMarkerIdRefusal(object source, string id) => Relationship.NewMarkerIdRefusal(source, id);
+        public override string? MarkerIdRefusal(object target, string id) => Relationship.MarkerIdRefusal(target, id);
+        public override string? NewMarkerIdRefusal(object source, string id) => Relationship.NewMarkerIdRefusal(source, id);
         internal override void PreflightMarkerId(object target, string id) => Relationship.Preflight(target, id);
 
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>

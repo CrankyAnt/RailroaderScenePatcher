@@ -29,7 +29,7 @@ namespace RailroaderScenePatcher.Core.Scene {
                 throw new InvalidOperationException("Rotation must be a unit quaternion.");
         }
 
-        public static bool Near(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = PositionTolerance) {
+        public static bool Near(IReadOnlyList<double>? a, IReadOnlyList<double>? b, double tolerance = PositionTolerance) {
             if (a == null || b == null || a.Count != b.Count) return false;
             for (var i = 0; i < a.Count; i++)
                 if (Math.Abs(a[i] - b[i]) > tolerance) return false;

@@ -73,12 +73,12 @@ public sealed class CurrentWarning {
 }
 
 public sealed class WarningAttribution {
-    public WarningAttribution(CurrentWarning warning, object target, string earlyRouteUnavailable) {
+    public WarningAttribution(CurrentWarning warning, object target, string? earlyRouteUnavailable) {
         Warning = warning; Target = target; EarlyRouteUnavailable = earlyRouteUnavailable;
     }
     public CurrentWarning Warning { get; }
     public object Target { get; }
-    public string EarlyRouteUnavailable { get; }
+    public string? EarlyRouteUnavailable { get; }
 }
 
 public interface ICurrentWarnings {

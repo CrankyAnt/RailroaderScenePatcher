@@ -111,7 +111,7 @@ namespace RailroaderScenePatcher.Session {
             try { return new SettingsFile(String.IsNullOrEmpty(modDirectory) ? null : Path.Combine(modDirectory, ModSettings.FileName)); }
             catch (ArgumentException) { return new SettingsFile(null); }
         }
-        public string Read() {
+        public string? Read() {
             if (path == null) return null;
             try { return File.ReadAllText(path); }
             catch (FileNotFoundException) { return null; }

@@ -7,9 +7,9 @@ using RailroaderScenePatcher.Core.Families;
 
 namespace RailroaderScenePatcher.Core.Editing {
     public sealed class GroundMaskRegistration {
-        public GroundMaskRegistration(IEnumerable<double> centre, IEnumerable<double> axis) { Centre = centre.ToArray(); Axis = axis?.ToArray(); }
+        public GroundMaskRegistration(IEnumerable<double> centre, IEnumerable<double>? axis) { Centre = centre.ToArray(); Axis = axis?.ToArray(); }
         public IReadOnlyList<double> Centre { get; }
-        public IReadOnlyList<double> Axis { get; }
+        public IReadOnlyList<double>? Axis { get; }
     }
     public sealed class GroundMaskState {
         public GroundMaskState(string id, string holder, bool enabled, bool flattens, IEnumerable<double> centre, IEnumerable<double> axis, int modifiers, IEnumerable<GroundMaskRegistration> registrations, int missingKeys, IEnumerable<double> expected = null) {
@@ -38,13 +38,13 @@ namespace RailroaderScenePatcher.Core.Editing {
         const double CentreTolerance = 0.1, AxisToleranceDegrees = 0.1;
         readonly IGroundMaskWorld world;
         readonly TerrainOutput output;
-        public static bool HeldByBoard(IEnumerable<string> components) {
+        public static bool HeldByBoard(IEnumerable<string>? components) {
             var types = components?.Where(type => type != null).ToArray();
             return types != null && types.Contains(LocationSigns.CullerType) && types.Contains(CircleMask) && !types.Any(type => type.StartsWith("Track.", StringComparison.Ordinal));
         }
         const string CircleMask = "Map.Runtime.MaskComponents.CircleMapMask";
         // Board-held masks are rebuilt by the board family when the board itself is the edited target.
-        public static bool MovedByEdit(bool heldByTarget, IEnumerable<string> holderComponents) => !(heldByTarget && HeldByBoard(holderComponents));
+        public static bool MovedByEdit(bool heldByTarget, IEnumerable<string>? holderComponents) => !(heldByTarget && HeldByBoard(holderComponents));
         public GroundMasks(IGroundMaskWorld world) { this.world = world ?? throw new ArgumentNullException(nameof(world)); output = new TerrainOutput(world); }
         internal IReadOnlyList<GroundMaskState> Observe(object scope) => world.Masks(scope) ?? Array.Empty<GroundMaskState>();
         internal void Follow(object target, object scope, IReadOnlyList<GroundMaskState>? before) {
@@ -74,7 +74,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 if (Distance(now.Flattens, was.Registrations[i].Centre, now.Registrations[i].Centre) > CentreTolerance || !SameAxis(was.Registrations[i].Axis, now.Registrations[i].Axis)) return false;
             return true;
         }
-        static bool SameAxis(IReadOnlyList<double> a, IReadOnlyList<double> b) => (a == null) == (b == null) && (a == null || Turn(a, b) <= AxisToleranceDegrees);
+        static bool SameAxis(IReadOnlyList<double>? a, IReadOnlyList<double>? b) => (a == null) == (b == null) && (a == null || Turn(a, b) <= AxisToleranceDegrees);
         static string Stale(GroundMaskState mask) {
             if (mask.MissingKeys != 0) return "the terrain system has lost a registration for the ground mask on " + mask.Holder;
             if (!mask.Enabled) return mask.Registrations.Count == 0 ? null : "the disabled ground mask on " + mask.Holder + " still has a registration";

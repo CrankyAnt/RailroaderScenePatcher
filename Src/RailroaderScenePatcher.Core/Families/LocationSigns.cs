@@ -9,7 +9,7 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families {
     public sealed class BoardFacts {
-        public BoardFacts(string scene, string path, bool sceneLoaded, bool parentsActive, bool hasCuller, bool cullerEnabled, int masks, bool maskEnabled, bool flattensHeight, string unexpectedDependency, object parent) {
+        public BoardFacts(string scene, string path, bool sceneLoaded, bool parentsActive, bool hasCuller, bool cullerEnabled, int masks, bool maskEnabled, bool flattensHeight, string? unexpectedDependency, object parent) {
             Scene = scene; Path = path; SceneLoaded = sceneLoaded; ParentsActive = parentsActive; HasCuller = hasCuller; CullerEnabled = cullerEnabled;
             Masks = masks; MaskEnabled = maskEnabled; FlattensHeight = flattensHeight; UnexpectedDependency = unexpectedDependency; Parent = parent;
         }
@@ -22,15 +22,15 @@ namespace RailroaderScenePatcher.Core.Families {
         public int Masks { get; }
         public bool MaskEnabled { get; }
         public bool FlattensHeight { get; }
-        public string UnexpectedDependency { get; }
+        public string? UnexpectedDependency { get; }
         public object Parent { get; }
     }
 
     public sealed class BoardRegistration {
-        public BoardRegistration(double[] cullingCenter, IEnumerable<double[]> maskCenters, int missingMaskKeys) {
+        public BoardRegistration(double[]? cullingCenter, IEnumerable<double[]> maskCenters, int missingMaskKeys) {
             CullingCenter = cullingCenter; MaskCenters = Array.AsReadOnly(maskCenters.ToArray()); MissingMaskKeys = missingMaskKeys;
         }
-        public double[] CullingCenter { get; }
+        public double[]? CullingCenter { get; }
         public IReadOnlyList<double[]> MaskCenters { get; }
         public int MissingMaskKeys { get; }
     }

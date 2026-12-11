@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static void Install(ISettingsStore settings) {
             store = settings;
             Current = Default;
-            string text = null;
+            string? text = null;
             try { text = settings?.Read(); }
             catch (Exception e) { PatcherLog.Warning("The patcher couldn't read " + ModSettings.FileName + "; generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor, e); }
             if (text != null) Current = Read(text, true);
@@ -90,7 +90,7 @@ namespace RailroaderScenePatcher.Core.Editing {
             return Default;
         }
         // The default prefix is the absence of the key; every other setting stays as it is.
-        public static string With(string text, string prefix) {
+        public static string With(string? text, string prefix) {
             var settings = text == null ? new JObject() : JObject.Parse(text);
             if (prefix == Default) settings.Remove(Key); else settings[Key] = prefix;
             return settings.ToString(Formatting.Indented);

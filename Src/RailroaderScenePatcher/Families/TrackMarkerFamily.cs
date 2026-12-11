@@ -154,13 +154,13 @@ namespace RailroaderScenePatcher.Families {
             return referrers;
         }
 
-        internal static ReferenceScan Referrers(IEnumerable<MonoBehaviour> owners, Action<object, ReferenceField, object, Exception> observe = null) {
+        internal static ReferenceScan Referrers(IEnumerable<MonoBehaviour> owners, Action<object, ReferenceField, object?, Exception> observe = null) {
             var walk = ReferrerWalk(observe);
             foreach (var owner in owners) walk.Add(owner);
             return walk.Finish();
         }
 
-        internal static ReferenceScan.Walk ReferrerWalk(Action<object, ReferenceField, object, Exception> observe = null) =>
+        internal static ReferenceScan.Walk ReferrerWalk(Action<object, ReferenceField, object?, Exception> observe = null) =>
             ReferenceScan.Begin(TrackMarkerAccess.ReferenceFields, item => item is TrackMarker m && m != null, Describe, observe);
 
         internal static HolderIndex SetupHolders() => HolderIndex.Lazy(() => SetupPlacementMarkers(Loaded));
@@ -193,7 +193,7 @@ namespace RailroaderScenePatcher.Families {
         protected static string Describe(object owner) =>
             owner is Component c && c != null ? c.GetType().FullName + " on " + SceneHierarchy.PathOf(c.transform) : Convert.ToString(owner);
 
-        public virtual string PlacementProblem(object target) => ProblemRefusal(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true)?.Detail;
+        public virtual string? PlacementProblem(object target) => ProblemRefusal(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true)?.Detail;
 
         protected static Refusal CheckGenericMarkerShape(GameObject go, out TrackMarker marker) {
             var markers = go.GetComponents<TrackMarker>();
@@ -335,7 +335,7 @@ namespace RailroaderScenePatcher.Families {
             foreach (var label in Labels(target).ToArray()) { builder.Remove(label); builder.Add(label); }
         }
 
-        public string DependentProblem(object target) {
+        public string? DependentProblem(object target) {
             var builder = MapBuilder.Shared;
             if (builder == null) return null;
             var registered = UiAccess.MapLabels(builder);

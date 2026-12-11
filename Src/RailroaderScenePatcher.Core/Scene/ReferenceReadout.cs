@@ -134,14 +134,14 @@ namespace RailroaderScenePatcher.Core.Scene {
     }
 
     public sealed class HierarchyReference {
-        public HierarchyReference(TargetIdentity target, string before = "", string after = "", string field = null, string componentState = null) {
+        public HierarchyReference(TargetIdentity target, string before = "", string after = "", string? field = null, string componentState = null) {
             Target = target; Before = before; After = after; Field = field; ComponentState = componentState;
         }
 
         public TargetIdentity Target { get; }
         public string Before { get; }
         public string After { get; }
-        public string Field { get; }
+        public string? Field { get; }
         // Empty for an ordinary component; null for a reference that keeps its own line.
         public string ComponentState { get; }
         internal JArray Fingerprint => new JArray(Target.Text, Before, After, Field, ComponentState);

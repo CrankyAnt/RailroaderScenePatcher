@@ -55,7 +55,7 @@ namespace RailroaderScenePatcher.Railroader {
         // Matches Game.MapEditor.ObjectsEditor.ReprojectTrackAnchor.
         internal const float LookupRadius = BindingProposal.LookupRadius;
         // Uses Graph.TryGetLocationFromGamePoint across enabled-group segments.
-        public TrackLocation TrackAt(double[] position) {
+        public TrackLocation? TrackAt(double[] position) {
             var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
             if (!shared.TryGetLocationFromGamePoint(new Vector3((float)position[0], (float)position[1], (float)position[2]), LookupRadius, out var found)) return null;
             var segment = found.segment?.id;

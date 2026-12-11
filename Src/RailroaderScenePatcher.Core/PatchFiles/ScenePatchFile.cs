@@ -358,7 +358,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles {
             return version;
         }
         // Semantic JSON comparison ignoring whitespace, key order, comments, and numeric literal formatting.
-        public static bool SameContent(string first, string second) {
+        public static bool SameContent(string? first, string? second) {
             if (first == null || second == null) return first == null && second == null;
             if (String.Equals(first, second, StringComparison.Ordinal)) return true;
             try { return PreservingJson.SameContent(PreservingJson.Parse(first).Root, PreservingJson.Parse(second).Root); }

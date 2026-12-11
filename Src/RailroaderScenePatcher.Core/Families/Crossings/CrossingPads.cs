@@ -8,17 +8,17 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings {
     public sealed class PadGeometry {
-        public PadGeometry(string signature, TrackLocation source, double[] origin, bool cullingAligned, string curves = null, string curveToken = null, double? length = null) {
+        public PadGeometry(string? signature, TrackLocation? source, double[]? origin, bool cullingAligned, string? curves = null, string? curveToken = null, double? length = null) {
             Signature = signature; Source = source; Origin = origin; CullingAligned = cullingAligned; Curves = curves; CurveToken = curveToken; Length = length;
         }
-        public string Signature { get; }
+        public string? Signature { get; }
         public bool Generated => Signature != null;
-        public TrackLocation Source { get; }
-        public IReadOnlyList<double> Origin { get; }
+        public TrackLocation? Source { get; }
+        public IReadOnlyList<double>? Origin { get; }
         // False when the registered culling sphere fails to enclose the generated pad bounds.
         public bool CullingAligned { get; }
-        public string Curves { get; }
-        public string CurveToken { get; }
+        public string? Curves { get; }
+        public string? CurveToken { get; }
         public double? Length { get; }
     }
     public interface ICrossingPadWorld : ITrackMarkerWorld {
@@ -27,9 +27,9 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         void SetPadLength(object pad, double length);
         void CheckPadLength(TrackLocation location, double length);
         void Generate(object pad);
-        string SourceCurves(object pad);
+        string? SourceCurves(object pad);
         // Cheap token of surrounding raw curves; matching tokens avoid invoking the curve builder.
-        string CurveToken(object pad);
+        string? CurveToken(object pad);
     }
     // Pad geometry follows its track location rather than object placement, so detaching is refused.
     public sealed class CrossingPadScene : MarkerTargetHandler {
@@ -47,7 +47,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public static string DisplayLength(double? value) => value.HasValue ? ShownNumber.Text(value.Value) : "unknown";
         readonly ICrossingPadWorld padWorld;
         // Tracks curve hashes across checks so live track drags only regenerate once curves settle.
-        readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string> unsettled = new System.Runtime.CompilerServices.ConditionalWeakTable<object, string>();
+        readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string?> unsettled = new System.Runtime.CompilerServices.ConditionalWeakTable<object, string?>();
         public CrossingPadScene(ICrossingPadWorld world, Capability capability, GroundMasks? masks = null)
             : base(world, Structure, new GeneratedGeometry(world), capability, masks) {
             padWorld = world;

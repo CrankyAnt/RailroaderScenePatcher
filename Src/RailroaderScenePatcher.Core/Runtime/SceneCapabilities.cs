@@ -76,7 +76,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public object? HolderOf(object handle) => inspection?.HolderOf(handle);
 
     public override bool IsLive(object target, TargetIdentity identity) => Live != null && target != null && Live(target, identity);
-    public override TargetKey KeyOf(object target) => target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null! : Keys(target)!;
+    public override TargetKey? KeyOf(object target) => target is Unavailable ? TargetKey.Any : Keys == null || target == null ? null : Keys(target);
     public override Placement? FramePlacement(object target) => TryOwner(target, out var owner) ? owner.FramePlacement(target) : null;
     internal override object MarkerGroup(object target) => TryOwner(target, out var owner) ? owner.MarkerGroup(target) : null!;
     public override Placement Recorded(object target, Placement inMap) => TryOwner(target, out var owner) ? owner.Recorded(target, inMap) : inMap;
@@ -124,10 +124,10 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public override TrackLocation StoredBinding(object target, TrackLocation location) => Owner(target).StoredBinding(target, location);
     public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) => Owner(target).StarterCut(target, location);
     internal override void PreflightMarkerId(object target, string id) => Owner(target).PreflightMarkerId(target, id);
-    public override string MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.CheckUse(Owner(target), target, id);
+    public override string? MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.CheckUse(Owner(target), target, id);
     public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => Owner(target) is { SupportsMarkerId: true } owner ? owner.MarkerIdUsers(target, id) : Array.Empty<string>();
     public override bool RewritesRegistration(object target, ObjectState state) => Owner(target) is { SupportsMarkerId: true } owner && owner.RewritesRegistration(target, state);
-    public override string NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.CheckNewUse(TryOwner(source, out var owner) ? owner : capabilities.FirstOrDefault(h => h.SupportsMarkerId), source, id);
+    public override string? NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.CheckNewUse(TryOwner(source, out var owner) ? owner : capabilities.FirstOrDefault(h => h.SupportsMarkerId), source, id);
     public override IReadOnlyList<CrossingBellOption> BellOptions(object target) => Owner(target) is { SupportsCrossingBellChoice: true } owner ? owner.BellOptions(target) : Array.Empty<CrossingBellOption>();
     public override DependentOutput Output(object target) => target is Unavailable || !TryOwner(target, out var owner) ? DependentOutput.None : owner.Output(target) ?? DependentOutput.None;
 

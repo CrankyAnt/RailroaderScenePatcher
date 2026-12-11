@@ -1223,7 +1223,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public string? NewDetectionId(Func<int, int>? next = null) {
         var used = new HashSet<string>(scenePatchFile?.Items.SelectMany(PatchEngine.AdditionIds) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
-        return ReplacementMarkerIds.Generate(next ?? DetectionIdRandom.Next, id => used.Contains(id) ? "Detection addition " + id + " already exists." : null!, DetectionIdCodeLetter, out _);
+        return ReplacementMarkerIds.Generate(next ?? DetectionIdRandom.Next, id => used.Contains(id) ? "Detection addition " + id + " already exists." : null, DetectionIdCodeLetter, out _);
     }
 
     public CoveragePreview PreviewCoverage(TargetIdentity target, string circuit, CircuitCoverage? coverage, InspectedTarget? inspected = null) => Preview(target, circuit, coverage, inspected, false);
@@ -1627,7 +1627,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return (!a.SeparatePart.HasValue || a.SeparatePart == b.SeparatePart) && (a.Position == null || SamePosition(a.Position, b.Position)) && (a.Rotation == null || SameRotation(a.Rotation, b.Rotation));
     }
 
-    public static bool SamePosition(IReadOnlyList<double> a, IReadOnlyList<double> b) => PlacementMath.Near(a, b, .0005);
+    public static bool SamePosition(IReadOnlyList<double>? a, IReadOnlyList<double>? b) => PlacementMath.Near(a, b, .0005);
 
     public static bool SameRotation(IReadOnlyList<double>? a, IReadOnlyList<double>? b) {
         if (a == null || b == null || a.Count != 4 || b.Count != 4) return false;

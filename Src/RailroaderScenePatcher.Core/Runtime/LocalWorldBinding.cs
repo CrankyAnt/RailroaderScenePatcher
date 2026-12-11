@@ -75,6 +75,6 @@ namespace RailroaderScenePatcher.Core.Runtime {
         object owner;
         public bool Held => owner != null;
         public void Take(object world) { owner = world ?? throw new ArgumentNullException(nameof(world)); }
-        public void Release(object world) { if (world != null && ReferenceEquals(owner, world)) owner = null; }
+        public void Release(object? world) { if (world != null && ReferenceEquals(owner, world)) owner = null; }
     }
 }

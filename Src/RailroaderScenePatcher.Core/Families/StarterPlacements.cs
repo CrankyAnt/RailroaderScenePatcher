@@ -232,7 +232,7 @@ public static class StarterPlacements {
 
 public interface IStarterPlacementWorld : ITrackMarkerWorld {
     TrackLocation Move(TrackLocation from, double distance);
-    string Unplaceable(TrackLocation at);
+    string? Unplaceable(TrackLocation at);
     double[] Position(TrackLocation at);
     StarterSetups Setups();
     object Marker(object target);

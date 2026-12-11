@@ -32,14 +32,14 @@ namespace RailroaderScenePatcher.Core.Editing {
         public override string ToString() => IsDetached ? "detached" : Location.ToString();
     }
     public sealed class MarkerRegistration {
-        public MarkerRegistration(string bucket, TrackLocation location, bool holdsMarker, object owner = null, string ownerName = null, TargetIdentity ownerIdentity = null) {
+        public MarkerRegistration(string bucket, TrackLocation location, bool holdsMarker, object owner = null, string? ownerName = null, TargetIdentity ownerIdentity = null) {
             Bucket = bucket; Location = location; HoldsMarker = holdsMarker; Owner = owner; OwnerName = ownerName; OwnerIdentity = ownerIdentity;
         }
         public string Bucket { get; }
         public TrackLocation Location { get; }
         public bool HoldsMarker { get; }
         public object Owner { get; }
-        public string OwnerName { get; }
+        public string? OwnerName { get; }
         public TargetIdentity OwnerIdentity { get; }
     }
     public sealed class MarkerIdHolder {
@@ -103,15 +103,15 @@ namespace RailroaderScenePatcher.Core.Editing {
         }
     }
     public sealed class ReferenceField {
-        readonly Func<object, object> readOwner;
-        public ReferenceField(string name, bool relevant, Func<object> read, bool serialized = true) { Serialized = serialized; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
-        ReferenceField(string name, bool relevant, Func<object, object> readOwner, bool serialized) { Serialized = serialized; Name = name; Relevant = relevant; this.readOwner = readOwner ?? throw new ArgumentNullException(nameof(readOwner)); }
+        readonly Func<object, object?>? readOwner;
+        public ReferenceField(string name, bool relevant, Func<object?> read, bool serialized = true) { Serialized = serialized; Name = name; Relevant = relevant; Read = read ?? throw new ArgumentNullException(nameof(read)); }
+        ReferenceField(string name, bool relevant, Func<object, object?> readOwner, bool serialized) { Serialized = serialized; Name = name; Relevant = relevant; this.readOwner = readOwner ?? throw new ArgumentNullException(nameof(readOwner)); }
         // One field shared by every owner of a type: the reader takes the owner, so no per-owner closure is needed.
-        public static ReferenceField ForOwner(string name, bool relevant, Func<object, object> readOwner, bool serialized = true) => new ReferenceField(name, relevant, readOwner, serialized);
+        public static ReferenceField ForOwner(string name, bool relevant, Func<object, object?> readOwner, bool serialized = true) => new ReferenceField(name, relevant, readOwner, serialized);
         public string Name { get; }
         public bool Relevant { get; }
-        public Func<object> Read { get; }
-        internal object ReadValue(object owner) => readOwner != null ? readOwner(owner) : Read();
+        public Func<object?> Read { get; }
+        internal object? ReadValue(object owner) => readOwner != null ? readOwner(owner) : Read();
         // Unity-serialized fields hold the scene state the map ships with; non-serialized fields hold runtime state.
         public bool Serialized { get; }
     }
@@ -125,20 +125,20 @@ namespace RailroaderScenePatcher.Core.Editing {
         ReferenceScan() { }
         // Observer sees every field once in owner/field order so callers avoid a second pass.
         public static ReferenceScan Of(IEnumerable<object> owners, Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label,
-            Action<object, ReferenceField, object, Exception> observe = null) {
+            Action<object, ReferenceField, object?, Exception> observe = null) {
             var walk = Begin(fields, isTarget, label, observe);
             foreach (var owner in owners) walk.Add(owner);
             return walk.Finish();
         }
         public static Walk Begin(Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label,
-            Action<object, ReferenceField, object, Exception> observe = null) => new Walk(fields, isTarget, label, observe);
+            Action<object, ReferenceField, object?, Exception> observe = null) => new Walk(fields, isTarget, label, observe);
         public sealed class Walk {
             readonly Func<object, IEnumerable<ReferenceField>> fields;
             readonly Func<object, bool> isTarget;
             readonly Func<object, string> label;
-            readonly Action<object, ReferenceField, object, Exception> observe;
+            readonly Action<object, ReferenceField, object?, Exception> observe;
             ReferenceScan scan = new ReferenceScan();
-            internal Walk(Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label, Action<object, ReferenceField, object, Exception> observe) {
+            internal Walk(Func<object, IEnumerable<ReferenceField>> fields, Func<object, bool> isTarget, Func<object, string> label, Action<object, ReferenceField, object?, Exception> observe) {
                 this.fields = fields; this.isTarget = isTarget; this.label = label; this.observe = observe;
             }
             public void Add(object owner) {
@@ -152,7 +152,7 @@ namespace RailroaderScenePatcher.Core.Editing {
                 for (var fi = 0; fi < ownerFields.Count; fi++) {
                     var field = ownerFields[fi];
                     if (!field.Relevant && observe == null) continue;
-                    object value;
+                    object? value;
                     try { value = field.ReadValue(owner); }
                     catch (Exception e) {
                         observe?.Invoke(owner, field, null, e);
@@ -234,16 +234,16 @@ namespace RailroaderScenePatcher.Core.Editing {
     }
     // TrackRelativePosition subscribes to track-group events; explicit disable replaces activation with a hold.
     public sealed class GroupActivity {
-        public GroupActivity(bool held, bool observing, string observedGroup, int subscriptions, bool locationResolves, string locationGroup, bool groupEnabled) {
+        public GroupActivity(bool held, bool observing, string? observedGroup, int subscriptions, bool locationResolves, string? locationGroup, bool groupEnabled) {
             Held = held; Observing = observing; ObservedGroup = observedGroup; Subscriptions = subscriptions;
             LocationResolves = locationResolves; LocationGroup = locationGroup; GroupEnabled = groupEnabled;
         }
         public bool Held { get; }
         public bool Observing { get; }
-        public string ObservedGroup { get; }
+        public string? ObservedGroup { get; }
         public int Subscriptions { get; }
         public bool LocationResolves { get; }
-        public string LocationGroup { get; }
+        public string? LocationGroup { get; }
         public bool GroupEnabled { get; }
     }
     public interface ITrackMarkerWorld : IDisableRefusal {
@@ -258,7 +258,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         // Writes serialized location and dependent caches without changing graph registration.
         void SetLocation(object marker, TrackLocation location);
         void RefreshDependents(object marker);
-        string DependentProblem(object marker);
+        string? DependentProblem(object marker);
         void Unregister(object marker);
         void Register(object marker);
         double[] Position(object marker);
@@ -271,7 +271,7 @@ namespace RailroaderScenePatcher.Core.Editing {
         void HoldDisabled(object marker, bool hold);
         void AfterVerifiedState(object marker);
         bool StillIdentifies(object target, TargetIdentity identity);
-        string PlacementProblem(object target);
+        string? PlacementProblem(object target);
         string MarkerId(object marker);
         void SetMarkerId(object marker, string id);
         void UnregisterOwn(object marker);
@@ -302,9 +302,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         public static string Shared(string id) => "Replacement ID " + id + " is used by more than one modification. A replacement ID must identify one marker in its scene patch file.";
         public static string ClearRefusal(string id, string user) => "Marker ID " + id + " is also used by " + user + ", so this marker's activity, binding, and following placement need its replacement ID. Clear those settings first, or click Remove modification.";
 
-        internal static string CheckUse(SceneTargetHandler scene, object target, string id) =>
+        internal static string? CheckUse(SceneTargetHandler scene, object target, string id) =>
             scene == null || !scene.SupportsMarkerId ? NotSupported : scene.MarkerIdRefusal(target, id);
-        internal static string CheckNewUse(SceneTargetHandler scene, object source, string id) =>
+        internal static string? CheckNewUse(SceneTargetHandler scene, object source, string id) =>
             scene == null || !scene.SupportsMarkerId ? NotSupported : scene.NewMarkerIdRefusal(source, id);
 
         // A generated ID is GeneratedPrefix, the ID prefix and its separator, then a code in the style of the base-game map's own marker
@@ -318,9 +318,9 @@ namespace RailroaderScenePatcher.Core.Editing {
         public const string NoUnusedId = "Couldn't find an unused ID. Click Generate again, or enter an ID.";
         public const string GeneratedMapObjectsUnknown = "The game hasn't loaded the map objects yet, so the patcher can't check whether they use the generated ID. " + WindowGuidance.TryAfterMapLoaded;
         // Stops immediately on non-ID-specific refusals (unsupported target or unread map objects).
-        public static string Generate(Func<int, int> next, Func<string, string> refusal, out string reason) => Generate(next, refusal, GeneratedCodeLetter, out reason);
+        public static string? Generate(Func<int, int> next, Func<string, string?> refusal, out string? reason) => Generate(next, refusal, GeneratedCodeLetter, out reason);
         // The code letter follows the game's own IDs for that kind of object, such as P for its track spans.
-        internal static string Generate(Func<int, int> next, Func<string, string> refusal, string codeLetter, out string reason) {
+        internal static string? Generate(Func<int, int> next, Func<string, string?> refusal, string codeLetter, out string? reason) {
             if (next == null) throw new ArgumentNullException(nameof(next));
             if (refusal == null) throw new ArgumentNullException(nameof(refusal));
             for (var attempt = 0; attempt < GenerationAttempts; attempt++) {

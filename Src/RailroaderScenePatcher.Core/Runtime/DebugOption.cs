@@ -12,7 +12,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
         public DebugOption(ISettingsStore store, bool available) {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             Available = available;
-            string text = null;
+            string? text = null;
             try { text = store.Read(); }
             catch (Exception e) { PatcherLog.Warning("The patcher couldn't read " + ModSettings.FileName + ". Debug logging is off. " + PatcherLog.ReportToAuthor, e); }
             stored = text != null && Read(text, true);
@@ -41,7 +41,7 @@ namespace RailroaderScenePatcher.Core.Runtime {
             if (warn) PatcherLog.Warning("The patcher couldn't read " + Key + " in " + ModSettings.FileName + " because the file isn't valid JSON or this setting isn't true or false. Debug logging is off. " + PatcherLog.ReportToAuthor);
             return false;
         }
-        public static string With(string text, bool on) {
+        public static string With(string? text, bool on) {
             var settings = text == null ? new JObject() : JObject.Parse(text);
             settings[Key] = on;
             return settings.ToString(Formatting.Indented);

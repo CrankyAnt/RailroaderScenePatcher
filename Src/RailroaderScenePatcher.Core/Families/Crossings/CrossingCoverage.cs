@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     public enum CircuitKind { Native, Tracks, Detached, Added }
     public static class CircuitSpanProblems {
         // Circuit key is addition key for additions, stripped middle key for OwnedPrefix island spans, or native island span ID.
-        public static string CircuitKey(string island, string addition) {
+        public static string CircuitKey(string island, string? addition) {
             if (addition != null) return addition;
             if (island == null || !island.StartsWith(CrossingCoverageScene.OwnedPrefix, StringComparison.Ordinal)) return island;
             var key = island.Substring(CrossingCoverageScene.OwnedPrefix.Length);
@@ -33,7 +33,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
             const string role = ".island";
             return key.EndsWith(role, StringComparison.Ordinal) ? key.Substring(0, key.Length - role.Length) : key;
         }
-        public static string Unresolved(string circuit, string role, string span, string lower, string upper, ISet<string> segments) {
+        public static string Unresolved(string circuit, string role, string span, string lower, string upper, ISet<string>? segments) {
             var fault = UnresolvedFault(circuit, role, span, lower, upper, segments);
             if (fault == null) return null;
             return fault + " " + Recovery(circuit);
@@ -48,7 +48,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         public const string NoDetection = "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
         public static InspectionProblem NoDetectionProblem() => new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
         public static string Undetected(CrossingCoverage coverage) => coverage != null && coverage.Circuits.All(c => c.Value.Kind == CircuitKind.Detached) ? NoDetection : null;
-        internal static string UnresolvedFault(string circuit, string role, string span, string lower, string upper, ISet<string> segments) {
+        internal static string UnresolvedFault(string circuit, string role, string span, string lower, string upper, ISet<string>? segments) {
             var name = SpanName(circuit, role, span);
             if (String.IsNullOrWhiteSpace(lower) || String.IsNullOrWhiteSpace(upper)) return name + " has an end with no track segment assigned.";
             if (segments == null) return null;
@@ -209,7 +209,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
     public interface ICrossingCoverageWorld {
         IEnumerable<string> MapIds { get; }
         IReadOnlyList<object> Resolve(TargetIdentity identity);
-        string PatternProblem(object controller);
+        string? PatternProblem(object controller);
         bool Unsettled(object controller);
         IReadOnlyList<object> Circuits(object controller);
         IReadOnlyList<object> Spans(object circuit);
@@ -224,7 +224,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
         object CreateSpan(object controller, string id, SpanRange range);
         void DestroySpan(object span);
         object CreateCircuit(object controller, string key);
-        string AdditionKey(object circuit);
+        string? AdditionKey(object circuit);
         void SetSpans(object circuit, object approachA, object island, object approachB);
         void SetCircuits(object controller, IReadOnlyList<object> circuits);
         double[] Position(object controller);

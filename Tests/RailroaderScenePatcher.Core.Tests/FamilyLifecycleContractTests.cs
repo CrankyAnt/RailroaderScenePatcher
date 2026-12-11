@@ -344,8 +344,8 @@ static class FamilyLifecycleContractTests {
                 Mod = (id, deps) => "\"" + id + "\":{\"target\":{\"scene\":\"" + scene + "\",\"path\":\"" + path + "\",\"component\":\"Track.TrackMarker\",\"structure\":\"" + CrossingPadScene.Structure
                     + "\"},\"relationships\":{\"trackMarker\":{\"segment\":\"Sj7c\",\"end\":\"a\",\"distance\":186.9477}},\"dependsOn\":" + deps + "}",
                 Edit = s => s.Bind(target, MarkerBinding.At(movedLoc)),
-                IsSerialized = () => pad.Segment == "Sj7c" && Math.Abs(pad.Distance - 185.9477) < 1e-6 && world.Geometry(pad).Signature.StartsWith("Sj7c|a|185.9477", StringComparison.Ordinal),
-                IsEdited = () => pad.Segment == "Sj7c" && Math.Abs(pad.Distance - 186.9477) < 1e-6 && world.Geometry(pad).Signature.StartsWith("Sj7c|a|186.9477", StringComparison.Ordinal),
+                IsSerialized = () => pad.Segment == "Sj7c" && Math.Abs(pad.Distance - 185.9477) < 1e-6 && NotNull(world.Geometry(pad).Signature).StartsWith("Sj7c|a|185.9477", StringComparison.Ordinal),
+                IsEdited = () => pad.Segment == "Sj7c" && Math.Abs(pad.Distance - 186.9477) < 1e-6 && NotNull(world.Geometry(pad).Signature).StartsWith("Sj7c|a|186.9477", StringComparison.Ordinal),
                 InjectPreflightRefusal = () => pad.Pattern = "unsupported pad",
                 InjectRestoredFailure = () => world.FailGenerate = true,
                 InjectIncompleteCleanup = () => world.StaleCulling = true,

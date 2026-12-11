@@ -58,7 +58,7 @@ public sealed class FollowingPlacement {
 }
 public interface ITrackPoseScene {
     TrackPose TrackPose(FollowAnchor anchor);
-    TrackLocation TrackAt(double[] position);
+    TrackLocation? TrackAt(double[] position);
 }
 // Quaternions in x, y, z, w order, as the game stores them.
 internal static class QuaternionMath {

@@ -998,7 +998,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         presentation?.Dispose(); presentation = null; attachedMapEditor = null;
         Detach(); inputBlocker?.Release(); inputBlocker = null; worldChoice.Release();
         capabilities?.Dispose();
-        groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld!); groundMaskWorld = null; scene?.Dispose(); scene = null; terrainWorld?.Dispose(); terrainWorld = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; engine = null; inventory = null; native = null; Selected = null;
+        groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; terrainWorld?.Dispose(); terrainWorld = null; maskHandlers.Clear(); capabilities = null; crossingCoverageScene = null; engine = null; inventory = null; native = null; Selected = null;
         runtime = null; markerWorld = null; markerScene = null; nativeDiagnostics = null; rows?.Abandon(); rows = null; overlapNotices = null;
     }
 

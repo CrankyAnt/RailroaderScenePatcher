@@ -10,14 +10,14 @@ namespace RailroaderScenePatcher.Core.Families {
     // Milepost edits must preserve prefix, origin flag, mileage, display text, model, and prefix origin cache.
     public sealed class MilepostState {
         public const string NotCached = "not cached";
-        public static string CachedAs(string origin) => "cached as " + (origin ?? "no origin milepost");
-        public MilepostState(string prefix, bool origin, double mileage, string text, string renderedText, string model, string originCache, bool activeInHierarchy) {
+        public static string CachedAs(string? origin) => "cached as " + (origin ?? "no origin milepost");
+        public MilepostState(string prefix, bool origin, double mileage, string? text, string renderedText, string model, string originCache, bool activeInHierarchy) {
             Prefix = prefix; Origin = origin; Mileage = mileage; Text = text; RenderedText = renderedText; Model = model; OriginCache = originCache; ActiveInHierarchy = activeInHierarchy;
         }
         public string Prefix { get; }
         public bool Origin { get; }
         public double Mileage { get; }
-        public string Text { get; }
+        public string? Text { get; }
         public string RenderedText { get; }
         public string Model { get; }
         public string OriginCache { get; }

@@ -73,7 +73,7 @@ namespace RailroaderScenePatcher.World {
             }
         }
         static Vector3 Scene(IReadOnlyList<double> map, Transform owner) => NativeInventory.ScenePosition(new Vector3((float)map[0], (float)map[1], (float)map[2]), NativeInventory.MovesWithOrigin(owner));
-        public object Register(object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed) {
+        public object? Register(object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed) {
             if (unloading) return null;
             var part = ((GameObject)owner).transform;
             var registration = new Registration { Owner = part, Kind = kind, Changed = changed };
