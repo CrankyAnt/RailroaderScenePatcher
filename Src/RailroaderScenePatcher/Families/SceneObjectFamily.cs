@@ -36,7 +36,7 @@ internal sealed class SceneObjectFamily : ModFamily {
 
     public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
         if (!isTop) {
-            if (context.GroupWorld == null) throw new InvalidOperationException(context.UnavailableReason(SceneObjects.Structure) ?? "groups are unavailable");
+            if (context.GroupWorld == null || context.GroupHolds == null) throw new InvalidOperationException(context.UnavailableReason(SceneObjects.Structure) ?? "groups are unavailable");
             return new ChildObjects(context.GroupWorld, context.GroupHolds, masks: context.GroundMasks);
         }
         var groupWorld = context.GroupWorld = new GroupWorld(context.TrackPlaced);

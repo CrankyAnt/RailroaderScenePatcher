@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 
-namespace RailroaderScenePatcher.Core.Runtime;
+namespace RailroaderScenePatcher.Railroader;
 
 internal sealed class InstanceSubscription : IDisposable {
     readonly Action<object> add, remove;

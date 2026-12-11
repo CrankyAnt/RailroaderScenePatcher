@@ -34,11 +34,11 @@ internal sealed class PatcherLifecycle {
         CrossingMastBells.Install(SceneHierarchy.PathOf);
         WorldInputHooks.Connect(() => GizmoController.InputState);
         MapEditorEditingHooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(BeforeMarkerCheck); DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf); NewGameStartHook.Install(BeforeNewGameStart); ClickedTooltips.Install();
-        if (NativeSaveClick.Problem != null) PatcherLog.Warning(NativeSaveClick.Problem);
-        if (NativeRepairHooks.Error != null) PatcherLog.Warning(NativeRepairHooks.Error + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
-        if (DeferredRestores.Error != null) PatcherLog.Warning(DeferredRestores.Error + ". The game finishes restoring objects before scene patch files are applied. " + PatcherLog.ReportToAuthor);
-        if (NewGameStartHook.Error != null) PatcherLog.Warning(NewGameStartHook.Error + ". A new game starts at the spawn point's position in the map, without this mod's change. " + PatcherLog.ReportToAuthor);
-        if (ClickedTooltips.Error != null) PatcherLog.Warning(ClickedTooltips.Error + ". A tooltip can appear right after a click. " + PatcherLog.ReportToAuthor);
+        if (NativeSaveClick.Installation.HasFailed) PatcherLog.Warning(NativeSaveClick.Installation.Reason);
+        if (NativeRepairHooks.Installation.HasFailed) PatcherLog.Warning(NativeRepairHooks.Installation.Reason + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
+        if (DeferredRestores.Installation.HasFailed) PatcherLog.Warning(DeferredRestores.Installation.Reason + ". The game finishes restoring objects before scene patch files are applied. " + PatcherLog.ReportToAuthor);
+        if (NewGameStartHook.Installation.HasFailed) PatcherLog.Warning(NewGameStartHook.Installation.Reason + ". A new game starts at the spawn point's position in the map, without this mod's change. " + PatcherLog.ReportToAuthor);
+        if (ClickedTooltips.Installation.HasFailed) PatcherLog.Warning(ClickedTooltips.Installation.Reason + ". A tooltip can appear right after a click. " + PatcherLog.ReportToAuthor);
     }
 
     LocalWorldBinding<PatcherBehaviour> Binding() => world ?? (world = new LocalWorldBinding<PatcherBehaviour>(CreateHost, DestroyHost, h => h.BeginAttempt(), () => LoadAttempt.Begin(LoadedMap())));

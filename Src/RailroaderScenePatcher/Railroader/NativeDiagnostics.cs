@@ -37,7 +37,7 @@ internal static class NativeRepairHooks {
     static readonly List<WarningAttribution> warnings = new List<WarningAttribution>();
     internal static bool HasChecked(Component marker) => checkedMarkers.Contains(marker);
     internal static IEnumerable<WarningAttribution> Warnings => warnings.ToArray();
-    internal static string? Error { get; private set; }
+    internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
 
     internal static void CheckRestoredBinding(object marker, Action nativeCheck) {
         var prior = restoredMarker; restoredMarker = marker;
@@ -70,7 +70,8 @@ internal static class NativeRepairHooks {
                 if (method == null || method.ReturnType != typeof(void)) throw new MissingMethodException("TrackMarker.OnEnable");
                 patcher.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Before)), postfix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(After)), finalizer: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Finish)));
             });
-        } catch (Exception e) { harmony = null; Error = "The patcher couldn't prepare to repair track markers before the game checks them: " + PatcherLog.Reason(e, useBaseException: true); }
+            Installation = HookInstall.Installed;
+        } catch (Exception e) { harmony = null; Installation = HookInstall.Failed("The patcher couldn't prepare to repair track markers before the game checks them: " + PatcherLog.Reason(e, useBaseException: true)); }
         if (harmony == null) return;
         try {
             var method = HarmonyHost.FindMethod(typeof(TrackRelativePosition), "ObserveTrackGroup");
@@ -81,7 +82,7 @@ internal static class NativeRepairHooks {
     }
 
     internal static void Reset() { warnings.Clear(); checkedMarkers.Clear(); graph = null; }
-    internal static void Remove() { harmony?.Dispose(); harmony = null; beforeCheck = null; Reset(); }
+    internal static void Remove() { harmony?.Dispose(); harmony = null; beforeCheck = null; Reset(); Installation = Installation.Removed(); }
 
     static string? TryEarly(TrackMarker? marker) {
         if (applying || marker == null || !marker.gameObject.scene.IsValid() || ReferenceEquals(restoredMarker, marker)) return null;

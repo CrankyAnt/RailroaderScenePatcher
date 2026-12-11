@@ -284,8 +284,8 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             }
             capabilities!.Live = (target, identity) => target is GameObject live && live != null && live.scene.IsValid() && live.scene.isLoaded &&
                 live.scene.name == identity.Scene && SceneHierarchy.PathOf(live.transform) == identity.Path;
-            var registration = new FamilyRegistrationContext {
-                Capabilities = capabilities, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced, MarkerScene = markerScene,
+            var registration = new FamilyRegistrationContext(capabilities, trackPlaced) {
+                KnownReferrers = KnownReferrers, MarkerScene = markerScene,
                 MaskHandlers = maskHandlers, Report = (key, message) => Report(key, message),
                 SetStatus = message => status = message,
             };
@@ -311,7 +311,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         native = new NativeInventory(() => scene != null);
         OutlinerGrouping.Scene = new OutlinerScene();
         capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native) { MapPatches = ModScenePatchFiles.MapPatchIds, Keys = TargetKeyCache.Of, Resolved = target => TargetKeyCache.Of(target), ModObjectWorld = new ModObjectWorld() };
-        var early = new FamilyRegistrationContext { Capabilities = capabilities, GroundMasks = groundMasks, KnownReferrers = KnownReferrers, TrackPlaced = trackPlaced };
+        var early = new FamilyRegistrationContext(capabilities, trackPlaced) { GroundMasks = groundMasks, KnownReferrers = KnownReferrers };
         maskHandlers.AddRange(ModFamilyRegistry.RegisterEarlyCapabilities(early));
         markerWorld = early.MarkerWorld; markerScene = early.MarkerScene;
         engine = new PatchEngine(capabilities);
@@ -326,7 +326,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         if (markerWorld == null) return "The patcher couldn't prepare track marker changes before the game's marker check";
         var component = SceneHierarchy.Get(marker.gameObject, TrackMarkerWorld.Milepost) == null ? TrackMarkerWorld.MarkerType : MilepostScene.Component;
         var identity = new TargetIdentity(marker.gameObject.scene.name, SceneHierarchy.PathOf(marker.transform), component);
-        return markerWorld.DuringEnable(marker.gameObject, () => {
+        return TrackMarkerWorld.DuringEnable(marker.gameObject, () => {
             var result = runtime!.BeforeNativeCheck(ModScenePatchFiles.Discover, identity, marker.gameObject);
             if (result?.EarlyRouteUnavailable != null) PatcherLog.Debug(() => identity.Label + ". " + result.EarlyRouteUnavailable);
             return result == null ? "No applicable early marker modification" : null;
@@ -428,7 +428,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         Detach(); attachedMapEditor = found; refusedMapEditor = null; presentationSnapshot = null; presentationFailed = false;
         if (found == null) return;
         Present();
-        if (MapEditorEditingHooks.Error != null) { refusedMapEditor = found; editingStatus = MapEditorEditingHooks.Error; return; }
+        if (MapEditorEditingHooks.Installation.HasFailed) { refusedMapEditor = found; editingStatus = MapEditorEditingHooks.Installation.Reason; return; }
         try {
             attachment = new MapEditorAttachment(engine, found); MapEditorEditingHooks.Attach(found, attachment.Manager, attachment);
             attachment.VersionChanged = VersionChanged;
@@ -876,7 +876,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             scenePatchFileInspection, String.Join("\n", diagnostics), selectionProblem?.Text, inputBlocker?.WorldInputProblem,
             pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
             pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
-            worldChoice.Selection?.Confirmed?.Identity, worldChoice.PreparedSnap?.Identity, worldChoice.ChoosingSnap, worldChoice.Gizmo?.State, PadBinding.Shown, outstanding, reloadRequirement, MapEditorReload.Error, TerrainSnapshot(),
+            worldChoice.Selection?.Confirmed?.Identity, worldChoice.PreparedSnap?.Identity, worldChoice.ChoosingSnap, worldChoice.Gizmo?.State, PadBinding.Shown, outstanding, reloadRequirement, MapEditorReload.UnavailableReason, TerrainSnapshot(),
             CrossingConnections.ActiveCircuit, CrossingConnections.PreviewSnapshot, Recovery.Snapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, FilePanel.ImportSnapshot(),
             attachment?.Session.ModificationCount, attachment?.Session.HasPendingEmptyFileCleanup, attachment?.Session.CanOfferEmptyFileCleanup, Requests.Busy);
     }

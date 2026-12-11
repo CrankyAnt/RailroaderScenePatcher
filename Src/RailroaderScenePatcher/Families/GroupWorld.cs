@@ -36,15 +36,15 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         if (CullingAccess.HasBulkMembers) return null;
         return new Refusal(RefusalCode.Members, SceneObjectRules.BulkMembersRefusal(hasPile, hasPond));
     }
-    internal static string? BatchedLake(GameObject? go) {
+    internal static Renderer? BatchedLake(GameObject? go) {
         if (go == null) return null;
         foreach (var renderer in go.GetComponentsInChildren<Renderer>(true))
-            if (renderer != null && renderer.isPartOfStaticBatch && renderer.GetComponents<Component>().Any(c => c != null && c.GetType().FullName == SceneObjectRules.LakeSurface)) return renderer.name;
+            if (renderer != null && renderer.isPartOfStaticBatch && renderer.GetComponents<Component>().Any(c => c != null && c.GetType().FullName == SceneObjectRules.LakeSurface)) return renderer;
         return null;
     }
     public string? PlacementRefusal(object target) {
         var water = BatchedLake(target as GameObject);
-        return water == null ? null : SceneObjectRules.StaticBatchRefusal(water);
+        return water == null ? null : SceneObjectRules.StaticBatchRefusal(water.name);
     }
     static Mesh? PileColliderMesh(BulkScenery bulk) {
         var holder = bulk is Pile pile ? CullingAccess.PileColliderObject(pile) : null;
@@ -52,7 +52,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         return collider == null ? null : collider.sharedMesh;
     }
     static readonly Dictionary<BulkScenery, Placement> laidOutPiles = new();
-    static Placement PileAt(BulkScenery pile) => new(Coordinates(NativeInventory.MapPosition(pile.transform)), Coordinates(pile.transform.rotation));
+    static Placement PileAt(BulkScenery pile) => new(Coordinates(SceneCoordinates.MapPosition(pile.transform)), Coordinates(pile.transform.rotation));
     const double SamePlacementMetres = 0.01, SamePlacementDegrees = 0.01, SameSphereMetres = 0.1;
     static double Distance(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
     static bool SamePile(Placement a, Placement b) =>
@@ -150,7 +150,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         return NativeSceneObjects.RangeParts(root).Any(other => other != null && other != go &&
             !NativeSceneObjects.IsSeparatePart(other) && trackPlaced?.Contains(other) != true &&
             (!other.transform.IsChildOf(go.transform) || held?.Invoke(other) == true) &&
-            !SceneObjectRules.WithinGroupRange(inMap.Position, Coordinates(NativeInventory.MapPosition(other.transform))));
+            !SceneObjectRules.WithinGroupRange(inMap.Position, Coordinates(SceneCoordinates.MapPosition(other.transform))));
     }
     public void SetPartMembership(object part, bool? separate) {
         var go = MembershipObject(part);
@@ -390,7 +390,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             foreach (var gone in laidOutPiles.Keys.Where(pile => pile == null).ToList()) laidOutPiles.Remove(gone);
             for (var i = 0; i < piles.Count; i++) if (!laidOutPiles.ContainsKey(piles[i])) laidOutPiles[piles[i]] = PileAt(piles[i]);
         }
-        var position = NativeInventory.MapPosition(t); var rotation = t.rotation;
+        var position = SceneCoordinates.MapPosition(t); var rotation = t.rotation;
         var invRotation = Quaternion.Inverse(rotation);
         var state = new ObjectState(new Placement(Coordinates(position), Coordinates(rotation)), Enabled(root));
         var listed = new HashSet<GameObject>();
@@ -476,14 +476,14 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         var root = NativeSceneObjects.TopObjectOf(part);
         if (root == null) throw new InvalidOperationException("This part's group is no longer listed");
         var group = Observe(root);
-        var position = NativeInventory.MapPosition(part.transform);
+        var position = SceneCoordinates.MapPosition(part.transform);
         var parent = part.transform.parent;
-        var parentPlacement = parent == null ? null : new Placement(Coordinates(NativeInventory.MapPosition(parent)), Coordinates(parent.rotation));
+        var parentPlacement = parent == null ? null : new Placement(Coordinates(SceneCoordinates.MapPosition(parent)), Coordinates(parent.rotation));
         return new PartObservation(new ObjectState(new Placement(Coordinates(position), Coordinates(part.transform.rotation)), Enabled(part)), root, group, parent == null ? null : parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
     }
     static GameObject[] Switches(GameObjectCuller culler) =>
         ListedObjects.Union(culler.gameObjects?.Cast<object>(), culling?.HandedOver(culler)).OfType<GameObject>().Where(go => go != null).ToArray();
-    static double SphereRadius(CullingManager.Token token, float serializedRadius) {
+    static double SphereRadius(CullingManager.Token? token, float serializedRadius) {
         if (token != null && !token.IsRemoved) {
             var index = token.Index;
             var all = CullingAccess.Spheres(token.Manager);
@@ -505,12 +505,12 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             foreach (var pile in part.GetComponentsInChildren<BulkScenery>(true))
                 if (Counts(pile)) { var r = CullingAccess.BulkCullingRadius(pile); for (var i = 0; i < 8; i++) points.Add(pile.transform.position + Sign(i) * r); shapes++; }
         if (shapes == 0) foreach (var light in part.GetComponentsInChildren<Light>(true)) if (Counts(light)) points.Add(light.transform.position);
-        var moves = NativeInventory.MovesWithOrigin(part);
-        return points.Select(point => { var map = NativeInventory.MapPosition(point, moves); return (IReadOnlyList<double>)new double[] { map.x, map.y, map.z }; }).ToArray();
+        var moves = SceneCoordinates.MovesWithOrigin(part);
+        return points.Select(point => { var map = SceneCoordinates.MapPosition(point, moves); return (IReadOnlyList<double>)new double[] { map.x, map.y, map.z }; }).ToArray();
     }
     public IReadOnlyList<double> Anchor(object target) {
         var part = PartObject(target).transform;
-        var map = NativeInventory.MapPosition(part.position, NativeInventory.MovesWithOrigin(part));
+        var map = SceneCoordinates.MapPosition(part.position, SceneCoordinates.MovesWithOrigin(part));
         return new double[] { map.x, map.y, map.z };
     }
     internal static IEnumerable<Vector3> Corners(Collider collider) {
@@ -539,8 +539,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         for (var i = 0; i < 8; i++) yield return matrix.MultiplyPoint3x4(local.center + Vector3.Scale(local.extents, Sign(i)));
     }
     static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
-    static double[] Map(Vector3 scene, Transform owner) { var p = NativeInventory.MapPosition(scene, NativeInventory.MovesWithOrigin(owner)); return new double[] { p.x, p.y, p.z }; }
-    static double[]? Registered(CullingManager.Token token, Transform owner) {
+    static double[] Map(Vector3 scene, Transform owner) { var p = SceneCoordinates.MapPosition(scene, SceneCoordinates.MovesWithOrigin(owner)); return new double[] { p.x, p.y, p.z }; }
+    static double[]? Registered(CullingManager.Token? token, Transform owner) {
         if (token == null || token.IsRemoved) return null;
         var index = token.Index;
         var all = CullingAccess.Spheres(token.Manager);
@@ -699,7 +699,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     }
     public Placement PlacementOf(object handle) => MapPlacement(Existing(handle, "The object no longer exists"));
     static Placement MapPlacement(GameObject go) {
-        var at = NativeInventory.MapPosition(go.transform); var turn = go.transform.rotation;
+        var at = SceneCoordinates.MapPosition(go.transform); var turn = go.transform.rotation;
         return new Placement(new double[] { at.x, at.y, at.z }, new double[] { turn.x, turn.y, turn.z, turn.w });
     }
 }

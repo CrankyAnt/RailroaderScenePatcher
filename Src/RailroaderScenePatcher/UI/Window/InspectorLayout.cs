@@ -1264,8 +1264,9 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     }
 
     void DrawReloadButton(UIPanelBuilder builder) {
+        var unavailable = MapEditorReload.Unavailable;
         ui.Button(builder, "Reload Map Editor...", act.ReloadMapEditor)
-            .Disable(MapEditorReload.Error != null).Tooltip("Reload Map Editor", EditReasons.Tooltip("Reload the Map Editor. If you have unsaved work, you can save or discard it first. Reloading clears the Undo and Redo history.", MapEditorReload.Error == null ? null : EditReasons.Sentence(MapEditorReload.Error)));
-        if (MapEditorReload.Error != null) ScenePatcherUi.PlainLabel(builder, MapEditorReload.Error);
+            .Disable(unavailable).Tooltip("Reload Map Editor", EditReasons.Tooltip("Reload the Map Editor. If you have unsaved work, you can save or discard it first. Reloading clears the Undo and Redo history.", unavailable ? EditReasons.Sentence(MapEditorReload.UnavailableReason) : null));
+        if (unavailable) ScenePatcherUi.PlainLabel(builder, MapEditorReload.UnavailableReason);
     }
 }

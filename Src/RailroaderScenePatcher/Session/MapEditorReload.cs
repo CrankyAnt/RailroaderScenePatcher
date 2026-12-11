@@ -18,14 +18,15 @@ internal static class MapEditorReload {
     static bool confirming, relaunching;
     static readonly ReloadReturn returns = new ReloadReturn();
     internal static string ActiveMapId => ActiveMapDefinition.Identifier;
-    internal static string? Error => MapEditorReloadHook.Error;
+    internal static bool Unavailable => MapEditorReloadHook.Installation.HasFailed;
+    internal static string UnavailableReason => MapEditorReloadHook.Installation.Reason;
     internal static void Install() => MapEditorReloadHook.Install();
     internal static void Remove() {
         MapEditorReloadHook.Remove();
         confirming = relaunching = false;
     }
     internal static void Request(MapEditorAttachment current, string mapIdentifier) {
-        if (Error != null) { current.Fault.Fail(EditingFailure.HookUnavailable, Error); return; }
+        if (Unavailable) { current.Fault.Fail(EditingFailure.HookUnavailable, UnavailableReason); return; }
         if (!returns.CanReload(DateTime.UtcNow, message => current.Fault.Fail(EditingFailure.ReloadPending, message))) return;
         if (confirming || relaunching) return;
         try {

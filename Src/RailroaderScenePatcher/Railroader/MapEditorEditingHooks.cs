@@ -23,24 +23,25 @@ internal interface IMapEditorEvents {
 internal static class NativeSaveClick {
     const string Id = "crankyant.scene-patcher.save-click";
     static HarmonyScope? harmony;
-    static Func<object, MapEditor>? readMapEditor;
-    internal static string? Problem { get; private set; }
+    static Func<object?, MapEditor?>? readMapEditor;
+    internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
 
     internal static void Install() {
-        if (harmony != null || Problem != null) return;
+        if (harmony != null || Installation.HasFailed) return;
         try {
             harmony = HarmonyHost.Install(Id, patcher => {
                 var target = MapEditorAccess.FindSaveClickTarget();
                 readMapEditor = target.ReadMapEditor;
                 patcher.Patch(target.Method, prefix: new HarmonyMethod(typeof(NativeSaveClick), nameof(BeforeClick)));
             });
+            Installation = HookInstall.Installed;
         } catch (Exception e) {
             readMapEditor = null;
-            Problem = "The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + ". " + PatcherLog.ReportToAuthor;
+            Installation = HookInstall.Failed("The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + ". " + PatcherLog.ReportToAuthor);
         }
     }
 
-    internal static void Remove() { harmony?.Dispose(); harmony = null; readMapEditor = null; }
+    internal static void Remove() { harmony?.Dispose(); harmony = null; readMapEditor = null; Installation = Installation.Removed(); }
 
     static bool BeforeClick(object __instance) {
         var events = MapEditorEditingHooks.Attached;
@@ -54,11 +55,11 @@ internal static class MapEditorEditingHooks {
     static HarmonyScope? harmony;
     static IMapEditorEvents? attached;
     static object? attachedMapEditor, attachedManager;
-    internal static string? Error { get; private set; }
+    internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
     internal static IMapEditorEvents? Attached => attached;
 
     internal static void Install() {
-        if (harmony != null || Error != null) return;
+        if (harmony != null || Installation.HasFailed) return;
         try {
             harmony = HarmonyHost.Install(Id, patcher => {
                 var targets = MapEditorAccess.EditingHookTargets();
@@ -68,8 +69,9 @@ internal static class MapEditorEditingHooks {
                 patcher.Patch(targets.Redo, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
                 patcher.Patch(targets.ConfirmExit, prefix: Method(nameof(BeforeConfirmExit)));
             });
+            Installation = HookInstall.Installed;
         } catch (Exception e) {
-            Error = "The patcher couldn't connect scene patch file saves to Map Editor saves, Undo, and Redo: " + PatcherLog.Reason(e, useBaseException: true);
+            Installation = HookInstall.Failed("The patcher couldn't connect scene patch file saves to Map Editor saves, Undo, and Redo: " + PatcherLog.Reason(e, useBaseException: true));
         }
     }
 
@@ -77,6 +79,7 @@ internal static class MapEditorEditingHooks {
         attached = null; attachedMapEditor = null; attachedManager = null;
         harmony?.Dispose();
         harmony = null;
+        Installation = Installation.Removed();
     }
 
     internal static void Attach(MapEditor mapEditor, UndoManager manager, IMapEditorEvents events) {
@@ -126,21 +129,22 @@ internal static class MapEditorReloadHook {
     const string Id = "crankyant.scene-patcher.reload";
     static HarmonyScope? harmony;
     static bool allowed;
-    internal static string? Error { get; private set; }
+    internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
 
     internal static void Install() {
-        if (harmony != null || Error != null) return;
+        if (harmony != null || Installation.HasFailed) return;
         try {
             harmony = HarmonyHost.Install(Id, patcher => {
                 var relaunch = MapEditorAccess.RelaunchEditorMethod();
                 patcher.Patch(relaunch, prefix: new HarmonyMethod(typeof(MapEditorReloadHook), nameof(BeforeRelaunch)));
             });
+            Installation = HookInstall.Installed;
         } catch (Exception e) {
-            Error = "The patcher couldn't prepare to reload the Map Editor: " + PatcherLog.Reason(e, useBaseException: true);
+            Installation = HookInstall.Failed("The patcher couldn't prepare to reload the Map Editor: " + PatcherLog.Reason(e, useBaseException: true));
         }
     }
 
-    internal static void Remove() { harmony?.Dispose(); harmony = null; allowed = false; }
+    internal static void Remove() { harmony?.Dispose(); harmony = null; allowed = false; Installation = Installation.Removed(); }
 
     internal static void RunAllowed(Action relaunch) { allowed = true; try { relaunch(); } finally { allowed = false; } }
 

@@ -16,158 +16,152 @@ using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
 using UnityEngine;
 
-namespace RailroaderScenePatcher.Families {
-    // Renderer-culler bridge roots; generated trestles and external construction controllers stay in place on move.
-    internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
-        const string SceneryType = "Game.Mow.TrackConstructionScenery";
-        const float TrestleRadius = 250f;
-        internal const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
-        const string BridgeOperations = "Move, rotate, enable, or disable the bridge. Track scenery stays in place.";
+namespace RailroaderScenePatcher.Families;
 
-        // Pin initial trestle set per bridge so moves compare the same control points.
-        readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
+internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
+    const string SceneryType = "Game.Mow.TrackConstructionScenery";
+    const float TrestleRadius = 250f;
+    internal const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
+    const string BridgeOperations = "Move, rotate, enable, or disable the bridge. Track scenery stays in place.";
 
-        public override FamilyId FamilyId => FamilyId.Bridge;
-        protected override string DependencyText => BridgeDependency;
-        protected override string OperationsText => BridgeOperations;
-        protected override bool KeepStructureWhenRefused => true;
-        protected override string ExpectedComponent => CullerTypes.RendererCuller;
-        protected override bool FloatingOriginOnly => true;
+    readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();
 
-        public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
-            if (!SceneCoordinates.Available) throw new InvalidOperationException("Bridge prerequisites unavailable");
-            SceneCoordinates.CheckHooks();
-            SceneryAccess.RequireTrestleMembers();
-            return new BridgeScene(new BridgeFamily(), Capability.Unchecked, context.GroundMasks);
-        }
+    public override FamilyId FamilyId => FamilyId.Bridge;
+    protected override string DependencyText => BridgeDependency;
+    protected override string OperationsText => BridgeOperations;
+    protected override bool KeepStructureWhenRefused => true;
+    protected override string ExpectedComponent => CullerTypes.RendererCuller;
+    protected override bool FloatingOriginOnly => true;
 
-        protected override bool MatchesTarget(GameObject go) => NativeSceneObjects.IsBridge(go);
-        protected override void AfterPreflight(GameObject go) => SceneCoordinates.CheckedMap(go.transform.position);
+    public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
+        if (!SceneCoordinates.Available) throw new InvalidOperationException("Bridge prerequisites unavailable");
+        SceneCoordinates.CheckHooks();
+        SceneryAccess.RequireTrestleMembers();
+        return new BridgeScene(new BridgeFamily(), Capability.Unchecked, context.GroundMasks);
+    }
 
-        protected override Refusal CheckTarget(GameObject bridge) {
-            if (bridge == null || !Loaded(bridge) || !NativeSceneObjects.IsBridge(bridge))
-                return new Refusal(RefusalCode.Structure, "This object isn't a supported bridge in the loaded map");
-            // Parents and root culler must be active even if the bridge root is explicitly disabled.
-            if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy)
-                return new Refusal(RefusalCode.ParentInactive, "The objects above the bridge must be active");
-            var rootCuller = bridge.GetComponent<RendererCuller>();
-            if (rootCuller == null || !rootCuller.enabled)
-                return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
-            var components = bridge.GetComponentsInChildren<Component>(true);
-            var common = CheckStaticComponents(components,
-                "Missing script in the bridge hierarchy",
-                "The bridge contains a rigidbody. The patcher only supports static bridge colliders");
-            if (common != null) return common;
-            var owned = components.FirstOrDefault(c => {
-                var n = c.GetType().FullName ?? "";
-                return n.StartsWith("Track.", StringComparison.Ordinal) || n.StartsWith("AutoTrestle.", StringComparison.Ordinal) || n == SceneryType;
-            });
-            if (owned != null) return new Refusal(RefusalCode.Structure, "Unexpected track-owned component " + owned.GetType().FullName + " in the bridge hierarchy");
-            if (!components.Any(c => c is Collider)) return new Refusal(RefusalCode.Structure, "The bridge has no colliders");
-            // Native construction control may switch parts, never an explicitly disabled root.
-            foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject))) {
-                if (controller.entries == null) return new Refusal(RefusalCode.Members, "Construction scenery entries unavailable");
-                foreach (var entry in controller.entries) {
-                    if (entry.targets == null) return new Refusal(RefusalCode.Members, "Construction scenery targets unavailable");
-                    if (entry.targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform)))
-                        return new Refusal(RefusalCode.Structure, "Construction scenery controls the bridge root's activity");
-                }
+    protected override bool MatchesTarget(GameObject go) => NativeSceneObjects.IsBridge(go);
+    protected override void AfterPreflight(GameObject go) => SceneCoordinates.CheckedMap(go.transform.position);
+
+    protected override Refusal? CheckTarget(GameObject? bridge) {
+        if (bridge == null || !Loaded(bridge) || !NativeSceneObjects.IsBridge(bridge))
+            return new Refusal(RefusalCode.Structure, "This object isn't a supported bridge in the loaded map");
+        if (bridge.transform.parent == null || !bridge.transform.parent.gameObject.activeInHierarchy)
+            return new Refusal(RefusalCode.ParentInactive, "The objects above the bridge must be active");
+        var rootCuller = bridge.GetComponent<RendererCuller>();
+        if (rootCuller == null || !rootCuller.enabled)
+            return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
+        var components = bridge.GetComponentsInChildren<Component>(true);
+        var common = CheckStaticComponents(components,
+            "Missing script in the bridge hierarchy",
+            "The bridge contains a rigidbody. The patcher only supports static bridge colliders");
+        if (common != null) return common;
+        var owned = components.FirstOrDefault(c => {
+            var n = c.GetType().FullName ?? "";
+            return n.StartsWith("Track.", StringComparison.Ordinal) || n.StartsWith("AutoTrestle.", StringComparison.Ordinal) || n == SceneryType;
+        });
+        if (owned != null) return new Refusal(RefusalCode.Structure, "Unexpected track-owned component " + owned.GetType().FullName + " in the bridge hierarchy");
+        if (!components.Any(c => c is Collider)) return new Refusal(RefusalCode.Structure, "The bridge has no colliders");
+        foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject))) {
+            if (controller.entries == null) return new Refusal(RefusalCode.Members, "Construction scenery entries unavailable");
+            foreach (var entry in controller.entries) {
+                if (entry.targets == null) return new Refusal(RefusalCode.Members, "Construction scenery targets unavailable");
+                if (entry.targets.Any(t => t != null && bridge.transform.IsChildOf(t.transform)))
+                    return new Refusal(RefusalCode.Structure, "Construction scenery controls the bridge root's activity");
             }
-            return null;
         }
+        return null;
+    }
 
-        protected override BridgeObservation ObserveObject(GameObject bridge) {
-            Physics.SyncTransforms();
-            var root = bridge.transform;
-            var colliders = new List<ColliderState>();
-            foreach (var c in bridge.GetComponentsInChildren<Collider>(true)) {
-                var t = c.transform; var chain = true;
-                for (var node = t; node != null && node != root; node = node.parent) chain &= node.gameObject.activeSelf;
-                var local = root.InverseTransformPoint(t.position); var turn = Quaternion.Inverse(root.rotation) * t.rotation;
-                colliders.Add(new ColliderState(Relative(root, t) + "|" + c.GetType().FullName + "|" + c.GetInstanceID(), Shape(c), c.enabled, chain, c.gameObject.activeInHierarchy,
-                    new double[] { local.x, local.y, local.z }, new double[] { turn.x, turn.y, turn.z, turn.w }, BoundsFollow(c)));
+    protected override BridgeObservation ObserveObject(GameObject bridge) {
+        Physics.SyncTransforms();
+        var root = bridge.transform;
+        var colliders = new List<ColliderState>();
+        foreach (var c in bridge.GetComponentsInChildren<Collider>(true)) {
+            var t = c.transform; var chain = true;
+            for (var node = t; node != null && node != root; node = node.parent) chain &= node.gameObject.activeSelf;
+            var local = root.InverseTransformPoint(t.position); var turn = Quaternion.Inverse(root.rotation) * t.rotation;
+            colliders.Add(new ColliderState(Relative(root, t) + "|" + c.GetType().FullName + "|" + c.GetInstanceID(), Shape(c), c.enabled, chain, c.gameObject.activeInHierarchy,
+                new double[] { local.x, local.y, local.z }, new double[] { turn.x, turn.y, turn.z, turn.w }, BoundsFollow(c)));
+        }
+        return new BridgeObservation(ReadRootState(bridge), bridge.activeInHierarchy, colliders, SeparateScenery(bridge));
+    }
+
+    protected override void AfterSetPlacement(GameObject bridge) {
+        foreach (var c in bridge.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy))
+            c.RequestUpdateCullingPosition();
+    }
+
+    static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
+    static string F(float n) => n.ToString("R", CultureInfo.InvariantCulture);
+    static string V(Vector3 v) => F(v.x) + "," + F(v.y) + "," + F(v.z);
+    static string Q(Quaternion q) => F(q.x) + "," + F(q.y) + "," + F(q.z) + "," + F(q.w);
+
+    internal static string Shape(Collider c) {
+        var shape = c.GetType().FullName + " trigger=" + c.isTrigger + " layer=" + c.gameObject.layer + " contactOffset=" + F(c.contactOffset);
+        if (c is BoxCollider box) shape += " center=" + V(box.center) + " size=" + V(box.size);
+        if (c is SphereCollider sphere) shape += " center=" + V(sphere.center) + " radius=" + F(sphere.radius);
+        if (c is CapsuleCollider capsule) shape += " center=" + V(capsule.center) + " radius=" + F(capsule.radius) + " height=" + F(capsule.height) + " direction=" + capsule.direction;
+        if (c is MeshCollider mesh) shape += " mesh=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.GetInstanceID()) + " vertices=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.vertexCount) + " convex=" + mesh.convex + " cooking=" + mesh.cookingOptions;
+        return shape;
+    }
+
+    internal static bool BoundsFollow(Collider c) {
+        if (!c.enabled || !c.gameObject.activeInHierarchy) return true;
+        Vector3 center;
+        if (c is BoxCollider box) center = box.center;
+        else if (c is SphereCollider sphere) center = sphere.center;
+        else if (c is CapsuleCollider capsule) center = capsule.center;
+        else return true;
+        return (c.bounds.center - c.transform.TransformPoint(center)).magnitude <= 0.01f;
+    }
+
+    string SeparateScenery(GameObject bridge) {
+        if (!trestles.TryGetValue(bridge, out var selected)) trestles.Add(bridge, selected = TrestlesNear(bridge.transform.position));
+        var text = new StringBuilder(DescribeTrestles(selected));
+        foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
+            var description = new StringBuilder(); var references = false;
+            foreach (var entry in controller.entries) {
+                var targets = entry.targets;
+                description.Append(" entry=").Append(entry.trackConstructionState).Append('/').Append(entry.condition).Append(':')
+                    .Append(String.Join(",", targets.Select(g => g == null ? "null" : g.GetInstanceID().ToString(CultureInfo.InvariantCulture))));
+                references |= targets.Any(g => g != null && g.transform.IsChildOf(bridge.transform));
             }
-            return new BridgeObservation(ReadRootState(bridge), bridge.activeInHierarchy, colliders, SeparateScenery(bridge));
+            if (!references) continue;
+            var t = controller.transform;
+            text.Append("construction ").Append(controller.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation))
+                .Append(" active=").Append(controller.gameObject.activeSelf).Append(" enabled=").Append(controller.enabled)
+                .Append(" segments=").Append(String.Join(",", controller.segmentIds ?? Array.Empty<string>())).Append(description).AppendLine();
         }
+        return text.ToString();
+    }
 
-        protected override void AfterSetPlacement(GameObject bridge) {
-            // Inactive cullers hold no sphere and register on enable.
-            foreach (var c in bridge.GetComponentsInChildren<RendererCuller>(true).Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy))
-                c.RequestUpdateCullingPosition();
+    internal static string DescribeTrestles(IEnumerable<AutoTrestle.AutoTrestle> selected) {
+        var text = new StringBuilder();
+        foreach (var c in selected) {
+            if (c == null) { text.AppendLine("trestle destroyed"); continue; }
+            var t = c.transform;
+            text.Append("trestle ").Append(c.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" parent=").Append(t.parent == null ? 0 : t.parent.GetInstanceID())
+                .Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation)).Append(' ').Append(V(t.localScale))
+                .Append(" active=").Append(c.gameObject.activeSelf).Append('/').Append(c.gameObject.activeInHierarchy).Append(" enabled=").Append(c.enabled)
+                .Append(" generated=").Append(SceneryAccess.HasGenerated(c));
+            if (c.controlPoints != null) foreach (var point in c.controlPoints) text.Append(" point=").Append(point == null ? "null" : V(point.position) + "/" + Q(point.rotation));
+            var matrices = new StringBuilder(); var count = 0;
+            var beams = SceneryAccess.BeamMatrices(c);
+            if (beams != null) foreach (var m in beams) { for (var i = 0; i < 16; i++) matrices.Append(F(m[i])).Append(','); matrices.Append(';'); count++; }
+            using (var sha = SHA256.Create()) text.Append(" beams=").Append(count).Append(' ').Append(BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(matrices.ToString()))).Replace("-", ""));
+            text.AppendLine();
         }
+        return text.ToString();
+    }
 
-        static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
-        static string F(float n) => n.ToString("R", CultureInfo.InvariantCulture);
-        static string V(Vector3 v) => F(v.x) + "," + F(v.y) + "," + F(v.z);
-        static string Q(Quaternion q) => F(q.x) + "," + F(q.y) + "," + F(q.z) + "," + F(q.w);
+    internal static AutoTrestle.AutoTrestle[] TrestlesNear(Vector3 center) =>
+        Resources.FindObjectsOfTypeAll<AutoTrestle.AutoTrestle>().Where(c => c != null && Loaded(c.gameObject) && Near(c, center)).OrderBy(c => c.GetInstanceID()).ToArray();
 
-        internal static string Shape(Collider c) {
-            var shape = c.GetType().FullName + " trigger=" + c.isTrigger + " layer=" + c.gameObject.layer + " contactOffset=" + F(c.contactOffset);
-            if (c is BoxCollider box) shape += " center=" + V(box.center) + " size=" + V(box.size);
-            if (c is SphereCollider sphere) shape += " center=" + V(sphere.center) + " radius=" + F(sphere.radius);
-            if (c is CapsuleCollider capsule) shape += " center=" + V(capsule.center) + " radius=" + F(capsule.radius) + " height=" + F(capsule.height) + " direction=" + capsule.direction;
-            if (c is MeshCollider mesh) shape += " mesh=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.GetInstanceID()) + " vertices=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.vertexCount) + " convex=" + mesh.convex + " cooking=" + mesh.cookingOptions;
-            return shape;
-        }
-
-        // Primitive collider world bounds center on transformed center; mesh colliders use native contact checks.
-        internal static bool BoundsFollow(Collider c) {
-            if (!c.enabled || !c.gameObject.activeInHierarchy) return true;
-            Vector3 center;
-            if (c is BoxCollider box) center = box.center;
-            else if (c is SphereCollider sphere) center = sphere.center;
-            else if (c is CapsuleCollider capsule) center = capsule.center;
-            else return true;
-            return (c.bounds.center - c.transform.TransformPoint(center)).magnitude <= 0.01f;
-        }
-
-        string SeparateScenery(GameObject bridge) {
-            if (!trestles.TryGetValue(bridge, out var selected)) trestles.Add(bridge, selected = TrestlesNear(bridge.transform.position));
-            var text = new StringBuilder(DescribeTrestles(selected));
-            foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
-                var description = new StringBuilder(); var references = false;
-                foreach (var entry in controller.entries) {
-                    var targets = entry.targets;
-                    description.Append(" entry=").Append(entry.trackConstructionState).Append('/').Append(entry.condition).Append(':')
-                        .Append(String.Join(",", targets.Select(g => g == null ? "null" : g.GetInstanceID().ToString(CultureInfo.InvariantCulture))));
-                    references |= targets.Any(g => g != null && g.transform.IsChildOf(bridge.transform));
-                }
-                if (!references) continue;
-                var t = controller.transform;
-                text.Append("construction ").Append(controller.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation))
-                    .Append(" active=").Append(controller.gameObject.activeSelf).Append(" enabled=").Append(controller.enabled)
-                    .Append(" segments=").Append(String.Join(",", controller.segmentIds ?? Array.Empty<string>())).Append(description).AppendLine();
-            }
-            return text.ToString();
-        }
-
-        internal static string DescribeTrestles(IEnumerable<AutoTrestle.AutoTrestle> selected) {
-            var text = new StringBuilder();
-            foreach (var c in selected) {
-                if (c == null) { text.AppendLine("trestle destroyed"); continue; }
-                var t = c.transform;
-                text.Append("trestle ").Append(c.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" parent=").Append(t.parent == null ? 0 : t.parent.GetInstanceID())
-                    .Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation)).Append(' ').Append(V(t.localScale))
-                    .Append(" active=").Append(c.gameObject.activeSelf).Append('/').Append(c.gameObject.activeInHierarchy).Append(" enabled=").Append(c.enabled)
-                    .Append(" generated=").Append(SceneryAccess.HasGenerated(c));
-                if (c.controlPoints != null) foreach (var point in c.controlPoints) text.Append(" point=").Append(point == null ? "null" : V(point.position) + "/" + Q(point.rotation));
-                var matrices = new StringBuilder(); var count = 0;
-                var beams = SceneryAccess.BeamMatrices(c);
-                if (beams != null) foreach (var m in beams) { for (var i = 0; i < 16; i++) matrices.Append(F(m[i])).Append(','); matrices.Append(';'); count++; }
-                using (var sha = SHA256.Create()) text.Append(" beams=").Append(count).Append(' ').Append(BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(matrices.ToString()))).Replace("-", ""));
-                text.AppendLine();
-            }
-            return text.ToString();
-        }
-
-        internal static AutoTrestle.AutoTrestle[] TrestlesNear(Vector3 center) =>
-            Resources.FindObjectsOfTypeAll<AutoTrestle.AutoTrestle>().Where(c => c != null && Loaded(c.gameObject) && Near(c, center)).OrderBy(c => c.GetInstanceID()).ToArray();
-
-        static bool Near(AutoTrestle.AutoTrestle c, Vector3 center) {
-            if ((c.transform.position - center).magnitude <= TrestleRadius) return true;
-            if (c.controlPoints == null) return false;
-            foreach (var point in c.controlPoints) if (point != null && (c.transform.TransformPoint(point.position) - center).magnitude <= TrestleRadius) return true;
-            return false;
-        }
+    static bool Near(AutoTrestle.AutoTrestle c, Vector3 center) {
+        if ((c.transform.position - center).magnitude <= TrestleRadius) return true;
+        if (c.controlPoints == null) return false;
+        foreach (var point in c.controlPoints) if (point != null && (c.transform.TransformPoint(point.position) - center).magnitude <= TrestleRadius) return true;
+        return false;
     }
 }

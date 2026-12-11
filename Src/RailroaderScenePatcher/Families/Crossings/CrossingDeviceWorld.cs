@@ -21,7 +21,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Families.Crossings;
 
 internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
-    static readonly string[] keys = CrossingAccess.EquipmentKeys;
+    static readonly string[]? keys = CrossingAccess.EquipmentKeys;
     static readonly string? missingMembers = CrossingAccess.EquipmentUnavailable();
     readonly bool bells;
     readonly Action<GameObject?>? reconfigureBell;
@@ -80,7 +80,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         if (missingMembers != null) return new Refusal(RefusalCode.Members, "existing crossing equipment cannot be edited on this game build: " + missingMembers);
         return Loaded(go) ? null : new Refusal(RefusalCode.Scene, "its scene is not loaded");
     }
-    internal static Refusal? MastRefusal(GameObject go) => EditingRefusal(go) ?? ExistingEquipmentPattern.MastRefusal(Facts(go), keys);
+    internal static Refusal? MastRefusal(GameObject go) => EditingRefusal(go) ?? ExistingEquipmentPattern.MastRefusal(Facts(go), keys ?? Array.Empty<string>());
     internal static string? MastProblem(GameObject go) => MastRefusal(go)?.Detail;
     internal static Refusal? BellRefusal(GameObject go) {
         if (EditingRefusal(go) is { } refusal) return refusal;
@@ -177,8 +177,8 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         var root = ControllerOf(part);
         if (root == null) throw new InvalidOperationException("The crossing controller of this " + DeviceNoun + " no longer exists");
         var parent = part.transform.parent;
-        var parentPlacement = new Placement(SceneHierarchy.Coordinates(NativeInventory.MapPosition(parent)), SceneHierarchy.Coordinates(parent.rotation));
-        return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(NativeInventory.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.Serialized(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
+        var parentPlacement = new Placement(SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(parent)), SceneHierarchy.Coordinates(parent.rotation));
+        return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.Serialized(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
     }
     public override void SetPartActive(object target, bool active) {
         var part = Device(target, DeviceNoun);

@@ -465,7 +465,7 @@ namespace RailroaderScenePatcher.World {
                 if (inside) return target.transform.IsChildOf(made.transform) ? target : null;
                 return target.transform.IsChildOf(from.transform) ? twin(target) ?? throw new InvalidOperationException("Couldn't find a match for " + target.name + " in the mod object.") : null;
             }
-            void Set(IEnumerable<GameObject> list, bool inside, bool active) {
+            void Set(IEnumerable<GameObject>? list, bool inside, bool active) {
                 if (list == null) return;
                 foreach (var item in list) Copied(item, inside)?.SetActive(active);
             }

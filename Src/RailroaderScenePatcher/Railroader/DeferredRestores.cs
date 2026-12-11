@@ -22,7 +22,7 @@ internal static class DeferredRestores {
     static readonly List<GameBehaviour> skipped = new List<GameBehaviour>();
     static RestoreTargets? targets;
     static object? targetsNotifier, targetsGraph;
-    internal static string? Error { get; private set; }
+    internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
     internal static bool Pending => skipped.Count > 0;
     internal static bool Complete => MapEditorAccess.IsRestoreComplete(RestoreNotifier.Shared);
 
@@ -38,10 +38,11 @@ internal static class DeferredRestores {
                     throw new MissingMethodException(type.FullName + ".OnEnableWithProperties");
                 patcher.Patch(enable, prefix: new HarmonyMethod(typeof(DeferredRestores), nameof(Before)));
             });
-        } catch (Exception e) { harmony = null; Error = "The patcher couldn't prepare to delay the game's object restoration: " + PatcherLog.Reason(e, useBaseException: true); }
+            Installation = HookInstall.Installed;
+        } catch (Exception e) { harmony = null; Installation = HookInstall.Failed("The patcher couldn't prepare to delay the game's object restoration: " + PatcherLog.Reason(e, useBaseException: true)); }
     }
 
-    internal static void Remove() { HandBack(); harmony?.Dispose(); harmony = null; }
+    internal static void Remove() { HandBack(); harmony?.Dispose(); harmony = null; Installation = Installation.Removed(); }
 
     static bool Before(GameBehaviour __instance) {
         try {

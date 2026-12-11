@@ -92,7 +92,7 @@ internal static class WorldInputHooks {
     static HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(WorldInputHooks), name);
     static HarmonyMethod First(string name) => new HarmonyMethod(typeof(WorldInputHooks), name) { priority = Priority.First };
 
-    static void Prefix(Harmony patcher, Type type, string name, string prefix, params Type[] parameters) =>
+    static void Prefix(Harmony patcher, Type? type, string name, string prefix, params Type[] parameters) =>
         patcher.Patch(HarmonyHost.Method(type, name, parameters), prefix: First(prefix));
 
     static MapEditorController? TrackEditor() {
@@ -191,7 +191,7 @@ internal static class WorldInputHooks {
         editor == null ? null : MapEditorAccess.NativeVisual(editor.TransformGizmo);
 
     static TransformGizmoController Controller(TransformGizmo visual) =>
-        MapEditorAccess.ControllerOf(visual);
+        MapEditorAccess.ControllerOf(visual) ?? throw new InvalidOperationException("The native gizmo controller is unavailable");
 
     static TransformGizmo? Usable(TransformGizmo? visual) =>
         visual != null && visual.isActiveAndEnabled && visual.Visible && visual.Mode != TransformGizmoMode.None ? visual : null;

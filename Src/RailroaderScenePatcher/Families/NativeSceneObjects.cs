@@ -34,6 +34,7 @@ internal static class NativeSceneObjects {
     internal static IHierarchyNode? ClassificationFacts(GameObject? go) => go == null ? null : Facts(go);
     internal static string? ScopeExclusion(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeExclusion(Facts(go), starterPlacement);
     internal static SceneObjectRules.ScopeRule Scope(GameObject go) => SceneObjectRules.ScopeOf(Facts(go));
+    internal static bool InScope(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeOf(Facts(go), starterPlacement) == SceneObjectRules.ScopeRule.None;
     internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
     static Dictionary<GameObject, GameObject>? separateConstruction;
     static Dictionary<GameObject, GameObject> SeparateConstruction() {
@@ -344,13 +345,13 @@ internal static class NativeSceneObjects {
     internal static Matrix4x4 UnpatchedMatrix(Transform t) => unpatchedMapPoses.TryGetValue(t, out var known) ? known.Value : MapMatrix(t);
     static Matrix4x4 MapMatrix(Transform t) {
         var m = t.localToWorldMatrix;
-        m.SetColumn(3, (Vector4)NativeInventory.MapPosition(t) + new Vector4(0, 0, 0, 1));
+        m.SetColumn(3, (Vector4)SceneCoordinates.MapPosition(t) + new Vector4(0, 0, 0, 1));
         return m;
     }
     static readonly ConditionalWeakTable<Transform, double[]> firstMapPositions = new ConditionalWeakTable<Transform, double[]>();
     static IReadOnlyList<double>? MapPosition(IHierarchyNode node) {
         var position = firstMapPositions.GetValue(((HierarchyNode)node).Transform, transform => {
-            var at = NativeInventory.MapPosition(transform);
+            var at = SceneCoordinates.MapPosition(transform);
             return new[] { (double)at.x, at.y, at.z };
         });
         return position.All(value => !Double.IsNaN(value) && !Double.IsInfinity(value)) ? position : null;

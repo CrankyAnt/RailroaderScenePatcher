@@ -66,13 +66,8 @@ internal sealed class NativeInventory : IInspectionScene {
             }
         return found;
     }
-    internal static bool MovesWithOrigin(Transform transform) {
-        var targets = Helpers.WorldTransformerTargetList.Targets;
-        if (targets == null || targets.Count == 0) return true;
-        for (var t = transform; t != null; t = t.parent) if (targets.Contains(t)) return true;
-        return false;
-    }
-    internal static Vector3 MapPosition(Transform transform) => MapPosition(transform.position, MovesWithOrigin(transform));
+    internal static bool MovesWithOrigin(Transform transform) => SceneCoordinates.MovesWithOrigin(transform);
+    internal static Vector3 MapPosition(Transform transform) => SceneCoordinates.MapPosition(transform);
     internal static Vector3 MapPosition(Vector3 scene, bool movesWithOrigin) =>
         SceneCoordinates.ToMap(scene, movesWithOrigin);
     internal static Vector3 ScenePosition(Vector3 map, bool movesWithOrigin) =>
@@ -653,16 +648,12 @@ internal sealed class NativeInventory : IInspectionScene {
 
         FamilyObservationDetails ObserveFamily(ModFamily observed, GradeCrossingController? controller) {
             var details = new FamilyObservationDetails();
-            observed.Observe(target, new FamilyObservationContext {
-                Read = Read,
+            observed.Observe(target, new FamilyObservationContext(Read, components, discovery.Incoming, family) {
                 MarkerReferrers = discovery.MarkerReferrers,
                 ReferrerError = discovery.ReferrerError,
                 Setups = discovery.Setups,
                 LocationSignAvailable = discovery.LocationSignAvailable,
-                Components = components,
-                Incoming = discovery.Incoming,
                 Controller = controller,
-                Family = family,
                 GroupRefusal = walk != null ? walk.GroupRefusal : GroupWorld.ProblemRefusal,
             }, details);
             bindings.AddRange(details.Bindings);

@@ -5,6 +5,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families.Crossings;
 using RailroaderScenePatcher.Session;
 using UnityEngine;
 
@@ -64,14 +65,13 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
 
     PadBindingGesture BeginDrag(TrackLocation start) {
         var inspected = selected();
-        var padWorld = ((ModObjectWorld)capabilities()!.ModObjectWorld!).PadWorld;
         return new PadBindingGesture(start, () => {
             var target = inspected ?? throw new InvalidOperationException("No object is inspected");
             var guard = attachment()!.Session.GuardOutcome(target.Identity);
             if (guard != null) throw new EditRefusalException(guard.Error);
             var observed = capabilities()!.Observe(target.Handle, target.Identity);
             if (!target.Matches(observed)) throw new EditRefusalException(InspectedTarget.Changed(target, observed));
-            return padWorld.Preview(target.Handle);
+            return CrossingPadWorld.Preview(target.Handle);
         });
     }
 
