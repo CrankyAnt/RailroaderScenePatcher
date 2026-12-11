@@ -53,6 +53,6 @@ internal sealed class WorldMapIcon {
         return true;
     }
 
-    static Image Image(GameObject icon) =>
+    static Image? Image(GameObject icon) =>
         icon == null ? null : icon.GetComponentsInChildren<Image>(true).FirstOrDefault(i => i != null && i.sprite != null);
 }

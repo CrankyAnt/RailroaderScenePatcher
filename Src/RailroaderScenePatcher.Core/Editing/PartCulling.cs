@@ -317,7 +317,7 @@ public interface ICullingHost {
     bool Live(object registration);
     void Move(object registration, IReadOnlyList<double> centre, double radius);
     void Release(object registration);
-    IReadOnlyList<double> Sphere(object registration);
+    IReadOnlyList<double>? Sphere(object registration);
     void SetActive(object node, bool active);
     IReadOnlyList<object> Renderers(object rendererCuller);
     void SetRenderers(object rendererCuller, IReadOnlyList<object> renderers);

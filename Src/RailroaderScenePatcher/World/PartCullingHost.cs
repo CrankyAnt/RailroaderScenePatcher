@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.World;
 internal sealed class PartCullingHost : ICullingHost {
     readonly IDisposable[] subscriptions;
     bool unloading;
-    internal Action Unloaded;
+    internal Action? Unloaded;
     internal PartCullingHost() {
         CullingAccess.RequirePartCullingHost();
         subscriptions = new[] {
@@ -36,7 +36,7 @@ internal sealed class PartCullingHost : ICullingHost {
         culler is SimpleCuller ? GroupOf(culler) != null : !(culler is RendererCuller renderer) || CullingAccess.Renderers(renderer) != null;
     public bool Visible(object simpleCuller) { var group = GroupOf(simpleCuller); return group == null || group.IsVisible(0); }
 
-    sealed class HookToken { internal CullingGroup.StateChanged Before, Installed; internal bool Released; }
+    sealed class HookToken { internal CullingGroup.StateChanged? Before, Installed; internal bool Released; }
     public object Hook(object simpleCuller, bool replace, Func<bool> changed) {
         var group = GroupOf(simpleCuller) ?? throw new InvalidOperationException("The simple culler has not started");
         var token = new HookToken { Before = group.onStateChanged };
@@ -58,36 +58,46 @@ internal sealed class PartCullingHost : ICullingHost {
     }
 
     sealed class Registration : CullingManager.ICullingEventHandler {
-        internal CullingManager.Token Token; internal CullingManager Manager; internal Transform Owner; internal Vector3 Local;
-        internal CullerKind Kind; internal bool DistanceBandMode; internal int VisibleBand; internal Action<bool> Changed; internal bool Released;
-        internal bool Live => !Released && Token != null && !Token.IsRemoved && Manager != null;
+        internal Registration(Transform owner, CullerKind kind, Action<bool> changed) { Owner = owner; Kind = kind; Changed = changed; }
+        internal readonly Transform Owner; internal readonly CullerKind Kind; internal readonly Action<bool> Changed;
+        internal CullingManager.Token? Token; internal CullingManager? Manager; internal Vector3 Local;
+        internal bool DistanceBandMode; internal int VisibleBand; internal bool Released;
+        internal bool Live => LiveToken != null;
+        internal CullingManager.Token? LiveToken {
+            get {
+                var token = Token;
+                return !Released && token != null && !token.IsRemoved && Manager != null ? token : null;
+            }
+        }
         public void CullingSphereStateChanged(bool isVisible, int distanceBand) {
             if (!Live || Owner == null) return;
             Changed(CullingActivity.Shows(Kind, DistanceBandMode, isVisible, distanceBand, VisibleBand));
         }
         public void RequestUpdateCullingPosition() {
-            if (!Live || Owner == null) return;
-            try { Token.UpdatePosition(Owner.TransformPoint(Local)); } catch (ArgumentException) { }
+            if (LiveToken is not { } token || Owner == null) return;
+            try { token.UpdatePosition(Owner.TransformPoint(Local)); } catch (ArgumentException) { }
         }
     }
     static Vector3 Scene(IReadOnlyList<double> map, Transform owner) => NativeInventory.ScenePosition(new Vector3((float)map[0], (float)map[1], (float)map[2]), NativeInventory.MovesWithOrigin(owner));
     public object? Register(object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed) {
         if (unloading) return null;
         var part = ((GameObject)owner).transform;
-        var registration = new Registration { Owner = part, Kind = kind, Changed = changed };
+        var registration = new Registration(part, kind, changed);
         try {
-            if (kind == CullerKind.Simple) registration.Manager = CullingManager.Scenery;
-            else if (kind == CullerKind.Renderer) { var renderer = (RendererCuller)culler; registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(renderer)); registration.VisibleBand = renderer.visibleDistanceBand; }
+            CullingManager? manager;
+            if (kind == CullerKind.Simple) manager = CullingManager.Scenery;
+            else if (kind == CullerKind.Renderer) { var renderer = (RendererCuller)culler; manager = CullingManager.ManagerForName(CullingAccess.ManagerName(renderer)); registration.VisibleBand = renderer.visibleDistanceBand; }
             else {
                 var switcher = (GameObjectCuller)culler;
-                registration.Manager = CullingManager.ManagerForName(CullingAccess.ManagerName(switcher));
+                manager = CullingManager.ManagerForName(CullingAccess.ManagerName(switcher));
                 registration.VisibleBand = switcher.visibleDistanceBand;
                 registration.DistanceBandMode = CullingAccess.IsDistanceBandMode(switcher);
             }
-            if (registration.Manager == null || !registration.Manager.isActiveAndEnabled) return null;
+            registration.Manager = manager;
+            if (manager == null || !manager.isActiveAndEnabled) return null;
             var scene = Scene(centre, part);
             registration.Local = part.InverseTransformPoint(scene);
-            registration.Token = registration.Manager.AddSphere(scene, (float)radius, registration);
+            registration.Token = manager.AddSphere(scene, (float)radius, registration);
         }
         catch (InvalidOperationException) { return null; }
         return registration;
@@ -95,23 +105,23 @@ internal sealed class PartCullingHost : ICullingHost {
     public bool Live(object registration) => ((Registration)registration).Live;
     public void Move(object registration, IReadOnlyList<double> centre, double radius) {
         var own = (Registration)registration;
-        if (!own.Live || own.Owner == null) return;
+        if (own.LiveToken is not { } token || own.Owner == null) return;
         var scene = Scene(centre, own.Owner);
         own.Local = own.Owner.InverseTransformPoint(scene);
-        try { own.Token.UpdatePosition(scene, (float)radius); } catch (ArgumentException) { own.Released = true; }
+        try { token.UpdatePosition(scene, (float)radius); } catch (ArgumentException) { own.Released = true; }
     }
     public void Release(object registration) {
         var own = (Registration)registration;
-        var live = own.Live;
+        var token = own.LiveToken;
         own.Released = true;
-        if (!live) return;
-        try { own.Token.Dispose(); } catch (ArgumentException) { }
+        if (token == null) return;
+        try { token.Dispose(); } catch (ArgumentException) { }
     }
-    public IReadOnlyList<double> Sphere(object registration) {
+    public IReadOnlyList<double>? Sphere(object registration) {
         var own = (Registration)registration;
-        if (!own.Live || own.Owner == null) return null;
+        if (own.LiveToken is not { } token || own.Owner == null) return null;
         var spheres = CullingAccess.Spheres(own.Manager);
-        var index = own.Token.Index;
+        var index = token.Index;
         if (spheres == null || index < 0 || index >= spheres.Length) return null;
         var map = NativeInventory.MapPosition(spheres[index].position, NativeInventory.MovesWithOrigin(own.Owner));
         return new double[] { map.x, map.y, map.z, spheres[index].radius };

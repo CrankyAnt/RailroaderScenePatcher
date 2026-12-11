@@ -13,7 +13,7 @@ internal sealed class OverlayLabel : IOverlayView {
     readonly RectTransform rect;
     readonly Image stripe;
     readonly TextMeshProUGUI caption;
-    string shown;
+    string? shown;
     public GameObject Root { get; }
 
     internal OverlayLabel(OverlayCanvas canvas, RectTransform parent) {

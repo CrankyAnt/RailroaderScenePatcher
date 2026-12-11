@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System;
 using RailroaderScenePatcher.Core.Scene;
 using UnityEngine.UI;
 using UnityEngine;
@@ -47,32 +48,35 @@ internal sealed class OverlayIcons {
 
 internal static class IconSheet {
     const int Scale = 2;
-    static Texture2D texture;
-    static double[] cells;
+    static Texture2D? texture;
+    static double[] cells = Array.Empty<double>();
     internal static float Bottom { get; private set; }
     internal static float Top { get; private set; }
 
     internal static double[] Cells { get { Ensure(); return cells; } }
-    internal static Texture2D Texture { get { Ensure(); return texture; } }
+    internal static Texture2D Texture => Ensure();
 
-    static void Ensure() {
-        if (texture != null) return;
+    static Texture2D Ensure() {
+        var known = texture;
+        if (known != null) return known;
         var pixels = HelperIcons.Sheet(Scale, out var width, out var height, out cells);
-        texture = new Texture2D(width, height, TextureFormat.RGBA32, true) { name = "Scene Patcher helper icons", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
+        var made = new Texture2D(width, height, TextureFormat.RGBA32, true) { name = "Scene Patcher helper icons", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
+        texture = made;
         var colors = new Color32[width * height];
         for (var i = 0; i < colors.Length; i++) colors[i] = new Color32(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2], pixels[4 * i + 3]);
-        texture.SetPixels32(colors);
-        texture.Apply(true, true);
+        made.SetPixels32(colors);
+        made.Apply(true, true);
         var pad = (height - HelperIcons.Height * Scale) / 2;
         Bottom = (float)(pad / height);
         Top = (float)(1 - pad / height);
+        return made;
     }
 }
 
 internal sealed class OverlayIconMesh : Graphic {
     internal readonly List<UIVertex> Vertices = new List<UIVertex>();
     internal readonly List<int> Indices = new List<int>();
-    internal Texture Painted { get; private set; }
+    internal Texture? Painted { get; private set; }
     public override Texture mainTexture => Painted = IconSheet.Texture;
     protected override void OnPopulateMesh(VertexHelper vh) {
         vh.Clear();

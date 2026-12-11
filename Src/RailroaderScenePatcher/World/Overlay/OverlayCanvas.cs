@@ -17,15 +17,24 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     const string NativeFontName = "Montserrat-Medium SDF";
     const float OrderInterval = 0.5f;
     const int MeasuredLimit = 512;
-    static TMP_FontAsset nativeFont;
-    Canvas canvas;
-    OverlayLayer[] layers;
-    Action draw;
-    TextMeshProUGUI measurer;
+    static TMP_FontAsset? nativeFont;
+    Parts? parts;
     readonly Dictionary<(string, float, float), Vector2> measured = new Dictionary<(string, float, float), Vector2>();
     float nextOrder;
-    string orderLine;
+    string? orderLine;
     bool visible;
+
+    sealed class Parts {
+        internal Parts(Canvas canvas, OverlayLayer[] layers, Action draw, TextMeshProUGUI measurer) {
+            Canvas = canvas; Layers = layers; Draw = draw; Measurer = measurer;
+        }
+        internal Canvas Canvas { get; }
+        internal OverlayLayer[] Layers { get; }
+        internal Action Draw { get; }
+        internal TextMeshProUGUI Measurer { get; }
+    }
+
+    Parts Built => parts ?? throw new InvalidOperationException("The world overlay canvas has been released.");
 
     internal static OverlayCanvas Create(Transform owner, Action draw) {
         var layer = Layers.UI;
@@ -40,21 +49,21 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     }
 
     void Build(Action onDraw) {
-        draw = onDraw;
-        canvas = GetComponent<Canvas>();
+        var canvas = GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.scaleFactor = 1;
         canvas.sortingOrder = -1;
         var ids = (OverlayLayerId[])Enum.GetValues(typeof(OverlayLayerId));
-        layers = new OverlayLayer[ids.Length];
+        var layers = new OverlayLayer[ids.Length];
         foreach (var id in ids) layers[(int)id] = new OverlayLayer(this, Child(transform, id.ToString()));
         var hidden = Child(transform, "Text measure");
         hidden.gameObject.AddComponent<CanvasGroup>().alpha = 0;
-        measurer = AddText(hidden, "Measure", 16);
+        var measurer = AddText(hidden, "Measure", 16);
         canvas.enabled = false;
+        parts = new Parts(canvas, layers, onDraw, measurer);
     }
 
-    internal OverlayLayer Layer(OverlayLayerId id) => layers[(int)id];
+    internal OverlayLayer Layer(OverlayLayerId id) => Built.Layers[(int)id];
 
     internal static Vector2 ToCanvas(Vector2 screen) => new Vector2(screen.x, -screen.y);
     internal static void Place(RectTransform view, Rect screen) {
@@ -90,6 +99,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         var key = (text, size, wrapWidth);
         if (measured.TryGetValue(key, out var known)) return known;
         if (measured.Count >= MeasuredLimit) measured.Clear();
+        var measurer = Built.Measurer;
         measurer.fontSize = size;
         measurer.textWrappingMode = wrapWidth > 0 ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         var result = measurer.GetPreferredValues(text ?? "", wrapWidth > 0 ? wrapWidth : 32767f, 32767f);
@@ -97,7 +107,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         return result;
     }
 
-    static TMP_FontAsset NativeFont() {
+    static TMP_FontAsset? NativeFont() {
         if (nativeFont != null) return nativeFont;
         try {
             foreach (var asset in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
@@ -107,19 +117,21 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     }
 
     void LateUpdate() {
-        if (layers == null) return;
-        try { draw?.Invoke(); }
+        if (parts == null) return;
+        var canvas = parts.Canvas;
+        var layers = parts.Layers;
+        try { parts.Draw(); }
         finally {
             var frame = Time.frameCount;
             var any = false;
             foreach (var layer in layers) any |= layer.EndFrame(frame);
-            if (any && (!visible || Time.unscaledTime >= nextOrder)) Order();
+            if (any && (!visible || Time.unscaledTime >= nextOrder)) Order(canvas);
             visible = any;
             if (canvas.enabled != any) canvas.enabled = any;
         }
     }
 
-    void Order() {
+    void Order(Canvas canvas) {
         nextOrder = Time.unscaledTime + OrderInterval;
         var manager = WindowManager.Shared;
         var native = manager == null ? null : manager.GetComponentInParent<Canvas>();
@@ -127,7 +139,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         var camera = native != null && native.renderMode == RenderMode.ScreenSpaceCamera ? native.worldCamera : null;
         var mode = camera != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
         if (canvas.renderMode != mode) canvas.renderMode = mode;
-        if (camera != null) {
+        if (native != null && camera != null) {
             canvas.worldCamera = camera;
             canvas.planeDistance = native.planeDistance;
             canvas.sortingLayerID = native.sortingLayerID;
@@ -152,8 +164,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     }
 
     internal void Release() {
-        draw = null;
-        layers = null;
+        parts = null;
         measured.Clear();
         if (this == null) return;
         gameObject.SetActive(false);
@@ -163,7 +174,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
 
 internal sealed class OverlayLayer {
     readonly OverlayCanvas canvas;
-    OverlayShapes shapes;
+    OverlayShapes? shapes;
     int shown = -1;
     internal RectTransform Root { get; }
 
@@ -177,7 +188,7 @@ internal sealed class OverlayLayer {
         if (!Root.gameObject.activeSelf) Root.gameObject.SetActive(true);
     }
     internal void Hide() => shown = -1;
-    internal OverlayShapes Shapes => shapes ?? (shapes = new OverlayShapes(canvas, Root));
+    internal OverlayShapes Shapes => shapes ??= new OverlayShapes(canvas, Root);
     internal OverlayPool<T> Pool<T>(Func<OverlayCanvas, RectTransform, T> create) where T : class, IOverlayView =>
         new OverlayPool<T>(parent => create(canvas, parent), Root);
 
