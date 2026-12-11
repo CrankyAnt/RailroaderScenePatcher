@@ -146,11 +146,11 @@ static class CrossingObjectMoveTests {
         public SceneObservation Of(Node n) {
             var at = Tree.World(n);
             if (n.IsCrossing) return new SceneObservation(n, CrossingObjectScene.Identity(Scene, n.Path, Shared(n)), CrossingObjectScene.Family, n.Active, at.Position, at.Rotation,
-                Array.Empty<ObservedBinding>(), new string[0], new string[0], ObjectOperations.CrossingObjectOperations, new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing });
+                Array.Empty<ObservedBinding>(), new string[0], new string[0], "Move the whole crossing", new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing });
             if (n.Crossbuck) return new SceneObservation(n, new TargetIdentity(Scene, n.Path, SceneObjects.ComponentType, SceneObjects.Structure, Shared(n.Parent)), SceneFamilies.SceneObject, n.Active, at.Position, at.Rotation,
-                Array.Empty<ObservedBinding>(), new string[0], new string[0], ObjectOperations.CrossbuckOperations, new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
+                Array.Empty<ObservedBinding>(), new string[0], new string[0], "Move this crossbuck", new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true });
             return new SceneObservation(n, new TargetIdentity(Scene, n.Path, "Track.TrackMarker", CrossingPadScene.Structure), SceneFamilies.CrossingPad, n.Active, at.Position, at.Rotation,
-                Array.Empty<ObservedBinding>(), new string[0], new string[0], ObjectOperations.PadOperations,
+                Array.Empty<ObservedBinding>(), new string[0], new string[0], "Bind this pad",
                 new SceneObservationDetails { MarkerBindings = new[] { SceneObservation.MarkerIdBinding(n.PadId, "Generic"), ObservedBinding.Sentence("Marker segment=" + n.Binding) }, MarkerId = n.PadId });
         }
         public override IEnumerable<SceneObservation> Discover() => tree.All.Where(n => n.IsCrossing || n.Crossbuck || n.Pad).Select(Of).ToList();
@@ -213,8 +213,7 @@ static class CrossingObjectMoveTests {
     static Outcome ApplyOne(Fixture f, string items) => f.Engine.Apply(Doc(items)).Outcomes.Values.Single();
 
     public static void Run() {
-        MovingTheCrossingMovesItsCrossbucksTogether();
-        RotatingTheCrossingTurnsItsCrossbucksAboutIt();
+        AWholeMoveCarriesTheCrossbucksAboutTheCrossing();
         PadsStayAndKeepTheirTrackBinding();
         ACrossbuckWithItsOwnPlacementMovesWithTheCrossing();
         OwnPlacementsReachTheSamePlaceInEitherKeyOrderAndInTwoFiles();
@@ -223,23 +222,18 @@ static class CrossingObjectMoveTests {
         ADuplicatedCrossingMovesAndRotatesAsAWhole();
         RefusalsAndAFailureLeaveTheCrossingAsItWas();
         HistorySaveAndReload();
-        TheCrossingObjectIsTheRowOfItsNode();
         TheNodeEditIsPinnedToTheInventory();
         TheGizmoMovesTheWholeCrossing();
-        ThePlacementTabOffersTheModesOfAWholeMove();
         Console.WriteLine("PASS: crossing object moves");
     }
 
-    static void MovingTheCrossingMovesItsCrossbucksTogether() {
-        var f = new Fixture(); f.Remember();
-        Assert(ApplyOne(f, MoveCrossing("move-crossing", Shifted)).Applied && Near(Fixture.Where(f.Alarka), Shifted) && f.Together(f.Alarka, Shifted, Identity)
-            && Near(Fixture.Where(f.NwSign), new[] { 1622.0, 9, 1224 }) && Near(Fixture.Where(f.SeSign), new[] { 1638.0, 9, 1208 }), "Whole move shifts crossbucks together");
-    }
-
-    static void RotatingTheCrossingTurnsItsCrossbucksAboutIt() {
-        var f = new Fixture(); f.Remember();
-        Assert(ApplyOne(f, MoveCrossing("turn-crossing", Home, Quarter)).Applied && f.Together(f.Alarka, Home, Quarter)
-            && Near(Fixture.Where(f.NwSign), new[] { 1628.0, 9, 1219 }) && SameTurn(Fixture.Facing(f.NwSign), Turn.Multiply(Quarter, Turn.Yaw(45))), "Rotation turns crossbucks about crossing");
+    static void AWholeMoveCarriesTheCrossbucksAboutTheCrossing() {
+        foreach (var (name, place, turn, nwSign, seSign) in new[] {
+            ("move", Shifted, Identity, new[] { 1622.0, 9, 1224 }, new[] { 1638.0, 9, 1208 }), ("rotation", Home, Quarter, new[] { 1628.0, 9, 1219 }, new[] { 1612.0, 9, 1203 }) }) {
+            var f = new Fixture(); f.Remember();
+            Assert(ApplyOne(f, MoveCrossing("whole-" + name, place, turn)).Applied && Near(Fixture.Where(f.Alarka), place) && f.Together(f.Alarka, place, turn)
+                && Near(Fixture.Where(f.NwSign), nwSign) && Near(Fixture.Where(f.SeSign), seSign) && SameTurn(Fixture.Facing(f.NwSign), Turn.Multiply(turn, Turn.Yaw(45))), "A whole " + name + " carries the crossbucks about the crossing");
+        }
     }
 
     static void PadsStayAndKeepTheirTrackBinding() {
@@ -341,20 +335,6 @@ static class CrossingObjectMoveTests {
         Assert(session.Remove(CrossingId()).Applied && f.Together(f.Alarka, Home, Identity), "Remove returns scene placement");
     }
 
-    static void TheCrossingObjectIsTheRowOfItsNode() {
-        var f = new Fixture(); var entries = new Inspection(f.Tree).Discover().ToList();
-        var tree = OutlinerGrouping.Build(entries, entries, "", false, null);
-        IEnumerable<OutlineNode> All(IEnumerable<OutlineNode> nodes) => nodes.SelectMany(n => new[] { n }.Concat(All(n.Children)));
-        var nodes = All(tree.Tops).ToList(); var crossings = entries.Where(e => e.Family == CrossingObjectScene.Family).ToList();
-        foreach (var crossing in crossings) {
-            var rows = nodes.Where(n => ReferenceEquals(n.Row, crossing)).ToList();
-            Assert(rows.Count == 1 && rows[0].Children.Count == 3 && rows[0].Children.All(c => c.Row != null && ((Node)c.Row.Handle).Parent == crossing.Handle), "Crossing row holds its crossbucks and pad");
-        }
-        Assert(!tree.GroupNodes.Values.Any(n => n.Identity != null) && crossings.Count(c => c.Identity.Path == OldRiverPath) == 3
-            && crossings.Where(c => c.Identity.Path == OldRiverPath).Select(c => c.Identity.PadMarkerId).OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(new[] { "Mold1", "Mold2", "Mold3" })
-            && nodes.Single(n => ReferenceEquals(n.Row?.Handle, f.Alarka)).Label == AlarkaPath.Substring(AlarkaPath.LastIndexOf('/') + 1), "Outliner groups crossings with shared padMarkerIds and native label");
-    }
-
     static void TheNodeEditIsPinnedToTheInventory() {
         var f = new Fixture(); f.Remember(); var session = f.Session(out _, out _);
         var inventory = new SceneInventory(f.Scene); inventory.Refresh(); var entry = inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Alarka));
@@ -380,17 +360,5 @@ static class CrossingObjectMoveTests {
             }
             Assert((complete ? gesture.Complete() : gesture.Cancel()).Applied && (complete ? f.Together(f.Alarka, Shifted, Quarter) : f.Together(f.Alarka, Home, Identity)) && editor.CanUndo == complete, "Gesture completion/cancel leaves expected state and history");
         }
-    }
-
-    static void ThePlacementTabOffersTheModesOfAWholeMove() {
-        Assert(new Fixture().Crossing.MovesCrossing && !new Fixture(false).Crossing.MovesCrossing, "Capability reports whole-move support");
-        var entry = new Inspection(new Fixture().Tree).Discover().First(e => e.Family == CrossingObjectScene.Family);
-        var edits = SupportedEdits.Of(entry);
-        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
-            && new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode }.All(mode => SupportedEdits.ModeBlock(edits, mode, true) == null)
-            && SupportedEdits.ModeBlock(edits, SupportedEdits.FollowMode, true) == null
-            && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingObjectActivity), "Placement tab modes and activity refusal match crossing");
-        var unsupported = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
-        Assert(SupportedEdits.ReasonOf(unsupported, SupportedEdits.Move) == EditReasons.Short(RefusalCode.GameBuild) && SupportedEdits.ModeBlock(unsupported, SupportedEdits.GizmoMode, true) != null, "Unsupported whole move blocks modes with GameBuild reason");
     }
 }

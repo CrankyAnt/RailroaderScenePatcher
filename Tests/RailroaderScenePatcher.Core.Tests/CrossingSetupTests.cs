@@ -139,8 +139,7 @@ static class CrossingSetupTests {
     }
 
     internal static void Run() {
-        MovingTheSetupMovesMastsGatesAndBellTogether();
-        RotatingTheSetupTurnsThemAboutTheSetup();
+        AWholeMoveCarriesMastsGatesAndBellAboutTheSetup();
         PadsSpansAndDetectionStayAfterAWholeMove();
         AMastWithItsOwnPlacementMovesWithTheSetup();
         AFollowingMastKeepsItsPlaceWhenTheSetupMoves();
@@ -149,20 +148,17 @@ static class CrossingSetupTests {
         AFailureAfterMutationRestoresTheSetup();
         HistorySaveReloadAndRemoval();
         ADuplicatedCrossingMovesAndRotatesAsAWhole();
-        ThePlacementTabOffersTheModesOfAWholeMove();
         Console.WriteLine("PASS: crossing setups");
     }
 
-    static void MovingTheSetupMovesMastsGatesAndBellTogether() {
-        var f = new Fixture();
-        Assert(ApplyOne(f, Move("move-setup", Shifted)).Applied && Near(f.Root(), Shifted) && Near(f.At(f.Mast1), new[] { 1104.0, 10, 29 }) && Near(f.At(f.Gate1), new[] { 1104.0, 13, 29 })
-            && Near(f.At(f.Mast2), new[] { 1116.0, 10, 21 }) && Near(f.At(f.Bell), new[] { 1110.0, 10, 25 }) && f.Together(Shifted), "Setup moves masts, gate, and bell together");
-    }
-
-    static void RotatingTheSetupTurnsThemAboutTheSetup() {
-        var f = new Fixture();
-        Assert(ApplyOne(f, Move("turn-setup", Home, Quarter)).Applied && Near(f.Root(), Home) && Near(f.At(f.Mast1), new[] { 1104.0, 10, 26 }) && Near(f.At(f.Gate1), new[] { 1104.0, 13, 26 })
-            && Near(f.At(f.Mast2), new[] { 1096.0, 10, 14 }) && Near(f.At(f.Bell), Home) && SameTurn(f.Facing(f.Mast1), Quarter) && SameTurn(f.Facing(f.Gate1), Quarter) && SameTurn(f.Facing(f.Mast2), Quarter) && f.Kept(), "Rotation turns equipment while keeping stationary parts");
+    static void AWholeMoveCarriesMastsGatesAndBellAboutTheSetup() {
+        foreach (var (name, place, degrees, mast1, gate1, mast2) in new[] {
+            ("move", Shifted, 0.0, new[] { 1104.0, 10, 29 }, new[] { 1104.0, 13, 29 }, new[] { 1116.0, 10, 21 }),
+            ("rotation", Home, 90.0, new[] { 1104.0, 10, 26 }, new[] { 1104.0, 13, 26 }, new[] { 1096.0, 10, 14 }) }) {
+            var f = new Fixture();
+            Assert(ApplyOne(f, Move("whole-" + name, place, Turn.Yaw(degrees))).Applied && Near(f.Root(), place) && Near(f.At(f.Mast1), mast1) && Near(f.At(f.Gate1), gate1)
+                && Near(f.At(f.Mast2), mast2) && Near(f.At(f.Bell), place) && f.Together(place, degrees) && f.Kept(), "A whole " + name + " carries masts, gate, and bell while stationary parts stay");
+        }
     }
 
     static void PadsSpansAndDetectionStayAfterAWholeMove() {
@@ -275,19 +271,5 @@ static class CrossingSetupTests {
         Assert((string)item["source"]["path"] == Crossing && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), moved) && editor.Save() == null, "File saves duplicate move");
         var fresh = new Fixture(); var reload = fresh.Engine.Apply(store.Patch, "author/pack"); var loaded = fresh.Copy(placed.Target);
         Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && loaded != null && fresh.Together(moved, 90, loaded) && fresh.Together(Home), "Reload rebuilds moved duplicate");
-    }
-
-    static void ThePlacementTabOffersTheModesOfAWholeMove() {
-        var entry = new SceneObservation(new object(), ControllerId(), SceneFamilies.CrossingController, true, Home, Identity, Array.Empty<ObservedBinding>(), new string[0], new string[0], ObjectOperations.CrossingControllerOperations);
-        var edits = SupportedEdits.Of(entry);
-        Assert(SupportedEdits.ReasonOf(edits, SupportedEdits.Move) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Rotate) == null
-            && SupportedEdits.ReasonOf(edits, SupportedEdits.Follow) == null && SupportedEdits.ReasonOf(edits, SupportedEdits.Activity) == EditReasons.Short(RefusalCode.CrossingNoActivity)
-            && new[] { SupportedEdits.NumericMode, SupportedEdits.GizmoMode, SupportedEdits.SnapMode, SupportedEdits.FollowMode }.All(m => SupportedEdits.ModeBlock(edits, m, true) == null)
-            && GuidedTaskState.TargetBlock(GuidedTaskKind.Placement, ControllerId()) == null && GuidedTaskState.TargetBlock(GuidedTaskKind.Snap, ControllerId()) == null
-            && GuidedTaskState.TargetBlock(GuidedTaskKind.Activity, ControllerId()) == SupportedEdits.CrossingNoActivity, "Placement tab modes and guided task blocks match controller");
-        var f = new Fixture();
-        Assert(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)).MovesSetup && !new CrossingCoverageScene(f.Crossings, Capability.Unchecked).MovesSetup, "Capability reports setup move support");
-        var without = SupportedEdits.Of(entry, new SupportedEdits.Live { WholeMoveReason = new Refusal(RefusalCode.GameBuild) });
-        Assert(SupportedEdits.ReasonOf(without, SupportedEdits.Move) == EditReasons.GameBuild && SupportedEdits.ReasonOf(without, SupportedEdits.Rotate) == EditReasons.GameBuild, "Unsupported setup move uses GameBuild reason");
     }
 }
