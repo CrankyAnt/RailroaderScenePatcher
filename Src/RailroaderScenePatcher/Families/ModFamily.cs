@@ -71,7 +71,7 @@ namespace RailroaderScenePatcher.Families {
         internal CrossingObjectScene CrossingObjectScene { get; set; }
 
         internal string UnavailableReason(string key) => unavailableReasons.TryGetValue(key, out var reason) ? reason : null;
-        internal void RecordUnavailable(string structure, string key, string reason) {
+        internal void RecordUnavailable(string? structure, string key, string reason) {
             if (structure != null) {
                 Capabilities.AddUnavailable(structure, reason);
                 unavailableReasons[structure] = reason;
@@ -105,9 +105,9 @@ namespace RailroaderScenePatcher.Families {
         /// <summary>Stable family identifier used by <see cref="ModFamilyRegistry"/>.</summary>
         public abstract FamilyId FamilyId { get; }
         /// <summary>Serialized patch structure identifier, or null for inspection-only families.</summary>
-        public virtual string Structure => FamilyId.Descriptor()?.Structure;
+        public virtual string? Structure => FamilyId.Descriptor()?.Structure;
         /// <summary>Shared capability-unavailable log key for within-load deduplication.</summary>
-        protected virtual string UnavailableLogKey => FamilyId.ToFamilyName();
+        protected virtual string UnavailableLogKey => FamilyDescriptors.Of(FamilyId).Name;
         /// <summary>When true, registered before world-level terrain and ground-mask setup.</summary>
         public virtual bool RegisterEarly => false;
         /// <summary>When true, attaches ground-mask tracking to the created handler.</summary>

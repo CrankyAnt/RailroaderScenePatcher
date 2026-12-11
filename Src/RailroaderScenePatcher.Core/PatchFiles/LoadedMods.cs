@@ -54,7 +54,7 @@ public sealed class LoadedScenePatchFile {
             catch { return null; }
         }
     }
-    public void WriteLog(int attempt, IReadOnlyList<string> mapIds) {
+    public void WriteLog(int attempt, IReadOnlyList<string>? mapIds) {
         var warning = Warning(mapIds);
         if (warning != null) PatcherLog.Warning(warning);
         PatcherLog.Debug(() => DebugLine(attempt, mapIds));
@@ -64,7 +64,7 @@ public sealed class LoadedScenePatchFile {
         return map != null && maps.Count != 0 && !maps.Contains(map, StringComparer.Ordinal);
     }
     /// <summary>The player-mode log warning, or null when the Log window already shows the failure or the file targets another map.</summary>
-    public string? Warning(IReadOnlyList<string> mapIds) {
+    public string? Warning(IReadOnlyList<string>? mapIds) {
         var maps = mapIds ?? Array.Empty<string>();
         var name = (Mod.Source.Name ?? Mod.Source.Identifier) + " [" + Mod.Source.Identifier + "]";
         if (Result == null) {
@@ -82,9 +82,9 @@ public sealed class LoadedScenePatchFile {
             " because the game can't apply " + (unsupported.Length == 1 ? "it" : "them") + " in play: " + Sentence(String.Join("; ", unsupported.Select(o => o.Key + ": " + (o.Value.Error ?? "").TrimEnd('.')))) + " " + PatcherLog.ReportToAuthor;
     }
     static string Sentence(string text) { text = (text ?? "").Trim(); return text.EndsWith(".", StringComparison.Ordinal) ? text : text + "."; }
-    public static string AttemptLabel(int attempt, IReadOnlyList<string> mapIds) =>
+    public static string AttemptLabel(int attempt, IReadOnlyList<string>? mapIds) =>
         "load attempt " + attempt + ", map " + (mapIds == null || mapIds.Count == 0 ? "unknown" : mapIds[0]);
-    public string DebugLine(int attempt, IReadOnlyList<string> mapIds) {
+    public string DebugLine(int attempt, IReadOnlyList<string>? mapIds) {
         var maps = mapIds ?? Array.Empty<string>();
         var source = Mod.Source;
         var start = AttemptLabel(attempt, maps) +

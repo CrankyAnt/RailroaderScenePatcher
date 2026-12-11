@@ -66,7 +66,7 @@
     "Src/RailroaderScenePatcher/Railroader/MapEditorAccess.cs": ["CA1859", "CS8603", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/MemberCheck.cs": ["CS8603", "CS8625", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/MilepostAccess.cs": ["CS8604", "IDE0161"],
-    "Src/RailroaderScenePatcher/Railroader/ModScenePatchFiles.cs": ["CA1825", "CA1859", "CS8600", "CS8603", "CS8604", "CS8618", "CS8625", "IDE0161"],
+    "Src/RailroaderScenePatcher/Railroader/ModScenePatchFiles.cs": ["CA1825", "CA1859", "CS8600", "CS8603", "IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/NativeGizmoInput.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/NativeMarkerLocation.cs": ["IDE0161"],
     "Src/RailroaderScenePatcher/Railroader/NativeTrackPoses.cs": ["CA1825", "CS8603", "CS8604", "IDE0161"],

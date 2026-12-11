@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
@@ -109,7 +110,7 @@ public sealed class KeptGeometry<T> {
     readonly int limit;
     public KeptGeometry(int limit) { this.limit = limit > 0 ? limit : throw new ArgumentOutOfRangeException(nameof(limit)); }
     public int Count => kept.Count;
-    public bool TryGet(MarkingKey key, out T value) => kept.TryGetValue(key, out value);
+    public bool TryGet(MarkingKey key, [MaybeNullWhen(false)] out T value) => kept.TryGetValue(key, out value);
     public void Keep(MarkingKey key, T value) {
         if (!kept.ContainsKey(key) && kept.Count >= limit) kept.Clear();
         kept[key] = value;

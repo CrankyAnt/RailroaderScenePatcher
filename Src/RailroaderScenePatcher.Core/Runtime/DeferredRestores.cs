@@ -18,7 +18,7 @@ public sealed class RestoreTargets {
         var maps = mapIds ?? Array.Empty<string>();
         var patches = mapPatchIds ?? Array.Empty<string>();
         foreach (var mod in mods ?? Enumerable.Empty<LoadedMod>()) {
-            if (mod == null || !mod.Applicable || mod.Json == null) continue;
+            if (mod == null || !mod.Applicable) continue;
             try {
                 var file = ScenePatchFile.Load(mod.Json);
                 if (!file.CanWrite) continue;

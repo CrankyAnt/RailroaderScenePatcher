@@ -17,8 +17,8 @@ internal sealed class HierarchyComponent {
 }
 internal static class HierarchyDependencies {
     internal static bool IsOutput(bool createdAtRuntime, bool belowOutputContainer) => createdAtRuntime || belowOutputContainer;
-    internal static bool BelowContainer<T>(T node, IEnumerable<T> containers, Func<T, T> parent) where T : class {
-        var held = (containers ?? Enumerable.Empty<T>()).Where(c => c != null).ToArray();
+    internal static bool BelowContainer<T>(T? node, IEnumerable<T?>? containers, Func<T, T?> parent) where T : class {
+        var held = (containers ?? Enumerable.Empty<T?>()).OfType<T>().ToArray();
         if (node == null || held.Length == 0 || held.Contains(node)) return false;
         for (var up = parent(node); up != null; up = parent(up)) if (held.Contains(up)) return true;
         return false;

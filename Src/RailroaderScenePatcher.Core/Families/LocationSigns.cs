@@ -162,9 +162,9 @@ namespace RailroaderScenePatcher.Core.Families {
             }
         }
 
-        public override string MinimumPatcherVersion(TargetIdentity target) => RequiredVersion(target);
+        public override string? MinimumPatcherVersion(TargetIdentity target) => RequiredVersion(target);
         // Version requirement applies even when the capability is unavailable in this build.
-        public static string RequiredVersion(TargetIdentity target) =>
+        public static string? RequiredVersion(TargetIdentity? target) =>
             target != null && target.Component == CullerType && (target.Structure == null || target.Structure == Structure) && (target.Scene != SylvaScene || target.Path != SylvaPath) ? PatternVersion : null;
 
         public void Dispose() {

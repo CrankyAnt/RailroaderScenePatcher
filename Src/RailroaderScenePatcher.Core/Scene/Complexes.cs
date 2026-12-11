@@ -47,16 +47,16 @@ public sealed class Complex {
 
 public static class Complexes {
     /// <summary>Groups objects; the outermost group wins, bridge constructions take their switched targets, crossings drop whistle signs, and synchronizers don't group piles.</summary>
-    public static IReadOnlyList<Complex> Of(IReadOnlyList<GroupObject> objects) {
+    public static IReadOnlyList<Complex> Of(IReadOnlyList<GroupObject?> objects) {
         if (objects == null) throw new ArgumentNullException(nameof(objects));
-        var crossings = new HashSet<object>(objects.Where(o => o != null && o.CrossingController).Select(o => o.Node));
-        var tops = new HashSet<object>(objects.Where(o => o != null && o.TopSceneObject).Select(o => o.Node));
+        var crossings = new HashSet<object>(objects.OfType<GroupObject>().Where(o => o.CrossingController).Select(o => o.Node));
+        var tops = new HashSet<object>(objects.OfType<GroupObject>().Where(o => o.TopSceneObject).Select(o => o.Node));
         var switched = new Dictionary<object, object>();
-        foreach (var controller in objects.Where(o => o != null && o.ConstructionController))
+        foreach (var controller in objects.OfType<GroupObject>().Where(o => o.ConstructionController))
             foreach (var target in controller.Targets) if (!switched.ContainsKey(target)) switched[target] = controller.Node;
-        var nodes = new HashSet<object>(objects.Where(o => o != null).Select(o => o.Node));
+        var nodes = new HashSet<object>(objects.OfType<GroupObject>().Select(o => o.Node));
         var holders = new Dictionary<object, object>();
-        foreach (var controller in objects.Where(o => o != null && o.ConstructionController))
+        foreach (var controller in objects.OfType<GroupObject>().Where(o => o.ConstructionController))
             for (var t = 0; t < controller.Targets.Count && t < controller.TargetsAbove.Count; t++) {
                 if (nodes.Contains(controller.Targets[t])) continue;
                 var holder = controller.TargetsAbove[t].FirstOrDefault(node => node != null && nodes.Contains(node));
@@ -89,12 +89,12 @@ public static class Complexes {
         }
         return order.Where(key => members[key].Count > 1).Select(key => {
             var held = members[key];
-            var root = key.Key == ComplexKind.SceneObject && held.Any(i => objects[i].ChildObject) ? AnchorIndex(held, objects, key.Value) : -1;
+            var root = key.Key == ComplexKind.SceneObject && held.Any(i => objects[i]?.ChildObject == true) ? AnchorIndex(held, objects, key.Value) : -1;
             return new Complex(key.Key, key.Value, held.AsReadOnly(), root);
         }).ToArray();
     }
-    static int AnchorIndex(List<int> held, IReadOnlyList<GroupObject> objects, object anchor) {
-        foreach (var i in held) if (ReferenceEquals(objects[i].Node, anchor) || Equals(objects[i].Node, anchor)) return i;
+    static int AnchorIndex(List<int> held, IReadOnlyList<GroupObject?> objects, object anchor) {
+        foreach (var i in held) if (objects[i] is { } item && (ReferenceEquals(item.Node, anchor) || Equals(item.Node, anchor))) return i;
         return -1;
     }
     static bool ContainsAny(IEnumerable<object> nodes, HashSet<object> set) {

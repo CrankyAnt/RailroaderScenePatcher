@@ -190,7 +190,7 @@ public sealed class PatchRuntime {
             var mods = discover();
             var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
             foreach (var mod in mods) {
-                if (mod == null || !mod.Applicable || mod.Error != null) continue;
+                if (mod == null || !mod.Applicable) continue;
                 var file = ScenePatchFile.Load(mod.Json);
                 if (!file.CanWrite || SceneTargetMapCheck.Check(engine.Scene, (string)file.Root["sourceMap"]!["mapId"]!).Status != SceneTargetMapStatus.Valid) continue;
                 foreach (var entry in file.Modifications.Properties()) {

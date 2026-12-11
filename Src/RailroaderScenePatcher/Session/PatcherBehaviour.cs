@@ -358,7 +358,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         try { maps = ModScenePatchFiles.MapIds(); } catch { }
         foreach (var scenePatchFile in scenePatchFiles) {
             var mod = scenePatchFile.Mod;
-            try { scenePatchFile.WriteLog(LoadAttempt.Number, maps!); } catch { }
+            try { scenePatchFile.WriteLog(LoadAttempt.Number, maps); } catch { }
             try {
                 if (scenePatchFile.PresentationError != null) PatcherLog.Warning(Describe(mod, scenePatchFile.PresentationError, toMaintainer: true));
                 if (scenePatchFile.Result == null) { if (mod.Error != null) EditedScenePatchFileDiagnostic(mod, Describe(mod, mod.Error)); continue; }
@@ -505,7 +505,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         Requests.Refreshed();
         pendingEditDrafts = null;
         ShowEditBusy();
-        ModScenePatchFiles.Written = null!;
+        ModScenePatchFiles.Written = null;
         if (attachment == null) return;
         MapEditorEditingHooks.Detach(attachment);
         attachment.Dispose(); attachment = null;

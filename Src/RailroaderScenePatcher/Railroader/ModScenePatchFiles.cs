@@ -13,7 +13,7 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Railroader {
     internal static class ModScenePatchFiles {
         internal const string PatcherId = LoadedMod.PatcherId;
-        internal static Action<string> Written;
+        internal static Action<string?>? Written;
         internal static string ReadUtf8(string path) => ModStorage.Decode(File.ReadAllBytes(path));
         // Only write to the active edited mod; layer/terrain-only mods are not edit targets.
         internal static ModStorage ActiveStorage() {
