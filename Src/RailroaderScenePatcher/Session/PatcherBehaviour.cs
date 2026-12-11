@@ -376,7 +376,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void ReconcileMarkerWarning(LoadedMod mod, string operation, Outcome outcome) {
-        if (markerWorld == null || !(outcome.ResolvedTarget is GameObject target) || target == null) return;
+        if (markerWorld == null || !mod.Applicable || !(outcome.ResolvedTarget is GameObject target) || target == null) return;
         var scenePatchFile = JObject.Parse(mod.Json);
         var entry = scenePatchFile["modifications"]?[operation] as JObject ?? throw new InvalidOperationException("The scene patch file has no modification " + operation);
         if (entry["relationships"]?["trackMarker"] is not JObject bindingToken || bindingToken["segment"]?.Type != JTokenType.String) return;

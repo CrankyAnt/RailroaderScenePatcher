@@ -201,7 +201,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings {
                     + " -> deleted. The patcher removes the circuit and its detection spans.");
             return lines;
         }
-        internal static bool Same(CrossingCoverage a, CrossingCoverage b) {
+        internal static bool Same(CrossingCoverage? a, CrossingCoverage? b) {
             if (a == null || b == null) return a == b;
             return a.circuits.Count == b.circuits.Count && a.circuits.All(c => CircuitCoverage.Same(c.Value, b[c.Key])) && a.Residue.SequenceEqual(b.Residue, StringComparer.Ordinal);
         }

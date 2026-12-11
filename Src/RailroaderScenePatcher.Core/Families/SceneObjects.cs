@@ -507,7 +507,7 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
     }
     Func<object, bool> Fixed(IReadOnlyList<TrackPlacedObjects.Kept>? kept) => part => holds.Follows(part) || kept != null && kept.Any(one => ReferenceEquals(one.Target, part));
     public override FamilyId FamilyId => FamilyId.SceneObject;
-    public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
+    public override string? MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
 }
 public sealed class ChildObjects : PartTargetHandler {
     public const string Structure = "child-object-v1", ComponentType = SceneObjects.ComponentType, RequiredVersion = "0.5.0";
@@ -536,5 +536,5 @@ public sealed class ChildObjects : PartTargetHandler {
             ?? (state?.Active == false ? World.DisableRefusal(target) : null);
         if (refusal != null) throw new InvalidOperationException(refusal);
     }
-    public override string MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
+    public override string? MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
 }

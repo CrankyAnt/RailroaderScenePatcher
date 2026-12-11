@@ -27,7 +27,9 @@ internal static class MarkerIdClaims {
 
     internal static Dictionary<string, List<PatchSource>> Loaded(SceneTargetHandler scene, IEnumerable<LoadedMod> mods) {
         var claims = new Dictionary<string, List<PatchSource>>(StringComparer.Ordinal);
-        foreach (var mod in mods.Where(mod => mod?.Applicable == true).GroupBy(mod => mod.Source.Identifier, StringComparer.Ordinal).Select(group => group.First())) {
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var mod in mods) {
+            if (mod == null || !mod.Applicable || !read.Add(mod.Source.Identifier)) continue;
             var file = ScenePatchFile.Load(mod.Json);
             if (!file.CanWrite || (string?)file.Root["sourceMap"]?["mapId"] is not string mapId || SceneTargetMapCheck.Problem(scene, mapId) != null) continue;
             foreach (var id in file.Items.SelectMany(Declarations).Where(id => ReplacementMarkerIds.Problem(id) == null).Distinct(StringComparer.Ordinal)) {

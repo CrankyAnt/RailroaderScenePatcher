@@ -72,17 +72,17 @@ static class RecoveryTests {
             scene.Objects["p"] = new List<object> { box }; scene.Objects["q"] = new List<object> { other };
             var storage = new ModStorage(folder.Root);
             var mod = LoadedMod.Read("author/mod", storage.ReadModInfo(), storage.ReadScenePatchFile());
-            var result = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] { mod }, null).Single().Result;
+            var result = NotNull(new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] { mod }, null).Single().Result);
             Assert(result.Error == null && result.Outcomes["known"].Applied && box.X == 12 && !result.Outcomes["future"].Applied
                 && !result.Outcomes["nested"].Applied && other.X == -50 && folder.Bytes.SequenceEqual(before), "Known entry applies beside unexecuted unknown content");
             var w = new World(storage);
             Assert(w.Session.Blocked == null && w.Session.ScenePatchFileDiagnostics.Count == 2 && w.Session.ScenePatchFileDiagnostics.All(d => d.Path.StartsWith("modifications.", StringComparison.Ordinal)), "Editor diagnoses unexecuted entries");
             w.MapEditor.NativeEdit(1); Assert(w.MapEditor.Save() == null && folder.Bytes.SequenceEqual(before), "Native-only Save leaves file unchanged");
             Assert(w.Session.Edit(P, At(130), null).Applied && w.MapEditor.Save() == null, "Known entry edits and saves");
-            var saved = JObject.Parse(storage.ReadScenePatchFile());
+            var saved = JObject.Parse(NotNull(storage.ReadScenePatchFile()));
             Assert(JToken.DeepEquals(saved["futureRoot"], JObject.Parse(text)["futureRoot"]) && (bool)NotNull(NotNull(saved["sourceMap"])["futureMap"])
                 && (int)NotNull(NotNull(NotNull(NotNull(saved["modifications"])["future"])["futureOperation"])["speed"]) == 3
-                && (bool)NotNull(NotNull(NotNull(NotNull(saved["modifications"])["nested"])["placement"])["futureSnap"]) && storage.ReadScenePatchFile().Contains("1.50"), "Save preserves every unknown field");
+                && (bool)NotNull(NotNull(NotNull(NotNull(saved["modifications"])["nested"])["placement"])["futureSnap"]) && NotNull(storage.ReadScenePatchFile()).Contains("1.50"), "Save preserves every unknown field");
         }
     }
 
@@ -116,9 +116,9 @@ static class RecoveryTests {
             var results = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] {
                 LoadedMod.Read("author/versioned", Info(Patcher), text),
                 LoadedMod.Read("author/current", Info(Patcher), Doc(Mod("move", "other", Fixed(150)))) }, null);
-            var versioned = results[0].Result;
+            var versioned = NotNull(results[0].Result);
             Assert(versioned.Error != null && versioned.Outcomes.Count == 0
-                && box.X == 0 && scene.MutationCalls == 1 && results[1].Result.Outcomes["move"].Applied && other.X == 50, name + ": runtime isolates versioned file");
+                && box.X == 0 && scene.MutationCalls == 1 && NotNull(results[1].Result).Outcomes["move"].Applied && other.X == 50, name + ": runtime isolates versioned file");
             var w = new World(text);
             Assert(w.Session.Blocked != null && !w.Session.Edit(P, At(112), null).Applied
                 && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", name + ": editor protects file");
@@ -274,7 +274,7 @@ static class RecoveryTests {
         }) + "\n  }\n}\n";
         var files = new MemoryFiles(); var storage = new ModStorage("C:/Mods/Pack", files);
         var written = ModStorage.Utf8.GetBytes(text); files.Data[storage.PatchPath] = written.ToArray();
-        var result = f.Engine.Apply(storage.ReadScenePatchFile(), "author/pack");
+        var result = f.Engine.Apply(NotNull(storage.ReadScenePatchFile()), "author/pack");
         Assert(result.Error == null, "Mixed retired/valid file loads");
         foreach (var id in new[] { "group-old", "part-old", "sign-old" })
             Assert(!result.Outcomes[id].Applied && result.Outcomes[id].Failure == FailureKind.Refused, id + " fails cleanly");

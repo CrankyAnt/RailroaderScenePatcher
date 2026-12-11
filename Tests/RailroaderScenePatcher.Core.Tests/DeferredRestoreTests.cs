@@ -17,7 +17,7 @@ static class DeferredRestoreTests {
     static string Doc(string map, params string[] items) => "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"" + map + "\"},\"modifications\":{" + String.Join(",", items) + "}}";
     static string Segments(string id, string target, string relationship) => "\"" + id + "\":{" + target + ",\"relationships\":{\"constructionSegments\":" + relationship + "},\"dependsOn\":[]}";
     static string Repair(string id, string path, params string[] ids) => Segments(id, Target(path), "{\"segments\":[" + String.Join(",", ids.Select(s => "\"" + s + "\"")) + "]}");
-    static LoadedMod Mod(string id, string json, bool applicable = true) => new LoadedMod(new PatchSource(id, id, "1.0.0"), json, applicable ? new[] { LoadedMod.PatcherId } : Array.Empty<string>());
+    static LoadedMod Mod(string id, string? json, bool applicable = true) => new LoadedMod(new PatchSource(id, id, "1.0.0"), json, applicable ? new[] { LoadedMod.PatcherId } : Array.Empty<string>());
     static readonly HashSet<string> Track = new HashSet<string>(StringComparer.Ordinal) { "S-bryson-a", "S-bryson-b", "S-almond", "S-ela" };
     static bool OnTrack(string id) => Track.Contains(id);
 

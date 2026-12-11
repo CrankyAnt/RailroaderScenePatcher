@@ -189,7 +189,7 @@ static class ChildObjectTests {
         var before = f.World.Mutations;
         var json = Doc(Mod("yard", Yard, SceneObjects.Structure, active: false), Mod("post-as-part", Post, ChildObjects.Structure, GroupTarget), Part("move-jetty", "Jetty", JettyTarget, JettyTurn));
         var diagnostics = new TestDiagnostics();
-        var result = new PatchRuntime(f.Engine, diagnostics, "0.5.0", "0.6.3").ApplyLoaded(new[] { new LoadedMod(new PatchSource("example/map", "Example Map", "1.0.0", "Example author"), json, null, editTarget: true) }, null).Single().Result;
+        var result = NotNull(new PatchRuntime(f.Engine, diagnostics, "0.5.0", "0.6.3").ApplyLoaded(new[] { new LoadedMod(new PatchSource("example/map", "Example Map", "1.0.0", "Example author"), json, null, editTarget: true) }, null).Single().Result);
         var warning = diagnostics.Failures.Single(failure => failure.Operation == "yard");
         Assert(warning.Cause == FailureCause.InvalidDefinition, "Diagnostic reports the invalid definition");
         var yard = result.Outcomes["yard"]; var part = result.Outcomes["post-as-part"];
@@ -351,7 +351,7 @@ static class ChildObjectTests {
                     new LoadedMod(new PatchSource("author/parts", "Parts", "1.0.0"), Doc(part), PatcherDependency),
                     new LoadedMod(new PatchSource("author/groups", "Groups", "1.0.0"), Doc(group), PatcherDependency) };
                 var results = new PatchRuntime(twoFiles.Engine, new TestDiagnostics(), "0.5.0", "test").ApplyLoaded(partFirst ? mods : mods.Reverse(), null).ToArray();
-                Assert(results.Length == 2 && results.All(r => r.Result.Outcomes.Values.Single().Applied), "Two mods apply"); CheckOrder(twoFiles);
+                Assert(results.Length == 2 && results.All(r => NotNull(r.Result).Outcomes.Values.Single().Applied), "Two mods apply"); CheckOrder(twoFiles);
             }
         }
     }

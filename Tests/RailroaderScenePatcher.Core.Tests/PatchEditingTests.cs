@@ -144,7 +144,7 @@ static class PatchEditingTests {
         Assert(accepted.Session.Blocked == null && accepted.Box.X == 12 && accepted.Session.Edit(P, PlacementAt(130), null).Applied && accepted.MapEditor.Save() == null
             && MapId(accepted.Saved) == "rr/bushnell-whittier", "Bottom layer accepted");
         var other = InPatch(Doc(Mod("move-p", "p", Fixed(112))).Replace("\"mapId\":\"map\"", "\"mapId\":\"other/map\""));
-        var otherHint = other.Session.ScenePatchFileDiagnostics.Single(d => d.Path == "sourceMap.mapId").Expected;
+        var otherHint = NotNull(other.Session.ScenePatchFileDiagnostics.Single(d => d.Path == "sourceMap.mapId").Expected);
         Assert(NotNull(other.Session.Blocked).StartsWith(SceneTargetMapCheck.Mismatch, StringComparison.Ordinal) && otherHint.Contains("rr/bushnell-whittier") && !otherHint.Contains("author/station-patch"), "Known maps exclude map patches");
         var caps = new SceneCapabilities(() => maps) { MapPatches = () => new[] { "author/station-patch" } };
         Assert(caps.MapPatchIds.SequenceEqual(StationPatch) && MapPatchRefusal(SceneTargetMapCheck.Problem(caps, "author/station-patch"))
@@ -285,7 +285,7 @@ static class PatchEditingTests {
     static void AnUnrecordedOwnSaveIsLoggedAndAnnouncedAgain() {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         WithFolder(saved, new Store().Info, root => {
-            var announced = new List<string>(); var failures = 2;
+            var announced = new List<string?>(); var failures = 2;
             var storage = new ModStorage(root, new FaultyFiles(), text => { if (failures-- > 0) throw new InvalidOperationException("recorder unavailable"); announced.Add(text); });
             var log = new RecordingLog(); var previous = PatcherLog.Output; PatcherLog.Output = log;
             try {
@@ -305,7 +305,7 @@ static class PatchEditingTests {
     static void AnUnrecordedOwnSaveStaysTheEditorsOwn() {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         WithFolder(saved, new Store().Info, root => {
-            var announced = new List<string>(); var failures = 1;
+            var announced = new List<string?>(); var failures = 1;
             var storage = new ModStorage(root, new FaultyFiles(), text => { if (failures-- > 0) throw new InvalidOperationException("recorder unavailable"); announced.Add(text); });
             var previous = PatcherLog.Output; PatcherLog.Output = new RecordingLog();
             try {
@@ -330,7 +330,7 @@ static class PatchEditingTests {
         }) {
             var metadata = name == PatchEditingSession.Metadata; var info = Info(metadata ? "0.0.1" : "0.5.0");
             WithFolder(patch, info, root => {
-                var files = new FaultyFiles(); var announced = new List<string>(); var storage = new ModStorage(root, files, announced.Add);
+                var files = new FaultyFiles(); var announced = new List<string?>(); var storage = new ModStorage(root, files, announced.Add);
                 var w = NewWorld(patch, info, storage); var before = Listing(root);
                 var patchBytes = patch == null ? null : File.ReadAllBytes(storage.PatchPath); var infoBytes = File.ReadAllBytes(storage.InfoPath);
                 w.Session.Edit(P, PlacementAt(130), null);

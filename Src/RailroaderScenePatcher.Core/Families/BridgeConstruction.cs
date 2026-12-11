@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public bool IsDetached { get; }
         public IReadOnlyList<string> Sorted => Ids.OrderBy(id => id, StringComparer.Ordinal).ToArray();
         public string Display => IsDetached ? "detached" : Ids.Count == 0 ? "none" : String.Join(", ", Sorted);
-        public static bool Same(ConstructionSegments a, ConstructionSegments b) {
+        public static bool Same(ConstructionSegments? a, ConstructionSegments? b) {
             if (a == null || b == null) return a == b;
             if (a.IsDetached || b.IsDetached) return a.IsDetached == b.IsDetached;
             return new HashSet<string>(a.Ids, StringComparer.Ordinal).SetEquals(b.Ids);

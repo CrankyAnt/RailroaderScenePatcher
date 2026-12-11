@@ -98,8 +98,8 @@ static class MultipleModTests {
                 LoadedMod.Read("d/no-dependency", Info("Undeclared"), Doc(MarkerId("second", "Mshared")))
             }).ToArray();
             var result = runtime.ApplyLoaded(order, null); runtime.ApplyLoaded(order, null);
-            Check(first.Id == "Mfirst" && second.Id == "Msecond" && result.Take(2).All(f => f.Result.Outcomes["replace"].Failure == FailureKind.Refused)
-                && result.Single(f => f.Mod == a).Result.Outcomes["independent"].Applied && !first.Active, "Competing IDs refused while independent applies");
+            Check(first.Id == "Mfirst" && second.Id == "Msecond" && result.Take(2).All(f => NotNull(f.Result).Outcomes["replace"].Failure == FailureKind.Refused)
+                && NotNull(result.Single(f => f.Mod == a).Result).Outcomes["independent"].Applied && !first.Active, "Competing IDs refused while independent applies");
         }
     }
 
@@ -110,7 +110,7 @@ static class MultipleModTests {
             LoadedMod.Read("a/first", Info("First", Patcher), Doc(MarkerId("first", "Mshared"))),
             LoadedMod.Read("b/second", Info("Second", Patcher), Doc(crossing))
         }, null);
-        Check(first.Id == "Mfirst" && result.All(f => f.Result.Outcomes.Values.Single().Error?.Contains("Mshared") == true), "Part marker ID and replacement ID conflict");
+        Check(first.Id == "Mfirst" && result.All(f => NotNull(f.Result).Outcomes.Values.Single().Error?.Contains("Mshared") == true), "Part marker ID and replacement ID conflict");
     }
 
     static void EditorChecksApplicableAndUnsavedDeclarations() {
@@ -152,7 +152,7 @@ static class MultipleModTests {
         var unrelated = LoadedMod.Read("c/unrelated", Info("Unrelated", Patcher), Doc(Move("move", "other", 30)));
         var files = runtime.ApplyLoaded(new[] { baseMod, extension, unrelated }, notices);
         Check(messages.Rows.Count == 2 && messages.Rows.All(r => r.Operation == "twin")
-            && files.All(d => d.Result.Outcomes.Values.Where(o => o.ResolvedTarget != null).All(o => o.Applied)) && sign.X == 20 && other.X == 30, "Overlap does not block application");
+            && files.All(d => NotNull(d.Result).Outcomes.Values.Where(o => o.ResolvedTarget != null).All(o => o.Applied)) && sign.X == 20 && other.X == 30, "Overlap does not block application");
     }
 
     sealed class FailingMessages : IPatchDiagnostics {
@@ -174,9 +174,9 @@ static class MultipleModTests {
             LoadedMod.Read("d/no-metadata", "{broken", Doc(Move("own", "later", 99))),
             LoadedMod.Read("e/later", Info("Later", Patcher), Doc(Move("shared", "shared", 5) + "," + Move("own", "later", 5))),
         }, notices);
-        var partial = files[1].Result;
+        var partial = NotNull(files[1].Result);
         Check(earlier.X == 1 && partial.Outcomes["ok"].Applied && independent.X == 2 && !partial.Outcomes["fail"].Applied && failing.X == 6 && !partial.Outcomes["after"].Applied && dependent.X == 0, "Failures restore target and withhold dependents");
-        Check(files[2].Result.Error != null && files[2].Result.Outcomes.Count == 0 && files[3].Result == null && files[3].Skipped != null && later.X == 5 && shared.X == 5, "Unreadable files isolate without stopping later mods");
+        Check(NotNull(files[2].Result).Error != null && NotNull(files[2].Result).Outcomes.Count == 0 && files[3].Result == null && files[3].Skipped != null && later.X == 5 && shared.X == 5, "Unreadable files isolate without stopping later mods");
         Check(messages.Rows.Select(r => r.Operation).OrderBy(x => x).SequenceEqual(FailedAndDependentOperations), "Only failed operation and dependent emit diagnostics");
 
         shared = new Box(); failing = new Box(); later = new Box();
@@ -189,7 +189,7 @@ static class MultipleModTests {
             LoadedMod.Read("b/second", Info("Second", Patcher), Doc(Move("shared", "shared", 2) + "," + Move("fail", "failing", 2))),
             LoadedMod.Read("c/third", Info("Third", Patcher), Doc(Move("own", "later", 3))),
         }, notices);
-        Check(faulty.Calls == 1 && later.X == 3 && shared.X == 2 && files[1].PresentationError != null && files[1].Result.Outcomes["shared"].Applied, "Presentation fault isolated without undoing applied work");
+        Check(faulty.Calls == 1 && later.X == 3 && shared.X == 2 && files[1].PresentationError != null && NotNull(files[1].Result).Outcomes["shared"].Applied, "Presentation fault isolated without undoing applied work");
     }
 
     static void PrerequisitesOrderOperationsIndependentOfArrayOrder() {
@@ -198,7 +198,7 @@ static class MultipleModTests {
             scene.Objects["prerequisite"] = new List<object> { prerequisite }; scene.Objects["dependent"] = new List<object> { dependent };
             var built = Move("build", "prerequisite", 3); var bound = Move("bind", "dependent", 4, "[\"build\"]");
             var mod = LoadedMod.Read("a/pack", Info("Pack", Patcher), Doc(dependentFirst ? bound + "," + built : built + "," + bound));
-            var result = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] { mod }, null).Single().Result;
+            var result = NotNull(new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] { mod }, null).Single().Result);
             Check(result.Outcomes["build"].Applied && result.Outcomes["bind"].Applied && scene.MutationLog.SequenceEqual(new object[] { prerequisite, dependent }), "Prerequisites run before dependents regardless of JSON order");
         }
     }

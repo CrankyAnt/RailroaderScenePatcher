@@ -144,7 +144,7 @@ public sealed class PatchRuntime {
             if (!mod.Applicable) { scenePatchFile.Skipped = "The mod does not declare a dependency on " + LoadedMod.PatcherId; continue; }
             ClearSource(mod.Source);
             scenePatchFile.Result = mod.EditTarget && markerConflicts.Count == 0
-                ? engine.Apply(mod.Json, mod.Source.Identifier) : engine.ApplyLoaded(mod, markerConflicts);
+                ? engine.Apply(mod.Json, mod.Source.Identifier) : engine.ApplyLoaded(mod.Json, mod.Source.Identifier, markerConflicts);
             try {
                 ReportResult(scenePatchFile.Result, mod.Source);
                 if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget)
@@ -189,7 +189,8 @@ public sealed class PatchRuntime {
         if (earlyMarkerFiles == null) {
             var mods = discover();
             var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
-            foreach (var mod in mods.Where(mod => mod != null && mod.Applicable && mod.Error == null)) {
+            foreach (var mod in mods) {
+                if (mod == null || !mod.Applicable || mod.Error != null) continue;
                 var file = ScenePatchFile.Load(mod.Json);
                 if (!file.CanWrite || SceneTargetMapCheck.Check(engine.Scene, (string)file.Root["sourceMap"]!["mapId"]!).Status != SceneTargetMapStatus.Valid) continue;
                 foreach (var entry in file.Modifications.Properties()) {
@@ -204,6 +205,7 @@ public sealed class PatchRuntime {
         }
         if (!earlyMarkerFiles.TryGetValue((target.Scene, ModObjects.Canonical(target.Path)), out var candidates)) return null;
         foreach (var mod in candidates) {
+            if (!mod.Applicable) continue;
             var result = engine.BeforeNativeCheck(mod.Json, mod.Source.Identifier, target, nativeTarget, earlyMarkerConflicts,
                 earlyTargets!.Where(item => !ReferenceEquals(item.Mod, mod)).Select(item => (item.Scene, item.Path)));
             ReportResult(result, mod.Source);

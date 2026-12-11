@@ -168,7 +168,7 @@ public sealed class SceneObservation {
     public string? OriginalPadMarkerId { get; }
     public IEnumerable<string> MissingConstructionSegments => ConnectionReferences
         .Where(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment && reference.Status == ReferenceStatus.Missing)
-        .Select(reference => reference.Id);
+        .Select(reference => reference.Id).OfType<string>();
     public IEnumerable<string> BoundSegmentIds => new[] { MarkerLocation?.Segment }
         .Concat(ConnectionReferences.Where(reference => reference.IsBinding).Select(reference => reference.Location?.Segment ?? reference.Id))
         .Where(id => !String.IsNullOrWhiteSpace(id)).OfType<string>();

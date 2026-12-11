@@ -58,7 +58,7 @@ namespace RailroaderScenePatcher.Core.Families {
         public virtual FamilyId FamilyId => FamilyId.None;
 
         /// <summary>Returns the minimum patcher version required to apply <paramref name="target"/>, or null when unrestricted.</summary>
-        public virtual string MinimumPatcherVersion(TargetIdentity target) => FamilyDescriptors.MinimumVersionFor(FamilyId, target);
+        public virtual string? MinimumPatcherVersion(TargetIdentity target) => FamilyDescriptors.MinimumVersionFor(FamilyId, target);
 
         public virtual bool StillIdentifies(object target, TargetIdentity identity) => false;
         public virtual bool HasPlacementPreflight => false;

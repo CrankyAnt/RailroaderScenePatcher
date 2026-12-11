@@ -174,7 +174,7 @@ internal sealed class EditFeedback {
     }
 
     void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome) {
-        var recovery = RecoveryGuidance.For(outcome);
+        if (RecoveryGuidance.For(outcome) is not { } recovery) return;
         var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
         var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
         Report(place, recovery.Line(action, reason), RecoveryWarning(recovery.Kind) ? StatusTone.Warning : StatusTone.Bad, refusalCode: isRefusal ? outcome.RefusalCode : RefusalCode.None);

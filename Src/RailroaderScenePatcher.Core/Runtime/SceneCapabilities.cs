@@ -136,12 +136,12 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
             adapter.Plan(desired?.Where(pair => TryOwner(pair.Key, out var owner) && ReferenceEquals(owner, adapter)).ToDictionary(pair => pair.Key, pair => pair.Value, ByIdentity.Instance)!);
     }
 
-    public override string MinimumPatcherVersion(TargetIdentity target) {
+    public override string? MinimumPatcherVersion(TargetIdentity target) {
         string? minimum = null;
         foreach (var versioned in capabilities) {
             var required = versioned.MinimumPatcherVersion(target);
             if (required != null && (minimum == null || DependencyMetadata.Number(required) > DependencyMetadata.Number(minimum))) minimum = required;
         }
-        return minimum!;
+        return minimum;
     }
 }

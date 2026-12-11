@@ -345,8 +345,8 @@ public sealed class PatchEngine {
     public ScenePatchFileResult Apply(string json, string scenePatchFileKey = "", IReadOnlyDictionary<string, InspectedTarget>? inspectedTargets = null) =>
         ApplyScenePatchFile(json, scenePatchFileKey, inspectedTargets, null, false);
 
-    internal ScenePatchFileResult ApplyLoaded(LoadedMod mod, IReadOnlyDictionary<string, string>? markerConflicts) =>
-        ApplyScenePatchFile(mod.Json, mod.Source.Identifier, null, null, false, markerConflicts);
+    internal ScenePatchFileResult ApplyLoaded(string json, string scenePatchFileKey, IReadOnlyDictionary<string, string>? markerConflicts) =>
+        ApplyScenePatchFile(json, scenePatchFileKey, null, null, false, markerConflicts);
 
     internal ScenePatchFileResult ApplyFileVersion(string json, string scenePatchFileKey) =>
         ApplyScenePatchFile(json, scenePatchFileKey, null, null, true);
@@ -1076,7 +1076,7 @@ public sealed class PatchEngine {
     internal static Modification Parse(JObject item, string? owner = null, string? id = null) => Parse(item, owner, id, envelopeChecked: false);
 
     static Modification Parse(JObject item, string? owner, string? id, bool envelopeChecked) {
-        id ??= ScenePatchFile.Key(item);
+        id ??= ScenePatchFile.KeyOrNull(item);
         if (!envelopeChecked) RequireSupportedEnvelope(id, item);
         var relationships = item["relationships"] as JObject;
         if (relationships?.Property("crossingEquipment") != null) throw Invalid("This modification uses relationships.crossingEquipment, which is no longer supported.");
@@ -1103,7 +1103,7 @@ public sealed class PatchEngine {
                 || identity.Component != source.Component || identity.Structure != ModObjects.StructureOf(source.Structure) || !ModObjects.IsPath(identity.Path))
                 throw Invalid(ModObjects.TargetShape);
             if (identity.Structure == ExistingEquipmentScene.MastStructure && destinationController == null) throw Invalid(ModObjects.MastDestinationRequired, problem: PatchDefinitionProblem.MastDestinationRequired);
-            if (owner != null && ModObjects.MarkOf(identity.Path) != ModObjects.Mark(owner, id)) throw Invalid(ModObjects.TargetShape, problem: PatchDefinitionProblem.ModObjectOwnerMismatch);
+            if (owner != null && ModObjects.MarkOf(identity.Path) != ModObjects.Mark(owner, id ?? "")) throw Invalid(ModObjects.TargetShape, problem: PatchDefinitionProblem.ModObjectOwnerMismatch);
             if (item["placement"] == null) throw Invalid(ModObjects.NeedsPlacement);
         }
         if (item[ModObjects.TeleportNameMember] != null) {
