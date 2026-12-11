@@ -257,8 +257,10 @@ internal static class Native
         var manager = Read(token, "Manager");
         var index = Auto(token, "Index") as int?;
         var removed = Auto(token, "IsRemoved") as bool?;
+        var managerComponent = manager as Component;
         var result = new JObject { ["index"] = index, ["removed"] = removed,
-            ["managerId"] = manager is Component managerComponent ? managerComponent.GetInstanceID() : null, ["managerName"] = Read(manager, "_managerName") as string };
+            ["managerId"] = managerComponent != null ? managerComponent.GetInstanceID() : null,
+            ["managerName"] = Read(manager, "_managerName") as string };
         if (removed == false && index.HasValue && index.Value >= 0
             && Read(manager, "_sphereCount") is int count && index.Value < count
             && Read(manager, "_spheres") is BoundingSphere[] array && index.Value < array.Length
