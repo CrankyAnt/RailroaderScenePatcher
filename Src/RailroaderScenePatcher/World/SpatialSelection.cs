@@ -41,8 +41,8 @@ internal sealed class SpatialCandidate {
 
 internal sealed class SpatialSelectionScene : ISelectionScene {
     readonly IInspectionScene inventory;
-    readonly Func<IReadOnlyList<SceneObservation>> entries;
-    internal SpatialSelectionScene(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null) { this.inventory = inventory; this.entries = entries; }
+    readonly Func<IReadOnlyList<SceneObservation>>? entries;
+    internal SpatialSelectionScene(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>>? entries = null) { this.inventory = inventory; this.entries = entries; }
     public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) {
         if (identity.Kind != SelectionKind.SceneObject || identity.Target is not { } wanted) return Discover(identity.Kind);
         var found = new List<SelectionCandidate>();
@@ -78,7 +78,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene {
         }
 
         var graph = Graph.Shared;
-        IEnumerable members = graph == null ? null : kind == SelectionKind.TrackSegment ? (IEnumerable)graph.AllSegments : graph.Nodes;
+        IEnumerable? members = graph == null ? null : kind == SelectionKind.TrackSegment ? (IEnumerable)graph.AllSegments : graph.Nodes;
         if (members == null) throw new InvalidOperationException("The patcher can't read the track collection for the loaded map. " + PatcherLog.ReportToAuthor);
         foreach (var member in members) {
             var candidate = Of(kind, member);
@@ -86,7 +86,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene {
         }
     }
 
-    internal static object Member(SelectionIdentity identity) {
+    internal static object? Member(SelectionIdentity identity) {
         var graph = Graph.Shared;
         if (graph == null) return null;
         if (identity.Kind == SelectionKind.TrackSegment) {
@@ -98,7 +98,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene {
         foreach (var node in graph.Nodes) if (node != null && node.id == identity.Identifier) return node;
         return null;
     }
-    internal static SpatialCandidate Of(SelectionKind kind, object member) {
+    internal static SpatialCandidate? Of(SelectionKind kind, object? member) {
         if (member == null) return null;
         if (kind == SelectionKind.TrackNode) {
             if (!(member is TrackNode node) || String.IsNullOrWhiteSpace(node.id)) return null;
@@ -151,51 +151,52 @@ internal sealed class SpatialSelection {
     readonly SpatialSelectionScene scene;
     readonly SelectionSession session;
     SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
-    SpatialCandidate source;
-    SpatialCandidate confirmedMark;
-    SelectionIdentity followed;
-    object followedFor, followedMember;
-    SpatialCandidate followedMark;
+    SpatialCandidate? source;
+    SpatialCandidate? confirmedMark;
+    SelectionIdentity? followed;
+    object? followedFor, followedMember;
+    SpatialCandidate? followedMark;
     int followedAt;
     bool followedMissing;
-    SelectionIdentity[] bound = new SelectionIdentity[0];
-    object boundFor;
-    object[] boundMembers;
-    SpatialCandidate[] boundMarks = new SpatialCandidate[0];
+    SelectionIdentity[] bound = Array.Empty<SelectionIdentity>();
+    object? boundFor;
+    object?[]? boundMembers;
+    SpatialCandidate[] boundMarks = Array.Empty<SpatialCandidate>();
     int boundAt;
-    internal void Binds(object owner, SelectionIdentity[] identities) {
-        boundFor = owner; bound = identities ?? new SelectionIdentity[0]; boundMembers = null; boundMarks = new SpatialCandidate[0];
+    internal void Binds(object? owner, SelectionIdentity[] identities) {
+        boundFor = owner; bound = identities ?? Array.Empty<SelectionIdentity>(); boundMembers = null; boundMarks = Array.Empty<SpatialCandidate>();
     }
-    SpatialCandidate[] Bound(SceneObservation inspected) {
-        if (bound.Length == 0 || inspected == null || !ReferenceEquals(boundFor, inspected.Handle)) return new SpatialCandidate[0];
+    SpatialCandidate[] Bound(SceneObservation? inspected) {
+        if (bound.Length == 0 || inspected == null || !ReferenceEquals(boundFor, inspected.Handle)) return Array.Empty<SpatialCandidate>();
         if (boundMembers != null && Time.frameCount < boundAt + 20) return boundMarks;
         try {
-            if (boundMembers == null) boundMembers = bound.Select(SpatialSelectionScene.Member).ToArray();
-            boundMarks = bound.Select((identity, index) => boundMembers[index] == null ? null : SpatialSelectionScene.Of(identity.Kind, boundMembers[index])).Where(mark => mark != null).ToArray();
-        } catch { boundMarks = new SpatialCandidate[0]; boundMembers = new object[bound.Length]; }
+            var members = boundMembers ??= bound.Select(SpatialSelectionScene.Member).ToArray();
+            boundMarks = bound.Select((identity, index) => members[index] == null ? null : SpatialSelectionScene.Of(identity.Kind, members[index])).OfType<SpatialCandidate>().ToArray();
+        } catch { boundMarks = Array.Empty<SpatialCandidate>(); boundMembers = new object?[bound.Length]; }
         boundAt = Time.frameCount;
         return boundMarks;
     }
-    internal void Follows(object owner, SelectionIdentity identity) {
+    internal void Follows(object? owner, SelectionIdentity? identity) {
         followedFor = owner; followed = identity; followedMember = null; followedMark = null; followedMissing = false;
     }
-    SpatialCandidate Followed(SceneObservation inspected) {
-        if (followed == null || inspected == null || !ReferenceEquals(followedFor, inspected.Handle) || followedMissing) return null;
+    SpatialCandidate? Followed(SceneObservation? inspected) {
+        var wanted = followed;
+        if (wanted == null || inspected == null || !ReferenceEquals(followedFor, inspected.Handle) || followedMissing) return null;
         if (followedMark != null && Time.frameCount < followedAt + 20) return followedMark;
         try {
-            if (followedMember == null) followedMember = SpatialSelectionScene.Member(followed);
-            followedMark = followedMember == null ? null : SpatialSelectionScene.Of(followed.Kind, followedMember);
+            var member = followedMember ??= SpatialSelectionScene.Member(wanted);
+            followedMark = member == null ? null : SpatialSelectionScene.Of(wanted.Kind, member);
         } catch { followedMark = null; }
         if (followedMark == null) followedMissing = true;
         followedAt = Time.frameCount;
         return followedMark;
     }
-    internal PendingSelection Pending => session.Pending;
+    internal PendingSelection? Pending => session.Pending;
     internal WorldPickShield WorldInput => session.WorldInput;
     bool withdrawn;
     internal ConfirmedSelection? Confirmed => withdrawn ? null : session.Confirmed;
 
-    internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>> entries = null,
+    internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>>? entries = null,
         Func<SceneObservation, ObjectMarkingGroupPiece?>? groupPlacement = null) {
         scene = new SpatialSelectionScene(inventory, entries);
         session = new SelectionSession(scene);
@@ -208,13 +209,13 @@ internal sealed class SpatialSelection {
         var offered = new HashSet<SelectionCandidate>(SelectionOffers.For(all.Select(c => c.Choice), false, excluded));
         return all.Where(c => offered.Contains(c.Choice)).ToArray();
     }
-    SelectionCandidate[] CurrentBindingHits(Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
+    SelectionCandidate[]? CurrentBindingHits(SelectionKind kind, IReadOnlyList<SelectionIdentity> excluded, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
         var left = new HashSet<SelectionIdentity>(excluded.Where(identity => identity != null));
-        var current = scene.Scan(Pending.Kind).Where(c => c.Points.Length != 0 && left.Contains(c.Choice.Identity)).ToArray();
+        var current = scene.Scan(kind).Where(c => c.Points.Length != 0 && left.Contains(c.Choice.Identity)).ToArray();
         return current.Length == 0 ? null : overlay.Pick(current, camera, SceneCoordinates.Offset(), pointer, covered, null, out _, out _);
     }
-    IReadOnlyList<SelectionIdentity> excluded;
-    internal void Begin(SelectionKind kind, SceneObservation origin, bool inspectOnly = false, IReadOnlyList<SelectionIdentity> excluded = null, string purpose = null) {
+    IReadOnlyList<SelectionIdentity>? excluded;
+    internal void Begin(SelectionKind kind, SceneObservation? origin, bool inspectOnly = false, IReadOnlyList<SelectionIdentity>? excluded = null, string? purpose = null) {
         if (Pending != null) return;
         if (Camera.main == null) throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
         SceneCoordinates.Offset();
@@ -222,7 +223,7 @@ internal sealed class SpatialSelection {
         var current = Offered(kind, inspectOnly);
         var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
         if (current.Length == 0) throw new InvalidOperationException("Nothing in the loaded map matches this selection. Check the outliner for scene objects or the Map Editor for tracks.");
-        purpose = purpose ?? (kind == SelectionKind.SceneObject
+        purpose ??= (kind == SelectionKind.SceneObject
             ? (origin == null ? "Select scene object" : "Select replacement scene object")
             : (kind == SelectionKind.TrackSegment ? "Select replacement track segment" : "Select replacement track node"));
         session.Begin(kind, purpose, newSource?.Choice, inspectOnly);
@@ -244,11 +245,12 @@ internal sealed class SpatialSelection {
             return;
         }
         var pick = ResolvePick(pending, camera, pointer, covered);
-        var bound = pick.Hits.Length == 0 && excluded != null && excluded.Count != 0 ? CurrentBindingHits(camera, pointer, covered) : null;
+        var left = excluded;
+        var bound = pick.Hits.Length == 0 && left != null && left.Count != 0 ? CurrentBindingHits(pending.Kind, left, camera, pointer, covered) : null;
         AcceptPick(pending, pointer, pick, bound);
     }
 
-    internal (bool Hit, Action Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered) {
+    internal (bool Hit, Action? Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered) {
         var pending = Pending;
         if (pending?.InspectOnly != true || covered.Any(rect => rect.Contains(pointer))) return default;
         if (pending.ListOpen && overlay.OverChoiceChrome(pointer)) { overlay.PressChoiceChrome(pointer); return (true, null); }
@@ -277,7 +279,7 @@ internal sealed class SpatialSelection {
         return new PickResult(current, hits, listRow, isCrossingSetup);
     }
 
-    void AcceptPick(PendingSelection pending, Vector2 pointer, PickResult pick, SelectionCandidate[] bound) {
+    void AcceptPick(PendingSelection pending, Vector2 pointer, PickResult pick, SelectionCandidate[]? bound) {
         if (!ReferenceEquals(Pending, pending)) return;
         if (pick.HitChoiceListRow && pick.Hits.Length == 1) {
             var offered = pending.Offers.FirstOrDefault(offer => offer.Matches(pick.Hits[0]));
@@ -309,7 +311,7 @@ internal sealed class SpatialSelection {
 
     internal SpatialCandidate? Find(SelectionCandidate? candidate) => candidates.FirstOrDefault(c => ReferenceEquals(c.Choice, candidate));
 
-    internal SpatialCandidate Confirm() {
+    internal SpatialCandidate? Confirm() {
         var selected = Find(Pending?.Candidate);
         if (selected == null || !session.Confirm()) return null;
         withdrawn = false;
@@ -333,10 +335,10 @@ internal sealed class SpatialSelection {
     }
 
     internal void Consume() { session.Consume(); confirmedMark = null; }
-    internal void Inspect(SceneObservation entry) { if (session.Inspect(entry?.Handle, IdentityOf(entry))) confirmedMark = null; }
-    internal bool ConfirmedFor(SceneObservation entry) => entry != null && Confirmed?.AppliesTo(entry.Handle, IdentityOf(entry)) == true;
-    bool ConfirmedFor(SelectionCandidate choice) => choice != null && Confirmed?.AppliesTo(choice.Handle, choice.Identity) == true;
-    static SelectionIdentity IdentityOf(SceneObservation entry) {
+    internal void Inspect(SceneObservation? entry) { if (session.Inspect(entry?.Handle, IdentityOf(entry))) confirmedMark = null; }
+    internal bool ConfirmedFor(SceneObservation? entry) => entry != null && Confirmed?.AppliesTo(entry.Handle, IdentityOf(entry)) == true;
+    bool ConfirmedFor(SelectionCandidate? choice) => choice != null && Confirmed?.AppliesTo(choice.Handle, choice.Identity) == true;
+    static SelectionIdentity? IdentityOf(SceneObservation? entry) {
         var target = entry?.Identity;
         return target == null || new[] { target.Scene, target.Path, target.Component }.Any(String.IsNullOrWhiteSpace) ? null : SelectionIdentity.SceneObject(target);
     }
@@ -364,26 +366,26 @@ internal sealed class SpatialSelection {
     internal void ScrollChoiceList(float wheel) => overlay.ScrollChoiceList(wheel);
     internal static void HideMarks(OverlayCanvas canvas) => WorldSelectionOverlay.Hide(canvas);
 
-    internal void Draw(SceneObservation inspected, IReadOnlyList<Rect> covered, OverlayCanvas canvas, double[] trackPoint = null, IReadOnlyList<double[]> cut = null, SpatialCandidate node = null, BindingEnds? ends = null, CoverageRoutes routes = null) {
+    internal void Draw(SceneObservation? inspected, IReadOnlyList<Rect> covered, OverlayCanvas canvas, double[]? trackPoint = null, IReadOnlyList<double[]>? cut = null, SpatialCandidate? node = null, BindingEnds? ends = null, CoverageRoutes? routes = null) {
         if (Pending == null && inspected == null && node == null) return;
         var camera = Camera.main;
         if (camera == null) return;
         var original = source ?? (inspected == null ? node : SpatialSelectionScene.Observe(inspected));
         var confirmed = Confirmed;
-        var relation = confirmed?.Source != null && ConfirmedFor(inspected) && confirmedMark != null &&
+        var relation = confirmed?.Source != null && inspected != null && ConfirmedFor(inspected) && confirmedMark != null &&
             (Pending == null || ConfirmedFor(source?.Choice)) && !ReferenceEquals(confirmedMark.Choice.Handle, inspected.Handle) ? confirmedMark : null;
         var point = inspected != null && trackPoint != null && trackPoint.Length == 3
             ? new SpatialCandidate(new SelectionCandidate(inspected.Handle, SelectionIdentity.SceneObject(inspected.Identity),
                 ReferenceReadout.Target(inspected.Identity, ReferenceStatus.Observed), "track point"),
-                new[] { new Vector3((float)trackPoint[0], (float)trackPoint[1], (float)trackPoint[2]) }, null,
+                new[] { new Vector3((float)trackPoint[0], (float)trackPoint[1], (float)trackPoint[2]) }, "",
                 path: cut != null && cut.Count >= 2 ? cut.Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray() : null)
             : null;
         overlay.Draw(candidates, Pending, original, source != null, relation, Followed(inspected), Bound(inspected), camera, SceneCoordinates.Offset(), covered, canvas, point,
             inspected == null ? null : EnteredSegment(ends), inspected == null ? null : EndMarks(ends), routes,
             quietBound: ObjectOperations.EditsCoverage(inspected?.Identity));
     }
-    string enteredId; SpatialCandidate enteredMark; int enteredAt = -100;
-    SpatialCandidate EnteredSegment(BindingEnds ends) {
+    string? enteredId; SpatialCandidate? enteredMark; int enteredAt = -100;
+    SpatialCandidate? EnteredSegment(BindingEnds? ends) {
         if (ends == null) return null;
         if (ends.Segment == enteredId && Time.frameCount < enteredAt + 20) return enteredMark;
         enteredId = ends.Segment; enteredAt = Time.frameCount;
@@ -393,11 +395,11 @@ internal sealed class SpatialSelection {
         } catch { enteredMark = null; }
         return enteredMark;
     }
-    SpatialCandidate[] EndMarks(BindingEnds ends) {
+    static SpatialCandidate[]? EndMarks(BindingEnds? ends) {
         if (ends == null) return null;
         var identity = SelectionIdentity.Graph(SelectionKind.TrackSegment, ends.Segment);
         SpatialCandidate Mark(string end, double[] at) => new SpatialCandidate(new SelectionCandidate(ends, identity, PadBindingWindow.EndMark(end, ends.Segment), "segment end " + end),
-            new[] { new Vector3((float)at[0], (float)at[1], (float)at[2]) }, null);
+            new[] { new Vector3((float)at[0], (float)at[1], (float)at[2]) }, "");
         return new[] { Mark("a", ends.A), Mark("b", ends.B) };
     }
 }
@@ -411,7 +413,7 @@ internal sealed class NativeSnapScene : ISnapScene {
     public IEnumerable<SnapGeometry> DiscoverSnapTargets(SelectionKind kind) {
         foreach (var item in selection.Scan(kind)) {
             var points = kind == SelectionKind.TrackSegment ? item.ControlPoints : item.Points;
-            yield return new SnapGeometry(item.Choice, (points ?? new Vector3[0]).Select(p => new[] { (double)p.x, p.y, p.z }));
+            yield return new SnapGeometry(item.Choice, (points ?? Array.Empty<Vector3>()).Select(p => new[] { (double)p.x, p.y, p.z }));
         }
     }
 }

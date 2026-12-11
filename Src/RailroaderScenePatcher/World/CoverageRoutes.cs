@@ -27,7 +27,7 @@ internal sealed class CoverageRoutes {
     bool? hadVisibleTriangles;
     internal bool Current => graph == Graph.Shared && revision == CrossingDetectionTrack.Revision;
 
-    internal CoverageRoutes(IReadOnlyList<Vector3>[] paths, WorldSelectionOverlay.WorldMark mark, IReadOnlyList<Vector3>[] island = null) {
+    internal CoverageRoutes(IReadOnlyList<Vector3>[] paths, WorldSelectionOverlay.WorldMark mark, IReadOnlyList<Vector3>[]? island = null) {
         Paths = paths;
         IslandPaths = island ?? Array.Empty<IReadOnlyList<Vector3>>();
         stage = mark == WorldSelectionOverlay.WorldMark.CandidateSelected ? "preview" : "applied";
@@ -49,7 +49,7 @@ internal sealed class CoverageRoutes {
         return new CoverageRoutes(paths, WorldSelectionOverlay.WorldMark.CandidateSelected, paths.Length == 3 ? new[] { paths[1] } : null);
     }
 
-    internal static IReadOnlyList<Vector3> EndMark(NativeTrackPoses poses, TrackLocation at) {
+    internal static IReadOnlyList<Vector3>? EndMark(NativeTrackPoses? poses, TrackLocation at) {
         if (poses == null) return null;
         try {
             var pose = poses.TrackPose(FollowAnchor.At(at));
@@ -63,10 +63,10 @@ internal sealed class CoverageRoutes {
         }
     }
 
-    internal static CoverageRoutes Draft(IReadOnlyList<SpanRange> route, IReadOnlyList<SpanRange> island,
+    internal static CoverageRoutes? Draft(IReadOnlyList<SpanRange>? route, IReadOnlyList<SpanRange>? island,
         IReadOnlyList<(IReadOnlyList<Vector3> Path, Color Color)> ends) {
         try {
-            IReadOnlyList<Vector3>[] Drawn(IReadOnlyList<SpanRange> ranges) => (ranges ?? Array.Empty<SpanRange>())
+            IReadOnlyList<Vector3>[] Drawn(IReadOnlyList<SpanRange>? ranges) => (ranges ?? Array.Empty<SpanRange>())
                 .Select(range => CrossingDetectionTrack.PreviewRoute(range)).Where(path => path.Count >= 2).ToArray();
             var paths = Drawn(route);
             return paths.Length == 0 && ends.Count == 0 ? null : new CoverageRoutes(paths, WorldSelectionOverlay.WorldMark.CandidateSelected,
@@ -77,7 +77,7 @@ internal sealed class CoverageRoutes {
         }
     }
 
-    internal static CoverageRoutes Read(CrossingCoverageScene coverageScene, object target, string circuit, WorldSelectionOverlay.WorldMark mark) {
+    internal static CoverageRoutes? Read(CrossingCoverageScene coverageScene, object target, string circuit, WorldSelectionOverlay.WorldMark mark) {
         try {
             var paths = coverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
                 .Select(span => (IReadOnlyList<Vector3>)span.GetPoints().ToArray()).ToArray();

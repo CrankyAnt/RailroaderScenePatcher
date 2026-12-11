@@ -95,14 +95,14 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         return full && appliedRoutes?.Current == true ? appliedRoutes : null;
     }
 
-    CoverageRoutes DraftRoutes() {
+    CoverageRoutes? DraftRoutes() {
         var stamp = draft.Stamp;
-        if (draftRoutesStamp == stamp && draftRoutes?.Current != false) return draftRoutes!;
+        if (draftRoutesStamp == stamp && draftRoutes?.Current != false) return draftRoutes;
         draftRoutesStamp = stamp;
         var route = draft.Route;
         var island = route == null ? null : draft.EnteredIsland;
         var islandStretches = island == null ? null : route!.Stretches(Math.Max(0, island.From), Math.Min(route.Length, island.To));
-        draftRoutes = CoverageRoutes.Draft(route?.Stretches(0, route.Length)!, islandStretches!, EndMarks());
+        draftRoutes = CoverageRoutes.Draft(route?.Stretches(0, route.Length), islandStretches, EndMarks());
         return draftRoutes;
     }
 

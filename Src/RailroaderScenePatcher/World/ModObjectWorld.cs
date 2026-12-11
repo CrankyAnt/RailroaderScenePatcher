@@ -28,7 +28,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.World;
 
 internal sealed class ModObjectWorld : ModObjectHost {
-    internal CrossingPadWorld PadWorld { get; set; }
+    internal CrossingPadWorld? PadWorld { get; set; }
     public override bool SupportsSources => true;
     public override bool SupportsPads => true;
     public override bool SupportsMasts => true;
@@ -39,10 +39,11 @@ internal sealed class ModObjectWorld : ModObjectHost {
     internal static bool IsModObject(GameObject go) => go != null && standing.Contains(go);
     internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && bridgeCopies.Contains(go);
     static readonly Dictionary<GameObject, GameObject> sources = new Dictionary<GameObject, GameObject>();
-    internal static GameObject SourceOf(GameObject go) => go != null && sources.TryGetValue(go, out var source) && source != null ? source : null;
+    internal static GameObject? SourceOf(GameObject go) => go != null && sources.TryGetValue(go, out var source) && source != null ? source : null;
     static void Record(GameObject made, GameObject from) {
         foreach (var gone in sources.Keys.Where(go => go == null).ToArray()) sources.Remove(gone);
-        sources[made] = SourceOf(from) ?? from;
+        var source = SourceOf(from);
+        sources[made] = source != null ? source : from;
     }
     internal static bool Within(GameObject go) {
         for (var t = go == null ? null : go.transform; t != null; t = t.parent) if (standing.Contains(t.gameObject)) return true;
@@ -59,19 +60,24 @@ internal sealed class ModObjectWorld : ModObjectHost {
         else { pathNames[made] = pathName; made.name = name; }
         NativeSceneObjects.Invalidate();
     }
-    public override string NameOf(object modObject) => (modObject as GameObject)?.name;
-    static GameObject holder;
+    public override string? NameOf(object modObject) {
+        var made = modObject as GameObject;
+        return made != null ? made.name : null;
+    }
+    static GameObject? holder;
     static Transform Holder() {
-        if (holder == null) {
-            holder = new GameObject("CrankyAnt Scene Patcher mod object build") { hideFlags = HideFlags.HideAndDontSave };
-            holder.SetActive(false);
-            UnityEngine.Object.DontDestroyOnLoad(holder);
+        var root = holder;
+        if (root == null) {
+            root = new GameObject("CrankyAnt Scene Patcher mod object build") { hideFlags = HideFlags.HideAndDontSave };
+            holder = root;
+            root.SetActive(false);
+            UnityEngine.Object.DontDestroyOnLoad(root);
         }
-        return holder.transform;
+        return root.transform;
     }
     static float Checked(double value) => Math.Abs(value) <= Single.MaxValue && !Double.IsNaN(value) ? (float)value : throw new InvalidOperationException("A coordinate exceeds the game's numeric precision.");
 
-    public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, null);
+    public override object Build(TargetIdentity identity, object source, Placement placement, string markerId) => Build(identity, source, placement, markerId, Array.Empty<string>());
     static List<TrackMarker> Pads(GameObject crossing) =>
         crossing.GetComponentsInChildren<TrackMarker>(true).Where(m => m != null && m.gameObject != crossing && IsPad(m)).ToList();
     static bool IsPad(TrackMarker marker) => marker.GetComponent<TrackCurveMeshBuilder>() != null;
@@ -86,7 +92,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
     static Quaternion CopyRotation(Placement placement) =>
         new Quaternion(Checked(placement.Rotation[0]), Checked(placement.Rotation[1]), Checked(placement.Rotation[2]), Checked(placement.Rotation[3]));
     public override object BuildPad(TargetIdentity identity, object source, Placement placement, string id, TrackLocation location) =>
-        Build(identity, source, placement, id, null, null, location);
+        Build(identity, source, placement, id, Array.Empty<string>(), null, location);
     public override object BuildCrossing(TargetIdentity identity, object source, Placement placement, IReadOnlyList<string> ids, IReadOnlyList<TrackLocation> locations) =>
         Build(identity, source, placement, null, ids, locations);
     public override IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() {
@@ -109,6 +115,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
         var controller = destination as GameObject;
         if (controller == null || controller.GetComponents<GradeCrossingController>().Length != 1)
             throw new InvalidOperationException("The recorded crossing controller is unavailable.");
+        if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
         var problem = CrossingDeviceWorld.MastProblem(from);
         if (problem != null) throw new InvalidOperationException(problem);
         if (SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
@@ -148,7 +155,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
     }
     public override object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds) =>
         Build(identity, source, placement, markerId, partMarkerIds, null);
-    object Build(TargetIdentity identity, object source, Placement placement, string markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation> locations, TrackLocation padLocation = null) {
+    GameObject Build(TargetIdentity identity, object source, Placement placement, string? markerId, IReadOnlyList<string> partMarkerIds, IReadOnlyList<TrackLocation>? locations, TrackLocation? padLocation = null) {
         var from = source as GameObject;
         if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
         if (placement?.Position == null || placement.Rotation == null || placement.Position.Length != 3 || placement.Rotation.Length != 4) throw new InvalidOperationException(ModObjects.NeedsPlacement);
@@ -164,7 +171,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
         var rotation = CopyRotation(placement);
         var bridge = identity.Structure == BridgeScene.Structure;
         var scene = NativeInventory.ScenePosition(map, NativeInventory.MovesWithOrigin(parent != null ? parent : from.transform));
-        GameObject made = null;
+        GameObject? made = null;
         try {
             made = UnityEngine.Object.Instantiate(from, Holder(), true);
             made.name = name;
@@ -173,11 +180,15 @@ internal sealed class ModObjectWorld : ModObjectHost {
             var bell = SourceBell(from, made);
             Prepare(from, made);
             StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>());
-            var boundPads = locations == null ? new List<TrackMarker>() : Pads(made);
-            for (var i = 0; i < boundPads.Count; i++) BindPad(boundPads[i].gameObject, locations[i]);
+            var boundPads = new List<TrackMarker>();
+            if (locations != null) {
+                boundPads = Pads(made);
+                for (var i = 0; i < boundPads.Count; i++) BindPad(boundPads[i].gameObject, locations[i]);
+            }
             OwnGlobalIds(made, identity.Path);
             if (markerId != null) {
-                var marker = made.GetComponent<TrackMarker>() ?? throw new InvalidOperationException("The source of this mod object has no track marker for its marker ID.");
+                var marker = made.GetComponent<TrackMarker>();
+                if (marker == null) throw new InvalidOperationException("The source of this mod object has no track marker for its marker ID.");
                 marker.id = markerId;
                 if (IsPad(marker)) {
                     ClearPadMesh(marker);
@@ -188,8 +199,9 @@ internal sealed class ModObjectWorld : ModObjectHost {
             made.transform.SetParent(parent, true);
             if (parent == null) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(made, from.scene);
             foreach (var pad in boundPads) {
-                PadWorld.Generate(pad.gameObject);
-                if (!PadWorld.Geometry(pad.gameObject).Generated)
+                var padWorld = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                padWorld.Generate(pad.gameObject);
+                if (!padWorld.Geometry(pad.gameObject).Generated)
                     throw new InvalidOperationException("The game couldn't build a crossing pad at its track location.");
             }
             Physics.SyncTransforms();
@@ -265,7 +277,9 @@ internal sealed class ModObjectWorld : ModObjectHost {
         if ((go.hideFlags & HideFlags.DontSave) != 0) return true;
         var parent = child.parent;
         var controller = parent == null ? null : parent.GetComponent<GradeCrossingController>();
-        return controller != null && CrossingAccess.BellPlayer(controller)?.gameObject == go;
+        if (controller == null) return false;
+        var player = CrossingAccess.BellPlayer(controller);
+        return player != null && player.gameObject == go;
     }
     static int Size(Transform t, Dictionary<Transform, int> sizes) {
         var count = 1;
@@ -281,7 +295,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
         return Loaded(source, (go, objects) => objects == size && BuildOf(go) == build);
     }
     public override IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => source == null ? Array.Empty<SourceInstance>() : Loaded(source, (go, objects) => true);
-    IReadOnlyList<SourceInstance> Loaded(TargetIdentity source, Func<GameObject, int, bool> keep) {
+    static SourceInstance[] Loaded(TargetIdentity source, Func<GameObject, int, bool> keep) {
         var found = new List<KeyValuePair<Transform, string>>();
         var component = SceneryAccess.ResolveComponentType(source.Component);
         if (component == null) return Array.Empty<SourceInstance>();
@@ -307,14 +321,14 @@ internal sealed class ModObjectWorld : ModObjectHost {
         if (container == null) return;
         for (var child = container.childCount - 1; child >= 0; child--) UnityEngine.Object.DestroyImmediate(container.GetChild(child).gameObject);
     }
-    static Transform TwinOf(Transform root, Transform item, Transform copy) {
+    static Transform? TwinOf(Transform root, Transform item, Transform copy) {
         var steps = new List<int>();
         for (var t = item; t != root; t = t.parent) { if (t == null) return null; steps.Add(t.GetSiblingIndex()); }
         var at = copy;
         for (var i = steps.Count - 1; i >= 0; i--) { if (steps[i] >= at.childCount) return null; at = at.GetChild(steps[i]); }
         return at;
     }
-    static GameObject SourceBell(GameObject from, GameObject made) {
+    static GameObject? SourceBell(GameObject from, GameObject made) {
         var controller = from.GetComponent<GradeCrossingController>();
         if (controller == null) return null;
         var player = CrossingAccess.BellPlayer(controller);
@@ -340,7 +354,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
         }
         return left;
     }
-    static void StandAlone(GameObject made, GameObject sourceBell, IReadOnlyList<string> partMarkerIds) {
+    static void StandAlone(GameObject made, GameObject? sourceBell, IReadOnlyList<string> partMarkerIds) {
         var controller = made.GetComponent<GradeCrossingController>();
         if (controller == null && Pads(made).Count == 0) {
             if (partMarkerIds.Count != 0) throw new InvalidOperationException(ModObjects.PartMarkerIdCount(0, partMarkerIds.Count));
@@ -372,11 +386,11 @@ internal sealed class ModObjectWorld : ModObjectHost {
         var copies = made.GetComponentsInChildren<Component>(true);
         var paired = sources.Length == copies.Length;
         for (var i = 0; paired && i < sources.Length; i++) paired = (sources[i] == null) == (copies[i] == null) && (sources[i] == null || sources[i].GetType() == copies[i].GetType());
-        Component Twin(Component source) { var at = paired && source != null ? Array.IndexOf(sources, source) : -1; return at < 0 ? null : copies[at]; }
+        Component? Twin(Component? source) { var at = paired && source != null ? Array.IndexOf(sources, source) : -1; return at < 0 ? null : copies[at]; }
         void Step(string what, Action run) {
             try { run(); } catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare this mod object (" + what + "): " + PatcherLog.Reason(e, useBaseException: true)); }
         }
-        string TypeOf(Component component) => component == null ? null : component.GetType().FullName;
+        string? TypeOf(Component? component) => component == null ? null : component.GetType().FullName;
         Step("renderer cullers", () => {
             void Restore(RendererCuller culler) {
                 var held = CullingAccess.Renderers(culler);
@@ -420,15 +434,21 @@ internal sealed class ModObjectWorld : ModObjectHost {
         StandBuilt(from, made, source => paired && Array.IndexOf(sources, source.transform) is int at && at >= 0 ? ((Transform)copies[at]).gameObject : null);
     }
 
-    static void StandBuilt(GameObject from, GameObject made, Func<GameObject, GameObject> twin) {
-        GameObject Copied(GameObject target, bool inside) {
+    static void StandBuilt(GameObject from, GameObject made, Func<GameObject, GameObject?> twin) {
+        GameObject? Copied(GameObject? target, bool inside) {
             if (target == null) return null;
             if (inside) return target.transform.IsChildOf(made.transform) ? target : null;
-            return target.transform.IsChildOf(from.transform) ? twin(target) ?? throw new InvalidOperationException("Couldn't find a match for " + target.name + " in the mod object.") : null;
+            if (!target.transform.IsChildOf(from.transform)) return null;
+            var copy = twin(target);
+            if (copy == null) throw new InvalidOperationException("Couldn't find a match for " + target.name + " in the mod object.");
+            return copy;
         }
         void Set(IEnumerable<GameObject>? list, bool inside, bool active) {
             if (list == null) return;
-            foreach (var item in list) Copied(item, inside)?.SetActive(active);
+            foreach (var item in list) {
+                var copy = Copied(item, inside);
+                if (copy != null) copy.SetActive(active);
+            }
         }
         IEnumerable<T> Switches<T>(bool inside) where T : Component =>
             inside ? made.GetComponentsInChildren<T>(true)
@@ -453,9 +473,8 @@ internal sealed class ModObjectWorld : ModObjectHost {
     }
 
     public override void Remove(object modObject) {
+        if (modObject is GameObject held) { standing.Remove(held); bridgeCopies.Remove(held); }
         var made = modObject as GameObject;
-        standing.Remove(made);
-        bridgeCopies.Remove(made);
         if (made != null) { pathNames.Remove(made); sources.Remove(made); }
         standing.RemoveWhere(go => go == null);
         if (made == null) return;

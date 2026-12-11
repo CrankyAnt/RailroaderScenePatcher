@@ -151,7 +151,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, ChoiceBlock: () => Inspector.ChoiceBlock, PickBlock: () => Inspector.CoveragePickBlock,
                 DrawBell: builder => Inspector.DrawCrossingBell(builder)),
             worldChoice, (BeginPick: pick => BeginSelection(SelectionKind.TrackSegment, Selected, pick), CancelSelection: CancelSelection),
-            (EndMark: at => CoverageRoutes.EndMark(trackPoses!, at), Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner!, trackPoses!),
+            (EndMark: at => CoverageRoutes.EndMark(trackPoses, at), Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner!, trackPoses!),
                 Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route!, ranges, owner!, trackPoses!)));
         var blocks = (Edit: (Func<string?>)EditBlock, Starter: (Func<string?>)StarterEditBlock, Unavailable: (Func<string, string?>)(edit => Inspector.EditUnavailable(edit)));
         MarkerIds = new ReplacementMarkerIdPanel(Ui, () => Selected, () => inventory, () => attachment, feedback, SubmitEdit, blocks,
@@ -230,7 +230,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     internal bool Initialized { get; private set; }
     internal SceneObservation? Selected {
         get => inspected;
-        set { inspected = value; worldChoice.Selection?.Inspect(value!); }
+        set { inspected = value; worldChoice.Selection?.Inspect(value); }
     }
     internal RequestQueue Requests => requests ?? (requests = new RequestQueue(feedback));
     string? WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
@@ -969,7 +969,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             worldChoice.Gizmo?.Active == true || PadBinding.Dragging,
             EscapeGizmo(),
             EscapeSnap());
-        if (WindowInput.HandleEscapeChoice(escape, () => worldChoice.Selection!.Pending.CloseList(), CancelSelection)) {
+        if (WindowInput.HandleEscapeChoice(escape, () => worldChoice.Selection!.Pending?.CloseList(), CancelSelection)) {
             selectionProblem = null;
             presentation?.RequestRefresh();
             return true;
@@ -1018,7 +1018,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             var crossingNodeFrame = Duplicate.CrossingNodeFrame();
             if (worldChoice.Selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
             DrawInspectedIcon();
-            worldChoice.Selection.Draw(Selected!, presentation.WorldUiBounds(), worldOverlay!, InspectedTrackPoint()!, InspectedCut()!, crossingNodeFrame!, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes()!);
+            worldChoice.Selection.Draw(Selected, presentation.WorldUiBounds(), worldOverlay!, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
             WorldMarkingDrawn(ref marksFailed, null);
         } catch (Exception e) {
             worldOverlay!.Layer(OverlayLayerId.MapIcon).Hide();
@@ -1062,7 +1062,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 case CoveragePick.End: purpose = "Select the track where the circuit route ends"; break;
                 case CoveragePick.Island: purpose = "Select where the road crosses the circuit route"; break;
             }
-            worldChoice.Selection!.Begin(kind, origin!, origin == null && kind == SelectionKind.SceneObject, excluded!, purpose!);
+            worldChoice.Selection!.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
             CrossingConnections.Choosing = coveragePick;
             selectionProblem = null;
             if (worldChoice.Selection.Pending?.InspectOnly == false) BeginWorldEditAction();
@@ -1106,7 +1106,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         try { if (Selected != null && attachment != null) following = attachment.Session.FollowingOf(Selected.Identity); } catch { }
         if (Selected != null && !ReferenceEquals(modeOf, Selected.Handle)) { modeOf = Selected.Handle; Inspector.PlacementMode = SupportedEdits.PlacementMode(following != null); }
         if (Selected == null) modeOf = null;
-        worldChoice.Selection?.Follows(Selected?.Handle!, FollowingPlacement.Followed(following)!);
+        worldChoice.Selection?.Follows(Selected?.Handle, FollowingPlacement.Followed(following));
     }
 
     string? followedKey;
@@ -1128,7 +1128,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var key = shown ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + circuit : null;
         if (key == boundKey) return;
         boundKey = key;
-        worldChoice.Selection.Binds((shown ? Selected!.Handle : null)!, shown ? BoundIdentities(Selected!) : Array.Empty<SelectionIdentity>());
+        worldChoice.Selection.Binds(shown ? Selected!.Handle : null, shown ? BoundIdentities(Selected!) : Array.Empty<SelectionIdentity>());
     }
 
     void LogChoiceProblem() {
