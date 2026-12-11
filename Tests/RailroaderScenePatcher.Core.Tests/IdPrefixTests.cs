@@ -19,12 +19,15 @@ static class IdPrefixTests {
 
     static readonly string[] UnreadableTexts = { "{broken", "[]", "" };
     static string Stored(string text) => (string)JObject.Parse(text)[IdPrefix.Key];
+    static bool StoredOff(string text) => JObject.Parse(text)[DebugOption.Key] is JValue { Type: JTokenType.Boolean } value && !(bool)value;
 
     sealed class Setting {
         internal string Name = "", Key = "";
         internal Action<SettingsFile> Load = _ => { };
         internal Action<bool> Set = _ => { };
         internal Func<bool> IsSet = () => false;
+        internal Func<bool> IsDefault = () => false;
+        internal Func<string, bool> StoredDefault = _ => false;
         internal Func<string, bool> StoredSet = _ => false;
         internal string[] InvalidValues = Array.Empty<string>();
     }
@@ -37,6 +40,8 @@ static class IdPrefixTests {
                 Load = file => debug = new DebugOption(file, available: true),
                 Set = on => debug?.Set(on),
                 IsSet = () => debug?.On == true,
+                IsDefault = () => debug?.On == false,
+                StoredDefault = StoredOff,
                 StoredSet = DebugOption.Read,
                 InvalidValues = new[] { "{\"debugLogging\":\"yes\"}" },
             },
@@ -45,6 +50,8 @@ static class IdPrefixTests {
                 Load = IdPrefix.Install,
                 Set = on => IdPrefix.Remember(on ? "CA" : IdPrefix.Default),
                 IsSet = () => IdPrefix.Current == "CA",
+                IsDefault = () => IdPrefix.Current == "SP",
+                StoredDefault = text => JObject.Parse(text)[IdPrefix.Key] == null,
                 StoredSet = text => Stored(text) == "CA",
                 InvalidValues = new[] { "{\"idPrefix\":3}", "{\"idPrefix\":\"C-A\"}", "{\"idPrefix\":\"\"}", "{\"idPrefix\":\"\u00C9\"}" },
             },
@@ -55,13 +62,13 @@ static class IdPrefixTests {
         foreach (var setting in Settings()) {
             var name = setting.Name;
             var absent = new SettingsFile(); setting.Load(absent);
-            Assert(!setting.IsSet() && absent.Writes == 0, name + ": absent settings use the default without writing");
+            Assert(setting.IsDefault() && absent.Writes == 0, name + ": absent settings use the default without writing");
             setting.Set(true);
             Assert(setting.IsSet() && absent.Writes == 1 && setting.StoredSet(absent.Text), name + ": a changed value is stored");
             var restarted = new SettingsFile { Text = absent.Text }; setting.Load(restarted);
             Assert(setting.IsSet(), name + ": the stored value applies after a restart");
             setting.Set(false); setting.Load(new SettingsFile { Text = restarted.Text });
-            Assert(!setting.IsSet() && restarted.Writes == 1 && !setting.StoredSet(restarted.Text), name + ": returning to the default applies after a restart");
+            Assert(setting.IsDefault() && restarted.Writes == 1 && setting.StoredDefault(restarted.Text), name + ": returning to the default applies after a restart");
 
             var others = new SettingsFile { Text = "{\"someoneElse\":3,\"nested\":{\"a\":[1,2]}}" };
             setting.Load(others); setting.Set(true);
@@ -69,11 +76,11 @@ static class IdPrefixTests {
             Assert((int)written["someoneElse"] == 3 && (int)written["nested"]["a"][1] == 2 && setting.StoredSet(others.Text), name + ": other settings stay unchanged");
 
             foreach (var bad in UnreadableTexts.Concat(setting.InvalidValues)) {
-                var log = RecordingLog.Capture(false, () => { setting.Load(new SettingsFile { Text = bad }); Assert(!setting.IsSet(), name + ": an invalid stored value uses the default: " + bad); });
+                var log = RecordingLog.Capture(false, () => { setting.Load(new SettingsFile { Text = bad }); Assert(setting.IsDefault(), name + ": an invalid stored value uses the default: " + bad); });
                 Assert(log.Lines.Count <= 1 && !log.At(LogLevel.Error).Any(), name + ": at most one warning for an invalid stored value: " + bad);
             }
             setting.Load(new SettingsFile { FailRead = true });
-            Assert(!setting.IsSet(), name + ": unreadable settings use the default");
+            Assert(setting.IsDefault(), name + ": unreadable settings use the default");
 
             foreach (var old in new[] {
                 new SettingsFile { Text = "{\"someoneElse\":3,\"" + setting.Key + "\":\"C-A\"}", FailRead = true },
@@ -85,7 +92,7 @@ static class IdPrefixTests {
                 Assert(setting.IsSet() && old.Text == previous && old.Writes == 0 && log.At(LogLevel.Error).Count() == 1, name + ": a failed save keeps the file and the value for this session: " + previous);
                 old.FailRead = false; old.FailWrite = false; old.Text = "{\"someoneElse\":3,\"" + setting.Key + "\":\"C-A\"}";
                 setting.Set(false);
-                Assert(old.Writes == 1 && (int)JObject.Parse(old.Text)["someoneElse"] == 3 && !setting.StoredSet(old.Text), name + ": a later change repairs the readable file");
+                Assert(old.Writes == 1 && (int)JObject.Parse(old.Text)["someoneElse"] == 3 && setting.StoredDefault(old.Text), name + ": a later change repairs the readable file");
             }
         }
     }
@@ -95,8 +102,14 @@ static class IdPrefixTests {
         IdPrefix.Install(shared); IdPrefix.Remember("CA");
         Assert(DebugOption.Read(shared.Text) && Stored(shared.Text) == "CA", "The prefix keeps debug logging");
         new DebugOption(shared, available: true).Set(false);
+        Assert(StoredOff(shared.Text) && Stored(shared.Text) == "CA", "Debug logging keeps the prefix");
         IdPrefix.Remember("XY");
-        Assert(!DebugOption.Read(shared.Text) && Stored(shared.Text) == "XY" && (int)JObject.Parse(shared.Text)["someoneElse"] == 3, "Debug logging and the prefix share the file without overwriting each other");
+        Assert(StoredOff(shared.Text) && Stored(shared.Text) == "XY", "A new prefix keeps debug logging off");
+        new DebugOption(shared, available: true).Set(true);
+        Assert(DebugOption.Read(shared.Text) && Stored(shared.Text) == "XY", "Debug logging on keeps the new prefix");
+        IdPrefix.Remember(IdPrefix.Default);
+        Assert(DebugOption.Read(shared.Text) && JObject.Parse(shared.Text)[IdPrefix.Key] == null && IdPrefix.Current == "SP" && (int)JObject.Parse(shared.Text)["someoneElse"] == 3,
+            "Resetting the prefix removes only its key");
     }
 
     static void TheDebugOptionDrivesDebugMode() {
