@@ -235,10 +235,15 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour {
                 shield = area;
                 area.anchorMin = area.anchorMax = area.pivot = Vector2.zero;
             }
-            if (area == null) throw new InvalidOperationException("the pointer region shield is missing");
+            if (ReferenceEquals(area, null)) throw new InvalidOperationException("Object reference not set to an instance of an object.");
             area.gameObject.SetActive(shown);
             if (shown) { area.anchoredPosition = new Vector2(window.x, Screen.height - window.y - window.height); area.sizeDelta = new Vector2(window.width, window.height); }
-        } catch (Exception e) { LogError("pointer region unavailable; panel clicks may reach the world: " + e.Message); canvasRoot = null; shown = false; }
+        } catch (Exception e) {
+            LogError("pointer region unavailable; panel clicks may reach the world: " + e.Message);
+            var lost = canvasRoot;
+            if (lost != null) Destroy(lost);
+            canvasRoot = null; shown = false;
+        }
     }
     void OnDestroy() { var root = canvasRoot; if (root != null) Destroy(root); }
 }
