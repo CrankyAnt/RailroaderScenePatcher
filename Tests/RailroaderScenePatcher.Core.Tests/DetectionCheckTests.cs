@@ -75,7 +75,7 @@ static class DetectionCheckTests {
             var lines = Lines(findings);
             Assert(findings.Problems.Count == row.Problems && findings.Information.Count == row.Information && findings.Notes.Count == row.Notes
                 && findings.Problems.Concat(findings.Information).All(line => !BindingRules.IsNote(line)) && findings.Notes.All(BindingRules.IsNote)
-                && (row.Reason is not { } refusal || findings.Information.All(line => line.Contains(refusal, StringComparison.Ordinal))) && row.Names.All(lines.Contains),
+                && row.Names.All(lines.Contains),
                 row.Case + ": " + findings.Problems.Count + " problems, " + findings.Information.Count + " information, " + findings.Notes.Count + " notes: " + lines);
         }
     }

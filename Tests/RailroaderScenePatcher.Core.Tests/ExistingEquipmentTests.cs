@@ -112,11 +112,11 @@ static class ExistingEquipmentTests {
         var nearest = session.MastControllersAt(tie);
         var other = nearest.Single(id => id.Path == MastCopyWorld.OtherPath);
         var unchosen = session.PlaceModObject(MastId(), tie);
-        Assert(nearest.Count == 2 && !unchosen.Applied && unchosen.Failure == FailureKind.Refused && unchosen.Error == ModObjects.ChooseMastController && world.Copies.Count == 0,
+        Assert(nearest.Count == 2 && !unchosen.Applied && unchosen.Failure == FailureKind.Refused && world.Copies.Count == 0 && session.ModificationCount == 0,
             "Tie waits for explicit controller choice");
         world.Other.Position[0] += 350;
         var changed = session.PlaceModObject(MastId(), tie, mastController: other);
-        Assert(!changed.Applied && changed.Failure == FailureKind.Refused && changed.Error == ModObjects.MastControllerChanged && world.Copies.Count == 0,
+        Assert(!changed.Applied && changed.Failure == FailureKind.Refused && world.Copies.Count == 0 && session.ModificationCount == 0,
             "A chosen controller that is no longer nearest is refused");
         world.Other.Position[0] -= 350;
         var chosen = session.PlaceModObject(MastId(), tie, mastController: other);

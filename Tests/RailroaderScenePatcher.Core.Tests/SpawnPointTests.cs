@@ -117,7 +117,7 @@ static class SpawnPointTests {
     static void GroupsWithSpawnPointsPointToTheFamily() {
         var verdict = SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Town", new Node("Depot", new Node("Spawn").With(SpawnPoints.Component), new Node("Shell").Solid())))))
             .Single(v => v.Path == "World/Large Scenery/Town/Depot");
-        Assert(verdict.Disposition == GroupDisposition.InspectionOnly && verdict.Reason == SceneObjectRules.SpawnPointReason && verdict.ReasonIsSentence,
+        Assert(verdict.Disposition == GroupDisposition.InspectionOnly && verdict.RefusalCode == RefusalCode.SpawnPoints && verdict.ReasonIsSentence,
             "Group holding a spawn point names Spawn point family");
     }
     static void RelationshipsAreRefusedBeforeMutation() {
