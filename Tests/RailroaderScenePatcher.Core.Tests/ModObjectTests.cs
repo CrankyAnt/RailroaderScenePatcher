@@ -11,38 +11,31 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Mod objects: a modification with a source makes a new object from a supported scene object. The scene patch file
-// holds the source, the mod object's own target and its placement under a key that is the mod object's identity in its
-// mod; each load builds the object again from its source. The station building is the Alarka Jct Station of the base
-// map fixture.
 static class ModObjectTests {
     internal const string SceneName = "BushnellWhittier-MapManager", Station = "World/Large Scenery/Alarka Jct/Alarka Jct Station", Component = SceneObjects.ComponentType;
     const string Key = "mod-object-alarka-jct-station";
     internal static readonly string Made = ModObjects.Path(Station, "author/pack", Key);
     static readonly double[] Upright = { 0, 0, 0, 1 }, AtBryson = { 4493, 12, 5415 };
-    static string Target(string path, string structure = SceneObjects.Structure) =>
+    static readonly string[] DepotKeyOnly = { "mod-object-depot" };
+    static readonly string[] ModObjectMemberOrder = { "target", "source", "placement", "dependsOn" }, TargetMemberOrder = { "scene", "path", "component", "structure" };
+    static string Target(string path, string? structure = SceneObjects.Structure) =>
         "{\"scene\":\"" + SceneName + "\",\"path\":\"" + path + "\",\"component\":\"" + Component + "\"" + (structure == null ? "" : ",\"structure\":\"" + structure + "\"") + "}";
-    static string ModObject(string key, string source, string made, double[] position, string extra = "") =>
+    static string ModObject(string key, string source, string made, double[]? position, string extra = "") =>
         "\"" + key + "\":{\"target\":" + Target(made) + ",\"source\":" + Target(source) + (position == null ? "" : ",\"placement\":" + FixedPlacement(position, "[0,0,0,1]")) + extra + ",\"dependsOn\":[]}";
-    // A part of the station building: its platform, listed as the station's Mask.
     internal const string Part = Station + "/Mask";
     internal static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, Component, ChildObjects.Structure);
     internal static TargetIdentity Id(string path) => new TargetIdentity(SceneName, path, Component, SceneObjects.Structure);
 
-    // What builds mod objects in the controlled group world: a new group with the source's parts, placed where asked.
     internal sealed class Builder : IModObjectScene {
         readonly FakeGroupWorld world;
         public int Builds, Removes;
         public Builder(FakeGroupWorld world) { this.world = world; }
         public object Build(TargetIdentity identity, object source, Placement placement, string markerId) {
             if (world.Objects.TryGetValue(identity.Path, out var standing) && standing.Count != 0) throw new InvalidOperationException(ModObjects.Taken);
-            // A part's copy is a group of its own beside the part's group, with no parts and no culler of the group.
             var part = source as FakePart;
             var from = part?.Group ?? (FakeGroup)source;
             var made = new FakeGroup { Position = new[] { placement.Position[0] - world.Origin, placement.Position[1], placement.Position[2] }, Rotation = (double[])placement.Rotation.Clone(), Parent = from.Parent };
             if (part != null) { made.Parts.Clear(); made.Cullers.Clear(); made.RootCulling = null; }
-            // The copy holds the source's parts. It stands fully built: a part a switch of the game sets is on, and no
-            // switch sets the copy's parts.
             else {
                 made.RailBridge = from.RailBridge;
                 made.Parts.Clear();
@@ -54,8 +47,7 @@ static class ModObjectTests {
         }
         public void Remove(object modObject) { foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray()) world.Objects.Remove(pair.Key); Removes++; }
     }
-    // One loaded world: the station building of the base-game map, the scene object capability and what builds mod objects.
-    internal sealed class Loaded {
+    internal sealed class Loaded : IDisposable {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Building = new FakeGroup { Position = new[] { 733.0, 9, 1473 } };
         public readonly Builder Builder;
@@ -68,9 +60,10 @@ static class ModObjectTests {
             scene.Add(new SceneObjects(World, holds: holds)); scene.Add(new ChildObjects(World, holds));
             Engine = new PatchEngine(scene);
         }
-        public FakeGroup At(string path) => World.Objects.TryGetValue(path, out var found) && found.Count == 1 ? found[0] as FakeGroup : null;
-        public FakeGroup ModObject => World.Objects.TryGetValue(Made, out var found) && found.Count == 1 ? (FakeGroup)found[0] : null;
-        public double[] At(FakeGroup group) => World.Observe(group).Root.Placement.Position.ToArray();
+        public FakeGroup? At(string path) => World.Objects.TryGetValue(path, out var found) && found.Count == 1 ? found[0] as FakeGroup : null;
+        public FakeGroup? ModObject => World.Objects.TryGetValue(Made, out var found) && found.Count == 1 ? (FakeGroup)found[0] : null;
+        public double[] At(FakeGroup group) => NotNull(World.Observe(group).Root.Placement).Position.ToArray();
+        public void Dispose() => World.Dispose();
     }
 
     internal static void Run() {
@@ -154,7 +147,6 @@ static class ModObjectTests {
         Assert(world.World.Objects[Station].Single() == world.Building, "The source stays");
     }
 
-    // #38/#160: mod object identity is scoped to the supplying mod; another mod's mark or mismatched key is refused.
     static void EachModBuildsItsOwnModObjectUnderTheSameKey() {
         const string first = "author/pack", second = "other/rail-extras";
         string Mark(string mod) => ModObjects.Path(Station, mod, Key);
@@ -183,7 +175,7 @@ static class ModObjectTests {
             var refused = test.Engine.Apply(Doc(items), mod).Outcomes[key];
             Assert(!refused.Applied && refused.Error == ModObjects.TargetShape && refused.Cause == FailureCause.InvalidDefinition && refused.Failure == FailureKind.Refused
                 && test.Builder.Builds == (prebuild ? 1 : 0), step + ": " + refused.Error);
-            if (prebuild) Assert(Near(test.At(test.ModObject), AtBryson) && test.ModObject.Active, "Standing mod object stays unchanged");
+            if (prebuild) Assert(Near(test.At(NotNull(test.ModObject)), AtBryson) && NotNull(test.ModObject).Active, "Standing mod object stays unchanged");
         }
     }
 
@@ -192,7 +184,7 @@ static class ModObjectTests {
         var session = new PatchEditingSession(world.Engine, editor, store, LoadedMod.PatcherId, "author/pack"); editor.Session = session;
         return session;
     }
-    static JObject Modifications(PatchEditingSession session) => (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"];
+    static JObject Modifications(PatchEditingSession session) => NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]);
 
     static void PlacingAddsTheModificationAndTheObject() {
         var world = new Loaded(); var session = Session(world, out var store, out var editor);
@@ -200,23 +192,23 @@ static class ModObjectTests {
         Assert(Modifications(session).Count == 0 && world.World.Objects.Count == 1 && !session.IsDirty(false), "Nothing exists before placing");
         var placed = session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
         Assert(placed.Applied && TargetIdentity.SameObject(placed.Target, Id(Made)) && ReferenceEquals(placed.ResolvedTarget, world.ModObject), "Placing creates mod object");
-        var item = (JObject)Modifications(session)[Key];
-        Assert(Modifications(session).Count == 1 && item != null && (string)item["source"]["path"] == Station && (string)item["target"]["path"] == Made
-            && (string)item["placement"]["mode"] == "fixed" && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), AtBryson), "Modification holds source, target and placement");
-        Assert(Near(world.At(world.ModObject), AtBryson) && session.IsModObject(Id(Made)) && !session.IsModObject(Id(Station)) && session.IsChanged(Id(Made)) && changes == 1, "Object stands at placement and is marked changed");
+        var item = (JObject?)Modifications(session)[Key];
+        Assert(Modifications(session).Count == 1 && item != null && (string?)NotNull(item["source"])["path"] == Station && (string?)NotNull(item["target"])["path"] == Made
+            && (string?)NotNull(item["placement"])["mode"] == "fixed" && Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), AtBryson), "Modification holds source, target and placement");
+        Assert(Near(world.At(NotNull(world.ModObject)), AtBryson) && session.IsModObject(Id(Made)) && !session.IsModObject(Id(Station)) && session.IsChanged(Id(Made)) && changes == 1, "Object stands at placement and is marked changed");
         editor.Undo(); Assert(Modifications(session).Count == 0 && world.ModObject == null && changes == 2 && session.IncompleteOperation == null, "Undo removes both");
         editor.Redo(); Assert(Modifications(session).Count == 1 && world.ModObject != null && Near(world.At(world.ModObject), AtBryson) && session.IncompleteOperation == null, "Redo restores both");
         session.BeginSave(); session.CompleteNativeSave();
         Assert(store.Patch != null && !session.IsDirty(false), "Save writes file");
         var next = new Loaded();
-        Assert(next.Engine.Apply(store.Patch, "author/pack").Outcomes[Key].Applied && Near(next.At(next.ModObject), AtBryson), "Reload builds mod object at placement");
+        Assert(next.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes[Key].Applied && Near(next.At(NotNull(next.ModObject)), AtBryson), "Reload builds mod object at placement");
         var nextEditor = new NativeMapEditor(); var nextSession = new PatchEditingSession(next.Engine, nextEditor, new Store { Patch = store.Patch }, LoadedMod.PatcherId, "author/pack"); nextEditor.Session = nextSession;
         var there = new[] { 4520.0, 12, 5390 };
         var moved = nextSession.Edit(Id(Made), new Placement(there, Upright), null);
-        var movedItem = (JObject)Modifications(nextSession)[Key];
-        Assert(moved.Applied && Near(next.At(next.ModObject), there) && (string)movedItem["target"]["path"] == Made && (string)movedItem["source"]["path"] == Station, "Loaded session moves mod object");
-        nextEditor.Undo(); Assert(Near(next.At(next.ModObject), AtBryson), "Undo returns to saved placement");
-        Assert(nextSession.Edit(Id(Made), new Placement(there, Upright), null).Applied && Near(next.At(next.ModObject), there), "Move applies again");
+        var movedItem = NotNull((JObject?)Modifications(nextSession)[Key]);
+        Assert(moved.Applied && Near(next.At(NotNull(next.ModObject)), there) && (string?)NotNull(movedItem["target"])["path"] == Made && (string?)NotNull(movedItem["source"])["path"] == Station, "Loaded session moves mod object");
+        nextEditor.Undo(); Assert(Near(next.At(NotNull(next.ModObject)), AtBryson), "Undo returns to saved placement");
+        Assert(nextSession.Edit(Id(Made), new Placement(there, Upright), null).Applied && Near(next.At(NotNull(next.ModObject)), there), "Move applies again");
         var refusing = new Loaded(); var refused = Session(refusing, out _, out _);
         refusing.World.ThrowAfterPlacement = true;
         var outcome = refused.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
@@ -227,15 +219,15 @@ static class ModObjectTests {
         var world = new Loaded(); var session = Session(world, out _, out var editor);
         session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
         var moved = new[] { 4500.0, 12, 5400 };
-        Assert(session.Edit(Id(Made), new Placement(moved, Upright), null).Applied && Near(world.At(world.ModObject), moved), "Mod object moves");
+        Assert(session.Edit(Id(Made), new Placement(moved, Upright), null).Applied && Near(world.At(NotNull(world.ModObject)), moved), "Mod object moves");
         var disable = session.Edit(Id(Made), null, false);
-        var item = (JObject)Modifications(session)[Key];
-        Assert(disable.Applied && !world.ModObject.Active && Modifications(session).Count == 1 && (string)item["source"]["path"] == Station
-            && (bool)item["active"] == false && Near(item["placement"]["position"].Select(v => (double)v).ToArray(), moved), "Edits stay in mod object modification");
+        var item = NotNull((JObject?)Modifications(session)[Key]);
+        Assert(disable.Applied && !NotNull(world.ModObject).Active && Modifications(session).Count == 1 && (string?)NotNull(item["source"])["path"] == Station
+            && (bool)NotNull(item["active"]) == false && Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), moved), "Edits stay in mod object modification");
         var back = session.Edit(Id(Made), new Placement(AtBryson, Upright), true);
-        item = (JObject)Modifications(session)[Key];
-        Assert(back.Applied && item["placement"] != null && item["source"] != null && item["active"] == null && world.ModObject.Active, "Mod object keeps placement and source");
-        editor.Undo(); Assert(!world.ModObject.Active && Near(world.At(world.ModObject), moved), "Undo returns last edit");
+        item = NotNull((JObject?)Modifications(session)[Key]);
+        Assert(back.Applied && item["placement"] != null && item["source"] != null && item["active"] == null && NotNull(world.ModObject).Active, "Mod object keeps placement and source");
+        editor.Undo(); Assert(!NotNull(world.ModObject).Active && Near(world.At(NotNull(world.ModObject)), moved), "Undo returns last edit");
         Assert(world.Building.Active && Near(world.At(world.Building), new[] { 1733.0, 9, 1473 }), "Source is unchanged");
     }
 
@@ -243,9 +235,9 @@ static class ModObjectTests {
         var world = new Loaded(); var session = Session(world, out _, out _);
         session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
         var second = session.PlaceModObject(Id(Made), new Placement(new[] { 2084.0, 12, -288 }, Upright));
-        var item = (JObject)Modifications(session)[Key + "-2"];
-        Assert(second.Applied && item != null && (string)item["source"]["path"] == Station && (string)item["target"]["path"] == ModObjects.Path(Station, "author/pack", Key + "-2")
-            && ((JArray)item["dependsOn"]).Count == 0 && world.World.Objects.Count == 3 && world.Builder.Builds == 2, "Second mod object uses original source and own key");
+        var item = (JObject?)Modifications(session)[Key + "-2"];
+        Assert(second.Applied && item != null && (string?)NotNull(item["source"])["path"] == Station && (string?)NotNull(item["target"])["path"] == ModObjects.Path(Station, "author/pack", Key + "-2")
+            && NotNull((JArray?)item["dependsOn"]).Count == 0 && world.World.Objects.Count == 3 && world.Builder.Builds == 2, "Second mod object uses original source and own key");
     }
 
     static void APartIsDuplicatedAsAStandaloneModObject() {
@@ -255,23 +247,23 @@ static class ModObjectTests {
         var parts = world.Building.Parts.Count;
         var placed = session.PlaceModObject(PartId(Part), new Placement(AtBryson, Upright), null, Station);
         Assert(placed.Applied && placed.Target?.Path == standalone && placed.Target.Structure == SceneObjects.Structure, "Part copy stands beside group as scene object");
-        var item = (JObject)Modifications(session)["mod-object-mask"];
-        Assert(item != null && (string)item["source"]["path"] == Part && (string)item["source"]["structure"] == ChildObjects.Structure && (string)item["target"]["structure"] == SceneObjects.Structure, "Modification made from part");
+        var item = (JObject?)Modifications(session)["mod-object-mask"];
+        Assert(item != null && (string?)NotNull(item["source"])["path"] == Part && (string?)NotNull(item["source"])["structure"] == ChildObjects.Structure && (string?)NotNull(item["target"])["structure"] == SceneObjects.Structure, "Modification made from part");
         var made = world.At(standalone);
         Assert(made != null && ReferenceEquals(placed.ResolvedTarget, made) && made.Parts.Count == 0 && Near(world.At(made), AtBryson), "Copy stands alone at point");
         Assert(world.Building.Parts.Count == parts && world.Building.Parts.All(p => p.Group == world.Building) && Near(world.At(world.Building), new[] { 1733.0, 9, 1473 }), "Group keeps parts and place");
-        Assert(session.Edit(placed.Target, new Placement(new[] { 4500.0, 12, 5400 }, Upright), null).Applied && Near(world.At(made), new[] { 4500.0, 12, 5400 }), "Copy moves as scene object");
-        var again = session.PlaceModObject(placed.Target, new Placement(new[] { 2084.0, 12, -288 }, Upright));
-        Assert(again.Applied && again.Target.Path == place + "Mask [mod object author:pack mod-object-mask-2]" && (string)Modifications(session)["mod-object-mask-2"]["source"]["path"] == Part, "Re-copied part keeps part source");
+        Assert(session.Edit(NotNull(placed.Target), new Placement(new[] { 4500.0, 12, 5400 }, Upright), null).Applied && Near(world.At(NotNull(made)), new[] { 4500.0, 12, 5400 }), "Copy moves as scene object");
+        var again = session.PlaceModObject(NotNull(placed.Target), new Placement(new[] { 2084.0, 12, -288 }, Upright));
+        Assert(again.Applied && again.Target.Path == place + "Mask [mod object author:pack mod-object-mask-2]" && (string?)NotNull(NotNull(Modifications(session)["mod-object-mask-2"])["source"])["path"] == Part, "Re-copied part keeps part source");
         var station = session.PlaceModObject(Id(Station), new Placement(new[] { 3000.0, 12, 100 }, Upright));
-        world.World.PartsAt[station.Target.Path + "/Mask"] = new List<object> { world.At(station.Target.Path).Parts[0] };
+        world.World.PartsAt[station.Target.Path + "/Mask"] = new List<object> { NotNull(world.At(station.Target.Path)).Parts[0] };
         var inner = session.PlaceModObject(PartId(station.Target.Path + "/Mask"), new Placement(new[] { 3100.0, 12, 100 }, Upright), null, station.Target.Path);
-        Assert(inner.Applied && inner.Target.Path == place + "Mask [mod object author:pack mod-object-mask-4]" && (string)Modifications(session)["mod-object-mask-4"]["source"]["path"] == Part
-            && ((JArray)Modifications(session)["mod-object-mask-4"]["dependsOn"]).Count == 0, "Part of mod object copied from map part");
+        Assert(inner.Applied && inner.Target.Path == place + "Mask [mod object author:pack mod-object-mask-4]" && (string?)NotNull(NotNull(Modifications(session)["mod-object-mask-4"])["source"])["path"] == Part
+            && NotNull((JArray?)NotNull(Modifications(session)["mod-object-mask-4"])["dependsOn"]).Count == 0, "Part of mod object copied from map part");
         session.BeginSave(); session.CompleteNativeSave();
         var next = new Loaded();
-        Assert(next.Engine.Apply(store.Patch, "author/pack").Outcomes.Values.All(o => o.Applied) && next.At(standalone) != null
-            && Near(next.At(next.At(standalone)), new[] { 4500.0, 12, 5400 }) && next.Building.Parts.Count == parts, "Reload builds part copy beside group");
+        Assert(next.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && next.At(standalone) != null
+            && Near(next.At(NotNull(next.At(standalone))), new[] { 4500.0, 12, 5400 }) && next.Building.Parts.Count == parts, "Reload builds part copy beside group");
     }
 
     static void RemovingAMovedCopiedPartReturnsItToItsPlaceInTheCopy() {
@@ -280,13 +272,13 @@ static class ModObjectTests {
         var copy = session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
         Assert(copy.Applied, "The copy is placed: " + copy.Error);
         var part = PartId(copy.Target.Path + "/Mask");
-        var mask = world.At(copy.Target.Path).Parts[0];
+        var mask = NotNull(world.At(copy.Target.Path)).Parts[0];
         world.World.PartsAt[part.Path] = new List<object> { mask };
-        var start = world.World.ObservePart(mask).Part.Placement.Position.ToArray();
+        var start = NotNull(world.World.ObservePart(mask).Part.Placement).Position.ToArray();
         Assert(Math.Abs(start[0] - 4493) < 0.001, "The copied part stands at its place in the copy: " + start[0]);
         var moved = new[] { start[0] + 10, start[1], start[2] };
-        Assert(session.Edit(part, new Placement(moved, Upright), null).Applied && Near(world.World.ObservePart(mask).Part.Placement.Position, moved), "Moving the copied part succeeds");
-        Assert(session.Remove(part).Applied && Near(world.World.ObservePart(mask).Part.Placement.Position, start), "Removing the move returns the part to its place in the copy");
+        Assert(session.Edit(part, new Placement(moved, Upright), null).Applied && Near(NotNull(world.World.ObservePart(mask).Part.Placement).Position, moved), "Moving the copied part succeeds");
+        Assert(session.Remove(part).Applied && Near(NotNull(world.World.ObservePart(mask).Part.Placement).Position, start), "Removing the move returns the part to its place in the copy");
     }
 
     sealed class BoardBuilder : IModObjectScene {
@@ -321,13 +313,13 @@ static class ModObjectTests {
         Assert(copy != null && copy != source && Near(copy.Position, at) && Near(copy.Sphere, at)
             && copy.Keys.Count == 1 && copy.Keys.All(k => Near(world.MaskStore[k], at)) && world.Rebuilds == 1, "Copy stands with culling sphere and ground mask at new place");
         Assert(source.Keys.SequenceEqual(sourceKeys) && Near(world.MaskStore[sourceKeys[0]], source.Position), "Source keeps its ground mask");
-        var output = capability.Output(copy);
+        var output = capability.Output(NotNull(copy));
         Assert(output.Error == null && output.Outstanding.Count != 0 && !world.PendingTiles.Contains("51,0") && world.PendingTiles.Contains("52,0"), "Terrain output outstanding at new place");
         world.BuildTiles(); capability.Poll();
-        Assert(capability.Output(copy).Settled, "Rebuilt terrain settles copy output");
+        Assert(capability.Output(NotNull(copy)).Settled, "Rebuilt terrain settles copy output");
         session.BeginSave(); session.CompleteNativeSave();
         var (next, nextSource, _, nextEngine) = World();
-        var result = nextEngine.Apply(store.Patch, "author/pack");
+        var result = nextEngine.Apply(NotNull(store.Patch), "author/pack");
         var rebuilt = next.Boards.SingleOrDefault(b => b.Path == placed.Target.Path);
         Assert(result.Outcomes.Values.All(o => o.Applied) && rebuilt != null && rebuilt.Keys.All(k => Near(next.MaskStore[k], at)) && nextSource.Keys.Count == 1, "Reload rebuilds copy and mask");
     }
@@ -350,9 +342,9 @@ static class ModObjectTests {
             "Copy stands built with all parts active and no construction segments");
         foreach (var part in new[] { source.Parts[0], source.Parts[2] }) world.World.Controller(part, false);
         world.World.Controller(source.Parts[3], true);
-        Assert(!source.Parts[0].Active && !source.Parts[2].Active && source.Parts[3].Active && copy.Parts.All(p => p.Active), "Controller switches only source");
+        Assert(!source.Parts[0].Active && !source.Parts[2].Active && source.Parts[3].Active && NotNull(copy).Parts.All(p => p.Active), "Controller switches only source");
         var disabled = session.Edit(placed.Target, null, false);
-        Assert(disabled.Applied && !copy.Active && source.Active && Near(world.At(copy), AtBryson) && Near(world.At(source), new[] { 1900.0, 4, 300 }), "Copy activity is independent");
+        Assert(disabled.Applied && !NotNull(copy).Active && source.Active && Near(world.At(NotNull(copy)), AtBryson) && Near(world.At(source), new[] { 1900.0, 4, 300 }), "Copy activity is independent");
         Assert(ConstructionSegmentRule.ShownWhenComplete("NoOverlap", 0x40) && ConstructionSegmentRule.ShownWhenComplete("Equal", 0)
             && !ConstructionSegmentRule.ShownWhenComplete("Equal", 0x40) && !ConstructionSegmentRule.ShownWhenComplete("Other", 0), "Complete-track condition matches rule");
     }
@@ -393,7 +385,7 @@ static class ModObjectTests {
         world.World.Objects[road] = new List<object> { source };
         var placed = Session(world, out _, out _).PlaceModObject(Id(road), new Placement(AtBryson, Upright));
         Assert(placed.Applied && placed.Target.Path == road + " [mod object author:pack mod-object-almond-road-bridge]"
-            && Near(world.At(world.At(placed.Target.Path)), AtBryson) && Near(world.At(source), new[] { 1600.0, 3, 200 }), "Road bridge copy stands at placement while source stays");
+            && Near(world.At(NotNull(world.At(placed.Target.Path))), AtBryson) && Near(world.At(source), new[] { 1600.0, 3, 200 }), "Road bridge copy stands at placement while source stays");
     }
 
     sealed class PlainScene : Scene, IModObjectScene {
@@ -410,7 +402,7 @@ static class ModObjectTests {
             var from = Objects.Single(p => p.Value.Contains(source)).Key;
             foreach (var pair in Objects.Where(p => p.Key == from || p.Key.StartsWith(from + "/", StringComparison.Ordinal)).ToArray()) {
                 var box = (Box)pair.Value[0];
-                Objects[identity.Path + pair.Key.Substring(from.Length)] = new List<object> { new Box { Position = (double[])box.Position.Clone(), Rotation = (double[])box.Rotation.Clone() } };
+                Objects[string.Concat(identity.Path, pair.Key.AsSpan(from.Length))] = new List<object> { new Box { Position = (double[])box.Position.Clone(), Rotation = (double[])box.Rotation.Clone() } };
             }
             var made = (Box)Objects[identity.Path][0];
             made.Position = new[] { placement.Position[0] - Origin, placement.Position[1], placement.Position[2] }; made.Rotation = (double[])placement.Rotation.Clone();
@@ -452,18 +444,18 @@ static class ModObjectTests {
         var made = placed.Target?.Path;
         Assert(placed.Applied && made == ModObjects.Path("Depot", "author/pack", "mod-object-depot"), "Depot duplicated");
         Assert(session.Edit(At(made + "/Clock"), new Placement(new[] { 401.0, 6, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.Edit(At("Other"), null, false).Applied, "Child and sibling edits apply");
-        var clock = Modifications(session).Properties().Single(p => (string)p.Value["target"]["path"] == made + "/Clock");
-        Assert(((JArray)clock.Value["dependsOn"]).Select(d => (string)d).SequenceEqual(new[] { "mod-object-depot" }), "Child edit depends on mod object");
+        var clock = Modifications(session).Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == made + "/Clock");
+        Assert(NotNull((JArray?)clock.Value["dependsOn"]).Select(d => (string?)d).SequenceEqual(DepotKeyOnly), "Child edit depends on mod object");
         var reload = new PlainScene { Maps = new[] { "map" } };
         foreach (var path in new[] { "Depot", "Depot/Clock", "Other" }) reload.Objects[path] = new List<object> { new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } } };
-        var loaded = new PatchEngine(reload).Apply(session.ScenePatchFileText, "author/pack");
+        var loaded = new PatchEngine(reload).Apply(NotNull(session.ScenePatchFileText), "author/pack");
         Assert(loaded.Outcomes.Values.All(o => o.Applied) && ((Box)reload.Objects[made + "/Clock"][0]).Position[1] == 6, "Load builds mod object then applies child edit");
-        var removed = session.Remove(At(made));
-        Assert(removed.Applied && scene.Removes == 1 && !scene.Objects.ContainsKey(made) && !scene.Objects.ContainsKey(made + "/Clock"), "Remove removes mod object and child");
-        Assert(Modifications(session).Count == 1 && (string)Modifications(session).Properties().Single().Value["target"]["path"] == "Other", "Sibling modification stays");
+        var removed = session.Remove(At(NotNull(made)));
+        Assert(removed.Applied && scene.Removes == 1 && !scene.Objects.ContainsKey(NotNull(made)) && !scene.Objects.ContainsKey(made + "/Clock"), "Remove removes mod object and child");
+        Assert(Modifications(session).Count == 1 && (string?)NotNull(Modifications(session).Properties().Single().Value["target"])["path"] == "Other", "Sibling modification stays");
         Assert(((Box)scene.Objects["Depot"][0]).Position[0] == 1 && ((Box)scene.Objects["Depot/Clock"][0]).Position[1] == 5, "Source stays unchanged");
-        editor.Undo(); Assert(Modifications(session).Count == 3 && scene.Objects.ContainsKey(made) && ((Box)scene.Objects[made + "/Clock"][0]).Position[1] == 6 && session.IncompleteOperation == null, "Undo restores mod object and child edit");
-        editor.Redo(); Assert(Modifications(session).Count == 1 && !scene.Objects.ContainsKey(made), "Redo removes them again");
+        editor.Undo(); Assert(Modifications(session).Count == 3 && scene.Objects.ContainsKey(NotNull(made)) && ((Box)scene.Objects[made + "/Clock"][0]).Position[1] == 6 && session.IncompleteOperation == null, "Undo restores mod object and child edit");
+        editor.Redo(); Assert(Modifications(session).Count == 1 && !scene.Objects.ContainsKey(NotNull(made)), "Redo removes them again");
     }
 
     static void AMovedStationKeepsItsKeyAndTarget() {
@@ -473,15 +465,15 @@ static class ModObjectTests {
         var session = Session(world, out var store, out _);
         var placed = session.PlaceModObject(Id(Station), new Placement(new[] { destination.At[0], 12, destination.At[1] }, Upright));
         Assert(placed.Applied, "The station is placed: " + placed.Error);
-        var identity = Modifications(session)[Key]["target"].DeepClone();
+        var identity = NotNull(NotNull(Modifications(session)[Key])["target"]).DeepClone();
         var moved = session.Edit(placed.Target, new Placement(AtBryson, Upright), null);
-        Assert(moved.Applied && Near(world.At(world.ModObject), AtBryson), "The station moves: " + moved.Error);
-        Assert(Modifications(session).Count == 1 && JToken.DeepEquals(identity, Modifications(session)[Key]["target"]), "Moving preserves the scene patch file's modification key and target");
+        Assert(moved.Applied && Near(world.At(NotNull(world.ModObject)), AtBryson), "The station moves: " + moved.Error);
+        Assert(Modifications(session).Count == 1 && JToken.DeepEquals(identity, NotNull(Modifications(session)[Key])["target"]), "Moving preserves the scene patch file's modification key and target");
         session.BeginSave();
         session.CompleteNativeSave();
         var reloaded = new Loaded();
-        var rebuilt = reloaded.Engine.Apply(store.Patch, "author/pack");
-        Assert(rebuilt.Outcomes[Key].Applied && Near(reloaded.At(reloaded.ModObject), AtBryson), "The saved scene patch file rebuilds the moved station where it stands");
+        var rebuilt = reloaded.Engine.Apply(NotNull(store.Patch), "author/pack");
+        Assert(rebuilt.Outcomes[Key].Applied && Near(reloaded.At(NotNull(reloaded.ModObject)), AtBryson), "The saved scene patch file rebuilds the moved station where it stands");
     }
 
     static void PlacedModObjectsKeepTheirNumbers() {
@@ -499,14 +491,13 @@ static class ModObjectTests {
         Assert(keySession.Remove(At(ModObjects.Path("Shed", "author/pack", keys[1]))).Applied && PlaceKey("Shed") == "mod-object-shed-4", "A removal frees no sequence for the next placement");
     }
 
-    // Save writes a mod object's source directly after its target, each in the order of a target.
     static void CanonicalSaveOrdersAModObject() {
         var world = new Loaded(); var session = Session(world, out var store, out _);
         session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright));
         session.BeginSave(); session.CompleteNativeSave();
-        var item = (JObject)JObject.Parse(store.Patch)["modifications"][Key];
-        Assert(item.Properties().Select(p => p.Name).SequenceEqual(new[] { "target", "source", "placement", "dependsOn" }), "The members stand in the canonical order: " + String.Join(", ", item.Properties().Select(p => p.Name)));
-        Assert(((JObject)item["source"]).Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "structure" }), "The source is written as a target is");
+        var item = NotNull((JObject?)NotNull(NotNull(JObject.Parse(NotNull(store.Patch))["modifications"])[Key]));
+        Assert(item.Properties().Select(p => p.Name).SequenceEqual(ModObjectMemberOrder), "The members stand in the canonical order: " + String.Join(", ", item.Properties().Select(p => p.Name)));
+        Assert(NotNull((JObject?)item["source"]).Properties().Select(p => p.Name).SequenceEqual(TargetMemberOrder), "The source is written as a target is");
         Assert(session.MinimumPatcherVersion == ModObjects.RequiredVersion, "A mod object needs the patcher version that builds it: " + session.MinimumPatcherVersion);
     }
 
