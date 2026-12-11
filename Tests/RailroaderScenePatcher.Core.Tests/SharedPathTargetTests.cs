@@ -10,8 +10,6 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
-// Objects that share a hierarchy path and component: a target names one of them by a key, the game's marker ID where
-// the object has one, else its map position within a small tolerance. A target whose path is unique holds no key.
 static class SharedPathTargetTests {
     public static void Run() {
         PositionKeyNamesOneObject();
@@ -27,13 +25,11 @@ static class SharedPathTargetTests {
         Console.WriteLine("PASS: targets of objects that share a hierarchy path");
     }
 
-    // A scene whose adapter fake supplies each object's key as the game gave it: its marker ID, or null, and its map
-    // x/z.
     sealed class KeyedScene : Scene {
         public readonly Dictionary<object, TargetKey> Keys = new Dictionary<object, TargetKey>();
         public override bool SupportsTargetKeys => true;
-        public override TargetKey KeyOf(object target) => Keys.TryGetValue(target, out var key) ? key : null;
-        public Box Add(string path, double x, double z, string markerId = null) {
+        public override TargetKey? KeyOf(object target) => Keys.TryGetValue(target, out var key) ? key : null;
+        public Box Add(string path, double x, double z, string? markerId = null) {
             var box = new Box { Position = new[] { x - Origin, 5, z }, Rotation = new[] { 0.0, 0, 0, 1 } };
             if (!Objects.TryGetValue(path, out var at)) Objects[path] = at = new List<object>();
             at.Add(box);
@@ -42,6 +38,10 @@ static class SharedPathTargetTests {
         }
     }
     const string Shared = "World/Signs/Speed - Alarka Branch", Unique = "World/Signs/Loc: Wilmot";
+    static readonly string[] KeyedTargetProperties = { "scene", "path", "component", "mapPosition" };
+    static readonly double[] SecondSignMapPosition = { 1859.5, 775.25 };
+    static readonly double[] SnapNodePosition = { 1870.0, 6.0, 780.0 };
+    static readonly double[] WilmotMapPosition = { 16377.0, 2296.0 };
     static string N(double v) => v.ToString(CultureInfo.InvariantCulture);
     static string Item(string id, string path, string key = "", double to = 9000) =>
         "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"" + key + "},\"placement\":{\"mode\":\"fixed\",\"position\":[" + N(to) + ",2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":[]}";
@@ -54,7 +54,6 @@ static class SharedPathTargetTests {
         return scene;
     }
 
-    // Two signs at one path: the map position of one names that sign alone, and the other keeps its place.
     static void PositionKeyNamesOneObject() {
         var scene = Signs(out var first, out var second);
         var before = second.Position.ToArray();
@@ -64,8 +63,6 @@ static class SharedPathTargetTests {
         Check(!before.SequenceEqual(second.Position) && scene.MutationCalls == 1, "only that sign changed");
     }
 
-    // A map position matches within the tolerance on x and on z; one just outside it matches no object, even with
-    // a sign a few metres away, and the modification fails with the missing-target reason.
     static void PositionKeyMatchesWithinToleranceAndNeverTheNearest() {
         var tolerance = TargetIdentity.MapPositionTolerance;
         Check(tolerance > 0 && tolerance <= 0.1, "the tolerance is small: " + tolerance);
@@ -80,7 +77,6 @@ static class SharedPathTargetTests {
         Check(scene.MutationCalls == mutations && second.Position[0] == 1859.5 - scene.Origin, "the failed keys change nothing");
     }
 
-    // Two markers at one path, each with its own marker ID: the marker ID names one of them.
     static void MarkerIdKeyNamesOneObject() {
         var scene = new KeyedScene();
         var west = scene.Add(Shared, 2286, -1678, "Mab1");
@@ -88,12 +84,10 @@ static class SharedPathTargetTests {
         var result = new PatchEngine(scene).Apply(Doc(Item("west", Shared, Marker("Mab1")), Item("none", Shared, Marker("Mzzz"))));
         Check(result.Outcomes["west"].Applied && west.Position[0] == 9000 - scene.Origin && east.Position[0] == 1859 - scene.Origin, "the marker ID names the first marker alone: " + result.Outcomes["west"].Error);
         Check(!result.Outcomes["none"].Applied && result.Outcomes["none"].Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "an unknown marker ID matches no object: " + result.Outcomes["none"].Error);
-        // A marker ID never stands in for a position: the position of a marker is no key that its marker ID replaces.
         var byPosition = new PatchEngine(scene).Apply(Doc(Item("east", Shared, At(1859, 775)))).Outcomes["east"];
         Check(byPosition.Applied, "a map position still names a marker exactly: " + byPosition.Error);
     }
 
-    // A key that two objects at the path share fails the modification with the reason, and the others still apply.
     static void KeyMatchingSeveralObjectsFails() {
         var scene = new KeyedScene();
         var a = scene.Add(Shared, 100, 100, "Mdup");
@@ -110,8 +104,6 @@ static class SharedPathTargetTests {
         Check(!close.Applied && close.Error.StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal), "a map position that two objects match within the tolerance fails: " + close.Error);
     }
 
-    // A scene patch file written before keys existed: a target with a unique path applies as before, and a target
-    // without a key at a shared path still fails as ambiguous. The text of the file stays as it was.
     static void UnkeyedTargetsKeepTheirOutcomes() {
         var scene = Signs(out var first, out var second);
         var wilmot = scene.Add(Unique, 16377, 2296);
@@ -125,7 +117,6 @@ static class SharedPathTargetTests {
         Check(!keyed.Applied && keyed.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "a scene that supplies no keys matches no keyed target: " + keyed.Error);
     }
 
-    // A key is a non-empty marker ID or two finite numbers, never both, and never beside padMarkerId.
     static void KeyIsValidated() {
         var scene = Signs(out _, out _);
         foreach (var (name, key) in new[] {
@@ -137,8 +128,6 @@ static class SharedPathTargetTests {
         Check(scene.MutationCalls == 0, "invalid keys change nothing");
     }
 
-    // The key is the object's key as the game gave it, so a sign that its modification moved still resolves by the
-    // map position it had before, for the next edit and for removal.
     static void KeyedObjectMovedByItsModStillResolves() {
         var scene = Signs(out var first, out var second);
         var store = new Store(); var mapEditor = new NativeMapEditor();
@@ -146,8 +135,8 @@ static class SharedPathTargetTests {
         var identity = new TargetIdentity("s", Shared, "c") { MapPosition = new[] { 1859.5, 775.25 } };
         Check(session.Edit(identity, new Placement(new[] { 5000.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && second.Position[0] == 5000 - scene.Origin, "a keyed edit moves the sign");
         Check(session.Edit(identity, new Placement(new[] { 6000.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && second.Position[0] == 6000 - scene.Origin, "a second edit finds the moved sign by its key");
-        var target = (JObject)JObject.Parse(session.ScenePatchFileText)["modifications"].Single().First["target"];
-        Check(target.Properties().Select(p => p.Name).SequenceEqual(new[] { "scene", "path", "component", "mapPosition" }) && (double)target["mapPosition"][0] == 1859.5 && (double)target["mapPosition"][1] == 775.25,
+        var target = NotNull((JObject?)NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Single().First)["target"]);
+        Check(target.Properties().Select(p => p.Name).SequenceEqual(KeyedTargetProperties) && (double)NotNull(NotNull(target["mapPosition"])[0]) == 1859.5 && (double)NotNull(NotNull(target["mapPosition"])[1]) == 775.25,
             "the scene patch file names the sign by its path and map position: " + target);
         Check(session.Remove(identity).Applied && second.Position[0] == 1859.5 - scene.Origin && first.Position[0] == 2286.12 - scene.Origin, "Remove modification returns the sign and leaves the other");
     }
@@ -159,18 +148,16 @@ static class SharedPathTargetTests {
         public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => DiscoverSnapTargets(kind).Select(g => g.Candidate);
         public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity) => Discover(identity.Kind);
     }
-    // Snap resolves the inspected object by its key like a scene patch file does: of two signs at one path it moves the
-    // inspected one and leaves the other. Without a key, its refusal names the shared path instead of a bare "target".
     static void SnapMovesOnlyTheInspectedKeyedObject() {
         var scene = Signs(out var first, out var second);
         var firstId = TargetKeys.For("s", Shared, "c", null, new[] { 2286.12, -1678.4 }, 2);
-        var secondId = TargetKeys.For("s", Shared, "c", null, new[] { 1859.5, 775.25 }, 2);
+        var secondId = TargetKeys.For("s", Shared, "c", null, SecondSignMapPosition, 2);
         SceneObservation Observed(Box box, TargetIdentity identity) => new SceneObservation(box, identity, "object", box.Active,
             new[] { box.X + scene.Origin, box.Position[1], box.Position[2] }, box.Rotation, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "fixed placement");
         scene.Observations = () => new[] { Observed(first, firstId), Observed(second, secondId) };
         var engine = new PatchEngine(scene); var editor = new NativeMapEditor(); var session = new PatchEditingSession(engine, editor, new Store()); editor.Session = session;
         var tracks = new SnapTracks();
-        var node = new SnapGeometry(new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackNode, "node-a"), "Node A"), new[] { new[] { 1870.0, 6.0, 780.0 } });
+        var node = new SnapGeometry(new SelectionCandidate(new object(), SelectionIdentity.Graph(SelectionKind.TrackNode, "node-a"), "Node A"), new[] { SnapNodePosition });
         tracks.Items.Add(node);
         var snap = new SnapController(session, scene, tracks);
         var inventory = new SceneInventory(scene); inventory.Refresh();
@@ -182,15 +169,13 @@ static class SharedPathTargetTests {
         Check(outcome.Applied && second.Position[0] == 1870 - scene.Origin && second.Position[2] == 780 && first.Position.SequenceEqual(before),
             "snap moves the inspected sign of two at one path and leaves the other: " + outcome.Error);
         var unkeyed = new TargetIdentity("s", Shared, "c");
-        string refusal = null;
+        string? refusal = null;
         try { snap.Prepare(unkeyed, pin, pending.Confirmed, node.Candidate); } catch (InvalidOperationException e) { refusal = e.Message; }
         Check(refusal == PatchEngine.InspectedShared(unkeyed, 2) && refusal.Contains(Shared), "an unkeyed shared path refuses and names the path: " + refusal);
     }
 
-    // The key that editing writes for an object: none for a unique path, the marker ID where the object has one at a
-    // shared path, else its map position, rounded to the centimetre.
     static void EditingWritesTheKeyOnlyForSharedPaths() {
-        var unique = TargetKeys.For("s", Unique, "c", null, new[] { 16377.0, 2296.0 }, 1);
+        var unique = TargetKeys.For("s", Unique, "c", null, WilmotMapPosition, 1);
         Check(unique.MarkerId == null && unique.MapPosition == null, "a unique path holds no key");
         var marker = TargetKeys.For("s", Shared, "c", "Mab1", new[] { 2286.0, -1678.0 }, 2);
         Check(marker.MarkerId == "Mab1" && marker.MapPosition == null, "a shared path holds the marker ID where the game has one");
@@ -205,7 +190,6 @@ static class SharedPathTargetTests {
         var kinds = shared.SelectMany(g => g).GroupBy(o => NotNull(o.Family)).ToDictionary(g => g.Key, g => g.Count());
         foreach (var family in new[] { "Location sign", "Generic track marker", "Crossing pad marker", SceneObjectRules.Family })
             Check(kinds.ContainsKey(family) && kinds[family] >= 2, "Synthetic fixture covers shared-path family: " + family);
-        // The key: a marker ID for an object with a track marker, a pad marker ID for a crossbuck, else the map position.
         foreach (var o in shared.SelectMany(g => g)) {
             var key = TargetKeys.KindOf(o.Components, o.Family == SceneObjectRules.Family);
             var expected = o.Family == "Location sign" ? TargetKeyKind.MapPosition : o.Family == SceneObjectRules.Family ? TargetKeyKind.PadMarkerId : TargetKeyKind.MarkerId;
