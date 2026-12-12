@@ -26,7 +26,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
 
     public bool IsModObject(object target) => target is GameObject go && ModObjectWorld.IsModObject(go);
     internal const string RootName = SceneObjectRules.CrossingCoverageRoot;
-    static readonly ConditionalWeakTable<object, string> additions = new ConditionalWeakTable<object, string>();
+    static readonly ConditionalWeakTable<object, object> additions = new ConditionalWeakTable<object, object>();
     static readonly Dictionary<Scene, GameObject> roots = new Dictionary<Scene, GameObject>();
     internal static GameObject? OwnedRoot(Scene scene) => roots.TryGetValue(scene, out var root) && root != null ? root : null;
     internal static bool Owns(Component value) => value != null && OwnedRoot(value.gameObject.scene) == value.transform.root.gameObject;
@@ -163,14 +163,14 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
         go.SetActive(false);
         UnityEngine.Object.Destroy(go);
     }
-    public object CreateCircuit(object target, string key) {
+    public object CreateCircuit(object target, CircuitKey key) {
         ControllerOf(target);
         var set = new GradeCrossingController.CircuitSet();
         additions.Add(set, key);
         return set;
     }
-    public string? AdditionKey(object circuit) => AdditionOf(circuit);
-    internal static string? AdditionOf(object circuit) => circuit != null && additions.TryGetValue(circuit, out var key) ? key : null;
+    public CircuitKey? AdditionKey(object circuit) => AdditionOf(circuit);
+    internal static CircuitKey? AdditionOf(object circuit) => circuit != null && additions.TryGetValue(circuit, out var key) && key is CircuitKey addition ? addition : null;
     public void SetSpans(object circuit, object approachA, object island, object approachB) {
         var a = approachA as TrackSpan;
         var mid = island as TrackSpan;

@@ -9,7 +9,7 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 sealed class FakeSpan { public required string Id; public required SpanRange Range; public bool Owned, Destroyed; public string[]? Route; }
-sealed class FakeCircuit { public required FakeSpan[] Spans; public string? Addition; }
+sealed class FakeCircuit { public required FakeSpan[] Spans; public CircuitKey? Addition; }
 sealed class FakeCrossing {
     public List<FakeCircuit> Circuits = new List<FakeCircuit>();
     public double[] Position = { 5, 0, 7 }, Rotation = { 0, 0, 0, 1 };
@@ -56,11 +56,11 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
         if (Graph.ContainsKey(id)) throw new InjectedFailureException("duplicate span id " + id);
         Graph[id] = span; Created++; return span;
     }
-    public object CreateCircuit(object controller, string key) {
+    public object CreateCircuit(object controller, CircuitKey key) {
         if (FailCreateCircuit) { FailCreateCircuit = false; throw new InjectedFailureException("circuit creation injected"); }
         return new FakeCircuit { Spans = new FakeSpan[3], Addition = key };
     }
-    public string? AdditionKey(object circuit) => ((FakeCircuit)circuit).Addition;
+    public CircuitKey? AdditionKey(object circuit) => ((FakeCircuit)circuit).Addition;
     public void DestroySpan(object span) {
         Mutations++; var s = (FakeSpan)span;
         if (StickyDestroy) return;

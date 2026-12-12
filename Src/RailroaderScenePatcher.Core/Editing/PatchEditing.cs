@@ -1239,7 +1239,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
             var existing = own.Count == 0 ? null : own[0];
             var current = scene.Read(resolved).Coverage;
-            if (!addition && coverage == null && current?[circuit] is { Kind: not CircuitKind.Added }) {
+            var circuitKey = addition ? CircuitKey.Addition(scenePatchFileKey, circuit) : CircuitKey.Native(circuit);
+            if (!addition && coverage == null && current?[circuitKey] is { Kind: not CircuitKind.Added }) {
                 if (existing != null) PatchEngine.Parse(existing);
                 var circuits = existing?["relationships"]?["crossingCoverage"]?["circuits"] as JObject;
                 if (circuits?.Property(circuit) == null)
@@ -1257,7 +1258,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (value == null) candidate.Remove(key); else candidate[key] = value;
             var desired = engine.Desired(candidate, resolved, scenePatchFileKey).Coverage;
             CheckEffectiveCoverage(engine, resolved, desired);
-            var circuitKey = addition ? DetectionAddition.Key(scenePatchFileKey, circuit) : circuit;
             return new CoveragePreview(CrossingCoverage.Describe(current!, desired!), null, unchanged,
                 ranges: unchanged ? null : desired?[circuitKey]?.CurrentRanges);
         } catch (Exception e) { return new CoveragePreview(Array.Empty<string>(), PatcherLog.Reason(e)); }
@@ -1613,7 +1613,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (coverage?["circuits"] is JObject circuits && state.Coverage != null && under.Coverage != null) {
             foreach (var circuit in circuits.Properties().ToList()) {
                 var was = existing?["relationships"]?["crossingCoverage"]?["circuits"]?[circuit.Name];
-                if (Changed(was, circuit.Value) && !PreservingJson.SameValue((was as JObject)?["detach"]!, true) && CircuitCoverage.CoversNativeTrack(state.Coverage[circuit.Name], under.Coverage[circuit.Name])) circuit.Remove();
+                if (Changed(was, circuit.Value) && !PreservingJson.SameValue((was as JObject)?["detach"]!, true) && CircuitCoverage.CoversNativeTrack(state.Coverage[CircuitKey.Native(circuit.Name)], under.Coverage[CircuitKey.Native(circuit.Name)])) circuit.Remove();
             }
             if (!circuits.HasValues) coverage.Remove("circuits");
             if (!coverage.HasValues) relationships!.Remove("crossingCoverage");

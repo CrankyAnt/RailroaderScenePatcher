@@ -1113,7 +1113,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     SelectionIdentity[] BoundIdentities(SceneObservation inspectedRow) {
         try {
             var segments = inspectedRow.Identity.Structure == CrossingCoverageScene.Structure
-                ? crossingCoverageScene?.CoveredSegments(inspectedRow.Handle, CrossingConnections.SelectedCircuit!) ?? Array.Empty<string>()
+                ? crossingCoverageScene?.CoveredSegments(inspectedRow.Handle, CrossingConnections.SelectedCircuit) ?? Array.Empty<string>()
                 : inspectedRow.BoundSegmentIds;
             return segments.Where(id => !String.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal)
                 .Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id)).ToArray();

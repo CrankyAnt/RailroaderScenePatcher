@@ -50,27 +50,28 @@ static class CoverageTests {
         Assert(result.Error == null && result.Outcomes["reroute"].Applied, "Fixture applies");
         var selectedIsland = f.Rerouted.Spans[1].Id; var added = f.Crossing.Circuits[2];
         Assert(selectedIsland.StartsWith("CrankyAnt.ScenePatcher.", StringComparison.Ordinal) && added.Addition != null, "Fixture holds owned spans");
-        Assert(CircuitSpanProblems.CircuitKey("Pipr", null) == "Pipr" && CircuitSpanProblems.CircuitKey(selectedIsland, null) == "Pipr"
-            && CircuitSpanProblems.CircuitKey(selectedIsland + ".2", null) == "Pipr" && CircuitSpanProblems.CircuitKey(added.Spans[1].Id, added.Addition) == added.Addition, "CircuitKey maps native, owned, and added circuits");
+        var pipr = CircuitKey.Native("Pipr");
+        Assert(CircuitKey.Of("Pipr", null) == pipr && CircuitKey.Of(selectedIsland, null) == pipr
+            && CircuitKey.Of(selectedIsland + ".2", null) == pipr && CircuitKey.Of(added.Spans[1].Id, added.Addition) == added.Addition, "CircuitKey maps native, owned, and added circuits");
         var segments = new HashSet<string>(GraphSegments, StringComparer.Ordinal);
-        Assert(CircuitSpanProblems.Unresolved("Pipr", "island", "Pipr", "S1", "S2", segments) == null, "Resolving span gives no problem");
-        var missing = CircuitSpanProblems.Unresolved(NotNull(CircuitSpanProblems.CircuitKey(selectedIsland, null)), "approachA", f.Rerouted.Spans[0].Id, "S1", "Sgone", segments);
+        Assert(CircuitSpanProblems.Unresolved(pipr, "island", "Pipr", "S1", "S2", segments) == null, "Resolving span gives no problem");
+        var missing = CircuitSpanProblems.Unresolved(NotNull(CircuitKey.Of(selectedIsland, null)), "approachA", f.Rerouted.Spans[0].Id, "S1", "Sgone", segments);
         Assert(missing != null && !BindingRules.IsNote(missing) && missing.Contains("Pipr") && missing.Contains(f.Rerouted.Spans[0].Id) && missing.Contains("Sgone"), "Missing segment names circuit, span, and segment");
-        var empty = CircuitSpanProblems.Unresolved("Pipr", "approachB", "P1db", "", "S2", segments);
+        var empty = CircuitSpanProblems.Unresolved(pipr, "approachB", "P1db", "", "S2", segments);
         Assert(empty != null && !BindingRules.IsNote(empty) && empty.Contains("P1db"), "Empty end segment is a problem");
-        var addition = CircuitSpanProblems.Unresolved(NotNull(CircuitSpanProblems.CircuitKey(added.Spans[1].Id, added.Addition)), "island", added.Spans[1].Id, "Sgone", "S2", segments);
+        var addition = CircuitSpanProblems.Unresolved(NotNull(CircuitKey.Of(added.Spans[1].Id, added.Addition)), "island", added.Spans[1].Id, "Sgone", "S2", segments);
         Assert(addition != null && !BindingRules.IsNote(addition) && addition.Contains("siding"), "Missing segment of an addition names the detection addition");
-        Assert(CircuitSpanProblems.Unresolved("Pipr", "island", "Pipr", "S1", "S2", null) == null && CircuitSpanProblems.Unresolved("Pipr", "island", "Pipr", "", "S2", null) != null, "Missing graph checks only empty ends");
+        Assert(CircuitSpanProblems.Unresolved(pipr, "island", "Pipr", "S1", "S2", null) == null && CircuitSpanProblems.Unresolved(pipr, "island", "Pipr", "", "S2", null) != null, "Missing graph checks only empty ends");
         Assert(BindingRules.IsNote(CircuitSpanProblems.Unknown("graph unreadable")), "Missing graph yields inspection note");
     }
     static void ScenePatchFileDistinguishesOmittedSelectedAndDetached() {
         var f = new Fixture();
         Assert(ApplyOne(f, Cover("reroute", Tracks("Pipr") + "," + Detached("P6id")), "reroute").Applied, "Selected and detached apply");
         var observed = NotNull(f.Scene.Read(f.Crossing).Coverage);
-        Assert(observed["Pipr"]?.Kind == CircuitKind.Tracks && observed["P6id"]?.Kind == CircuitKind.Detached, "File distinguishes selected and detached");
+        Assert(observed[CircuitKey.Native("Pipr")]?.Kind == CircuitKind.Tracks && observed[CircuitKey.Native("P6id")]?.Kind == CircuitKind.Detached, "File distinguishes selected and detached");
         f = new Fixture();
-        Assert(ApplyOne(f, Cover("reroute", Tracks("Pipr")), "reroute").Applied && NotNull(f.Scene.Read(f.Crossing).Coverage)["P6id"]?.Kind == CircuitKind.Native
-            && Fixture.Spans(f.Retained) == "Pdlh,P6id,P1db" && NotNull(f.Scene.Read(f.Other).Coverage)["Qi"]?.Kind == CircuitKind.Native, "Omitted circuits and crossings keep native coverage");
+        Assert(ApplyOne(f, Cover("reroute", Tracks("Pipr")), "reroute").Applied && NotNull(f.Scene.Read(f.Crossing).Coverage)[CircuitKey.Native("P6id")]?.Kind == CircuitKind.Native
+            && Fixture.Spans(f.Retained) == "Pdlh,P6id,P1db" && NotNull(f.Scene.Read(f.Other).Coverage)[CircuitKey.Native("Qi")]?.Kind == CircuitKind.Native, "Omitted circuits and crossings keep native coverage");
         foreach (var invalid in new[] { "", Detached("Pipr").Replace("true", "false"), Detached("Pipr").Replace("}", ",\"island\":" + Range("Snew", 1, 2) + "}"),
                 Tracks("Pipr").Replace(",\"approachB\":" + Range("Snew", 292, 50), ""), "\"Pipr\":null", "\"Pipr\":{}" }) {
             f = new Fixture(); var refused = ApplyOne(f, Cover("bad", invalid), "bad");
@@ -86,7 +87,7 @@ static class CoverageTests {
         Assert(f.NewRouteDetectsBothWays && !f.OldRouteDetects && f.OldRouteStillOccupied && f.OldSpans.All(s => f.World.Registered(s) && f.World.Covers(s)), "Selected tracks trigger; old spans remain registered");
         Assert(f.RetainedDetectsBothWays && Fixture.Spans(f.Retained) == "Pdlh,P6id,P1db" && ReferenceEquals(f.Crossing.Circuits[0], f.Rerouted) && f.Crossing.Circuits.Count == 2, "Retained circuit and order preserved");
         Assert(f.OwnedRegistered == 3 && f.Rerouted.Spans.All(s => s.Owned && s.Id.StartsWith("CrankyAnt.ScenePatcher.Pipr.", StringComparison.Ordinal))
-            && f.Crossing.Position.SequenceEqual(new double[] { 5, 0, 7 }) && NotNull(f.Scene.Read(f.Crossing).Coverage)["Pipr"].TrackRanges()[2].To.Distance == 50, "Owned spans created without moving crossing");
+            && f.Crossing.Position.SequenceEqual(new double[] { 5, 0, 7 }) && NotNull(f.Scene.Read(f.Crossing).Coverage)[CircuitKey.Native("Pipr")].TrackRanges()[2].To.Distance == 50, "Owned spans created without moving crossing");
     }
     static void DetachStopsDetectionAndKeepsOthers() {
         var f = new Fixture();
@@ -187,7 +188,7 @@ static class CoverageTests {
         Assert(session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 1 && f.NewRouteDetectsBothWays
             && NotNull((JObject?)NotNull(NotNull(Only(session)["relationships"])["crossingCoverage"])["circuits"]).Count == 2, "Second circuit detached in same modification");
         var lastPreview = session.PreviewCoverage(Crossing, "Pipr", CircuitCoverage.Detached);
-        Assert(lastPreview.Error != null && lastPreview.Lines.Count == 0 && CrossingCoverage.LastCovered(session.Coverage(Crossing), "Pipr") && !CrossingCoverage.LastCovered(session.Coverage(Crossing), "P6id"), "Preview refuses detaching last covered circuit");
+        Assert(lastPreview.Error != null && lastPreview.Lines.Count == 0 && CrossingCoverage.LastCovered(session.Coverage(Crossing), CircuitKey.Native("Pipr")) && !CrossingCoverage.LastCovered(session.Coverage(Crossing), CircuitKey.Native("P6id")), "Preview refuses detaching last covered circuit");
         var groups = mapEditor.UndoGroups.Count; var last = session.Cover(Crossing, "Pipr", CircuitCoverage.Detached);
         Assert(!last.Applied && last.Failure == FailureKind.Refused && f.NewRouteDetectsBothWays && mapEditor.UndoGroups.Count == groups, "Detach of last circuit refused without history");
         var owned = f.Rerouted.Spans.ToArray();
@@ -198,7 +199,7 @@ static class CoverageTests {
         Assert(session.Cover(Crossing, "P6id", null).Applied && f.Crossing.Circuits.Count == 2 && f.RetainedDetectsBothWays && f.NewRouteDetectsBothWays, "Clear returns underlying coverage");
         Assert(!session.Cover(Crossing, "P6id", null).Applied, "Clear of absent circuit refused");
         Assert(session.Remove(Crossing).Applied && f.Native && f.OldRouteDetects && f.OwnedRegistered == 0, "Remove returns native coverage");
-        mapEditor.Undo(); Assert(f.NewRouteDetectsBothWays && f.OwnedRegistered == 3 && NotNull(f.Scene.Read(f.Other).Coverage)["Qi"]?.Kind == CircuitKind.Native, "Undo of removal restores coverage and keeps other crossing native");
+        mapEditor.Undo(); Assert(f.NewRouteDetectsBothWays && f.OwnedRegistered == 3 && NotNull(f.Scene.Read(f.Other).Coverage)[CircuitKey.Native("Qi")]?.Kind == CircuitKind.Native, "Undo of removal restores coverage and keeps other crossing native");
     }
     static void EditingRefusalAndFailureRestore() {
         var (f, session, mapEditor, _) = Session();

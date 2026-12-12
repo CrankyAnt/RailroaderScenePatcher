@@ -77,7 +77,7 @@ internal sealed class CoverageRoutes {
         }
     }
 
-    internal static CoverageRoutes? Read(CrossingCoverageScene coverageScene, object target, string circuit, WorldSelectionOverlay.WorldMark mark) {
+    internal static CoverageRoutes? Read(CrossingCoverageScene coverageScene, object target, CircuitKey circuit, WorldSelectionOverlay.WorldMark mark) {
         try {
             var paths = coverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
                 .Select(span => (IReadOnlyList<Vector3>)span.GetPoints().ToArray()).ToArray();

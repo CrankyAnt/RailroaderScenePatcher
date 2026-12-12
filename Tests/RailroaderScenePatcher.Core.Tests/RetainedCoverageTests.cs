@@ -100,7 +100,7 @@ static class RetainedCoverageTests {
         Assert(NotNull(peer.Engine).Apply(doc, "pack").Outcomes.Values.All(o => o.Applied), "Initial coverage applies");
         peer.Unload();
         peer.Prepare("another-map");
-        Assert(OwnedAnywhere(f) == 0 && f.World.Graph.Values.All(s => !s.Owned) && f.Native && f.OldRouteDetects && f.RetainedDetectsBothWays && NativeSpansRegistered(f) && NotNull(f.Scene.Read(f.Other).Coverage)["Qi"]?.Kind == CircuitKind.Native, "Discarding state restores native coverage");
+        Assert(OwnedAnywhere(f) == 0 && f.World.Graph.Values.All(s => !s.Owned) && f.Native && f.OldRouteDetects && f.RetainedDetectsBothWays && NativeSpansRegistered(f) && NotNull(f.Scene.Read(f.Other).Coverage)[CircuitKey.Native("Qi")]?.Kind == CircuitKind.Native, "Discarding state restores native coverage");
         Assert(peer.Enter("map", "graph") == WorldEntry.Started && NotNull(peer.Engine).Apply(doc, "pack").Outcomes.Values.All(o => o.Applied)
             && OwnedAnywhere(f) == 6 && NoSuffixedIds(f) && f.NewRouteDetectsBothWays && !f.OldRouteDetects && !f.RetainedDetectsBothWays && DetectsBothWays(f, f.Crossing, "Sspur"), "New state reapplies cleanly");
         peer.Dispose();

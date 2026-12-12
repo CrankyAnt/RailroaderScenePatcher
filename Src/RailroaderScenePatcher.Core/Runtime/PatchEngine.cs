@@ -1132,7 +1132,7 @@ public sealed class PatchEngine {
             if (relationships[CrossingBellChoice.Member] is JToken choice)
                 crossingBell = choice.Type == JTokenType.String && !String.IsNullOrWhiteSpace((string?)choice) ? (string)choice! : throw Invalid("Set the crossing bell sound to none, default, or a Bell definition ID.");
             if (relationships["trackMarker"] is JToken tm) marker = tm is JObject obj ? ParseBinding(obj, "relationship", UnsupportedRelationship) : throw Unsupported("Unsupported relationships: trackMarker needs a location or an explicit detach");
-            if (relationships["crossingCoverage"] is JToken cc) coverage = ParseCoverage(cc).OwnedBy(owner ?? "");
+            if (relationships["crossingCoverage"] is JToken cc) coverage = ParseCoverage(cc, owner ?? "");
             if (relationships["constructionSegments"] is JToken cs) segments = ParseSegments(cs);
         }
         double? padLength = item[CrossingPadScene.LengthMember] is JToken len ? (IsNumber(len) ? CrossingPadScene.CheckedLength((double)len) : throw Invalid(CrossingPadScene.InvalidLength)) : null;
@@ -1226,10 +1226,10 @@ public sealed class PatchEngine {
         return new StarterSetting((string)starter["setup"]!, ParseBinding(track, "starter placement", "Unsupported starter placement track content"), wreck);
     }
 
-    static CrossingCoverage ParseCoverage(JToken token) {
+    static CrossingCoverage ParseCoverage(JToken token, string owner) {
         if (token is not JObject coverage || !coverage.HasValues) throw Invalid(InvalidRelationship + "crossingCoverage must be an object that contains circuits, additions or both");
         RequireSchema(coverage, ScenePatchSchema.Coverage, UnsupportedRelationship);
-        var parsed = new List<KeyValuePair<string, CircuitCoverage>>();
+        var parsed = new List<KeyValuePair<CircuitKey, CircuitCoverage>>();
         foreach (var name in ScenePatchSchema.Coverage) {
             if (coverage[name] == null) continue;
             var addition = name == "additions";
@@ -1240,12 +1240,11 @@ public sealed class PatchEngine {
                     throw Invalid(InvalidRelationship + "a key of " + name + " is empty. " + (addition ? "Use the addition ID as the key" : "Use the island span ID as the circuit key"));
                 var label = (addition ? "addition " : "circuit ") + property.Name;
                 if (property.Value is not JObject circuit) throw Invalid(InvalidRelationship + label + " must be an object");
-                var key = addition ? DetectionAddition.Key("", property.Name) : property.Name;
-                if (!addition && DetectionAddition.Id(key) != null) throw Invalid(InvalidRelationship + key + " is not the ID of an island span");
+                var key = addition ? CircuitKey.Addition(owner, property.Name) : CircuitKey.Native(property.Name);
                 if (circuit["detach"] != null) {
                     if (addition) throw Invalid(InvalidRelationship + "to delete an addition, remove its entry.");
                     ParseDetach(circuit, "relationship");
-                    parsed.Add(new KeyValuePair<string, CircuitCoverage>(key, CircuitCoverage.Detached));
+                    parsed.Add(new KeyValuePair<CircuitKey, CircuitCoverage>(key, CircuitCoverage.Detached));
                     continue;
                 }
                 RequireSchema(circuit, ScenePatchSchema.CoverageCircuit, UnsupportedRelationship);
@@ -1256,7 +1255,7 @@ public sealed class PatchEngine {
                     RequireSchema(range, ScenePatchSchema.Span, UnsupportedRelationship);
                     ranges[i] = new SpanRange(RangeEnd(range["from"]), RangeEnd(range["to"]));
                 }
-                parsed.Add(new KeyValuePair<string, CircuitCoverage>(key, addition ? CircuitCoverage.Added(ranges[0], ranges[1], ranges[2]) : CircuitCoverage.Tracks(ranges[0], ranges[1], ranges[2])));
+                parsed.Add(new KeyValuePair<CircuitKey, CircuitCoverage>(key, addition ? CircuitCoverage.Added(ranges[0], ranges[1], ranges[2]) : CircuitCoverage.Tracks(ranges[0], ranges[1], ranges[2])));
             }
         }
         return new CrossingCoverage(parsed);

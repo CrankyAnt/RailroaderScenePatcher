@@ -273,9 +273,9 @@ internal sealed class NativeInventory : IInspectionScene {
     }
 
     sealed class DetectionCircuit {
-        internal DetectionCircuit(int index, string? key, DetectionSpan?[] spans) { Index = index; Key = key; Spans = spans; }
+        internal DetectionCircuit(int index, CircuitKey? key, DetectionSpan?[] spans) { Index = index; Key = key; Spans = spans; }
         internal int Index { get; }
-        internal string? Key { get; }
+        internal CircuitKey? Key { get; }
         internal DetectionSpan?[] Spans { get; }
     }
 
@@ -609,10 +609,10 @@ internal sealed class NativeInventory : IInspectionScene {
             if (own && discovery.SegmentIds == null) notes.Add(CircuitSpanProblems.Unknown(discovery.GraphError));
             if (own && ModObjectWorld.IsModObject(go) && sets.Count == 0) problems.Add(CircuitSpanProblems.NoDetectionProblem());
             foreach (var set in sets) {
-                string? key = null;
+                CircuitKey? key = null;
                 if (own) try {
                     var island = set == null ? null : set.island;
-                    key = set == null || island == null ? null : CircuitSpanProblems.CircuitKey(island.id, CrossingCoverageWorld.AdditionOf(set));
+                    key = set == null || island == null ? null : CircuitKey.Of(island.id, CrossingCoverageWorld.AdditionOf(set));
                 } catch (Exception e) { NoteUnavailable(e); }
                 var spans = new DetectionSpan?[CircuitCoverage.Roles.Count];
                 foreach (CircuitRole circuitRole in Enum.GetValues(typeof(CircuitRole))) {

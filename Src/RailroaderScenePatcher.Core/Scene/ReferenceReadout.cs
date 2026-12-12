@@ -91,13 +91,11 @@ public static class ReferenceReadout {
     public static string Binding(MarkerBinding? binding, ReferenceStatus status) =>
         binding == null ? "Unknown" : binding.IsDetached ? "Detached" : Location(binding.Location, status);
 
-    public static string Circuit(string key, ReferenceStatus status) {
-        var addition = DetectionAddition.Id(key);
-        return addition == null ? "Circuit " + Id(ReferenceKind.Span, key, status) : "Detection addition " + addition;
-    }
+    public static string Circuit(CircuitKey key, ReferenceStatus status) =>
+        key.IsAddition ? "Detection addition " + key.Id : "Circuit " + Id(ReferenceKind.Span, key.Id, status);
 
-    public static string Circuit(string key, ReferenceStatus status, string? islandName, string? qualifier = null, int? number = null) {
-        if (DetectionAddition.Id(key) != null) return Circuit(key, status);
+    public static string Circuit(CircuitKey key, ReferenceStatus status, string? islandName, string? qualifier = null, int? number = null) {
+        if (key.IsAddition) return Circuit(key, status);
         if (String.IsNullOrWhiteSpace(islandName))
             return number.HasValue ? "Circuit " + number.Value + Suffix(status) : Circuit(key, status);
         return "Circuit at " + islandName + (qualifier == null ? "" : " (" + qualifier + ")") + Suffix(status);

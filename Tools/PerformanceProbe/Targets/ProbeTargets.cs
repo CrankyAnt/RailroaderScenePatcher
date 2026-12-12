@@ -159,7 +159,7 @@ internal static class ProductTargets {
         ProbeTarget.Typed("RailroaderScenePatcher.Core.Editing.ReferenceScan+Walk.Finish/0",
             () => Instance<ReferenceScan.Walk>(x => x.Finish())),
         ProbeTarget.Typed("RailroaderScenePatcher.Core.Families.Crossings.CircuitSpanChecks.Findings/6",
-            () => Static(() => CircuitSpanChecks.Findings(Arg<int>(), Arg<string>(), Arg<IReadOnlyList<DetectionSpan>>(),
+            () => Static(() => CircuitSpanChecks.Findings(Arg<int>(), Arg<CircuitKey?>(), Arg<IReadOnlyList<DetectionSpan>>(),
                 Arg<ISet<string>>(), Arg<IDetectionTrack>(), Arg<string>()))),
         ProbeTarget.Typed("RailroaderScenePatcher.Core.Families.PartTargetHandler.Preflight/1",
             () => Instance<PartTargetHandler>(x => x.Preflight(Arg<object>()))),
