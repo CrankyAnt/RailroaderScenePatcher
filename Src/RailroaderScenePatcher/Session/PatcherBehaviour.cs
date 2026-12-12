@@ -145,7 +145,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 AskBeforeSelecting: (target, name, select) => Duplicate.AskBeforeOutlinerSelection(target, name, select), GuidedSelect: observation => Guided.Select(observation),
                 ClearInspection: ClearInspection, Select: observation => {
                     CancelGizmo(); worldChoice.ClearSnap();
-                    Selected = InventoryPresentationState.CurrentSelection(inventory!, observation);
+                    Selected = InventoryPresentationState.CurrentSelection(inventory, observation);
                 }, ReadPlacement: ReadPlacement, TrackPoints: TrackPoints),
             (DrawLeftBand: builder => Inspector.DrawLeftBandSection(builder), IsChanged: entry => Inspector.IsChanged(entry), IsAdded: entry => Inspector.IsAdded(entry),
                 FailureOf: entry => Inspector.FailureOf(entry), EditedModId: () => Inspector.EditedModId));
@@ -171,13 +171,13 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             (Select: entry => {
                     CancelGizmo(); worldChoice.ClearSnap();
                     CrossingConnections.ClearCircuitSelection();
-                    Selected = InventoryPresentationState.CurrentSelection(inventory!, entry);
+                    Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
                     ReadPlacement();
                 }, ShowTab: tab => Inspector.ActiveTab = tab,
                 GuidedBlock: kind => Guided.Block(kind), StartGuided: kind => Guided.Start(kind)));
         Guided = new GuidedTaskPanel(Ui, () => Selected, () => inventory, () => attachment, () => prepared?.Capabilities, feedback, MarkerIds,
             (Edit: SubmitEdit, Queue: QueueRun, Pending: () => Requests.Pending, CancelRequest: CancelRequest, EditBlock: blocks.Edit, StarterBlock: blocks.Starter,
-                ReadPlacement: ReadPlacement, Reselect: entry => { Selected = InventoryPresentationState.CurrentSelection(inventory!, entry); ReadPlacement(); }),
+                ReadPlacement: ReadPlacement, Reselect: entry => { Selected = InventoryPresentationState.CurrentSelection(inventory, entry); ReadPlacement(); }),
             (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, FeedbackView: () => Inspector.FeedbackView(), ChoiceBlock: () => Inspector.ChoiceBlock,
                 Unavailable: blocks.Unavailable, BindingUnavailable: () => Inspector.BindingUnavailable(), EnteredPlacement: (fields, own, observation) => Inspector.EnteredPlacement(fields, own, observation)),
             worldChoice, (BeginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose), CancelSelection: CancelSelection, BeginSnap: BeginSnap,

@@ -203,8 +203,8 @@ internal sealed class InventoryPresentationState {
     internal static bool CanSelect(SceneInventory? inventory, SceneObservation? row) =>
         inventory != null && row != null && inventory.Entries.Contains(row);
 
-    internal static SceneObservation? CurrentSelection(SceneInventory inventory, SceneObservation? previous) {
-        if (previous == null) return null;
+    internal static SceneObservation? CurrentSelection(SceneInventory? inventory, SceneObservation? previous) {
+        if (inventory == null || previous == null) return null;
         var matches = inventory.Entries.Where(item => ReferenceEquals(item.Handle, previous.Handle) &&
             TargetIdentity.SameObject(item.Identity, previous.Identity) && item.Identity.Structure == previous.Identity.Structure).Take(2).ToArray();
         if (matches.Length <= 1) return matches.Length == 1 ? matches[0] : null;
