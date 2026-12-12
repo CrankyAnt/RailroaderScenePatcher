@@ -42,7 +42,7 @@ static class CrossingJoinTests {
         public ScenePatchFileResult Join(string? file = null) { Build(); return Callback(Graph = new object(), file); }
         public ScenePatchFileResult Callback(object graph, string? file = null) {
             if (Local.Enter("map", graph) != WorldEntry.Repeated || runtime == null) runtime = new PatchRuntime(NotNull(Local.Engine), Diagnostics, "0.5.0", "0.6.3");
-            return runtime.Apply(file ?? File, new PatchSource(Pack, "Pack", "1.0.0"));
+            return RuntimeRuns.Load(runtime, file ?? File, new PatchSource(Pack, "Pack", "1.0.0"));
         }
         bool Both(string segment) => new[] { 500.0, 300, 100 }.All(d => Coverage.Detects(Crossing, segment, d));
         bool Nowhere(string segment) => !new[] { 500.0, 300, 100 }.Any(d => Coverage.Detects(Crossing, segment, d));

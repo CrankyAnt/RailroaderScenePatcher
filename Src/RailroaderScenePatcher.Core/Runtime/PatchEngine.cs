@@ -373,9 +373,6 @@ public sealed class PatchEngine {
     internal ScenePatchFileResult ApplyFileVersion(string json, string scenePatchFileKey) =>
         ApplyScenePatchFile(json, scenePatchFileKey, null, null, true);
 
-    public ScenePatchFileResult BeforeNativeCheck(string json, string scenePatchFileKey, TargetIdentity target) =>
-        BeforeNativeCheck(json, scenePatchFileKey, target, null, null, null);
-
     internal ScenePatchFileResult BeforeNativeCheck(string json, string scenePatchFileKey, TargetIdentity target, object? nativeTarget,
         IReadOnlyDictionary<string, string>? markerConflicts, IEnumerable<(string Scene, string Path)>? otherTargets) =>
         ApplyScenePatchFile(json, scenePatchFileKey, null, null, false, markerConflicts, target ?? throw new ArgumentNullException(nameof(target)), nativeTarget, otherTargets);

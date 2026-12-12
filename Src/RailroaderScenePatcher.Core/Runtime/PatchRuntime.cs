@@ -173,17 +173,12 @@ public sealed class PatchRuntime {
         if (fault != null) throw fault;
     }
 
-    ScenePatchFileResult RunSingle(PatchSource source, Func<ScenePatchFileResult> run, bool clearBefore) {
-        if (clearBefore) ClearSource(source);
-        var result = run();
-        if (!clearBefore && result.Error != null) ClearSource(source);
+    public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source) {
+        var result = engine.BeforeNewGameStart(json, source.Identifier);
+        if (result.Error != null) ClearSource(source);
         ReportResult(result, source);
         return result;
     }
-
-    public ScenePatchFileResult Apply(string json, PatchSource source) => RunSingle(source, () => engine.Apply(json, source.Identifier), clearBefore: true);
-    public ScenePatchFileResult BeforeNativeCheck(string json, PatchSource source, TargetIdentity target) => RunSingle(source, () => engine.BeforeNativeCheck(json, source.Identifier, target), clearBefore: false);
-    public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source) => RunSingle(source, () => engine.BeforeNewGameStart(json, source.Identifier), clearBefore: false);
 
     public ScenePatchFileResult? BeforeNativeCheck(Func<IReadOnlyList<LoadedMod>> discover, TargetIdentity target, object? nativeTarget) {
         if (earlyMarkerFiles == null || earlyTargets == null) {

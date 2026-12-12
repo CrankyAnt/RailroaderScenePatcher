@@ -15,6 +15,18 @@ sealed class TestDiagnostics : IPatchDiagnostics {
     public void Warning(PatchFailure failure) => Rows.Add(failure);
 }
 
+static class RuntimeRuns {
+    static readonly string[] PatcherDependency = { LoadedMod.PatcherId };
+    internal static LoadedMod Mod(PatchSource source, string json) => new LoadedMod(source, json, PatcherDependency);
+    internal static ScenePatchFileResult Load(PatchRuntime runtime, string json, PatchSource source) {
+        var loaded = runtime.ApplyLoaded(new[] { Mod(source, json) }, null).Single();
+        return loaded.Result ?? throw new TestFailureException("The load skipped the scene patch file: " + loaded.Skipped);
+    }
+    internal static ScenePatchFileResult? Early(PatchEngine engine, string json, string identifier, TargetIdentity target, object nativeTarget, IPatchDiagnostics? diagnostics = null) =>
+        new PatchRuntime(engine, diagnostics ?? new TestDiagnostics(), "0.5.0", "game-build")
+            .BeforeNativeCheck(() => new[] { Mod(new PatchSource(identifier, identifier, "1.0"), json) }, target, nativeTarget);
+}
+
 sealed class ActionMapEditor : NativeMapEditor, INativeHistoryActions {
     public IReadOnlyList<Action> GroupActions(object group) => ActionsOf(group);
 }

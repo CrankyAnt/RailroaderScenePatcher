@@ -66,14 +66,14 @@ static class MilepostTests {
     static void RestoredEarlyPlacementFailureLeavesNormalPassAvailable() {
         var (world, post, engine, target, patch) = EarlySetup();
         world.AfterPlacement = () => { world.AfterPlacement = null; throw new InvalidOperationException("Injected culling refresh failure after moving the post"); };
-        var early = engine.BeforeNativeCheck(patch, "fixture", target);
+        var early = NotNull(RuntimeRuns.Early(engine, patch, "fixture", target, post));
         Assert(world.AfterPlacement == null && post.Position[0] == 60 && post.Segment == "missing" && world.Registrations(post).Count == 0
             && early.Outcomes.Count == 0 && NotNull(early.EarlyRouteUnavailable).Contains("culling refresh failure"), "early attempt restores and defers");
         Assert(engine.Apply(patch, "fixture").Outcomes["move-post"].Applied && post.Position[0] == 90 && Entry(world, post) == "Stvw|a|13.82", "normal pass applies after restored early attempt");
     }
     static void EarlyPlacementAppliesOnceBeforeNormalPass() {
         var (world, post, engine, target, patch) = EarlySetup();
-        var early = engine.BeforeNativeCheck(patch, "fixture", target);
+        var early = NotNull(RuntimeRuns.Early(engine, patch, "fixture", target, post));
         Assert(early.Outcomes.TryGetValue("move-post", out var move) && move.Applied && post.Position[0] == 90 && Entry(world, post) == "Stvw|a|13.82", "native check sees pose and binding early");
         var mutations = world.Mutations;
         Assert(engine.Apply(patch, "fixture").Outcomes["move-post"].Applied && world.Mutations == mutations, "normal pass confirms without second write");

@@ -84,7 +84,7 @@ static class DuplicateMarkerIdTests {
             Item("same-activity", FakeMarkerIdWorld.WhistlePaths[2], "\"active\":true"),
             Item("move-speed", FakeMarkerIdWorld.SpeedPath, FakeMarkerIdWorld.Fix(1030)),
             Item("rebind-unrelated", FakeMarkerIdWorld.UnrelatedPath, "\"relationships\":{\"trackMarker\":{\"segment\":\"Nnew\",\"end\":\"b\",\"distance\":9}}")));
-        var outcomes = new PatchRuntime(new PatchEngine(w.Capabilities), messages, "0.5.0", "game-build").Apply(json, new PatchSource("example/mod", "Example Mod", "1.0")).Outcomes;
+        var outcomes = RuntimeRuns.Load(new PatchRuntime(new PatchEngine(w.Capabilities), messages, "0.5.0", "game-build"), json, new PatchSource("example/mod", "Example Mod", "1.0")).Outcomes;
         foreach (var key in new[] { "rebind-yard", "disable-whistle", "follow-whistle" })
             Assert(!outcomes[key].Applied && outcomes[key].Cause == FailureCause.InvalidDefinition && messages.Rows.Count(r => r.Operation == key) == 1, key + " fails with one diagnostic");
         Assert(!outcomes["enable-yard"].Applied, "Enable yard fails");

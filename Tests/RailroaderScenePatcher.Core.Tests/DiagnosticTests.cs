@@ -104,7 +104,7 @@ static class DiagnosticTests {
         var (world, marker) = SerializedSetup(); world.Segments["replacement"] = new List<double> { 100 };
         var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         const string json = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"replacement\",\"end\":\"a\",\"distance\":58.69453}}}}}";
-        Check(engine.BeforeNativeCheck(json, "fixture", SignTarget).Outcomes["repair"].Applied && engine.Apply(json, "fixture").Outcomes["repair"].Applied, "Early repair and load apply");
+        Check(RuntimeRuns.Early(engine, json, "fixture", SignTarget, marker)?.Outcomes["repair"].Applied == true && engine.Apply(json, "fixture").Outcomes["repair"].Applied, "Early repair and load apply");
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(engine, mapEditor, new Store { Patch = json }); mapEditor.Session = session;
         Check(session.Remove(SignTarget).Applied && world.Native._location.segmentId == "Shuo" && Math.Abs(world.Native._location.distance - 58.69453) < 0.001 && world.Registrations(marker).Count == 0, "Remove restores native broken reference");
         Check(world.NativeChecks == 1 && world.Native.Invalidations == 2, "Remove invalidates cache and runs the native check");
@@ -120,9 +120,9 @@ static class DiagnosticTests {
         var capabilities = new SceneCapabilities(() => world.MapIds); capabilities.Add(new TrackMarkerScene(world, Capability.Checked));
         var messages = new TestDiagnostics(); var runtime = new PatchRuntime(new PatchEngine(capabilities), messages, "0.5.0", "game-build");
         var json = ScenePatchFile.Replace("\"component\":\"board\"", "\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"").Replace("\"active\":false", "\"active\":true");
-        Check(!runtime.Apply(json, ModSource).Outcomes["move"].Applied && world.Mutations == 0 && messages.Rows.Single().Cause == FailureCause.InvalidDefinition, "Group activity refusal is an invalid definition");
+        Check(!RuntimeRuns.Load(runtime, json, ModSource).Outcomes["move"].Applied && world.Mutations == 0 && messages.Rows.Single().Cause == FailureCause.InvalidDefinition, "Group activity refusal is an invalid definition");
         runtime = new PatchRuntime(new PatchEngine(capabilities), messages, "0.5.0", "game-build");
-        Check(runtime.Apply(json.Replace("\"active\":true", "\"active\":false"), ModSource).Outcomes["move"].Applied, "Explicit disable applies");
+        Check(RuntimeRuns.Load(runtime, json.Replace("\"active\":true", "\"active\":false"), ModSource).Outcomes["move"].Applied, "Explicit disable applies");
         world.SetGroupEnabled("ela", false); world.SetGroupEnabled("ela", true);
         Check(!marker.Active && marker.Held, "Explicit disable holds on group activation");
     }
@@ -130,20 +130,20 @@ static class DiagnosticTests {
     static void UnavailableEarlyPrerequisiteDefersWithoutFailingTheLoad() {
         var world = new FakeMarkerWorld(); var marker = new FakeMarker { Id = "sign", Segment = "missing" }; world.Objects["sign"] = new List<object> { marker };
         var messages = new TestDiagnostics();
-        var runtime = new PatchRuntime(new PatchEngine(new TrackMarkerScene(world, Capability.Checked)), messages, "0.5.0", "game-build");
+        var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked)); var runtime = new PatchRuntime(engine, messages, "0.5.0", "game-build");
         const string json = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"late-track\",\"end\":\"a\",\"distance\":10}}}}}";
-        var early = runtime.BeforeNativeCheck(json, ModSource, SignTarget);
+        var early = NotNull(RuntimeRuns.Early(engine, json, ModSource.Identifier, SignTarget, marker, messages));
         Check(early.Outcomes.Count == 0 && NotNull(early.EarlyRouteUnavailable).Contains("late-track") && messages.Rows.Count == 0 && marker.Segment == "missing", "Unavailable prerequisite defers cleanly");
         world.Segments["late-track"] = new List<double> { 100 };
-        Check(runtime.Apply(json, ModSource).Outcomes["repair"].Applied && marker.Segment == "late-track" && messages.Rows.Count == 0, "Load repairs once prerequisite exists");
+        Check(RuntimeRuns.Load(runtime, json, ModSource).Outcomes["repair"].Applied && marker.Segment == "late-track" && messages.Rows.Count == 0, "Load repairs once prerequisite exists");
     }
 
     static void ScenePatchFileAndOperationDiagnosticsAreDistinct() {
         var scene = new Scene { Capability = Capability.Incompatible }; var messages = new TestDiagnostics();
         var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
-        runtime.Apply(ScenePatchFile, ModSource);
+        RuntimeRuns.Load(runtime, ScenePatchFile, ModSource);
         scene.Capability = Capability.Checked;
-        runtime.Apply(ScenePatchFile.Replace("\"move\":{", "\"document\":{"), ModSource);
+        RuntimeRuns.Load(runtime, ScenePatchFile.Replace("\"move\":{", "\"document\":{"), ModSource);
         Check(messages.Rows.Count == 2, "Whole-file failure and 'document' operation failure are distinct");
     }
 
@@ -156,7 +156,7 @@ static class DiagnosticTests {
         warnings.Rows.Add(row); warnings.Rows.Add(other);
         var attribution = new WarningAttribution(row, box, "Graph unavailable");
         Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Requires applied operation");
-        runtime.Apply(ScenePatchFile, ModSource);
+        RuntimeRuns.Load(runtime, ScenePatchFile, ModSource);
         Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => false) && !runtime.Reconcile(ModSource, "move", new WarningAttribution(row, box, ""), warnings, () => true), "Requires verified repair and unavailable early route");
         warnings.Rows[0] = new CurrentWarning(row.Token, "System", "marker-id", "Sign", "Changed warning");
         Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Updated warning remains");
@@ -165,18 +165,18 @@ static class DiagnosticTests {
         warnings.Rows.RemoveAt(2);
         Check(runtime.Reconcile(ModSource, "move", attribution, warnings, () => !box.Active) && warnings.Rows.Count == 1 && ReferenceEquals(warnings.Rows[0], other), "Exact verified warning reconciles preserving unrelated row");
         Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Repeated callback removes nothing else");
-        warnings.Rows.Insert(0, row); runtime.Apply("{broken", ModSource);
+        warnings.Rows.Insert(0, row); RuntimeRuns.Load(runtime, "{broken", ModSource);
         Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Rejected file invalidates prior repair permission");
     }
 
     static void InvalidDefinitionsAndEditingRecovery() {
         var scene = new Scene(); var sign = new Box { Active = false }; scene.Objects["sign"] = new List<object> { sign };
         var messages = new TestDiagnostics(); var runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
-        runtime.Apply(ScenePatchFile.Replace("\"active\":false", "\"active\":42"), ModSource);
+        RuntimeRuns.Load(runtime, ScenePatchFile.Replace("\"active\":false", "\"active\":42"), ModSource);
         Check(messages.Rows.Count == 1 && messages.Rows[0].Cause == FailureCause.InvalidDefinition && !sign.Active && scene.MutationCalls == 0, "Invalid activity is an invalid definition without mutation");
         runtime = new PatchRuntime(new PatchEngine(scene), messages, "0.5.0", "game-build");
         foreach (var bad in new[] { ScenePatchFile.Replace("\"active\":false", "\"futureOperation\":true"), "{broken", ScenePatchFile.Replace("\"formatVersion\":1", "\"formatVersion\":2"), ScenePatchFile.Replace("\"mapId\":\"map\"", "\"mapId\":\"other\"") })
-            runtime.Apply(bad, ModSource);
+            RuntimeRuns.Load(runtime, bad, ModSource);
         Check(scene.MutationCalls == 0, "Unknown fields, unreadable files and mismatched maps change nothing");
     }
 
@@ -186,10 +186,10 @@ static class DiagnosticTests {
         var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         const string json = @"{""formatVersion"":1,""sourceMap"":{""mapId"":""map""},""modifications"":{""bind"":{""target"":{""scene"":""scene"",""path"":""sign"",""component"":""Track.TrackMarker""},""dependsOn"":[""rename""],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}}},""rename"":{""target"":{""scene"":""scene"",""path"":""yard"",""component"":""Track.TrackMarker""},""dependsOn"":[],""markerId"":""yard""}}}";
         world.Segments.Remove("Nnew");
-        var deferred = engine.BeforeNativeCheck(json, "fixture", SignTarget);
+        var deferred = NotNull(RuntimeRuns.Early(engine, json, "fixture", SignTarget, sign));
         Check(deferred.Outcomes.Count == 0 && NotNull(deferred.EarlyRouteUnavailable).Contains("Nnew") && world.Mutations == 0 && peer.Id == "shared" && sign.Segment == "missing", "Unavailable binding leaves prerequisite untouched");
         world.Segments["Nnew"] = new List<double> { 120 };
-        var early = engine.BeforeNativeCheck(json, "fixture", SignTarget);
+        var early = NotNull(RuntimeRuns.Early(engine, json, "fixture", SignTarget, sign));
         Check(early.Outcomes.TryGetValue("bind", out var binding) && binding.Applied && peer.Id == "yard" && sign.Segment == "Nnew", "Early check applies rename and binding");
         var mutations = world.Mutations;
         var normal = engine.Apply(json, "fixture");
@@ -203,8 +203,9 @@ static class DiagnosticTests {
             var world = new FakeMarkerWorld(); var sign = new FakeMarker { Id = "Whistle", Segment = "missing" }; world.Objects["sign"] = new List<object> { sign };
             var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
             var json = @"{""formatVersion"":1,""sourceMap"":{""mapId"":""map""},""modifications"":{""other"":{""target"":" + targetJson + @",""dependsOn"":[],""active"":" + activity + @"},""repair"":{""target"":" + targetJson + @",""dependsOn"":[],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}}}}}";
-            var early = engine.BeforeNativeCheck(json, "fixture", SignTarget);
-            Check((early.Outcomes.TryGetValue("repair", out var repair) && repair.Applied) == shouldApplyEarly && sign.Segment == (shouldApplyEarly ? "Nnew" : "missing") && !early.Outcomes.ContainsKey("other"), "Overlapping invalid vs valid definition");
+            var early = RuntimeRuns.Early(engine, json, "fixture", SignTarget, sign);
+            Check((early != null && early.Outcomes.TryGetValue("repair", out var repair) && repair.Applied) == shouldApplyEarly && sign.Segment == (shouldApplyEarly ? "Nnew" : "missing")
+                && (early == null || !early.Outcomes.ContainsKey("other")), "Overlapping invalid vs valid definition");
             var normal = engine.Apply(json, "fixture");
             Check(normal.Outcomes["repair"].Applied && sign.Segment == "Nnew" && normal.Outcomes["other"].Applied == !shouldApplyEarly, "Normal pass accounts for both");
         }
@@ -216,15 +217,15 @@ static class DiagnosticTests {
         var messages = new TestDiagnostics(); var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         var runtime = new PatchRuntime(engine, messages, "0.5.0", "game-build");
         const string json = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"replacement\",\"end\":\"a\",\"distance\":10}}}}}";
-        runtime.BeforeNativeCheck(string.Concat(json.AsSpan(0, json.Length - 2), ",\"\":{}}}"), ModSource, SignTarget);
+        RuntimeRuns.Early(engine, string.Concat(json.AsSpan(0, json.Length - 2), ",\"\":{}}}"), ModSource.Identifier, SignTarget, marker, messages);
         Check(marker.Segment == "missing", "Invalid complete file blocks early repair");
-        Check(runtime.BeforeNativeCheck(json, ModSource, SignTarget).Outcomes["repair"].Applied && marker.Segment == "replacement" && world.Registrations(marker).Count == 1 && messages.Rows.Count == 0, "Early repair applies cleanly");
-        runtime.Apply(json, ModSource); Check(world.Registrations(marker).Count == 1, "Load converges without duplicate registrations");
+        Check(RuntimeRuns.Early(engine, json, ModSource.Identifier, SignTarget, marker, messages)?.Outcomes["repair"].Applied == true && marker.Segment == "replacement" && world.Registrations(marker).Count == 1 && messages.Rows.Count == 0, "Early repair applies cleanly");
+        RuntimeRuns.Load(runtime, json, ModSource); Check(world.Registrations(marker).Count == 1, "Load converges without duplicate registrations");
         var mapEditor = new NativeMapEditor(); var session = new PatchEditingSession(engine, mapEditor, new Store { Patch = json }); mapEditor.Session = session;
         Check(session.Remove(SignTarget).Applied && marker.Segment == "missing" && world.Registrations(marker).Count == 0, "Editing remove restores original broken state");
         var unresolved = new FakeMarker { Id = "unpatched", Segment = "missing" }; world.Objects["unpatched"] = new List<object> { unresolved };
-        Check(runtime.BeforeNativeCheck(json, ModSource, new TargetIdentity("scene", "unpatched", "Track.TrackMarker", "track-marker-v1")).Outcomes.Count == 0 && unresolved.Segment == "missing" && messages.Rows.Count == 0, "Unpatched target stays untouched");
-        new PatchRuntime(new PatchEngine(new TrackMarkerScene(world, Capability.Checked)), messages, "0.5.0", "game-build").Apply(json.Replace("\"segment\":\"replacement\"", "\"segment\":\"absent\""), ModSource);
+        Check(RuntimeRuns.Early(engine, json, ModSource.Identifier, new TargetIdentity("scene", "unpatched", "Track.TrackMarker", "track-marker-v1"), unresolved, messages)?.Outcomes.Count is null or 0 && unresolved.Segment == "missing" && messages.Rows.Count == 0, "Unpatched target stays untouched");
+        RuntimeRuns.Load(new PatchRuntime(new PatchEngine(new TrackMarkerScene(world, Capability.Checked)), messages, "0.5.0", "game-build"), json.Replace("\"segment\":\"replacement\"", "\"segment\":\"absent\""), ModSource);
         Check(messages.Rows.Count == 1 && messages.Rows[0].Cause == FailureCause.InvalidDefinition, "Missing replacement target reports InvalidDefinition");
     }
 
@@ -258,11 +259,11 @@ static class DiagnosticTests {
 
     static void EarlyRouteDefersWhatItCannotApplySafely() {
         var rows = new (string Name, Func<EarlyWorld, Func<ScenePatchFileResult?>> Prepare)[] {
-            ("two readable roots for the marker", w => () => w.Engine.BeforeNativeCheck(Doc(EarlyBind("a"), EarlyBind("b")), "pack", EarlyM1)),
-            ("a skipped entry on a child path", w => () => w.Engine.BeforeNativeCheck(Doc(EarlyBind("a"), EarlyDisable("c", "World/Markers/M1/Child")), "pack", EarlyM1)),
-            ("a cyclic early dependency", w => () => w.Engine.BeforeNativeCheck(Doc(EarlyBind("a", "[\"a\"]")), "pack", EarlyM1)),
-            ("a marker ID that two entries of the file claim", w => () => w.Engine.BeforeNativeCheck(
-                Doc(EarlyMarkerId("a", "World/Markers/M1", "NEW1"), EarlyMarkerId("b", "World/Markers/M2", "NEW1")), "pack", EarlyM1)),
+            ("two readable roots for the marker", w => () => RuntimeRuns.Early(w.Engine, Doc(EarlyBind("a"), EarlyBind("b")), "pack", EarlyM1, w.M1)),
+            ("a skipped entry on a child path", w => () => RuntimeRuns.Early(w.Engine, Doc(EarlyBind("a"), EarlyDisable("c", "World/Markers/M1/Child")), "pack", EarlyM1, w.M1)),
+            ("a cyclic early dependency", w => () => RuntimeRuns.Early(w.Engine, Doc(EarlyBind("a", "[\"a\"]")), "pack", EarlyM1, w.M1)),
+            ("a marker ID that two entries of the file claim", w => () => RuntimeRuns.Early(w.Engine,
+                Doc(EarlyMarkerId("a", "World/Markers/M1", "NEW1"), EarlyMarkerId("b", "World/Markers/M2", "NEW1")), "pack", EarlyM1, w.M1)),
             ("a native target that is another marker", w => () => w.Runtime().BeforeNativeCheck(() => new[] { EarlyMod("a/mod", EarlyBind("a")) }, EarlyM1, w.M2)),
             ("another mod that targets a related path", w => () => w.Runtime().BeforeNativeCheck(
                 () => new[] { EarlyMod("a/mod", EarlyBind("a")), EarlyMod("b/mod", EarlyDisable("b", "World/Markers/M1/Child")) }, EarlyM1, w.M1)),
@@ -271,7 +272,7 @@ static class DiagnosticTests {
                 var failed = w.Engine.Apply(Doc(EarlyBind("a")), "pack").Outcomes["a"];
                 Assert(failed.Failure == FailureKind.IncompleteCleanup, "The failed apply leaves an unverified cleanup: " + failed.Failure);
                 w.FailRestoreLocation = false;
-                return () => w.Engine.BeforeNativeCheck(Doc(EarlyBind("a")), "other", EarlyM1);
+                return () => RuntimeRuns.Early(w.Engine, Doc(EarlyBind("a")), "other", EarlyM1, w.M1);
             }),
         };
         foreach (var (name, prepare) in rows) {
@@ -289,8 +290,8 @@ static class DiagnosticTests {
 
     static void EarlyRouteAppliesOnceUntilTheNextLoad() {
         var w = new EarlyWorld(); var doc = Doc(EarlyBind("bind"));
-        Check(w.Engine.BeforeNativeCheck(doc, "pack", EarlyM1).Outcomes["bind"].Applied && w.M1.Segment == "S2" && w.Verified == 1, "The early check applies once");
-        Check(w.Engine.BeforeNativeCheck(doc, "pack", EarlyM1).Outcomes["bind"].Applied && w.Verified == 1, "A repeated early check confirms without applying again");
+        Check(RuntimeRuns.Early(w.Engine, doc, "pack", EarlyM1, w.M1)?.Outcomes["bind"].Applied == true && w.M1.Segment == "S2" && w.Verified == 1, "The early check applies once");
+        Check(RuntimeRuns.Early(w.Engine, doc, "pack", EarlyM1, w.M1)?.Outcomes["bind"].Applied == true && w.Verified == 1, "A repeated early check confirms without applying again");
         Check(w.Engine.Apply(doc, "pack").Outcomes["bind"].Applied && w.Verified == 1, "The normal pass confirms the early application without applying again");
         w.Engine.Reenter();
         Check(w.Engine.Apply(doc, "pack").Outcomes["bind"].Applied && w.Verified == 2, "The next load applies normally");
@@ -302,7 +303,7 @@ static class DiagnosticTests {
         var doc = Doc(EarlyBind("r", "[\"a\",\"b\"]"), EarlyMarkerId("a", "World/Markers/M2", "N2"), EarlyMarkerId("b", "World/Markers/M3", "X1"),
             "\"d\":{\"target\":{\"scene\":\"s\",\"path\":\"Other/p\",\"component\":\"c\"},"
                 + "\"relationships\":{\"crossingCoverage\":{\"additions\":{\"marker ID X1\":{\"approachA\":" + span + ",\"island\":" + span + ",\"approachB\":" + span + "}}}},\"dependsOn\":[]}");
-        var early = w.Engine.BeforeNativeCheck(doc, "pack", EarlyM1);
+        var early = NotNull(RuntimeRuns.Early(w.Engine, doc, "pack", EarlyM1, w.M1));
         Check(early.Outcomes.Count == 1 && early.Outcomes.TryGetValue("a", out var renamed) && renamed.Applied && w.M2.Id == "N2" && w.M3.Id == "M3" && w.M1.Segment == "Sjdl"
             && early.EarlyRouteUnavailable != null, "The early route applies the first rename and defers the rename whose marker ID a detection addition claims");
     }
@@ -339,10 +340,9 @@ static class DiagnosticTests {
         var runtime = new PatchRuntime(new PatchEngine(scene), diagnostics, "0.5.0", "game-build");
         var source = new PatchSource("example/mod", "Example Mod", "1.0");
         var doc = Doc("\"bell\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
-        var threw = false;
-        try { runtime.Apply(doc, source); } catch (InvalidOperationException) { threw = true; }
-        Check(threw && diagnostics.Rows.Count == 0, "A failed delivery leaves the row undelivered");
-        var retry = runtime.Apply(doc, source).Outcomes["bell"];
+        var first = runtime.ApplyLoaded(new[] { RuntimeRuns.Mod(source, doc) }, null).Single();
+        Check(first.PresentationError != null && diagnostics.Rows.Count == 0, "A failed delivery leaves the row undelivered");
+        var retry = RuntimeRuns.Load(runtime, doc, source).Outcomes["bell"];
         Check(retry.Failure == FailureKind.AlreadyFailed && retry.Cause == FailureCause.InvalidDefinition
             && diagnostics.Rows.Count == 1 && diagnostics.Rows[0].Cause == FailureCause.InvalidDefinition, "The retry delivers one row with the original cause");
     }
