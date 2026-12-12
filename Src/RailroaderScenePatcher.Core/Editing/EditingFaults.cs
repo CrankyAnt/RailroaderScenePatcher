@@ -59,13 +59,13 @@ public sealed class EditingFault {
         var line = (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence + " " + PatcherLog.ReportToAuthor;
         written.Error(line, line);
     }
-    public void Refuse(string text) { Text = text; }
+    public void Refuse(string? text) { Text = text; }
     public void Clear() { Text = null; }
 }
 
 /// <summary>Stops an edit before it changes anything; <see cref="Check{T}"/> turns any exception of a check step into a refusal.</summary>
 public sealed class EditRefusalException : Exception {
-    public EditRefusalException(string message, Exception? cause = null) : base(message, cause) { }
+    public EditRefusalException(string? message, Exception? cause = null) : base(message, cause) { }
     public static T Check<T>(Func<T> check) {
         try { return check(); }
         catch (EditRefusalException) { throw; }

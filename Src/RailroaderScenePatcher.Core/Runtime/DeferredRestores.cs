@@ -38,7 +38,7 @@ public sealed class RestoreTargets {
         return entries.Where(e => e.Key.Scene == scene && e.Key.Path == path && carried.Contains(e.Key.Component)).Select(e => e.Value).ToArray();
     }
     public IReadOnlyList<ConstructionSegments> ConstructionSegments(string scene, string path, IEnumerable<string> components) =>
-        For(scene, path, components).Select(s => s.Segments).Where(s => s != null).ToArray();
+        For(scene, path, components).Select(s => s.Segments).OfType<ConstructionSegments>().ToArray();
 }
 public static class DeferredRestoreRule {
     public static bool DeferConstruction(IReadOnlyList<ConstructionSegments> settings, IReadOnlyList<string> saved, Func<string, bool> onTrack) {

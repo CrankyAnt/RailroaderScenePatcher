@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
@@ -38,16 +39,16 @@ public sealed class TargetIdentity {
     public const string PadMarkerNotAccepted = "Use padMarkerId only for a crossbuck at an unprotected crossing when more than one crossbuck shares its path. " + WindowGuidance.RemovePadMarkerId;
 
     public TargetIdentity(string scene, string path, string component, string? structure = null, string? padMarkerId = null) {
-        Scene = scene; Path = path; Component = component; Structure = structure!; PadMarkerId = padMarkerId!;
+        Scene = scene; Path = path; Component = component; Structure = structure; PadMarkerId = padMarkerId;
     }
 
     public string Scene { get; internal set; }
     public string Path { get; internal set; }
     public string Component { get; internal set; }
-    public string Structure { get; internal set; }
-    public string PadMarkerId { get; internal set; }
-    public string MarkerId { get; set; } = null!;
-    public double[] MapPosition { get; set; } = null!;
+    public string? Structure { get; internal set; }
+    public string? PadMarkerId { get; internal set; }
+    public string? MarkerId { get; set; }
+    public double[]? MapPosition { get; set; }
     public bool Keyed => MarkerId != null || MapPosition != null;
 
     public string Label => Scene + "/" + Path
@@ -91,10 +92,10 @@ public sealed class TargetIdentity {
 }
 
 public sealed class TargetKey {
-    public TargetKey(string? markerId, double[]? mapPosition) { MarkerId = markerId!; MapPosition = mapPosition!; }
+    public TargetKey(string? markerId, double[]? mapPosition) { MarkerId = markerId; MapPosition = mapPosition; }
     public static readonly TargetKey Any = new(null, null);
-    public string MarkerId { get; }
-    public double[] MapPosition { get; }
+    public string? MarkerId { get; }
+    public double[]? MapPosition { get; }
 }
 
 public static class TargetKeys {
@@ -106,7 +107,7 @@ public static class TargetKeys {
     public static TargetIdentity For(string scene, string path, string component, string? markerId, double[]? mapPosition, int holders, string? structure = null) {
         var identity = new TargetIdentity(scene, path, component, structure);
         if (holders < 2) return identity;
-        if (!String.IsNullOrEmpty(markerId)) identity.MarkerId = markerId!;
+        if (!String.IsNullOrEmpty(markerId)) identity.MarkerId = markerId;
         else if (mapPosition != null && mapPosition.Length >= 2) identity.MapPosition = new[] { Math.Round(mapPosition[0], 2), Math.Round(mapPosition[1], 2) };
         return identity;
     }
@@ -126,8 +127,8 @@ public sealed class Placement {
     internal Placement(FollowingPlacement following) { Following = following; Position = null!; Rotation = null!; }
     public double[] Position { get; internal set; }
     public double[] Rotation { get; internal set; }
-    public FollowingPlacement Following { get; internal set; } = null!;
-    public Placement Frame { get; internal set; } = null!;
+    public FollowingPlacement? Following { get; internal set; }
+    public Placement? Frame { get; internal set; }
     internal bool? SeparatePart { get; set; }
     internal bool SerializedPart { get; set; }
 
@@ -154,13 +155,13 @@ public sealed class ObjectState {
     public CrossingCoverage? Coverage { get; }
     public string? CrossingBell { get; }
     public StarterSetting? Starter { get; }
-    public ConstructionSegments Segments { get; private set; } = null!;
+    public ConstructionSegments? Segments { get; private set; }
     public string? MarkerId { get; private set; }
     public double? PadLength { get; private set; }
     public bool LeavesActivity { get; private set; }
     internal ObjectState At(Placement? placement) => With(c => c.Placement = placement);
     internal ObjectState WithMarker(MarkerBinding? marker) => With(c => c.Marker = marker);
-    public ObjectState WithSegments(ConstructionSegments? segments) => With(c => c.Segments = segments!);
+    public ObjectState WithSegments(ConstructionSegments? segments) => With(c => c.Segments = segments);
     public ObjectState WithMarkerId(string? markerId) => With(c => c.MarkerId = markerId);
     public ObjectState WithPadLength(double? length) => With(c => c.PadLength = length);
     public ObjectState LeavingActivity() => With(c => c.LeavesActivity = true);
@@ -172,7 +173,7 @@ public static class SceneTargetMapCheck {
 
     public static string BottomLayer(IEnumerable<string> mapIds) {
         var last = (mapIds ?? throw new ArgumentNullException(nameof(mapIds))).LastOrDefault();
-        return String.IsNullOrWhiteSpace(last) ? throw new InvalidOperationException("The loaded map context is unavailable") : last!;
+        return last is { } layer && !String.IsNullOrWhiteSpace(layer) ? layer : throw new InvalidOperationException("The loaded map context is unavailable");
     }
 
     public static string[] Valid(SceneTargetHandler scene) {
@@ -188,16 +189,16 @@ public static class SceneTargetMapCheck {
         return (SceneTargetMapStatus.Valid, null);
     }
 
-    public static string Problem(SceneTargetHandler scene, string mapId) => Check(scene, mapId).Message!;
+    public static string? Problem(SceneTargetHandler scene, string mapId) => Check(scene, mapId).Message;
 }
 
 public sealed class Outcome {
     public bool Applied { get; internal set; }
-    public string Error { get; internal set; } = null!;
-    public object ResolvedTarget { get; internal set; } = null!;
+    public string? Error { get; internal set; }
+    public object? ResolvedTarget { get; internal set; }
     public FailureCause Cause { get; internal set; }
     public bool MapEditorOnly { get; internal set; }
-    public TargetIdentity Target { get; internal set; } = null!;
+    public TargetIdentity? Target { get; internal set; }
     public bool UpdatesPadGeometry { get; internal set; }
     public bool Unchanged { get; internal set; }
     public bool Reverted { get; internal set; }
@@ -222,11 +223,12 @@ public sealed class ReentryResult {
 }
 
 public sealed class ScenePatchFileResult {
-    public string Error { get; internal set; } = null!;
-    public IReadOnlyDictionary<string, Outcome> Outcomes { get; internal set; } = null!;
+    internal ScenePatchFileResult(IReadOnlyDictionary<string, Outcome> outcomes) { Outcomes = outcomes; }
+    public string? Error { get; internal set; }
+    public IReadOnlyDictionary<string, Outcome> Outcomes { get; }
     public bool MapEditorOnly { get; internal set; }
-    public string EarlyRouteUnavailable { get; internal set; } = null!;
-    public string NotApplicable { get; internal set; } = null!;
+    public string? EarlyRouteUnavailable { get; internal set; }
+    public string? NotApplicable { get; internal set; }
     internal bool SceneCheckFailed { get; set; }
 }
 
@@ -254,9 +256,9 @@ public sealed class PatchEngine {
         public override int GetHashCode() => (IsMarkerId ? 397 : 0) ^ StringComparer.Ordinal.GetHashCode(Id);
     }
 
-    sealed class RunContext {
-        internal SortedDictionary<string, JObject> Entries = null!;
-        internal Dictionary<string, Outcome> Outcomes = null!;
+    sealed class RunContext(SortedDictionary<string, JObject> entries, Dictionary<string, Outcome> outcomes) {
+        internal readonly SortedDictionary<string, JObject> Entries = entries;
+        internal readonly Dictionary<string, Outcome> Outcomes = outcomes;
         internal HashSet<string> Visiting = new();
         internal string FileKey = "";
         internal IReadOnlyDictionary<string, InspectedTarget>? InspectedTargets;
@@ -266,13 +268,20 @@ public sealed class PatchEngine {
         internal HashSet<ClaimKey> SharedClaims = new();
     }
 
-    internal sealed class Modification {
-        internal string Id = "";
-        internal TargetIdentity Identity = null!;
-        internal ObjectState State = null!;
+    internal sealed class ModObjectSource(TargetIdentity identity, string? build, Placement placement) {
+        internal readonly TargetIdentity Identity = identity;
+        internal readonly string? Build = build;
+        internal readonly Placement Placement = placement;
+    }
+
+    internal sealed class Modification(string id, TargetIdentity identity, ObjectState state) {
+        internal readonly string Id = id;
+        internal readonly TargetIdentity Identity = identity;
+        internal readonly ObjectState State = state;
         internal string[] Dependencies = Array.Empty<string>();
-        internal TargetIdentity? Source, DestinationController;
-        internal string? SourceBuild, TeleportName;
+        internal ModObjectSource? Source;
+        internal TargetIdentity? DestinationController;
+        internal string? TeleportName;
         internal string[] PartMarkerIds = Array.Empty<string>();
         internal TrackLocation[]? PartTrackLocations;
     }
@@ -283,6 +292,7 @@ public sealed class PatchEngine {
     public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
     public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
     const string Following = "following placement", UnsupportedRelationship = "Unsupported relationship content", InvalidRelationship = "Invalid relationship: ";
+    const string NoText = "Unreadable scene patch file. The scene patch file has no text";
 
     readonly SceneTargetHandler scene;
     readonly Dictionary<string, Outcome> failed = new();
@@ -290,7 +300,7 @@ public sealed class PatchEngine {
     readonly Dictionary<object, TargetRecord> targetRecords = new(ByIdentity.Instance);
     readonly HashSet<object> unsafeTargets = new(ByIdentity.Instance);
     readonly HashSet<object> awaitingOutput = new(ByIdentity.Instance);
-    readonly List<object> resolutionOrder = new();
+    readonly List<(object Target, TargetIdentity Identity)> resolutionOrder = new();
     readonly Dictionary<string, Dictionary<string, object>> builtObjects = new(StringComparer.Ordinal);
     readonly ConditionalWeakTable<object, Modification> mastCopies = new();
     readonly Dictionary<string, string> standingRoots = new(StringComparer.Ordinal);
@@ -306,7 +316,7 @@ public sealed class PatchEngine {
         return record;
     }
 
-    bool TryRecord(object? target, out TargetRecord record) { record = null!; return target != null && targetRecords.TryGetValue(target, out record!); }
+    bool TryRecord(object? target, [NotNullWhen(true)] out TargetRecord? record) { record = null; return target != null && targetRecords.TryGetValue(target, out record); }
 
     internal Dictionary<string, List<PatchSource>> OtherMarkerIdClaims(string owner) =>
         MarkerIdClaims.Loaded(scene, (AdditionalMarkerClaimSources?.Invoke() ?? Enumerable.Empty<LoadedMod>()).Where(mod => mod?.Source.Identifier != owner));
@@ -322,7 +332,7 @@ public sealed class PatchEngine {
         var record = Record(target);
         if (record.Identity != null) return;
         record.Identity = identity;
-        resolutionOrder.Add(target);
+        resolutionOrder.Add((target, identity));
     }
 
     public ReentryResult Reenter() {
@@ -330,9 +340,8 @@ public sealed class PatchEngine {
         earlyMarkers.Clear();
         int retained = 0, released = 0;
         var failures = new List<string>();
-        foreach (var target in resolutionOrder.ToArray()) {
+        foreach (var (target, identity) in resolutionOrder.ToArray()) {
             var record = targetRecords[target];
-            var identity = record.Identity!;
             bool present;
             try { present = !record.AwaitingRelease && ((Matches(identity) ?? Array.Empty<object>()).Any(m => ReferenceEquals(m, target)) || scene.Unsettled(target)); }
             catch (Exception e) { failures.Add(identity.Label + ": the patcher couldn't check the existing object and left it unchanged: " + PatcherLog.Reason(e)); retained++; continue; }
@@ -346,8 +355,9 @@ public sealed class PatchEngine {
         return new ReentryResult(retained, released, failures);
     }
 
-    public ScenePatchFileResult Apply(string json, string scenePatchFileKey = "", IReadOnlyDictionary<string, InspectedTarget>? inspectedTargets = null) =>
-        ApplyScenePatchFile(json, scenePatchFileKey, inspectedTargets, null, false);
+    public ScenePatchFileResult Apply(string? json, string scenePatchFileKey = "", IReadOnlyDictionary<string, InspectedTarget>? inspectedTargets = null) =>
+        json == null ? new ScenePatchFileResult(new Dictionary<string, Outcome>()) { Error = NoText, MapEditorOnly = true }
+            : ApplyScenePatchFile(json, scenePatchFileKey, inspectedTargets, null, false);
 
     internal ScenePatchFileResult ApplyLoaded(string json, string scenePatchFileKey, IReadOnlyDictionary<string, string>? markerConflicts) =>
         ApplyScenePatchFile(json, scenePatchFileKey, null, null, false, markerConflicts);
@@ -379,19 +389,19 @@ public sealed class PatchEngine {
         if (scenePatchFileKey == null) throw new ArgumentNullException(nameof(scenePatchFileKey));
         Observe("document-dispatch", scenePatchFileKey);
         var outcomes = new Dictionary<string, Outcome>();
-        var result = new ScenePatchFileResult { Outcomes = outcomes };
+        var result = new ScenePatchFileResult(outcomes);
         if (!ScenePatchFile.Load(json).IsRead(out var scenePatchFile, out var unreadable)) { result.Error = unreadable.Error; result.MapEditorOnly = true; return result; }
         try {
             var mapId = scenePatchFile.MapId;
             var (mapStatus, mapProblem) = SceneTargetMapCheck.Check(scene, mapId);
-            if (mapProblem != null) { result.Error = mapProblem; result.MapEditorOnly = true; result.NotApplicable = NotApplicableText(mapStatus, mapProblem, mapId)!; return result; }
+            if (mapProblem != null) { result.Error = mapProblem; result.MapEditorOnly = true; result.NotApplicable = NotApplicableText(mapStatus, mapProblem, mapId); return result; }
             if (scene.Capability == Capability.Incompatible) { result.Error = "Placement capability is incompatible"; return result; }
             var groupedMarkerConflicts = markerConflicts != null;
             if (markerConflicts == null && early == null && AdditionalMarkerClaimSources != null)
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey).ToDictionary(c => c.Key, c => MarkerIdClaims.OtherFile(c.Key, c.Value), StringComparer.Ordinal);
             var entries = Entries(scenePatchFile.Modifications);
-            var run = new RunContext {
-                Entries = entries, Outcomes = outcomes, FileKey = scenePatchFileKey, InspectedTargets = inspectedTargets,
+            var run = new RunContext(entries, outcomes) {
+                FileKey = scenePatchFileKey, InspectedTargets = inspectedTargets,
                 MarkerConflicts = markerConflicts, RetryFailures = retryFailures, GroupedMarkerConflicts = groupedMarkerConflicts,
                 EarlyMarker = marker != null, Revision = marker != null || (early == null && inspectedTargets == null && !retryFailures) ? json : null,
                 SharedClaims = SharedClaimKeys(entries.Values)
@@ -399,11 +409,11 @@ public sealed class PatchEngine {
             Plan(scenePatchFile.Modifications, scenePatchFileKey, markerConflicts);
             if (marker != null) {
                 var selected = EarlyMarkerEntry(run, marker, nativeTarget, otherTargets, out var unavailable);
-                result.EarlyRouteUnavailable = unavailable!;
+                result.EarlyRouteUnavailable = unavailable;
                 if (selected != null) {
                     Execute(selected, run);
                     foreach (var item in outcomes.ToArray()) {
-                        if (item.Value.Applied) earlyMarkers[(scenePatchFileKey, item.Key)] = (json, item.Value.ResolvedTarget);
+                        if (item.Value is { Applied: true, ResolvedTarget: { } applied }) earlyMarkers[(scenePatchFileKey, item.Key)] = (json, applied);
                         else if (!item.Value.WasGuarded && item.Value.Failure is FailureKind.Refused or FailureKind.Restored or FailureKind.DependencyFailed) {
                             result.EarlyRouteUnavailable ??= "Early marker application deferred: " + item.Value.Error;
                             outcomes.Remove(item.Key);
@@ -441,7 +451,7 @@ public sealed class PatchEngine {
         scene.Plan(desired);
     }
 
-    internal void Unplan() => scene.Plan(null!);
+    internal void Unplan() => scene.Plan(null);
 
     static bool RelatedMarkerPath(string? a, string? b) {
         if (a == null || b == null) return false;
@@ -453,7 +463,7 @@ public sealed class PatchEngine {
         unavailable = null;
         var entries = run.Entries;
         var roots = entries.Where(item => item.Value["target"] is JObject target && (string?)target["scene"] == marker.Scene
-            && ModObjects.SamePath(((string?)target["path"])!, marker.Path) && (string?)target["component"] == marker.Component).ToArray();
+            && ModObjects.SamePath((string?)target["path"], marker.Path) && (string?)target["component"] == marker.Component).ToArray();
         if (roots.Length == 0) return null;
 
         var visiting = new HashSet<string>(StringComparer.Ordinal);
@@ -544,11 +554,10 @@ public sealed class PatchEngine {
         Exception? mutationFailure = null;
         try {
             var item = run.Entries[id];
-            var conflict = run.MarkerConflicts == null ? null : MarkerIdClaims.Declarations(item).FirstOrDefault(run.MarkerConflicts.ContainsKey);
-            if (conflict != null) {
+            if (run.MarkerConflicts is { } conflicts && MarkerIdClaims.Declarations(item).FirstOrDefault(conflicts.ContainsKey) is string conflict) {
                 outcome.ExternalMarkerIdConflict = true; outcome.GroupedMarkerIdConflict = run.GroupedMarkerConflicts;
-                outcome.Target = TryParseTarget(item["target"] as JObject)!;
-                throw Invalid(run.MarkerConflicts![conflict]);
+                outcome.Target = TryParseTarget(item["target"] as JObject);
+                throw Invalid(conflicts[conflict]);
             }
             if (failed.TryGetValue(key, out var previous)) {
                 if (run.RetryFailures && (previous.ResolvedTarget == null || !IsUnsafe(previous.ResolvedTarget))) failed.Remove(key);
@@ -565,7 +574,7 @@ public sealed class PatchEngine {
             RequireSupportedEnvelope(id, item);
             var shared = ClaimKeys(item).FirstOrDefault(run.SharedClaims.Contains);
             if (shared.Id != null) throw Invalid(SharedAddition(shared));
-            outcome.Target = TryParseTarget(item["target"] as JObject)!;
+            outcome.Target = TryParseTarget(item["target"] as JObject);
             foreach (var dep in Dependencies(item)) {
                 if (!run.Entries.ContainsKey(dep)) throw Invalid("Dependency " + dep + " is missing from the scene patch file");
                 var dependency = Execute(dep, run);
@@ -581,8 +590,8 @@ public sealed class PatchEngine {
             IReadOnlyList<object> matches;
             try { matches = Matches(identity); } catch (InvalidOperationException) { outcome.Cause = FailureCause.InvalidDefinition; throw; }
             var match = MatchOf(matches);
-            if (parsed.Source != null && match == TargetMatch.Missing) {
-                try { builtNow = Build(parsed, run.FileKey); }
+            if (parsed.Source is { } copy && match == TargetMatch.Missing) {
+                try { builtNow = Build(parsed, copy, run.FileKey); }
                 catch (InvalidOperationException e) when (e is not AttemptFailure) { outcome.Cause = FailureCause.InvalidDefinition; throw; }
                 matches = Matches(identity); match = MatchOf(matches);
             }
@@ -653,7 +662,7 @@ public sealed class PatchEngine {
                 var removalFailure = CleanupFailedModObject(run.FileKey, id, builtNow, mutationFailure ?? e);
                 if (removalFailure != null) { failure = removalFailure; outcome.Cause = FailureCause.Unknown; }
                 BuiltFor(run.FileKey).TryGetValue(id, out var remaining);
-                outcome.ResolvedTarget = remaining!;
+                outcome.ResolvedTarget = remaining;
             }
             outcome.Error = PatcherLog.Reason(failure) ?? "";
             outcome.RefusalCode = Refusal.CodeOf(failure);
@@ -686,28 +695,29 @@ public sealed class PatchEngine {
         if (ReplacementMarkerIds.CheckNewUse(scene, template, id) is string refused) throw Invalid(refused, kind: RefusalKind.InvalidId);
     }
 
-    internal object Build(Modification parsed, string scenePatchFileKey) {
+    internal object Build(Modification parsed, ModObjectSource copy, string scenePatchFileKey) {
         var builder = ModObjects.Scene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
         var modHost = builder as ModObjectHost;
-        var sources = Matches(parsed.Source!);
+        var sources = Matches(copy.Identity);
         var sourceMatch = MatchOf(sources);
-        var source = sourceMatch == TargetMatch.Unique ? sources[0] : null;
         SourceInstance? instead = null;
         if (sourceMatch == TargetMatch.Missing && modHost != null && modHost.SupportsSources) {
-            var candidates = parsed.Identity.Structure == SpawnPoints.Structure ? modHost.Instances(parsed.Source!)
-                : parsed.SourceBuild != null ? modHost.Identical(parsed.Source!, parsed.SourceBuild) : null;
+            var candidates = parsed.Identity.Structure == SpawnPoints.Structure ? modHost.Instances(copy.Identity)
+                : copy.Build != null ? modHost.Identical(copy.Identity, copy.Build) : null;
             instead = candidates?.FirstOrDefault(i => i?.Handle != null && !ModObjects.Within(i.Path) && !IsBuilt(i.Handle));
         }
-        if (source == null && instead == null) throw new InvalidOperationException(sourceMatch == TargetMatch.Missing ? ModObjects.SourceMissing : ModObjects.SourceAmbiguous);
-        var template = source ?? instead!.Handle;
-        var placement = Evaluate(parsed.State).Placement!;
+        var (template, templatePath) = sourceMatch == TargetMatch.Unique ? (sources[0], copy.Identity.Path)
+            : instead != null ? (instead.Handle, instead.Path)
+            : throw new InvalidOperationException(sourceMatch == TargetMatch.Missing ? ModObjects.SourceMissing : ModObjects.SourceAmbiguous);
+        var placement = Evaluate(copy.Placement);
         var markerId = parsed.State.MarkerId;
-        if (ModObjects.IsSceneMarker(parsed.Identity.Structure)) CheckNewMarkerId(template, markerId ?? throw Invalid(ModObjects.NeedsMarkerId));
+        string? sceneMarkerId = null;
+        if (ModObjects.IsSceneMarker(parsed.Identity.Structure)) CheckNewMarkerId(template, sceneMarkerId = markerId ?? throw Invalid(ModObjects.NeedsMarkerId));
         var partSources = modHost?.PartMarkers(template) ?? Array.Empty<object>();
         if (partSources.Count != parsed.PartMarkerIds.Length) throw Invalid(ModObjects.PartMarkerIdCount(partSources.Count, parsed.PartMarkerIds.Length));
         for (var i = 0; i < partSources.Count; i++) CheckNewMarkerId(partSources[i], parsed.PartMarkerIds[i]);
         var parent = parsed.DestinationController != null ? Standing(parsed.DestinationController).Path
-            : ModObjects.StandsIn(parsed.Identity.Path, parsed.Source!.Path, source != null ? parsed.Source.Path : instead!.Path);
+            : ModObjects.StandsIn(parsed.Identity.Path, copy.Identity.Path, templatePath);
         var root = (parent == null ? "" : parent + "/") + ModObjects.NameOf(parsed.Identity.Path);
         var target = parsed.Identity.At(root);
         object built;
@@ -717,19 +727,20 @@ public sealed class PatchEngine {
             var controllers = Matches(parsed.DestinationController);
             if (MatchOf(controllers) != TargetMatch.Unique) throw new InvalidOperationException(ModObjects.MastDestinationMissing);
             built = mastWorld.BuildMast(target, template, masts.MapForController(controllers[0], placement), controllers[0]);
-        } else if ((target.Structure == CrossingPadScene.Structure && parsed.State.Marker?.Location is TrackLocation) || parsed.PartTrackLocations != null) {
+        } else if (target.Structure == CrossingPadScene.Structure && parsed.State.Marker?.Location is TrackLocation padLocation && sceneMarkerId != null) {
             var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
-            built = target.Structure == CrossingPadScene.Structure && parsed.State.Marker?.Location is TrackLocation padLocation
-                ? pads.BuildPad(target, template, placement, markerId!, padLocation)
-                : pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, parsed.PartTrackLocations!);
-        } else built = partSources.Count != 0 ? modHost!.Build(target, template, placement, markerId, parsed.PartMarkerIds) : builder.Build(target, template, placement, markerId);
+            built = pads.BuildPad(target, template, placement, sceneMarkerId, padLocation);
+        } else if (parsed.PartTrackLocations is { } partLocations) {
+            var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+            built = pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, partLocations);
+        } else built = modHost != null && partSources.Count != 0 ? modHost.Build(target, template, placement, markerId, parsed.PartMarkerIds) : builder.Build(target, template, placement, markerId);
         if (built == null) throw new InvalidOperationException(ModObjects.Unavailable);
         standingRoots[ModObjects.MarkOf(root) ?? throw new InvalidOperationException(ModObjects.TargetShape)] = root;
         BuiltFor(scenePatchFileKey)[parsed.Id] = built;
         Track(parsed.Identity, built);
         try { Prepare(parsed, built, template); }
         catch (Exception e) { throw CleanupFailedModObject(scenePatchFileKey, parsed.Id, built, e) ?? e; }
-        if (source == null) PatcherLog.Warning(ModObjects.FallbackWarning(scenePatchFileKey, parsed.Id, parsed.Source!.Path, instead!.Path));
+        if (sourceMatch != TargetMatch.Unique) PatcherLog.Warning(ModObjects.FallbackWarning(scenePatchFileKey, parsed.Id, copy.Identity.Path, templatePath));
         if (parsed.DestinationController != null) mastCopies.Add(built, parsed);
         return built;
     }
@@ -788,22 +799,22 @@ public sealed class PatchEngine {
         mastCopies.Remove(modObject);
         if (known != null && ModObjects.MarkOf(known.Path) is string mark) standingRoots.Remove(mark);
         var failures = new List<string>();
-        foreach (var target in resolutionOrder.Where(t => ReferenceEquals(t, modObject) || (path != null && ModObjects.Canonical(targetRecords[t].Identity!.Path).StartsWith(path + "/", StringComparison.Ordinal))).ToArray()) {
+        foreach (var (target, identity) in resolutionOrder.Where(t => ReferenceEquals(t.Target, modObject) || (path != null && ModObjects.Canonical(t.Identity.Path).StartsWith(path + "/", StringComparison.Ordinal))).ToArray()) {
             try { Forget(target); }
-            catch (Exception e) { Record(target).AwaitingRelease = true; failures.Add(targetRecords[target].Identity!.Label + ": " + PatcherLog.Reason(e)); }
+            catch (Exception e) { Record(target).AwaitingRelease = true; failures.Add(identity.Label + ": " + PatcherLog.Reason(e)); }
         }
         if (failures.Count > 0) throw new AttemptFailure(FailureKind.IncompleteCleanup, "Some owned state of the removed mod object remains. " + WindowGuidance.ReloadMapEditor, failures);
     }
 
     void Forget(object target) {
         scene.Release(target);
-        targetRecords.Remove(target); resolutionOrder.Remove(target); unsafeTargets.Remove(target); awaitingOutput.Remove(target);
+        targetRecords.Remove(target); resolutionOrder.RemoveAll(t => ReferenceEquals(t.Target, target)); unsafeTargets.Remove(target); awaitingOutput.Remove(target);
     }
 
     internal ObjectState Underlying(object target) {
         var record = Record(target);
         var state = record.Underlying ??= scene.Read(target);
-        if (state?.Placement?.Frame == null) return state!;
+        if (state.Placement?.Frame == null) return state;
         var now = scene.FramePlacement(target);
         return now == null ? state : state.At(state.Placement.InFrame(now));
     }
@@ -944,8 +955,8 @@ public sealed class PatchEngine {
     }
 
     internal ObjectState RecordedState(object target, ObjectState state) {
-        var marker = StoredBinding(target, state?.Marker);
-        return ReferenceEquals(marker, state?.Marker) ? state! : state!.WithMarker(marker);
+        var marker = StoredBinding(target, state.Marker);
+        return ReferenceEquals(marker, state.Marker) ? state : state.WithMarker(marker);
     }
 
     internal MarkerBinding? StoredBinding(object target, MarkerBinding? binding) {
@@ -961,11 +972,12 @@ public sealed class PatchEngine {
             .WithSegments(ConstructionSegments.Overlay(under.Segments, mod.Segments))
             .WithMarkerId(mod.MarkerId ?? under.MarkerId).WithPadLength(mod.PadLength ?? under.PadLength);
 
-    internal ObjectState Evaluate(ObjectState state) {
-        var following = state?.Placement?.Following;
-        if (following == null) return state!;
+    internal ObjectState Evaluate(ObjectState state) => state.Placement?.Following == null ? state : state.At(Evaluate(state.Placement));
+
+    Placement Evaluate(Placement placement) {
+        if (placement.Following is not { } following) return placement;
         var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks ?? throw new InvalidOperationException("Following placement is unavailable in this scene");
-        return state!.At(following.Evaluate(tracks.TrackPose(following.Anchor)));
+        return following.Evaluate(tracks.TrackPose(following.Anchor));
     }
 
     internal void CheckModificationPlacement(object target, Modification modification) {
@@ -1028,7 +1040,8 @@ public sealed class PatchEngine {
     static InvalidPatchDefinitionException InvalidTarget() => new("Invalid or unsupported target", problem: PatchDefinitionProblem.InvalidOrUnsupportedTarget);
     static bool IsNumber(JToken? token) => token?.Type is JTokenType.Integer or JTokenType.Float;
     static bool IsFinite(double v) => !Double.IsNaN(v) && !Double.IsInfinity(v);
-    static bool RequiredString(JObject obj, string name) => obj[name]?.Type == JTokenType.String && !String.IsNullOrWhiteSpace((string?)obj[name]);
+    static string? RequiredText(JObject obj, string name) => obj[name]?.Type == JTokenType.String && (string?)obj[name] is string text && !String.IsNullOrWhiteSpace(text) ? text : null;
+    static bool RequiredString(JObject obj, string name) => RequiredText(obj, name) != null;
     static bool RequireBool(JToken token, string error) => token.Type == JTokenType.Boolean ? (bool)token : throw Invalid(error);
     static void RequireSchema(JObject obj, IReadOnlyList<string> allowed, string unsupportedMessage) { if (!ScenePatchSchema.Only(obj, allowed)) throw Unsupported(unsupportedMessage); }
 
@@ -1037,7 +1050,7 @@ public sealed class PatchEngine {
 
     internal static TargetIdentity ParseTarget(JObject? target) {
         if (target == null || !ScenePatchSchema.Only(target, ScenePatchSchema.Target)
-            || !RequiredString(target, "scene") || !RequiredString(target, "path") || !RequiredString(target, "component"))
+            || RequiredText(target, "scene") is not string scene || RequiredText(target, "path") is not string path || RequiredText(target, "component") is not string component)
             throw InvalidTarget();
         var structure = target["structure"];
         var padMarker = target[TargetIdentity.PadMarkerMember];
@@ -1053,9 +1066,7 @@ public sealed class PatchEngine {
             if (!position.All(IsFinite)) throw InvalidTarget();
         }
         if ((padMarker != null ? 1 : 0) + (markerId != null ? 1 : 0) + (position != null ? 1 : 0) > 1) throw InvalidTarget();
-        return new TargetIdentity((string)target["scene"]!, (string)target["path"]!, (string)target["component"]!, (string?)structure, (string?)padMarker) {
-            MarkerId = ((string?)markerId)!, MapPosition = position!
-        };
+        return new TargetIdentity(scene, path, component, (string?)structure, (string?)padMarker) { MarkerId = (string?)markerId, MapPosition = position };
     }
 
     internal static Placement CheckPlacement(double[] position, double[] rotation) {
@@ -1067,7 +1078,7 @@ public sealed class PatchEngine {
 
     static string[] Dependencies(JObject item) =>
         item["dependsOn"] is JArray dependencies && !dependencies.Any(x => x.Type != JTokenType.String || String.IsNullOrWhiteSpace((string?)x))
-            ? dependencies.Select(x => (string)x!).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray()
+            ? dependencies.Select(x => (string?)x).OfType<string>().Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray()
             : throw Invalid("dependsOn must list modification IDs");
 
     internal static SortedDictionary<string, JObject> Entries(JObject modifications) {
@@ -1092,6 +1103,7 @@ public sealed class PatchEngine {
         var identity = ParseTarget(item["target"] as JObject);
         TargetIdentity? source = null, destinationController = null;
         string? build = null, teleportName = null;
+        ModObjectSource? copy = null;
         if (item[ModObjects.DestinationControllerMember] is JToken destination) {
             destinationController = ParseTarget(destination as JObject);
             if (item[ModObjects.SourceMember] == null || identity.Structure != ExistingEquipmentScene.MastStructure
@@ -1102,8 +1114,7 @@ public sealed class PatchEngine {
         if (item[ModObjects.SourceMember] is JToken sourceToken) {
             var written = sourceToken as JObject;
             if (written?[ModObjects.BuildMember] != null) {
-                if (!RequiredString(written, ModObjects.BuildMember)) throw Invalid(ModObjects.InvalidBuild);
-                build = (string)written[ModObjects.BuildMember]!;
+                build = RequiredText(written, ModObjects.BuildMember) ?? throw Invalid(ModObjects.InvalidBuild);
                 written = (JObject)written.DeepClone(); written.Remove(ModObjects.BuildMember);
             }
             source = ParseTarget(written);
@@ -1116,8 +1127,7 @@ public sealed class PatchEngine {
         }
         if (item[ModObjects.TeleportNameMember] != null) {
             if (source == null || !ModObjects.TakesTeleportName(identity.Structure)) throw Invalid(ModObjects.TeleportNameOnlySpawnPoints);
-            if (!RequiredString(item, ModObjects.TeleportNameMember)) throw Invalid(ModObjects.TeleportNameNotAString);
-            teleportName = (string)item[ModObjects.TeleportNameMember]!;
+            teleportName = RequiredText(item, ModObjects.TeleportNameMember) ?? throw Invalid(ModObjects.TeleportNameNotAString);
             if (ModObjects.TeleportNameProblem(teleportName) is string problem) throw Invalid(problem);
         }
         Placement? checkedPlacement = null;
@@ -1126,19 +1136,20 @@ public sealed class PatchEngine {
             var mode = placement?["mode"]?.Type == JTokenType.String ? (string?)placement["mode"] : null;
             if (source != null && identity.Structure == CrossingPadScene.Structure && mode == FollowingPlacementMode)
                 throw Invalid(CrossingPadScene.PlacementRefusal, RefusalCode.PadFollowsTrack);
-            if (mode == "fixed" && ScenePatchSchema.Only(placement!, ScenePatchSchema.FixedPlacement)) {
-                checkedPlacement = CheckPlacement(Numbers(placement!["position"], 3), Numbers(placement["rotation"], 4));
+            if (placement != null && mode == "fixed" && ScenePatchSchema.Only(placement, ScenePatchSchema.FixedPlacement)) {
+                checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
                 if (placement[Placement.SeparatePartMember] is JToken separate) checkedPlacement.SeparatePart = RequireBool(separate, "Separate part must be true or false");
-            } else if (mode == FollowingPlacementMode && ScenePatchSchema.Only(placement!, ScenePatchSchema.FollowingPlacementMembers))
-                checkedPlacement = new Placement(ParseFollowing(placement!));
+            } else if (placement != null && mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers))
+                checkedPlacement = new Placement(ParseFollowing(placement));
             else throw Unsupported("Unsupported placement");
+            if (source != null) copy = new ModObjectSource(source, build, checkedPlacement);
         }
         bool? active = item["active"] is JToken activeToken ? RequireBool(activeToken, "active must be true or false") : null;
         MarkerBinding? marker = null; CrossingCoverage? coverage = null; ConstructionSegments? segments = null; string? crossingBell = null;
         if (item["relationships"] != null) {
             if (relationships == null || !ScenePatchSchema.Only(relationships, ScenePatchSchema.Relationships) || !relationships.HasValues) throw Unsupported("Unsupported relationships");
             if (relationships[CrossingBellChoice.Member] is JToken choice)
-                crossingBell = choice.Type == JTokenType.String && !String.IsNullOrWhiteSpace((string?)choice) ? (string)choice! : throw Invalid("Set the crossing bell sound to none, default, or a Bell definition ID.");
+                crossingBell = choice.Type == JTokenType.String && (string?)choice is string bell && !String.IsNullOrWhiteSpace(bell) ? bell : throw Invalid("Set the crossing bell sound to none, default, or a Bell definition ID.");
             if (relationships["trackMarker"] is JToken tm) marker = tm is JObject obj ? ParseBinding(obj, "relationship", UnsupportedRelationship) : throw Unsupported("Unsupported relationships: trackMarker needs a location or an explicit detach");
             if (relationships["crossingCoverage"] is JToken cc) coverage = ParseCoverage(cc, owner ?? "");
             if (relationships["constructionSegments"] is JToken cs) segments = ParseSegments(cs);
@@ -1163,27 +1174,25 @@ public sealed class PatchEngine {
         }
         if (checkedPlacement == null && active == null && marker == null && coverage == null && starter == null && segments == null && markerId == null && padLength == null && crossingBell == null)
             throw Unsupported("Unsupported placement");
-        return new Modification {
-            Id = id ?? "", Identity = identity, Dependencies = dependencies, Source = source, DestinationController = destinationController,
-            SourceBuild = build, TeleportName = teleportName, PartMarkerIds = partMarkerIds, PartTrackLocations = partTrackLocations,
-            State = new ObjectState(checkedPlacement, active, marker, coverage, starter, crossingBell).WithSegments(segments).WithMarkerId(markerId).WithPadLength(padLength)
+        return new Modification(id ?? "", identity,
+            new ObjectState(checkedPlacement, active, marker, coverage, starter, crossingBell).WithSegments(segments).WithMarkerId(markerId).WithPadLength(padLength)) {
+            Dependencies = dependencies, Source = copy, DestinationController = destinationController,
+            TeleportName = teleportName, PartMarkerIds = partMarkerIds, PartTrackLocations = partTrackLocations
         };
     }
 
     static string ParseMarkerId(JToken token) {
-        if (token.Type != JTokenType.String) throw Invalid(ReplacementMarkerIds.NotAString);
-        var id = (string)token!;
+        if (token.Type != JTokenType.String || (string?)token is not string id) throw Invalid(ReplacementMarkerIds.NotAString);
         return ReplacementMarkerIds.Problem(id) is string problem ? throw Invalid(problem, kind: RefusalKind.InvalidId) : id;
     }
 
     static FollowingPlacement ParseFollowing(JObject placement) {
         if (placement["anchor"] is not JObject anchor) throw Invalid("Following placement needs an object with a type to say what the object follows");
-        if (!RequiredString(anchor, "type")) throw Invalid("Set the type of what the object follows, for example \"" + TrackAnchorType + "\"");
-        var type = (string)anchor["type"]!;
+        var type = RequiredText(anchor, "type") ?? throw Invalid("Set the type of what the object follows, for example \"" + TrackAnchorType + "\"");
         if (type != TrackAnchorType) throw Unsupported("Unsupported following placement: this patcher version can't follow type \"" + type + "\"");
         var parsed = anchor["node"] != null
-            ? (ScenePatchSchema.Only(anchor, ScenePatchSchema.TrackNodeAnchor) && RequiredString(anchor, "node")
-                ? FollowAnchor.Endpoint((string)anchor["node"]!) : throw Invalid("Invalid following placement: node must name a track node and stand alone beside type"))
+            ? (ScenePatchSchema.Only(anchor, ScenePatchSchema.TrackNodeAnchor) && RequiredText(anchor, "node") is string node
+                ? FollowAnchor.Endpoint(node) : throw Invalid("Invalid following placement: node must name a track node and stand alone beside type"))
             : (ScenePatchSchema.Only(anchor, ScenePatchSchema.TrackLocationAnchor)
                 ? FollowAnchor.At(LocationFields(anchor, Following)) : throw Invalid("Invalid following placement: a track location holds only type, segment, end, and distance"));
         var offset = Numbers(placement["offset"], 3);
@@ -1201,15 +1210,15 @@ public sealed class PatchEngine {
     }
 
     static TrackLocation LocationFields(JObject marker, string context) {
-        if (!RequiredString(marker, "segment")) throw Invalid("Invalid " + context + ": segment must name a track segment");
-        if (marker["end"]?.Type != JTokenType.String || ((string?)marker["end"] != "a" && (string?)marker["end"] != "b")) throw Invalid("Invalid " + context + ": end must be \"a\" or \"b\"");
-        if (!IsNumber(marker["distance"])) throw Invalid("Invalid " + context + ": distance must be a number");
-        var distance = (double)marker["distance"]!;
-        return IsFinite(distance) && distance >= 0 ? new TrackLocation((string)marker["segment"]!, (string)marker["end"]!, distance) : throw Invalid("Invalid " + context + ": distance must be a nonnegative finite number");
+        var segment = RequiredText(marker, "segment") ?? throw Invalid("Invalid " + context + ": segment must name a track segment");
+        if (marker["end"]?.Type != JTokenType.String || (string?)marker["end"] is not { } end || (end != "a" && end != "b")) throw Invalid("Invalid " + context + ": end must be \"a\" or \"b\"");
+        if (marker["distance"] is not JToken distanceToken || !IsNumber(distanceToken)) throw Invalid("Invalid " + context + ": distance must be a number");
+        var distance = (double)distanceToken;
+        return IsFinite(distance) && distance >= 0 ? new TrackLocation(segment, end, distance) : throw Invalid("Invalid " + context + ": distance must be a nonnegative finite number");
     }
 
     static bool ParseDetach(JObject obj, string context) =>
-        obj["detach"] != null && (ScenePatchSchema.Only(obj, ScenePatchSchema.Detach) && obj["detach"]!.Type == JTokenType.Boolean && (bool)obj["detach"]!
+        obj["detach"] is JToken detach && (ScenePatchSchema.Only(obj, ScenePatchSchema.Detach) && detach.Type == JTokenType.Boolean && (bool)detach
             ? true : throw Invalid("Invalid " + context + ": detach must be true and stand alone"));
 
     static ConstructionSegments ParseSegments(JToken token) {
@@ -1218,20 +1227,21 @@ public sealed class PatchEngine {
         RequireSchema(value, ScenePatchSchema.ConstructionSegmentsList, UnsupportedRelationship);
         if (value["segments"] is not JArray ids || ids.Count == 0) throw Invalid(InvalidRelationship + "segments must list at least one track segment ID.");
         if (ids.Any(id => id.Type != JTokenType.String || String.IsNullOrWhiteSpace((string?)id))) throw Invalid(InvalidRelationship + "give each construction segment as a track segment ID.");
-        var duplicate = ids.Select(id => (string)id!).GroupBy(id => id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        var segments = ids.Select(id => (string?)id).OfType<string>().ToArray();
+        var duplicate = segments.GroupBy(id => id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (duplicate != null) throw Invalid(InvalidRelationship + "construction segment " + duplicate.Key + " is listed more than once.");
-        return ConstructionSegments.Of(ids.Select(id => (string)id!));
+        return ConstructionSegments.Of(segments);
     }
 
     static StarterSetting ParseStarter(JToken token) {
         if (token is not JObject starter) throw Invalid("Invalid starter placement: include setup and at least one of track or wreck in starterPlacement");
         RequireSchema(starter, ScenePatchSchema.Starter, "Unsupported starter placement content");
-        if (!RequiredString(starter, "setup")) throw Invalid("Invalid starter placement: set setup to the start setup that places cars at this marker");
-        bool? wreck = starter.Property("wreck") != null ? RequireBool(starter["wreck"]!, "Invalid starter placement: wreck must be true or false") : null;
+        var setup = RequiredText(starter, "setup") ?? throw Invalid("Invalid starter placement: set setup to the start setup that places cars at this marker");
+        bool? wreck = starter.Property("wreck") is { } wreckMember ? RequireBool(wreckMember.Value, "Invalid starter placement: wreck must be true or false") : null;
         if (starter.Property("track") == null)
-            return wreck == null ? throw Invalid(StarterPlacements.NothingSet) : new StarterSetting((string)starter["setup"]!, null, wreck);
+            return wreck == null ? throw Invalid(StarterPlacements.NothingSet) : new StarterSetting(setup, null, wreck);
         if (starter["track"] is not JObject track) throw Invalid("Invalid starter placement: track must be a track location with segment, end, and distance");
-        return new StarterSetting((string)starter["setup"]!, ParseBinding(track, "starter placement", "Unsupported starter placement track content"), wreck);
+        return new StarterSetting(setup, ParseBinding(track, "starter placement", "Unsupported starter placement track content"), wreck);
     }
 
     static CrossingCoverage ParseCoverage(JToken token, string owner) {

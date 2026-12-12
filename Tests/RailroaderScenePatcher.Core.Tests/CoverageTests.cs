@@ -218,7 +218,7 @@ static class CoverageTests {
         var text = Doc(Cover("reroute", Tracks("Pipr")) + "," + other); var f = new Fixture();
         new PatchEngine(f.Scene).Apply(text, ""); var (_, session, mapEditor, _) = Session(text, f);
         var groups = mapEditor.UndoGroups.Count; var mutations = f.World.Mutations; var cleared = session.Cover(Crossing, "Pipr", null);
-        Assert(!cleared.Applied && cleared.Failure == FailureKind.Refused && cleared.Error.Contains("other") && f.NewRouteDetectsBothWays && f.World.Mutations == mutations
+        Assert(!cleared.Applied && cleared.Failure == FailureKind.Refused && NotNull(cleared.Error).Contains("other") && f.NewRouteDetectsBothWays && f.World.Mutations == mutations
             && mapEditor.UndoGroups.Count == groups && NotNull(NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"])["reroute"])["relationships"])["crossingCoverage"])["circuits"])["Pipr"] != null, "Depended modification refuses clearing last entry");
         Assert(!session.Remove(Crossing).Applied && f.NewRouteDetectsBothWays, "Removing depended modification refused");
     }

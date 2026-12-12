@@ -45,7 +45,7 @@ internal static class SupportedEdits {
     internal const string CrossingNoActivity = "Disabling it can leave its gates down",
         CrossingObjectActivity = "Disabling it would take its crossing pads off the track", MarkerActivity = "Disabling it would take its track markers off the track",
         CrossingObjectEnable = "Enabling it would put its crossing pads on the track", MarkerEnable = "Enabling it would put its track markers on the track";
-    internal static bool EditsBinding(string structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
+    internal static bool EditsBinding(string? structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
     internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
     internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
     internal static bool FollowsGroup(SceneObservation? entry) => entry?.FollowsTrackGroup == true;

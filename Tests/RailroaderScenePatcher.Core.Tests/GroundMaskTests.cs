@@ -196,7 +196,7 @@ static class GroundMaskTests {
         var second = f.Terrain.Add(new FakeMask { Id = "second", Holder = "Foundation", Group = f.Group, On = f.Slab });
         f.Terrain.BuildTiles(); f.Terrain.FailAttempt = f.Terrain.Attempts + 2;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-station", Far))).Outcomes["move-station"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && outcome.Error.Contains("mask injected")
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && NotNull(outcome.Error).Contains("mask injected")
             && Close(f.At(f.Group), Serialized) && f.Terrain.Store.Count == 2 && Close(f.Terrain.Store[f.Mask.Keys.Single()].Centre, Serialized) && Close(f.Terrain.Store[second.Keys.Single()].Centre, new[] { 1100.0, 10, 24 }), "Placement and both masks restored: " + outcome.Failure + " / " + outcome.Error);
         var output = f.Masks.Output(f.Group);
         Assert(output.Outstanding.Count == 2 && output.Error == null && output.Outstanding.Any(l => l.Contains("x=1100,")) && output.Outstanding.Any(l => l.Contains("x=1700,")), "Restored output outstanding");

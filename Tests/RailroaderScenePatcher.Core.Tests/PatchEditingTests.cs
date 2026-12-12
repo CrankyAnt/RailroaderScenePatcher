@@ -53,7 +53,7 @@ static class PatchEditingTests {
         var text = w.Store.Patch;
         Assert(w.Session.SeveralModificationsBlock(P) == PatchEditingSession.SeveralModifications && w.Session.SeveralModificationsBlock(Q) == null, "Multi-entry object blocked");
         foreach (var outcome in new[] { w.Session.Remove(P), w.Session.Edit(P, PlacementAt(130), null) })
-            Assert(!outcome.Applied && outcome.Error.Contains(PatchEditingSession.SeveralModifications), "Controls refuse with shared reason");
+            Assert(!outcome.Applied && NotNull(outcome.Error).Contains(PatchEditingSession.SeveralModifications), "Controls refuse with shared reason");
         Assert(w.Store.Patch == text, "Refusals leave file unchanged");
     }
     static void RefusedSaveWritesNothing() {

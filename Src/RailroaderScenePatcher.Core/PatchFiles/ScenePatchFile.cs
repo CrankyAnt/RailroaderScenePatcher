@@ -74,7 +74,7 @@ internal sealed class PreservingJson {
         if (SourceLiterals.TryGetValue(value, out var literal) && Double.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)) return parsed;
         return (double)value;
     }
-    internal static bool SameContent(JToken a, JToken b) {
+    internal static bool SameContent(JToken a, JToken? b) {
         var first = a as JObject; var second = b as JObject;
         if (first == null || second == null) return SameValue(a, b);
         return SameMembers(first, second, (name, x, y) => name == "modifications" && x is JObject xs && y is JObject ys
@@ -97,7 +97,7 @@ internal sealed class PreservingJson {
         if (!Strings(a) || !Strings(b)) return SameValue(a, b);
         return a.Select(x => (string?)x).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(b.Select(x => (string?)x).OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal);
     }
-    internal static bool SameValue(JToken a, JToken b) {
+    internal static bool SameValue(JToken? a, JToken? b) {
         if (a == null || b == null) return a == b;
         if (a is JObject first) return b is JObject second && SameMembers(first, second, (name, x, y) => SameValue(x, y));
         if (a is JArray items) {

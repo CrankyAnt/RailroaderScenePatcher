@@ -331,7 +331,7 @@ public sealed class SceneObservation {
     JToken MaskFingerprint => GroundMask == null ? JValue.CreateNull()
         : new JArray(GroundMask.Self, new JArray(GroundMask.Names), GroundMask.Flattens, GroundMask.Parts, GroundMask.Group);
     string? fingerprint;
-    internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, Identity.Structure, Family, Json(GroupPath), SeparatePart, Active,
+    internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, (object?)Identity.Structure ?? JValue.CreateNull(), Family, Json(GroupPath), SeparatePart, Active,
         Json(PadLength), new JArray(Rotation), new JArray(Bindings), Interactive.Fingerprint, StorageFingerprint, MaskFingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(InspectionOnly), Json(GroupMoveRefusal), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
     static bool SameNullableDouble(double? a, double? b) => a is double x ? b is double y && x.Equals(y) : b == null;
     static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {

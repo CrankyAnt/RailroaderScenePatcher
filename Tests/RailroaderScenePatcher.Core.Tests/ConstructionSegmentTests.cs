@@ -233,6 +233,6 @@ static class ConstructionSegmentTests {
             && f.World.SegmentWrites == 1 && Ids(f.World.SegmentsOf[f.AlmondRoot]) == "S-almond", "Reference replaces set without touching other construction");
         f.Engine.Reenter();
         Assert(f.Engine.Apply(repair).Outcomes["repair"].Applied && f.World.SegmentsOf[f.Bridge1].Length == 2 && f.World.SegmentWrites == 1, "Repeated application writes nothing more");
-        Assert(f.Scene.Read(f.Scene.Resolve(GroupId(Bryson)).Single()).Segments.Ids.Count == 2, "Group reads its construction segments");
+        Assert(NotNull(f.Scene.Read(f.Scene.Resolve(GroupId(Bryson)).Single()).Segments).Ids.Count == 2, "Group reads its construction segments");
     }
 }

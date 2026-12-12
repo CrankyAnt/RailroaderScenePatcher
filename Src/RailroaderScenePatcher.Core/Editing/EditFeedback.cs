@@ -149,7 +149,7 @@ internal sealed class EditFeedback {
         var code = refusal?.Code ?? RefusalCode.None;
         Report(place, action + " refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail)), StatusTone.Bad, kind, code);
     }
-    internal void Refuse(string place, string action, string reason, FeedbackKind kind = FeedbackKind.Normal) =>
+    internal void Refuse(string place, string action, string? reason, FeedbackKind kind = FeedbackKind.Normal) =>
         Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad, kind);
     internal void Refuse(string place, string action, Exception exception, bool useBaseException = false, FeedbackKind kind = FeedbackKind.Normal) =>
         Report(place, action + " refused. " + EditReasons.Sentence(PatcherLog.Reason(exception, useBaseException)), StatusTone.Bad, kind, Refusal.CodeOf(exception));

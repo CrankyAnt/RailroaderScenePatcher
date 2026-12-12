@@ -1,6 +1,5 @@
 {
   "analyzers": {
-    "Tests/RailroaderScenePatcher.Core.Tests/Program.cs": ["CS8604"]
   },
   "comments": {
   },

@@ -135,7 +135,7 @@ static class ExistingEquipmentTests {
         var tooFar = session.PlaceModObject(MastId(), new Placement(new[] { 1500.001, 10, 20 }, Identity));
         Assert(!tooFar.Applied && tooFar.Failure == FailureKind.Refused, "Mast beyond 100 m refused");
         var placed = session.PlaceModObject(MastId(), new Placement(new double[] { 1500, 10, 20 }, Identity));
-        Assert(placed.Applied && world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf((FakePart)placed.ResolvedTarget).Position, new double[] { 1500, 10, 20 }), "Mast placed 100 m away joins nearest controller");
+        Assert(placed.Applied && world.Copies.Count == 1 && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf((FakePart)NotNull(placed.ResolvedTarget)).Position, new double[] { 1500, 10, 20 }), "Mast placed 100 m away joins nearest controller");
         Assert((string?)NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).First).First)["destinationController"])["path"] == MastCopyWorld.OtherPath, "File records destinationController");
         history.Undo(); Assert(world.Copies.Count == 0, "Undo removes mast copy");
         world.Other.Position[0] += 20; f.Controller.Position[0] += 290;
@@ -151,7 +151,7 @@ static class ExistingEquipmentTests {
         var placed = session.PlaceModObject(MastId(), new Placement(new[] { 1490.0, 10, 20 }, Identity));
         Assert(placed.Applied && world.Copies.Single().Value.Group == world.Other, "Placed mast joins other crossing");
         var newPosition = new[] { 1080.0, 10, 20 };
-        Assert(session.Edit(placed.Target, new Placement(newPosition, Quarter), null).Applied && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf(world.Copies.Single().Value).Position, newPosition), "Moved mast keeps destination controller");
+        Assert(session.Edit(NotNull(placed.Target), new Placement(newPosition, Quarter), null).Applied && world.Copies.Single().Value.Group == world.Other && Near(f.MapOf(world.Copies.Single().Value).Position, newPosition), "Moved mast keeps destination controller");
         Assert((string?)NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).First).First)["destinationController"])["path"] == MastCopyWorld.OtherPath, "File keeps destinationController");
     }
 
@@ -390,7 +390,7 @@ static class ExistingEquipmentTests {
         Assert(f.Engine.Reenter().Released == 1, "Re-entry releases the mast copy that does not resolve for a moment");
         f.World.PartsAt[copyPath] = new List<object> { copy };
         var (_, _, session) = Session(f);
-        var again = session.PlaceModObject(placed.Target, new Placement(new[] { 1495.0, 10, 20 }, Identity));
+        var again = session.PlaceModObject(NotNull(placed.Target), new Placement(new[] { 1495.0, 10, 20 }, Identity));
         Assert(again.Applied && world.Copies.Count == 2, "Another file duplicates the mast copy after re-entry");
         var source = NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).First).First)["source"]);
         Assert((string?)source["path"] == Mast1Path, "The duplicate names the native mast as its source");

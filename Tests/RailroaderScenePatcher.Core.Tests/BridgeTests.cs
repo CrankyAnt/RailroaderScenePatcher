@@ -119,7 +119,7 @@ static class BridgeTests {
         var board = "\"board\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"}," + PatchJson.FixedPlacement(new[] { 112.0, 2, 3 }) + ",\"dependsOn\":[]}";
         var result = new PatchEngine(capabilities).Apply(Doc(Bridge("bridge") + "," + board));
         Assert(result.Error == null && result.Outcomes["board"].Applied && box.X == 12, "Unrelated supported work stays available");
-        Assert(!result.Outcomes["bridge"].Applied && result.Outcomes["bridge"].Failure == FailureKind.Refused && result.Outcomes["bridge"].Error.Contains("RendererCuller.RequestUpdateCullingPosition is missing"),
+        Assert(!result.Outcomes["bridge"].Applied && result.Outcomes["bridge"].Failure == FailureKind.Refused && NotNull(result.Outcomes["bridge"].Error).Contains("RendererCuller.RequestUpdateCullingPosition is missing"),
             "The bridge operation reports the incompatible capability: " + result.Outcomes["bridge"].Error);
         Assert(new SceneCapabilities(() => MapIds).Capability == Capability.Incompatible, "Without any capability nothing can be placed");
     }

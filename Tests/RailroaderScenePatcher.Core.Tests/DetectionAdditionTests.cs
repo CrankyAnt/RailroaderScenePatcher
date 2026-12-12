@@ -74,7 +74,7 @@ static class DetectionAdditionTests {
         var independent = Add("other", Addition("spur", "Sspur"), OtherPath);
         foreach (var circuits in new[] { Addition("siding", "Smissing"), Addition("siding", "Stwin"), Addition("siding").Replace("550", "650"), Addition("siding").Replace(Range("Snew", 292, 308), Range("Snew", 300, 300)) }) {
             var f = new Fixture(); var result = Apply(f, Add("bad", circuits) + "," + independent);
-            Assert(!result.Outcomes["bad"].Applied && result.Outcomes["bad"].Failure == FailureKind.Refused && result.Outcomes["bad"].Error.Contains("siding")
+            Assert(!result.Outcomes["bad"].Applied && result.Outcomes["bad"].Failure == FailureKind.Refused && NotNull(result.Outcomes["bad"].Error).Contains("siding")
                 && Untouched(f) && OwnedAnywhere(f) == 3 && result.Outcomes["other"].Applied && f.Other.Circuits.Count == 2, "Unresolved track refuses addition without blocking independent crossing");
         }
         var m = new Fixture(); var mismatch = new PatchEngine(m.Scene).Apply(DocFor("other-map", Add("add", Addition("siding"))));

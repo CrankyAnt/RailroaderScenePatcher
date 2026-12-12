@@ -133,7 +133,7 @@ static class DiagnosticTests {
         var runtime = new PatchRuntime(new PatchEngine(new TrackMarkerScene(world, Capability.Checked)), messages, "0.5.0", "game-build");
         const string json = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"late-track\",\"end\":\"a\",\"distance\":10}}}}}";
         var early = runtime.BeforeNativeCheck(json, ModSource, SignTarget);
-        Check(early.Outcomes.Count == 0 && early.EarlyRouteUnavailable.Contains("late-track") && messages.Rows.Count == 0 && marker.Segment == "missing", "Unavailable prerequisite defers cleanly");
+        Check(early.Outcomes.Count == 0 && NotNull(early.EarlyRouteUnavailable).Contains("late-track") && messages.Rows.Count == 0 && marker.Segment == "missing", "Unavailable prerequisite defers cleanly");
         world.Segments["late-track"] = new List<double> { 100 };
         Check(runtime.Apply(json, ModSource).Outcomes["repair"].Applied && marker.Segment == "late-track" && messages.Rows.Count == 0, "Load repairs once prerequisite exists");
     }
@@ -187,7 +187,7 @@ static class DiagnosticTests {
         const string json = @"{""formatVersion"":1,""sourceMap"":{""mapId"":""map""},""modifications"":{""bind"":{""target"":{""scene"":""scene"",""path"":""sign"",""component"":""Track.TrackMarker""},""dependsOn"":[""rename""],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}}},""rename"":{""target"":{""scene"":""scene"",""path"":""yard"",""component"":""Track.TrackMarker""},""dependsOn"":[],""markerId"":""yard""}}}";
         world.Segments.Remove("Nnew");
         var deferred = engine.BeforeNativeCheck(json, "fixture", SignTarget);
-        Check(deferred.Outcomes.Count == 0 && deferred.EarlyRouteUnavailable.Contains("Nnew") && world.Mutations == 0 && peer.Id == "shared" && sign.Segment == "missing", "Unavailable binding leaves prerequisite untouched");
+        Check(deferred.Outcomes.Count == 0 && NotNull(deferred.EarlyRouteUnavailable).Contains("Nnew") && world.Mutations == 0 && peer.Id == "shared" && sign.Segment == "missing", "Unavailable binding leaves prerequisite untouched");
         world.Segments["Nnew"] = new List<double> { 120 };
         var early = engine.BeforeNativeCheck(json, "fixture", SignTarget);
         Check(early.Outcomes.TryGetValue("bind", out var binding) && binding.Applied && peer.Id == "yard" && sign.Segment == "Nnew", "Early check applies rename and binding");

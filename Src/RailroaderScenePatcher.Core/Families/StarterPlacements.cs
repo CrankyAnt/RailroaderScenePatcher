@@ -251,7 +251,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
     public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) => CutPath(target, location);
     public override bool RewritesRegistration(object target, ObjectState state) => base.RewritesRegistration(target, state) || state?.Starter?.Track != null;
 
-    public override void Plan(IReadOnlyDictionary<object, ObjectState> desired) {
+    public override void Plan(IReadOnlyDictionary<object, ObjectState>? desired) {
         var next = new Dictionary<object, TrackLocation>();
         if (desired != null)
             foreach (var pair in desired) {

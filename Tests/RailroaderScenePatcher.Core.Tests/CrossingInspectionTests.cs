@@ -21,7 +21,7 @@ static class CrossingInspectionTests {
             var key = CircuitKey.Of(world.SpanId(spans[1]), world.AdditionKey(set));
             return Tuple.Create(index, key, spans.Select(s => new DetectionSpan(world.SpanId(s), world.Range(s).From, world.Range(s).To)).ToArray());
         }).ToArray();
-    static DetectionFindings[] Judge(FakeCrossingWorld world, FakeCrossing crossing, string structure, string? coverageRefusal, IDetectionTrack track) {
+    static DetectionFindings[] Judge(FakeCrossingWorld world, FakeCrossing crossing, string? structure, string? coverageRefusal, IDetectionTrack track) {
         if (!CircuitSpanChecks.Judges(true, structure, coverageRefusal, null, out var refusal)) return Array.Empty<DetectionFindings>();
         var segments = new HashSet<string>(world.Segments.Keys, StringComparer.Ordinal);
         return Circuits(world, crossing).Select(c => CircuitSpanChecks.Findings(c.Item1, c.Item2, c.Item3, segments, track, refusal)).ToArray();

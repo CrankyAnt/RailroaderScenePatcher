@@ -72,7 +72,7 @@ public static class ModObjects {
     public const string NamesUnavailable = "Mod object names are unavailable in this scene.";
     public static string? TeleportNameProblem(string? name) =>
         name == null || name.Length == 0 ? null : name.Trim().Length == 0 ? TeleportNameNotAString : name.IndexOf('/') >= 0 ? TeleportNameSlash : null;
-    public static bool TakesTeleportName(string structure) => structure == SpawnPoints.Structure;
+    public static bool TakesTeleportName(string? structure) => structure == SpawnPoints.Structure;
     public const string KeepsMarkerId = "A mod object keeps a marker ID of its own.";
     public const string NoPadTrack = "The game couldn't find track near the crossing pad. Place it closer to the track.";
     public const string DestinationControllerMember = "destinationController";
@@ -101,7 +101,7 @@ public static class ModObjects {
     public const string PartMarkerIdsMember = "partMarkerIds";
     public const string PartTrackLocationsMember = "partTrackLocations";
     public const string PartTrackLocationsShape = "A mod object made from a crossing needs one track location for each pad marker ID.";
-    internal static bool HasCrossingPads(string structure) => structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
+    internal static bool HasCrossingPads(string? structure) => structure == CrossingObjectScene.Structure || structure == CrossingCoverageScene.Structure;
     internal static ModObjectHost? PadScene(SceneTargetHandler? scene) {
         var host = Host(scene);
         return host != null && host.SupportsPads ? host : null;
@@ -117,9 +117,9 @@ public static class ModObjects {
     }
     /// <summary>Fields a copy does not take from its source. Helpers.MilePost.origin is cleared, so that the game's FindObjectsByType order cannot make a copy the origin of the milepost prefix.</summary>
     public static readonly IReadOnlyList<KeyValuePair<string, string>> NotCopied = new[] { new KeyValuePair<string, string>("Helpers.MilePost", "origin") };
-    public static bool StandsBesideHolder(string structure) => structure == CrossingPadScene.Structure;
-    public static bool IsSceneMarker(string structure) => structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure || structure == CrossingPadScene.Structure;
-    public static bool BindsAtPlacement(string structure) => structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure;
+    public static bool StandsBesideHolder(string? structure) => structure == CrossingPadScene.Structure;
+    public static bool IsSceneMarker(string? structure) => structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure || structure == CrossingPadScene.Structure;
+    public static bool BindsAtPlacement(string? structure) => structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure;
     static string Safe(string text) => (text ?? "").Replace('/', ':');
     public static string Path(string sourcePath, string modId, string key) => Plain(sourcePath) + " " + Mark(modId, key);
     public static string Mark(string modId, string key) => Open.Substring(1) + Safe(modId) + " " + Safe(key) + Close;
@@ -191,7 +191,7 @@ public static class ModObjects {
             while (IsName(segments[i])) segments[i] = segments[i].Substring(0, segments[i].LastIndexOf(Open, StringComparison.Ordinal));
         return String.Join("/", segments);
     }
-    public static string StructureOf(string sourceStructure) => sourceStructure == ChildObjects.Structure ? SceneObjects.Structure : sourceStructure;
+    public static string? StructureOf(string? sourceStructure) => sourceStructure == ChildObjects.Structure ? SceneObjects.Structure : sourceStructure;
     public static string Beside(string sourcePath, string? group) {
         var source = Plain(sourcePath);
         var parent = group == null ? null : ParentOf(Plain(group));

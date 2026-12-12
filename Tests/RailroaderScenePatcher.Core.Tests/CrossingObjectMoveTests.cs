@@ -293,17 +293,17 @@ static class CrossingObjectMoveTests {
     static void ADuplicatedCrossingMovesAndRotatesAsAWhole() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
         var placed = session.PlaceModObject(CrossingId(), new Placement(AtNewSiding, Identity), null, null, n => 0);
-        Assert(placed.Applied && ModObjects.IsPath(placed.Target.Path), "Crossing duplicated");
-        var copy = (Node)placed.ResolvedTarget; var copyPad = copy.Kids.Single(k => k.Pad); var copySign = copy.Kids.Single(k => k.Name == Nw);
+        Assert(placed.Applied && ModObjects.IsPath(NotNull(placed.Target).Path), "Crossing duplicated");
+        var copy = (Node)NotNull(placed.ResolvedTarget); var copyPad = copy.Kids.Single(k => k.Pad); var copySign = copy.Kids.Single(k => k.Name == Nw);
         Assert(copyPad.Binding == "Nnew/a/20" && copyPad.PadId != "Malk", "Duplicate pad gets own marker ID and binding");
         var held = Plus(AtNewSiding, new[] { -10.0, 0, 11 }); var target = Plus(AtNewSiding, new[] { 30.0, 0, 0 });
-        Assert(session.Edit(new TargetIdentity(Scene, placed.Target.Path + "/" + Nw, SceneObjects.ComponentType, SceneObjects.Structure), new Placement(held, Identity), null).Applied, "Duplicate crossbuck takes own placement");
-        Assert(session.Edit(placed.Target, new Placement(target, Quarter), null).Applied && Near(Tree.World(copy).Position, target)
+        Assert(session.Edit(new TargetIdentity(Scene, NotNull(placed.Target).Path + "/" + Nw, SceneObjects.ComponentType, SceneObjects.Structure), new Placement(held, Identity), null).Applied, "Duplicate crossbuck takes own placement");
+        Assert(session.Edit(NotNull(placed.Target), new Placement(target, Quarter), null).Applied && Near(Tree.World(copy).Position, target)
             && Near(Tree.World(copy.Kids.Single(k => k.Name == Se)).Position, At(target, Quarter, new[] { 8.0, 0, -8 })) && Near(Tree.World(copySign).Position, At(target, Quarter, new[] { -10.0, 0, 11 }))
             && Near(Tree.World(copyPad).Position, AtNewSiding) && copyPad.Binding == "Nnew/a/20" && Near(Tree.World(f.Alarka).Position, Home) && Near(Fixture.Where(f.NwSign), At(Home, Turn.Yaw(0), new[] { -8.0, 0, 8 })), "Duplicate moves and turns while pad and source stay");
         editor.Undo(); Assert(Near(Tree.World(copy).Position, AtNewSiding) && Near(Tree.World(copySign).Position, held), "Undo restores duplicate");
         editor.Redo(); Assert(Near(Tree.World(copy).Position, target) && Near(Tree.World(copySign).Position, At(target, Quarter, new[] { -10.0, 0, 11 })) && editor.Save() == null, "Redo moves duplicate and saves");
-        var item = (JObject)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single(p => (string?)NotNull(p.Value["target"])["path"] == placed.Target.Path).Value;
+        var item = (JObject)NotNull(JObject.Parse(NotNull(store.Patch))["modifications"]).Children<JProperty>().Single(p => (string?)NotNull(p.Value["target"])["path"] == NotNull(placed.Target).Path).Value;
         Assert(Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), target), "File records duplicate placement");
         var fresh = new Fixture(); Assert(fresh.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied), "Reload applies duplicate");
         var rebuilt = fresh.Tree.Roots.Single(r => r.ModObject);

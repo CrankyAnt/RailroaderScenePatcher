@@ -52,9 +52,9 @@ internal static class FilePanelState {
     internal static string ChoiceLabel(bool useFile) => useFile ? "File version" : "Editor version";
 
     internal static (string Text, StatusTone Tone) FileVersionApplied(ScenePatchFileResult? result) {
-        if (result == null) return (FileVersionApplied(null, 0, Array.Empty<KeyValuePair<string, (FailureKind, string)>>()), StatusTone.Plain);
+        if (result == null) return (FileVersionApplied(null, 0, Array.Empty<KeyValuePair<string, (FailureKind, string?)>>()), StatusTone.Plain);
         var failed = (result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied).Select(o =>
-            new KeyValuePair<string, (FailureKind, string)>(o.Key, (o.Value.Failure, o.Value.Error))).ToArray();
+            new KeyValuePair<string, (FailureKind, string?)>(o.Key, (o.Value.Failure, o.Value.Error))).ToArray();
         var tone = result.SceneCheckFailed || result.Error == null && failed.Any(f => f.Value.Item1 != FailureKind.None) ? StatusTone.Bad : StatusTone.Plain;
         return (FileVersionApplied(result.Error, result.Outcomes?.Count(o => o.Value.Applied) ?? 0, failed), tone);
     }
@@ -68,7 +68,7 @@ internal static class FilePanelState {
             + (failed.Length == 0 ? "." : ". Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons."), StatusTone.Good);
     }
 
-    internal static string FileVersionApplied(string? fileError, int applied, IReadOnlyList<KeyValuePair<string, (FailureKind Kind, string Reason)>> failed) {
+    internal static string FileVersionApplied(string? fileError, int applied, IReadOnlyList<KeyValuePair<string, (FailureKind Kind, string? Reason)>> failed) {
         string Plain(string? text) => (text ?? "").Trim().TrimEnd('.').TrimEnd();
         if (fileError != null) return "File version applied. Its modifications weren't applied: " + Plain(fileError) + ".";
         if (failed == null || failed.Count == 0) return "File version applied.";

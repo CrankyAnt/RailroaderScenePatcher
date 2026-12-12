@@ -159,10 +159,10 @@ static class ReplacementMarkerIdTests {
         }) {
             var w = new FakeMarkerIdWorld(); var before = w.Registrations(); var text = w.Session.ScenePatchFileText;
             var load = w.Engine.Apply(Doc(Item("yard", YardPath, "\"markerId\":" + jsonValue + ",\"active\":true"))).Outcomes["yard"];
-            Assert(!load.Applied && load.Failure == FailureKind.Refused && load.Cause == FailureCause.InvalidDefinition && load.Error.Contains(expected) && w.Registrations() == before && w.Markers.Mutations == 0 && w.Yard.Id == "Mg6m", "Load refuses " + jsonValue);
+            Assert(!load.Applied && load.Failure == FailureKind.Refused && load.Cause == FailureCause.InvalidDefinition && NotNull(load.Error).Contains(expected) && w.Registrations() == before && w.Markers.Mutations == 0 && w.Yard.Id == "Mg6m", "Load refuses " + jsonValue);
             if (editId == null) continue;
             var edit = w.Session.SetMarkerId(Marker(YardPath), editId, null);
-            Assert(!edit.Applied && edit.Failure == FailureKind.Refused && edit.Error.Contains(expected) && w.Registrations() == before && w.Markers.Mutations == 0 && w.Session.ScenePatchFileText == text && !w.MapEditor.IsDirty && !w.MapEditor.CanUndo, "Edit refuses " + editId);
+            Assert(!edit.Applied && edit.Failure == FailureKind.Refused && NotNull(edit.Error).Contains(expected) && w.Registrations() == before && w.Markers.Mutations == 0 && w.Session.ScenePatchFileText == text && !w.MapEditor.IsDirty && !w.MapEditor.CanUndo, "Edit refuses " + editId);
         }
         Assert(NotNull(ReplacementMarkerIds.Problem("flare:12")).Contains("flare:") && ReplacementMarkerIds.Problem("Mg6m-yard") == null, "Static problem check");
 
@@ -216,11 +216,11 @@ static class ReplacementMarkerIdTests {
         Assert(w.Engine.Apply(Doc(Item("yard", YardPath, "\"markerId\":\"Mnew\"")), "a/first").Outcomes["yard"].Applied && w.Yard.Id == "Mnew", "Earlier file applies");
         var before = w.Registrations();
         var later = w.Engine.Apply(Doc(Item("unrelated", UnrelatedPath, "\"markerId\":\"Mnew\",\"active\":false")), "b/later").Outcomes["unrelated"];
-        Assert(!later.Applied && later.Failure == FailureKind.Refused && later.Error.Contains(YardPath) && w.Registrations() == before && w.Unrelated.Id == "Mown" && w.Unrelated.Active, "Later collision fails naming earlier holder");
+        Assert(!later.Applied && later.Failure == FailureKind.Refused && NotNull(later.Error).Contains(YardPath) && w.Registrations() == before && w.Unrelated.Id == "Mown" && w.Unrelated.Active, "Later collision fails naming earlier holder");
 
         var same = new FakeMarkerIdWorld(); var sBefore = same.Registrations();
         var result = same.Engine.Apply(Doc(Item("speed", SpeedPath, "\"markerId\":\"Mtwice\"") + "," + Item("yard", YardPath, "\"markerId\":\"Mtwice\"") + "," + Item("unrelated", UnrelatedPath, "\"active\":false")));
-        foreach (var key in new[] { "speed", "yard" }) Assert(!result.Outcomes[key].Applied && result.Outcomes[key].Cause == FailureCause.InvalidDefinition && result.Outcomes[key].Error.Contains("Mtwice"), key + " fails for shared ID");
+        foreach (var key in new[] { "speed", "yard" }) Assert(!result.Outcomes[key].Applied && result.Outcomes[key].Cause == FailureCause.InvalidDefinition && NotNull(result.Outcomes[key].Error).Contains("Mtwice"), key + " fails for shared ID");
         Assert(result.Outcomes["unrelated"].Applied && same.Speed.Id == "Mg6m" && same.Yard.Id == "Mg6m" && same.Registrations() == sBefore.Replace("Mown:True:Nnew:Nnew|a|5", "Mown:False:Nnew:"), "Unrelated applies");
     }
 
@@ -232,8 +232,8 @@ static class ReplacementMarkerIdTests {
         var boxed = new PatchEngine(board).Apply("{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"b\":{\"target\":{\"scene\":\"s\",\"path\":\"b\",\"component\":\"c\"},\"markerId\":\"Mx\",\"dependsOn\":[]}}}").Outcomes["b"];
         Assert(!boxed.Applied && boxed.Error == ReplacementMarkerIds.NotSupported && board.MutationCalls == 0, "Non-marker refuses replacement ID");
 
-        Assert(new FakeMarkerIdWorld().Session.Edit(Marker(WhistlePaths[1]), null, false).Error.Contains(ReplacementMarkerIds.Offer), "Generic refusal offers replacement ID");
-        var padRefusal = new PatchEngine(FakeMarkerIdWorld.PadWorld().Capabilities).Apply(Doc(FakeMarkerIdWorld.PadItem("pad", FakeMarkerIdWorld.PadPath, "\"active\":false"))).Outcomes["pad"].Error;
+        Assert(NotNull(new FakeMarkerIdWorld().Session.Edit(Marker(WhistlePaths[1]), null, false).Error).Contains(ReplacementMarkerIds.Offer), "Generic refusal offers replacement ID");
+        var padRefusal = NotNull(new PatchEngine(FakeMarkerIdWorld.PadWorld().Capabilities).Apply(Doc(FakeMarkerIdWorld.PadItem("pad", FakeMarkerIdWorld.PadPath, "\"active\":false"))).Outcomes["pad"].Error);
         Assert(padRefusal.Contains("Mpad") && padRefusal.Contains(ReplacementMarkerIds.Offer), "Pad refusal offers replacement ID");
     }
 

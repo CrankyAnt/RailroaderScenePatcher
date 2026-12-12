@@ -160,7 +160,7 @@ static class CrossingPadTests {
         foreach (var (path, prefix) in new[] { ("World/Roads Wilmot/Missing Pad", PatchEngine.TargetMissing), ("Ambiguous", PatchEngine.TargetAmbiguous) }) {
             var (world, pad, rear, scene) = Setup(); world.Objects["Ambiguous"] = new List<object> { pad, rear };
             var outcome = ApplyOne(scene, Binding("rebind", At("Sj7c", "a", 186), path));
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.StartsWith(prefix, StringComparison.Ordinal) && world.Mutations == 0 && Mesh(world, pad) == Baseline && Mesh(world, rear) == "Sj7c|a|210@1045", "Unresolved target refused: " + path);
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && NotNull(outcome.Error).StartsWith(prefix, StringComparison.Ordinal) && world.Mutations == 0 && Mesh(world, pad) == Baseline && Mesh(world, rear) == "Sj7c|a|210@1045", "Unresolved target refused: " + path);
         }
         var (w, p, r, s) = Setup();
         var mismatch = new PatchEngine(s).Apply(DocFor("other", Binding("rebind", At("Sj7c", "a", 186.9477))));

@@ -262,16 +262,16 @@ static class CrossingSetupTests {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
         var built = new[] { 5200.0, 14, 5900 }; var moved = new[] { 5230.0, 14, 5910 };
         var placed = session.PlaceModObject(ControllerId(), new Placement(built, Identity));
-        Assert(placed.Applied && ModObjects.IsPath(placed.Target.Path), "Crossing duplicated");
-        var copy = f.Copy(placed.Target); Assert(copy != null && f.Together(built, 0, copy) && f.Kept(built, copy), "Duplicate placed at target");
-        Assert(session.Edit(placed.Target, new Placement(moved, Identity), null).Applied && Near(f.Root(copy), moved) && f.Together(moved, 0, copy) && f.Kept(built, copy), "Duplicate moves while pads stay");
-        Assert(session.Edit(placed.Target, new Placement(moved, Quarter), null).Applied && f.Together(moved, 90, copy) && f.Kept(built, copy)
+        Assert(placed.Applied && ModObjects.IsPath(NotNull(placed.Target).Path), "Crossing duplicated");
+        var copy = f.Copy(NotNull(placed.Target)); Assert(copy != null && f.Together(built, 0, copy) && f.Kept(built, copy), "Duplicate placed at target");
+        Assert(session.Edit(NotNull(placed.Target), new Placement(moved, Identity), null).Applied && Near(f.Root(copy), moved) && f.Together(moved, 0, copy) && f.Kept(built, copy), "Duplicate moves while pads stay");
+        Assert(session.Edit(NotNull(placed.Target), new Placement(moved, Quarter), null).Applied && f.Together(moved, 90, copy) && f.Kept(built, copy)
             && Near(f.Root(), Home) && f.Together(Home) && f.Kept() && f.Triggers("Sold", 300), "Duplicate rotates without touching source");
         editor.Undo(); editor.Undo(); Assert(f.Together(built, 0, copy) && f.Kept(built, copy), "Undo returns duplicate");
         editor.Redo(); editor.Redo();
-        var item = NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Properties().Select(p => (JObject)p.Value).Single(v => (string?)NotNull(v["target"])["path"] == placed.Target.Path);
+        var item = NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Properties().Select(p => (JObject)p.Value).Single(v => (string?)NotNull(v["target"])["path"] == NotNull(placed.Target).Path);
         Assert((string?)NotNull(item["source"])["path"] == Crossing && Near(NotNull(NotNull(item["placement"])["position"]).Select(v => (double)v).ToArray(), moved) && editor.Save() == null, "File saves duplicate move");
-        var fresh = new Fixture(); var reload = fresh.Engine.Apply(NotNull(store.Patch), "author/pack"); var loaded = fresh.Copy(placed.Target);
+        var fresh = new Fixture(); var reload = fresh.Engine.Apply(NotNull(store.Patch), "author/pack"); var loaded = fresh.Copy(NotNull(placed.Target));
         Assert(reload.Error == null && reload.Outcomes.Values.All(o => o.Applied) && loaded != null && fresh.Together(moved, 90, loaded) && fresh.Together(Home), "Reload rebuilds moved duplicate");
     }
 }

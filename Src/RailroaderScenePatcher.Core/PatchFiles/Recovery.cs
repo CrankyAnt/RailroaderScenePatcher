@@ -189,7 +189,7 @@ public static class RecoveryGuidance {
     public const string DetectionAddition = "Detection addition";
     public static Recovery? For(Outcome? outcome) {
         if (outcome == null || outcome.Applied) return null;
-        var problem = String.IsNullOrWhiteSpace(outcome.Error) ? "the patcher has no reason for the failure" : outcome.Error;
+        var problem = outcome.Error is { } error && !String.IsNullOrWhiteSpace(error) ? error : "the patcher has no reason for the failure";
         return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, outcome.Reason,
             Correction(outcome.Failure, outcome.RefusalKind), outcome.Remaining, outcome.WasGuarded);
     }

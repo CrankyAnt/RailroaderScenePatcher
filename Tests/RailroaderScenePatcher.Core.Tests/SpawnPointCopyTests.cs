@@ -126,10 +126,10 @@ static class SpawnPointCopyTests {
             && TargetIdentity.SameObject(result.Target, Id(Made)) && world.At(Made) == world.Copy && world.Copy != null,
             "Placement and removal failure reports incomplete cleanup");
         Assert(session.ScenePatchFileText == before && editor.UndoGroups.Count == undoCount, "Failed placement leaves file and Undo history unchanged");
-        Assert(session.CleanupNeedsReload(result.Target) && !session.Recheck(result.Target).Applied, "Recheck cannot clear guard while mod object still needs removal");
+        Assert(session.CleanupNeedsReload(NotNull(result.Target)) && !session.Recheck(NotNull(result.Target)).Applied, "Recheck cannot clear guard while mod object still needs removal");
         world.RejectRemoval = false;
         world.Engine.Apply(Doc(), Mod);
-        Assert(world.Copy == null && !session.CleanupUnverified(result.Target), "Reapplying file removes unfinished mod object and clears guard");
+        Assert(world.Copy == null && !session.CleanupUnverified(NotNull(result.Target)), "Reapplying file removes unfinished mod object and clears guard");
     }
 
     static void PlacingLeavesTheTeleportNameEmpty() {

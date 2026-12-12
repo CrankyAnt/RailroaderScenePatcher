@@ -133,13 +133,13 @@ static class LocalWorldTests {
         Assert(!peer.Enter("same-map") && created == 1 && !scene.Disposed, "A repeated world-load callback for the retained world keeps its binding");
         var again = NotNull(peer.Apply(missing, "pack"));
         Assert(again.Outcomes["move-board"].Applied && board.X == -28 && board.Position[1] == 2, "Re-entry reconciles the absolute map placement under the current origin without accumulating an offset");
-        Assert(!again.Outcomes["absent"].Applied && again.Outcomes["absent"].Error.Contains("already failed"), "A failure is not retried automatically within the retained load");
+        Assert(!again.Outcomes["absent"].Applied && NotNull(again.Outcomes["absent"].Error).Contains("already failed"), "A failure is not retried automatically within the retained load");
         var guarded = Peer(0, out var guardedBoard); guarded.FailApply = true; guarded.FailRestore = true;
         var guardedPeer = new LocalPeer(() => guarded); guardedPeer.Enter("w");
         guardedPeer.Apply(Doc(Item("move-board", "board")), "pack"); guarded.FailApply = false; guarded.FailRestore = false;
         guardedPeer.Enter("w");
         var retry = NotNull(guardedPeer.Apply(Doc(Item("other", "board")), "pack"));
-        Assert(!retry.Outcomes["other"].Applied && retry.Outcomes["other"].Error.Contains("Cleanup"), "Unverified cleanup stays guarded through retained-world re-entry");
+        Assert(!retry.Outcomes["other"].Applied && NotNull(retry.Outcomes["other"].Error).Contains("Cleanup"), "Unverified cleanup stays guarded through retained-world re-entry");
     }
     static void ChangedWorldStartsAFreshLoadAndReleasesThePrevious() {
         var scenes = new List<PeerScene>(); var boards = new List<Box>();
@@ -215,7 +215,7 @@ static class CoreEngineTests {
         scene.FailApply = false; result = engine.Apply(Doc(Item("a", "p"))); Assert(!result.Outcomes["a"].Applied && box.X == 4, "Failure is not retried during the load");
         scene.FailApply = true; scene.FailRestore = true; engine = new PatchEngine(scene);
         result = engine.Apply(Doc(Item("a", "p"))); scene.FailApply = false; scene.FailRestore = false;
-        result = engine.Apply(Doc(Item("other", "p"))); Assert(!result.Outcomes["other"].Applied && result.Outcomes["other"].Error.Contains("Cleanup"), "Unverified cleanup guards the target");
+        result = engine.Apply(Doc(Item("other", "p"))); Assert(!result.Outcomes["other"].Applied && NotNull(result.Outcomes["other"].Error).Contains("Cleanup"), "Unverified cleanup guards the target");
         engine = new PatchEngine(scene); result = engine.Apply(Doc(Item("a", "p"))); result = engine.Apply(Doc(Item("a", "p")));
         Assert(result.Outcomes["a"].Applied && box.X == 12, "Repeated application reconciles absolute placement");
         result = new PatchEngine(scene).Apply(DocFor("layer", Item("future", "p", "[]", ",\"futureOperation\":true"), Item("independent", "p")));

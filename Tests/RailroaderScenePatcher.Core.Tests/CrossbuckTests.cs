@@ -172,14 +172,14 @@ static class CrossbuckTests {
     static void PadMarkerIdIsRefusedElsewhere() {
         var fixture = new Fixture();
         var result = new PatchEngine(fixture.Scene).Apply(Doc(Modification("own", Own + "/Sign-Crossing0 (1)", pad: "Mown"), Modification("station", "World/Large Scenery/Nantahala/Nantahala Station", pad: "Mbkd")));
-        Check(!result.Outcomes["own"].Applied && result.Outcomes["own"].Error.Contains(SceneObjectRules.PadMarkerUnshared)
-            && !result.Outcomes["station"].Applied && result.Outcomes["station"].Error.Contains(TargetIdentity.PadMarkerNotAccepted), "Unshared path and non-crossbuck refuse padMarkerId");
+        Check(!result.Outcomes["own"].Applied && NotNull(result.Outcomes["own"].Error).Contains(SceneObjectRules.PadMarkerUnshared)
+            && !result.Outcomes["station"].Applied && NotNull(result.Outcomes["station"].Error).Contains(TargetIdentity.PadMarkerNotAccepted), "Unshared path and non-crossbuck refuse padMarkerId");
         var childDoc = Doc(Modification("part", OldRiver + "/Sign-Crossing0 (1)", pad: "Mbkd").Replace("scene-object-v1", "child-object-v1"));
         var parts = new PatchEngine(new ChildObjects(fixture.World, new PartHolds())).Apply(childDoc).Outcomes["part"];
         var composed = new SceneCapabilities(() => fixture.World.Maps); composed.Add(fixture.Scene); composed.Add(new ChildObjects(fixture.World, new PartHolds()));
         var viaParts = new PatchEngine(composed).Apply(childDoc).Outcomes["part"];
         var viaGroups = new PatchEngine(composed).Apply(Doc(Modification("group", OldRiver + "/Sign-Crossing0 (2)", pad: "Mgdu"))).Outcomes["group"];
-        Check(!parts.Applied && parts.Error.Contains(TargetIdentity.PadMarkerNotAccepted) && !viaParts.Applied && viaParts.Error.Contains(TargetIdentity.PadMarkerNotAccepted)
+        Check(!parts.Applied && NotNull(parts.Error).Contains(TargetIdentity.PadMarkerNotAccepted) && !viaParts.Applied && NotNull(viaParts.Error).Contains(TargetIdentity.PadMarkerNotAccepted)
             && viaGroups.Applied && fixture.Bucks[Key(OldRiver + "/Sign-Crossing0 (2)", "Mgdu")].Position[0] == 500 && fixture.World.Mutations == 1, "Only crossbuck adapter accepts padMarkerId");
         var store = new Store { Patch = Doc(Modification("hand", OldRiver + "/Sign-Crossing0 (1)", pad: "Mbkd").Replace("\"component\":\"UnityEngine.Transform\",\"structure\":\"scene-object-v1\"", "\"component\":\"Other.Component\"")) };
         Check(new PatchEditingSession(new PatchEngine(fixture.Scene), new NativeMapEditor(), store).MinimumPatcherVersion == "0.5.0", "padMarkerId raises minimum version to 0.5.0");

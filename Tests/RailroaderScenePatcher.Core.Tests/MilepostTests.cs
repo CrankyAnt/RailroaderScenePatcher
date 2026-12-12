@@ -68,7 +68,7 @@ static class MilepostTests {
         world.AfterPlacement = () => { world.AfterPlacement = null; throw new InvalidOperationException("Injected culling refresh failure after moving the post"); };
         var early = engine.BeforeNativeCheck(patch, "fixture", target);
         Assert(world.AfterPlacement == null && post.Position[0] == 60 && post.Segment == "missing" && world.Registrations(post).Count == 0
-            && early.Outcomes.Count == 0 && early.EarlyRouteUnavailable.Contains("culling refresh failure"), "early attempt restores and defers");
+            && early.Outcomes.Count == 0 && NotNull(early.EarlyRouteUnavailable).Contains("culling refresh failure"), "early attempt restores and defers");
         Assert(engine.Apply(patch, "fixture").Outcomes["move-post"].Applied && post.Position[0] == 90 && Entry(world, post) == "Stvw|a|13.82", "normal pass applies after restored early attempt");
     }
     static void EarlyPlacementAppliesOnceBeforeNormalPass() {

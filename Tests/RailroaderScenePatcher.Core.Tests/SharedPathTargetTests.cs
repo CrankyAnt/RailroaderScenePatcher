@@ -72,8 +72,8 @@ static class SharedPathTargetTests {
         scene = Signs(out first, out second);
         var mutations = scene.MutationCalls;
         var off = new PatchEngine(scene).Apply(Doc(Item("off", Shared, At(1859.5 + tolerance * 1.5, 775.25)), Item("far", Shared, At(1862, 779)))).Outcomes;
-        Check(!off["off"].Applied && off["off"].Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && off["off"].ResolvedTarget == null, "a position just outside the tolerance matches no object: " + off["off"].Error);
-        Check(!off["far"].Applied && off["far"].Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "a position near a sign is never resolved to the nearest sign: " + off["far"].Error);
+        Check(!off["off"].Applied && NotNull(off["off"].Error).StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal) && off["off"].ResolvedTarget == null, "a position just outside the tolerance matches no object: " + off["off"].Error);
+        Check(!off["far"].Applied && NotNull(off["far"].Error).StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "a position near a sign is never resolved to the nearest sign: " + off["far"].Error);
         Check(scene.MutationCalls == mutations && second.Position[0] == 1859.5 - scene.Origin, "the failed keys change nothing");
     }
 
@@ -83,7 +83,7 @@ static class SharedPathTargetTests {
         var east = scene.Add(Shared, 1859, 775, "Mab2");
         var result = new PatchEngine(scene).Apply(Doc(Item("west", Shared, Marker("Mab1")), Item("none", Shared, Marker("Mzzz"))));
         Check(result.Outcomes["west"].Applied && west.Position[0] == 9000 - scene.Origin && east.Position[0] == 1859 - scene.Origin, "the marker ID names the first marker alone: " + result.Outcomes["west"].Error);
-        Check(!result.Outcomes["none"].Applied && result.Outcomes["none"].Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "an unknown marker ID matches no object: " + result.Outcomes["none"].Error);
+        Check(!result.Outcomes["none"].Applied && NotNull(result.Outcomes["none"].Error).StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "an unknown marker ID matches no object: " + result.Outcomes["none"].Error);
         var byPosition = new PatchEngine(scene).Apply(Doc(Item("east", Shared, At(1859, 775)))).Outcomes["east"];
         Check(byPosition.Applied, "a map position still names a marker exactly: " + byPosition.Error);
     }
@@ -94,14 +94,14 @@ static class SharedPathTargetTests {
         var b = scene.Add(Shared, 900, 900, "Mdup");
         var c = scene.Add(Unique, 50, 50);
         var result = new PatchEngine(scene).Apply(Doc(Item("dup", Shared, Marker("Mdup")), Item("other", Unique)));
-        Check(!result.Outcomes["dup"].Applied && result.Outcomes["dup"].Error.StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal) && result.Outcomes["dup"].ResolvedTarget == null,
+        Check(!result.Outcomes["dup"].Applied && NotNull(result.Outcomes["dup"].Error).StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal) && result.Outcomes["dup"].ResolvedTarget == null,
             "a marker ID that two objects hold fails with the ambiguous-target reason: " + result.Outcomes["dup"].Error);
         Check(a.Position[0] == 100 - scene.Origin && b.Position[0] == 900 - scene.Origin && result.Outcomes["other"].Applied && c.Position[0] == 9000 - scene.Origin,
             "the failed modification changes nothing and the other applies");
         var twin = new KeyedScene();
         twin.Add(Shared, 100, 100); twin.Add(Shared, 100.01, 100);
         var close = new PatchEngine(twin).Apply(Doc(Item("close", Shared, At(100, 100)))).Outcomes["close"];
-        Check(!close.Applied && close.Error.StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal), "a map position that two objects match within the tolerance fails: " + close.Error);
+        Check(!close.Applied && NotNull(close.Error).StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal), "a map position that two objects match within the tolerance fails: " + close.Error);
     }
 
     static void UnkeyedTargetsKeepTheirOutcomes() {
@@ -110,11 +110,11 @@ static class SharedPathTargetTests {
         var text = Doc(Item("unique", Unique), Item("shared", Shared));
         var result = new PatchEngine(scene).Apply(text);
         Check(result.Outcomes["unique"].Applied && wilmot.Position[0] == 9000 - scene.Origin, "a unique path without a key applies: " + result.Outcomes["unique"].Error);
-        Check(!result.Outcomes["shared"].Applied && result.Outcomes["shared"].Error.StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal), "a shared path without a key stays ambiguous: " + result.Outcomes["shared"].Error);
+        Check(!result.Outcomes["shared"].Applied && NotNull(result.Outcomes["shared"].Error).StartsWith(PatchEngine.TargetAmbiguous, StringComparison.Ordinal), "a shared path without a key stays ambiguous: " + result.Outcomes["shared"].Error);
         var plain = new Scene(); plain.Objects[Unique] = new List<object> { new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } } };
         Check(new PatchEngine(plain).Apply(text).Outcomes["unique"].Applied, "a scene without keys applies an unkeyed target as before");
         var keyed = new PatchEngine(plain).Apply(Doc(Item("keyed", Unique, At(1, 3)))).Outcomes["keyed"];
-        Check(!keyed.Applied && keyed.Error.StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "a scene that supplies no keys matches no keyed target: " + keyed.Error);
+        Check(!keyed.Applied && NotNull(keyed.Error).StartsWith(PatchEngine.TargetMissing, StringComparison.Ordinal), "a scene that supplies no keys matches no keyed target: " + keyed.Error);
     }
 
     static void KeyIsValidated() {
@@ -123,7 +123,7 @@ static class SharedPathTargetTests {
             ("empty marker", ",\"markerId\":\"\""), ("number marker", ",\"markerId\":5"), ("one number", ",\"mapPosition\":[1]"), ("three numbers", ",\"mapPosition\":[1,2,3]"),
             ("text", ",\"mapPosition\":[\"1\",2]"), ("both", Marker("Mab1") + At(1, 2)), ("with pad", At(1, 2) + ",\"padMarkerId\":\"Mbkd\"") }) {
             var outcome = new PatchEngine(scene).Apply(Doc(Item("bad", Shared, key))).Outcomes["bad"];
-            Check(!outcome.Applied && outcome.Error.Contains("Invalid or unsupported target"), name + " is an invalid target: " + outcome.Error);
+            Check(!outcome.Applied && NotNull(outcome.Error).Contains("Invalid or unsupported target"), name + " is an invalid target: " + outcome.Error);
         }
         Check(scene.MutationCalls == 0, "invalid keys change nothing");
     }
@@ -180,7 +180,7 @@ static class SharedPathTargetTests {
         var marker = TargetKeys.For("s", Shared, "c", "Mab1", new[] { 2286.0, -1678.0 }, 2);
         Check(marker.MarkerId == "Mab1" && marker.MapPosition == null, "a shared path holds the marker ID where the game has one");
         var board = TargetKeys.For("s", "World/Signs/Loc: Andrews", "c", null, new[] { -30354.4567, -20284.0049 }, 2);
-        Check(board.MarkerId == null && board.MapPosition.SequenceEqual(new[] { -30354.46, -20284.0 }), "a shared path without a marker ID holds the map position: " + String.Join(",", board.MapPosition));
+        Check(board.MarkerId == null && board.MapPosition.SequenceEqual(new[] { -30354.46, -20284.0 }), "a shared path without a marker ID holds the map position: " + String.Join(",", NotNull(board.MapPosition)));
     }
 
     static void BaseMapSharedPathsHaveKeys() {

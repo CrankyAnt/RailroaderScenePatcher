@@ -78,7 +78,7 @@ public abstract class SceneTargetHandler {
     public virtual void Release(object target) { }
 
     internal virtual bool UsesPlannedState => false;
-    public virtual void Plan(IReadOnlyDictionary<object, ObjectState> desired) { }
+    public virtual void Plan(IReadOnlyDictionary<object, ObjectState>? desired) { }
 
     public virtual bool AcceptsPadMarkerId => false;
     public virtual string? PadMarkerRefusal(TargetIdentity identity) =>

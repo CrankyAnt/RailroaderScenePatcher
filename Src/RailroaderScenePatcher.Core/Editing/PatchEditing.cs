@@ -470,7 +470,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         object? built = null;
         try {
             var parsed = PatchEngine.Parse(value, scenePatchFileKey, key);
-            built = engine.Build(parsed, scenePatchFileKey);
+            built = engine.Build(parsed, parsed.Source ?? throw new InvalidOperationException(ModObjects.TargetShape), scenePatchFileKey);
             var resolved = engine.ResolveUnique(identity);
             if (!ReferenceEquals(resolved, built)) throw new InvalidOperationException(ModObjects.Taken);
             scene.Preflight(resolved);
@@ -1687,8 +1687,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (refusedEntries.TryGetValue(key, out var refused) && PreservingJson.SameModification(now, refused.Key)) return refused.Value;
         if (superseded.Contains(key) || !(applied?[key] is JObject loaded) || !PreservingJson.SameModification(now, loaded)) return null;
         var failure = engine.Failure(scenePatchFileKey, key);
-        return failure == null || failure.Applied || !FailureLabels.ShowsAsNotApplied(failure.Failure) ? null
-            : new NotAppliedModification(failure.Failure, failure.Error);
+        return failure is { Applied: false, Error: { } reason } && FailureLabels.ShowsAsNotApplied(failure.Failure)
+            ? new NotAppliedModification(failure.Failure, reason) : null;
     }
 
     public NotAppliedModification? NotApplied(TargetIdentity target) {

@@ -219,7 +219,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
         var outcome = new Outcome();
         var overview = Import;
         if (overview == null) { outcome.Error = "Open Import first"; return outcome; }
-        if (!overview.Ready) { outcome.Error = overview.ApplyRefusal!; return outcome; }
+        if (!overview.Ready) { outcome.Error = overview.ApplyRefusal; return outcome; }
         var snapshots = new List<(object Target, object Snapshot, ObjectState? Before)>();
         var mutationStarted = false;
         var scene = engine.Scene;
@@ -228,13 +228,13 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
             var text = versionRecovery.ReadVerifiedFile(overview.Fingerprint, () => Import = null);
             if (text == null) { Import = null; throw new InvalidOperationException("The file no longer exists"); }
             if (!versionRecovery.Accepts(ScenePatchFile.Load(text), text, out var merged, out var refusal)) { Import = null; throw new InvalidOperationException(refusal); }
-            var editor = original!.Modifications;
+            var editor = (original ?? throw new InvalidOperationException("The scene patch file is unavailable")).Modifications;
             var fileKeys = new HashSet<string>(overview.Changes.Where(c => !c.OutsideModifications).Select(c => c.Key), StringComparer.Ordinal);
             foreach (var conflict in overview.Conflicts.Where(c => c.UseFile == true)) fileKeys.UnionWith(conflict.Keys);
             foreach (var key in UnionKeys(editor, merged.Modifications).ToList()) {
                 if (fileKeys.Contains(key)) continue;
                 var mine = Entry(editor, key);
-                if (!SameEntry(mine, Entry(merged.Modifications, key))) merged.Replace(key, (JObject?)mine?.DeepClone()!);
+                if (!SameEntry(mine, Entry(merged.Modifications, key))) merged.Replace(key, (JObject?)mine?.DeepClone());
             }
             var changed = UnionKeys(editor, merged.Modifications)
                 .Where(key => !SameEntry(Entry(editor, key), Entry(merged.Modifications, key))).ToList();
@@ -248,7 +248,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
                 foreach (var source in new[] { editor, merged.Modifications })
                     foreach (var property in source.Properties())
                         if (!affected.Contains(property.Name) && (property.Value as JObject)?["dependsOn"] is JArray dependencies
-                            && dependencies.Any(d => d.Type == JTokenType.String && affected.Contains((string)d!))) { affected.Add(property.Name); grown = true; }
+                            && dependencies.Any(d => d.Type == JTokenType.String && (string?)d is string dependency && affected.Contains(dependency))) { affected.Add(property.Name); grown = true; }
             }
             foreach (var key in affected) {
                 foreach (var (item, incoming) in new[] { (Entry(editor, key), false), (Entry(merged.Modifications, key), true) }) {
@@ -257,7 +257,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
                     try { PatchEngine.Parse(item, scenePatchFileKey, key); } catch (InvalidOperationException) { executable = false; }
                     if (incoming && !executable) unapplied.Add(key);
                     TargetIdentity identity; object resolved;
-                    try { identity = PatchEngine.ParseTarget((item["target"] as JObject)!); resolved = engine.ResolveUnique(identity); }
+                    try { identity = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(identity); }
                     catch (InvalidOperationException e) {
                         if (incoming && executable && changed.Contains(key)) notApplied.Add(key + ": " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? ""));
                         if (incoming) unapplied.Add(key);
@@ -284,7 +284,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
                     ObjectState state;
                     try { state = PatchEngine.Parse(item, scenePatchFileKey, key).State; } catch (InvalidOperationException) { continue; }
                     object owner;
-                    try { owner = engine.ResolveUnique(PatchEngine.ParseTarget((item["target"] as JObject)!)); } catch (InvalidOperationException) { continue; }
+                    try { owner = engine.ResolveUnique(PatchEngine.ParseTarget(item["target"] as JObject)); } catch (InvalidOperationException) { continue; }
                     try { engine.CheckRelationships(owner, state); }
                     catch (InvalidOperationException e) { throw new InvalidOperationException("Modification " + key + " cannot be applied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "")); }
                 }
@@ -293,12 +293,12 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
             foreach (var target in targets) {
                 var desired = engine.Desired(modifications, target.Resolved, scenePatchFileKey);
                 PatchEditingSession.CheckEffectiveCoverage(engine, target.Resolved, desired.Coverage);
-                engine.GuardMutation(target.Identity, target.Resolved, context, null!);
+                engine.GuardMutation(target.Identity, target.Resolved, context, null);
                 mutationStarted = true;
                 PatchEditingSession.ApplyAndVerify(scene, target.Resolved, desired, tripFault: true,
                     failureMessage: "The patcher couldn't verify the changes to " + target.Identity.Path + ".");
             }
-            adoptSavedText(text!);
+            adoptSavedText(text);
             var fileChoices = overview.Conflicts.Where(c => c.UseFile == true).ToList();
             foreach (var key in fileKeys) keyGenerations[key] = KeyGeneration(key) + 1;
             foreach (var conflict in fileChoices) stepKeys.ExceptWith(conflict.Keys);

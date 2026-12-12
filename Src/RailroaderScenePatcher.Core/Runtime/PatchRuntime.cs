@@ -14,13 +14,13 @@ public enum FailureCause { Unknown, InvalidDefinition, PatcherFault, NotApplicab
 public sealed class PatchSource {
     public PatchSource(string identifier, string? name, string? version, string? author = null, string? website = null) {
         Identifier = identifier ?? throw new ArgumentNullException(nameof(identifier));
-        Name = name!; Version = version!; Author = author!; Website = website!;
+        Name = name; Version = version; Author = author; Website = website;
     }
     public string Identifier { get; }
-    public string Name { get; }
-    public string Version { get; }
-    public string Author { get; }
-    public string Website { get; }
+    public string? Name { get; }
+    public string? Version { get; }
+    public string? Author { get; }
+    public string? Website { get; }
 }
 
 public static class ScenePatchFileReport {
@@ -34,7 +34,7 @@ public static class ScenePatchFileReport {
 
 public sealed class PatchFailure {
     internal PatchFailure(PatchSource mod, string operation, TargetIdentity? target, string? error, FailureCause cause, string patcherVersion, string gameVersion, string diagnosticKey, bool includesReportingGuidance = false) {
-        DiagnosticKey = diagnosticKey; ModIdentifier = mod.Identifier; Operation = operation; ObjectPath = target?.Path!; Cause = cause;
+        DiagnosticKey = diagnosticKey; ModIdentifier = mod.Identifier; Operation = operation; ObjectPath = target?.Path; Cause = cause;
         ReportTo = cause == FailureCause.NotApplicable ? null : cause == FailureCause.InvalidDefinition ? "mod author" : "Scene Patcher author";
         error = PatcherLog.WithoutReportToAuthor(error);
         var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
@@ -53,7 +53,7 @@ public sealed class PatchFailure {
     public string ModIdentifier { get; }
     public string DiagnosticKey { get; }
     public string Operation { get; }
-    public string ObjectPath { get; }
+    public string? ObjectPath { get; }
     public FailureCause Cause { get; }
     public string? ReportTo { get; }
     public string Message { get; private set; }
@@ -99,7 +99,7 @@ internal sealed class NativeMarkerWarnings {
 }
 
 public sealed class PatchRuntime {
-    sealed class Contribution { internal string Key = ""; internal TargetIdentity Target = null!; internal readonly List<LoadedMod> Mods = new(); }
+    sealed class Contribution(string key, TargetIdentity target) { internal readonly string Key = key; internal readonly TargetIdentity Target = target; internal readonly List<LoadedMod> Mods = new(); }
 
     readonly PatchEngine engine;
     readonly IPatchDiagnostics diagnostics;
@@ -159,9 +159,9 @@ public sealed class PatchRuntime {
     void ObserveOverlap(LoadedMod mod, ScenePatchFileResult result, IOverlapNotices? notices) {
         Exception? fault = null;
         foreach (var outcome in result.Outcomes.Values) {
-            if (outcome.ResolvedTarget == null || outcome.Target == null) continue;
-            if (!contributions.TryGetValue(outcome.ResolvedTarget, out var contribution))
-                contributions.Add(outcome.ResolvedTarget, contribution = new Contribution { Target = outcome.Target, Key = "overlap/" + contributions.Count });
+            if (outcome.ResolvedTarget is not { } resolved || outcome.Target is not { } target) continue;
+            if (!contributions.TryGetValue(resolved, out var contribution))
+                contributions.Add(resolved, contribution = new Contribution("overlap/" + contributions.Count, target));
             if (contribution.Mods.Any(p => p.Source.Identifier == mod.Source.Identifier)) continue;
             contribution.Mods.Add(mod);
             if (contribution.Mods.Count < 2 || notices == null) continue;
@@ -186,7 +186,7 @@ public sealed class PatchRuntime {
     public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source) => RunSingle(source, () => engine.BeforeNewGameStart(json, source.Identifier), clearBefore: false);
 
     public ScenePatchFileResult? BeforeNativeCheck(Func<IReadOnlyList<LoadedMod>> discover, TargetIdentity target, object? nativeTarget) {
-        if (earlyMarkerFiles == null) {
+        if (earlyMarkerFiles == null || earlyTargets == null) {
             var mods = discover();
             var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
             foreach (var mod in mods) {
@@ -194,8 +194,9 @@ public sealed class PatchRuntime {
                 if (ScenePatchFile.Load(mod.Json) is not ScenePatchFile file || SceneTargetMapCheck.Check(engine.Scene, file.MapId).Status != SceneTargetMapStatus.Valid) continue;
                 foreach (var entry in file.Modifications.Properties()) {
                     var identity = (entry.Value as JObject)?["target"] as JObject;
-                    if (identity?["scene"]?.Type != JTokenType.String || identity["path"]?.Type != JTokenType.String) continue;
-                    targets.Add((mod, (string)identity["scene"]!, ModObjects.Canonical((string)identity["path"]!)));
+                    if (identity?["scene"]?.Type != JTokenType.String || (string?)identity["scene"] is not string scene
+                        || identity["path"]?.Type != JTokenType.String || (string?)identity["path"] is not string path) continue;
+                    targets.Add((mod, scene, ModObjects.Canonical(path)));
                 }
             }
             earlyMarkerConflicts = ConflictMap(engine.AdditionalMarkerClaimSources?.Invoke() ?? mods, logOnce: false);
@@ -206,7 +207,7 @@ public sealed class PatchRuntime {
         foreach (var mod in candidates) {
             if (!mod.Applicable) continue;
             var result = engine.BeforeNativeCheck(mod.Json, mod.Source.Identifier, target, nativeTarget, earlyMarkerConflicts,
-                earlyTargets!.Where(item => !ReferenceEquals(item.Mod, mod)).Select(item => (item.Scene, item.Path)));
+                earlyTargets.Where(item => !ReferenceEquals(item.Mod, mod)).Select(item => (item.Scene, item.Path)));
             ReportResult(result, mod.Source);
             if (result.Outcomes.Count > 0 || result.EarlyRouteUnavailable != null) return result;
         }
@@ -246,8 +247,8 @@ public sealed class PatchRuntime {
         return ReferenceEquals(row.Token, original.Token) && row.Originator == original.Originator && row.Description == original.Description ? row : null;
     }
 
-    static string WithRemaining(Outcome outcome) => outcome.Remaining.Count == 0 || outcome.Failure != FailureKind.IncompleteCleanup ? outcome.Error
-        : outcome.Error.TrimEnd('.') + ". Remaining state: " + String.Join("; ", outcome.Remaining);
+    static string? WithRemaining(Outcome outcome) => outcome.Remaining.Count == 0 || outcome.Failure != FailureKind.IncompleteCleanup || outcome.Error is not { } error ? outcome.Error
+        : error.TrimEnd('.') + ". Remaining state: " + String.Join("; ", outcome.Remaining);
 
     void Report(PatchSource source, string operation, TargetIdentity? target, string? error, FailureCause cause, bool scenePatchFile = false, bool includesReportingGuidance = false) {
         var key = (scenePatchFile ? "document/" : "operation/") + Key(source, operation);

@@ -216,10 +216,10 @@ static class RecoveryTests {
         foreach (var (name, attempt) in new (string, Func<Outcome>)[] { ("Remove", () => w.Session.Remove(P)), ("Clear activity", () => w.Session.ClearActivity(P)), ("underlying edit", () => w.Session.Edit(P, null, true)) }) {
             var groups = w.MapEditor.UndoGroups.Count; var mutations = w.Scene.MutationCalls;
             var outcome = attempt();
-            Assert(!outcome.Applied && outcome.Error.Contains("also") && outcome.Error.Contains("follow")
+            Assert(!outcome.Applied && NotNull(outcome.Error).Contains("also") && NotNull(outcome.Error).Contains("follow")
                 && w.MapEditor.UndoGroups.Count == groups && w.Scene.MutationCalls == mutations && !w.Box.Active && NotNull(JObject.Parse(NotNull(w.Session.ScenePatchFileText))["modifications"])["base"] != null, name + " refused without changes");
         }
-        var single = w.Session.Remove(Q); Assert(!single.Applied && single.Error.Contains("also"), "Single dependent named");
+        var single = w.Session.Remove(Q); Assert(!single.Applied && NotNull(single.Error).Contains("also"), "Single dependent named");
         foreach (var target in new[] { new TargetIdentity("s", "q2", "c"), Q, P })
             Assert(w.Session.Remove(target).Applied, "Unblocked target " + target.Path + " can be removed");
         Assert(w.Box.Active && NotNull(w.Session.ScenePatchFileText).Contains("\"modifications\": {}"), "Removals restore underlying state");
@@ -235,15 +235,15 @@ static class RecoveryTests {
         }) {
             var w = new World(Doc(items)); var x = w.Box.X; var groups = w.MapEditor.UndoGroups.Count;
             var edit = w.Session.Edit(P, At(150), null);
-            Assert(!edit.Applied && edit.Error.Contains(reason) && w.Box.X == x && w.MapEditor.UndoGroups.Count == groups
+            Assert(!edit.Applied && NotNull(edit.Error).Contains(reason) && w.Box.X == x && w.MapEditor.UndoGroups.Count == groups
                 && (double)NotNull(NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(w.Session.ScenePatchFileText))["modifications"])["move"])["placement"])["position"])[0]) == 112
                 && !w.Session.Edit(P, null, false).Applied, name + ": edits refused without mutation");
             var remove = w.Session.Remove(P);
             if (name != "cyclic") Assert(remove.Applied, name + ": ineffective entry can be removed");
-            else Assert(!remove.Applied && remove.Error.Contains("loop") && NotNull(JObject.Parse(NotNull(w.Session.ScenePatchFileText))["modifications"])["move"] != null && w.MapEditor.UndoGroups.Count == groups, "Cycle member cannot be removed");
+            else Assert(!remove.Applied && NotNull(remove.Error).Contains("loop") && NotNull(JObject.Parse(NotNull(w.Session.ScenePatchFileText))["modifications"])["move"] != null && w.MapEditor.UndoGroups.Count == groups, "Cycle member cannot be removed");
         }
         var runtime = new PatchEngine(new World(Doc("")).Scene).Apply(Doc(Mod("move", "p", Fixed(112), "[\"gone\"]")));
-        Assert(!runtime.Outcomes["move"].Applied && runtime.Outcomes["move"].Error.Contains("gone") && runtime.Outcomes["move"].Target?.Path == "p", "Runtime names missing dependency and target");
+        Assert(!runtime.Outcomes["move"].Applied && NotNull(runtime.Outcomes["move"].Error).Contains("gone") && runtime.Outcomes["move"].Target?.Path == "p", "Runtime names missing dependency and target");
         var effective = new World(Doc(Mod("move", "p", Fixed(112), "[\"base\"]") + "," + Mod("base", "q", "\"active\":false")));
         Assert(effective.Session.Edit(P, At(150), null).Applied && effective.Box.X == 50, "Effective dependency allows edit");
         var cycles = new Scene { Origin = 0 };
@@ -295,7 +295,7 @@ static class RecoveryTests {
             + "\"relationships\":{\"crossingEquipment\":{\"old-bell\":{\"pattern\":\"crossing-bell-v1\",\"source\":{\"definition\":\"sample/bell\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,0,0],\"rotation\":[0,0,0,1]}}}}},"
             + Mod("dependent", "dependent", Fixed(112), "[\"legacy\"]") + "," + Mod("independent", "independent", Fixed(112)));
         var result = new PatchEngine(scene).Apply(json);
-        Assert(result.Error == null && !result.Outcomes["legacy"].Applied && result.Outcomes["legacy"].Error.Contains("relationships.crossingEquipment")
+        Assert(result.Error == null && !result.Outcomes["legacy"].Applied && NotNull(result.Outcomes["legacy"].Error).Contains("relationships.crossingEquipment")
             && legacy.X == 7 && !result.Outcomes["dependent"].Applied && dependent.X == 8
             && result.Outcomes["independent"].Applied && independent.X == 12, "Legacy crossingEquipment rejected without affecting independent entries");
     }

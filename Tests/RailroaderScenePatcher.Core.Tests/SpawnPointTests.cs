@@ -104,7 +104,7 @@ static class SpawnPointTests {
             (Spawn("marker", extra: ",\"relationships\":{\"trackMarker\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":1}}"), "track-marker"),
             (Spawn("starter", placement: false, extra: ",\"starterPlacement\":{\"setup\":\"alarka-jct-start\",\"track\":{\"segment\":\"S1\",\"end\":\"a\",\"distance\":1}}"), StarterPlacements.NotAStarter) }) {
             var outcome = new PatchEngine(scene).Apply(Doc(item)).Outcomes.Values.Single();
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.Error.Contains(expected) && world.Mutations == 0 && Unedited(spawn), "Relationship on spawn point is refused before mutation");
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && NotNull(outcome.Error).Contains(expected) && world.Mutations == 0 && Unedited(spawn), "Relationship on spawn point is refused before mutation");
         }
     }
     static void SpawnPointRootIsNoGroupRow() {

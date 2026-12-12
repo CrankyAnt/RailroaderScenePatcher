@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
@@ -55,7 +56,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public void Add(SceneTargetHandler capability) => capabilities.Add(capability ?? throw new ArgumentNullException(nameof(capability)));
     public void AddUnavailable(string structure, string reason) => unavailable[structure] = new Unavailable { Reason = reason };
 
-    bool TryOwner(object? target, out SceneTargetHandler owner) { owner = null!; return target != null && owners.TryGetValue(target, out owner!); }
+    bool TryOwner(object? target, [NotNullWhen(true)] out SceneTargetHandler? owner) { owner = null; return target != null && owners.TryGetValue(target, out owner); }
 
     SceneTargetHandler Owner(object? target) {
         if (target is Unavailable missing) throw new InvalidOperationException("The patcher can't edit this object in this game build. Details: " + missing.Reason?.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor);
@@ -91,20 +92,20 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
         foreach (var capability in capabilities) {
             if (identity.PadMarkerId != null && !capability.AcceptsPadMarkerId) continue;
             foreach (var item in capability.Resolve(identity) ?? Array.Empty<object>()) {
+                found.Add(item);
                 if (item != null) { owners[item] = capability; Resolved?.Invoke(item); }
-                found.Add(item!);
             }
         }
         if (identity.Structure != null && unavailable.TryGetValue(identity.Structure, out var missing)) found.Add(missing);
         return found;
     }
 
-    public override string PadMarkerRefusal(TargetIdentity identity) {
-        if (identity?.PadMarkerId == null) return null!;
+    public override string? PadMarkerRefusal(TargetIdentity identity) {
+        if (identity?.PadMarkerId == null) return null;
         var accepting = capabilities.Where(c => c.AcceptsPadMarkerId).ToArray();
         if (accepting.Length == 0) return TargetIdentity.PadMarkerNotAccepted;
         var refusals = accepting.Select(c => c.PadMarkerRefusal(identity)).ToArray();
-        return refusals.Any(r => r == null) ? null! : refusals.FirstOrDefault(r => r != TargetIdentity.PadMarkerNotAccepted) ?? TargetIdentity.PadMarkerNotAccepted;
+        return refusals.Any(r => r == null) ? null : refusals.FirstOrDefault(r => r != TargetIdentity.PadMarkerNotAccepted) ?? TargetIdentity.PadMarkerNotAccepted;
     }
 
     public override void Release(object target) { if (TryOwner(target, out var owner)) { owner.Release(target); owners.Remove(target); } }
@@ -131,9 +132,9 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public override IReadOnlyList<CrossingBellOption> BellOptions(object target) => Owner(target) is { SupportsCrossingBellChoice: true } owner ? owner.BellOptions(target) : Array.Empty<CrossingBellOption>();
     public override DependentOutput Output(object target) => target is Unavailable || !TryOwner(target, out var owner) ? DependentOutput.None : owner.Output(target) ?? DependentOutput.None;
 
-    public override void Plan(IReadOnlyDictionary<object, ObjectState> desired) {
+    public override void Plan(IReadOnlyDictionary<object, ObjectState>? desired) {
         foreach (var adapter in capabilities.Where(h => h.UsesPlannedState))
-            adapter.Plan(desired?.Where(pair => TryOwner(pair.Key, out var owner) && ReferenceEquals(owner, adapter)).ToDictionary(pair => pair.Key, pair => pair.Value, ByIdentity.Instance)!);
+            adapter.Plan(desired?.Where(pair => TryOwner(pair.Key, out var owner) && ReferenceEquals(owner, adapter)).ToDictionary(pair => pair.Key, pair => pair.Value, ByIdentity.Instance));
     }
 
     public override string? MinimumPatcherVersion(TargetIdentity target) {

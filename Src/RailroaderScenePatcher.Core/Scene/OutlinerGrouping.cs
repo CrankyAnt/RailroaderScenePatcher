@@ -817,9 +817,9 @@ internal static class OutlinerGrouping {
             if (parent == null) continue;
             var crossing = new ScenePath(e.Identity.Scene, parent);
             crossingObjects.Add(crossing);
-            if (SceneObjectRules.IsCrossbuck(e) && !String.IsNullOrEmpty(e.Identity.PadMarkerId)) {
+            if (SceneObjectRules.IsCrossbuck(e) && e.Identity.PadMarkerId is { Length: > 0 } padMarkerId) {
                 if (!sharedPadIds.TryGetValue(crossing, out var ids)) sharedPadIds[crossing] = ids = new HashSet<string>(StringComparer.Ordinal);
-                ids.Add(e.Identity.PadMarkerId);
+                ids.Add(padMarkerId);
             }
         }
         var crossings = new Dictionary<(ScenePath, string?), UnprotectedCrossing>();

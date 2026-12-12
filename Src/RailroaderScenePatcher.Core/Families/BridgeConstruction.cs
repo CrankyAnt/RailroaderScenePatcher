@@ -23,7 +23,7 @@ public sealed class ConstructionSegments {
         if (a.IsDetached || b.IsDetached) return a.IsDetached == b.IsDetached;
         return new HashSet<string>(a.Ids, StringComparer.Ordinal).SetEquals(b.Ids);
     }
-    public static ConstructionSegments Overlay(ConstructionSegments under, ConstructionSegments mod) => mod ?? under;
+    public static ConstructionSegments? Overlay(ConstructionSegments? under, ConstructionSegments? mod) => mod ?? under;
 }
 
 public interface IConstructionSegmentWorld {
