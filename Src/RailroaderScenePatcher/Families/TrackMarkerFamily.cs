@@ -205,8 +205,9 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
 
     static MarkerShape ShapeOf(GameObject go) {
         var markers = go.GetComponents<TrackMarker>();
+        var single = markers.Length == 1 && markers[0] != null ? markers[0] : null;
         return new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), go.GetComponent<MilePost>() != null, go.GetComponent<TrackCurveMeshBuilder>() != null,
-            markers.Length == 1 && markers[0] != null ? markers[0].type.ToString() : null);
+            single != null && single.type == TrackMarkerType.Generic, single != null ? single.type.ToString() : null);
     }
 
     protected static TrackMarker? SingleMarker(GameObject go) {

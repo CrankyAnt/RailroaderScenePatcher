@@ -108,9 +108,9 @@ class FakeMarkerWorld : ITrackMarkerWorld {
             new ReferenceField("targetAngle", false, () => throw new InvalidOperationException("irrelevant value field injected")) } });
     }
     public virtual MarkerShape Shape(object target) => ((FakeMarker)target).Shape switch {
-        FakeMarkerShape.CrossingPad => new MarkerShape(1, false, false, true, "Generic"),
-        FakeMarkerShape.CrossingType => new MarkerShape(1, false, false, false, "Crossing"),
-        _ => new MarkerShape(1, false, false, false, "Generic")
+        FakeMarkerShape.CrossingPad => new MarkerShape(1, false, false, true, true, "Generic"),
+        FakeMarkerShape.CrossingType => new MarkerShape(1, false, false, false, false, "Crossing"),
+        _ => new MarkerShape(1, false, false, false, true, "Generic")
     };
     public virtual string? PatternProblem(object target) =>
         ((FakeMarker)target).Pattern ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).ReadFields(), i => i is FakeMarker, o => ((FakeOwner)o).Name)
