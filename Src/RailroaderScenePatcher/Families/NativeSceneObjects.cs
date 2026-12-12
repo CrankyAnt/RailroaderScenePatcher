@@ -33,7 +33,7 @@ internal static class NativeSceneObjects {
     static HierarchyNode Facts(GameObject go) => new HierarchyNode(go.transform, driven);
     internal static IHierarchyNode? ClassificationFacts(GameObject? go) => go == null ? null : Facts(go);
     internal static SceneObjectRules.ScopeRule Scope(GameObject go) => SceneObjectRules.ScopeOf(Facts(go));
-    internal static bool InScope(GameObject go, bool starterPlacement = false) => SceneObjectRules.ScopeOf(Facts(go), starterPlacement) == SceneObjectRules.ScopeRule.None;
+    internal static bool InScope(GameObject go, bool starterPlacement = false) => SceneObjectRules.InScope(Facts(go), starterPlacement);
     internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
     static Dictionary<GameObject, GameObject>? separateConstruction;
     static Dictionary<GameObject, GameObject> SeparateConstruction() {
@@ -99,7 +99,7 @@ internal static class NativeSceneObjects {
         if (candidate == Candidate.None) return null;
         var go = c.gameObject;
         var starter = candidate == Candidate.Marker && starters.Use(c) == StarterUse.Used;
-        if (SceneObjectRules.ScopeOf(Facts(go), starter) != SceneObjectRules.ScopeRule.None) return null;
+        if (!SceneObjectRules.InScope(Facts(go), starter)) return null;
         return candidate switch {
             Candidate.Transform => TransformGroupFamily(go) ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null),
             Candidate.Milepost => SceneFamilies.Milepost,
@@ -413,7 +413,7 @@ internal static class NativeSceneObjects {
             foreach (var holder in classified.Where(v => v.Crossbuck).Select(v => ((HierarchyNode)v.Node).Transform.parent).Distinct())
                 ReadCrossingMembership(holder, holder.Cast<Transform>().Where(child => found.TryGetValue(child.gameObject, out var verdict) && verdict.Crossbuck), crossings, roots, drivenNow);
             foreach (var controller in world.GetComponentsInChildren<GradeCrossingController>(true))
-                if (controller != null && SceneObjectRules.ScopeOf(HierarchyNode.Get(controller.transform, drivenNow, nodeCache)) == SceneObjectRules.ScopeRule.None)
+                if (controller != null && SceneObjectRules.InScope(HierarchyNode.Get(controller.transform, drivenNow, nodeCache)))
                     ReadCrossingMembership(controller.transform, controller.GetComponentsInChildren<Transform>(true).Where(child => child != controller.transform &&
                         child.GetComponents<Component>().Any(IsCrossingEquipment)), crossings, roots, drivenNow);
         }
