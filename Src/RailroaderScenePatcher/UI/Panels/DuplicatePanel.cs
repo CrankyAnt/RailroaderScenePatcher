@@ -27,6 +27,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         Func<Func<Outcome>, Outcome> TrackTerrain, Action ModObjectsChanged, Func<Vector2?> WorldClick) session) {
     const string TabWithoutFirstClickEdits = ScenePatcherUi.PlacementTab;
     static readonly FeedbackPlace DuplicatePlace = new("Duplicate");
+    const string NoEditing = "editing is unavailable";
 
     sealed class PlacingPointer : IPlacingPointer {
         internal Vector2? At, Click;
@@ -59,7 +60,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
 
     static string[]? FamiliesBelow(SceneObservation entry) {
         if (!(entry?.Handle is GameObject go) || go == null) return null;
-        return go.GetComponentsInChildren<Component>(true).Where(c => c != null && !(c is Transform)).Select(NativeSceneObjects.FamilyOf).Where(family => family != null).Distinct().ToArray()!;
+        return go.GetComponentsInChildren<Component>(true).Where(c => c != null && !(c is Transform)).Select(NativeSceneObjects.FamilyOf).OfType<string>().Distinct().ToArray();
     }
 
     string? Reason() {
@@ -69,12 +70,12 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     }
 
     internal static Refusal? RuleRefusal(SceneObservation subject) {
-        try { return DuplicateState.ReasonRefusal(subject, FamiliesBelow(subject)!); }
+        try { return DuplicateState.ReasonRefusal(subject, FamiliesBelow(subject)); }
         catch (Exception e) { return new Refusal(RefusalCode.State, "The object couldn't be read: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + "."); }
     }
 
     static string? Rule(SceneObservation subject) {
-        try { return DuplicateState.Reason(subject, FamiliesBelow(subject)!); }
+        try { return DuplicateState.Reason(subject, FamiliesBelow(subject)); }
         catch (Exception e) { return "The object couldn't be read: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + "."; }
     }
 
@@ -86,7 +87,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         return new SceneObservation(
             crossing, node.Identity, CrossingObjectScene.Family, crossing.activeInHierarchy,
             new double[] { at.x, at.y, at.z }, new double[] { turn.x, turn.y, turn.z, turn.w },
-            Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), null!,
+            Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), null,
             new SceneObservationDetails { DisplayName = node.Label });
     }
 
@@ -97,7 +98,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         crossingNodeFramed = node; crossingNodeFrame = null;
         var crossing = CrossingNodeSource();
         if (crossing == null || node.Point == null || node.Point.Length != 3) return null;
-        GameObject[] Handles(Func<SceneObservation, bool> which) => node.Members.Where(which).Select(m => m.Handle as GameObject).Where(go => go != null).ToArray()!;
+        GameObject[] Handles(Func<SceneObservation, bool> which) => node.Members.Where(which).Select(m => m.Handle).OfType<GameObject>().Where(go => go != null).ToArray();
         var observed = SpatialSelectionScene.Observe(crossing);
         return crossingNodeFrame = new SpatialCandidate(observed.Choice, new[] { new Vector3((float)node.Point[0], (float)node.Point[1], (float)node.Point[2]) }, observed.Details, crossing,
             parts: Handles(m => true), uncutParts: Handles(m => m.Family == SceneFamilies.CrossingPad));
@@ -127,8 +128,9 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     void RemoveCrossing(TargetIdentity identity, EmptyFileChoice? choice) {
         string? refused = null; var tone = StatusTone.Plain;
         try {
-            var outcome = SessionEdits.RemoveModification(identity, choice)(attachment()!.Session, null!);
-            if (outcome == null || !outcome.Applied) { refused = outcome?.Error; if (refused == null) { refused = "The crossing could not be removed."; tone = StatusTone.Bad; } }
+            if (attachment() is not { } editor) throw new InvalidOperationException(NoEditing);
+            var outcome = choice is { } chosen ? editor.Session.Remove(identity, null, chosen) : editor.Session.Remove(identity);
+            if (!outcome.Applied) { refused = outcome.Error; if (refused == null) { refused = "The crossing could not be removed."; tone = StatusTone.Bad; } }
         }
         catch (Exception e) { refused = PatcherLog.Reason(e); }
         if (refused != null) feedback.Report(DuplicatePlace, "Couldn't remove the crossing. " + refused.TrimEnd('.') + ".", tone);
@@ -149,9 +151,8 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     void Cancel() { duplicate.Cancel(); ui.Presentation?.RequestRefresh(); }
 
     internal bool AskBeforeOutlinerSelection(object target, string name, Action select) {
-        if (!duplicate.AskBeforeSelecting(target)) return false;
+        if (duplicate.Source is not { } source || !duplicate.AskBeforeSelecting(target)) return false;
         ui.Presentation?.RequestRefresh();
-        var source = duplicate.Source;
         var answered = false;
         void Choose(bool cancel, Action dismiss) {
             if (answered) return;
@@ -166,7 +167,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         try {
             ConfirmDialog.Show(
                 DuplicateState.SelectTitle,
-                DuplicateState.SelectQuestion(source!, name),
+                DuplicateState.SelectQuestion(source, name),
                 600,
                 (buttons, dismiss) => {
                     buttons.AddButtonMedium(DuplicateState.KeepChoice, () => Choose(false, dismiss));
@@ -211,7 +212,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     });
 
     internal void Draw(UIPanelBuilder builder) {
-        var source = duplicate.Source!;
+        if (duplicate.Source is not { } source) return;
         ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace.Name, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
         ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(InventoryPresentationState.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
         ScenePatcherUi.Heading(builder, "Object", null, null).Height(30);
@@ -254,8 +255,8 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         placingPointer.Click = session.WorldClick();
         var message = duplicate.Message;
         Run(() => duplicate.Tick(placingPointer, (from, placement) => Place(from, placement, null), editor.Session.MastControllersAt));
-        if (Placing && duplicate.Ghost != null && !StationMapIconRules.ShowsMapIcon(duplicate.Source!)) {
-            var turn = duplicate.Source!.Rotation;
+        if (Placing && duplicate.Ghost != null && duplicate.Source is { } placing && !StationMapIconRules.ShowsMapIcon(placing)) {
+            var turn = placing.Rotation;
             try { placingGhost.Show(source, duplicate.Ghost, new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3])); }
             catch (Exception e) { placingGhost.Clear(); PatcherLog.Debug("The placement preview is unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
@@ -264,7 +265,8 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     }
 
     Outcome? Place(SceneObservation from, Placement placement, TargetIdentity? controller) {
-        var outcome = session.TrackTerrain(() => attachment()!.Session.PlaceModObject(from.Identity, placement, null, from.HomeGroup, nextRandom, controller));
+        var editor = attachment() ?? throw new InvalidOperationException(NoEditing);
+        var outcome = session.TrackTerrain(() => editor.Session.PlaceModObject(from.Identity, placement, null, from.HomeGroup, nextRandom, controller));
         if (outcome != null && !outcome.Applied) PatcherLog.Debug("Duplicate couldn't place a copy of " + ReferenceReadout.Target(from.Identity, ReferenceStatus.Observed) + ": " + outcome.Error);
         return outcome;
     }
@@ -300,7 +302,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         var layer = canvas.Layer(OverlayLayerId.PlacingMark);
         layer.Show();
         if (placingMark?.On(canvas) != true) placingMark = new PlacingMark(canvas, layer.Root);
-        if (StationMapIconRules.ShowsMapIcon(duplicate.Source!) && duplicate.Ghost is double[] ghost && duplicate.Source!.Handle is GameObject icon && icon != null)
+        if (duplicate.Source is { } placing && StationMapIconRules.ShowsMapIcon(placing) && duplicate.Ghost is double[] ghost && placing.Handle is GameObject icon && icon != null)
             placingMark.Ghost.Show(icon, NativeInventory.ScenePosition(new Vector3((float)ghost[0], (float)ghost[1], (float)ghost[2]), NativeInventory.MovesWithOrigin(icon.transform)));
         else placingMark.Ghost.Hide();
         var text = DuplicateState.PointerInstruction;
