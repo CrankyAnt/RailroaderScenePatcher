@@ -544,7 +544,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (!measure && (passAt - SceneCoordinates.ToScene(candidate.Position, origin)).sqrMagnitude > 500f * 500f) return null;
             if (budgeted && BudgetExhausted) { passIncomplete = true; return null; }
             Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
-            kept = Measure(candidate, go, origin, null, null, out _, ref lods);
+            kept = Measure(candidate, go, origin, null, out _, ref lods);
             if (!kept.Waits && !kept.Moves) geometry.Keep(key, kept); else geometry.Remove(key);
         }
         if (kept.Waits) { passIncomplete = true; return null; }
@@ -1018,7 +1018,18 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         lods = known;
         return true;
     }
-    Geometry Measure(SpatialCandidate candidate, GameObject go, Vector3 origin, List<string>? decisions, List<string>? skipped, out Renderer[] renderers,
+    sealed class FrameDecisions {
+        readonly List<(int Renderer, string Text)> measured = new List<(int Renderer, string Text)>(), skipped = new List<(int Renderer, string Text)>();
+        readonly Dictionary<ObjectMarkingBox, int> boxes = new Dictionary<ObjectMarkingBox, int>();
+        internal readonly List<BoxDecision> Framed = new List<BoxDecision>();
+        internal void Measured(int renderer, string text) => measured.Add((renderer, text));
+        internal void Skipped(int renderer, string text) => skipped.Add((renderer, text));
+        internal ObjectMarkingBox Boxed(int renderer, ObjectMarkingBox box) { boxes[box] = renderer; return box; }
+        internal List<(int Renderer, string Text)> All() => measured
+            .Concat(Framed.Where(decision => boxes.ContainsKey(decision.Box)).Select(decision => (boxes[decision.Box], decision.Text)))
+            .Concat(skipped).ToList();
+    }
+    Geometry Measure(SpatialCandidate candidate, GameObject go, Vector3 origin, FrameDecisions? decisions, out Renderer[] renderers,
         ref Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods) {
         renderers = Renderers(go, out var outlines, out var moves);
         if (candidate.Parts != null) renderers = PartsOnly(renderers, ref outlines, candidate.Parts);
@@ -1029,15 +1040,14 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var unseen = 0;
         for (int index = 0; index < renderers.Length; index++) {
             var renderer = renderers[index];
-            var name = decisions != null || skipped != null ? "#" + index : "";
             if (renderer == null) continue;
             if (index >= outlines.Length || !outlines[index]) {
-                skipped?.Add(name + ": Not used for the frame because it is switched off.");
+                decisions?.Skipped(index, "Not used for the frame because it is switched off.");
                 continue;
             }
             var shows = renderer.enabled && renderer.gameObject.activeInHierarchy;
             if (!Boxes.Own(renderer, out var ownCorners, out var ownSource)) { waits = true; break; }
-            decisions?.Add(name + ": The box for this drawing component was " + RendererBoxes.Describe(ownSource) + ".");
+            decisions?.Measured(index, "The box for this drawing component was " + RendererBoxes.Describe(ownSource) + ".");
             var worldBounds = shows ? renderer.bounds : default;
             var visible = shows ? BoxCorners(worldBounds) : null;
             if (visible != null && ownCorners == null) {
@@ -1049,7 +1059,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var toWorld = renderer.transform.localToWorldMatrix;
             var box = ObjectMarkingGeometry.RendererBox(shows, visible, ownCorners, keptBox, p => Point(toWorld.MultiplyPoint3x4(Vector(p))));
             if (box == null) {
-                skipped?.Add(name + ": Not used for the frame because it is hidden and its box is unknown.");
+                decisions?.Skipped(index, "Not used for the frame because it is hidden and its box is unknown.");
                 if (!TryReadKind(renderer, go, ref lods, out var hiddenKind)) { waits = true; break; }
                 if (hiddenKind == ObjectMarkingBoxKind.Mesh) unseen++;
                 continue;
@@ -1059,19 +1069,20 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (shows) { oriented = renderer is MeshRenderer ? ownCorners : null; bounds = worldBounds; }
             else { var hidden = box.ToArray(); oriented = hidden; bounds = BoundsOf(hidden); }
             if (bounds.size.sqrMagnitude < .000001f) {
-                skipped?.Add(name + ": Not used for the frame because its box is empty.");
+                decisions?.Skipped(index, "Not used for the frame because its box is empty.");
                 continue;
             }
             if (!TryReadKind(renderer, go, ref lods, out var kind)) { waits = true; break; }
             var cut = ground != null && candidate.UncutParts != null && Under(renderer, candidate.UncutParts) ? null : ground;
-            boxes.Add(new ObjectMarkingBox("#" + index, Point(bounds.center), Point(bounds.extents), oriented, kind, cut));
+            var counted = new ObjectMarkingBox(Point(bounds.center), Point(bounds.extents), oriented, kind, cut);
+            boxes.Add(decisions == null ? counted : decisions.Boxed(index, counted));
         }
         if (!waits)
             foreach (var pile in Piles(go)) {
                 var oriented = PileBox(pile);
                 if (oriented == null) continue;
                 var bounds = BoundsOf(oriented);
-                boxes.Add(new ObjectMarkingBox("pile " + pile.name, Point(bounds.center), Point(bounds.extents), oriented, ObjectMarkingBoxKind.Mesh, ground));
+                boxes.Add(new ObjectMarkingBox(Point(bounds.center), Point(bounds.extents), oriented, ObjectMarkingBoxKind.Mesh, ground));
             }
         if (waits) boxes.Clear();
         var t = go.transform;
@@ -1087,7 +1098,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             return world?.Box == null ? (Vector3?)null : Vector(world.Center);
         }
         Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
-        var kept = Measure(candidate, go, origin, null, null, out _, ref lods);
+        var kept = Measure(candidate, go, origin, null, out _, ref lods);
         if (kept.Waits || kept.Piece.Boxes == null) return null;
         var middle = kept.Piece.Uncut();
         return middle.HasValue ? Vector(middle.Value) : (Vector3?)null;
@@ -1134,8 +1145,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     return shape;
                 }
             }
-            var decisions = observing ? new List<string>() : null;
-            var skipped = observing ? new List<string>() : null;
+            var decisions = observing ? new FrameDecisions() : null;
             Renderer[]? renderers = null;
             Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
             var key = KeyOf(candidate, go, observation.Family);
@@ -1145,14 +1155,14 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     lastWaits = true;
                     return InFront(camera, anchor) ? FinalizeMarker(shape, anchor) : null;
                 }
-                kept = Measure(candidate, go, origin, decisions, skipped, out renderers, ref lods);
+                kept = Measure(candidate, go, origin, decisions, out renderers, ref lods);
                 if (!fresh) { if (!kept.Waits && !kept.Moves) geometry.Keep(key, kept); else geometry.Remove(key); }
             }
             if (kept.Waits) passIncomplete = true;
             lastWaits = kept.Waits;
             lastMoves = kept.Moves;
             var view = camera.pixelRect;
-            var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, passProjection, passView, decisions, frameDistance);
+            var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, passProjection, passView, decisions?.Framed, frameDistance);
             measured = result;
             if (HelperMarkers.Shows(result, kept.Waits, kept.Unseen)) {
                 if (allowBudget && BudgetExhausted && !colliders.ContainsKey(go)) {
@@ -1174,7 +1184,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             } else if (InFront(camera, anchor) && (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))) {
                 ApplyMarkerFallback(shape, anchor);
             }
-            if (observing && !(result.Distance > ObservationRange)) Observe(candidate, renderers!, lods ?? LodsOf(go), decisions!, skipped!, result, view, Basis(go.transform),
+            if (decisions != null && renderers != null && !(result.Distance > ObservationRange)) Observe(candidate, renderers, lods ?? LodsOf(go), decisions, result, view, Basis(go.transform),
                 (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude);
         }
         if (candidate.ControlPoints != null || (candidate.Path != null && candidate.Path.Length >= 2)) {
@@ -1303,8 +1313,8 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         foreach (var renderer in renderers.Where(r => r != null && !moving.Contains(r))) Corners(BoxCorners(renderer.bounds), text);
         return text.Append(renderers.Length).ToString();
     }
-    void Observe(SpatialCandidate candidate, Renderer[] renderers, Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods, List<string> decisions,
-        List<string> skipped, ObjectMarkingFrame result, Rect view, WorldBasis objectAxes, double positionDistance) {
+    void Observe(SpatialCandidate candidate, Renderer[] renderers, Dictionary<Renderer, KeyValuePair<LODGroup, int>> lods, FrameDecisions decisions,
+        ObjectMarkingFrame result, Rect view, WorldBasis objectAxes, double positionDistance) {
         var go = candidate.Choice.Handle as GameObject;
         if (go != null && NativeSceneObjects.MovesWhileRunning(go.transform)) return;
         var key = LogOnChange.ObjectKey(go != null ? SceneHierarchy.PathOf(go.transform) : "", candidate.Choice.Label,
@@ -1316,14 +1326,14 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             ? ". No usable box was measured. Distance to the object's position: " + Number(positionDistance) + " m"
             : ". Distance: " + Number(result.Distance) + " m")
             .Append(result.Frame.HasValue ? ". Frame width and height as fractions of the view: " + Number(result.Frame.Value.Width / view.width) + "x" + Number(result.Frame.Value.Height / view.height) + "." : ". Only the marker is shown.");
-        var lines = decisions.Concat(skipped).ToList();
+        var lines = decisions.All();
         if (result.Box != null)
             text.Append(" The frame combines ").Append(result.Boxes).Append(result.Boxes == 1 ? " box" : " boxes").Append(". Object rotation about the vertical axis: ").Append(ObjectMarkingGeometry.Yaw(objectAxes.X, objectAxes.Z))
                 .Append(". Frame box rotation about the vertical axis: ").Append(ObjectMarkingGeometry.Yaw(result.Box)).Append('.');
         var entries = new List<string> { text.ToString() };
         entries.AddRange(WorldMarkingDiagnostics.RendererLines(renderers, renderer => renderer != null, (renderer, index) => {
             var name = "#" + index;
-            var decision = String.Join(" / ", lines.Where(l => l.StartsWith(name + ":", StringComparison.Ordinal)).Select(l => l.Substring(name.Length + 2)));
+            var decision = String.Join(" / ", lines.Where(line => line.Renderer == index).Select(line => line.Text));
             var lod = lods.TryGetValue(renderer, out var level) && level.Key != null ? SceneHierarchy.PathOf(level.Key.transform) + ", level " + level.Value : "none";
             text.Clear();
             text.Append("Frame check for ").Append(candidate.Choice.Label).Append(", renderer ").Append(name).Append(' ').Append(SceneHierarchy.PathOf(renderer.transform)).Append(". Drawing component: ").Append(renderer.GetType().Name)

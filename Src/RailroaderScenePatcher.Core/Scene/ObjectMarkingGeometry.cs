@@ -12,17 +12,23 @@ namespace RailroaderScenePatcher.Core.Scene;
 public enum ObjectMarkingBoxKind { Mesh, Effect, ShadowsOnly, LowerLod }
 
 public sealed class ObjectMarkingBox {
-    public ObjectMarkingBox(string name, WorldPoint center, WorldPoint extents, IReadOnlyList<WorldPoint>? oriented = null,
+    public ObjectMarkingBox(WorldPoint center, WorldPoint extents, IReadOnlyList<WorldPoint>? oriented = null,
         ObjectMarkingBoxKind kind = ObjectMarkingBoxKind.Mesh, Func<double, double, double?>? ground = null) {
-        Name = name ?? ""; Center = center; Extents = extents; Oriented = oriented; Kind = kind; Ground = ground;
+        Center = center; Extents = extents; Oriented = oriented; Kind = kind; Ground = ground;
     }
     /// <summary>World ground or ballast height at (x, z), or null where unknown.</summary>
     public Func<double, double, double?>? Ground { get; }
-    public string Name { get; }
     public WorldPoint Center { get; }
     public WorldPoint Extents { get; }
     public IReadOnlyList<WorldPoint>? Oriented { get; }
     public ObjectMarkingBoxKind Kind { get; }
+}
+
+/// <summary>Why framing used or left out one box, as the frame check log shows it.</summary>
+public readonly struct BoxDecision {
+    public BoxDecision(ObjectMarkingBox box, string text) { Box = box; Text = text; }
+    public ObjectMarkingBox Box { get; }
+    public string Text { get; }
 }
 
 public readonly struct MarkingLink {
@@ -181,14 +187,14 @@ public static class ObjectMarkingGeometry {
         : lodLevel > 0 ? ObjectMarkingBoxKind.LowerLod : ObjectMarkingBoxKind.Mesh;
 
     public static ObjectMarkingFrame Frame(WorldPoint anchor, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> boxes,
-        Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string>? decisions) =>
+        Func<WorldPoint, ClipPoint> project, ScreenRect view, List<BoxDecision>? decisions) =>
         Frame(anchor, camera, boxes, project, view, decisions, FrameDistance, null);
     /// <summary>
     /// Groups pass an infinite <paramref name="frameDistance"/> within group distance; <paramref name="whole"/> frames all boxes,
     /// such as a root with child lamps.
     /// </summary>
     public static ObjectMarkingFrame Frame(WorldPoint anchor, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> boxes,
-        Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string>? decisions, double frameDistance, WorldBasis? orientation = null, bool whole = false) {
+        Func<WorldPoint, ClipPoint> project, ScreenRect view, List<BoxDecision>? decisions, double frameDistance, WorldBasis? orientation = null, bool whole = false) {
         if (boxes == null) throw new ArgumentNullException(nameof(boxes));
         if (project == null) throw new ArgumentNullException(nameof(project));
         return Frame(PieceOf(anchor, boxes, orientation, whole), camera, project, view, decisions, frameDistance);
@@ -263,23 +269,23 @@ public static class ObjectMarkingGeometry {
     /// Frames a kept piece for one camera. Without <paramref name="decisions"/>, a piece outside the view skips ground reads and
     /// projection. Objects wholly below a surface, such as in tunnels, stay uncut; otherwise boxes buried under the surface are dropped.
     /// </summary>
-    public static ObjectMarkingFrame Frame(ObjectMarkingPiece kept, WorldPoint camera, Func<WorldPoint, ClipPoint> project, ScreenRect view, List<string>? decisions,
+    public static ObjectMarkingFrame Frame(ObjectMarkingPiece kept, WorldPoint camera, Func<WorldPoint, ClipPoint> project, ScreenRect view, List<BoxDecision>? decisions,
         double frameDistance = FrameDistance) {
         if (kept == null) throw new ArgumentNullException(nameof(kept));
         if (project == null) throw new ArgumentNullException(nameof(project));
         Note(decisions, kept.KindNotes);
         if (kept.Boxes is not { } piece || kept.Bounds is not { } bounds || !Valid(camera)) {
-            foreach (var box in kept.Counted) decisions?.Add(box.Name + ": Can't draw a frame because the object or camera position is invalid.");
+            foreach (var box in kept.Counted) decisions?.Add(new BoxDecision(box, "Can't draw a frame because the object or camera position is invalid."));
             return new ObjectMarkingFrame(null, Double.NaN);
         }
         Note(decisions, kept.PieceNotes);
         var distance = Length(Gaps(bounds, new WorldBox(camera, camera)));
         if (kept.Spread) {
-            foreach (var box in piece) decisions?.Add(box.Name + ": Can't draw a frame because the gaps between sets of boxes exceed " + ShownNumber.Text(SpreadGap) + " m.");
+            foreach (var box in piece) decisions?.Add(new BoxDecision(box, "Can't draw a frame because the gaps between sets of boxes exceed " + ShownNumber.Text(SpreadGap) + " m."));
             return new ObjectMarkingFrame(null, distance, null, bounds);
         }
         if (!(distance <= frameDistance)) {
-            foreach (var box in piece) decisions?.Add(box.Name + ": Used for the marker, but too far away for a frame at " + ShownNumber.Text(distance) + " m.");
+            foreach (var box in piece) decisions?.Add(new BoxDecision(box, "Used for the marker, but too far away for a frame at " + ShownNumber.Text(distance) + " m."));
             return new ObjectMarkingFrame(null, distance, null, bounds, piece, kept.Uncut());
         }
         if (decisions == null && kept.Reach is { } reach && OutsideView(reach, project)) return new ObjectMarkingFrame(null, distance, null, bounds, piece);
@@ -287,7 +293,7 @@ public static class ObjectMarkingGeometry {
         var stands = sampled.Any(entry => entry.Value.Stands);
         var standing = new List<KeyValuePair<ObjectMarkingBox, SampledBox>>();
         foreach (var entry in sampled) {
-            if (stands && !entry.Value.Stands) decisions?.Add(entry.Key.Name + ": Part of the object, but below the surface and outside the frame.");
+            if (stands && !entry.Value.Stands) decisions?.Add(new BoxDecision(entry.Key, "Part of the object, but below the surface and outside the frame."));
             else standing.Add(entry);
         }
         List<ScreenPoint>? points = null;
@@ -303,22 +309,22 @@ public static class ObjectMarkingGeometry {
                 points = Project(drawn, project, view, out finite);
             }
             marker = CenterOf(drawn);
-            decisions?.Add(FrameDecision(source.Name, points != null, finite));
+            decisions?.Add(FrameDecision(source, points != null, finite));
         } else if (standing.Count > 1 && BoxAlongPieces(standing.Select(entry => CornersOf(entry.Key)), kept.Axes) is { } joinedBox) {
             enclosing = joinedBox;
             var drawn = Drawn(joinedBox, standing.Select(entry => entry.Key.Ground).FirstOrDefault(g => g != null), stands);
             points = Project(drawn, project, view, out var finite);
             marker = CenterOf(drawn);
-            foreach (var entry in standing) decisions?.Add(FrameDecision(entry.Key.Name, points != null, finite));
+            foreach (var entry in standing) decisions?.Add(FrameDecision(entry.Key, points != null, finite));
         }
         if (points == null) return new ObjectMarkingFrame(null, distance, null, bounds, piece, null, enclosing, standing.Count);
         return new ObjectMarkingFrame(MarginRect(points), distance, Grown(points, Margin), bounds, piece, marker, enclosing, standing.Count);
     }
-    static void Note(List<string>? decisions, IEnumerable<KeyValuePair<ObjectMarkingBox, string>> notes) {
-        if (decisions != null) foreach (var note in notes) decisions.Add(note.Key.Name + ": Not used for the frame because " + note.Value + ".");
+    static void Note(List<BoxDecision>? decisions, IEnumerable<KeyValuePair<ObjectMarkingBox, string>> notes) {
+        if (decisions != null) foreach (var note in notes) decisions.Add(new BoxDecision(note.Key, "Not used for the frame because " + note.Value + "."));
     }
-    static string FrameDecision(string name, bool hasPoints, bool finite) =>
-        name + (hasPoints ? ": used" : finite ? ": outside view" : ": invalid screen position");
+    static BoxDecision FrameDecision(ObjectMarkingBox box, bool hasPoints, bool finite) =>
+        new BoxDecision(box, hasPoints ? "used" : finite ? "outside view" : "invalid screen position");
     static IReadOnlyList<WorldPoint> Drawn(IReadOnlyList<WorldPoint> box, Func<double, double, double?>? ground, bool stands) => Shape(Sample(box, ground), stands);
     static IReadOnlyList<WorldPoint> Shape(SampledBox sampled, bool stands) => stands ? Standing(sampled) : sampled.Corners;
     static ScreenRect MarginRect(List<ScreenPoint> points) => ScreenRect.FromEdges((float)(points.Min(q => q.X) - Margin), (float)(points.Min(q => q.Y) - Margin),

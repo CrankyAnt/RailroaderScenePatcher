@@ -55,7 +55,7 @@ public static class HelperMarkers {
             try { box = corners(index); } catch { continue; }
             if (box == null || box.Count != 8) continue;
             double minX = box.Min(c => c.X), maxX = box.Max(c => c.X), minY = box.Min(c => c.Y), maxY = box.Max(c => c.Y), minZ = box.Min(c => c.Z), maxZ = box.Max(c => c.Z);
-            boxes.Add(new ObjectMarkingBox("collider #" + index, new WorldPoint((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2),
+            boxes.Add(new ObjectMarkingBox(new WorldPoint((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2),
                 new WorldPoint((maxX - minX) / 2, (maxY - minY) / 2, (maxZ - minZ) / 2), box.ToArray()));
         }
         return boxes;
@@ -67,7 +67,7 @@ public static class HelperMarkers {
         if (project == null) throw new ArgumentNullException(nameof(project));
         var marker = OnScreen(project(pivot), view);
         var bounds = (colliders ?? Array.Empty<ObjectMarkingBox>())
-            .Select(c => new ObjectMarkingBox(c.Name, c.Center, c.Extents, c.Oriented, ObjectMarkingBoxKind.Mesh, null)).ToArray();
+            .Select(c => new ObjectMarkingBox(c.Center, c.Extents, c.Oriented, ObjectMarkingBoxKind.Mesh, null)).ToArray();
         double distance = Distance(pivot, camera);
         if (bounds.Length != 0) {
             var framed = ObjectMarkingGeometry.Frame(pivot, camera, bounds, project, view, null, frameDistance, orientation);
