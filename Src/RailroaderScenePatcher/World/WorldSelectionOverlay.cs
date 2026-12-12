@@ -45,20 +45,23 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     }
 
     enum Emphasis { Plain, Detailed, Strong }
+    sealed class MarkLabel(string text) {
+        internal string Text { get; set; } = text;
+    }
     abstract class Mark {
-        private protected Mark(Shape shape, Color color, Emphasis emphasis, string? text) { Shape = shape; Color = color; Emphasis = emphasis; Text = text; }
+        private protected Mark(Shape shape, Color color, Emphasis emphasis, MarkLabel? label) { Shape = shape; Color = color; Emphasis = emphasis; Label = label; }
         internal Shape Shape { get; }
         internal Color Color { get; }
         internal Emphasis Emphasis { get; }
         internal bool Detailed => Emphasis != Emphasis.Plain;
-        internal string? Text { get; set; }
+        internal MarkLabel? Label { get; }
     }
-    sealed class CandidateMark(SpatialCandidate candidate, Shape shape, Color color, Emphasis emphasis, string? text, bool labelClearsTrack = false)
-        : Mark(shape, color, emphasis, text) {
+    sealed class CandidateMark(SpatialCandidate candidate, Shape shape, Color color, Emphasis emphasis, MarkLabel? label, bool labelClearsTrack = false)
+        : Mark(shape, color, emphasis, label) {
         internal SpatialCandidate Candidate { get; } = candidate;
         internal bool LabelClearsTrack { get; } = labelClearsTrack;
     }
-    sealed class GroupMark(GroupShape shape, Color color, Emphasis emphasis, string? text) : Mark(shape, color, emphasis, text);
+    sealed class GroupMark(GroupShape shape, Color color, Emphasis emphasis, MarkLabel? label) : Mark(shape, color, emphasis, label);
     sealed class ChoiceRow(SpatialCandidate candidate, Shape? shape, Color color, string text) {
         internal SpatialCandidate Candidate { get; } = candidate;
         internal Shape? Shape { get; } = shape;
@@ -76,7 +79,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         internal readonly List<ChoiceRow> Rows = new List<ChoiceRow>();
         internal bool Labels(SelectionCandidate choice) =>
             Rows.Any(row => row.Candidate.Choice.Matches(choice))
-            || Drawn.Any(mark => mark is CandidateMark { Text: not null } labelled && labelled.Candidate.Choice.Matches(choice));
+            || Drawn.Any(mark => mark is CandidateMark { Label: not null } labelled && labelled.Candidate.Choice.Matches(choice));
     }
     readonly List<PlacedLabel> labels = new List<PlacedLabel>();
     IReadOnlyList<Rect> covered = Array.Empty<Rect>();
@@ -827,7 +830,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         if (shape == null) return;
         var hovered = shape.Contains(pointer);
         marks.Drawn.Add(new CandidateMark(relation, shape, Tone(hovered ? WorldMark.RelationHover : WorldMark.Relation), Emphasis.Detailed,
-            !quietLabel || hovered ? ObjectLabel(relation, label) : null));
+            !quietLabel || hovered ? new MarkLabel(ObjectLabel(relation, label)) : null));
     }
     const int ReuseFrames = 30;
     const int IncompleteFrames = 4;
@@ -934,7 +937,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 marks.Rows.Add(new ChoiceRow(candidate, shape, color, ObjectLabel(candidate, listOpen.Number(candidate.Choice) + "  ", offers)));
                 if (shape != null) marks.Drawn.Add(new CandidateMark(candidate, shape, color, emphasis, null));
             } else if (shape != null && (emphasis != Emphasis.Plain || Marked(shape, candidate, camera, origin)))
-                marks.Drawn.Add(new CandidateMark(candidate, shape, color, emphasis, offered ? ObjectLabel(candidate, "Candidate: ", kind: true) : null));
+                marks.Drawn.Add(new CandidateMark(candidate, shape, color, emphasis, offered ? new MarkLabel(ObjectLabel(candidate, "Candidate: ", kind: true)) : null));
         }
         for (var index = 0; index < groups.Shown.Length; index++) {
             var group = groups.Shown[index];
@@ -942,11 +945,11 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             bool hovered = pointed != null && pointed.Groups.Contains(index);
             bool open = pending != null && several && group.Members.Any(m => groups.Hidden[m] && pending.Offers.Contains(candidates[m].Choice));
             marks.Drawn.Add(new GroupMark(groupShape, Tone(OfferMark(open && !hovered, hovered)), open || hovered ? Emphasis.Detailed : Emphasis.Plain,
-                hovered && !open ? group.Text : null));
+                hovered && !open ? new MarkLabel(group.Text) : null));
         }
         if (source != null && source.Points.Length > 0) {
             var markedRow = marks.Rows.FirstOrDefault(row => row.Candidate.Choice.Matches(source.Choice));
-            var marked = marks.Drawn.OfType<CandidateMark>().FirstOrDefault(mark => mark.Text != null && mark.Candidate.Choice.Matches(source.Choice));
+            var marked = marks.Drawn.OfType<CandidateMark>().Where(mark => mark.Candidate.Choice.Matches(source.Choice)).Select(mark => mark.Label).OfType<MarkLabel>().FirstOrDefault();
             var shape = Project(source, pass, origin, Double.PositiveInfinity, out _, fresh: GizmoController.IsShown);
             if (markedRow != null) {
                 if (hasSource) markedRow.Text = ObjectLabel(source, "Inspected: ");
@@ -969,7 +972,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var listed = listOpen == null ? Array.Empty<ChoiceRow>() : marks.Rows.OrderBy(row => listOpen.Number(row.Candidate.Choice)).ToArray();
         var drawn = marks.Drawn;
         foreach (var mark in drawn) {
-            if (mark.Text is not { } text) continue;
+            if (mark.Label is not { Text: var text }) continue;
             var placed = PlaceLabel(mark, text, drawn, (canvas, uiBounds, zones));
             if (placed.width > 0) labels.Add(new PlacedLabel(mark, placed, text));
         }
@@ -1017,7 +1020,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
 
     static void AddGoldMark(FrameMarks marks, SpatialCandidate candidate, Shape? shape, string text, bool labelClearsTrack = false) {
         if (shape == null) return;
-        marks.Drawn.Add(new CandidateMark(candidate, shape, Gold, Emphasis.Detailed, text, labelClearsTrack));
+        marks.Drawn.Add(new CandidateMark(candidate, shape, Gold, Emphasis.Detailed, new MarkLabel(text), labelClearsTrack));
     }
     void DrawChoiceList(ChoiceRow[] rows, List<Rect> zones, OverlayCanvas canvas, Vector2 anchor, Vector2 pointer, bool hovering) {
         if (choiceList is not { } shown || !ReferenceEquals(shown.On, canvas)) choiceList = shown = (canvas, new OverlayChoiceList(canvas, canvas.Layer(OverlayLayerId.ChoiceList)));
