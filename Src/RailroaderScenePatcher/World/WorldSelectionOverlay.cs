@@ -454,9 +454,11 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         piece = read.Piece;
         return true;
     }
-    sealed class InventoryGroup(GameObject root, SpatialCandidate[] objects, bool[] listed, int stands, int choiceRoot, ComplexKind kind, SceneObservation? placementTarget) {
+    sealed class InventoryGroup(GameObject root, SpatialCandidate[] objects, SceneObservation[] rows, bool[] listed, int stands, int choiceRoot, ComplexKind kind,
+        SceneObservation? placementTarget) {
         internal readonly GameObject Root = root;
         internal readonly SpatialCandidate[] Objects = objects;
+        internal readonly SceneObservation[] Rows = rows;
         internal readonly bool[] Listed = listed;
         internal readonly int Stands = stands;
         internal readonly int ChoiceRoot = choiceRoot;
@@ -489,11 +491,11 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var found = new List<InventoryGroup>();
             foreach (var group in NativeSceneObjects.ComplexesOf(observations)) {
                 var read = NativeSceneObjects.ReadGroup(group.Anchor, () => {
-                    var placed = new List<(SpatialCandidate Object, bool Listed, bool Stands, bool ChoiceRoot)>(group.Members.Count + 1);
+                    var placed = new List<(SpatialCandidate Object, SceneObservation Row, bool Listed, bool Stands, bool ChoiceRoot)>(group.Members.Count + 1);
                     for (var m = 0; m < group.Members.Count; m++) {
                         var member = group.Members[m];
                         var obj = CandidateFor(member.Row);
-                        if (obj.Points.Length != 0) placed.Add((obj, true, member.Stands, member.ChoiceRoot));
+                        if (obj.Points.Length != 0) placed.Add((obj, member.Row, true, member.Stands, member.ChoiceRoot));
                     }
                     if (placed.Count == 0) {
                         NativeSceneObjects.SkipGroup(group.Anchor, "none of its objects has a usable position");
@@ -507,13 +509,14 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     }
                     if (choiceRoot < 0 && group.WholeCrossing != null) {
                         choiceRoot = placed.Count;
-                        placed.Add((CandidateFor(group.WholeCrossing), false, false, false));
+                        placed.Add((CandidateFor(group.WholeCrossing), group.WholeCrossing, false, false, false));
                     }
-                    var placementTarget = choiceRoot < 0 ? null : placed[choiceRoot].Object.Observation;
+                    var placementTarget = choiceRoot < 0 ? null : placed[choiceRoot].Row;
                     var objs = new SpatialCandidate[placed.Count];
+                    var rows = new SceneObservation[placed.Count];
                     var flags = new bool[placed.Count];
-                    for (var p = 0; p < placed.Count; p++) { objs[p] = placed[p].Object; flags[p] = placed[p].Listed; }
-                    return new InventoryGroup(group.Anchor, objs, flags, stands, choiceRoot, group.Kind, placementTarget);
+                    for (var p = 0; p < placed.Count; p++) { objs[p] = placed[p].Object; rows[p] = placed[p].Row; flags[p] = placed[p].Listed; }
+                    return new InventoryGroup(group.Anchor, objs, rows, flags, stands, choiceRoot, group.Kind, placementTarget);
                 });
                 if (read != null) found.Add(read);
             }
@@ -544,7 +547,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (!measure && (passAt - SceneCoordinates.ToScene(candidate.Position, origin)).sqrMagnitude > 500f * 500f) return null;
             if (budgeted && BudgetExhausted) { passIncomplete = true; return null; }
             Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
-            kept = Measure(candidate, go, origin, null, out _, ref lods);
+            kept = Measure(candidate, observation, go, origin, null, out _, ref lods);
             if (!kept.Waits && !kept.Moves) geometry.Keep(key, kept); else geometry.Remove(key);
         }
         if (kept.Waits) { passIncomplete = true; return null; }
@@ -563,7 +566,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var boxes = PartBoxes(member, origin, measure, budgeted);
             var anchor = boxes == null ? Live(member, origin) : Vector3.zero;
             if (!ReferenceEquals(boxes, frame.Boxes[k]) || !anchor.Equals(frame.Anchors[k])) { same = false; frame.Boxes[k] = boxes; frame.Anchors[k] = anchor; }
-            if (!hasPad && PadFamilies.Contains(member.Observation!.Family) && member.Choice.Handle is GameObject pad && pad != null) { hasPad = true; along = pad.transform.forward; }
+            if (!hasPad && PadFamilies.Contains(group.Rows[k].Family) && member.Choice.Handle is GameObject pad && pad != null) { hasPad = true; along = pad.transform.forward; }
         }
         if (piece == null || !same || hasPad != frame.HasPad || !along.Equals(frame.Along)) {
             frame.HasPad = hasPad; frame.Along = along;
@@ -662,7 +665,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     groupPieces[g] = keptPiece = ObjectMarkingGeometry.GroupPieceOf(anchors, frames, orientation, listed);
                 piece = keptPiece;
             }
-            var marking = ObjectMarkingGeometry.GroupFrame(piece, eye, crossing != null ? null : (Func<double, double, double?>)GroundAt, passProjection, passView);
+            var marking = ObjectMarkingGeometry.GroupFrame(piece, eye, crossing != null ? null : (Func<double, double, double?>)GroundAt, PassProjection, passView);
             if (marking.Spread) continue;
             var stands = groups[g].Stands < 0 ? -1 : indices[groups[g].Stands];
             var controller = groups[g].Kind == ComplexKind.GradeCrossingSetup ? groups[g].ChoiceRoot : -1;
@@ -703,7 +706,8 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (distance > ObjectMarkingGeometry.FrameDistance) shapes[m] = Project(candidates[m], camera, origin, Double.PositiveInfinity, out _);
         }
     }
-    Func<WorldPoint, ClipPoint> passProjection = null!;
+    Func<WorldPoint, ClipPoint>? passProjection;
+    Func<WorldPoint, ClipPoint> PassProjection => passProjection ?? throw new InvalidOperationException("The world overlay projected before it began a pass.");
     ScreenRect passView;
     WorldPoint passEye;
     Vector3 passAt;
@@ -1029,11 +1033,10 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             .Concat(Framed.Where(decision => boxes.ContainsKey(decision.Box)).Select(decision => (boxes[decision.Box], decision.Text)))
             .Concat(skipped).ToList();
     }
-    Geometry Measure(SpatialCandidate candidate, GameObject go, Vector3 origin, FrameDecisions? decisions, out Renderer[] renderers,
+    Geometry Measure(SpatialCandidate candidate, SceneObservation observation, GameObject go, Vector3 origin, FrameDecisions? decisions, out Renderer[] renderers,
         ref Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods) {
         renderers = Renderers(go, out var outlines, out var moves);
         if (candidate.Parts != null) renderers = PartsOnly(renderers, ref outlines, candidate.Parts);
-        var observation = candidate.Observation!;
         var ground = PadFamilies.Contains(observation.Family) || NativeSceneObjects.OfferedOnlyByGroup(observation) ? null : (Func<double, double, double?>)GroundAt;
         var boxes = new List<ObjectMarkingBox>();
         var waits = false;
@@ -1098,7 +1101,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             return world?.Box == null ? (Vector3?)null : Vector(world.Center);
         }
         Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
-        var kept = Measure(candidate, go, origin, null, out _, ref lods);
+        var kept = Measure(candidate, observation, go, origin, null, out _, ref lods);
         if (kept.Waits || kept.Piece.Boxes == null) return null;
         var middle = kept.Piece.Uncut();
         return middle.HasValue ? Vector(middle.Value) : (Vector3?)null;
@@ -1128,7 +1131,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 var details = fresh || Double.IsPositiveInfinity(frameDistance);
                 var whole = crossingOf.TryGetValue(root, out var crossing) ? CrossingPieceOf(crossing, origin, details, allowBudget) : null;
                 var world = whole ?? GroupPlacement.InScene(groupPiece, root.transform, origin);
-                var marking = ObjectMarkingGeometry.GroupFrame(world, passEye, whole != null ? null : (Func<double, double, double?>)GroundAt, passProjection, passView, details);
+                var marking = ObjectMarkingGeometry.GroupFrame(world, passEye, whole != null ? null : (Func<double, double, double?>)GroundAt, PassProjection, passView, details);
                 var group = GroupShape(marking, camera, details);
                 if (group != null) group.Candidate = candidate;
                 return group;
@@ -1155,14 +1158,14 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     lastWaits = true;
                     return InFront(camera, anchor) ? FinalizeMarker(shape, anchor) : null;
                 }
-                kept = Measure(candidate, go, origin, decisions, out renderers, ref lods);
+                kept = Measure(candidate, observation, go, origin, decisions, out renderers, ref lods);
                 if (!fresh) { if (!kept.Waits && !kept.Moves) geometry.Keep(key, kept); else geometry.Remove(key); }
             }
             if (kept.Waits) passIncomplete = true;
             lastWaits = kept.Waits;
             lastMoves = kept.Moves;
             var view = camera.pixelRect;
-            var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, passProjection, passView, decisions?.Framed, frameDistance);
+            var result = ObjectMarkingGeometry.Frame(kept.Piece, passEye, PassProjection, passView, decisions?.Framed, frameDistance);
             measured = result;
             if (HelperMarkers.Shows(result, kept.Waits, kept.Unseen)) {
                 if (allowBudget && BudgetExhausted && !colliders.ContainsKey(go)) {
@@ -1170,7 +1173,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     lastWaits = true;
                 } else {
                     var pivot = go.transform.position;
-                    var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), passProjection, passView, frameDistance, Basis(go.transform));
+                    var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), PassProjection, passView, frameDistance, Basis(go.transform));
                     shape.Icon = IconOf(observation.Family, go);
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
                     if (helper.Frame is { } helperFrame && helper.Outline is { } helperOutline) anchor = ApplyVisibleFrame(shape, helperFrame, helperOutline, camera, Point(pivot), clipOutline: false);
@@ -1399,8 +1402,8 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         if (routes == null && !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0)) return;
         var visible = WholeScreen();
         IReadOnlyList<ScreenTriangle> Stroke(IEnumerable<IReadOnlyList<Vector3>> paths, int width) => WorldStrokeGeometry.ClipTriangles(paths.SelectMany(path =>
-            WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), passProjection, passView, width)), visible);
-        var routeTriangles = routes == null ? null : Stroke(routes.Paths, 3);
+            WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), PassProjection, passView, width)), visible);
+        (CoverageRoutes Routes, IReadOnlyList<ScreenTriangle> Triangles)? drawnRoutes = routes == null ? null : (routes, Stroke(routes.Paths, 3));
         var islandTriangles = routes == null || routes.IslandPaths.Length == 0 ? null : Stroke(routes.IslandPaths, 5);
         layer.Show();
         layer.Shapes.Clear();
@@ -1411,12 +1414,12 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 layer.Shapes.Quad(ToUnityRect(span), fill);
             DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(track.Centerline, visible), shape.Color);
         }
-        if (routeTriangles != null) DrawTriangles(layer.Shapes, routeTriangles, routes!.Color);
+        if (drawnRoutes is { } shownRoutes) DrawTriangles(layer.Shapes, shownRoutes.Triangles, shownRoutes.Routes.Color);
         if (islandTriangles != null) DrawTriangles(layer.Shapes, islandTriangles, CoverageRoutes.IslandColor);
         if (routes != null)
             foreach (var mark in routes.EndMarks) DrawTriangles(layer.Shapes, Stroke(new[] { mark.Path }, 7), mark.Color);
         layer.Shapes.Apply();
-        if (routeTriangles != null) routes!.LogDraw(routeTriangles.Count);
+        if (drawnRoutes is { } loggedRoutes) loggedRoutes.Routes.LogDraw(loggedRoutes.Triangles.Count);
     }
 
     static void DrawTriangles(OverlayShapes mesh, IReadOnlyList<ScreenTriangle> triangles, Color color) {
