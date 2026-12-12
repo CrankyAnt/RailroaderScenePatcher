@@ -32,13 +32,12 @@ static class StarterPlacementTests {
                 var starter = family == StarterPlacements.Family;
                 var bindings = new List<string> { "Marker ID=" + marker.Name + "; type=Generic", "Marker segment=" + segment + "; end=b; distance=45" };
                 var reading = Setups.Reading(marker, "Generic", false);
-                bindings.AddRange(reading.Readers);
                 var problem = BindingRules.Problem(reading.Need, enabled, "Marker", segment, resolves);
                 var lines = new List<string>(); if (problem != null) lines.Add(problem); if (reading.Note != null) lines.Add(reading.Note);
                 var defects = BindingRules.Problems(enabled, lines.Where(l => !BindingRules.IsNote(l)), reading.Need == BindingNeed.ReadAnyway ? lines.Where(l => !BindingRules.IsNote(l)) : Array.Empty<string>());
                 yield return new SceneObservation(marker, new TargetIdentity("level4", "Setups/Starter Equipment Setup/" + marker.Name, "Track.TrackMarker", starter ? null : "track-marker-v1"), family, enabled,
                     new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings), Array.Empty<string>(), defects,
-                    starter ? StarterPlacements.Operations : "Track binding", new SceneObservationDetails { Enabled = enabled, Notes = lines.Where(BindingRules.IsNote).ToArray() });
+                    starter ? StarterPlacements.Operations : "Track binding", new SceneObservationDetails { Enabled = enabled, Notes = lines.Where(BindingRules.IsNote).ToArray(), SetupReaders = reading.Readers });
             }
         }
     }
@@ -57,7 +56,7 @@ static class StarterPlacementTests {
     static void ActiveAndInactiveReadingsAndUnreadableSetups() {
         var setups = Setups();
         var reading = setups.Reading(Shed, "Generic", false);
-        Check(reading.Need == BindingNeed.ReadAnyway && reading.Note == null && reading.Readers.Count == 1 && reading.Readers[0].Contains("ewh-steam"), "Reading takes only active setup");
+        Check(reading.Need == BindingNeed.ReadAnyway && reading.Note == null && reading.Readers.Count == 1 && reading.Readers[0].Setup == "ewh-steam", "Reading takes only active setup");
         var other = setups.Reading(Retired, "Generic", false);
         Check(other.Need == BindingNeed.Optional && other.Readers.Count == 0, "Inactive-only marker reads as ordinary");
 
@@ -76,15 +75,15 @@ static class StarterPlacementTests {
         var wreck = inventory.Entries.Single(e => ReferenceEquals(e.Handle, Wreck));
         Check(!inventory.Entries.Any(e => ReferenceEquals(e.Handle, Retired)) && !inventory.Search("starter-old").Any()
             && inventory.Entries.Count(e => e.Family == StarterPlacements.Family) == 3
-            && wreck.InspectionOnly == null && wreck.Bindings.Any(b => b.StartsWith(StarterPlacements.ReaderPrefix, StringComparison.Ordinal)),
+            && wreck.InspectionOnly == null && wreck.SetupReaders.Count == 1,
             "Inventory excludes unused markers and lists each used marker once as editable");
     }
 
     static void ReadersNameEverySetupAndPlacement() {
         var setups = Setups();
-        Check(setups.Readers(Wreck).Single().Contains("ewh-steam") && setups.Readers(Wreck).Single().Contains("rr/ls-262-g16")
-            && setups.Readers(Hopper).Single().Contains("rr/gb-gondola3") && setups.Readers(Hopper).Single().Contains("rr/gb-gondola02")
-            && setups.Readers(Shed).Single().Contains("ewh-steam") && !setups.Readers(Shed).Single().Contains("old-setup")
+        Check(setups.Readers(Wreck).Single().Setup == "ewh-steam" && setups.Readers(Wreck).Single().Cars.Contains("rr/ls-262-g16")
+            && setups.Readers(Hopper).Single().Cars.Contains("rr/gb-gondola3") && setups.Readers(Hopper).Single().Cars.Contains("rr/gb-gondola02")
+            && setups.Readers(Shed).Single().Setup == "ewh-steam"
             && setups.Readers(Retired).Count == 0 && setups.Readers(Sign).Count == 0,
             "Readers include only active setups and all their cars");
         var two = new StarterSetups(new[] {
@@ -92,7 +91,7 @@ static class StarterPlacementTests {
             new StarterCarPlacement("ewh-diesel", true, 4, 5, Wreck, Array.Empty<string>(), false),
         });
         var twoReaders = two.Readers(Wreck);
-        Check(twoReaders.Count == 2 && twoReaders[0].Contains("ewh-steam") && twoReaders[1].Contains("ewh-diesel"), "Active readers listed in order");
+        Check(twoReaders.Count == 2 && twoReaders[0].Setup == "ewh-steam" && twoReaders[1].Setup == "ewh-diesel", "Active readers listed in order");
     }
 
     static void FamilyFollowsTheActiveSetups() {

@@ -347,7 +347,8 @@ internal sealed class NativeInventory : IInspectionScene {
         readonly ModFamily? modFamily;
         readonly Component[] components;
         readonly List<InspectionProblem> problems = new();
-        readonly List<string> notes = new(), dependencies = new(), runtime = new(), information = new(), setupReaders = new();
+        readonly List<string> notes = new(), dependencies = new(), runtime = new(), information = new();
+        readonly List<SetupReader> setupReaders = new();
         readonly List<ObservedBinding> bindings = new(), markerBindings = new();
         readonly List<HierarchyReference> hierarchyDependencies = new(), runtimeReferences = new();
         readonly List<ObservedReference> connectionReferences = new(), dependencyReferences = new();

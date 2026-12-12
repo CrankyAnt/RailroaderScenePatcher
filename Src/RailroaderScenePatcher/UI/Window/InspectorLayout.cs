@@ -806,7 +806,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     static void DrawUsedBy(UIPanelBuilder builder, SceneObservation selected) {
         ScenePatcherUi.Section(builder, "Used by");
         if (selected.SetupReaders.Count == 0) ScenePatcherUi.Line(builder, "No active setup", null, null);
-        foreach (var line in selected.SetupReaders) ScenePatcherUi.PlainLabel(builder, line.Substring("Read by ".Length));
+        foreach (var reader in selected.SetupReaders) ScenePatcherUi.PlainLabel(builder, reader.Description);
     }
 
     void DrawChanges(UIPanelBuilder builder) {

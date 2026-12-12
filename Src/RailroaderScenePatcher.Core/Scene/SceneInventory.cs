@@ -90,7 +90,7 @@ public enum MastParts { None = 0, Lights = 1, Gate = 2 }
 public sealed class SceneObservationDetails {
     public IEnumerable<ObservedBinding>? MarkerBindings { get; set; }
     public string? MarkerNote { get; set; }
-    public IEnumerable<string>? SetupReaders { get; set; }
+    public IEnumerable<SetupReader>? SetupReaders { get; set; }
     public IEnumerable<string>? RuntimeState { get; set; }
     public bool? Enabled { get; set; }
     public IEnumerable<string>? Notes { get; set; }
@@ -147,7 +147,7 @@ public sealed class SceneObservation {
     public IReadOnlyList<string> Bindings { get; }
     public IReadOnlyList<ObservedBinding> MarkerBindings { get; }
     public string? MarkerNote { get; }
-    public IReadOnlyList<string> SetupReaders { get; }
+    public IReadOnlyList<SetupReader> SetupReaders { get; }
     public IReadOnlyList<ObservedBinding> OtherBindings { get; }
     internal InteractiveBindings Interactive { get; }
     internal IndustryStorage IndustryStorage { get; }
@@ -271,9 +271,9 @@ public sealed class SceneObservation {
         MarkerNote = d.MarkerNote;
         var marker = d.MarkerBindings ?? Array.Empty<ObservedBinding>();
         MarkerBindings = Array.AsReadOnly((MarkerNote == null ? marker : marker.Append(ObservedBinding.Sentence(MarkerNote, ObservedBinding.MarkerNoteCaption))).ToArray());
-        SetupReaders = Array.AsReadOnly((d.SetupReaders ?? Array.Empty<string>()).ToArray());
+        SetupReaders = Array.AsReadOnly((d.SetupReaders ?? Array.Empty<SetupReader>()).ToArray());
         OtherBindings = Array.AsReadOnly(bindings.ToArray());
-        Bindings = Array.AsReadOnly(MarkerBindings.Select(binding => binding.Line).Concat(SetupReaders).Concat(OtherBindings.Select(binding => binding.Line)).ToArray());
+        Bindings = Array.AsReadOnly(MarkerBindings.Select(binding => binding.Line).Concat(SetupReaders.Select(reader => reader.Line)).Concat(OtherBindings.Select(binding => binding.Line)).ToArray());
         Interactive = d.Interactive ?? InteractiveBindings.None;
         IndustryStorage = d.IndustryStorage ?? IndustryStorage.None;
         GroundMask = d.GroundMask;

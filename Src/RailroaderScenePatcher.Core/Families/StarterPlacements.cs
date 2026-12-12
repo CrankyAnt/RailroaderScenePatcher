@@ -56,7 +56,7 @@ public sealed class StarterSetups {
             default: return sharesSetupHolder && Readable ? null : otherwise;
         }
     }
-    public IReadOnlyList<string> Readers(object? marker) => Reading(marker).Select(StarterPlacements.Reader).ToArray();
+    public IReadOnlyList<SetupReader> Readers(object? marker) => Reading(marker).Select(StarterPlacements.Reader).ToArray();
     public IReadOnlyList<StarterCarPlacement> Reading(object? marker) =>
         marker == null ? Array.Empty<StarterCarPlacement>() : placements.Where(p => p.SetupActive && ReferenceEquals(p.Marker, marker)).ToArray();
     public IReadOnlyList<StarterCarPlacement> Placements(string setup) =>
@@ -191,27 +191,43 @@ public static class StarterCutRule {
 
 public sealed class StarterReading {
     public BindingNeed Need { get; }
-    public IReadOnlyList<string> Readers { get; }
+    public IReadOnlyList<SetupReader> Readers { get; }
     public string? Note { get; }
-    public StarterReading(BindingNeed need, IReadOnlyList<string>? readers, string? note) { Need = need; Readers = readers ?? Array.Empty<string>(); Note = note; }
+    public StarterReading(BindingNeed need, IReadOnlyList<SetupReader>? readers, string? note) { Need = need; Readers = readers ?? Array.Empty<SetupReader>(); Note = note; }
+}
+
+/// <summary>A car placement of an active new-game setup that reads a marker, as it was observed.</summary>
+public sealed class SetupReader {
+    public SetupReader(string setup, int index, int count, IEnumerable<string>? cars, bool wreck) {
+        Setup = setup; Index = index; Count = count; Cars = (cars ?? Enumerable.Empty<string>()).ToArray(); Wreck = wreck;
+    }
+    public string Setup { get; }
+    public int Index { get; }
+    public int Count { get; }
+    public IReadOnlyList<string> Cars { get; }
+    public bool Wreck { get; }
+    /// <summary>The setup, car placement, cars and wreck setting of the reader.</summary>
+    public string Description => "setup " + Setup + ", car placement " + (Index + 1) + " of " + Count + ": cars "
+        + (Cars.Count == 0 ? "none" : String.Join(", ", Cars)) + "; wreck: " + (Wreck ? "yes" : "no");
+    /// <summary>The binding line that lists the reader on the inspected marker.</summary>
+    public string Line => "Read by " + Description;
 }
 
 public static class StarterPlacements {
     public const string Family = "Starter placement marker";
     public static string Unreadable(string? error) => "Inspection unavailable: " + UnreadableReason(error);
     public static string UnreadableReason(string? error) => "The patcher couldn't identify starter placement markers because it couldn't read the new-game setups: " + error;
-    public const string ReaderPrefix = "Read by setup ";
     public const string NoTrackPoint = "the marker's track location does not resolve to a track point";
     internal const string WreckValuesHelp = "To remove this mod's value, choose the setting the starting cars have without this mod.";
     internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
     internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";
-    internal static Refusal? WreckRefusal(StarterSetups? setups, IReadOnlyList<string>? readers) {
+    internal static Refusal? WreckRefusal(StarterSetups? setups, IReadOnlyList<SetupReader>? readers) {
         if (setups is { Readable: false } unreadable) return new Refusal(RefusalCode.Setups, unreadable.Error);
         var count = readers?.Count ?? 0;
         return count == 1 ? null : count == 0 ? new Refusal(RefusalCode.NoReader) : new Refusal(RefusalCode.SeveralReaders);
     }
-    internal static string? WreckReason(StarterSetups? setups, IReadOnlyList<string>? readers) => WreckRefusal(setups, readers)?.ShortText;
-    internal static string? WreckTaskReason(bool starter, StarterSetups? setups, IReadOnlyList<string>? readers) =>
+    internal static string? WreckReason(StarterSetups? setups, IReadOnlyList<SetupReader>? readers) => WreckRefusal(setups, readers)?.ShortText;
+    internal static string? WreckTaskReason(bool starter, StarterSetups? setups, IReadOnlyList<SetupReader>? readers) =>
         starter ? WreckReason(setups, readers) : "This object is not a starter placement marker.";
     public const string Operations = "On the Connections tab, set the marker's track location. The start setup places the front of the cut there if all the cars fit. Use Start derailed to start the cut as a wreck. The object's placement and activity don't change where the cars start.";
     public const string OtherRelationships = "A starter placement marker's track location is set through starterPlacement, not through relationships";
@@ -223,9 +239,8 @@ public static class StarterPlacements {
     public static string SeveralReaders(IReadOnlyList<string> places) =>
         places.Count + " new-game car placements read this marker (" + String.Join("; ", places) + "); a starter placement can change only one car placement, so it cannot be used for this marker";
     public const string NotAStarter = "A new-game setup doesn't use this marker to place cars, so you can't set its starter placement";
-    public static string Reader(StarterCarPlacement placement) =>
-        ReaderPrefix + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count + ": cars "
-        + (placement.Cars.Count == 0 ? "none" : String.Join(", ", placement.Cars)) + "; wreck: " + (placement.Wreck ? "yes" : "no");
+    public static SetupReader Reader(StarterCarPlacement placement) =>
+        new SetupReader(placement.Setup, placement.Index, placement.Count, placement.Cars, placement.Wreck);
 }
 
 public interface IStarterPlacementWorld : ITrackMarkerWorld {
