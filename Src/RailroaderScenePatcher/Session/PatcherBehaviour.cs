@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Session;
 
-public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
+internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     internal const string Version = "0.5.0";
     internal static readonly FeedbackPlace BindingPlace = new("Track binding"), PlacementPlace = new("Placement"), GizmoPlace = EditFeedback.GizmoPlace,
         SnapPlace = new("Snap"), ActivityPlace = new("Activity"), ModificationPlace = new("Modification", general: true),

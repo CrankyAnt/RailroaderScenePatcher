@@ -12,7 +12,6 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
-using RailroaderScenePatcher.Session;
 using UnityEngine.UI;
 
 namespace PerformanceProbe.Targets;
@@ -100,7 +99,7 @@ internal static class ProductTargets {
     }
 
     static ProbeTarget[] Product() {
-        var mod = typeof(PatcherBehaviour).Assembly;
+        var mod = typeof(RailroaderScenePatcher.EntryPoint).Assembly;
         var core = typeof(SceneInventory).Assembly;
         return [.. NamedTargets.All.Select(t => ProbeTarget.Named(t, t.Assembly == ProductAssembly.Mod ? mod : core)), .. Typed()];
     }

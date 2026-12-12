@@ -14,7 +14,6 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Scene;
-using RailroaderScenePatcher.Session;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -140,7 +139,7 @@ internal sealed class Observation : MonoBehaviour {
         }
     }
 
-    static readonly Type PatcherType = typeof(PatcherBehaviour);
+    static readonly Type PatcherType = typeof(RailroaderScenePatcher.EntryPoint).Assembly.GetType("RailroaderScenePatcher.Session.PatcherBehaviour", throwOnError: true);
 
     static IEnumerable<Component> Patchers() => Resources.FindObjectsOfTypeAll(PatcherType).OfType<Component>();
 
