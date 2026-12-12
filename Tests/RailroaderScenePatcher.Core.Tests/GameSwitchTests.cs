@@ -284,7 +284,7 @@ static class GameSwitchTests {
             () => icons.Mutations == 0 && icon.Active && !icons.Switches.Diverted(icon), "icon", RefusalCode.SharedActivity);
         Assert(iconEngine.Apply(Doc(Mod("show", CochranIcon, true, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["show"].Applied, "icon enable applies");
 
-        var markers = MarkerFixture(out var sign, out _, out _, out var markerEngine); markers.DisableRefused = GameSwitchActivity.MapFeatureMembersRefusalDetail;
+        var markers = MarkerFixture(out var sign, out _, out _, out var markerEngine); markers.DisableRefused = new Refusal(RefusalCode.MapFeatureUnread, "The map feature members can't be read");
         Refuses(markerEngine, Doc(Mod("hide", Sylva, false, "Track.TrackMarker", TrackMarkerScene.Structure)), "hide",
             () => markers.Mutations == 0 && !markers.Switches.Diverted(sign), "map-feature marker", RefusalCode.MapFeatureUnread);
 
@@ -317,7 +317,7 @@ static class GameSwitchTests {
         var broken = new FailingList(icon) { FailAt = 0 };
         w.Switches.Lists.Add(new KeyValuePair<IList, GameSwitch>(broken, GameSwitch.MapFeature));
         var outcome = e.Apply(Doc(Mod("hide-icon", CochranIcon, false, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["hide-icon"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && !w.Switches.Diverted(icon) && !w.Switches.Activity.Held(icon) && w.Switches.Activity.Diverted.Count == 0 && w.Switches.Listed(icon) && icon.Active, "failed diversion leaves no hold or slot: " + outcome.Failure + " / " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored && !w.Switches.Diverted(icon) && !w.Switches.Activity.Held(icon) && w.Switches.Activity.Effective(icon) == null && w.Switches.Listed(icon) && icon.Active, "failed diversion leaves no hold or slot: " + outcome.Failure + " / " + outcome.Error);
         w.Switches.Write(icon, false); Assert(!icon.Active, "switch still sets icon");
         broken.FailAt = -1;
         var next = new SceneCapabilities(() => w.MapIds, null); next.Add(new StationMapIconScene(w));

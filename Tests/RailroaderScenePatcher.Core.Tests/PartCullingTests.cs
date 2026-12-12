@@ -31,6 +31,12 @@ static class PartCullingTests {
     static bool Applies(Fixture f, params string[] items) => f.Engine.Apply(Doc(items)).Outcomes.Values.All(o => o.Applied);
     static Outcome ApplyOne(Fixture f, string id, params string[] items) => f.Engine.Apply(Doc(items)).Outcomes[id];
     static List<FakeRegistration> Spheres(Fixture f) => f.World.Native.Registered;
+    static bool Idle(Fixture f) {
+        var calls = f.World.Native.ManagerCalls + f.World.Native.Writes; var spheres = Spheres(f).Count;
+        f.World.Culling.Tick();
+        return f.World.Native.ManagerCalls + f.World.Native.Writes == calls && Spheres(f).Count == spheres;
+    }
+    static string[] LeftoverReports(Fixture f) => RecordingLog.Capture(true, f.World.Culling.Report).At(LogLevel.Debug).ToArray();
     static FakeCuller Lister(Fixture f, double radius = 8) {
         var lister = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Jetty }, Radius = radius, Serialized = radius };
         f.Group.Cullers.Add(lister); return lister;
@@ -92,8 +98,6 @@ static class PartCullingTests {
         }) Assert(CullingActivity.Shows(kind, band, visible, dist, max) == expected, $"Shows({kind})");
         object a = new object(), b = new object(), c = new object();
         Assert(ListedObjects.Union(new[] { a, null, b }, new[] { b, c }).SequenceEqual(new[] { a, b, c }) && ListedObjects.Union(null, null).Count == 0, "Union");
-        var disabled = new GroupObservation(new ObjectState(new Placement(new double[3], Identity), false), Array.Empty<GroupPart>(), Array.Empty<GroupCuller>(), null);
-        Assert(CullingPlan.Compute(new object(), disabled, Array.Empty<object>(), (_, __) => Array.Empty<IReadOnlyList<double>>()).Suspended && CullingPlan.Empty.IsEmpty, "Disabled group suspends culling");
     }
 
     static void SpherePlacementAndRadiusRules() {
@@ -151,7 +155,7 @@ static class PartCullingTests {
         FakeGroupWorld.See(f.Group, root, false); Assert(!f.Group.Active, "Both hidden hides group");
         FakeGroupWorld.See(f.Group, own, true); Assert(f.Jetty.Active && f.Group.Active && !f.Platform.Active, "Own culler keeps group active");
         FakeGroupWorld.See(f.Group, root, true);
-        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == null && root.Handler == null && f.World.Culling.Leftovers.Count == 0, "Remove restores handlers");
+        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == null && root.Handler == null && LeftoverReports(f).Length == 0, "Remove restores handlers");
     }
 
     static void ActivityFollowsTheSpheresEachObjectNeeds() {
@@ -206,7 +210,7 @@ static class PartCullingTests {
         var gesture = new PlacementGesture(g.Engine, session, PartId("Jetty/Post"), inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, g.Post))));
         foreach (var x in new[] { 1160.0, 1180.0 })
             Assert(gesture.Preview(new Placement(new[] { x, 10.0, 14 }, Identity)).Applied && Spheres(g).Count == 1 && root.Handler != null, "Preview creates sphere");
-        Assert(gesture.Cancel().Applied && Spheres(g).Count == 0 && g.World.Culling.RegionCount == 0 && root.Handler == null && !g.World.Culling.Waiting
+        Assert(gesture.Cancel().Applied && Spheres(g).Count == 0 && root.Handler == null && Idle(g)
             && Near(g.MapOf(g.Post).Position, new[] { 1101.0, 10, 14 }) && g.Post.Active && g.Group.Active, "Cancel releases and restores");
     }
 
@@ -218,10 +222,10 @@ static class PartCullingTests {
         var fresh = Plain();
         Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && Spheres(fresh).Count == 1, "Reload reproduces");
         var first = Spheres(fresh).Single();
-        Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && Spheres(fresh).Single() == first && fresh.World.Culling.RegionCount == 1, "Reapply keeps single sphere");
+        Assert(fresh.Engine.Apply(NotNull(store.Patch)).Outcomes.Values.All(o => o.Applied) && Spheres(fresh).Single() == first, "Reapply keeps single sphere");
         Assert(session.Remove(PartId("Jetty/Post")).Applied && Spheres(f).Count == 0 && root.Handler == null && Near(f.MapOf(f.Post).Position, new[] { 1101.0, 10, 14 }), "Remove releases");
         var (g, _) = WithFarPost(); g.Group.Parts.Remove(g.Post); g.Parts.Release(g.Post);
-        Assert(Spheres(g).Count == 0 && g.World.Culling.RegionCount == 0 && Root(g).Handler == null, "Release of destroyed part frees sphere");
+        Assert(Spheres(g).Count == 0 && Root(g).Handler == null, "Release of destroyed part frees sphere");
     }
 
     static void RendererCullersKeepTheirCulling() {
@@ -451,7 +455,7 @@ static class PartCullingTests {
             && lamps.Lists.Count == 1 && container.Renders.Count == 1 && root.Handler != null && Spheres(f).Count > 0, "Own culling active");
         FakeGroupWorld.See(f.Group, root, false); Assert(f.Group.Active, "Moved parts keep root on");
         f.Scene.Dispose();
-        Assert(Spheres(f).Count == 0 && f.World.Culling.RegionCount == 0 && root.Handler == null && lamps.Lists.Count == 2 && lamps.Lists.Count(l => l == f.Lamp) == 1 && container.Renders.Count == 3 && !f.Group.Active, "Dispose restores game culling");
+        Assert(Spheres(f).Count == 0 && root.Handler == null && lamps.Lists.Count == 2 && lamps.Lists.Count(l => l == f.Lamp) == 1 && container.Renders.Count == 3 && !f.Group.Active, "Dispose restores game culling");
         FakeGroupWorld.See(f.Group, root, true); FakeGroupWorld.See(f.Group, root, false); Assert(!f.Group.Active, "Game handler active");
         var (g, _) = WithFarPost(); var other = Root(g);
         g.World.Culling.Unload(); FakeGroupWorld.See(g.Group, other, false);
@@ -460,13 +464,13 @@ static class PartCullingTests {
 
     static void InstallWaitsForTheGamesCuller() {
         void WaitStart(Fixture fx, FakeCuller culler, string mod, Action beforeWake, Action afterWake) {
-            Assert(Applies(fx, mod) && fx.World.Culling.Waiting, "Applied while waiting");
+            Assert(Applies(fx, mod), "Applied while waiting");
             beforeWake();
             var calls = fx.World.Native.ManagerCalls + fx.World.Native.Writes;
             fx.World.Culling.Tick(); fx.World.Culling.Tick();
-            Assert(fx.World.Native.ManagerCalls + fx.World.Native.Writes == calls && fx.World.Culling.Waiting, "Idle while asleep");
+            Assert(fx.World.Native.ManagerCalls + fx.World.Native.Writes == calls, "Idle while asleep");
             FakeGroupWorld.Start(culler); fx.World.Culling.Tick();
-            Assert(!fx.World.Culling.Waiting, "Installed on start");
+            Assert(Idle(fx), "Installed on start leaves nothing pending");
             afterWake();
         }
         var f = Plain(); var root = Root(f); root.Started = false;
@@ -480,8 +484,8 @@ static class PartCullingTests {
         WaitStart(h, asleep, Part("far-jetty", "Jetty", new[] { 6100.0, 10, 20 }), () => Assert(asleep.Renders.Count == 2 && !Spheres(h).Any(s => s.Kind == CullerKind.Renderer), "Renderer waits"),
             () => Assert(asleep.Renders.Count == 0 && Spheres(h).Any(s => s.Kind == CullerKind.Renderer), "Renderer hands over"));
         var k = Plain(); k.World.Native.NoManager = true;
-        Assert(Applies(k, Part("far-post", "Jetty/Post", FarPost)) && Spheres(k).Count == 0 && k.World.Culling.Waiting, "NoManager waits");
-        k.World.Native.NoManager = false; k.World.Culling.Tick(); Assert(Spheres(k).Count == 1 && !k.World.Culling.Waiting, "Registers when ready");
+        Assert(Applies(k, Part("far-post", "Jetty/Post", FarPost)) && Spheres(k).Count == 0, "NoManager waits");
+        k.World.Native.NoManager = false; k.World.Culling.Tick(); Assert(Spheres(k).Count == 1 && Idle(k), "Registers when ready");
     }
 
     static void StaleCallbacksWriteNothing() {
@@ -496,8 +500,8 @@ static class PartCullingTests {
         var (g, sphere) = WithFarPost(); var faults = new List<string>();
         g.World.Culling.Fault = faults.Add; g.World.Native.FailWrites = true;
         FakeGroupWorld.Show(sphere, false); FakeGroupWorld.Show(sphere, false);
-        Assert(faults.Count == 1 && g.World.Culling.Waiting, "Failure reported once");
-        g.World.Native.FailWrites = false; g.World.Culling.Tick(); Assert(!g.Post.Active && !g.World.Culling.Waiting, "Next tick repairs");
+        Assert(faults.Count == 1, "Failure reported once");
+        g.World.Native.FailWrites = false; g.World.Culling.Tick(); Assert(!g.Post.Active && Idle(g), "Next tick repairs");
     }
 
     static void AGroupThatLeavesUnregistersItsCulling() {
@@ -514,7 +518,7 @@ static class PartCullingTests {
     static void UnloadReadsNoCullingManager() {
         var (f, _) = WithFarPost(); f.World.Native.Unloading = true; var calls = f.World.Native.ManagerCalls;
         f.World.RefreshCulling(f.Group, NotNull(f.World.Plan)); f.World.Observe(f.Group); f.World.Culling.Tick(); f.World.Culling.Unload();
-        Assert(f.World.Native.ManagerCalls == calls && f.World.Culling.RegionCount == 0 && !f.World.Culling.Waiting, "Unload avoids manager calls");
+        Assert(f.World.Native.ManagerCalls == calls && Idle(f), "Unload avoids manager calls");
         f.World.Native.Unloading = false; f.World.Native.Registered.Clear();
         Assert(new PatchEngine(f.Scene).Apply(Doc(Part("far-post", "Jetty/Post", FarPost))).Outcomes.Values.All(o => o.Applied) && Spheres(f).Count == 1, "Next load registers");
     }
@@ -523,6 +527,8 @@ static class PartCullingTests {
         var f = new Fixture(); var own = OnJetty(f); own.Simple = true; var (_, _, session) = Session(f);
         Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && own.Handler != null, "Wrapped");
         Action other = () => { }; own.Handler = other;
-        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == other && f.World.Culling.Leftovers.SequenceEqual(new[] { own.Id }), "Replaced handler retained");
+        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == other, "Replaced handler retained");
+        var reported = LeftoverReports(f);
+        Assert(reported.Length == 1 && reported[0].Contains(own.Id), "Retained handler is reported once");
     }
 }

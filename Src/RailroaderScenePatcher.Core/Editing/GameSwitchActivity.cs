@@ -113,7 +113,6 @@ public sealed class GameSwitchActivity {
         } else if (owned) Write(node, Divert(node));
     }
     public void Settle(IEnumerable<object> nodes) { foreach (var node in (nodes ?? Enumerable.Empty<object>()).ToArray()) Settle(node); }
-    public IReadOnlyList<object> Diverted => diverted.Keys.ToArray();
     public void ReleaseAll() {
         foreach (var pair in diverted.ToArray()) {
             host.Restore(pair.Key);
@@ -139,8 +138,6 @@ public sealed class GameSwitchActivity {
     }
     public const string UnsharedRefusal = "Scene Patcher can't keep this object disabled because progression or a map feature can still switch it on.";
     public const string ProgressionMembersRefusal = "Scene Patcher can't keep this object disabled on this game build. Progression could still switch it on.";
-    public const string MapFeatureMembersRefusal = "Scene Patcher can't keep this object disabled on this game build. The map feature could still switch it on.";
     public static readonly Refusal UnsharedRefusalDetail = new Refusal(RefusalCode.SharedActivity, UnsharedRefusal);
     public static readonly Refusal ProgressionMembersRefusalDetail = new Refusal(RefusalCode.ProgressionUnread, ProgressionMembersRefusal);
-    public static readonly Refusal MapFeatureMembersRefusalDetail = new Refusal(RefusalCode.MapFeatureUnread, MapFeatureMembersRefusal);
 }

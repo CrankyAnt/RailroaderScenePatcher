@@ -142,7 +142,7 @@ static class SceneObjectTests {
         var verdicts = SceneObjectRules.Classify(new Node("World", categories));
         for (var i = 0; i < rows.Length; i++) {
             var below = verdicts.Where(v => v.Path.StartsWith("World/" + rows[i].Name, StringComparison.Ordinal)).ToArray();
-            Assert((SceneObjectRules.CategoryExclusion(categories[i]) != null) == rows[i].Excluded && below.Length != 0 && (rows[i].Excluded
+            Assert(below.Length != 0 && (rows[i].Excluded
                 ? below.All(v => v.Disposition == GroupDisposition.NotListed)
                 : below.All(v => v.Disposition == GroupDisposition.Group)),
                 "World child rule: " + rows[i].Name);

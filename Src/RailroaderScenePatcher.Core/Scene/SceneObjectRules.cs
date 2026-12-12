@@ -222,8 +222,6 @@ public static class SceneObjectRules {
         }
         return null;
     }
-    /// <summary>The rule that keeps everything below a child of World out of the list, or null when its objects are candidates.</summary>
-    public static string? CategoryExclusion(IHierarchyNode category) => ScopeText(CategoryScope(category));
     public static IReadOnlyList<SceneObjectVerdict> Classify(IHierarchyNode world, ISceneEvidence? evidence = null) {
         if (world == null) throw new ArgumentNullException(nameof(world));
         var verdicts = new List<SceneObjectVerdict>();

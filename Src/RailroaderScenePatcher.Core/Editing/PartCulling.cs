@@ -99,7 +99,6 @@ public sealed class CullingPlan {
     readonly List<PlannedNode> nodes = new List<PlannedNode>();
     readonly List<PlannedHook> hooks = new List<PlannedHook>();
     readonly List<PlannedHandOver> handOvers = new List<PlannedHandOver>();
-    public bool Suspended { get; private set; }
     public IReadOnlyList<PlannedRegion> Regions => regions;
     public IReadOnlyList<PlannedNode> Nodes => nodes;
     public IReadOnlyList<PlannedHook> Hooks => hooks;
@@ -135,7 +134,7 @@ public sealed class CullingPlan {
     public static CullingPlan Compute(object group, GroupObservation observed, IEnumerable<object> moved, Func<object, IReadOnlyList<object>, IReadOnlyList<IReadOnlyList<double>>> presence, Func<object, IReadOnlyList<double>?>? anchor = null) {
         if (observed == null) throw new ArgumentNullException(nameof(observed));
         var plan = new CullingPlan();
-        if (observed.Root.Active == false && !observed.SelectiveActivity) { plan.Suspended = true; return plan; }
+        if (observed.Root.Active == false && !observed.SelectiveActivity) return plan;
         var parts = new Dictionary<object, GroupPart>(ByIdentity.Instance);
         foreach (var part in observed.Parts) if (part.Handle != null) parts[part.Handle] = part;
         object? Up(object node) => ReferenceEquals(node, group) ? null : parts[node].Parent is { } parent && parts.ContainsKey(parent) ? parent : group;
@@ -354,7 +353,6 @@ public sealed class PartCullingController {
         internal GroupState(object group) { Group = group; }
         internal readonly object Group; internal CullingPlan Plan = CullingPlan.Empty; internal bool Dirty, AwaitRegister;
         internal readonly List<object> Awaiting = new List<object>();
-        internal bool Pending => AwaitRegister || Awaiting.Count != 0;
         internal readonly Dictionary<string, RegionState> Regions = new Dictionary<string, RegionState>(StringComparer.Ordinal);
         internal readonly Dictionary<object, NodeState> Nodes = new Dictionary<object, NodeState>(ByIdentity.Instance);
         internal readonly Dictionary<string, HookState> Hooks = new Dictionary<string, HookState>(StringComparer.Ordinal);
@@ -367,13 +365,10 @@ public sealed class PartCullingController {
     readonly HashSet<string> faults = new HashSet<string>(StringComparer.Ordinal);
     public PartCullingController(ICullingHost host) { this.host = host ?? throw new ArgumentNullException(nameof(host)); }
     public Action<string>? Fault { get; set; }
-    public IReadOnlyList<string> Leftovers => leftovers;
     int reportedLeftovers;
     public void Report() {
         for (; reportedLeftovers < leftovers.Count; reportedLeftovers++) { var leftover = leftovers[reportedLeftovers]; PatcherLog.Debug(() => SceneObjectRules.LeftoverWrapper(leftover)); }
     }
-    public int RegionCount => groups.Values.Sum(g => g.Regions.Count);
-    public bool Waiting => groups.Values.Any(g => g.Pending || g.Dirty);
 
     public void Apply(object group, CullingPlan plan) {
         if (group == null) throw new ArgumentNullException(nameof(group));
