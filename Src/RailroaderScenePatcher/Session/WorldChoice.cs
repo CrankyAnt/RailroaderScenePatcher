@@ -11,7 +11,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Session;
 
 internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapCleared,
-    (Func<bool> Wanted, Func<string> Key, Func<object> Handle, Func<bool> Pending, Func<bool> Busy) gizmoReads) {
+    (Func<object?> Target, Func<string> Key, Func<bool> Pending, Func<bool> Busy) gizmoReads) {
     int gizmoEnded = -10;
     string? gizmoArmKey;
     object? gizmoHandle;
@@ -48,7 +48,7 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
     internal void EndSnapChoice() => ChoosingSnap = false;
 
     internal void PrepareSnap(TargetIdentity identity, InspectedTarget pinned, ConfirmedSelection? confirmed, SelectionCandidate choice) =>
-        PreparedSnap = Snap!.Prepare(identity, pinned, confirmed, choice);
+        PreparedSnap = (Snap ?? throw new InvalidOperationException("Snapping is unavailable.")).Prepare(identity, pinned, confirmed, choice);
 
     internal void RestoreSnap(SnapRequest? request) => PreparedSnap = request;
 
@@ -69,8 +69,9 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
     internal void ClearPickedTrack() { PickedTrackLocation = null; PickedTrackSelection = null; }
 
     internal (TrackLocation? At, bool Found) Locate(SpatialCandidate candidate, string segment) {
-        var point = Selection!.ClickedPoint(candidate);
-        return point == null ? (null, false) : (poses()!.Nearest(segment, SceneCoordinates.ToScene(point.Value)), true);
+        if (Selection is not { } selection || poses() is not { } graph) return (null, false);
+        var point = selection.ClickedPoint(candidate);
+        return point == null ? (null, false) : (graph.Nearest(segment, SceneCoordinates.ToScene(point.Value)), true);
     }
 
     internal GizmoController OpenGizmo(GameObject root) => Gizmo = root.AddComponent<GizmoController>();
@@ -85,15 +86,16 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
 
     internal bool Arm() {
         if (Gizmo != null && Gizmo.Closed) Gizmo = null;
-        if (!gizmoReads.Wanted()) { if (Gizmo != null && !Gizmo.Active) CloseGizmo(); gizmoArmKey = null; return false; }
+        var target = gizmoReads.Target();
+        if (target == null) { if (Gizmo != null && !Gizmo.Active) CloseGizmo(); gizmoArmKey = null; return false; }
         var armKey = gizmoReads.Key();
         if (Gizmo != null) {
             if (Gizmo.Active) return false;
             if (armKey == gizmoArmKey) { if (Gizmo.Holding && !gizmoReads.Pending()) CloseGizmo(); return false; }
-            if (ReferenceEquals(gizmoHandle, gizmoReads.Handle())) Gizmo.Hold(); else CloseGizmo();
+            if (ReferenceEquals(gizmoHandle, target)) Gizmo.Hold(); else CloseGizmo();
         } else if (armKey == gizmoArmKey) return false;
         if (gizmoReads.Busy()) return false;
-        gizmoArmKey = armKey; gizmoHandle = gizmoReads.Handle();
+        gizmoArmKey = armKey; gizmoHandle = target;
         return true;
     }
 }

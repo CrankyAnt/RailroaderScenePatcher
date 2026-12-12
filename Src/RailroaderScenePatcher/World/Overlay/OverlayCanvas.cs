@@ -25,18 +25,18 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     bool visible;
 
     sealed class Parts {
-        internal Parts(Canvas canvas, OverlayLayer[] layers, Action draw, TextMeshProUGUI measurer) {
+        internal Parts(Canvas canvas, OverlayLayer[] layers, Action<OverlayCanvas> draw, TextMeshProUGUI measurer) {
             Canvas = canvas; Layers = layers; Draw = draw; Measurer = measurer;
         }
         internal Canvas Canvas { get; }
         internal OverlayLayer[] Layers { get; }
-        internal Action Draw { get; }
+        internal Action<OverlayCanvas> Draw { get; }
         internal TextMeshProUGUI Measurer { get; }
     }
 
     Parts Built => parts ?? throw new InvalidOperationException("The world overlay canvas has been released.");
 
-    internal static OverlayCanvas Create(Transform owner, Action draw) {
+    internal static OverlayCanvas Create(Transform owner, Action<OverlayCanvas> draw) {
         var layer = Layers.UI;
         if (layer < 0 || layer > 31) throw new InvalidOperationException("Native UI layer unavailable");
         var root = new GameObject("CrankyAnt Scene Patcher world overlay", typeof(RectTransform), typeof(Canvas));
@@ -48,7 +48,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         return host;
     }
 
-    void Build(Action onDraw) {
+    void Build(Action<OverlayCanvas> onDraw) {
         var canvas = GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.scaleFactor = 1;
@@ -121,7 +121,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         if (parts == null) return;
         var canvas = parts.Canvas;
         var layers = parts.Layers;
-        try { parts.Draw(); }
+        try { parts.Draw(this); }
         finally {
             var frame = Time.frameCount;
             var any = false;

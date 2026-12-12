@@ -719,6 +719,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         catch (InvalidOperationException) { return null; }
     }
 
+    internal PatchEngine Engine => engine;
     public DependentOutput OutputOf(object? resolved) => engine.Output(resolved);
 
     (SceneObservation? Observation, object? Target) inspectedOutput, inspectedGroupOutput;
