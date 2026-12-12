@@ -75,7 +75,7 @@ public sealed class GizmoController : SceneGizmoBase {
     internal void Hold() {
         if (!Shown || Active) return;
         holding = true;
-        try { shown = ShownPlacement(Target); Pose(); } catch { }
+        try { shown = ShownPlacement(Target); Pose(); } catch { shown = null; }
     }
 
     internal void Rebind(InspectedTarget inspection) {
