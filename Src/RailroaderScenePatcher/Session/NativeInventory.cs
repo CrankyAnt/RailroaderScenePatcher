@@ -748,7 +748,7 @@ internal sealed class NativeInventory : IInspectionScene {
 
         void CheckDetection(GradeCrossingController? controller, FamilyObservationDetails? details, Editability edit) {
             if (detection.Count == 0) return;
-            var coverageRefusal = details?.Refusal is { Detail: not null } own ? own
+            var coverageRefusal = details?.Refusal is { HasValue: true } own ? own
                 : edit.InspectionOnly is { } only && EditReasons.Short(only) is { } shortText ? new Refusal(only.Code, shortText) : null;
             if (!CircuitSpanChecks.Judges(ReferenceEquals(controller, target), edit.Structure, coverageRefusal, edit.SharedPath, out var detectionRefusal)) return;
             Read(() => {
