@@ -25,27 +25,60 @@ namespace RailroaderScenePatcher.World;
 internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>?>? entries, Func<SceneObservation, ObjectMarkingGroupPiece?>? groupPlacementPiece) {
     const float MarkerSize = (float)ObjectMarkingGeometry.MarkerSize;
     const float TrackMinimumRadius = 10f;
-    sealed class Shape {
-        internal SpatialCandidate? Candidate;
-        internal Rect Marker;
-        internal bool Group;
-        internal HelperIcon? Icon;
-        internal readonly List<Rect> Objects = new List<Rect>();
-        internal IReadOnlyList<MarkingPoint>? Outline;
+    abstract class Shape {
+        private protected Shape(Rect marker, IReadOnlyList<MarkingPoint>? outline) { Marker = marker; Outline = outline; }
+        internal Rect Marker { get; }
+        internal IReadOnlyList<MarkingPoint>? Outline { get; }
         internal bool InFrame(Vector2 pointer) => Outline != null && ObjectMarkingGeometry.Contains(Outline, pointer.x, pointer.y);
-        internal ProjectedWorldRibbon? Track;
-        internal Rect Label;
-        internal string? Text;
-        internal Color Color;
-        internal bool Detailed;
-        internal bool Listed;
-        internal bool Strong;
-        internal bool LabelClearsTrack;
-        internal bool Contains(Vector2 pointer) =>
-            Marker.Contains(pointer) || InFrame(pointer) ||
-            (Track != null && Track.Contains(new MarkingPoint(pointer.x, pointer.y)));
+        internal virtual bool Covers(Vector2 pointer) => InFrame(pointer);
+        internal bool Contains(Vector2 pointer) => Marker.Contains(pointer) || Covers(pointer);
     }
-    readonly List<Shape> labels = new List<Shape>();
+    sealed class ObjectShape(Rect marker, IReadOnlyList<MarkingPoint>? outline, HelperIcon? icon, ProjectedWorldRibbon? track) : Shape(marker, outline) {
+        internal HelperIcon? Icon { get; } = icon;
+        internal ProjectedWorldRibbon? Track { get; } = track;
+        internal override bool Covers(Vector2 pointer) => InFrame(pointer) || (Track != null && Track.Contains(new MarkingPoint(pointer.x, pointer.y)));
+    }
+    sealed class GroupShape(Rect marker, IReadOnlyList<MarkingPoint>? outline) : Shape(marker, outline);
+    readonly struct ScreenFrame(Rect bounds, IReadOnlyList<MarkingPoint> outline) {
+        internal Rect Bounds { get; } = bounds;
+        internal IReadOnlyList<MarkingPoint> Outline { get; } = outline;
+    }
+
+    enum Emphasis { Plain, Detailed, Strong }
+    abstract class Mark {
+        private protected Mark(Shape shape, Color color, Emphasis emphasis, string? text) { Shape = shape; Color = color; Emphasis = emphasis; Text = text; }
+        internal Shape Shape { get; }
+        internal Color Color { get; }
+        internal Emphasis Emphasis { get; }
+        internal bool Detailed => Emphasis != Emphasis.Plain;
+        internal string? Text { get; set; }
+    }
+    sealed class CandidateMark(SpatialCandidate candidate, Shape shape, Color color, Emphasis emphasis, string? text, bool labelClearsTrack = false)
+        : Mark(shape, color, emphasis, text) {
+        internal SpatialCandidate Candidate { get; } = candidate;
+        internal bool LabelClearsTrack { get; } = labelClearsTrack;
+    }
+    sealed class GroupMark(GroupShape shape, Color color, Emphasis emphasis, string? text) : Mark(shape, color, emphasis, text);
+    sealed class ChoiceRow(SpatialCandidate candidate, Shape? shape, Color color, string text) {
+        internal SpatialCandidate Candidate { get; } = candidate;
+        internal Shape? Shape { get; } = shape;
+        internal Color Color { get; } = color;
+        internal string Text { get; set; } = text;
+        internal Rect Bounds { get; set; }
+    }
+    sealed class PlacedLabel(Mark mark, Rect bounds, string text) {
+        internal Mark Mark { get; } = mark;
+        internal Rect Bounds { get; } = bounds;
+        internal string Text { get; } = text;
+    }
+    sealed class FrameMarks {
+        internal readonly List<Mark> Drawn = new List<Mark>();
+        internal readonly List<ChoiceRow> Rows = new List<ChoiceRow>();
+        internal bool Labels(SelectionCandidate choice) =>
+            Rows.Any(row => row.Candidate.Choice.Matches(choice))
+            || Drawn.Any(mark => mark is CandidateMark { Text: not null } labelled && labelled.Candidate.Choice.Matches(choice));
+    }
+    readonly List<PlacedLabel> labels = new List<PlacedLabel>();
     IReadOnlyList<Rect> covered = Array.Empty<Rect>();
     float trackRadius;
     readonly Dictionary<Renderer, ObjectMarkingBoxKind> kinds = new Dictionary<Renderer, ObjectMarkingBoxKind>();
@@ -335,15 +368,15 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var row = ChoiceRowAt(pointer);
             listRow = row != null;
             return row == null ? Array.Empty<SelectionCandidate>()
-                : candidates.Where(c => row.Candidate!.Choice.Matches(c.Choice)).Select(c => c.Choice).ToArray();
+                : candidates.Where(c => row.Candidate.Choice.Matches(c.Choice)).Select(c => c.Choice).ToArray();
         }
-        var labelHits = labels.Where(s => s.Label.Contains(pointer)).Select(s => s.Candidate).OfType<SpatialCandidate>().ToArray();
+        var labelHits = labels.Where(label => label.Bounds.Contains(pointer)).Select(label => label.Mark).OfType<CandidateMark>().Select(mark => mark.Candidate).ToArray();
         var shapes = ProjectAll(candidates, camera, origin, chosen, out var measured);
         passProjected = shapes;
         var groups = Groups(candidates, measured, camera, origin, chosen, inspectedMark);
         OwnFrames(candidates, shapes, measured, groups, camera, origin);
         if (Enumerable.Range(0, shapes.Length).Any(i => shapes[i] is { } shape && !groups.Hidden[i] && Marked(shape, candidates[i], camera, origin) && shape.Marker.Contains(pointer))
-            || groups.Shown.Any(group => group.Shape != null && group.Shape.Marker.Contains(pointer))) labelHits = Array.Empty<SpatialCandidate>();
+            || groups.Shown.Any(group => group.Shape is { } shape && shape.Marker.Contains(pointer))) labelHits = Array.Empty<SpatialCandidate>();
         if (labelHits.Length != 0)
             return candidates.Where(c => labelHits.Any(hit => hit.Choice.Matches(c.Choice))).Select(c => c.Choice).ToArray();
         var result = Resolve(candidates, shapes, groups, camera, origin, pointer);
@@ -351,7 +384,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         return result.Objects.Select(i => candidates[i].Choice).ToArray();
     }
     Vector2 lastPick;
-    readonly List<Shape> choiceRows = new List<Shape>();
+    readonly List<ChoiceRow> choiceRows = new List<ChoiceRow>();
     (OverlayCanvas On, OverlayChoiceList List)? choiceList;
     internal Rect ChoiceBounds => choiceRows.Count == 0 || choiceList is not { } shown ? default : shown.List.Bounds;
     internal void PlaceChoiceListAt(Vector2 pointer) { lastPick = pointer; choiceHeld = null; ResetChoiceList(); }
@@ -364,31 +397,33 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         at = projected;
         return InFront(camera, projected);
     }
-    void HoldChoiceList(Shape[] rows, Camera camera, Vector3 origin) {
+    void HoldChoiceList(ChoiceRow[] rows, Camera camera, Vector3 origin) {
         var best = Single.PositiveInfinity;
         foreach (var row in rows) {
-            var candidate = row.Candidate!;
-            var marked = candidate.Observation != null && row.Marker.width > 0;
+            var candidate = row.Candidate;
+            var marker = candidate.Observation != null ? row.Shape?.Marker : null;
+            var marked = marker.HasValue;
             for (var i = marked ? candidate.Points.Length - 1 : 0; i < candidate.Points.Length; i++) {
-                Vector2 at = row.Marker.center;
-                if (!marked && !PointOf(candidate, i, camera, origin, out at)) continue;
+                Vector2 at;
+                if (marker is { } shown) at = shown.center;
+                else if (!PointOf(candidate, i, camera, origin, out at)) continue;
                 var distance = (at - lastPick).sqrMagnitude;
                 if (!(distance < best)) continue;
                 best = distance; choiceHeld = candidate.Choice; choiceHeldMarker = marked; choiceHeldPoint = i; choiceOffset = lastPick - at;
             }
         }
     }
-    bool ChoiceAnchor(Shape[] rows, Camera camera, Vector3 origin, out Vector2 anchor) {
+    bool ChoiceAnchor(ChoiceRow[] rows, Camera camera, Vector3 origin, out Vector2 anchor) {
         anchor = lastPick;
         if (choiceHeld == null) HoldChoiceList(rows, camera, origin);
         if (choiceHeld == null) return true;
-        Shape? held = null;
-        foreach (var row in rows) if (ReferenceEquals(row.Candidate!.Choice, choiceHeld)) { held = row; break; }
+        ChoiceRow? held = null;
+        foreach (var row in rows) if (ReferenceEquals(row.Candidate.Choice, choiceHeld)) { held = row; break; }
         if (held == null) return false;
         Vector2 now;
-        if (choiceHeldMarker && held.Marker.width > 0) now = held.Marker.center;
+        if (choiceHeldMarker && held.Shape is { } heldShape) now = heldShape.Marker.center;
         else {
-            var heldCandidate = held.Candidate!;
+            var heldCandidate = held.Candidate;
             var points = heldCandidate.Points;
             if (!PointOf(heldCandidate, choiceHeldMarker ? points.Length / 2 : choiceHeldPoint, camera, origin, out now)) return false;
             if (now.x < 0 || now.x > Screen.width || now.y < 0 || now.y > Screen.height) return false;
@@ -404,23 +439,23 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         choiceRows.Clear();
         choiceList?.List.Reset();
     }
-    Shape? ChoiceRowAt(Vector2 pointer) => choiceRows.FirstOrDefault(row => row.Label.Contains(pointer));
+    ChoiceRow? ChoiceRowAt(Vector2 pointer) => choiceRows.FirstOrDefault(row => row.Bounds.Contains(pointer));
     internal bool OverChoiceChrome(Vector2 pointer) => ChoiceBounds.Contains(pointer) && ChoiceRowAt(pointer) == null;
     internal void PressChoiceChrome(Vector2 pointer) => choiceList?.List.Press(pointer);
     internal void ScrollChoiceList(float wheel) => choiceList?.List.Scroll(wheel);
     static WorldPickResult Resolve(SpatialCandidate[] candidates, Shape?[] shapes, GroupLayout groups, Camera camera, Vector3 origin, Vector2 pointer) {
         PickTarget Target(Shape? shape, bool marked) => shape == null ? new PickTarget(0, 0, false, false)
-            : new PickTarget(shape.Marker.center.x, shape.Marker.center.y, marked, shape.InFrame(pointer) || (shape.Track != null && shape.Track.Contains(new MarkingPoint(pointer.x, pointer.y))));
+            : new PickTarget(shape.Marker.center.x, shape.Marker.center.y, marked, shape.Covers(pointer));
         var targets = new PickTarget[shapes.Length];
         for (var i = 0; i < shapes.Length; i++) targets[i] = !groups.Absent[i] && shapes[i] is { } shape ? Target(shape, Marked(shape, candidates[i], camera, origin)) : Target(null, false);
         return WorldPick.Resolve(pointer.x, pointer.y, targets, groups.Shown.Select(group => new PickGroup(Target(group.Shape, true), group.Members, group.Own, group.Kind, group.ChoiceRoot)).ToArray());
     }
 
-    sealed class ShownGroup(int[] members, int[] own, int choiceRoot, Shape? shape, ComplexKind kind, string text) {
+    sealed class ShownGroup(int[] members, int[] own, int choiceRoot, GroupShape? shape, ComplexKind kind, string text) {
         internal readonly int[] Members = members;
         internal readonly int[] Own = own;
         internal readonly int ChoiceRoot = choiceRoot;
-        internal readonly Shape? Shape = shape;
+        internal readonly GroupShape? Shape = shape;
         internal readonly ComplexKind Kind = kind;
         internal readonly string Text = text;
     }
@@ -682,7 +717,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var choiceRoot = groups[g].ChoiceRoot < 0 ? -1 : indices[groups[g].ChoiceRoot];
             var top = groups[g].Stands < 0 ? null : objects[groups[g].Stands].Observation;
             var text = InventoryPresentationState.GroupMarkerText(top?.DisplayName ?? (root != null ? root.name : null), InventoryPresentationState.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None));
-            shown.Add(new ShownGroup(members, own, choiceRoot, GroupShape(marking, camera), groups[g].Kind, text));
+            shown.Add(new ShownGroup(members, own, choiceRoot, ProjectGroup(marking, camera), groups[g].Kind, text));
         }
         layout.Shown = shown.ToArray();
         return layout;
@@ -727,33 +762,40 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         return ScreenRect.FromEdges(view.xMin, Screen.height - view.yMax, view.xMax, Screen.height - view.yMin);
     }
     internal static WorldBasis Basis(Transform transform) => new WorldBasis(Point(transform.right), Point(transform.up), Point(transform.forward));
-    static Vector3 ApplyVisibleFrame(Shape shape, ScreenRect rawFrame, IReadOnlyList<MarkingPoint> outline, Camera camera, WorldPoint? marker, bool clipOutline = true) {
+    static (Vector3 Anchor, ScreenFrame Frame) VisibleFrame(ScreenRect rawFrame, IReadOnlyList<MarkingPoint> outline, Camera camera, WorldPoint? marker,
+        bool clipOutline = true) {
         var rect = ToUnityRect(ObjectMarkingGeometry.VisibleFrame(rawFrame));
-        shape.Objects.Add(rect);
-        shape.Outline = clipOutline ? ObjectMarkingGeometry.VisibleOutline(outline) : outline;
-        return MarkerOn(camera, marker, rect);
+        var frame = new ScreenFrame(rect, clipOutline ? ObjectMarkingGeometry.VisibleOutline(outline) : outline);
+        return (MarkerOn(camera, marker, rect), frame);
     }
-    static void ApplyMarkerFallback(Shape shape, Vector3 anchor) {
-        shape.Outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
+    static ScreenFrame MarkerFrame(Vector3 anchor) {
+        var outline = ObjectMarkingGeometry.MarkerOutline(anchor.x, anchor.y);
         var half = (float)(ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin);
-        shape.Objects.Add(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half));
+        return new ScreenFrame(new Rect(anchor.x - half, anchor.y - half, 2 * half, 2 * half), outline);
     }
-    static Shape? FinalizeMarker(Shape shape, Vector3 anchor) {
-        shape.Marker = new Rect(anchor.x - MarkerSize / 2, anchor.y - MarkerSize / 2, MarkerSize, MarkerSize);
+    static Rect MarkerAt(Vector3 anchor) => new Rect(anchor.x - MarkerSize / 2, anchor.y - MarkerSize / 2, MarkerSize, MarkerSize);
+    static bool OnScreen(Rect marker, ScreenFrame? frame, ProjectedWorldRibbon? track) {
         var screen = new Rect(0, 0, Screen.width, Screen.height);
-        return screen.Overlaps(shape.Marker) || shape.Objects.Any(screen.Overlaps) || (shape.Track != null && shape.Track.Ribbon.Count != 0) ? shape : null;
+        return screen.Overlaps(marker) || (frame is { } framed && screen.Overlaps(framed.Bounds)) || (track != null && track.Ribbon.Count != 0);
     }
-    static Shape? GroupShape(GroupMarking marking, Camera camera, bool showDetails = false) {
-        var shape = new Shape { Group = true };
+    static ObjectShape? ObjectAt(Vector3 anchor, ScreenFrame? frame = null, HelperIcon? icon = null, ProjectedWorldRibbon? track = null) {
+        var marker = MarkerAt(anchor);
+        return OnScreen(marker, frame, track) ? new ObjectShape(marker, frame?.Outline, icon, track) : null;
+    }
+    static GroupShape? ProjectGroup(GroupMarking marking, Camera camera, bool showDetails = false) {
         var anchor = ScreenPoint(camera, Vector(marking.Marker), Vector3.zero);
-        if (marking.Frame is { } groupFrame && marking.Outline is { } groupOutline) anchor = ApplyVisibleFrame(shape, groupFrame, groupOutline, camera, marking.Marker);
-        else if (!InFront(camera, anchor)) return null;
-        else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame) ApplyMarkerFallback(shape, anchor);
-        return FinalizeMarker(shape, anchor);
+        ScreenFrame? frame = null;
+        if (marking.Frame is { } groupFrame && marking.Outline is { } groupOutline) {
+            var visible = VisibleFrame(groupFrame, groupOutline, camera, marking.Marker);
+            anchor = visible.Anchor; frame = visible.Frame;
+        } else if (!InFront(camera, anchor)) return null;
+        else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame) frame = MarkerFrame(anchor);
+        var marker = MarkerAt(anchor);
+        return OnScreen(marker, frame, null) ? new GroupShape(marker, frame?.Outline) : null;
     }
     SpatialCandidate? inspectedMark;
     static bool Marked(Shape shape, SpatialCandidate candidate, Camera camera, Vector3 origin) =>
-        shape.Track == null || (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude <= TrackMarkerDistance;
+        shape is not ObjectShape { Track: not null } || (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude <= TrackMarkerDistance;
 
     internal enum WorldMark { Inspected, Marker, CandidateHover, CandidateSelected, Relation, RelationHover }
     const double TrackMarkerDistance = 500;
@@ -766,19 +808,17 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         WorldMark.RelationHover => new Color(.3f, .78f, .2f),
         _ => new Color(.8156863f, .7950737f, .746353f)
     };
-    static WorldMark CandidateMark(bool clicked, bool hovered) =>
+    static WorldMark OfferMark(bool clicked, bool hovered) =>
         clicked ? WorldMark.CandidateSelected : hovered ? WorldMark.CandidateHover : WorldMark.Marker;
-    static int DrawRank(Shape shape) => shape.Strong ? 2 : shape.Detailed ? 1 : 0;
+    static int DrawRank(Mark mark) => mark.Emphasis switch { Emphasis.Strong => 2, Emphasis.Detailed => 1, _ => 0 };
     internal static readonly Color Gold = Tone(WorldMark.Inspected);
-    void Relation(List<Shape> shapes, SpatialCandidate? relation, string label, Camera camera, Vector3 origin, Vector2 pointer, bool quietLabel = false) {
-        if (relation == null || relation.Points.Length == 0 || shapes.Any(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(relation.Choice))) return;
+    void Relation(FrameMarks marks, SpatialCandidate? relation, string label, Camera camera, Vector3 origin, Vector2 pointer, bool quietLabel = false) {
+        if (relation == null || relation.Points.Length == 0 || marks.Labels(relation.Choice)) return;
         var shape = Project(relation, camera, origin);
         if (shape == null) return;
         var hovered = shape.Contains(pointer);
-        shape.Color = Tone(hovered ? WorldMark.RelationHover : WorldMark.Relation);
-        shape.Detailed = true;
-        shape.Text = !quietLabel || hovered ? ObjectLabel(relation, label) : null;
-        shapes.Add(shape);
+        marks.Drawn.Add(new CandidateMark(relation, shape, Tone(hovered ? WorldMark.RelationHover : WorldMark.Relation), Emphasis.Detailed,
+            !quietLabel || hovered ? ObjectLabel(relation, label) : null));
     }
     const int ReuseFrames = 30;
     const int IncompleteFrames = 4;
@@ -801,7 +841,6 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         viewKey[k++] = origin.x; viewKey[k++] = origin.y; viewKey[k++] = origin.z;
         viewKey[k] = inventoryCount;
     }
-    static void Unmark(Shape shape) { shape.Text = null; shape.Label = default; shape.Listed = false; shape.Strong = false; shape.Detailed = false; }
     internal void Draw(SpatialCandidate[] candidates, PendingSelection? pending, SpatialCandidate? source, bool hasSource, SpatialCandidate? confirmed, SpatialCandidate? followed,
         IReadOnlyList<SpatialCandidate>? bound, Camera camera, Vector3 origin, IReadOnlyList<Rect> uiBounds, OverlayCanvas canvas, SpatialCandidate? trackPoint = null,
         SpatialCandidate? entered = null, IReadOnlyList<SpatialCandidate>? ends = null, CoverageRoutes? routes = null, bool quietBound = false) {
@@ -813,17 +852,17 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var snapshot = entries?.Invoke();
         FillViewKey(camera, origin, snapshot?.Count ?? -1);
         try {
-        var shapes = new List<Shape>();
+        var marks = new FrameMarks();
         var mouse = Input.mousePosition;
         var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
         var overUi = covered.Any(r => r.Contains(pointer));
         var listOpen = pending is { ListOpen: true } ? pending : null;
         bool several = listOpen != null;
         var overChoice = several && ChoiceBounds.Contains(pointer);
-        var labelHit = overUi ? null : overChoice ? ChoiceRowAt(pointer)
-            : labels.FirstOrDefault(label => label.Candidate != null && label.Label.Contains(pointer));
-        var labelHitChoice = labelHit?.Candidate!.Choice;
-        var labelHitListed = labelHit != null && labelHit.Listed;
+        var labelHit = overUi ? null : overChoice ? ChoiceRowAt(pointer)?.Candidate
+            : labels.Where(label => label.Bounds.Contains(pointer)).Select(label => label.Mark).OfType<CandidateMark>().FirstOrDefault()?.Candidate;
+        var labelHitChoice = labelHit?.Choice;
+        var labelHitListed = labelHit != null && overChoice;
         labels.Clear();
         if (source == null || keptSource == null || !source.Choice.Matches(keptSource.Choice)) keptSource = source;
         passInputs[0] = candidates; passInputs[1] = pending?.Candidate; passInputs[2] = keptSource; passInputs[3] = snapshot;
@@ -865,8 +904,6 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             reuse.Keep(viewKey, passInputs, Time.frameCount, !passIncomplete && !budget.Exhausted);
             keptPass = (projected, measured, groups);
         }
-        foreach (var kept in projected) if (kept != null) Unmark(kept);
-        foreach (var group in groups.Shown) if (group.Shape != null) Unmark(group.Shape);
         var pointed = pending == null || overUi || overChoice || labelHit != null ? null : Resolve(candidates, projected, groups, camera, origin, pointer);
         var under = pointed?.HoveredObjects ?? Array.Empty<int>();
         var offers = listOpen?.Offers;
@@ -875,77 +912,71 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             bool inOffers = pending != null && pending.Offers.Contains(candidate.Choice);
             bool chosen = pending != null && ReferenceEquals(candidate.Choice, pending.Candidate);
             bool offered = inOffers && (several || chosen);
-            bool rowHovered = inOffers && (overUi && ReferenceEquals(candidate.Choice, pending!.Highlight) ||
+            bool rowHovered = inOffers && (overUi && ReferenceEquals(candidate.Choice, pending?.Highlight) ||
                 ReferenceEquals(candidate.Choice, labelHitChoice) && (chosen || (several && labelHitListed)));
             if (groups.Hidden[index]) {
                 if (!offered || !several) continue;
                 shape = rowHovered ? Project(candidate, camera, origin, Double.PositiveInfinity, out _) : null;
             }
-            if (shape == null && offered && several) shape = new Shape { Candidate = candidate };
-            if (shape == null) continue;
             bool hovered = under.Contains(index) || rowHovered;
-            shape.Color = Tone(CandidateMark(chosen, hovered));
-            shape.Detailed = chosen || hovered;
-            shape.Listed = offered && several;
-            shape.Strong = rowHovered;
-            if (offered) shape.Text = listOpen != null ? ObjectLabel(candidate, listOpen.Number(candidate.Choice) + "  ", offers)
-                : ObjectLabel(candidate, "Candidate: ", kind: true);
-            if (shape.Listed || shape.Detailed || Marked(shape, candidate, camera, origin)) shapes.Add(shape);
+            var color = Tone(OfferMark(chosen, hovered));
+            var emphasis = rowHovered ? Emphasis.Strong : chosen || hovered ? Emphasis.Detailed : Emphasis.Plain;
+            if (offered && listOpen != null) {
+                marks.Rows.Add(new ChoiceRow(candidate, shape, color, ObjectLabel(candidate, listOpen.Number(candidate.Choice) + "  ", offers)));
+                if (shape != null) marks.Drawn.Add(new CandidateMark(candidate, shape, color, emphasis, null));
+            } else if (shape != null && (emphasis != Emphasis.Plain || Marked(shape, candidate, camera, origin)))
+                marks.Drawn.Add(new CandidateMark(candidate, shape, color, emphasis, offered ? ObjectLabel(candidate, "Candidate: ", kind: true) : null));
         }
         for (var index = 0; index < groups.Shown.Length; index++) {
             var group = groups.Shown[index];
-            if (group.Shape == null) continue;
+            if (group.Shape is not { } groupShape) continue;
             bool hovered = pointed != null && pointed.Groups.Contains(index);
             bool open = pending != null && several && group.Members.Any(m => groups.Hidden[m] && pending.Offers.Contains(candidates[m].Choice));
-            group.Shape.Color = Tone(CandidateMark(open && !hovered, hovered));
-            group.Shape.Detailed = open || hovered;
-            group.Shape.Text = hovered && !open ? group.Text : null;
-            shapes.Add(group.Shape);
+            marks.Drawn.Add(new GroupMark(groupShape, Tone(OfferMark(open && !hovered, hovered)), open || hovered ? Emphasis.Detailed : Emphasis.Plain,
+                hovered && !open ? group.Text : null));
         }
         if (source != null && source.Points.Length > 0) {
-            var marked = shapes.FirstOrDefault(s => s.Text != null && s.Candidate != null && s.Candidate.Choice.Matches(source.Choice));
+            var markedRow = marks.Rows.FirstOrDefault(row => row.Candidate.Choice.Matches(source.Choice));
+            var marked = marks.Drawn.OfType<CandidateMark>().FirstOrDefault(mark => mark.Text != null && mark.Candidate.Choice.Matches(source.Choice));
             var shape = Project(source, camera, origin, Double.PositiveInfinity, out _, fresh: GizmoController.IsShown);
-            if (marked != null) {
+            if (markedRow != null) {
+                if (hasSource) markedRow.Text = ObjectLabel(source, "Inspected: ");
+            } else if (marked != null) {
                 if (hasSource) marked.Text = ObjectLabel(source, "Inspected: ");
-            } else if (shape != null) {
-                shape.Color = Gold;
-                shape.Detailed = true;
-                shapes.Add(shape);
-            }
+            } else if (shape != null) marks.Drawn.Add(new CandidateMark(source, shape, Gold, Emphasis.Detailed, null));
         }
         if (trackPoint != null) {
             var cut = trackPoint.Path != null;
-            var mark = Project(trackPoint, camera, origin);
-            if (mark != null) mark.LabelClearsTrack = cut;
-            AddGoldMark(shapes, mark, (cut ? "Front of the car cut: " : "Track point: ") + Short(trackPoint.Choice.Label));
+            AddGoldMark(marks, trackPoint, Project(trackPoint, camera, origin), (cut ? "Front of the car cut: " : "Track point: ") + Short(trackPoint.Choice.Label), cut);
         }
-        if (ends != null) foreach (var end in ends) AddGoldMark(shapes, Project(end, camera, origin, Double.PositiveInfinity, out _), end.Choice.Label);
-        Relation(shapes, confirmed, "Confirmed choice: ", camera, origin, pointer);
+        if (ends != null) foreach (var end in ends) AddGoldMark(marks, end, Project(end, camera, origin, Double.PositiveInfinity, out _), end.Choice.Label);
+        Relation(marks, confirmed, "Confirmed choice: ", camera, origin, pointer);
         if (SelectionOffers.ShowsCurrentRelations(confirmed != null)) {
-            Relation(shapes, followed, "Follows: ", camera, origin, pointer);
-            if (bound != null) foreach (var relation in bound) Relation(shapes, relation, "Bound: ", camera, origin, pointer, quietBound);
+            Relation(marks, followed, "Follows: ", camera, origin, pointer);
+            if (bound != null) foreach (var relation in bound) Relation(marks, relation, "Bound: ", camera, origin, pointer, quietBound);
         }
-        Relation(shapes, entered, "Entered segment: ", camera, origin, pointer);
+        Relation(marks, entered, "Entered segment: ", camera, origin, pointer);
         var zones = VisibleWorld(uiBounds);
-        var listed = listOpen == null ? Array.Empty<Shape>() : shapes.Where(s => s.Listed).OrderBy(s => listOpen.Number(s.Candidate!.Choice)).ToArray();
-        foreach (var shape in shapes) {
-            if (shape.Text is not { } text || shape.Listed) continue;
-            shape.Label = PlaceLabel(shape, text, shapes, (canvas, uiBounds, zones));
-            if (shape.Label.width > 0) labels.Add(shape);
+        var listed = listOpen == null ? Array.Empty<ChoiceRow>() : marks.Rows.OrderBy(row => listOpen.Number(row.Candidate.Choice)).ToArray();
+        var drawn = marks.Drawn;
+        foreach (var mark in drawn) {
+            if (mark.Text is not { } text) continue;
+            var placed = PlaceLabel(mark, text, drawn, (canvas, uiBounds, zones));
+            if (placed.width > 0) labels.Add(new PlacedLabel(mark, placed, text));
         }
-        DrawTracks(shapes, canvas.Layer(OverlayLayerId.Ribbons), routes, origin);
-        DrawOutlines(shapes, canvas.Layer(OverlayLayerId.Frames));
-        DrawIcons(shapes, canvas);
+        DrawTracks(drawn, canvas.Layer(OverlayLayerId.Ribbons), routes, origin);
+        DrawOutlines(drawn, canvas.Layer(OverlayLayerId.Frames));
+        DrawIcons(drawn, canvas);
         var markers = canvas.Layer(OverlayLayerId.Markers);
         markers.Show();
         markers.Shapes.Clear();
-        for (var rank = 0; rank <= 2; rank++) foreach (var shape in shapes) if (DrawRank(shape) == rank) DrawShape(shape, markers.Shapes);
+        for (var rank = 0; rank <= 2; rank++) foreach (var mark in drawn) if (DrawRank(mark) == rank) DrawShape(mark, markers.Shapes);
         markers.Shapes.Apply();
         var labelLayer = canvas.Layer(OverlayLayerId.Labels);
         if (labelViews is not { } views || !ReferenceEquals(views.On, canvas)) labelViews = views = (canvas, labelLayer.Pool((host, parent) => new OverlayLabel(host, parent)));
         labelLayer.Show();
         views.Pool.Begin();
-        foreach (var label in labels) views.Pool.Next().Set(label.Label, label.Color, label.Text!);
+        foreach (var label in labels) views.Pool.Next().Set(label.Bounds, label.Mark.Color, label.Text);
         views.Pool.End();
         if (listed.Length == 0 || zones.Count == 0) ResetChoiceList();
         else if (!ChoiceAnchor(listed, camera, origin, out var listAt)) HideChoiceList();
@@ -956,10 +987,10 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
 
     (OverlayCanvas On, OverlayIcons Icons)? iconViews;
     (OverlayCanvas On, OverlayPool<OverlayLabel> Pool)? labelViews;
-    void DrawIcons(List<Shape> shapes, OverlayCanvas canvas) {
+    void DrawIcons(List<Mark> marks, OverlayCanvas canvas) {
         OverlayIcons? drawn = null;
-        foreach (var shape in shapes) {
-            if (!shape.Icon.HasValue || shape.Marker.width == 0) continue;
+        foreach (var mark in marks) {
+            if (mark.Shape is not ObjectShape { Icon: { } icon } shape) continue;
             if (drawn == null) {
                 var layer = canvas.Layer(OverlayLayerId.HelperIcons);
                 if (iconViews is not { } views || !ReferenceEquals(views.On, canvas)) iconViews = views = (canvas, new OverlayIcons(canvas, layer.Root));
@@ -967,7 +998,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 drawn = views.Icons;
                 drawn.Clear();
             }
-            drawn.Add(shape.Icon.Value, shape.Marker.center);
+            drawn.Add(icon, shape.Marker.center);
         }
         drawn?.Apply();
     }
@@ -975,23 +1006,22 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         foreach (var id in new[] { OverlayLayerId.Ribbons, OverlayLayerId.Frames, OverlayLayerId.HelperIcons, OverlayLayerId.Markers, OverlayLayerId.Labels, OverlayLayerId.ChoiceList }) canvas.Layer(id).Hide();
     }
 
-    static void AddGoldMark(List<Shape> shapes, Shape? mark, string text) {
-        if (mark == null) return;
-        mark.Color = Gold; mark.Detailed = true; mark.Text = text;
-        shapes.Add(mark);
+    static void AddGoldMark(FrameMarks marks, SpatialCandidate candidate, Shape? shape, string text, bool labelClearsTrack = false) {
+        if (shape == null) return;
+        marks.Drawn.Add(new CandidateMark(candidate, shape, Gold, Emphasis.Detailed, text, labelClearsTrack));
     }
-    void DrawChoiceList(Shape[] rows, List<Rect> zones, OverlayCanvas canvas, Vector2 anchor, Vector2 pointer, bool hovering) {
+    void DrawChoiceList(ChoiceRow[] rows, List<Rect> zones, OverlayCanvas canvas, Vector2 anchor, Vector2 pointer, bool hovering) {
         if (choiceList is not { } shown || !ReferenceEquals(shown.On, canvas)) choiceList = shown = (canvas, new OverlayChoiceList(canvas, canvas.Layer(OverlayLayerId.ChoiceList)));
         var list = shown.List;
         choiceRows.Clear();
         var texts = new string[rows.Length];
         var stripes = new Color[rows.Length];
-        for (var i = 0; i < rows.Length; i++) { texts[i] = rows[i].Text!; stripes[i] = rows[i].Color; }
+        for (var i = 0; i < rows.Length; i++) { texts[i] = rows[i].Text; stripes[i] = rows[i].Color; }
         if (!list.Draw(anchor, texts, stripes, zones, LabelMaximumWidth, pointer, hovering)) return;
         for (var i = 0; i < rows.Length; i++) {
             var clickable = list.RowRect(i);
             if (clickable.height <= 0) continue;
-            rows[i].Label = clickable;
+            rows[i].Bounds = clickable;
             choiceRows.Add(rows[i]);
         }
     }
@@ -1124,7 +1154,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (!TryPlacementPieceOf(candidate.Observation, allowBudget, out var groupPiece)) {
                 passIncomplete = true;
                 lastWaits = true;
-                return InFront(camera, anchor) ? FinalizeMarker(new Shape { Candidate = candidate }, anchor) : null;
+                return InFront(camera, anchor) ? ObjectAt(anchor) : null;
             }
             if (groupPiece != null) {
                 if (far && !InFront(camera, anchor)) return null;
@@ -1132,21 +1162,19 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 var whole = crossingOf.TryGetValue(root, out var crossing) ? CrossingPieceOf(crossing, origin, details, allowBudget) : null;
                 var world = whole ?? GroupPlacement.InScene(groupPiece, root.transform, origin);
                 var marking = ObjectMarkingGeometry.GroupFrame(world, passEye, whole != null ? null : (Func<double, double, double?>)GroundAt, PassProjection, passView, details);
-                var group = GroupShape(marking, camera, details);
-                if (group != null) group.Candidate = candidate;
-                return group;
+                return ProjectGroup(marking, camera, details);
             }
         }
-        var shape = new Shape { Candidate = candidate };
+        ScreenFrame? frame = null;
+        HelperIcon? icon = null;
+        ProjectedWorldRibbon? track = null;
         if (candidate.Observation is { } observation && candidate.Choice.Handle is GameObject go && go != null) {
             if (far) {
                 if (!InFront(camera, anchor)) return null;
-                if (FinalizeMarker(shape, anchor) == null) return null;
+                if (!OnScreen(MarkerAt(anchor), null, null)) return null;
                 var farKey = KeyOf(candidate, go, observation.Family);
-                if (!geometry.TryGet(farKey, out var farKept) || !farKept.Holds(go, origin, candidate.Position)) {
-                    shape.Icon = HelperIcons.ForFamily(observation.Family);
-                    return shape;
-                }
+                if (!geometry.TryGet(farKey, out var farKept) || !farKept.Holds(go, origin, candidate.Position))
+                    return ObjectAt(anchor, icon: HelperIcons.ForFamily(observation.Family));
             }
             var decisions = observing ? new FrameDecisions() : null;
             Renderer[]? renderers = null;
@@ -1156,7 +1184,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 if (allowBudget && BudgetExhausted) {
                     passIncomplete = true;
                     lastWaits = true;
-                    return InFront(camera, anchor) ? FinalizeMarker(shape, anchor) : null;
+                    return InFront(camera, anchor) ? ObjectAt(anchor) : null;
                 }
                 kept = Measure(candidate, observation, go, origin, decisions, out renderers, ref lods);
                 if (!fresh) { if (!kept.Waits && !kept.Moves) geometry.Keep(key, kept); else geometry.Remove(key); }
@@ -1174,18 +1202,19 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 } else {
                     var pivot = go.transform.position;
                     var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), PassProjection, passView, frameDistance, Basis(go.transform));
-                    shape.Icon = IconOf(observation.Family, go);
+                    icon = IconOf(observation.Family, go);
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
-                    if (helper.Frame is { } helperFrame && helper.Outline is { } helperOutline) anchor = ApplyVisibleFrame(shape, helperFrame, helperOutline, camera, Point(pivot), clipOutline: false);
+                    if (helper.Frame is { } helperFrame && helper.Outline is { } helperOutline)
+                        (anchor, frame) = VisibleFrame(helperFrame, helperOutline, camera, Point(pivot), clipOutline: false);
                 }
             } else if (result.Frame is { } objectFrame && result.Outline is { } objectOutline) {
-                anchor = ApplyVisibleFrame(shape, objectFrame, objectOutline, camera, result.Marker);
+                (anchor, frame) = VisibleFrame(objectFrame, objectOutline, camera, result.Marker);
             } else if (result.Marker.HasValue && InFront(camera, ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero))) {
                 anchor = ScreenPoint(camera, Vector(result.Marker.Value), Vector3.zero);
                 if (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))
-                    ApplyMarkerFallback(shape, anchor);
+                    frame = MarkerFrame(anchor);
             } else if (InFront(camera, anchor) && (frameDistance > ObjectMarkingGeometry.FrameDistance || ObjectMarkingGeometry.FramesMarker((camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude))) {
-                ApplyMarkerFallback(shape, anchor);
+                frame = MarkerFrame(anchor);
             }
             if (decisions != null && renderers != null && !(result.Distance > ObservationRange)) Observe(candidate, renderers, lods ?? LodsOf(go), decisions, result, view, Basis(go.transform),
                 (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude);
@@ -1204,18 +1233,18 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
                         throw new InvalidOperationException("The game returned an invalid track selection radius. Include the Player log. " + PatcherLog.ReportToAuthor);
                 }
-                shape.Track = WorldRibbonGeometry.ProjectCurve(candidate.ControlPoints.Select(Point).ToArray(), trackRadius, clipPoint, viewRect, TrackMinimumRadius);
+                track = WorldRibbonGeometry.ProjectCurve(candidate.ControlPoints.Select(Point).ToArray(), trackRadius, clipPoint, viewRect, TrackMinimumRadius);
             }
             if (candidate.Path != null && candidate.Path.Length >= 2)
-                shape.Track = WorldRibbonGeometry.ProjectPath(candidate.Path.Select(Point).ToArray(), StarterCutRule.CarHalfWidth, clipPoint, viewRect, 2);
+                track = WorldRibbonGeometry.ProjectPath(candidate.Path.Select(Point).ToArray(), StarterCutRule.CarHalfWidth, clipPoint, viewRect, 2);
         }
         if (!InFront(camera, anchor)) {
-            if (shape.Track == null || shape.Track.Ribbon.Count == 0) return null;
-            var triangle = shape.Track.Ribbon[0];
+            if (track == null || track.Ribbon.Count == 0) return null;
+            var triangle = track.Ribbon[0];
             anchor = new Vector3((float)((triangle.A.X + triangle.B.X + triangle.C.X) / 3),
                 (float)((triangle.A.Y + triangle.B.Y + triangle.C.Y) / 3), camera.nearClipPlane);
         }
-        return FinalizeMarker(shape, anchor);
+        return ObjectAt(anchor, frame, icon, track);
     }
 
     static string Short(string? label) {
@@ -1369,13 +1398,16 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         return zones;
     }
 
-    Rect PlaceLabel(Shape shape, string text, List<Shape> shapes, (OverlayCanvas Canvas, IReadOnlyList<Rect> Panels, List<Rect> Zones) layout) {
+    Rect PlaceLabel(Mark mark, string text, List<Mark> marks, (OverlayCanvas Canvas, IReadOnlyList<Rect> Panels, List<Rect> Zones) layout) {
         if (layout.Zones.Count == 0) return default;
-        var marker = shape.Marker;
+        var marker = mark.Shape.Marker;
         var size = OverlayLabel.Size(layout.Canvas, text, LabelMaximumWidth);
-        var placed = labels.Select(s => ToScreenRect(s.Label)).ToArray();
-        var blocked = layout.Panels.Select(ToScreenRect).Concat(shapes.Where(s => !ReferenceEquals(s, shape) && s.Marker.width > 0 && (s.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot).Select(s => ToScreenRect(s.Marker)))
-            .Concat(shape.LabelClearsTrack && shape.Track != null ? WorldStrokeGeometry.ClipTriangles(shape.Track.Ribbon, WholeScreen()).Select(TriangleBounds) : Enumerable.Empty<ScreenRect>()).ToArray();
+        var placed = labels.Select(label => ToScreenRect(label.Bounds)).ToArray();
+        var blocked = layout.Panels.Select(ToScreenRect)
+            .Concat(marks.Where(other => !ReferenceEquals(other, mark) && (other.Shape.Marker.center - marker.center).sqrMagnitude >= WorldPick.SameSpot * WorldPick.SameSpot)
+                .Select(other => ToScreenRect(other.Shape.Marker)))
+            .Concat(mark is CandidateMark { LabelClearsTrack: true } && mark.Shape is ObjectShape { Track: { } track }
+                ? WorldStrokeGeometry.ClipTriangles(track.Ribbon, WholeScreen()).Select(TriangleBounds) : Enumerable.Empty<ScreenRect>()).ToArray();
         return ToUnityRect(ObjectMarkingGeometry.LabelUnder(ToScreenRect(marker), size.x, size.y, ScreenRect.FromEdges(0, 0, Screen.width, Screen.height), placed, blocked));
     }
 
@@ -1386,20 +1418,23 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     static float LabelMaximumWidth => Mathf.Min(480, Screen.width);
 
     static ScreenRect[] WholeScreen() => new[] { ScreenRect.FromEdges(0, 0, Screen.width, Screen.height) };
-    static void DrawOutlines(List<Shape> shapes, OverlayLayer layer) {
-        var framed = shapes.Where(shape => shape.Detailed && shape.Outline != null && shape.Outline.Count >= 3 && shape.Outline.All(q => !Double.IsNaN(q.X) && !Double.IsInfinity(q.X) && !Double.IsNaN(q.Y) && !Double.IsInfinity(q.Y)))
-            .OrderBy(shape => shape.Strong ? 1 : 0).ToArray();
+    static void DrawOutlines(List<Mark> marks, OverlayLayer layer) {
+        var outlined = new List<(Mark Mark, IReadOnlyList<MarkingPoint> Outline)>();
+        foreach (var mark in marks)
+            if (mark.Detailed && mark.Shape.Outline is { Count: >= 3 } outline && outline.All(q => !Double.IsNaN(q.X) && !Double.IsInfinity(q.X) && !Double.IsNaN(q.Y) && !Double.IsInfinity(q.Y)))
+                outlined.Add((mark, outline));
+        var framed = outlined.OrderBy(entry => entry.Mark.Emphasis == Emphasis.Strong ? 1 : 0).ToArray();
         if (framed.Length == 0) return;
         var visible = WholeScreen();
         layer.Show();
         layer.Shapes.Clear();
-        foreach (var shape in framed)
-            DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(ObjectMarkingGeometry.OutlineStroke(shape.Outline!, shape.Strong ? 5 : 2), visible), shape.Color);
+        foreach (var entry in framed)
+            DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(ObjectMarkingGeometry.OutlineStroke(entry.Outline, entry.Mark.Emphasis == Emphasis.Strong ? 5 : 2), visible), entry.Mark.Color);
         layer.Shapes.Apply();
     }
 
-    void DrawTracks(List<Shape> shapes, OverlayLayer layer, CoverageRoutes? routes, Vector3 origin) {
-        if (routes == null && !shapes.Any(shape => shape.Detailed && shape.Track != null && shape.Track.Ribbon.Count != 0)) return;
+    void DrawTracks(List<Mark> marks, OverlayLayer layer, CoverageRoutes? routes, Vector3 origin) {
+        if (routes == null && !marks.Any(mark => mark.Detailed && mark.Shape is ObjectShape { Track: { } ribbon } && ribbon.Ribbon.Count != 0)) return;
         var visible = WholeScreen();
         IReadOnlyList<ScreenTriangle> Stroke(IEnumerable<IReadOnlyList<Vector3>> paths, int width) => WorldStrokeGeometry.ClipTriangles(paths.SelectMany(path =>
             WorldRibbonGeometry.ProjectPathStroke(path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(), PassProjection, passView, width)), visible);
@@ -1407,12 +1442,12 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var islandTriangles = routes == null || routes.IslandPaths.Length == 0 ? null : Stroke(routes.IslandPaths, 5);
         layer.Show();
         layer.Shapes.Clear();
-        foreach (var shape in shapes) {
-            if (!shape.Detailed || shape.Track is not { } track) continue;
-            var fill = new Color(shape.Color.r, shape.Color.g, shape.Color.b, TrackFill);
+        foreach (var mark in marks) {
+            if (!mark.Detailed || mark.Shape is not ObjectShape { Track: { } track }) continue;
+            var fill = new Color(mark.Color.r, mark.Color.g, mark.Color.b, TrackFill);
             foreach (var span in WorldStrokeGeometry.Coverage(WorldStrokeGeometry.ClipTriangles(track.Ribbon, visible)))
                 layer.Shapes.Quad(ToUnityRect(span), fill);
-            DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(track.Centerline, visible), shape.Color);
+            DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(track.Centerline, visible), mark.Color);
         }
         if (drawnRoutes is { } shownRoutes) DrawTriangles(layer.Shapes, shownRoutes.Triangles, shownRoutes.Routes.Color);
         if (islandTriangles != null) DrawTriangles(layer.Shapes, islandTriangles, CoverageRoutes.IslandColor);
@@ -1430,14 +1465,14 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
 
     const float MarkerEdge = 2f;
     static readonly Color MarkerDark = new Color(.08f, .08f, .08f, 1f);
-    static void DrawShape(Shape shape, OverlayShapes mesh) {
-        var marker = shape.Marker;
-        if (marker.width == 0) return;
-        if (shape.Strong) marker = new Rect(marker.x - 6, marker.y - 6, marker.width + 12, marker.height + 12);
-        mesh.Quad(marker, shape.Strong ? Color.white : shape.Color);
-        mesh.Quad(new Rect(marker.x + MarkerEdge, marker.y + MarkerEdge, marker.width - 2 * MarkerEdge, marker.height - 2 * MarkerEdge), shape.Strong ? shape.Color : MarkerDark);
-        var symbol = shape.Strong ? MarkerDark : shape.Color;
-        foreach (var bar in ObjectMarkingGeometry.MarkerSymbol(shape.Group))
+    static void DrawShape(Mark mark, OverlayShapes mesh) {
+        var marker = mark.Shape.Marker;
+        var strong = mark.Emphasis == Emphasis.Strong;
+        if (strong) marker = new Rect(marker.x - 6, marker.y - 6, marker.width + 12, marker.height + 12);
+        mesh.Quad(marker, strong ? Color.white : mark.Color);
+        mesh.Quad(new Rect(marker.x + MarkerEdge, marker.y + MarkerEdge, marker.width - 2 * MarkerEdge, marker.height - 2 * MarkerEdge), strong ? mark.Color : MarkerDark);
+        var symbol = strong ? MarkerDark : mark.Color;
+        foreach (var bar in ObjectMarkingGeometry.MarkerSymbol(mark.Shape is GroupShape))
             mesh.Quad(new Rect(marker.center.x + (float)bar.X, marker.center.y + (float)bar.Y, (float)bar.Width, (float)bar.Height), symbol);
     }
 }
