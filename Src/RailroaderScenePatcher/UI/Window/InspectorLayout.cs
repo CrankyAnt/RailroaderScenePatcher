@@ -52,13 +52,13 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     TMP_Text?[]? gizmoPlacement;
     GameObject? gizmoDragMessage, padDragMessage;
     UIPanel? leftBandSection, inspectorSection;
-    bool builtCompact, builtLocked, builtDuplicate, builtByPlace;
+    bool builtCompact, builtLocked, builtDuplicate, builtByPlace, builtNoEditableObjects;
     IReadOnlyList<SceneObservation>? builtEntries;
     int builtCount;
     (string Stamp, int Modifications) builtChange;
     OutlinerFilter builtFilter;
     SceneObservation? builtOutlinerSelected;
-    string? builtEmptyReason, builtOutlinerCrossingKey;
+    string? builtOutlinerCrossingKey;
     int rowsDueFrame = -1, viewFrame = -1;
     InspectorSnapshot? view;
 
@@ -74,7 +74,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         Fresh();
         var entries = Inspected.Inventory?.Entries;
         if (!ReferenceEquals(builtEntries, entries) || builtCount != (entries?.Count ?? 0)) return false;
-        if (builtEmptyReason != InventoryPresentationState.EmptyListReason(Inspected.Inventory)) return false;
+        if (builtNoEditableObjects != InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory)) return false;
         if (builtFilter != outlinerPanel.Filter || builtByPlace != OutlinerGrouping.ByPlace) return false;
         if (builtChange != Save.Change) return false;
         if ((outlinerPanel.SearchText ?? "") != (outlinerPanel.DrawnSearch ?? "")) return false;
@@ -123,7 +123,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         Fresh();
         if (ui.LivePresentation.Compact && !filePanel.Locked) { builtCompact = true; drawCompact(builder); return; }
         builtCompact = false; builtLocked = filePanel.Locked; builtDuplicate = duplicatePanel.Open;
-        builtEntries = Inspected.Inventory?.Entries; builtCount = builtEntries?.Count ?? 0; builtEmptyReason = InventoryPresentationState.EmptyListReason(Inspected.Inventory);
+        builtEntries = Inspected.Inventory?.Entries; builtCount = builtEntries?.Count ?? 0; builtNoEditableObjects = InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory);
         builtFilter = outlinerPanel.Filter; builtByPlace = OutlinerGrouping.ByPlace; builtChange = Save.Change;
         builtOutlinerSelected = Inspected.Selected;
         builtOutlinerCrossingKey = outlinerPanel.CrossingNodeKey;

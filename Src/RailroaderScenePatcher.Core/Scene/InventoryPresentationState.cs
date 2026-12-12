@@ -106,10 +106,11 @@ internal sealed class InventoryPresentationState {
         filter == OutlinerFilter.All || (filter == OutlinerFilter.Problems ? entry.Problems.Count != 0 : filter == OutlinerFilter.Disabled ? !entry.Enabled : changed != null && changed(entry));
     internal const string NoEditableObjectsTerm = "No objects the patcher can edit";
     internal const string NoEditableObjects = "The patcher found no editable objects. The game creates all the objects it checks on this map while the map runs.";
-    internal static string? EmptyListReason(SceneInventory? inventory) {
-        if (inventory == null || inventory.CheckedCount == 0 || inventory.UnlistedReasons.Count != inventory.CheckedCount) return null;
-        if (inventory.Entries.Count - OutlinerGrouping.HiddenCount(inventory.Entries) > 0) return null;
-        return inventory.UnlistedReasons.All(reason => reason == UnlistedRule.RuntimeObject) ? NoEditableObjects : null;
+    internal static string? EmptyListReason(SceneInventory? inventory) => FoundNoEditableObjects(inventory) ? NoEditableObjects : null;
+    internal static bool FoundNoEditableObjects(SceneInventory? inventory) {
+        if (inventory == null || inventory.CheckedCount == 0 || inventory.UnlistedReasons.Count != inventory.CheckedCount) return false;
+        if (inventory.Entries.Count - OutlinerGrouping.HiddenCount(inventory.Entries) > 0) return false;
+        return inventory.UnlistedReasons.All(reason => reason == UnlistedRule.RuntimeObject);
     }
     internal static string? MarkerIdOf(SceneObservation? entry) => entry?.MarkerId;
     internal static IReadOnlyList<SceneObservation> OtherMarkerIdHolders(IEnumerable<SceneObservation>? entries, SceneObservation? before, SceneObservation? after) {
