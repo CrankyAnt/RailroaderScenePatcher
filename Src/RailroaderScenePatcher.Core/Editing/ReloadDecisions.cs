@@ -9,22 +9,24 @@ public enum ReloadChoice { Cancel, Save, Discard }
 
 /// <summary>Whether Save may write, and the reason shown when it may not.</summary>
 public readonly struct SaveCheck {
-    SaveCheck(bool allowed, string reason) { Allowed = allowed; Reason = reason; }
+    readonly string? reason;
+    SaveCheck(bool allowed, string reason) { Allowed = allowed; this.reason = reason; }
     public static readonly SaveCheck Allow = new(true, "");
     public static SaveCheck Refuse(string reason) => new(false, reason);
     public bool Allowed { get; }
     /// <summary>The refusal shown to the user; empty when Save may write.</summary>
-    public string Reason { get; }
+    public string Reason => reason ?? "";
 }
 
 /// <summary>Whether leaving the Map Editor needs confirmation, and the prompt to show when it does.</summary>
 public readonly struct ExitCheck {
-    ExitCheck(bool confirms, string prompt) { Confirms = confirms; Prompt = prompt; }
+    readonly string? prompt;
+    ExitCheck(bool confirms, string prompt) { Confirms = confirms; this.prompt = prompt; }
     public static readonly ExitCheck Free = new(false, "");
     public static ExitCheck Confirm(string prompt) => new(true, prompt);
     public bool Confirms { get; }
     /// <summary>The confirmation prompt; empty when exit needs none.</summary>
-    public string Prompt { get; }
+    public string Prompt => prompt ?? "";
 }
 
 internal readonly struct ReloadState(IReadOnlyList<string> outstanding, bool canSaveForReload, string? saveRefusal, string? incompleteOperation, FileVersionState versionState) {
