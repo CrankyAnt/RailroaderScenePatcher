@@ -44,7 +44,7 @@ public sealed class PlacementGesture {
         engine.GuardMutation(identity, target, maps, inspected);
         editor.PreflightPlacement(target);
         before = scene.Read(target);
-        beforeInMap = scene.InMap(target, before.Placement!);
+        beforeInMap = scene.InMap(target, before.Placement ?? throw new InvalidOperationException("The object's map coordinates are unavailable"));
         engine.CheckRelationships(target, new ObjectState(before.Placement, null));
         snapshot = scene.Capture(target);
         engine.Underlying(target);
@@ -55,7 +55,7 @@ public sealed class PlacementGesture {
         var result = new Outcome { ResolvedTarget = target };
         try {
             if (!active) throw new InvalidOperationException("The gizmo gesture has ended");
-            var checkedPlacement = Copy(PatchEngine.CheckPlacement(placement?.Position!, placement?.Rotation!));
+            var checkedPlacement = Copy(PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation));
             engine.GuardMutation(identity, target, maps, expected);
             var previewState = new ObjectState(Recorded(checkedPlacement), null).LeavingActivity();
             engine.CheckRelationships(target, previewState);
@@ -117,7 +117,7 @@ public sealed class PlacementGesture {
 
     void Restore() {
         if (!mutated) return;
-        engine.GuardMutation(identity, target, maps, writingPreview ? null! : expected);
+        engine.GuardMutation(identity, target, maps, writingPreview ? null : expected);
         if (!scene.Restore(target, snapshot)) throw new InvalidOperationException("Captured dependent state did not restore");
         var state = scene.Read(target);
         if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement)) throw new InvalidOperationException("Restored state did not verify");

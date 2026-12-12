@@ -298,8 +298,8 @@ public static class ReplacementMarkerIds {
     public const string NotSupported = "Only supported scene markers can have a replacement ID.";
     public const string Offer = "Set a replacement ID for one of these markers.";
     public const string ForeignOwner = "an object that is not a scene marker";
-    public static string? Problem(string id) {
-        if (String.IsNullOrWhiteSpace(id)) return Empty;
+    public static string? Problem(string? id) {
+        if (id is null || String.IsNullOrWhiteSpace(id)) return Empty;
         if (id.Trim() != id) return "Replacement ID \"" + id + "\" begins or ends with a space. Remove the space.";
         var prefix = ReservedPrefixes.FirstOrDefault(p => id.StartsWith(p, StringComparison.Ordinal));
         return prefix == null ? null : "Replacement ID " + id + " begins with " + prefix + ", which the game uses for its own track registrations. Choose an ID without that prefix.";

@@ -469,7 +469,8 @@ public sealed class SceneInventory {
         try { ended?.Dispose(); } catch { }
     }
     public IEnumerable<SceneObservation> Search(string? text) => Entries.Where(e => e.SearchText.IndexOf(text ?? "", StringComparison.OrdinalIgnoreCase) >= 0);
-    public IReadOnlyList<DefinitionInspection> InspectScenePatchFile(string json) {
+    public IReadOnlyList<DefinitionInspection> InspectScenePatchFile(string? json) {
+        if (json == null) return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { PatchEngine.NoText }) };
         if (!ScenePatchFile.Load(json).IsRead(out var scenePatchFile, out var unreadable)) return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { unreadable.Error }) };
         if (!maps.Contains(scenePatchFile.MapId, StringComparer.Ordinal))
             return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), OtherMap) };

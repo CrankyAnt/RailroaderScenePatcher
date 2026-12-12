@@ -60,7 +60,7 @@ internal sealed class HistoryIdentity {
 
     internal HistoryIdentity(INativeHistory history) { this.history = history; floor = ++next; Observe(); }
     long TokenFor(object group) => tokens.GetValue(group, _ => new Token { Value = ++next }).Value;
-    static object? Top(IReadOnlyList<object> groups) => groups.Count == 0 ? null : groups[groups.Count - 1];
+    long TopToken(IReadOnlyList<object> groups) => groups.Count == 0 ? 0 : TokenFor(groups[groups.Count - 1]);
     internal long Current { get { Observe(); return last.Count == 0 ? floor : last[last.Count - 1]; } }
 
     internal void Observe() {
@@ -91,8 +91,8 @@ internal sealed class HistoryIdentity {
         Observe();
         executing = true;
         undoCount = history.UndoGroups.Count; redoCount = history.RedoGroups.Count;
-        pendingUndo = undoCount == 0 ? 0 : TokenFor(Top(history.UndoGroups)!);
-        pendingRedo = redoCount == 0 ? 0 : TokenFor(Top(history.RedoGroups)!);
+        pendingUndo = TopToken(history.UndoGroups);
+        pendingRedo = TopToken(history.RedoGroups);
     }
 
     internal void End(bool failed) {
@@ -100,8 +100,8 @@ internal sealed class HistoryIdentity {
         executing = false;
         if (!failed) {
             var undo = history.UndoGroups; var redo = history.RedoGroups;
-            if (undo.Count < undoCount && redo.Count > redoCount) Assign(Top(redo)!, pendingUndo);
-            else if (redo.Count < redoCount && undo.Count > undoCount) Assign(Top(undo)!, pendingRedo);
+            if (undo.Count < undoCount && redo.Count > redoCount) Assign(redo[redo.Count - 1], pendingUndo);
+            else if (redo.Count < redoCount && undo.Count > undoCount) Assign(undo[undo.Count - 1], pendingRedo);
         }
         Observe();
     }
@@ -142,43 +142,42 @@ internal static class DependencyMetadata {
         return json;
     }
 
-    static JArray? Required(PreservingJson json, bool create) {
+    static JArray? ExistingRequired(PreservingJson json) =>
+        json.Root["dependencies"] == null || json.Root["dependencies"] is JObject dependencies && dependencies["required"] == null ? null : Required(json);
+
+    static JArray Required(PreservingJson json) {
         var root = (JObject)json.Root;
-        if (root["dependencies"] == null) {
-            if (!create) return null;
-            root["dependencies"] = new JObject();
-        }
+        if (root["dependencies"] == null) root["dependencies"] = new JObject();
         if (!(root["dependencies"] is JObject dependencies)) throw new InvalidOperationException("Info.json dependencies is not an object");
-        if (dependencies["required"] == null) {
-            if (!create) return null;
-            dependencies["required"] = new JArray();
-        }
+        if (dependencies["required"] == null) dependencies["required"] = new JArray();
         if (!(dependencies["required"] is JArray required) || required.Any(x => x.Type != JTokenType.String))
             throw new InvalidOperationException("Info.json required dependencies is not a list of strings");
         return required;
     }
 
-    static JToken? Find(JArray? required, string modId) {
-        if (required == null) return null;
-        var entries = required.Where(x => ((string)x!).Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() == modId).ToList();
-        if (entries.Count > 1) throw new InvalidOperationException("Info.json lists " + modId + " more than once");
-        return entries.SingleOrDefault();
+    static (JToken Token, string Text)? Find(JArray? required, string modId) {
+        (JToken Token, string Text)? found = null;
+        foreach (var token in required ?? Enumerable.Empty<JToken>()) {
+            if (!((string?)token is string text) || text.Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() != modId) continue;
+            if (found != null) throw new InvalidOperationException("Info.json lists " + modId + " more than once");
+            found = (token, text);
+        }
+        return found;
     }
 
     internal static string? Remove(string? info, string modId, out string? removed) {
         removed = null;
         if (info == null) return null;
         var json = Read(info);
-        var entry = Find(Required(json, false), modId);
-        if (entry == null) return null;
-        removed = (string?)entry;
-        entry.Remove();
+        if (Find(ExistingRequired(json), modId) is not { } entry) return null;
+        removed = entry.Text;
+        entry.Token.Remove();
         return json.Write();
     }
 
     internal static string? Restore(string? info, string modId, string entry) {
         var json = Read(info);
-        var required = Required(json, true)!;
+        var required = Required(json);
         if (Find(required, modId) != null) return null;
         required.Add(entry);
         return json.Write();
@@ -186,13 +185,13 @@ internal static class DependencyMetadata {
 
     internal static string? Raise(string? info, string modId, string minimum) {
         var json = Read(info);
-        var required = Required(json, true)!;
+        var required = Required(json);
         var existing = Find(required, modId);
         var need = Number(minimum);
         var entry = modId + " >=" + minimum;
-        if (existing == null) required.Add(entry);
+        if (existing is not { } found) required.Add(entry);
         else {
-            var parts = ((string)existing!).Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries);
+            var parts = found.Text.Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries);
             var constraints = new List<KeyValuePair<string, string>>();
             for (var i = 1; i < parts.Length; i++) {
                 var text = parts[i];
@@ -204,7 +203,7 @@ internal static class DependencyMetadata {
             var kept = constraints.Where(c => c.Key != ">=" && c.Key != ">").ToList();
             var excluding = kept.FirstOrDefault(c => !Satisfies(need, c.Key, Number(c.Value)));
             if (excluding.Value != null) throw new InvalidOperationException("Info.json constrains " + modId + " to " + excluding.Key + excluding.Value + ", which excludes the required minimum " + minimum + ". Correct that constraint and save again.");
-            existing.Replace(String.Join(" ", new[] { entry }.Concat(kept.Select(c => (c.Key.Length == 0 ? "==" : c.Key) + c.Value))));
+            found.Token.Replace(String.Join(" ", new[] { entry }.Concat(kept.Select(c => (c.Key.Length == 0 ? "==" : c.Key) + c.Value))));
         }
         return json.Write();
     }
@@ -349,11 +348,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public IReadOnlyList<string>? CleanupForRemoval(TargetIdentity? target) {
         if (!CanChooseCleanup || target == null || ModificationCount == 0 || scenePatchFile == null) return null;
-        var modObject = ModObjectOperations.ModObjectKey(scenePatchFile, target);
-        if (modObject != null) {
-            var root = (string)scenePatchFile.Modifications[modObject]!["target"]!["path"]!;
-            return ModObjectOperations.ModObjectChildKeys(scenePatchFile, modObject, root).Count + 1 == ModificationCount ? CleanupUnknownContent : null;
-        }
+        if (ModObjectOperations.ModObject(scenePatchFile, target) is { } modObject)
+            return ModObjectOperations.ModObjectChildKeys(scenePatchFile, modObject.Key, modObject.Path).Count + 1 == ModificationCount ? CleanupUnknownContent : null;
         return ModificationCount == 1 && IsChanged(target) ? CleanupUnknownContent : null;
     }
 
@@ -405,29 +401,30 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     Outcome RemoveAllEntries() {
         var outcome = new Outcome();
         try {
+            var file = Editable;
             while (ModificationCount != 0) {
-                var keys = scenePatchFile!.Modifications.Properties().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
-                var key = keys.FirstOrDefault(k => Dependents(k).Count == 0) ?? keys.FirstOrDefault(k => NotAppliedOf(k) != null);
+                var entries = PatchEngine.Entries(file.Modifications);
+                var key = entries.Keys.FirstOrDefault(k => Dependents(k).Count == 0) ?? entries.Keys.FirstOrDefault(k => NotAppliedOf(k) != null);
                 if (key == null) throw new InvalidOperationException("The patcher couldn't remove the modifications in dependency order.");
-                var value = (JObject)scenePatchFile.Modifications[key]!;
+                var value = entries[key];
                 var notApplied = NotAppliedOf(key);
-                TargetIdentity? target = null;
-                try { target = PatchEngine.ParseTarget((value["target"] as JObject)!); }
-                catch (InvalidOperationException) when (notApplied != null) { }
-                var resolved = target == null ? null : Resolve(target);
-                if (target != null && (CleanupUnverified(target) || resolved != null && engine.IsUnsafe(resolved)))
-                    throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
                 if (notApplied != null) {
+                    if (TryParseTarget(value) is { } refused && CleanupUnverified(refused, Resolve(refused))) throw CleanupUnverifiedRefusal();
                     ReplayUnappliedRemoval(key, null, notApplied.Reason, versionRecovery.VersionGeneration, imports.KeyGeneration(key));
                     imports.RecordStepKey(key);
-                } else if (value[ModObjects.SourceMember] != null) {
-                    var entries = WithdrawModObject(key, target!);
-                    RecordStep(RemoveAllName, key, (g, kg) => ReplayModObject(RemoveAllName, key, target!, entries, g, kg));
+                    continue;
+                }
+                var target = PatchEngine.ParseTarget(value["target"] as JObject);
+                var resolved = Resolve(target);
+                if (CleanupUnverified(target, resolved)) throw CleanupUnverifiedRefusal();
+                if (value[ModObjects.SourceMember] != null) {
+                    var withdrawn = WithdrawModObject(key, target);
+                    RecordStep(RemoveAllName, key, (g, kg) => ReplayModObject(RemoveAllName, key, target, withdrawn, g, kg));
                 } else {
                     if (resolved == null) throw new InvalidOperationException("The patcher couldn't find the object for modification " + key + ".");
                     scene.Preflight(resolved);
-                    Commit(target!, resolved, null, key, value, null);
-                    RecordStep(RemoveAllName, key, (g, kg) => Replay(RemoveAllName, key, target!, value, g, kg));
+                    Commit(target, resolved, null, key, value, null);
+                    RecordStep(RemoveAllName, key, (g, kg) => Replay(RemoveAllName, key, target, value, g, kg));
                 }
             }
             outcome.Applied = true;
@@ -435,11 +432,19 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
+    bool CleanupUnverified(TargetIdentity target, object? resolved) => CleanupUnverified(target) || resolved != null && engine.IsUnsafe(resolved);
+    static InvalidOperationException CleanupUnverifiedRefusal() => new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
+
+    static TargetIdentity? TryParseTarget(JObject item) {
+        try { return PatchEngine.ParseTarget(item["target"] as JObject); } catch (InvalidOperationException) { return null; }
+    }
+
     void ReplayUnappliedRemoval(string key, JObject? value, string reason, int generation, int keyGeneration) {
         var current = value;
         if (generation == versionRecovery.VersionGeneration && keyGeneration == imports.KeyGeneration(key)) {
-            current = scenePatchFile!.Modifications[key] as JObject;
-            scenePatchFile.Replace(key, value!);
+            var file = Editable;
+            current = file.Modifications[key] as JObject;
+            file.Replace(key, value);
             if (value != null) Refuse(key, value, reason);
         }
         RegisterPatchAction(() => ReplayUnappliedRemoval(key, current, reason, generation, keyGeneration), RemoveAllName);
@@ -453,8 +458,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         const string name = "Place mod object";
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw BlockedRefusal(Blocked);
-            var (key, identity, value) = ModObjectOperations.PreparePlacement(scenePatchFile!, engine, scenePatchFileKey, inspectedObject, placement, inspected, group, next, mastController, NewId, () => FileMarkerIds());
+            var (key, identity, value) = ModObjectOperations.PreparePlacement(Editable, engine, scenePatchFileKey, inspectedObject, placement, inspected, group, next, mastController, NewId, () => FileMarkerIds());
             outcome.Target = identity;
             outcome.ResolvedTarget = EstablishModObject(key, identity, value);
             RecordStep(name, key, (g, kg) => ReplayModObject(name, key, identity, null, g, kg));
@@ -466,7 +470,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     object EstablishModObject(string key, TargetIdentity identity, JObject value) {
         CheckMarkerIdDeclarations(null, value);
-        scenePatchFile!.Replace(key, value!);
+        var file = Editable;
+        file.Replace(key, value);
         object? built = null;
         try {
             var parsed = PatchEngine.Parse(value, scenePatchFileKey, key);
@@ -475,13 +480,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (!ReferenceEquals(resolved, built)) throw new InvalidOperationException(ModObjects.Taken);
             scene.Preflight(resolved);
             engine.Underlying(resolved);
-            var desired = engine.Desired(scenePatchFile.Modifications, resolved, scenePatchFileKey);
+            var desired = engine.Desired(file.Modifications, resolved, scenePatchFileKey);
             engine.CheckRelationships(resolved, parsed.State);
             ApplyAndVerify(scene, resolved, desired);
             Reapplied(key);
             return resolved;
         } catch (Exception failure) {
-            scenePatchFile.Replace(key, null!);
+            file.Replace(key, null);
             if (built != null && engine.CleanupFailedModObject(scenePatchFileKey, key, built, failure) is AttemptFailure incomplete) throw incomplete;
             throw;
         }
@@ -491,8 +496,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         const string name = "Remove mod object";
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw BlockedRefusal(Blocked);
-            var identity = PatchEngine.Parse((JObject)scenePatchFile!.Modifications[key]!, scenePatchFileKey, key).Identity;
+            var identity = PatchEngine.Parse(Entry(Editable, key), scenePatchFileKey, key).Identity;
             var resolved = Resolve(identity);
             if (resolved != null) inspected?.Validate(scene, target, resolved);
             var entries = WithdrawModObject(key, identity);
@@ -504,14 +508,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     List<KeyValuePair<string, JObject>> WithdrawModObject(string key, TargetIdentity identity) {
-        var inside = ModObjectOperations.ModObjectChildKeys(scenePatchFile!, key, identity.Path);
+        var file = Editable;
+        var inside = ModObjectOperations.ModObjectChildKeys(file, key, identity.Path);
         CheckDependentsBeforeRemoval(key, inside);
         var resolved = Resolve(identity);
         if (resolved != null) engine.RemoveModObject(scenePatchFileKey, key, resolved);
         var entries = new List<KeyValuePair<string, JObject>>();
         foreach (var slot in new[] { key }.Concat(inside)) {
-            entries.Add(new KeyValuePair<string, JObject>(slot, (JObject)scenePatchFile!.Modifications[slot]!));
-            scenePatchFile.Replace(slot, null!);
+            entries.Add(new KeyValuePair<string, JObject>(slot, Entry(file, slot)));
+            file.Replace(slot, null);
             RemoveRefusal(slot);
         }
         return entries;
@@ -521,10 +526,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         EstablishModObject(key, identity, entries[0].Value);
         foreach (var entry in entries.Skip(1)) {
             try {
-                var target = PatchEngine.ParseTarget((entry.Value["target"] as JObject)!);
+                var target = PatchEngine.ParseTarget(entry.Value["target"] as JObject);
                 Commit(target, engine.ResolveUnique(target), null, entry.Key, null, entry.Value);
             } catch (Exception e) {
-                scenePatchFile!.Replace(entry.Key, entry.Value);
+                Editable.Replace(entry.Key, entry.Value);
                 var reason = PatcherLog.Reason(e) ?? "";
                 Refuse(entry.Key, entry.Value, reason);
                 NotifyHistory("Modification " + entry.Key + " is back in the scene patch file but is not applied: " + reason + ".", StatusTone.Bad);
@@ -584,11 +589,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public string? SceneTargetMap => scenePatchFile?.MapId;
     public string? CopyIdRefusal => scenePatchFile == null ? Blocked ?? "The scene patch file is unavailable" : null;
 
-    public string CopyId(SceneObservation entry) {
-        var refusal = CopyIdRefusal;
-        if (refusal != null) throw new InvalidOperationException(refusal);
-        return CopyId(SceneTargetMap!, entry);
-    }
+    public string CopyId(SceneObservation entry) =>
+        scenePatchFile is { } file ? CopyId(file.MapId, entry) : throw new InvalidOperationException(Blocked ?? "The scene patch file is unavailable");
 
     public static string CopyId(IEnumerable<string> mapIds, SceneObservation entry) => CopyId(SceneTargetMapFor(mapIds), entry);
 
@@ -627,12 +629,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (versionRecovery.Accepts(ScenePatchFile.Load(diskText), diskText, out var loaded, out var refusal)) { scenePatchFile = loaded; AdoptSavedText(diskText); imports.ResetStartState(loaded); ResetApplied(loaded.Modifications); }
             else Blocked = refusal;
         } catch (Exception e) { Blocked = "The edited mod's scene patch file cannot be read. " + ScenePatchFile.Sentence(e.Message); }
-        if (Blocked != null) { versionRecovery.ScenePatchFileProblem = true; Blocked = ScenePatchFile.Sentence(Blocked) + PatchFileVersionAndRecovery.ProtectedSuffix; blockedKind = RefusalKind.ProtectedFile; }
+        if (Blocked != null) { scenePatchFile = null; versionRecovery.ScenePatchFileProblem = true; Blocked = ScenePatchFile.Sentence(Blocked) + PatchFileVersionAndRecovery.ProtectedSuffix; blockedKind = RefusalKind.ProtectedFile; }
     }
 
     public string? Blocked { get; private set; }
     RefusalKind blockedKind;
-    RefusalKindException BlockedRefusal(string blocked) => new RefusalKindException(blockedKind, blocked);
+    RefusalKindException BlockedRefusal() => new RefusalKindException(blockedKind, Blocked ?? "Editing is unavailable");
+    ScenePatchFile Editable => scenePatchFile ?? throw BlockedRefusal();
+    static JObject Entry(ScenePatchFile file, string key) => file.Modifications[key] as JObject ?? throw new InvalidOperationException("The scene patch file has no modification " + key + ".");
     public string? IncompleteOperation { get; private set; }
     public SaveReport? LastSave { get; private set; }
     public string? ScenePatchFileText => scenePatchFile == null ? diskText : scenePatchFile.Serialize();
@@ -650,17 +654,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 if (item[ModObjects.SourceMember] != null) minimum = Max(minimum, ModObjects.RequiredVersion);
                 if (targetObj?[TargetIdentity.PadMarkerMember] != null) minimum = Max(minimum, SceneObjects.RequiredVersion);
                 if (targetObj?[TargetIdentity.MarkerIdMember] != null || targetObj?[TargetIdentity.MapPositionMember] != null) minimum = Max(minimum, TargetKeys.RequiredVersion);
-                if ((item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string?)item["placement"]!["mode"] == PatchEngine.FollowingPlacementMode) minimum = Max(minimum, FollowingPlacementVersion);
+                if (RecordsFollowingPlacement(item)) minimum = Max(minimum, FollowingPlacementVersion);
                 if (rels != null) minimum = Max(minimum, TrackMarkerScene.RequiredVersion);
                 if (rels?["crossingCoverage"] != null) minimum = Max(minimum, CrossingCoverageScene.RequiredVersion);
                 if (rels?["constructionSegments"] != null) minimum = Max(minimum, ConstructionSegmentRule.RequiredVersion);
                 if (item[ReplacementMarkerIds.Member] != null) minimum = Max(minimum, ReplacementMarkerIds.RequiredVersion);
                 if (item["starterPlacement"] != null) minimum = Max(minimum, StarterPlacementScene.RequiredVersion);
                 if (item[CrossingPadScene.LengthMember] != null) minimum = Max(minimum, CrossingPadScene.RequiredVersion);
-                var familyVersion = FamilyDescriptors.MinimumVersionFor(structure!, component!);
+                var familyVersion = FamilyDescriptors.MinimumVersionFor(structure, component);
                 if (familyVersion != null) minimum = Max(minimum, familyVersion);
                 TargetIdentity target;
-                try { target = PatchEngine.ParseTarget(targetObj!); } catch (InvalidOperationException) { continue; }
+                try { target = PatchEngine.ParseTarget(targetObj); } catch (InvalidOperationException) { continue; }
                 var board = LocationSigns.RequiredVersion(target);
                 if (board != null) minimum = Max(minimum, board);
                 var required = scene.MinimumPatcherVersion(target);
@@ -677,10 +681,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     int indexedVersion = -1;
     Dictionary<(string Scene, string CanonicalPath, string Component), List<JObject>>? targetIndex;
 
-    Dictionary<(string Scene, string CanonicalPath, string Component), List<JObject>> TargetIndex() {
-        if (ReferenceEquals(indexedFile, scenePatchFile) && indexedVersion == scenePatchFile!.Version && targetIndex != null) return targetIndex;
+    Dictionary<(string Scene, string CanonicalPath, string Component), List<JObject>> TargetIndex(ScenePatchFile file) {
+        if (ReferenceEquals(indexedFile, file) && indexedVersion == file.Version && targetIndex != null) return targetIndex;
         var index = new Dictionary<(string, string, string), List<JObject>>();
-        foreach (var item in scenePatchFile!.Items) {
+        foreach (var item in file.Items) {
             if (!(item["target"] is JObject obj)) continue;
             TargetIdentity parsed;
             try { parsed = PatchEngine.ParseTarget(obj); } catch (InvalidOperationException) { continue; }
@@ -688,15 +692,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (!index.TryGetValue(key, out var list)) index[key] = list = new List<JObject>(1);
             list.Add(item);
         }
-        indexedFile = scenePatchFile;
-        indexedVersion = scenePatchFile.Version;
+        indexedFile = file;
+        indexedVersion = file.Version;
         return targetIndex = index;
     }
 
     bool AnyEntryFor(TargetIdentity? target, Func<JObject, bool> predicate, bool matchStructure = false) {
         if (scenePatchFile == null || target == null) return false;
         var key = (target.Scene ?? "", ModObjects.Canonical(target.Path) ?? "", target.Component ?? "");
-        if (!TargetIndex().TryGetValue(key, out var items)) return false;
+        if (!TargetIndex(scenePatchFile).TryGetValue(key, out var items)) return false;
         for (var i = 0; i < items.Count; i++) {
             var item = items[i];
             var matched = matchStructure ? Targets(item, target)
@@ -707,7 +711,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     public bool HasActivityValue(TargetIdentity target) =>
-        AnyEntryFor(target, item => item["active"] != null && item["active"]!.Type != JTokenType.Null, matchStructure: true);
+        AnyEntryFor(target, item => item["active"] is { Type: not JTokenType.Null }, matchStructure: true);
     public bool IsChanged(TargetIdentity target) => AnyEntryFor(target, _ => true, matchStructure: true);
 
     public object? Resolve(TargetIdentity target) {
@@ -715,7 +719,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         catch (InvalidOperationException) { return null; }
     }
 
-    public DependentOutput OutputOf(object? resolved) => engine.Output(resolved!);
+    public DependentOutput OutputOf(object? resolved) => engine.Output(resolved);
 
     (SceneObservation? Observation, object? Target) inspectedOutput, inspectedGroupOutput;
 
@@ -748,7 +752,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     void IPlacementEditor.PreflightPlacement(object target) {
-        if (scenePatchFile == null) throw BlockedRefusal(Blocked ?? "Editing is unavailable");
         var own = Own(target);
         if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
         foreach (var item in own) PatchEngine.Parse(item);
@@ -773,7 +776,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     Placement CurrentInMap(TargetIdentity target) {
         var resolved = engine.ResolveUnique(target);
-        return scene.InMap(resolved, scene.Read(resolved).Placement!);
+        return scene.InMap(resolved, scene.Read(resolved).Placement ?? throw new InvalidOperationException("The object's map coordinates are unavailable"));
     }
 
     public Outcome Follow(TargetIdentity target, FollowAnchor? anchor, InspectedTarget? inspected = null, Action? validateBeforeMutation = null) =>
@@ -781,8 +784,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (anchor == null) throw new InvalidOperationException("Select a track or endpoint to follow.");
             if (existing != null) PatchEngine.Parse(existing);
             var current = CurrentInMap(target);
-            PatchEngine.CheckPlacement(current?.Position!, current?.Rotation!);
-            var following = FollowingPlacement.Relative(anchor, TrackPose(anchor), current!.Position, current.Rotation);
+            PatchEngine.CheckPlacement(current.Position, current.Rotation);
+            var following = FollowingPlacement.Relative(anchor, TrackPose(anchor), current.Position, current.Rotation);
             return WithPlacement(target, existing, PlacementJson(following));
         }, validateBeforeMutation, "follow-");
 
@@ -820,7 +823,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public bool HasTrackUpdates => scenePatchFile != null && Blocked == null && scenePatchFile.Items.Any(m => RecordsFollowingPlacement(m) || MayTargetPad(m["target"] as JObject));
 
     static bool RecordsFollowingPlacement(JObject item) =>
-        (item["placement"] as JObject)?["mode"]?.Type == JTokenType.String && (string?)item["placement"]!["mode"] == PatchEngine.FollowingPlacementMode;
+        (item["placement"] as JObject)?["mode"] is { Type: JTokenType.String } mode && (string?)mode == PatchEngine.FollowingPlacementMode;
 
     static bool MayTargetPad(JObject? target) => target != null && (target["structure"]?.Type == JTokenType.String
         ? (string?)target["structure"] == CrossingPadScene.Structure
@@ -835,13 +838,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     static JObject WithPlacement(TargetIdentity target, JObject? existing, JObject? placement, bool? active = null, bool preserveStarter = false) {
         var value = new JObject { ["target"] = existing?["target"] ?? TargetJson(target) };
-        if (existing?[ReplacementMarkerIds.Member] != null) value[ReplacementMarkerIds.Member] = existing[ReplacementMarkerIds.Member]!.DeepClone();
+        if (existing?[ReplacementMarkerIds.Member] is { } markerId) value[ReplacementMarkerIds.Member] = markerId.DeepClone();
         if (placement != null) value["placement"] = placement;
         if (active != null) value["active"] = active.Value;
-        else if (existing?["active"] != null) value["active"] = existing["active"]!.DeepClone();
-        if (existing?["relationships"] != null) value["relationships"] = existing["relationships"]!.DeepClone();
-        if (existing?[CrossingPadScene.LengthMember] != null) value[CrossingPadScene.LengthMember] = existing[CrossingPadScene.LengthMember]!.DeepClone();
-        if (preserveStarter && existing?["starterPlacement"] != null) value["starterPlacement"] = existing["starterPlacement"]!.DeepClone();
+        else if (existing?["active"] is { } activity) value["active"] = activity.DeepClone();
+        if (existing?["relationships"] is { } relationships) value["relationships"] = relationships.DeepClone();
+        if (existing?[CrossingPadScene.LengthMember] is { } length) value[CrossingPadScene.LengthMember] = length.DeepClone();
+        if (preserveStarter && existing?["starterPlacement"] is { } starter) value["starterPlacement"] = starter.DeepClone();
         value["dependsOn"] = existing?["dependsOn"]?.DeepClone() ?? new JArray();
         return value;
     }
@@ -864,8 +867,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         PatchEngine.CheckPlacement(following.Offset, following.Rotation);
         var anchor = following.Anchor;
         var json = new JObject { ["type"] = PatchEngine.TrackAnchorType };
-        if (anchor.Node != null) json["node"] = anchor.Node;
-        else { json["segment"] = anchor.Location!.Segment; json["end"] = anchor.Location.End; json["distance"] = anchor.Location.Distance; }
+        if (anchor.Location is { } location) { json["segment"] = location.Segment; json["end"] = location.End; json["distance"] = location.Distance; }
+        else json["node"] = anchor.Node;
         return new JObject { ["mode"] = PatchEngine.FollowingPlacementMode, ["anchor"] = json,
             ["offset"] = new JArray(following.Offset.Cast<object>().ToArray()), ["rotation"] = new JArray(following.Rotation.Cast<object>().ToArray()) };
     }
@@ -893,7 +896,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         reconciliations++;
         engine.ResolveOverride = ReconcileTarget;
         try { return ReconcileFollowing(); }
-        finally { engine.ResolveOverride = null!; }
+        finally { engine.ResolveOverride = null; }
     }
 
     List<KeyValuePair<string, Outcome>> ReconcileFollowing() {
@@ -924,7 +927,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 var prior = scene.Read(resolved);
                 var desired = following ? engine.Desired(scenePatchFile.Modifications, resolved, scenePatchFileKey) : prior;
                 if (Same(prior, desired) && scene.DerivedProblem(resolved, desired) == null) { report = false; continue; }
-                engine.GuardMutation(parsed.Identity, resolved, mapContext, null!);
+                engine.GuardMutation(parsed.Identity, resolved, mapContext, null);
                 ApplyTrackUpdate(resolved, prior, desired, following);
                 outcome.Applied = true;
             } catch (Exception e) { Fail(outcome, e); }
@@ -970,16 +973,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     void ApplyTrackUpdate(object target, ObjectState prior, ObjectState desired, bool following) {
-        var snapshot = following ? null : scene.Capture(target);
+        Func<bool> restorePrior;
+        if (following) restorePrior = () => { scene.ApplyFollowUpdate(target, prior); return true; };
+        else { var snapshot = scene.Capture(target); restorePrior = () => scene.Restore(target, snapshot); }
         try {
             ApplyAndVerify(scene, target, desired, (t, d) => scene.ApplyFollowUpdate(t, following ? d : d.At(null)));
         } catch (Exception e) {
             var failure = following ? "Following the track failed. " : "Rebuilding the crossing pad failed. ";
-            if (TryRestoreAndDescribe(engine, scene, target, prior, () => {
-                if (following) scene.ApplyFollowUpdate(target, prior);
-                else if (!scene.Restore(target, snapshot!)) return false;
-                return Same(scene.Read(target), prior);
-            }, out var left))
+            if (TryRestoreAndDescribe(engine, scene, target, prior, () => restorePrior() && Same(scene.Read(target), prior), out var left))
                 throw new AttemptFailure(FailureKind.Restored, failure + "The object is back as it was. Reason: ", e);
             throw new AttemptFailure(FailureKind.IncompleteCleanup, failure + "Cleanup could not be verified. Reason: ", e, left);
         }
@@ -1067,27 +1068,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         Change(id == null ? "Clear marker ID" : "Set marker ID", target, inspected, existing => {
             if (existing != null) PatchEngine.Parse(existing);
             var modObject = existing?[ModObjects.SourceMember] != null;
-            if (modObject && id == null) throw new InvalidOperationException(ModObjects.KeepsMarkerId);
-            var clearing = !modObject && (id == null || (existing?[ReplacementMarkerIds.Member] != null && id == engine.Underlying(engine.ResolveUnique(target))?.MarkerId));
-            if (clearing) {
-                if (existing?[ReplacementMarkerIds.Member] == null) throw new InvalidOperationException("This mod doesn't set a replacement ID for this marker.");
-                var rest = (JObject)existing.DeepClone();
-                rest.Remove(ReplacementMarkerIds.Member);
-                var dependents = Empty(rest) ? new List<string>() : Dependents(ScenePatchFile.Key(existing));
-                if (dependents.Count != 0) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.DependentRefusal(dependents));
-                if (!Empty(rest)) {
-                    var state = PatchEngine.Parse(rest).State;
-                    if (state.Active.HasValue || state.Marker != null || state.Starter?.Track != null || state.Following != null) {
-                        var resolved = engine.ResolveUnique(target);
-                        var underlying = engine.Underlying(resolved)?.MarkerId;
-                        var users = underlying == null || !scene.SupportsMarkerId ? null : scene.MarkerIdUsers(resolved, underlying);
-                        var user = users != null && users.Count != 0 ? users[0] : null;
-                        if (user != null) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.ClearRefusal(underlying!, user));
-                    }
-                }
-                return Empty(rest) ? null : rest;
-            }
-            var problem = ReplacementMarkerIds.Problem(id!);
+            if (id == null) return modObject ? throw new InvalidOperationException(ModObjects.KeepsMarkerId) : WithoutMarkerId(target, existing);
+            if (!modObject && existing?[ReplacementMarkerIds.Member] != null && id == engine.Underlying(engine.ResolveUnique(target))?.MarkerId) return WithoutMarkerId(target, existing);
+            var problem = ReplacementMarkerIds.Problem(id);
             if (problem != null) throw new InvalidPatchDefinitionException(problem, kind: RefusalKind.InvalidId);
             var value = existing == null ? new JObject { ["target"] = TargetJson(target) } : (JObject)existing.DeepClone();
             value[ReplacementMarkerIds.Member] = id;
@@ -1095,12 +1078,28 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return value;
         }, null, "marker-id-", replacementId: id);
 
+    JObject? WithoutMarkerId(TargetIdentity target, JObject? existing) {
+        if (existing == null || existing[ReplacementMarkerIds.Member] == null) throw new InvalidOperationException("This mod doesn't set a replacement ID for this marker.");
+        var rest = (JObject)existing.DeepClone();
+        rest.Remove(ReplacementMarkerIds.Member);
+        if (Empty(rest)) return null;
+        var dependents = Dependents(ScenePatchFile.Key(existing));
+        if (dependents.Count != 0) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.DependentRefusal(dependents));
+        var state = PatchEngine.Parse(rest).State;
+        if (state.Active.HasValue || state.Marker != null || state.Starter?.Track != null || state.Following != null) {
+            var resolved = engine.ResolveUnique(target);
+            if (engine.Underlying(resolved).MarkerId is { } underlying && scene.SupportsMarkerId && scene.MarkerIdUsers(resolved, underlying) is { Count: > 0 } users)
+                throw new InvalidPatchDefinitionException(ReplacementMarkerIds.ClearRefusal(underlying, users[0]));
+        }
+        return rest;
+    }
+
     public Outcome SetTeleportName(TargetIdentity target, string? name, InspectedTarget? inspected) {
         name = name?.Trim();
         if (name?.Length == 0) name = null;
         return Change(name == null ? "Clear teleport name" : "Set teleport name", target, inspected, existing => {
-            if (existing?[ModObjects.SourceMember] == null || !ModObjects.TakesTeleportName(target?.Structure!)) throw new InvalidPatchDefinitionException(ModObjects.TeleportNameOnlySpawnPoints);
-            var problem = ModObjects.TeleportNameProblem(name!);
+            if (existing?[ModObjects.SourceMember] == null || !ModObjects.TakesTeleportName(target.Structure)) throw new InvalidPatchDefinitionException(ModObjects.TeleportNameOnlySpawnPoints);
+            var problem = ModObjects.TeleportNameProblem(name);
             if (problem != null) throw new InvalidPatchDefinitionException(problem);
             var value = (JObject)existing.DeepClone();
             if (name == null) value.Remove(ModObjects.TeleportNameMember); else value[ModObjects.TeleportNameMember] = name;
@@ -1109,13 +1108,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     public string? TeleportNameOf(TargetIdentity? target) {
-        var key = ModObjectOperations.ModObjectKey(scenePatchFile, target);
-        var token = key == null ? null : scenePatchFile!.Modifications[key]?[ModObjects.TeleportNameMember];
+        var token = scenePatchFile is { } file && ModObjectOperations.ModObjectKey(file, target) is { } key ? file.Modifications[key]?[ModObjects.TeleportNameMember] : null;
         return token?.Type == JTokenType.String ? (string?)token : null;
     }
 
     void NameModObject(object target, JObject? entry) {
-        if (entry?[ModObjects.SourceMember] == null || !(entry["target"] is JObject made) || made["structure"]?.Type != JTokenType.String || !ModObjects.TakesTeleportName((string)made["structure"]!)) return;
+        if (entry?[ModObjects.SourceMember] == null || !(entry["target"] is JObject made) || made["structure"]?.Type != JTokenType.String || !ModObjects.TakesTeleportName((string?)made["structure"])) return;
         var token = entry[ModObjects.TeleportNameMember];
         engine.Name(target, token?.Type == JTokenType.String ? (string?)token : null);
     }
@@ -1141,13 +1139,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     public string? MarkerIdRefusal(TargetIdentity target, string? id) {
-        if (!scene.SupportsMarkerId) return ReplacementMarkerIds.Problem(id!) ?? ReplacementMarkerIds.NotSupported;
+        if (!scene.SupportsMarkerId) return ReplacementMarkerIds.Problem(id) ?? ReplacementMarkerIds.NotSupported;
         try {
             var resolved = engine.ResolveUnique(target);
-            if (id == engine.Underlying(resolved)?.MarkerId) return null;
+            if (id == engine.Underlying(resolved).MarkerId) return null;
+            if (id == null) return ReplacementMarkerIds.Problem(id);
             var existing = scenePatchFile == null ? null : Own(resolved).FirstOrDefault();
             return MarkerIdClaims.Refusal(id, FileMarkerIds(existing), engine.OtherMarkerIdClaims(scenePatchFileKey))
-                ?? ReplacementMarkerIds.CheckUse(scene, resolved, id!);
+                ?? ReplacementMarkerIds.CheckUse(scene, resolved, id);
         } catch (Exception e) { return PatcherLog.Reason(e, useBaseException: true); }
     }
 
@@ -1188,7 +1187,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public Outcome SetConstructionSegments(TargetIdentity target, IReadOnlyList<string>? ids, InspectedTarget? inspected, bool detach = false) =>
         Change(ids == null && !detach ? "Clear construction segments" : "Edit construction segments", target, inspected, existing =>
             SetRelationship(target, existing, "constructionSegments",
-                ids == null && !detach ? null : detach ? new JObject { ["detach"] = true } : new JObject { ["segments"] = new JArray(ConstructionSegments.Of(ids!).Sorted.Select(id => (JToken)id).ToArray()) },
+                detach ? new JObject { ["detach"] = true } : ids == null ? null : new JObject { ["segments"] = new JArray(ConstructionSegments.Of(ids).Sorted.Select(id => (JToken)id).ToArray()) },
                 "This mod doesn't set construction segments for this object."),
             null, "segments-");
 
@@ -1230,7 +1229,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     CoveragePreview Preview(TargetIdentity target, string circuit, CircuitCoverage? coverage, InspectedTarget? inspected, bool addition) {
         try {
-            if (Blocked != null) throw BlockedRefusal(Blocked);
+            var file = Editable;
             var resolved = engine.ResolveUnique(target);
             inspected?.Validate(scene, target, resolved);
             if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
@@ -1247,19 +1246,20 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     return new CoveragePreview(CrossingCoverage.Describe(current, current), null, unchanged: true);
             }
             var value = Normalised(existing, CoverageValue(target, existing, circuit, coverage, addition), engine.Underlying(resolved));
-            if (value != null) engine.CheckRelationships(resolved, PatchEngine.Parse(value, scenePatchFileKey, existing == null ? null! : ScenePatchFile.Key(existing)).State);
+            if (value != null) engine.CheckRelationships(resolved, PatchEngine.Parse(value, scenePatchFileKey, existing == null ? null : ScenePatchFile.Key(existing)).State);
             if (value != null && existing != null) {
                 if (value.Parent != null) value = (JObject)value.DeepClone();
                 PreservingJson.KeepStoredPrecision(existing, value);
             }
             var unchanged = value == null ? existing == null : existing != null && PreservingJson.SameModification(existing, value);
             var key = existing == null ? NewId(target, "cover-") : ScenePatchFile.Key(existing);
-            var candidate = (JObject)scenePatchFile!.Modifications.DeepClone();
+            var candidate = (JObject)file.Modifications.DeepClone();
             if (value == null) candidate.Remove(key); else candidate[key] = value;
             var desired = engine.Desired(candidate, resolved, scenePatchFileKey).Coverage;
             CheckEffectiveCoverage(engine, resolved, desired);
-            return new CoveragePreview(CrossingCoverage.Describe(current!, desired!), null, unchanged,
-                ranges: unchanged ? null : desired?[circuitKey]?.CurrentRanges);
+            if (current == null || desired == null) throw new InvalidOperationException("This object has no crossing coverage");
+            return new CoveragePreview(CrossingCoverage.Describe(current, desired), null, unchanged,
+                ranges: unchanged ? null : desired[circuitKey]?.CurrentRanges);
         } catch (Exception e) { return new CoveragePreview(Array.Empty<string>(), PatcherLog.Reason(e)); }
     }
 
@@ -1272,7 +1272,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (coverage != null && coverage.Kind == CircuitKind.Native) throw new InvalidOperationException("To restore the circuit's original detection spans, clear the coverage set by this mod.");
         if (coverage != null && (coverage.Kind == CircuitKind.Added) != addition) throw new InvalidOperationException(addition ? "Select the tracks for the detection addition" : "For a native circuit, select tracks or detach the circuit. To cover extra tracks, add a detection addition.");
         if (existing != null) PatchEngine.Parse(existing);
-        if (addition && coverage != null && scenePatchFile!.Items.Any(m => !ReferenceEquals(m, existing) && PatchEngine.AdditionIds(m).Contains(circuit, StringComparer.Ordinal)))
+        if (addition && coverage != null && Editable.Items.Any(m => !ReferenceEquals(m, existing) && PatchEngine.AdditionIds(m).Contains(circuit, StringComparer.Ordinal)))
             throw new RefusalKindException(RefusalKind.InvalidId, "Addition ID " + circuit + " is already used by another modification in this scene patch file. " + WindowGuidance.ChooseAnotherId);
         var name = addition ? "additions" : "circuits";
         var value = existing == null ? new JObject { ["target"] = TargetJson(target) } : (JObject)existing.DeepClone();
@@ -1359,9 +1359,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (existing?["starterPlacement"]?["track"] == null) throw new InvalidOperationException("This mod doesn't set a track location for this marker");
             PatchEngine.Parse(existing);
             var rest = (JObject)existing.DeepClone();
-            var starter = (JObject)rest["starterPlacement"]!;
-            starter.Remove("track");
-            if (!starter.Properties().Any(p => p.Name != "setup")) rest.Remove("starterPlacement");
+            if (rest["starterPlacement"] is JObject starter) {
+                starter.Remove("track");
+                if (!starter.Properties().Any(p => p.Name != "setup")) rest.Remove("starterPlacement");
+            }
             return Empty(rest) ? null : rest;
         });
 
@@ -1386,7 +1387,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         try {
             var resolved = engine.ResolveUnique(target);
             location = location ?? scene.Read(resolved).Starter?.Track?.Location;
-            return scene.StarterCut(resolved, location!);
+            return location == null ? Array.Empty<double[]>() : scene.StarterCut(resolved, location);
         } catch (Exception) { return Array.Empty<double[]>(); }
     }
 
@@ -1406,16 +1407,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     Outcome Change(string name, TargetIdentity target, InspectedTarget? inspected, Func<JObject?, JObject?> next, Action? validateBeforeMutation = null, string prefix = "place-", string? replacementId = null) {
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw BlockedRefusal(Blocked);
+            var file = Editable;
             var resolved = engine.ResolveUnique(target);
             inspected?.Validate(scene, target, resolved);
             outcome.ResolvedTarget = resolved;
             if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
-            engine.Preflight(resolved, replacementId!);
+            engine.Preflight(resolved, replacementId);
             var own = Own(resolved);
             if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
             var existing = own.Count == 0 ? null : own[0];
-            var ineffective = existing == null ? null : engine.IneffectiveReason(scenePatchFile!.Modifications, ScenePatchFile.Key(existing), scenePatchFileKey);
+            (string Key, string? Reason)? ineffective = existing == null ? null : (Key: ScenePatchFile.Key(existing), Reason: engine.IneffectiveReason(file.Modifications, ScenePatchFile.Key(existing), scenePatchFileKey));
             JObject? value;
             try { value = next(existing); }
             catch (InvalidPatchDefinitionException e) when (existing != null && e.IsUnsupportedContent) {
@@ -1424,16 +1425,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (value != null && existing?[ModObjects.SourceMember] != null) {
                 if (value[ModObjects.SourceMember] == null) {
                     foreach (var member in RebuiltModObjectMembers) {
-                        if (existing[member] == null) continue;
+                        if (existing[member] is not { } kept) continue;
                         if (value.Parent != null) value = (JObject)value.DeepClone();
-                        value[member] = existing[member]!.DeepClone();
+                        value[member] = kept.DeepClone();
                     }
                 }
                 if (value[ModObjects.SourceMember] != null) {
                     foreach (var member in PartModObjectMembers) {
-                        if (existing[member] == null || value[member] != null) continue;
+                        if (existing[member] is not { } kept || value[member] != null) continue;
                         if (value.Parent != null) value = (JObject)value.DeepClone();
-                        value[member] = existing[member]!.DeepClone();
+                        value[member] = kept.DeepClone();
                     }
                 }
             }
@@ -1442,10 +1443,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 under = under.At(scene.Recorded(resolved, under.Placement));
             var normal = Normalised(existing, value, under);
             outcome.Reverted = !ReferenceEquals(normal, value) || (value != null && normal != null && !PreservingJson.SameModification(normal, value));
-            value = ModObjectOperations.WithModObjectDependency(scenePatchFile!, WithIdDependencies(normal, resolved, existing), target);
+            value = ModObjectOperations.WithModObjectDependency(file, WithIdDependencies(normal, resolved, existing), target);
             value = WithMarkerGroupDependency(value, resolved, existing);
-            if (value != null && ineffective != null)
-                throw new InvalidOperationException("Modification " + ScenePatchFile.Key(existing!) + " is not effective because " + ineffective + ". Correct that first. Nothing was changed");
+            if (value != null && ineffective is { Reason: { } reason } blocked)
+                throw new InvalidOperationException("Modification " + blocked.Key + " is not effective because " + reason + ". Correct that first. Nothing was changed");
             if (value == null && existing != null) {
                 var key = ScenePatchFile.Key(existing);
                 CheckDependentsBeforeRemoval(key, MarkerGroupDependents(target, resolved, key, existing, null).Select(entry => entry.Key));
@@ -1458,7 +1459,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var slot = existing == null ? NewId(target, prefix) : ScenePatchFile.Key(existing);
             if (value != null) {
                 if (value.Parent != null) value = (JObject)value.DeepClone();
-                PreservingJson.KeepLiterals(existing!, value);
+                PreservingJson.KeepLiterals(existing, value);
             }
             Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation);
             RecordStep(name, slot, (g, kg) => Replay(name, slot, target, existing, g, kg));
@@ -1469,8 +1470,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     readonly HashSet<object> staleCaches = new HashSet<object>(ByIdentity.Instance);
 
+    static IEnumerable<string> StringItems(JArray list) => list.Where(d => d.Type == JTokenType.String).Select(d => (string?)d).OfType<string>();
+
     internal static JObject UpdateDependencies(JObject value, IEnumerable<string>? add, IEnumerable<string>? remove = null) {
-        var dependencies = (value["dependsOn"] as JArray)?.Where(d => d.Type == JTokenType.String).Select(d => (string)d!).ToList() ?? new List<string>();
+        var dependencies = value["dependsOn"] is JArray list ? StringItems(list).ToList() : new List<string>();
         var removeSet = remove == null ? null : new HashSet<string>(remove, StringComparer.Ordinal);
         var wanted = (removeSet == null ? dependencies : dependencies.Where(d => !removeSet.Contains(d)))
             .Concat(add ?? Enumerable.Empty<string>())
@@ -1491,10 +1494,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var underlying = engine.Underlying(resolved)?.MarkerId;
         if (underlying == null) return value;
         var needed = new List<string>();
-        foreach (var item in scenePatchFile!.Items) {
+        foreach (var item in Editable.Items) {
             if (ReferenceEquals(item, existing) || item[ReplacementMarkerIds.Member] == null) continue;
             try {
-                var other = engine.ResolveUnique(PatchEngine.ParseTarget((item["target"] as JObject)!));
+                var other = engine.ResolveUnique(PatchEngine.ParseTarget(item["target"] as JObject));
                 if (!ReferenceEquals(other, resolved) && engine.Underlying(other)?.MarkerId == underlying) needed.Add(ScenePatchFile.Key(item));
             } catch (InvalidOperationException) { }
         }
@@ -1523,8 +1526,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         while (pending.Count != 0) {
             var next = pending.Pop();
             if (next == prerequisite) return true;
-            if (seen.Add(next) && (scenePatchFile!.Modifications[next] as JObject)?["dependsOn"] is JArray dependencies)
-                foreach (var dependency in dependencies.Where(d => d.Type == JTokenType.String)) pending.Push((string)dependency!);
+            if (seen.Add(next) && (Editable.Modifications[next] as JObject)?["dependsOn"] is JArray dependencies)
+                foreach (var dependency in StringItems(dependencies)) pending.Push(dependency);
         }
         return false;
     }
@@ -1543,10 +1546,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var changed = new List<(string, JObject)>();
         var placed = value?["placement"] != null;
         if (identity.Structure != SceneObjects.Structure || placed == (current?["placement"] != null)) return changed;
-        foreach (var item in scenePatchFile!.Items.Where(HasFixedPlacement)) {
+        foreach (var item in Editable.Items.Where(HasFixedPlacement)) {
             var markerKey = ScenePatchFile.Key(item);
             if (markerKey == key) continue;
-            if (placed && value!["dependsOn"] is JArray dependencies && dependencies.Where(d => d.Type == JTokenType.String).Any(d => OrdersAfter((string)d!, markerKey))) continue;
+            if (placed && value?["dependsOn"] is JArray dependencies && StringItems(dependencies).Any(d => OrdersAfter(d, markerKey))) continue;
             object target;
             try { target = engine.ResolveUnique(PatchEngine.Parse(item).Identity); }
             catch (InvalidOperationException) { continue; }
@@ -1586,7 +1589,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         ObjectState state;
         try { state = PatchEngine.Parse(value).State; } catch (InvalidOperationException) { return value; }
         var result = (JObject)value.DeepClone();
-        bool Changed(JToken? was, JToken? now) => now != null && !PreservingJson.SameValue(was!, now);
+        bool Changed(JToken? was, JToken? now) => now != null && !PreservingJson.SameValue(was, now);
         if (Changed(existing?["active"], value["active"]) && state.Active.HasValue && under.Active == state.Active) result.Remove("active");
         if (Changed(existing?[ReplacementMarkerIds.Member], value[ReplacementMarkerIds.Member]) && state.MarkerId != null && under.MarkerId == state.MarkerId) result.Remove(ReplacementMarkerIds.Member);
         if (value[ModObjects.SourceMember] == null && Changed(existing?["placement"], value["placement"]) && state.Placement != null && SamePlacement(state.Placement, under.Placement)) result.Remove("placement");
@@ -1607,16 +1610,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             relationships.Remove("constructionSegments");
             if (!relationships.HasValues) result.Remove("relationships");
         }
-        relationships = result["relationships"] as JObject;
-        var coverage = relationships?["crossingCoverage"] as JObject;
-        if (coverage?["circuits"] is JObject circuits && state.Coverage != null && under.Coverage != null) {
+        if (result["relationships"] is JObject linked && linked["crossingCoverage"] is JObject coverage && coverage["circuits"] is JObject circuits
+            && state.Coverage != null && under.Coverage != null) {
             foreach (var circuit in circuits.Properties().ToList()) {
                 var was = existing?["relationships"]?["crossingCoverage"]?["circuits"]?[circuit.Name];
                 if (Changed(was, circuit.Value) && !PreservingJson.SameValue((was as JObject)?["detach"], true) && CircuitCoverage.CoversNativeTrack(state.Coverage[CircuitKey.Native(circuit.Name)], under.Coverage[CircuitKey.Native(circuit.Name)])) circuit.Remove();
             }
             if (!circuits.HasValues) coverage.Remove("circuits");
-            if (!coverage.HasValues) relationships!.Remove("crossingCoverage");
-            if (!relationships!.HasValues) result.Remove("relationships");
+            if (!coverage.HasValues) linked.Remove("crossingCoverage");
+            if (!linked.HasValues) result.Remove("relationships");
         }
         if (PreservingJson.SameModification(result, value)) return value;
         return Empty(result) ? null : result;
@@ -1642,7 +1644,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
             return;
         }
-        var current = scenePatchFile!.Modifications[slot] as JObject;
+        var file = Editable;
+        var current = file.Modifications[slot] as JObject;
         var currentRefused = current != null && NotAppliedOf(slot) != null;
         var sceneHoldsNothing = current == null || currentRefused;
         try {
@@ -1652,7 +1655,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             Commit(target, resolved, null, slot, current, value);
             NotifyReplayed(target);
         } catch (Exception) when (value != null && contentRefusal != null && sceneHoldsNothing) {
-            scenePatchFile.Replace(slot, value);
+            file.Replace(slot, value);
             Refuse(slot, value, contentRefusal);
             NotifyReplayed(target);
             NotifyHistory("Modification " + slot + " is back in the scene patch file but is not applied: " + ScenePatchFile.Sentence(contentRefusal.Reason) + ".", StatusTone.Bad);
@@ -1748,30 +1751,31 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var prior = scene.Read(target);
         engine.Underlying(target);
         var markerDependents = MarkerGroupDependents(identity, target, key, current, value);
-        scenePatchFile!.Replace(key, value!);
+        var file = Editable;
+        file.Replace(key, value);
         var mutating = false; var contentChecked = false; object? snapshot = null;
         contentRefusal = null;
         try {
-            var desired = engine.Desired(scenePatchFile.Modifications, target, scenePatchFileKey);
+            var desired = engine.Desired(file.Modifications, target, scenePatchFileKey);
             if (value != null) {
                 var modification = PatchEngine.Parse(value, scenePatchFileKey, key);
                 engine.CheckModificationPlacement(target, modification);
-                engine.Plan(scenePatchFile.Modifications, scenePatchFileKey);
+                engine.Plan(file.Modifications, scenePatchFileKey);
                 try { engine.CheckRelationships(target, modification.State); }
                 finally { engine.Unplan(); }
             }
             CheckEffectiveCoverage(engine, target, desired.Coverage);
             contentChecked = true;
-            engine.GuardMutation(identity, target, mapContext, inspected!, desired.MarkerId!);
+            engine.GuardMutation(identity, target, mapContext, inspected, desired.MarkerId);
             validateBeforeMutation?.Invoke();
-            if (validateBeforeMutation != null) engine.GuardMutation(identity, target, mapContext, inspected!, desired.MarkerId!);
+            if (validateBeforeMutation != null) engine.GuardMutation(identity, target, mapContext, inspected, desired.MarkerId);
             try { snapshot = scene.Capture(target); } catch (Exception c) { PatcherLog.Unexpected("capturing the object before an edit", c); }
             mutating = true;
             ApplyAndVerify(scene, target, desired, tripFault: true);
             NameModObject(target, value);
-            foreach (var dependent in markerDependents) scenePatchFile.Replace(dependent.Key, dependent.Value);
+            foreach (var dependent in markerDependents) file.Replace(dependent.Key, dependent.Value);
         } catch (Exception e) {
-            scenePatchFile.Replace(key, current!);
+            file.Replace(key, current);
             if (mutating) PatcherLog.Unexpected("editing " + identity.Path, e);
             if (mutating) try { NameModObject(target, current); } catch (Exception naming) { PatcherLog.Debug("Restoring the mod object name of " + identity.Path + " failed: " + PatcherLog.Reason(naming, useBaseException: true)); }
             if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e) ?? "");
@@ -1787,7 +1791,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public Outcome Recheck(TargetIdentity target, InspectedTarget? inspected = null) {
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw BlockedRefusal(Blocked);
+            var file = Editable;
             var resolved = engine.ResolveUnique(target);
             if (engine.CleanupNeedsReload(resolved))
                 throw new RefusalKindException(RefusalKind.ReloadRequired, ModObjects.UnfinishedRemoval + " " + WindowGuidance.ReloadMapEditorBeforeEditing);
@@ -1801,11 +1805,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 catch (InvalidOperationException) { continue; }
                 engine.CheckModificationPlacement(resolved, modification);
             }
-            var desired = engine.Desired(scenePatchFile!.Modifications, resolved, scenePatchFileKey);
-            foreach (var own in engine.EffectiveFor(scenePatchFile.Modifications, resolved, scenePatchFileKey))
+            var desired = engine.Desired(file.Modifications, resolved, scenePatchFileKey);
+            foreach (var own in engine.EffectiveFor(file.Modifications, resolved, scenePatchFileKey))
                 engine.CheckRelationships(resolved, engine.Evaluate(own.State.LeavingActivity()));
             if (!Same(scene.Read(resolved), desired)) {
-                engine.GuardMutation(target, resolved, mapContext, inspected!);
+                engine.GuardMutation(target, resolved, mapContext, inspected);
                 try { ApplyAndVerify(scene, resolved, desired); }
                 catch (Exception e) {
                     var left = PatchFiles.RemainingState.Describe(desired, () => scene.Read(resolved), PatcherLog.Reason(e) ?? "");
@@ -1823,7 +1827,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     List<string> Dependents(string key) =>
-        scenePatchFile!.Modifications.Properties()
+        Editable.Modifications.Properties()
             .Where(p => p.Name != key && (p.Value as JObject)?["dependsOn"] is JArray dependencies && dependencies.Any(d => d.Type == JTokenType.String && (string?)d == key))
             .Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
 
@@ -1838,8 +1842,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     List<JObject> Own(object target) {
         var own = new List<JObject>();
-        foreach (var item in scenePatchFile!.Items) {
-            try { if (ReferenceEquals(engine.ResolveUnique(PatchEngine.ParseTarget((item["target"] as JObject)!)), target)) own.Add(item); }
+        foreach (var item in Editable.Items) {
+            try { if (ReferenceEquals(engine.ResolveUnique(PatchEngine.ParseTarget(item["target"] as JObject)), target)) own.Add(item); }
             catch (InvalidOperationException) { }
         }
         return own;
@@ -1848,7 +1852,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     string NewId(TargetIdentity target, string prefix = "place-") {
         var name = new string(target.Path.Substring(target.Path.LastIndexOf('/') + 1).ToLowerInvariant().Select(c => Char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
         var stem = name.Length == 0 ? prefix + "object" : name.StartsWith(prefix, StringComparison.Ordinal) ? name : prefix + name;
-        var used = new HashSet<string>(scenePatchFile!.Modifications.Properties().Select(m => m.Name), StringComparer.Ordinal);
+        var used = new HashSet<string>(Editable.Modifications.Properties().Select(m => m.Name), StringComparer.Ordinal);
         if (prefix == ModObjects.KeyPrefix) return ModObjects.NextKey(stem, used);
         var id = stem;
         for (var n = 2; used.Contains(id); n++) id = stem + "-" + n;
@@ -1905,7 +1909,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     bool MetadataOutstanding {
         get {
-            if (HasPendingEmptyFileCleanup || cleanup.RestoreDeletedFile(ModificationCount) && cleanup.HasRemovedDependency) return true;
+            if (HasPendingEmptyFileCleanup || cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency != null) return true;
             if (scenePatchFile == null || scenePatchFile.Modifications.Count == 0) return false;
             try { return DependencyMetadata.Raise(info, patcherId, MinimumPatcherVersion) != null; }
             catch (InvalidOperationException) { return true; }
@@ -1929,7 +1933,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     public string? SaveRefusalBeforeWrite() {
-        if (scenePatchFile == null) return null;
+        if (scenePatchFile is not { } file) return null;
         if (Import != null) return ImportSaveRefusal;
         CheckFileVersion();
         if (SaveRefusal != null) return SaveRefusal;
@@ -1937,11 +1941,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             try { versionRecovery.CheckReplacement(); }
             catch (Exception e) { var reason = PatcherLog.Reason(e) ?? ""; return reason.Length == 0 ? reason : Char.ToUpperInvariant(reason[0]) + reason.Substring(1); }
         }
-        return DependencyRefusal();
+        return DependencyRefusal(file);
     }
 
-    string? DependencyRefusal() {
-        if (scenePatchFile!.Modifications.Count == 0) return null;
+    string? DependencyRefusal(ScenePatchFile file) {
+        if (file.Modifications.Count == 0) return null;
         try { DependencyMetadata.Raise(storage.ReadModInfo(), patcherId, MinimumPatcherVersion); return null; }
         catch (Exception e) { return "The patcher dependency was not written: " + PatcherLog.Reason(e); }
     }
@@ -1956,8 +1960,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return;
         }
         cleanup.CancelIfModificationsPresent(ModificationCount);
-        if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.HasRemovedDependency) {
-            var restored = cleanup.RestoreDependency();
+        if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency is { } removed) {
+            var restored = cleanup.RestoreDependency(removed);
             if (restored.Written) written.Add(Metadata);
             info = restored.NextInfoText;
         }

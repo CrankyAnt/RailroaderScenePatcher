@@ -34,16 +34,16 @@ internal sealed class SuppliedDefinitions {
     internal void Unreadable() { Stale = true; }
 
     internal void Written(string? mod, string? text) {
-        if (baseline == null || String.IsNullOrEmpty(mod)) return;
-        if (text == null) baseline.Remove(mod!);
-        else baseline[mod!] = new KeyValuePair<string?, string?>(text, null);
+        if (baseline == null || mod is not { Length: > 0 } written) return;
+        if (text == null) baseline.Remove(written);
+        else baseline[written] = new KeyValuePair<string?, string?>(text, null);
         Edited();
     }
 
     internal string SessionDetails(SceneInventory inventory, string? editedMod, string? editedJson) {
         if (baseline == null) return "";
         var lines = new List<string>();
-        if (!String.IsNullOrEmpty(editedMod)) AddLines(lines, inventory, editedMod!, editedJson, null);
+        if (editedMod is { Length: > 0 } edited) AddLines(lines, inventory, edited, editedJson, null);
         foreach (var mod in baseline)
             if (mod.Key != editedMod) AddLines(lines, inventory, mod.Key, mod.Value.Key, mod.Value.Value);
         return String.Join("\n", lines);
@@ -51,7 +51,7 @@ internal sealed class SuppliedDefinitions {
 
     static void AddLines(List<string> lines, SceneInventory inventory, string mod, string? json, string? error) {
         if (error != null) { lines.Add(mod + ": " + error); return; }
-        foreach (var item in inventory.InspectScenePatchFile(json!)) {
+        foreach (var item in inventory.InspectScenePatchFile(json)) {
             var summary = mod + "/" + (item.Id ?? "scene patch file") + ": matches " + item.MatchCount + (item.MatchCount == 1 ? " object" : " objects");
             var dependencies = item.Dependencies.Count == 0 ? null : "dependsOn=" + String.Join(", ", item.Dependencies);
             lines.Add(String.Join("; ", new[] { summary, dependencies }.Concat(item.Problems).Where(f => !String.IsNullOrEmpty(f))));

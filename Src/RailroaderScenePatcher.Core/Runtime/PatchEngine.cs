@@ -305,7 +305,7 @@ public sealed class PatchEngine {
     public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
     public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
     const string Following = "following placement", UnsupportedRelationship = "Unsupported relationship content", InvalidRelationship = "Invalid relationship: ";
-    const string NoText = "Unreadable scene patch file. The scene patch file has no text";
+    internal const string NoText = "Unreadable scene patch file. The scene patch file has no text";
 
     readonly SceneTargetHandler scene;
     readonly Dictionary<string, Outcome> failed = new();
@@ -1082,7 +1082,7 @@ public sealed class PatchEngine {
         return new TargetIdentity(scene, path, component, (string?)structure, (string?)padMarker) { MarkerId = (string?)markerId, MapPosition = position };
     }
 
-    internal static Placement CheckPlacement(double[] position, double[] rotation) {
+    internal static Placement CheckPlacement(double[]? position, double[]? rotation) {
         if (position == null || rotation == null || position.Length != 3 || rotation.Length != 4) throw Invalid("Invalid placement coordinates");
         if (!position.Concat(rotation).All(IsFinite)) throw Invalid("Placement coordinates must be finite numbers");
         if (rotation.All(x => x == 0)) throw Invalid("Zero rotation quaternion");

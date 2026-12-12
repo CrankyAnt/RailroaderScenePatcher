@@ -40,7 +40,7 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
     internal bool RestoreDeletedFile(int modificationCount) =>
         deletedForCleanup && !HasPending(modificationCount) && (emptyFileRemoval?.Choice != EmptyFileChoice.Remove || emptyFileRemoval.Cancelled);
 
-    internal bool HasRemovedDependency => removedDependency != null;
+    internal string? RemovedDependency => removedDependency;
 
     internal void CancelIfModificationsPresent(int modificationCount) {
         if (emptyFileRemoval != null && modificationCount != 0) emptyFileRemoval.Cancelled = true;
@@ -170,10 +170,10 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
         catch (Exception e) when (e is System.IO.IOException || e is System.Text.DecoderFallbackException || e is UnauthorizedAccessException) { return null; }
     }
 
-    internal CleanupMetadataResult RestoreDependency() {
+    internal CleanupMetadataResult RestoreDependency(string removed) {
         try {
             var fresh = storage.ReadModInfo();
-            var next = DependencyMetadata.Restore(fresh, patcherId, removedDependency!);
+            var next = DependencyMetadata.Restore(fresh, patcherId, removed);
             if (next != null) storage.WriteModInfo(next);
             removedDependency = null;
             return new CleanupMetadataResult(next != null, next ?? fresh);

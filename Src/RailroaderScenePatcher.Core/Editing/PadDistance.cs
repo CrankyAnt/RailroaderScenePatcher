@@ -16,15 +16,15 @@ public static class PadDistance {
     const int Decimals = 3;
 
     public static double? Length(ISegmentGeometry geometry, string? segment) {
-        if (String.IsNullOrWhiteSpace(segment)) return null;
-        var lengths = geometry.SegmentLengths(segment!.Trim()) ?? Array.Empty<double>();
+        if (segment is not { } id || String.IsNullOrWhiteSpace(id)) return null;
+        var lengths = geometry.SegmentLengths(id.Trim()) ?? Array.Empty<double>();
         return lengths.Count == 1 ? lengths[0] : null;
     }
 
     public static bool Same(TrackLocation? a, TrackLocation? b) => TrackLocation.Same(a, b);
 
     public static TrackLocation FromEndA(TrackLocation location, double length) =>
-        location == null || location.End != "b" ? location! : new TrackLocation(location.Segment, "a", Math.Round(length - location.Distance, Decimals));
+        location.End != "b" ? location : new TrackLocation(location.Segment, "a", Math.Round(length - location.Distance, Decimals));
 
     public static TrackLocation Along(string segment, double fromA, double length) =>
         new TrackLocation(segment, "a", Math.Round(Math.Max(0, Math.Min(length, fromA)), Decimals));
@@ -39,12 +39,11 @@ public static class PadDistance {
         + ". This can happen when the pad extends onto a short neighboring segment. Move the pad along the track";
 
     public static TrackLocation? Start(ISegmentGeometry geometry, string? segment, TrackLocation? entered) {
-        var length = Length(geometry, segment);
-        if (length == null) return null;
-        var id = segment!.Trim();
+        if (segment == null || Length(geometry, segment) is not double length) return null;
+        var id = segment.Trim();
         if (entered != null && entered.Segment == id && (entered.End == "a" || entered.End == "b") && !Double.IsNaN(entered.Distance)
-            && entered.Distance >= 0 && entered.Distance <= length.Value + TrackLocation.DistanceTolerance) return entered;
-        return new TrackLocation(id, "a", length.Value / 2);
+            && entered.Distance >= 0 && entered.Distance <= length + TrackLocation.DistanceTolerance) return entered;
+        return new TrackLocation(id, "a", length / 2);
     }
 
     static string Missing(ISegmentGeometry geometry, string? segment) {

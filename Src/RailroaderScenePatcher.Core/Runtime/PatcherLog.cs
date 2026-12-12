@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -19,7 +20,7 @@ public static class LoadAttempt {
 
     public static int Number { get { lock (gate) return number; } }
     public static string Label { get { lock (gate) return FormatLocked(); } }
-    public static string Current { get { lock (gate) return active ? FormatLocked() : null!; } }
+    public static string? Current { get { lock (gate) return active ? FormatLocked() : null; } }
     public static void Begin(string? mapId) { lock (gate) { number++; map = mapId; active = true; } }
     public static void Resume() { lock (gate) if (number > 0) active = true; }
     public static void End() { lock (gate) active = false; }
@@ -59,8 +60,9 @@ public static class PatcherLog {
         text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true ? ReportToAuthor
         : text?.EndsWith(" " + ReportToModAuthor, StringComparison.Ordinal) == true ? ReportToModAuthor : null;
 
-    internal static string WithoutReportToAuthor(string? text) =>
-        text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true ? text.Substring(0, text.Length - ReportToAuthor.Length - 1) : text!;
+    [return: NotNullIfNotNull(nameof(text))]
+    internal static string? WithoutReportToAuthor(string? text) =>
+        text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true ? text.Substring(0, text.Length - ReportToAuthor.Length - 1) : text;
 
     static string WithoutReportInstruction(string text) {
         var instruction = ReportInstruction(text);
@@ -115,10 +117,10 @@ public static class PatcherLog {
     internal static string? WithReason(string? text, Exception? failure) {
         if (failure == null) return text;
         var message = Reason(failure, useBaseException: true) ?? "";
-        if (String.IsNullOrEmpty(text)) return message;
-        var instruction = ReportInstruction(text);
-        return instruction == null ? text!.TrimEnd().TrimEnd('.') + ": " + message
-            : text!.Substring(0, text.Length - instruction.Length - 1).TrimEnd('.') + ": " + WithoutReportInstruction(message).TrimEnd().TrimEnd('.') + ". " + instruction;
+        if (text is not { Length: > 0 } shown) return message;
+        var instruction = ReportInstruction(shown);
+        return instruction == null ? shown.TrimEnd().TrimEnd('.') + ": " + message
+            : shown.Substring(0, shown.Length - instruction.Length - 1).TrimEnd('.') + ": " + WithoutReportInstruction(message).TrimEnd().TrimEnd('.') + ". " + instruction;
     }
 
     internal static string OneLine(string text) =>

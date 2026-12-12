@@ -18,10 +18,10 @@ internal static class MarkerIdClaims {
             yield return single;
         if (modification[ModObjects.PartMarkerIdsMember] is not JArray parts) yield break;
         foreach (var id in parts.Where(value => value.Type == JTokenType.String)
-            .Select(value => (string?)value)
+            .Select(value => (string?)value).OfType<string>()
             .Where(value => !String.IsNullOrWhiteSpace(value))
             .Distinct(StringComparer.Ordinal)) {
-            yield return id!;
+            yield return id;
         }
     }
 
