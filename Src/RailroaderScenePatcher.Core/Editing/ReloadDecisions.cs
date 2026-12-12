@@ -7,6 +7,26 @@ namespace RailroaderScenePatcher.Core.Editing;
 
 public enum ReloadChoice { Cancel, Save, Discard }
 
+/// <summary>Whether Save may write, and the reason shown when it may not.</summary>
+public readonly struct SaveCheck {
+    SaveCheck(bool allowed, string reason) { Allowed = allowed; Reason = reason; }
+    public static readonly SaveCheck Allow = new(true, "");
+    public static SaveCheck Refuse(string reason) => new(false, reason);
+    public bool Allowed { get; }
+    /// <summary>The refusal shown to the user; empty when Save may write.</summary>
+    public string Reason { get; }
+}
+
+/// <summary>Whether leaving the Map Editor needs confirmation, and the prompt to show when it does.</summary>
+public readonly struct ExitCheck {
+    ExitCheck(bool confirms, string prompt) { Confirms = confirms; Prompt = prompt; }
+    public static readonly ExitCheck Free = new(false, "");
+    public static ExitCheck Confirm(string prompt) => new(true, prompt);
+    public bool Confirms { get; }
+    /// <summary>The confirmation prompt; empty when exit needs none.</summary>
+    public string Prompt { get; }
+}
+
 internal readonly struct ReloadState(IReadOnlyList<string> outstanding, bool canSaveForReload, string? saveRefusal, string? incompleteOperation, FileVersionState versionState) {
     internal IReadOnlyList<string> Outstanding => outstanding;
     internal bool CanSaveForReload => canSaveForReload;
@@ -38,14 +58,14 @@ internal static class ReloadAdvisor {
         return warning;
     }
 
-    internal static string? ExitPrompt(ReloadState state) {
+    internal static ExitCheck CheckExit(ReloadState state) {
         var unsaved = state.Outstanding.Count != 0;
-        if (!unsaved && state.CanSaveForReload) return null;
+        if (!unsaved && state.CanSaveForReload) return ExitCheck.Free;
         var incomplete = unsaved && state.IncompleteOperation != null ? " " + ScenePatchFile.Sentence(state.IncompleteOperation) + "." : "";
         var pending = state.VersionState == FileVersionState.Changed ? " You still need to choose a file version."
             : state.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair." : "";
         var consequence = unsaved ? " Exit discards unsaved changes to the " + PatchEditingSession.OutstandingWriteList(state.Outstanding) + "."
             : " Exit discards unsaved work.";
-        return "Exit the Map Editor?" + incomplete + pending + consequence;
+        return ExitCheck.Confirm("Exit the Map Editor?" + incomplete + pending + consequence);
     }
 }

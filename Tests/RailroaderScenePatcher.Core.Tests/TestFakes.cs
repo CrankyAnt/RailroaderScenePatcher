@@ -163,8 +163,8 @@ class NativeMapEditor : INativeHistory {
         } catch (Exception e) { return Session.FailSave(e); }
     }
     public string? ClickSave() {
-        var refusal = Session.SaveRefusalBeforeWrite();
-        if (refusal != null) return refusal;
+        var check = Session.CheckBeforeSave();
+        if (!check.Allowed) return check.Reason;
         TerrainWrites++;
         var failure = Save();
         if (failure != null) Alerts++;

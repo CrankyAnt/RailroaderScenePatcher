@@ -68,7 +68,7 @@ static class PatchEditingTests {
         w.Store.Patch = external; w.Session.CheckFileVersion();
         Assert(w.Session.KeepEditorVersion().Applied && w.MapEditor.ClickSave() == null && w.MapEditor.TerrainWrites == 1 && w.MapEditor.NativeWrites == 1
             && !w.MapEditor.IsDirty && PositionX(Modification(w.Saved, "move-p")) == 120, "After choice, Save writes all");
-        Assert(NewWorld(Doc(Mod("move-p", "p", Fixed(112)))).Session.SaveRefusalBeforeWrite() == null, "Clean world has no refusal");
+        Assert(NewWorld(Doc(Mod("move-p", "p", Fixed(112)))).Session.CheckBeforeSave().Allowed, "Clean world has no refusal");
         var none = NewWorld(); none.MapEditor.NativeEdit(1); Assert(none.MapEditor.ClickSave() == null && none.MapEditor.NativeWrites == 1, "Native-only editor saves natively");
     }
     static void DependencyRefusalsComeBeforeTheClickWrites() {
@@ -86,7 +86,7 @@ static class PatchEditingTests {
                 && w.MapEditor.Alerts == 0 && w.Store.InfoWrites == 0 && w.Store.PatchWrites == 0 && w.Store.Info == info && w.MapEditor.IsDirty, "Dependency refusal precedes writes");
         }
         var missing = NewWorld(Doc(Mod("move-p", "p", Fixed(112))), info: Info("{\"required\":[\"rr/game >=0.6.2\"]}"));
-        Assert(missing.Session.SaveRefusalBeforeWrite() == null && missing.MapEditor.ClickSave() == null && missing.Store.InfoWrites == 1, "Missing dependency added on Save");
+        Assert(missing.Session.CheckBeforeSave().Allowed && missing.MapEditor.ClickSave() == null && missing.Store.InfoWrites == 1, "Missing dependency added on Save");
         var none = NewWorld(info: "{ not json"); none.MapEditor.NativeEdit(1); Assert(none.MapEditor.ClickSave() == null && none.MapEditor.NativeWrites == 1, "Without modifications Info.json is unread");
     }
     static void SaveWritesTheScenePatchFileOnlyWhenItsContentChanged() {
@@ -531,7 +531,7 @@ static class PatchEditingTests {
             ("a file in repair", w => { w.Store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":\"unterminated"; w.Session.CheckFileVersion(); }, false, true),
         }) {
             var w = NewWorld(Doc()); arrange(w);
-            Assert((w.Session.ExitWarning(w.MapEditor.NativeDirty) != null) == warns && !String.IsNullOrEmpty(w.Session.ExitPrompt(w.MapEditor.NativeDirty)) == prompts, name + ": exit warning and prompt");
+            Assert((w.Session.ExitWarning(w.MapEditor.NativeDirty) != null) == warns && w.Session.CheckExit(w.MapEditor.NativeDirty).Confirms == prompts, name + ": exit warning and prompt");
         }
     }
     static void NumericEditReachesWorldAndScenePatchFile() {

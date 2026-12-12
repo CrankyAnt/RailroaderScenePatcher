@@ -77,11 +77,11 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
         } catch (Exception e) { Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true) ?? ""); }
     }
     bool IMapEditorEvents.AllowSaveClick() {
-        string? refusal;
-        try { refusal = Session.SaveRefusalBeforeWrite(); }
-        catch (Exception e) { refusal = "The patcher couldn't check the scene patch file before saving: " + PatcherLog.Reason(e, useBaseException: true); }
-        if (refusal == null) return true;
-        try { PatcherLog.Debug("Save refused for " + FileLabel + ": " + refusal); SaveRefused(refusal); }
+        SaveCheck check;
+        try { check = Session.CheckBeforeSave(); }
+        catch (Exception e) { check = SaveCheck.Refuse("The patcher couldn't check the scene patch file before saving: " + PatcherLog.Reason(e, useBaseException: true)); }
+        if (check.Allowed) return true;
+        try { PatcherLog.Debug("Save refused for " + FileLabel + ": " + check.Reason); SaveRefused(check.Reason); }
         finally { VersionChanged(); RefreshChrome(); }
         return false;
     }
@@ -116,8 +116,9 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
     bool IMapEditorEvents.AllowExitConfirmation() {
         try {
             Session.CheckFileVersion();
-            var message = Session.ExitPrompt(NativeDirty);
-            if (message == null) return true;
+            var exit = Session.CheckExit(NativeDirty);
+            if (!exit.Confirms) return true;
+            var message = exit.Prompt;
             Action<int> choose = choice => {
                 if (choice == 1 && DefinitionEditorModeController.IsEditing) DefinitionEditorModeController.ExitEditorMode();
             };

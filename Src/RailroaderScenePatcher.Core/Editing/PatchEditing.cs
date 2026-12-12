@@ -565,7 +565,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     ReloadState ReloadStateFor(bool nativeDirty) => new ReloadState(Outstanding(nativeDirty), CanSaveForReload, SaveRefusal, IncompleteOperation, VersionState);
     public string ReloadPrompt(bool nativeDirty) => ReloadAdvisor.ReloadPrompt(ReloadStateFor(nativeDirty));
     public bool ReloadDiscardsWork(bool nativeDirty) => Outstanding(nativeDirty).Count != 0;
-    public string? ExitPrompt(bool nativeDirty) => ReloadAdvisor.ExitPrompt(ReloadStateFor(nativeDirty));
+    public ExitCheck CheckExit(bool nativeDirty) => ReloadAdvisor.CheckExit(ReloadStateFor(nativeDirty));
     public string? ReloadRequirement => unrecovered;
 
     public string? Reload(ReloadChoice choice, Func<bool> nativeDirty, Action save, Action reload) {
@@ -1932,28 +1932,28 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return "Changes to the " + OutstandingWriteList(outstanding) + " are still unsaved." + (IncompleteOperation == null ? "" : " " + IncompleteOperation);
     }
 
-    public string? SaveRefusalBeforeWrite() {
-        if (scenePatchFile is not { } file) return null;
-        if (Import != null) return ImportSaveRefusal;
+    public SaveCheck CheckBeforeSave() {
+        if (scenePatchFile is not { } file) return SaveCheck.Allow;
+        if (Import != null) return SaveCheck.Refuse(ImportSaveRefusal);
         CheckFileVersion();
-        if (SaveRefusal != null) return SaveRefusal;
+        if (SaveRefusal is { } versionRefusal) return SaveCheck.Refuse(versionRefusal);
         if (FreshStartPending) {
             try { versionRecovery.CheckReplacement(); }
-            catch (Exception e) { var reason = PatcherLog.Reason(e) ?? ""; return reason.Length == 0 ? reason : Char.ToUpperInvariant(reason[0]) + reason.Substring(1); }
+            catch (Exception e) { var reason = PatcherLog.Reason(e) ?? ""; return SaveCheck.Refuse(reason.Length == 0 ? reason : Char.ToUpperInvariant(reason[0]) + reason.Substring(1)); }
         }
-        return DependencyRefusal(file);
+        return DependencyCheck(file);
     }
 
-    string? DependencyRefusal(ScenePatchFile file) {
-        if (file.Modifications.Count == 0) return null;
-        try { DependencyMetadata.Raise(storage.ReadModInfo(), patcherId, MinimumPatcherVersion); return null; }
-        catch (Exception e) { return "The patcher dependency was not written: " + PatcherLog.Reason(e); }
+    SaveCheck DependencyCheck(ScenePatchFile file) {
+        if (file.Modifications.Count == 0) return SaveCheck.Allow;
+        try { DependencyMetadata.Raise(storage.ReadModInfo(), patcherId, MinimumPatcherVersion); return SaveCheck.Allow; }
+        catch (Exception e) { return SaveCheck.Refuse("The patcher dependency was not written: " + PatcherLog.Reason(e)); }
     }
 
     public void BeginSave() {
         written.Clear();
-        var refusal = SaveRefusalBeforeWrite();
-        if (refusal != null) throw new InvalidOperationException(refusal);
+        var check = CheckBeforeSave();
+        if (!check.Allowed) throw new InvalidOperationException(check.Reason);
         if (scenePatchFile == null) return;
         if (HasPendingEmptyFileCleanup) {
             SaveEmptyFileCleanup();

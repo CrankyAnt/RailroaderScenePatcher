@@ -100,7 +100,7 @@ static class FileImportTests {
             && w.Store.Patch == file && w.Store.PatchWrites == 0 && s.VersionState == FileVersionState.None && s.Import == null
             && s.Outstanding(false).Contains(PatchEditingSession.PatchData) && w.History.UndoGroups.Count == undoBefore, "Import applies without write or history step");
         w.History.Undo(); Assert(w.X("q") != 130 && w.X("p") == 115 && w.X("r") == 140, "Undo reverses only session edit");
-        w.History.Redo(); Assert(w.X("q") == 130 && s.SaveRefusalBeforeWrite() == null, "Redo reapplies session edit");
+        w.History.Redo(); Assert(w.X("q") == 130 && s.CheckBeforeSave().Allowed, "Redo reapplies session edit");
         w.History.Save();
         Assert(NotNull(w.Store.Patch).Contains("\"b\"") && NotNull(w.Store.Patch).Contains("place-q") && !s.Outstanding(false).Contains(PatchEditingSession.PatchData), "Save writes imported and session work");
     }
@@ -151,14 +151,14 @@ static class FileImportTests {
         Assert(w.Session.OpenImport().Applied, "Overview opens");
         w.Session.ChooseImportVersion(1, true); w.Session.CancelImport();
         Assert(w.Session.Import == null && w.Session.VersionState == FileVersionState.Changed && w.X("p") == 125 && w.Store.Patch == file
-            && w.Session.SaveRefusalBeforeWrite() == w.Session.VersionMessage, "Cancel keeps pending choice and refuses Save");
+            && w.Session.CheckBeforeSave() is { Allowed: false } refused && refused.Reason == w.Session.VersionMessage, "Cancel keeps pending choice and refuses Save");
         Assert(w.Session.OpenImport().Applied && NotNull(w.Session.Import).Conflicts.Single().UseFile == null, "Reopened overview starts without cancelled choices");
     }
     static void SaveIsRefusedWhileImportIsOpen() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
         w.Outside(Doc(Item("a", "p", 119))); Assert(w.Session.OpenImport().Applied, "Overview opens");
         var patch = w.Store.Patch; var nativeWrites = w.History.NativeWrites;
-        Assert(w.Session.SaveRefusalBeforeWrite() != null && w.History.Save() != null && w.Store.Patch == patch && w.Store.PatchWrites == 0 && w.History.NativeWrites == nativeWrites, "Open Import refuses Save without writes");
+        Assert(!w.Session.CheckBeforeSave().Allowed && w.History.Save() != null && w.Store.Patch == patch && w.Store.PatchWrites == 0 && w.History.NativeWrites == nativeWrites, "Open Import refuses Save without writes");
     }
     static void FailedImportRestoresEverything() {
         var w = new World(Doc(Item("a", "p", 110)), "p", "r");
