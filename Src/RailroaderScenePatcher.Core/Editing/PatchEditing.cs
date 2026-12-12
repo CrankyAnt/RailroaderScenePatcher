@@ -1937,7 +1937,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (scenePatchFile is not { } file) return SaveCheck.Allow;
         if (Import != null) return SaveCheck.Refuse(ImportSaveRefusal);
         CheckFileVersion();
-        if (!CanSaveForReload) return SaveRefusal is { } refusal ? SaveCheck.RefuseFileVersion(refusal) : SaveCheck.Refuse("");
+        if (!CanSaveForReload) return SaveCheck.RefuseFileVersion(SaveRefusal ?? "");
         if (FreshStartPending) {
             try { versionRecovery.CheckReplacement(); }
             catch (Exception e) { var reason = PatcherLog.Reason(e) ?? ""; return SaveCheck.Refuse(reason.Length == 0 ? reason : Char.ToUpperInvariant(reason[0]) + reason.Substring(1)); }
