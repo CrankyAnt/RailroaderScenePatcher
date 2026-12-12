@@ -157,7 +157,7 @@ internal sealed class EditFeedback {
     internal void Refuse(FeedbackPlace place, string action, string? reason, FeedbackKind kind = FeedbackKind.Normal) =>
         Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad, kind);
     internal void Refuse(FeedbackPlace place, string action, Exception exception, bool useBaseException = false, FeedbackKind kind = FeedbackKind.Normal) =>
-        Report(place, action + " refused. " + EditReasons.Sentence(PatcherLog.Reason(exception, useBaseException)), StatusTone.Bad, kind, Refusal.CodeOf(exception));
+        Refuse(place, action, new Refusal(Refusal.CodeOf(exception), PatcherLog.Reason(exception, useBaseException)), kind);
 
     internal bool Run(FeedbackPlace place, string action, string? blocked, SceneInventory? inventory, SceneObservation? selected, Func<InspectedTarget, Outcome?> change,
         Func<SceneObservation, InspectedTarget>? pin = null, string? completed = null, Func<Outcome?>? guard = null,
