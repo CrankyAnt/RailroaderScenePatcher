@@ -108,20 +108,20 @@ static class SceneObjectTests {
             var part = new Node("Part").Solid();
             var holder = new Node(name, part).With(type);
             var verdicts = SceneObjectRules.Classify(new Node("Renamed world", holder));
-            Assert(SceneObjectRules.ScopeExclusion(holder) != null && SceneObjectRules.ScopeExclusion(part) != null && verdicts.Count == 1 && verdicts[0].Disposition == GroupDisposition.NotListed, type);
+            Assert(SceneObjectRules.ScopeOf(holder) != SceneObjectRules.ScopeRule.None && SceneObjectRules.ScopeOf(part) != SceneObjectRules.ScopeRule.None && verdicts.Count == 1 && verdicts[0].Disposition == GroupDisposition.NotListed, type);
         }
         var marker = new Node("Renamed placement").With(SceneObjectRules.Marker);
         _ = new Node("Renamed setup", marker).With(SceneObjectRules.SetupDescriptor).Children;
-        Assert(SceneObjectRules.ScopeExclusion(marker, starterPlacement: true) == null && SceneObjectRules.ScopeExclusion(marker) != null, "Setup marker scope");
+        Assert(SceneObjectRules.ScopeOf(marker, starterPlacement: true) == SceneObjectRules.ScopeRule.None && SceneObjectRules.ScopeOf(marker) != SceneObjectRules.ScopeRule.None, "Setup marker scope");
         Assert(SceneObjectRules.Classify(new Node("Renamed world", new Node("CTC", new Node("MapManager").Solid()))).Single().Disposition == GroupDisposition.Group, "Former root names do not exclude scenery");
         foreach (var directional in new[] { true, false }) {
             var light = new Node("Renamed light") { DirectionalLight = directional }.With("UnityEngine.Light");
-            Assert((SceneObjectRules.ScopeExclusion(light) != null) == directional, "Directional light only");
+            Assert((SceneObjectRules.ScopeOf(light) != SceneObjectRules.ScopeRule.None) == directional, "Directional light only");
         }
         var model = new Node("Mesh").Solid();
         var milepost = new Node("Renamed milepost", model).With(SceneObjectRules.Milepost);
         _ = milepost.Children;
-        Assert(SceneObjectRules.ScopeExclusion(milepost) == null && SceneObjectRules.ScopeExclusion(model) != null, "Milepost stays one object");
+        Assert(SceneObjectRules.ScopeOf(milepost) == SceneObjectRules.ScopeRule.None && SceneObjectRules.ScopeOf(model) != SceneObjectRules.ScopeRule.None, "Milepost stays one object");
         var shed = new Node("Shed", new Node("Renamed prop").With(SceneObjectRules.MapObject).Solid(), new Node("Roof").Solid());
         var places = Node.Scenery(new Node("Renamed town", shed)); places.Name = "Renamed scenery";
         var group = SceneObjectRules.Classify(new Node("Renamed world", places)).Single();

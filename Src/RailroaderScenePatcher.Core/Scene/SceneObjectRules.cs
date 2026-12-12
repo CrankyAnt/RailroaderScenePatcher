@@ -154,7 +154,7 @@ public static class SceneObjectRules {
         "Map.Runtime.MapManager", "Cameras.MapCameraUpdater", "Cameras.StationaryCameraController",
         "UI.Map.MapBuilder", "UnityEngine.LightProbeGroup", CullerTypes.CullingManager,
     };
-    internal enum ScopeRule { None, NativeMapData, NoFunction, RuntimeObject, BuilderPhotoRig, MapLabel, SystemObject }
+    public enum ScopeRule { None, NativeMapData, NoFunction, RuntimeObject, BuilderPhotoRig, MapLabel, SystemObject }
     internal static string? ScopeText(ScopeRule rule) => rule switch {
         ScopeRule.NativeMapData => NativeMapData,
         ScopeRule.NoFunction => NoFunction,
@@ -164,10 +164,9 @@ public static class SceneObjectRules {
         ScopeRule.SystemObject => SystemObject,
         _ => null,
     };
-    public static string? ScopeExclusion(IHierarchyNode node, bool starterPlacement = false) => ScopeText(ScopeOf(node, starterPlacement));
     static SceneObjectVerdict OutOfScope(IHierarchyNode node, string path, ScopeRule scope) =>
         new SceneObjectVerdict(node, path, GroupDisposition.NotListed, ScopeText(scope), runtimeObject: scope == ScopeRule.RuntimeObject);
-    internal static ScopeRule ScopeOf(IHierarchyNode node, bool starterPlacement = false) {
+    public static ScopeRule ScopeOf(IHierarchyNode node, bool starterPlacement = false) {
         var found = ScopeRule.None;
         for (var current = node; current != null; current = current.Parent) {
             if (current.Components.Any(NativeComponents.Contains)) return ScopeRule.NativeMapData;
