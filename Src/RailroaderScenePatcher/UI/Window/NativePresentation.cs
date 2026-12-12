@@ -132,7 +132,7 @@ internal sealed class NativePresentation : IDisposable {
     internal void ToggleCompact() => compact.Toggle();
     internal void ToggleCompactOutliner() => compact.ToggleOutliner();
 
-    internal void SetFileLock(string reason) {
+    internal void SetFileLock(string? reason) {
         lockReason = reason;
         if (reason != null && Compact) { compact.Exit(); CompactSwitched?.Invoke(compact.State() + "; reason=file lock"); }
         if (reason != null && HelpRegion != WindowHelpRegion) CloseHelp();

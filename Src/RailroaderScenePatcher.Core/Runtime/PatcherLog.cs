@@ -93,8 +93,10 @@ public static class PatcherLog {
         return inner;
     }
 
+    [return: NotNullIfNotNull(nameof(failure))]
     public static string? Reason(Exception? failure) => Reason(failure, useBaseException: false);
 
+    [return: NotNullIfNotNull(nameof(failure))]
     public static string? Reason(Exception? failure, bool useBaseException) {
         if (failure == null) return null;
         var inner = Unwrap(failure);

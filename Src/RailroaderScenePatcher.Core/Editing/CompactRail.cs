@@ -256,7 +256,7 @@ internal static class WindowInput {
         if (open) cancelDrag();
     }
 
-    internal static bool NumericEditBlocksWorld(bool focused, IReadOnlyList<string> entered, IReadOnlyList<string> current) =>
+    internal static bool NumericEditBlocksWorld(bool focused, IReadOnlyList<string> entered, IReadOnlyList<string>? current) =>
         focused || !EnteredEditValues.SameFields(entered, current);
 
     internal static bool ClearsInspection(object? inspected, object? clicked) => inspected != null && ReferenceEquals(inspected, clicked);

@@ -89,7 +89,7 @@ internal sealed class EditFeedback {
     internal FeedbackPlace? Place => messages.Count == 0 ? null : messages[0].Source;
     internal string Result => messages.Count == 0 ? "" : messages[0].Text;
     internal Func<string, string>? Describe;
-    internal string LogLine(string message, string objectPath, string fileLabel) =>
+    internal string LogLine(string message, string? objectPath, string? fileLabel) =>
         LogEntry(Place?.Name, Place is { FileLevel: true } ? fileLabel : objectPath, message);
     void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
 
