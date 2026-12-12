@@ -318,6 +318,12 @@ static class CrossingObjectMoveTests {
             var outcome = ApplyOne(f, item);
             Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.Tree.Mutations == 0 && f.Alarka.Active, "Unsupported setting refused without mutation");
         }
+        foreach (var refusal in new[] { Refusal.Custom("nonconforming crossing"), new Refusal(RefusalCode.Members) }) {
+            var refused = new Fixture(); refused.Tree.GroupRefusal = refusal;
+            var outcome = ApplyOne(refused, MoveCrossing("move-crossing", Shifted));
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && refused.Tree.Mutations == 0 && Near(Tree.World(refused.Alarka).Position, Home),
+                "A group refusal with code " + refusal?.Code + " refuses the move without mutation");
+        }
         f.Tree.ThrowAfterMove = true; var failed = ApplyOne(f, MoveCrossing("move-crossing", Shifted));
         Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Near(Tree.World(f.Alarka).Position, Home) && f.Together(f.Alarka, Home, Identity) && Near(Tree.World(f.Pad).Position, Home), "Failure restores crossing, crossbucks, and pad");
         var without = new Fixture(false); var old = ApplyOne(without, MoveCrossing("move-crossing", Shifted));
