@@ -820,7 +820,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         } catch (InvalidOperationException) { return null; }
     }
 
-    public bool HasFollowingPlacement => scenePatchFile != null && Blocked == null && scenePatchFile.Items.Any(RecordsFollowingPlacement);
     public bool HasTrackUpdates => scenePatchFile != null && Blocked == null && scenePatchFile.Items.Any(m => RecordsFollowingPlacement(m) || MayTargetPad(m["target"] as JObject));
 
     static bool RecordsFollowingPlacement(JObject item) =>
@@ -1108,11 +1107,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }, null, "teleport-name-");
     }
 
-    public string? TeleportNameOf(TargetIdentity? target) {
-        var token = scenePatchFile is { } file && ModObjectOperations.ModObjectKey(file, target) is { } key ? file.Modifications[key]?[ModObjects.TeleportNameMember] : null;
-        return token?.Type == JTokenType.String ? (string?)token : null;
-    }
-
     void NameModObject(object target, JObject? entry) {
         if (entry?[ModObjects.SourceMember] == null || !(entry["target"] is JObject made) || made["structure"]?.Type != JTokenType.String || !ModObjects.TakesTeleportName((string?)made["structure"])) return;
         var token = entry[ModObjects.TeleportNameMember];
@@ -1382,7 +1376,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     public bool HasStarterTrack(TargetIdentity target) => AnyEntryFor(target, item => item["starterPlacement"]?["track"] != null);
-    public bool HasStarterWreck(TargetIdentity target) => AnyEntryFor(target, item => item["starterPlacement"]?["wreck"] != null);
 
     public IReadOnlyList<double[]> StarterCut(TargetIdentity target, TrackLocation? location) {
         try {

@@ -87,7 +87,7 @@ static class CrossingPadTests {
         var binding = Binding("bind", At("Sj7c", "a", 186.9477));
         foreach (var modification in new[] { binding, binding.Replace(",\"structure\":\"crossing-pad-v1\"", "") }) {
             var (world, pad, rear, session, _, _) = Session(Doc(modification));
-            Assert(session.HasTrackUpdates && !session.HasFollowingPlacement, "Saved pad binding requests track reconciliation");
+            Assert(session.HasTrackUpdates, "Saved pad binding requests track reconciliation");
             Assert(session.ReconcileFollowingAndPads().Count == 0 && Mesh(world, pad) == Rebound, "Pad ready for reconciliation");
             world.Shapes["Sj7c"] = "restored-curve"; Assert(session.ReconcileFollowingAndPads().Count == 0, "Curve change waits until next check");
             world.FailGenerate = true;
@@ -304,7 +304,7 @@ static class CrossingPadTests {
 
     static void EditedPadsRegenerateWhenTheirCurvesChange() {
         var (world, pad, rear, session, mapEditor, _) = Session();
-        Assert(session.Bind(Rear, AtLoc(211)).Applied && Mesh(world, rear) == "Sj7c|a|211@1045" && session.HasTrackUpdates && !session.HasFollowingPlacement, "Rear pad bound and requests track reconciliation");
+        Assert(session.Bind(Rear, AtLoc(211)).Applied && Mesh(world, rear) == "Sj7c|a|211@1045" && session.HasTrackUpdates, "Rear pad bound and requests track reconciliation");
         Assert(session.Bind(Pad, AtLoc(186.9477)).Applied && Mesh(world, pad) == Rebound && session.ReconcileFollowingAndPads().Count == 0, "Front pad is bound and its geometry is current");
         var savedEdits = session.ScenePatchFileText; var undoCount = mapEditor.UndoGroups.Count;
         var padGen = world.PadGenerations[pad]; var rearGen = world.PadGenerations[rear];

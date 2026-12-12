@@ -137,7 +137,7 @@ static class SpawnPointCopyTests {
         var placed = session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
         Assert(placed.Applied && TargetIdentity.SameObject(placed.Target, Id(Made)), "Spawn point is duplicated");
         var item = (JObject?)Modifications(session)[Key];
-        Assert(item != null && item[ModObjects.TeleportNameMember] == null && session.TeleportNameOf(Id(Made)) == null && NotNull(world.Copy).Name == ModObjects.NameOf(Made),
+        Assert(item != null && item[ModObjects.TeleportNameMember] == null && NotNull(world.Copy).Name == ModObjects.NameOf(Made),
             "Copy has no teleport name after placing and uses mark name");
     }
 
@@ -146,11 +146,11 @@ static class SpawnPointCopyTests {
         session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright));
         var named = session.SetTeleportName(Id(Made), "  Bryson Yard ", null);
         var item = NotNull((JObject?)Modifications(session)[Key]);
-        Assert(named.Applied && (string?)item[ModObjects.TeleportNameMember] == "Bryson Yard" && session.TeleportNameOf(Id(Made)) == "Bryson Yard"
+        Assert(named.Applied && (string?)item[ModObjects.TeleportNameMember] == "Bryson Yard"
             && NotNull(world.Copy).Name == "Bryson Yard" && (string?)NotNull(item["target"])["path"] == Made && Modifications(session).Count == 1,
             "Teleport name sets modification value and object name while keeping target path");
-        editor.Undo(); Assert(NotNull(world.Copy).Name == ModObjects.NameOf(Made) && session.TeleportNameOf(Id(Made)) == null, "Undo returns mark name");
-        editor.Redo(); Assert(NotNull(world.Copy).Name == "Bryson Yard" && session.TeleportNameOf(Id(Made)) == "Bryson Yard", "Redo restores teleport name");
+        editor.Undo(); Assert(NotNull(world.Copy).Name == ModObjects.NameOf(Made) && NotNull(Modifications(session)[Key])[ModObjects.TeleportNameMember] == null, "Undo returns mark name");
+        editor.Redo(); Assert(NotNull(world.Copy).Name == "Bryson Yard" && (string?)NotNull(Modifications(session)[Key])[ModObjects.TeleportNameMember] == "Bryson Yard", "Redo restores teleport name");
         Assert(session.SetTeleportName(Id(Made), "", null).Applied && NotNull(world.Copy).Name == ModObjects.NameOf(Made) && NotNull(Modifications(session)[Key])[ModObjects.TeleportNameMember] == null,
             "Empty field clears teleport name");
     }
@@ -194,7 +194,8 @@ static class SpawnPointCopyTests {
         Assert(next.Engine.Apply(NotNull(store.Patch), Mod).Outcomes[Key].Applied && next.At(Made)?.Name == "Bryson Yard", "Reload builds copy under mark with teleport name");
         var nextEditor = new NativeMapEditor();
         var nextSession = new PatchEditingSession(next.Engine, nextEditor, new Store { Patch = store.Patch }, LoadedMod.PatcherId, Mod); nextEditor.Session = nextSession;
-        Assert(nextSession.TeleportNameOf(Id(Made)) == "Bryson Yard" && nextSession.Edit(Id(Made), new Placement(new[] { 4500.0, 12, 5400 }, Upright), null).Applied && NotNull(next.At(Made)).Name == "Bryson Yard",
+        Assert(nextSession.Edit(Id(Made), new Placement(new[] { 4500.0, 12, 5400 }, Upright), null).Applied && NotNull(next.At(Made)).Name == "Bryson Yard"
+            && (string?)NotNull(Modifications(nextSession)[Key])[ModObjects.TeleportNameMember] == "Bryson Yard",
             "Reloaded session reads teleport name and edits copy by mark");
     }
 

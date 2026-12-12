@@ -103,7 +103,7 @@ static class FollowingPlacementTests {
         Assert(String.Join(",", NotNull((Newtonsoft.Json.Linq.JObject?)placement).Properties().Select(p => p.Name)) == "mode,anchor,offset,rotation" && (string?)placement["mode"] == "following"
             && String.Join(",", NotNull((Newtonsoft.Json.Linq.JObject?)placement["anchor"]).Properties().Select(p => p.Name + "=" + p.Value)) == "type=track,segment=S1,end=a,distance=10"
             && Near(Numbers(NotNull(placement["offset"])), -7, 5, -95), "file records the track location anchor and track-frame offset");
-        Assert(mapEditor.UndoGroups.Count == 1 && session.MinimumPatcherVersion == "0.5.0" && session.HasFollowingPlacement && session.FollowingOf(P)?.Anchor.ToString() == "S1|a|10", "Follow records 1 group and version 0.5.0");
+        Assert(mapEditor.UndoGroups.Count == 1 && session.MinimumPatcherVersion == "0.5.0" && session.HasTrackUpdates && session.FollowingOf(P)?.Anchor.ToString() == "S1|a|10", "Follow records 1 group and version 0.5.0");
         var text = session.ScenePatchFileText; var mutations = scene.MutationCalls;
         Assert(session.ReconcileFollowingAndPads().Count == 0 && scene.MutationCalls == mutations, "unchanged track mutates nothing");
         scene.Poses["S1|a|10"] = new TrackPose(new[] { 210.0, 2, 0 }, Quarter);
@@ -112,7 +112,7 @@ static class FollowingPlacementTests {
         Assert(session.ReconcileFollowingAndPads().Single().Value.Applied && Near(box.Position, 103, 7, -95) && Near(box.Rotation, 0, -S, 0, S), "turned track turns object");
         Assert(session.ScenePatchFileText == text && mapEditor.UndoGroups.Count == 1, "reconcile writes neither file nor history");
         mapEditor.Undo();
-        Assert(Near(box.Position, 5, 6, 7) && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}") && session.ReconcileFollowingAndPads().Count == 0 && !session.HasFollowingPlacement && session.FollowingOf(P) == null, "Undo removes following");
+        Assert(Near(box.Position, 5, 6, 7) && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}") && session.ReconcileFollowingAndPads().Count == 0 && !session.HasTrackUpdates && session.FollowingOf(P) == null, "Undo removes following");
         mapEditor.Redo();
         Assert(Near(box.Position, 103, 7, -95), "Redo follows current track pose");
         Assert(!session.Follow(P, FollowAnchor.Endpoint("Nmissing")).Applied && mapEditor.UndoGroups.Count == 1, "unresolved track refused without history");

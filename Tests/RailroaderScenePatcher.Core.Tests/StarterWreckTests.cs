@@ -116,13 +116,13 @@ static class StarterWreckTests {
     }
     static void EditingShowsSetsUndoesAndRedoes() {
         var (world, hopper, session, mapEditor, store) = Session();
-        Check(session.StarterWreck(Hopper) == false && session.StarterWreck(Wreck) == true && !session.HasStarterWreck(Hopper), "Native wreck settings shown");
+        Check(session.StarterWreck(Hopper) == false && session.StarterWreck(Wreck) == true && session.Changes(Hopper).Count == 0, "Native wreck settings shown");
         var set = session.SetStarterWreck(Hopper, true); var item = Only(session);
         Check(set.Applied && !set.Reverted && world.WreckOf(hopper) && session.StarterWreck(Hopper) == true
             && NotNull((JProperty?)item.Parent).Name == "starter-ewh-int2" && (string?)NotNull(item["starterPlacement"])["setup"] == "ewh-steam"
             && NotNull(item["starterPlacement"])["wreck"]?.Type == JTokenType.Boolean && (bool)NotNull(NotNull(item["starterPlacement"])["wreck"])
             && NotNull(item["starterPlacement"])["track"] == null && item["placement"] == null && item["active"] == null && item["relationships"] == null
-            && session.HasStarterWreck(Hopper) && session.Changes(Hopper).Count == 1
+            && session.Changes(Hopper).Count == 1
             && mapEditor.IsDirty && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData) && Entry(world, hopper) == "S2|a|90",
             "Wreck edit writes canonical entry without moving marker");
         Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80)).Applied && (bool)NotNull(NotNull(Only(session)["starterPlacement"])["wreck"]) && session.Changes(Hopper).Count == 2, "Placing marker preserves wreck");
@@ -153,7 +153,7 @@ static class StarterWreckTests {
     static void RemovalReturnsTheUnderlyingWreck() {
         var (world, hopper, session, mapEditor, _) = Session();
         session.SetStarterWreck(Hopper, true); var back = session.SetStarterWreck(Hopper, false);
-        Check(back.Applied && back.Reverted && !world.WreckOf(hopper) && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}") && !session.HasStarterWreck(Hopper), "Native value removes wreck");
+        Check(back.Applied && back.Reverted && !world.WreckOf(hopper) && NotNull(session.ScenePatchFileText).Contains("\"modifications\": {}"), "Native value removes wreck");
         mapEditor.Undo(); Check(world.WreckOf(hopper), "Undo restores wreck");
         Check(session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80)).Applied && session.SetStarterWreck(Hopper, false).Reverted
             && !world.WreckOf(hopper) && Entry(world, hopper) == "S2|a|80" && NotNull(Only(session)["starterPlacement"])["wreck"] == null && NotNull(Only(session)["starterPlacement"])["track"] != null, "Reverting wreck keeps track");
@@ -164,7 +164,8 @@ static class StarterWreckTests {
         (world, hopper, session, mapEditor, _) = Session(Doc(Starter("starter-ewh-int2", HopperPath, "\"wreck\":true")));
         Check(world.WreckOf(hopper) && session.StarterWreck(Hopper) == true && session.Remove(Hopper).Applied && !world.WreckOf(hopper), "Removing loaded wreck returns native setting");
         (world, hopper, session, mapEditor, _) = Session(Doc(Starter("starter-ewh-int2", HopperPath, "\"wreck\":false")));
-        Check(session.HasStarterWreck(Hopper) && session.StarterWreck(Hopper) == false, "Explicit false matching native setting preserved");
+        Check(NotNull(Only(session)["starterPlacement"])["wreck"]?.Type == JTokenType.Boolean && !(bool)NotNull(NotNull(Only(session)["starterPlacement"])["wreck"])
+            && session.StarterWreck(Hopper) == false, "Explicit false matching native setting preserved");
     }
     sealed class Editor {
         public FakeStarterWorld World; public FakeMarker Hopper; public PatchEditingSession Session; public ActionMapEditor History; public Store Store; NativeDirtyTracker tracker;
