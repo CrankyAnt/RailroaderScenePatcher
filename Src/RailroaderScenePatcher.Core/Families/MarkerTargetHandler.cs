@@ -57,7 +57,7 @@ internal sealed class MarkerRelationship {
     internal IReadOnlyList<string> IdUsers(object target, string id) => world.IdUsers(id, target) ?? Array.Empty<string>();
 
     internal bool RewritesRegistration(object target, ObjectState state) =>
-        state != null && (state.Active.HasValue || state.Marker != null || state.Placement?.Following != null || world.DependentProblem(target) != null);
+        state != null && (state.Active.HasValue || state.Marker != null || state.Follows || world.DependentProblem(target) != null);
 
     internal string? MarkerIdRefusal(object target, string id) => Unavailable(target, id);
 
@@ -159,7 +159,7 @@ internal sealed class MarkerRelationship {
 
     bool Changes(object target, ObjectState state) {
         if (state == null) return false;
-        if (state.Placement?.Following != null) return true;
+        if (state.Follows) return true;
         if (state.Marker != null && !MarkerBinding.Same(state.Marker, MarkerBinding.Of(world.Location(target)))) return true;
         return state.Active.HasValue && ActivityChanges(target, state.Active, world.GroupActivity(target));
     }

@@ -310,7 +310,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
         }
     }
 
-    static ObjectState Own(ObjectState? state, MarkerBinding? track) => new ObjectState(state?.Placement, state?.Active, track).WithMarkerId(state?.MarkerId);
+    static ObjectState Own(ObjectState? state, MarkerBinding? track) => new ObjectState(null, state?.Active, track).WithPlacementOf(state).WithMarkerId(state?.MarkerId);
     public override void ApplyFollowUpdate(object target, ObjectState state) => Relationship.Apply(target, Own(state, null), true);
 
     public override void CheckRelationships(object target, ObjectState state) {
@@ -329,7 +329,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
             throw new InvalidPatchDefinitionException("The starter placement names setup " + starter.Setup + ", but the car placement that reads this marker is " + StarterPlacements.Place(reader));
         var track = starter.Track;
         if (track == null) {
-            if (state.MarkerId != null || state.Placement != null || state.Active != null) Relationship.CheckRelationships(target, Own(state, null));
+            if (state.MarkerId != null || state.HasPlacement || state.Active != null) Relationship.CheckRelationships(target, Own(state, null));
             return;
         }
         var location = track.Location ?? throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);

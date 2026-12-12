@@ -371,10 +371,10 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
             bellChoice.CheckBellDefinition(target, state.CrossingBell);
         }
         if (setup == null) {
-            if ((state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("This controller supports crossing relationships only. The game controls its placement and activity.");
+            if (state.Following != null || (state.Placement != null && !BuiltAt(target, state.Placement)) || state.Active != null) throw new InvalidOperationException("This controller supports crossing relationships only. The game controls its placement and activity.");
         } else {
             if (state.Active != null) throw new RefusalException(RefusalCode.CrossingNoActivity, NoActivity);
-            var refusal = state.Placement == null ? null : setup.Refusal(target);
+            var refusal = state.HasPlacement ? setup.Refusal(target) : null;
             if (refusal != null) throw new InvalidOperationException(refusal);
         }
         if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");

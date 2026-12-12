@@ -762,7 +762,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (placement == null && active == null) throw new InvalidOperationException("Nothing to change");
             if (placement != null) PatchEngine.CheckPlacement(placement.Position, placement.Rotation);
             if (existing != null) PatchEngine.Parse(existing);
-            var following = existing == null ? null : PatchEngine.Parse(existing).State.Placement?.Following;
+            var following = existing == null ? null : PatchEngine.Parse(existing).State.Following;
             var nextPlacement = placement != null
                 ? (following != null ? PlacementJson(FollowingPlacement.Relative(following.Anchor, TrackPose(following.Anchor), placement.Position, placement.Rotation)) : FixedJson(Recorded(target, placement)))
                 : (JObject?)existing?["placement"]?.DeepClone();
@@ -797,9 +797,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var state = engine.RecordedState(resolved, PatchEngine.Parse(own[0]).State);
             var createsObject = own[0][ModObjects.SourceMember] != null;
             var added = createsObject || ModObjects.MadeBy(target.Path, ModId);
-            var placement = createsObject ? null : state.Placement;
-            if (placement != null && placement.Following == null) placement = scene.InMap(resolved, placement);
-            var lines = ObjectStateFormatter.ChangeLines(state, engine.Underlying(resolved), placement!, added);
+            var placement = createsObject || state.Placement == null ? null : scene.InMap(resolved, state.Placement);
+            var lines = ObjectStateFormatter.ChangeLines(state, engine.Underlying(resolved), placement, createsObject ? null : state.Following, added);
             if (state.CrossingBell != null) {
                 var choice = scene.BellOptions(resolved).FirstOrDefault(option => option.Identifier == state.CrossingBell);
                 lines.Add("Bell sound: " + (choice?.Name ?? CrossingBellChoice.Label(state.CrossingBell)));
@@ -813,7 +812,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         try {
             var resolved = engine.ResolveUnique(target);
             var own = Own(resolved);
-            return own.Count == 1 ? PatchEngine.Parse(own[0]).State.Placement?.Following : null;
+            return own.Count == 1 ? PatchEngine.Parse(own[0]).State.Following : null;
         } catch (InvalidOperationException) { return null; }
     }
 
@@ -829,7 +828,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public Outcome StopFollowing(TargetIdentity target, InspectedTarget? inspected = null) =>
         Change("Stop following track", target, inspected, existing => {
-            if (existing == null || PatchEngine.Parse(existing).State.Placement?.Following == null) throw new InvalidOperationException("The edited mod doesn't set a following placement for this object");
+            if (existing == null || PatchEngine.Parse(existing).State.Following == null) throw new InvalidOperationException("The edited mod doesn't set a following placement for this object");
             var current = CurrentInMap(target);
             return WithPlacement(target, existing, FixedJson(Recorded(target, PatchEngine.CheckPlacement(current.Position, current.Rotation))));
         });
@@ -905,7 +904,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         foreach (var item in items) {
             PatchEngine.Modification parsed;
             try { parsed = PatchEngine.Parse(item); } catch (InvalidOperationException) { continue; }
-            var following = parsed.State.Placement?.Following != null;
+            var following = parsed.State.Following != null;
             if (!following && !MayTargetPad(item["target"] as JObject)) continue;
             if (Current(item, parsed, items)) continue;
             var held = HeldUpdate(item, parsed, items);
@@ -943,7 +942,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var key = TargetKey(item);
             if (items.Any(i => !ReferenceEquals(i, item) && TargetKey(i) == key)) return false;
             var prior = scene.Read(held.Target);
-            var desired = parsed.State.Placement?.Following != null ? FollowDesired(held.Target, parsed) : prior;
+            var desired = parsed.State.Following != null ? FollowDesired(held.Target, parsed) : prior;
             return Same(prior, desired) && scene.DerivedProblem(held.Target, desired) == null;
         } catch (Exception) { return false; }
     }
@@ -952,7 +951,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (!heldTargets.TryGetValue(parsed.Id, out var held) || !ReferenceEquals(held.Item, item)) return null;
         if (!scene.HasPlacementPreflight) return null;
         var target = held.Target; ObjectState desired, prior;
-        var following = parsed.State.Placement?.Following != null;
+        var following = parsed.State.Following != null;
         try {
             if (!scene.StillIdentifies(target, parsed.Identity) || engine.IsUnsafe(target)) return null;
             var key = TargetKey(item);
@@ -973,7 +972,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     void ApplyTrackUpdate(object target, ObjectState prior, ObjectState desired, bool following) {
         var snapshot = following ? null : scene.Capture(target);
         try {
-            ApplyAndVerify(scene, target, desired, (t, d) => scene.ApplyFollowUpdate(t, following ? d : d.At(null!)));
+            ApplyAndVerify(scene, target, desired, (t, d) => scene.ApplyFollowUpdate(t, following ? d : d.At(null)));
         } catch (Exception e) {
             var failure = following ? "Following the track failed. " : "Rebuilding the crossing pad failed. ";
             if (TryRestoreAndDescribe(engine, scene, target, prior, () => {
@@ -988,8 +987,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     ObjectState FollowDesired(object target, PatchEngine.Modification parsed) {
         var underlying = engine.Underlying(target);
-        var marker = engine.StoredBinding(target, parsed.State.Marker!) ?? underlying.Marker;
-        return engine.Evaluate(new ObjectState(parsed.State.Placement, parsed.State.Active ?? underlying.Active, marker, CrossingCoverage.Overlay(underlying.Coverage, parsed.State.Coverage), StarterSetting.Overlay(underlying.Starter, parsed.State.Starter)).WithMarkerId(parsed.State.MarkerId ?? underlying.MarkerId).WithPadLength(parsed.State.PadLength ?? underlying.PadLength));
+        var marker = engine.StoredBinding(target, parsed.State.Marker) ?? underlying.Marker;
+        return engine.Evaluate(new ObjectState(null, parsed.State.Active ?? underlying.Active, marker, CrossingCoverage.Overlay(underlying.Coverage, parsed.State.Coverage), StarterSetting.Overlay(underlying.Starter, parsed.State.Starter)).WithPlacementOf(parsed.State).WithMarkerId(parsed.State.MarkerId ?? underlying.MarkerId).WithPadLength(parsed.State.PadLength ?? underlying.PadLength));
     }
 
     static string? TargetKey(JObject item) {
@@ -1078,7 +1077,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 if (dependents.Count != 0) throw new InvalidPatchDefinitionException(ReplacementMarkerIds.DependentRefusal(dependents));
                 if (!Empty(rest)) {
                     var state = PatchEngine.Parse(rest).State;
-                    if (state.Active.HasValue || state.Marker != null || state.Starter?.Track != null || state.Placement?.Following != null) {
+                    if (state.Active.HasValue || state.Marker != null || state.Starter?.Track != null || state.Following != null) {
                         var resolved = engine.ResolveUnique(target);
                         var underlying = engine.Underlying(resolved)?.MarkerId;
                         var users = underlying == null || !scene.SupportsMarkerId ? null : scene.MarkerIdUsers(resolved, underlying);
@@ -1486,7 +1485,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (value == null || !scene.SupportsMarkerId) return value;
         ObjectState state;
         try { state = PatchEngine.Parse(value).State; } catch (InvalidOperationException) { return value; }
-        var settings = state.Active.HasValue || state.Marker != null || state.Placement?.Following != null;
+        var settings = state.Active.HasValue || state.Marker != null || state.Following != null;
         if (!settings && scene.RewritesRegistration(resolved, state)) staleCaches.Add(resolved);
         var needs = state.MarkerId == null && (settings || staleCaches.Contains(resolved));
         var underlying = engine.Underlying(resolved)?.MarkerId;
@@ -1590,7 +1589,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         bool Changed(JToken? was, JToken? now) => now != null && !PreservingJson.SameValue(was!, now);
         if (Changed(existing?["active"], value["active"]) && state.Active.HasValue && under.Active == state.Active) result.Remove("active");
         if (Changed(existing?[ReplacementMarkerIds.Member], value[ReplacementMarkerIds.Member]) && state.MarkerId != null && under.MarkerId == state.MarkerId) result.Remove(ReplacementMarkerIds.Member);
-        if (value[ModObjects.SourceMember] == null && Changed(existing?["placement"], value["placement"]) && state.Placement != null && state.Placement.Following == null && SamePlacement(state.Placement, under.Placement)) result.Remove("placement");
+        if (value[ModObjects.SourceMember] == null && Changed(existing?["placement"], value["placement"]) && state.Placement != null && SamePlacement(state.Placement, under.Placement)) result.Remove("placement");
         if (Changed(existing?[CrossingPadScene.LengthMember], value[CrossingPadScene.LengthMember]) && state.PadLength != null && state.PadLength == under.PadLength) result.Remove(CrossingPadScene.LengthMember);
         var relationships = result["relationships"] as JObject;
         if (relationships != null && Changed(existing?["relationships"]?["trackMarker"], relationships["trackMarker"]) && state.Marker != null && under.Marker != null && MarkerBinding.Same(state.Marker, under.Marker)) {
@@ -1624,8 +1623,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     static bool SamePlacement(Placement? a, Placement? b) {
-        if (a == null || b == null || (a.Position == null && a.Rotation == null)) return false;
-        return (!a.SeparatePart.HasValue || a.SeparatePart == b.SeparatePart) && (a.Position == null || SamePosition(a.Position, b.Position)) && (a.Rotation == null || SameRotation(a.Rotation, b.Rotation));
+        if (a == null || b == null) return false;
+        return (!a.SeparatePart.HasValue || a.SeparatePart == b.SeparatePart) && SamePosition(a.Position, b.Position) && SameRotation(a.Rotation, b.Rotation);
     }
 
     public static bool SamePosition(IReadOnlyList<double> a, IReadOnlyList<double>? b) => PlacementMath.Near(a, b, .0005);

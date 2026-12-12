@@ -124,9 +124,9 @@ public static class TargetKeys {
 public sealed class Placement {
     internal const string SeparatePartMember = "separatePart";
     public Placement(double[] position, double[] rotation) { Position = position; Rotation = rotation; }
-    internal Placement(FollowingPlacement following) { Following = following; Position = null!; Rotation = null!; }
     public double[] Position { get; internal set; }
     public double[] Rotation { get; internal set; }
+    /// <summary>The following placement this placement was evaluated from, or null for a fixed placement.</summary>
     public FollowingPlacement? Following { get; internal set; }
     public Placement? Frame { get; internal set; }
     internal bool? SeparatePart { get; set; }
@@ -149,7 +149,14 @@ public sealed class ObjectState {
         Placement = placement; Active = active; Marker = marker; Coverage = coverage; Starter = starter; CrossingBell = crossingBell;
     }
     ObjectState With(Action<ObjectState> set) { var copy = (ObjectState)MemberwiseClone(); set(copy); return copy; }
+    /// <summary>The map placement: a fixed placement, or one evaluated from a following placement. Null when the state sets none or sets an unevaluated <see cref="Following"/>.</summary>
     public Placement? Placement { get; private set; }
+    /// <summary>A following placement that is not evaluated yet. A state carries either this or <see cref="Placement"/>.</summary>
+    public FollowingPlacement? Following { get; private set; }
+    /// <summary>Whether the state sets a placement, fixed or following.</summary>
+    public bool HasPlacement => Placement != null || Following != null;
+    /// <summary>Whether the placement follows a track, evaluated or not.</summary>
+    public bool Follows => Following != null || Placement?.Following != null;
     public bool? Active { get; }
     public MarkerBinding? Marker { get; private set; }
     public CrossingCoverage? Coverage { get; }
@@ -159,7 +166,9 @@ public sealed class ObjectState {
     public string? MarkerId { get; private set; }
     public double? PadLength { get; private set; }
     public bool LeavesActivity { get; private set; }
-    internal ObjectState At(Placement? placement) => With(c => c.Placement = placement);
+    internal ObjectState At(Placement? placement) => With(c => { c.Placement = placement; c.Following = null; });
+    internal ObjectState FollowingAt(FollowingPlacement following) => With(c => { c.Following = following; c.Placement = null; });
+    internal ObjectState WithPlacementOf(ObjectState? source) => source?.Following is { } following ? FollowingAt(following) : At(source?.Placement);
     internal ObjectState WithMarker(MarkerBinding? marker) => With(c => c.Marker = marker);
     public ObjectState WithSegments(ConstructionSegments? segments) => With(c => c.Segments = segments);
     public ObjectState WithMarkerId(string? markerId) => With(c => c.MarkerId = markerId);
@@ -268,10 +277,14 @@ public sealed class PatchEngine {
         internal HashSet<ClaimKey> SharedClaims = new();
     }
 
-    internal sealed class ModObjectSource(TargetIdentity identity, string? build, Placement placement) {
-        internal readonly TargetIdentity Identity = identity;
-        internal readonly string? Build = build;
-        internal readonly Placement Placement = placement;
+    internal sealed class ModObjectSource {
+        readonly Func<Func<FollowingPlacement, Placement>, Placement> placed;
+        ModObjectSource(TargetIdentity identity, string? build, Func<Func<FollowingPlacement, Placement>, Placement> placed) { Identity = identity; Build = build; this.placed = placed; }
+        internal ModObjectSource(TargetIdentity identity, string? build, Placement placement) : this(identity, build, _ => placement) { }
+        internal ModObjectSource(TargetIdentity identity, string? build, FollowingPlacement following) : this(identity, build, evaluate => evaluate(following)) { }
+        internal TargetIdentity Identity { get; }
+        internal string? Build { get; }
+        internal Placement PlacementIn(Func<FollowingPlacement, Placement> evaluate) => placed(evaluate);
     }
 
     internal sealed class Modification(string id, TargetIdentity identity, ObjectState state) {
@@ -495,9 +508,9 @@ public sealed class PatchEngine {
             var identity = parsed.Identity;
             var state = parsed.State;
             var markerComponent = identity.Component == TargetKeys.MarkerComponent || identity.Component == MilepostScene.Component;
-            var renameOnly = state.MarkerId != null && state.Marker == null && state.Starter == null && state.Placement == null;
+            var renameOnly = state.MarkerId != null && state.Marker == null && state.Starter == null && !state.HasPlacement;
             if (!markerComponent || parsed.Source != null || state.Active != null || state.PadLength != null || state.Coverage != null || state.Segments != null
-                || state.Placement?.Following != null || state.Placement?.SeparatePart != null
+                || state.Following != null || state.Placement?.SeparatePart != null
                 || (root ? state.Marker?.Location == null && state.Starter?.Track?.Location == null && !renameOnly : !renameOnly))
                 throw new InvalidOperationException("Apply this modification after the world loads.");
             if (run.MarkerConflicts != null && MarkerIdClaims.Declarations(entry).Any(run.MarkerConflicts.ContainsKey)) throw new InvalidOperationException("A declared marker ID conflicts with another scene patch file.");
@@ -527,7 +540,7 @@ public sealed class PatchEngine {
             var identity = parsed.Identity;
             if (parsed.Source != null || identity.Component != SpawnPoints.Component || (identity.Structure != null && identity.Structure != SpawnPoints.Structure)) return false;
             var state = parsed.State;
-            if (parsed.Dependencies.Length != 0 || state.Placement?.Following != null || state.Marker != null || state.Coverage != null || state.CrossingBell != null
+            if (parsed.Dependencies.Length != 0 || state.Following != null || state.Marker != null || state.Coverage != null || state.CrossingBell != null
                 || state.Starter != null || state.Segments != null || state.MarkerId != null || state.PadLength != null) {
                 unavailable = "Modification " + id + " must wait for the world to load because it has dependencies, following placement, or relationships.";
                 return false;
@@ -709,7 +722,7 @@ public sealed class PatchEngine {
         var (template, templatePath) = sourceMatch == TargetMatch.Unique ? (sources[0], copy.Identity.Path)
             : instead != null ? (instead.Handle, instead.Path)
             : throw new InvalidOperationException(sourceMatch == TargetMatch.Missing ? ModObjects.SourceMissing : ModObjects.SourceAmbiguous);
-        var placement = Evaluate(copy.Placement);
+        var placement = copy.PlacementIn(Evaluate);
         var markerId = parsed.State.MarkerId;
         string? sceneMarkerId = null;
         if (ModObjects.IsSceneMarker(parsed.Identity.Structure)) CheckNewMarkerId(template, sceneMarkerId = markerId ?? throw Invalid(ModObjects.NeedsMarkerId));
@@ -849,8 +862,8 @@ public sealed class PatchEngine {
         && (desired.Marker == null || MarkerBinding.Same(desired.Marker, actual.Marker))
         && (desired.Placement == null || (actual.Placement != null
             && (!desired.Placement.SeparatePart.HasValue || desired.Placement.SeparatePart == actual.Placement.SeparatePart)
-            && (desired.Placement.Position == null || PlacementMath.Near(desired.Placement.Position, actual.Placement.Position))
-            && (desired.Placement.Rotation == null || PlacementMath.SameRotation(desired.Placement.Rotation, actual.Placement.Rotation))))
+            && PlacementMath.Near(desired.Placement.Position, actual.Placement.Position)
+            && PlacementMath.SameRotation(desired.Placement.Rotation, actual.Placement.Rotation)))
         && (desired.Starter == null || (actual.Starter != null && MarkerBinding.Same(desired.Starter.Track, actual.Starter.Track)
             && (!desired.Starter.Wreck.HasValue || desired.Starter.Wreck == actual.Starter.Wreck)));
 
@@ -967,22 +980,22 @@ public sealed class PatchEngine {
     }
 
     static ObjectState Overlay(ObjectState under, ObjectState mod) =>
-        new ObjectState(mod.Placement ?? under.Placement, mod.Active ?? under.Active, mod.Marker ?? under.Marker,
+        new ObjectState(null, mod.Active ?? under.Active, mod.Marker ?? under.Marker,
             CrossingCoverage.Overlay(under.Coverage, mod.Coverage), StarterSetting.Overlay(under.Starter, mod.Starter), mod.CrossingBell ?? under.CrossingBell)
+            .WithPlacementOf(mod.HasPlacement ? mod : under)
             .WithSegments(ConstructionSegments.Overlay(under.Segments, mod.Segments))
             .WithMarkerId(mod.MarkerId ?? under.MarkerId).WithPadLength(mod.PadLength ?? under.PadLength);
 
-    internal ObjectState Evaluate(ObjectState state) => state.Placement?.Following == null ? state : state.At(Evaluate(state.Placement));
+    internal ObjectState Evaluate(ObjectState state) => state.Following is { } following ? state.At(Evaluate(following)) : state;
 
-    Placement Evaluate(Placement placement) {
-        if (placement.Following is not { } following) return placement;
+    Placement Evaluate(FollowingPlacement following) {
         var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks ?? throw new InvalidOperationException("Following placement is unavailable in this scene");
         return following.Evaluate(tracks.TrackPose(following.Anchor));
     }
 
     internal void CheckModificationPlacement(object target, Modification modification) {
-        var placement = modification.State.Placement;
-        if (placement != null && (modification.Source == null || placement.Following != null) && scene.IsCrossingPad(target))
+        var state = modification.State;
+        if ((state.Following != null || state.Placement != null && modification.Source == null) && scene.IsCrossingPad(target))
             throw Invalid(CrossingPadScene.PlacementRefusal, RefusalCode.PadFollowsTrack);
     }
 
@@ -1131,18 +1144,20 @@ public sealed class PatchEngine {
             if (ModObjects.TeleportNameProblem(teleportName) is string problem) throw Invalid(problem);
         }
         Placement? checkedPlacement = null;
+        FollowingPlacement? following = null;
         if (item["placement"] is JToken placementToken) {
             var placement = placementToken as JObject;
             var mode = placement?["mode"]?.Type == JTokenType.String ? (string?)placement["mode"] : null;
             if (source != null && identity.Structure == CrossingPadScene.Structure && mode == FollowingPlacementMode)
                 throw Invalid(CrossingPadScene.PlacementRefusal, RefusalCode.PadFollowsTrack);
             if (placement != null && mode == "fixed" && ScenePatchSchema.Only(placement, ScenePatchSchema.FixedPlacement)) {
-                checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
-                if (placement[Placement.SeparatePartMember] is JToken separate) checkedPlacement.SeparatePart = RequireBool(separate, "Separate part must be true or false");
-            } else if (placement != null && mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers))
-                checkedPlacement = new Placement(ParseFollowing(placement));
-            else throw Unsupported("Unsupported placement");
-            if (source != null) copy = new ModObjectSource(source, build, checkedPlacement);
+                var fixedPlacement = checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
+                if (placement[Placement.SeparatePartMember] is JToken separate) fixedPlacement.SeparatePart = RequireBool(separate, "Separate part must be true or false");
+                if (source != null) copy = new ModObjectSource(source, build, fixedPlacement);
+            } else if (placement != null && mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers)) {
+                var parsedFollowing = following = ParseFollowing(placement);
+                if (source != null) copy = new ModObjectSource(source, build, parsedFollowing);
+            } else throw Unsupported("Unsupported placement");
         }
         bool? active = item["active"] is JToken activeToken ? RequireBool(activeToken, "active must be true or false") : null;
         MarkerBinding? marker = null; CrossingCoverage? coverage = null; ConstructionSegments? segments = null; string? crossingBell = null;
@@ -1172,10 +1187,10 @@ public sealed class PatchEngine {
                 throw Invalid(ModObjects.PartTrackLocationsShape);
             partTrackLocations = locations.Cast<JObject>().Select(location => ParseLocation(location, "crossing pad track location", "Unsupported crossing pad track location track content")).ToArray();
         }
-        if (checkedPlacement == null && active == null && marker == null && coverage == null && starter == null && segments == null && markerId == null && padLength == null && crossingBell == null)
+        if (checkedPlacement == null && following == null && active == null && marker == null && coverage == null && starter == null && segments == null && markerId == null && padLength == null && crossingBell == null)
             throw Unsupported("Unsupported placement");
-        return new Modification(id ?? "", identity,
-            new ObjectState(checkedPlacement, active, marker, coverage, starter, crossingBell).WithSegments(segments).WithMarkerId(markerId).WithPadLength(padLength)) {
+        var state = new ObjectState(checkedPlacement, active, marker, coverage, starter, crossingBell).WithSegments(segments).WithMarkerId(markerId).WithPadLength(padLength);
+        return new Modification(id ?? "", identity, following == null ? state : state.FollowingAt(following)) {
             Dependencies = dependencies, Source = copy, DestinationController = destinationController,
             TeleportName = teleportName, PartMarkerIds = partMarkerIds, PartTrackLocations = partTrackLocations
         };

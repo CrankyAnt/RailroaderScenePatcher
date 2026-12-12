@@ -83,8 +83,8 @@ internal static class ObjectStateFormatter {
     internal static List<string> RemainingLines(ObjectState before, ObjectState? now) {
         var lines = new List<string>();
         var was = before.Placement; var placement = now?.Placement;
-        if (was?.Position != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) lines.Add("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
-        if (was?.Rotation != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) lines.Add("Rotation differs from its value before the edit");
+        if (was != null && !PatchEditingSession.SamePosition(was.Position, placement?.Position)) lines.Add("Position: now " + Numbers(placement?.Position) + ", before " + Numbers(was.Position));
+        if (was != null && !PatchEditingSession.SameRotation(was.Rotation, placement?.Rotation)) lines.Add("Rotation differs from its value before the edit");
         if (was?.SeparatePart != null && was.SeparatePart != placement?.SeparatePart) lines.Add("Group membership differs from its value before the edit");
         if (before.Active != now?.Active) lines.Add("Enabled: now " + Activity(now?.Active, "group-driven") + ", before " + Activity(before.Active, "group-driven"));
         if (!MarkerBinding.Same(before.Marker, now?.Marker)) lines.Add("Track binding: now " + Binding(now?.Marker) + ", before " + Binding(before.Marker));
@@ -96,20 +96,18 @@ internal static class ObjectStateFormatter {
         return lines;
     }
 
-    internal static List<string> ChangeLines(ObjectState? state, ObjectState? before, Placement? placement, bool added) {
+    internal static List<string> ChangeLines(ObjectState? state, ObjectState? before, Placement? placement, FollowingPlacement? following, bool added) {
         var lines = new List<string>();
         if (state == null) return lines;
         const ReferenceStatus stored = ReferenceStatus.Stored;
-        if (placement != null) {
-            var was = before?.Placement;
-            if (placement.Following != null) lines.Add("Placement: follows " + ReferenceReadout.FollowAnchor(placement.Following.Anchor, stored) + (was?.Position == null ? "" : "; was fixed at " + Numbers(was.Position)));
-            else {
-                var moved = placement.Position != null && !PatchEditingSession.SamePosition(placement.Position, was?.Position);
-                var turned = placement.Rotation != null && !PatchEditingSession.SameRotation(placement.Rotation, was?.Rotation);
-                if (moved) lines.Add("Position: from " + Numbers(was?.Position) + " to " + Numbers(placement.Position));
-                if (turned) lines.Add("Rotation: changed");
-                if (!moved && !turned && !added) lines.Add("Placement: restored to its value without this mod");
-            }
+        var was = before?.Placement;
+        if (following != null) lines.Add("Placement: follows " + ReferenceReadout.FollowAnchor(following.Anchor, stored) + (was == null ? "" : "; was fixed at " + Numbers(was.Position)));
+        else if (placement != null) {
+            var moved = !PatchEditingSession.SamePosition(placement.Position, was?.Position);
+            var turned = !PatchEditingSession.SameRotation(placement.Rotation, was?.Rotation);
+            if (moved) lines.Add("Position: from " + Numbers(was?.Position) + " to " + Numbers(placement.Position));
+            if (turned) lines.Add("Rotation: changed");
+            if (!moved && !turned && !added) lines.Add("Placement: restored to its value without this mod");
         }
         AddSettingLines(lines, state, before);
         if (state.Coverage != null) foreach (var circuit in state.Coverage.Circuits)

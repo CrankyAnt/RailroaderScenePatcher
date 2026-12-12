@@ -69,11 +69,11 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
         if (state.Marker != null || state.Coverage != null || state.Starter != null || state.Segments != null || state.MarkerId != null) throw new InvalidPatchDefinitionException(NoEdits);
         if (crossing == null) {
             if (state.Active != null) throw new InvalidPatchDefinitionException(NoEdits);
-            if (state.Placement != null && (state.Placement.Following != null || !Placements.Same(state.Placement, Placed(target)))) throw new InvalidPatchDefinitionException(NoEdits);
+            if (state.Follows || state.Placement != null && !Placements.Same(state.Placement, Placed(target))) throw new InvalidPatchDefinitionException(NoEdits);
             return;
         }
         if (state.Active != null) throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.CrossingObjectActivity);
-        var refusal = state.Placement == null ? null : crossing.Refusal(target);
+        var refusal = state.HasPlacement ? crossing.Refusal(target) : null;
         if (refusal != null) throw new InvalidOperationException(refusal);
     }
     public override object Capture(object target) => crossing?.Capture(target) ?? Unmoved;
