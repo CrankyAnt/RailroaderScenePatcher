@@ -396,7 +396,7 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         var refusal = (state?.Active == null ? null : world.GroupActivityRefusal(target))
             ?? (state?.HasPlacement != true ? null : world.PlacementRefusal(target))
             ?? (state?.Active == false ? world.DisableRefusal(target) : null);
-        if (refusal != null) throw new InvalidOperationException(refusal.ToString());
+        if (refusal != null) throw new RefusalException(refusal);
     }
     sealed class Snapshot(GroupObservation observed, ConstructionSegments? segments, Placement? held, Placement? scene, bool? membership) {
         internal readonly GroupObservation Observed = observed;
@@ -534,7 +534,7 @@ public sealed class ChildObjects : PartTargetHandler {
         if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
         var refusal = (state?.Active == null ? null : World.ActivityRefusal(target)) ?? (state?.HasPlacement != true ? null : World.PlacementRefusal(target))
             ?? (state?.Active == false ? World.DisableRefusal(target) : null);
-        if (refusal != null) throw new InvalidOperationException(refusal.ToString());
+        if (refusal != null) throw new RefusalException(refusal);
     }
     public override string? MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
 }

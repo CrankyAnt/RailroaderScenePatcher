@@ -49,13 +49,14 @@ static class LakeSurfaceTests {
         var reason = SceneObjectRules.StaticBatchRefusal("Fontana Lake (1)");
         var f = new Lakes(); f.World.PlacementRefused[f.Fontana] = reason;
         var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, FontanaTarget))).Outcomes["move-fontana"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
-            "A batched lake move is refused before mutation: " + outcome.Failure + " " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.StaticBatch && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
+            "A batched lake move is refused before mutation with its code: " + outcome.Failure + " " + outcome.RefusalCode + " " + outcome.Error);
         var hide = f.Engine.Apply(Doc(GroupMod("hide-fontana", Fontana1, active: false))).Outcomes["hide-fontana"];
         Assert(hide.Applied && !f.Fontana.Active, "Disabling a batched lake still applies: " + hide.Error);
         var part = new Lakes(); part.World.PlacementRefused[part.WaterMesh] = SceneObjectRules.StaticBatchRefusal("Whittier Saw Mill Log Pond");
         outcome = part.Engine.Apply(Doc(Mod("move-water", Water, ChildObjects.Structure, LogsTarget))).Outcomes["move-water"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && part.World.Mutations == 0, "A batched water part move is refused before mutation: " + outcome.Error);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.StaticBatch && part.World.Mutations == 0,
+            "A batched water part move is refused before mutation with its code: " + outcome.RefusalCode + " " + outcome.Error);
         var session = new Lakes(); session.World.PlacementRefused[session.Fontana] = reason;
         var store = new Store(); var mapEditor = new NativeMapEditor(); var editing = new PatchEditingSession(session.Engine, mapEditor, store); mapEditor.Session = editing;
         var edit = editing.Edit(GroupId(Fontana1), new Placement(FontanaTarget, Upright), null);

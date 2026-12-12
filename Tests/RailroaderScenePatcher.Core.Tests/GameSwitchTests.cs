@@ -266,9 +266,10 @@ static class GameSwitchTests {
     }
 
     static void DisableThatCannotHoldIsRefused() {
-        void Refuses(PatchEngine engine, string doc, string id, Func<bool> unchanged, string what) {
+        void Refuses(PatchEngine engine, string doc, string id, Func<bool> unchanged, string what, RefusalCode code) {
             var outcome = engine.Apply(doc).Outcomes[id];
             Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && unchanged(), what + " refuses disable before mutation");
+            Assert(outcome.RefusalCode == code, what + " keeps the refusal code " + code + ": " + outcome.RefusalCode);
         }
 
         var plain = new FakeMarkerWorld { DisableRefused = GameSwitchActivity.UnsharedRefusalDetail };
@@ -276,19 +277,19 @@ static class GameSwitchTests {
         plain.Objects[Sylva] = new List<object> { plainSign }; plain.Load(plainSign); plain.Relative(plainSign);
         var plainScene = new SceneCapabilities(() => plain.MapIds, null); plainScene.Add(new TrackMarkerScene(plain, Capability.Unchecked));
         Refuses(new PatchEngine(plainScene), Doc(Mod("hide", Sylva, false, "Track.TrackMarker", TrackMarkerScene.Structure)), "hide",
-            () => plain.Mutations == 0 && plainSign.Active && plain.Registrations(plainSign).Count == 1, "plain marker");
+            () => plain.Mutations == 0 && plainSign.Active && plain.Registrations(plainSign).Count == 1, "plain marker", RefusalCode.SharedActivity);
 
         var icons = IconFixture(out var icon, out _, out var iconEngine); icons.DisableRefused = GameSwitchActivity.UnsharedRefusalDetail;
         Refuses(iconEngine, Doc(Mod("hide", CochranIcon, false, StationMapIconRules.Component, StationMapIconRules.Structure)), "hide",
-            () => icons.Mutations == 0 && icon.Active && !icons.Switches.Diverted(icon), "icon");
+            () => icons.Mutations == 0 && icon.Active && !icons.Switches.Diverted(icon), "icon", RefusalCode.SharedActivity);
         Assert(iconEngine.Apply(Doc(Mod("show", CochranIcon, true, StationMapIconRules.Component, StationMapIconRules.Structure))).Outcomes["show"].Applied, "icon enable applies");
 
         var markers = MarkerFixture(out var sign, out _, out _, out var markerEngine); markers.DisableRefused = GameSwitchActivity.MapFeatureMembersRefusalDetail;
         Refuses(markerEngine, Doc(Mod("hide", Sylva, false, "Track.TrackMarker", TrackMarkerScene.Structure)), "hide",
-            () => markers.Mutations == 0 && !markers.Switches.Diverted(sign), "map-feature marker");
+            () => markers.Mutations == 0 && !markers.Switches.Diverted(sign), "map-feature marker", RefusalCode.MapFeatureUnread);
 
         var f = new Stations(); f.World.DisableRefused = GameSwitchActivity.ProgressionMembersRefusalDetail;
-        Refuses(f.Engine, Doc(Mod("hide", Cochran, false)), "hide", () => f.World.Mutations == 0 && f.Cochran.Active && !f.World.Diverted(f.Cochran), "station group");
+        Refuses(f.Engine, Doc(Mod("hide", Cochran, false)), "hide", () => f.World.Mutations == 0 && f.Cochran.Active && !f.World.Diverted(f.Cochran), "station group", RefusalCode.ProgressionUnread);
         var editor = new NativeMapEditor(); var store = new Store(); var session = new PatchEditingSession(f.Engine, editor, store); editor.Session = session;
         var editOut = session.Edit(GroupId(Cochran), null, false);
         Assert(!editOut.Applied && editOut.Failure == FailureKind.Refused && store.Patch == null && !editor.IsDirty, "editing refused disable writes nothing");

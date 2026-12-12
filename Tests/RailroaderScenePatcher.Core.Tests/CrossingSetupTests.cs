@@ -221,6 +221,10 @@ static class CrossingSetupTests {
         var session = g.Session(out _, out var editor); var text = session.ScenePatchFileText;
         var refused = session.Edit(ControllerId(), new Placement(Shifted, Identity), null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && g.World.Mutations == 0 && session.ScenePatchFileText == text && !editor.CanUndo, "World-refused move changes neither scene nor file");
+        var h = new Fixture(); h.World.Refused = new Refusal(RefusalCode.Members, "The game's ground mask members are unavailable.");
+        var applied = ApplyOne(h, Move("move-setup", Shifted));
+        Assert(!applied.Applied && applied.Failure == FailureKind.Refused && applied.RefusalCode == RefusalCode.Members && h.World.Mutations == 0 && h.Together(Home),
+            "World-refused setup move keeps its refusal code: " + applied.RefusalCode + " " + applied.Error);
     }
 
     static void AFailureAfterMutationRestoresTheSetup() {

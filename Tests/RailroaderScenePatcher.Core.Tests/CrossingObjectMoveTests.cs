@@ -321,8 +321,8 @@ static class CrossingObjectMoveTests {
         foreach (var refusal in new[] { Refusal.Custom("nonconforming crossing"), new Refusal(RefusalCode.Members) }) {
             var refused = new Fixture(); refused.Tree.GroupRefusal = refusal;
             var outcome = ApplyOne(refused, MoveCrossing("move-crossing", Shifted));
-            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && refused.Tree.Mutations == 0 && Near(Tree.World(refused.Alarka).Position, Home),
-                "A group refusal with code " + refusal?.Code + " refuses the move without mutation");
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == refusal?.Code && refused.Tree.Mutations == 0 && Near(Tree.World(refused.Alarka).Position, Home),
+                "A group refusal with code " + refusal?.Code + " refuses the move without mutation and keeps its code: " + outcome.RefusalCode);
         }
         f.Tree.ThrowAfterMove = true; var failed = ApplyOne(f, MoveCrossing("move-crossing", Shifted));
         Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Near(Tree.World(f.Alarka).Position, Home) && f.Together(f.Alarka, Home, Identity) && Near(Tree.World(f.Pad).Position, Home), "Failure restores crossing, crossbucks, and pad");

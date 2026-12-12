@@ -74,7 +74,7 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
         }
         if (state.Active != null) throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.CrossingObjectActivity);
         var refusal = state.HasPlacement ? crossing.Refusal(target) : null;
-        if (refusal != null) throw new InvalidOperationException(refusal.ToString());
+        if (refusal != null) throw new RefusalException(refusal);
     }
     public override object Capture(object target) => crossing?.Capture(target) ?? Unmoved;
     public override ObjectState Read(object target) => new ObjectState(Placed(target), world.Active(target), null, null);

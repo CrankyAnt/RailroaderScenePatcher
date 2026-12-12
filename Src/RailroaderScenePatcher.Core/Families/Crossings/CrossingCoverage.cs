@@ -375,7 +375,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         } else {
             if (state.Active != null) throw new RefusalException(RefusalCode.CrossingNoActivity, NoActivity);
             var refusal = state.HasPlacement ? setup.Refusal(target) : null;
-            if (refusal != null) throw new InvalidOperationException(refusal.ToString());
+            if (refusal != null) throw new RefusalException(refusal);
         }
         if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
         if (state.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);

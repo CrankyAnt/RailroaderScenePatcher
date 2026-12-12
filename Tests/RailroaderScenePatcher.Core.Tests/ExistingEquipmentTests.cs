@@ -269,7 +269,8 @@ static class ExistingEquipmentTests {
             u.World.DisableRefused = GameSwitchActivity.ProgressionMembersRefusalDetail;
             var part = bell ? u.Bell : u.Mast1;
             var refusedOff = Apply(u, bell ? Bell("off", active: false) : Mast("off", active: false));
-            Assert(!refusedOff.Applied && refusedOff.Failure == FailureKind.Refused && u.World.Mutations == 0 && part.Active, "Unheld disable refused before mutation");
+            Assert(!refusedOff.Applied && refusedOff.Failure == FailureKind.Refused && refusedOff.RefusalCode == RefusalCode.ProgressionUnread && u.World.Mutations == 0 && part.Active,
+                "Unheld disable refused before mutation with its code: " + refusedOff.RefusalCode);
             var (_, uEditor, uSession) = Session(u); var uBefore = uSession.ScenePatchFileText;
             Assert(!uSession.Edit(bell ? BellId : MastId(), null, false).Applied && uSession.ScenePatchFileText == uBefore && !uEditor.CanUndo && u.World.Mutations == 0, "Session disable refused without file/history change");
             Assert(Apply(u, bell ? Bell("move", position: new[] { 1101.0, 10, 21 }) : Mast("move", position: Near1)).Applied, "Placement still applies");
