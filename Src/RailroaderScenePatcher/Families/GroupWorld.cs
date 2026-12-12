@@ -215,7 +215,6 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         if (!NativeSceneObjects.IsPart(go)) return null;
         return go.GetComponentsInChildren<TrackMarker>(true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) : null;
     }
-    public Refusal? FollowingRefusal(object target) => null;
     static bool RailBridgeRoot(GameObject? go) => go != null && NativeSceneObjects.VerdictOf(go) is { Disposition: GroupDisposition.Group, Bridge: BridgeKind.Rail };
     const string ProgressionListsUnreadable = "The patcher can't read which objects the game's progression controllers switch on or off. " + PatcherLog.ReportToAuthor;
     static readonly Dictionary<Type, Component[]> loadedSwitches = new();
@@ -722,7 +721,6 @@ internal abstract class GroupWorldAdapter : IGroupWorld {
     public virtual Refusal? PartRefusal(object part) => Groups.PartRefusal(part);
     public virtual Refusal? ActivityRefusal(object part) => Groups.ActivityRefusal(part);
     public virtual Refusal? DisableRefusal(object target) => Groups.DisableRefusal(target);
-    public virtual Refusal? FollowingRefusal(object target) => null;
     public virtual Refusal? PlacementRefusal(object target) => Groups.PlacementRefusal(target);
     public virtual PartObservation ObservePart(object part) => Groups.ObservePart(part);
     public virtual void SetPartActive(object part, bool active) => Groups.SetPartActive(part, active);

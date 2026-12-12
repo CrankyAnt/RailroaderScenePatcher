@@ -62,7 +62,7 @@ static class CrossingObjectMoveTests {
         public void SetPlacement(object group, Placement placement) { Mutations++; SetWorld((Node)group, placement); }
         public IReadOnlyList<object> FindParts(string scene, string path) => All.Where(n => !n.Crossbuck && n.Top != null && n.Path == path).Cast<object>().ToList();
         public Refusal? PartRefusal(object part) => null; public Refusal? ActivityRefusal(object part) => null;
-        public Refusal? FollowingRefusal(object target) => null; public Refusal? PlacementRefusal(object target) => null;
+        public Refusal? PlacementRefusal(object target) => null;
         public PartObservation ObservePart(object part) { var n = (Node)part; var g = NotNull(n.Top); return new PartObservation(new ObjectState(World(n), n.Active), g, Observe(g), n.Parent, World(NotNull(n.Parent))); }
         public void SetPartActive(object part, bool active) { Mutations++; ((Node)part).Active = active; }
         public void SetPartPlacement(object part, Placement placement) { Mutations++; SetWorld((Node)part, placement); }

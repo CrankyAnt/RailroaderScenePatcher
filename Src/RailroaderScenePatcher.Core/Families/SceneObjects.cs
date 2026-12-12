@@ -87,7 +87,6 @@ public interface IGroupWorld : IDisableRefusal {
     Refusal? PartRefusal(object part);
     /// <summary>Refuses activity where a game object culler sets the active state by camera distance.</summary>
     Refusal? ActivityRefusal(object part);
-    Refusal? FollowingRefusal(object target);
     /// <summary>Refuses placement when a static-batched lake surface below would stay drawn at its old position.</summary>
     Refusal? PlacementRefusal(object target);
     PartObservation ObservePart(object part);
@@ -394,7 +393,6 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");
         if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship.");
         if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
-        if (state?.Follows == true && world.FollowingRefusal(target) is { } following) throw new InvalidOperationException(following.ToString());
         var refusal = (state?.Active == null ? null : world.GroupActivityRefusal(target))
             ?? (state?.HasPlacement != true ? null : world.PlacementRefusal(target))
             ?? (state?.Active == false ? world.DisableRefusal(target) : null);
@@ -534,7 +532,6 @@ public sealed class ChildObjects : PartTargetHandler {
         OwnPlacement.CheckMembership(World, target, state?.Placement);
         if (state?.Coverage != null) throw new InvalidOperationException("Parts do not support crossing-coverage relationships");
         if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
-        if (state?.Follows == true && World.FollowingRefusal(target) is { } following) throw new InvalidOperationException(following.ToString());
         var refusal = (state?.Active == null ? null : World.ActivityRefusal(target)) ?? (state?.HasPlacement != true ? null : World.PlacementRefusal(target))
             ?? (state?.Active == false ? World.DisableRefusal(target) : null);
         if (refusal != null) throw new InvalidOperationException(refusal.ToString());
