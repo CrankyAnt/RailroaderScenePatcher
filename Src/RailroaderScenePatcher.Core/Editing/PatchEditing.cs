@@ -360,10 +360,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return targets.Count(IsChanged) == ModificationCount ? CleanupUnknownContent : null;
     }
 
-    public Outcome Remove(TargetIdentity target, InspectedTarget? inspected, EmptyFileChoice choice) {
-        if (choice == EmptyFileChoice.Cancel) return new Outcome();
+    public Outcome Remove(TargetIdentity target, InspectedTarget? inspected, EmptyFileChoice? choice) {
+        if (choice is not { } chosen) return Remove(target, inspected);
+        if (chosen == EmptyFileChoice.Cancel) return new Outcome();
         if (CleanupForRemoval(target) == null) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
-        return cleanup.ApplyRemoval(choice, "Remove scene modification", () => Remove(target, inspected), () => versionRecovery.VersionGeneration, RegisterPatchAction);
+        return cleanup.ApplyRemoval(chosen, "Remove scene modification", () => Remove(target, inspected), () => versionRecovery.VersionGeneration, RegisterPatchAction);
     }
 
     public Outcome RemoveTogether(IReadOnlyList<TargetIdentity> targets, InspectedTarget? inspected, EmptyFileChoice? choice = null) {
