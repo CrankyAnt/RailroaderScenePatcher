@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.Families.Crossings;
 internal static class CircuitRouteWorld {
     const double Step = 2;
 
-    internal static IslandSpan? Propose(CircuitRoute route, GameObject controller, NativeTrackPoses poses, TrackLocation? click = null) {
+    internal static IslandSpan? Propose(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses, TrackLocation? click = null) {
         if (route == null || controller == null || poses == null) return IslandProposal.Propose(route, null, null, click);
         var crossing = SceneCoordinates.ToMap(controller.transform.position);
         var atPad = IslandProposal.Propose(route, Read("crossing pads", () => Pads(route, poses, crossing)), null, null);
@@ -26,7 +26,7 @@ internal static class CircuitRouteWorld {
         var roads = Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z));
         return IslandProposal.Propose(route, null, roads, click);
     }
-    internal static IReadOnlyList<string> Warnings(CircuitRoute route, IReadOnlyList<SpanRange> ranges, GameObject controller, NativeTrackPoses poses) {
+    internal static IReadOnlyList<string> Warnings(CircuitRoute? route, IReadOnlyList<SpanRange> ranges, GameObject? controller, NativeTrackPoses? poses) {
         if (route == null || ranges == null || controller == null) return Array.Empty<string>();
         var gate = controller.GetComponent<GradeCrossingController>();
         var lights = gate != null ? gate.lightsEtaThreshold : (float?)null;

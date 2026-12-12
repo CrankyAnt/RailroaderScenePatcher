@@ -362,7 +362,7 @@ public sealed class CircuitDraft {
         }
     }
 
-    public void Open(CircuitCoverage? value, ICircuitTrack routes) {
+    public void Open(CircuitCoverage? value, ICircuitTrack? routes) {
         moved = false;
         revision++;
         RouteFault = null;

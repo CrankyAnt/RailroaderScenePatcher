@@ -692,7 +692,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (Inspected.Selected is not { } selected) return;
         if (IsStarter) { DrawStarterLocation(builder, selected); return; }
         if (Inspected.HoldsConstructionSegments) { DrawConstructionSegments(builder, selected); return; }
-        if (ObjectOperations.EditsCoverage(selected.Identity)) { crossingPanel.Draw(builder); return; }
+        if (ObjectOperations.EditsCoverage(selected.Identity)) { crossingPanel.Draw(builder, selected); return; }
         var pad = selected.Identity.Structure == CrossingPadScene.Structure;
         var marker = pad || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
         var block = marker ? Save.EditBlock : NoBinding();
@@ -1087,7 +1087,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                             () => EditTarget(identity, PatcherBehaviour.FollowPlace, "Stop following", SessionEdits.StopFollowing, effect: PlacementEffect.Fixes), "Stop following") };
                 }
             case ScenePatcherUi.ConnectionsTab: {
-                if (ObjectOperations.EditsCoverage(identity)) return crossingPanel.EditorActs(ChoiceBlock ?? block);
+                if (selected is { } crossing && ObjectOperations.EditsCoverage(crossing.Identity)) return crossingPanel.EditorActs(ChoiceBlock ?? block, crossing);
                 if (!IsStarter && !Inspected.HoldsConstructionSegments && !HoldsBinding) return Array.Empty<UiAct>();
                 var row = TrackLocationActs(block);
                 return new[] { row.Set, row.Detach, row.Clear, row.Pick };

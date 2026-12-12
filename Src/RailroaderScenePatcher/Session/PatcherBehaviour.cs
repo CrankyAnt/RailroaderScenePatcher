@@ -164,8 +164,8 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, ChoiceBlock: () => Inspector.ChoiceBlock, PickBlock: () => Inspector.CoveragePickBlock,
                 DrawBell: builder => Inspector.DrawCrossingBell(builder)),
             worldChoice, (BeginPick: pick => BeginSelection(SelectionKind.TrackSegment, Selected, pick), CancelSelection: CancelSelection),
-            (EndMark: at => CoverageRoutes.EndMark(trackPoses, at), Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner!, trackPoses!),
-                Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route!, ranges, owner!, trackPoses!)));
+            (EndMark: at => CoverageRoutes.EndMark(trackPoses, at), Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner, trackPoses),
+                Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route, ranges, owner, trackPoses)));
         var blocks = (Edit: (Func<string?>)EditBlock, Starter: (Func<string?>)StarterEditBlock, Unavailable: (Func<string, string?>)(edit => Inspector.EditUnavailable(edit)));
         MarkerIds = new ReplacementMarkerIdPanel(Ui, () => Selected, () => inventory, () => attachment, feedback, SubmitEdit, blocks,
             (Select: entry => {
