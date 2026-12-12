@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
@@ -283,10 +284,11 @@ public static class CircuitSpans {
     }
     public const string IslandOffRoute = "The island span must lie on the circuit route, with track left for both approach spans. "
         + "Move or shorten the island span, or pick the start or the end farther from the crossing.";
-    internal static CircuitCoverage? Derive(CircuitRoute? route, IslandSpan? island, bool addition, IReadOnlyList<SpanRange>? stored, ICircuitRoutes routes, out CircuitFault? fault) {
-        fault = null;
-        if (route == null) { fault = new CircuitFault(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete); return null; }
-        if (island == null || !(island.From > 0.001) || !(island.To < route.Length - 0.001) || !(island.Length > 0.001)) { fault = new CircuitFault(CircuitFaultKind.IslandOffRoute, IslandOffRoute); return null; }
+    internal static bool TryDerive(CircuitRoute? route, IslandSpan? island, bool addition, IReadOnlyList<SpanRange>? stored, ICircuitRoutes routes,
+        [NotNullWhen(true)] out CircuitCoverage? coverage, [NotNullWhen(false)] out CircuitFault? fault) {
+        coverage = null; fault = null;
+        if (route == null) { fault = new CircuitFault(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete); return false; }
+        if (island == null || !(island.From > 0.001) || !(island.To < route.Length - 0.001) || !(island.Length > 0.001)) { fault = new CircuitFault(CircuitFaultKind.IslandOffRoute, IslandOffRoute); return false; }
         var ends = new[] { new[] { island.From, 0 }, new[] { island.From, island.To }, new[] { island.To, route.Length } };
         var picked = new[] {
             new SpanRange(route.At(island.From, towardStart: true), route.At(0)),
@@ -318,7 +320,9 @@ public static class CircuitSpans {
                     Role = CircuitCoverage.Roles[role], Expected = expected.ToArray(),
                 };
         }
-        return fault == null ? value : null;
+        if (fault != null) return false;
+        coverage = value;
+        return true;
     }
 }
 public sealed class CircuitDraft {
@@ -433,13 +437,15 @@ public sealed class CircuitDraft {
         island = new IslandSpan(center - length / 2, center + length / 2, IslandBasis.Entered);
         return null;
     }
-    public CircuitCoverage? Value(bool addition, ICircuitRoutes routes, out CircuitFault? problem) {
-        problem = null;
-        if (!Changed && Stored != null) return addition ? CircuitCoverage.Added(Stored[0], Stored[1], Stored[2]) : CircuitCoverage.Tracks(Stored[0], Stored[1], Stored[2]);
+    public bool TryValue(bool addition, ICircuitRoutes routes, [NotNullWhen(true)] out CircuitCoverage? value, [NotNullWhen(false)] out CircuitFault? problem) {
+        value = null; problem = null;
+        if (!Changed && Stored != null) {
+            value = addition ? CircuitCoverage.Added(Stored[0], Stored[1], Stored[2]) : CircuitCoverage.Tracks(Stored[0], Stored[1], Stored[2]);
+            return true;
+        }
         IslandSpan? island = null;
         problem = RouteProblem ?? Entered(out island);
-        if (problem != null) return null;
-        var value = CircuitSpans.Derive(Route, island, addition, Stored, routes, out problem);
-        return value;
+        if (problem != null) return false;
+        return CircuitSpans.TryDerive(Route, island, addition, Stored, routes, out value, out problem);
     }
 }

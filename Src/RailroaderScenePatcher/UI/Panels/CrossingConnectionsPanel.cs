@@ -595,7 +595,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 target = CircuitKey.Addition(editor.Session.ScenePatchFileKey, id);
             }
             CircuitCoverage? value; CircuitFault? problem;
-            try { value = draft.Value(target.IsAddition, CrossingDetectionTrack.Routes(), out problem); }
+            try { problem = draft.TryValue(target.IsAddition, CrossingDetectionTrack.Routes(), out value, out var fault) ? null : fault; }
             catch (Exception e) { value = null; problem = CircuitDraft.PreviewFailed(PatcherLog.Reason(e, useBaseException: true)); }
             if (problem != null) RefuseDraft(problem);
             else if (value != null) Prepare(editor, crossing, target, value);
