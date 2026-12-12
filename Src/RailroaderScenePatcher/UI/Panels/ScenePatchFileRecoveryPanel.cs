@@ -37,8 +37,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
     internal static string Lines(ScenePatchFileDiagnostic problem) => problem.StartLine == problem.EndLine
         ? problem.StartLine.ToString(CultureInfo.CurrentCulture) : problem.StartLine + " to " + problem.EndLine;
 
-    internal void ChooseFileVersion(bool useFile) {
-        var editor = attachment()!;
+    internal void ChooseFileVersion(MapEditorAttachment editor, bool useFile) {
         var current = editor.Session;
         var result = useFile ? current.UseFileVersion() : current.KeepEditorVersion();
         feedback.ObserveFileVersion(current.FileVersionSnapshot, RecoveryPlace);
@@ -51,7 +50,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
             else feedback.Report(RecoveryPlace, "Kept the editor version.", StatusTone.Plain);
         }
         session.VersionChanged();
-        attachment()!.RefreshChrome();
+        editor.RefreshChrome();
     }
 
     internal void Track() {
@@ -74,8 +73,8 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
     }
 
     internal void Draw(UIPanelBuilder builder) {
-        var current = attachment()?.Session;
-        if (current == null) return;
+        if (attachment() is not { } editor) return;
+        var current = editor.Session;
         var problems = current.ScenePatchFileDiagnostics;
         if (current.Blocked == null && problems.Count == 0 && current.LastBackup == null) return;
         ScenePatcherUi.Section(builder, "Scene patch file");
@@ -99,11 +98,11 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         switch (recoveryStep) {
             case RecoveryStep.ReviewReread:
                 ScenePatcherUi.PlainLabel(builder, "The patcher reads the current file and applies its modifications immediately. You can then edit the scene patch again. Read again leaves the file as it is, including any deletions of content the patcher doesn't recognize.");
-                DrawConfirmation(builder, "Read again", "Click after you finish correcting the file.", () => Recover("Read again", current.Reread(true, attachment()!.NativeDirty)));
+                DrawConfirmation(builder, "Read again", "Click after you finish correcting the file.", () => Recover(editor, "Read again", current.Reread(true, editor.NativeDirty)));
                 break;
             case RecoveryStep.ReviewFreshStart when current.CanStartFresh:
                 ScenePatcherUi.PlainLabel(builder, "Start fresh discards all content, including content the patcher doesn't recognize. The patcher makes a backup beside the original. The next Save replaces the original with an empty scene patch file.");
-                DrawConfirmation(builder, "Back up and start fresh", "Click only if you intend to replace the entire file.", () => Recover("Start fresh", current.FreshStart(true, attachment()!.NativeDirty)));
+                DrawConfirmation(builder, "Back up and start fresh", "Click only if you intend to replace the entire file.", () => Recover(editor, "Start fresh", current.FreshStart(true, editor.NativeDirty)));
                 break;
             default:
                 ScenePatcherUi.HRow(builder, row => {
@@ -125,10 +124,10 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         ui.Button(row, "Cancel", () => recoveryStep = RecoveryStep.None).Tooltip("Cancel", "Close the confirmation and keep the file protected.");
     }, spacer: true);
 
-    void Recover(string action, Outcome outcome) {
+    void Recover(MapEditorAttachment editor, string action, Outcome outcome) {
         recoveryStep = RecoveryStep.None;
         if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Error); return; }
-        var current = attachment()!.Session;
+        var current = editor.Session;
         session.EditingReady();
         if (current.FreshStartPending) {
             freshStartMessage = feedback.Report(RecoveryPlace, "Start fresh completed. The original is backed up at " + current.LastBackup + ". Save replaces it with an empty scene patch file.", StatusTone.Good);

@@ -23,7 +23,7 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
     internal string? LockReason => FilePanelState.Reason(Kind);
 
     internal void Draw(UIPanelBuilder builder) {
-        var editor = attachment()!;
+        if (attachment() is not { } editor) return;
         var kind = Kind;
         ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(FilePanelState.Heading(kind)), null, null).Height(30);
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
@@ -52,7 +52,7 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
     }
 
     void DrawImport(UIPanelBuilder builder, MapEditorAttachment editor) {
-        var import = editor.Session.Import!;
+        if (editor.Session.Import is not { } import) return;
         ScenePatcherUi.PlainLabel(builder, FilePanelState.ImportIntro);
         ScenePatcherUi.Section(builder, "Changes (" + import.Changes.Count + ")");
         if (import.Changes.Count == 0) ScenePatcherUi.PlainLabel(builder, "No changes without a conflict.");
@@ -74,14 +74,16 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
     UiAct[] Acts(FilePanelState.Kind kind, MapEditorAttachment editor) {
         var current = editor.Session;
         var version = current.ObservedVersion;
-        Action Current(Action run) => () => { if (!FilePanelState.Late(kind, version, attachment()?.Session.FilePanelSnapshot)) run(); };
+        Action Current(Action<MapEditorAttachment> run) => () => {
+            if (attachment() is { } now && !FilePanelState.Late(kind, version, now.Session.FilePanelSnapshot)) run(now);
+        };
         switch (kind) {
             case FilePanelState.Kind.VersionChoice: return new[] {
-                ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(() => recovery.ChooseFileVersion(true))),
-                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", null, Current(() => recovery.ChooseFileVersion(false))),
+                ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(now => recovery.ChooseFileVersion(now, true))),
+                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", null, Current(now => recovery.ChooseFileVersion(now, false))),
                 ScenePatcherUi.Slot(FilePanelState.Import, "Review which changes to bring into the editor.", null, Current(OpenImport)) };
             case FilePanelState.Kind.Repair: return new[] {
-                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !current.VersionFileMissing && current.BackupPreview == null ? "The backup path is unavailable." : null, Current(() => recovery.ChooseFileVersion(false))),
+                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !current.VersionFileMissing && current.BackupPreview == null ? "The backup path is unavailable." : null, Current(now => recovery.ChooseFileVersion(now, false))),
                 ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null, () => ui.LivePresentation.ToggleDetails()),
                 ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => {
                     GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage);
@@ -94,40 +96,42 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
         }
     }
 
-    void OpenImport() {
-        var current = attachment()!.Session;
+    void OpenImport(MapEditorAttachment editor) {
+        var current = editor.Session;
         var result = current.OpenImport();
         feedback.ObserveFileVersion(current.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
-        if (!result.Applied) feedback.Refuse(ImportPlace, "Import", result.Error!);
+        if (!result.Applied) feedback.Refuse(ImportPlace, "Import", result.Error);
         else feedback.ClearPlace(ImportPlace);
         session.VersionChanged();
     }
 
     void ChooseImportVersion(int conflict, bool useFile) {
-        try { attachment()!.Session.ChooseImportVersion(conflict, useFile); }
-        catch (Exception e) { feedback.Refuse(ImportPlace, "Conflict choice", PatcherLog.Reason(e)!); }
+        try {
+            if (attachment() is not { } editor) throw new InvalidOperationException("editing is unavailable");
+            editor.Session.ChooseImportVersion(conflict, useFile);
+        } catch (Exception e) { feedback.Refuse(ImportPlace, "Conflict choice", PatcherLog.Reason(e)); }
         ui.Presentation?.RequestRefresh();
     }
 
-    void ApplyImport() {
-        var editor = attachment()!;
+    void ApplyImport(MapEditorAttachment editor) {
         var current = editor.Session;
         var drafts = session.ReadDrafts();
         var result = session.TrackTerrain(current.ApplyImport);
         feedback.ObserveFileVersion(current.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
         if (!result.Applied) feedback.Report(ImportPlace, "Import failed. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
         else {
-            attachment()!.Fault.Clear();
+            editor.Fault.Clear();
             session.Inspect();
             session.ReadPlacement();
-            feedback.Report(ImportPlace, FilePanelState.Completed(current.LastImport!, current.Outstanding(false).Contains(PatchEditingSession.PatchData)), StatusTone.Good);
+            if (current.LastImport is { } imported)
+                feedback.Report(ImportPlace, FilePanelState.Completed(imported, current.Outstanding(false).Contains(PatchEditingSession.PatchData)), StatusTone.Good);
             session.RestoreDrafts(drafts);
         }
         session.VersionChanged();
     }
 
-    void CancelImport() {
-        attachment()!.Session.CancelImport();
+    void CancelImport(MapEditorAttachment editor) {
+        editor.Session.CancelImport();
         feedback.Report(ImportPlace, "Import canceled. Nothing changed. Choose a version to continue.", StatusTone.Plain);
         session.VersionChanged();
     }
@@ -138,8 +142,11 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
     }
 
     static string SafeTitle(global::UI.Tooltips.UITooltipProvider? provider) {
-        try { return String.IsNullOrEmpty(provider?.Title) ? "Unavailable" : provider!.Title; }
-        catch { return "Unavailable"; }
+        try {
+            if (provider == null) return "Unavailable";
+            var title = provider.Title;
+            return String.IsNullOrEmpty(title) ? "Unavailable" : title;
+        } catch { return "Unavailable"; }
     }
 
     internal static void LockControls(string? reason, RectTransform rect, params RectTransform?[] except) => LockControls(reason, rect, false, except);
