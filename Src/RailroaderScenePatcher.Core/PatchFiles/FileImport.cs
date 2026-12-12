@@ -91,9 +91,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
             if (text == null) throw new InvalidOperationException("The file no longer exists");
             var format = ScenePatchFile.FormatProblem(text);
             if (format != null) throw new InvalidOperationException(format);
-            var loaded = ScenePatchFile.Load(text);
-            var refusal = versionRecovery.Refusal(loaded, text);
-            if (refusal != null) throw new InvalidOperationException(refusal);
+            if (!versionRecovery.Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal)) throw new InvalidOperationException(refusal);
             Import = Classify(loaded, text, shown, document, savedRoot);
             outcome.Applied = true;
         } catch (Exception e) { outcome.Error = PatcherLog.Reason(e) ?? ""; }
@@ -228,9 +226,8 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
         try {
             if (blocked != null) throw new InvalidOperationException(blocked);
             var text = versionRecovery.ReadVerifiedFile(overview.Fingerprint, () => Import = null);
-            var merged = ScenePatchFile.Load(text!);
-            var refusal = versionRecovery.Refusal(merged, text!);
-            if (refusal != null) { Import = null; throw new InvalidOperationException(refusal); }
+            if (text == null) { Import = null; throw new InvalidOperationException("The file no longer exists"); }
+            if (!versionRecovery.Accepts(ScenePatchFile.Load(text), text, out var merged, out var refusal)) { Import = null; throw new InvalidOperationException(refusal); }
             var editor = original!.Modifications;
             var fileKeys = new HashSet<string>(overview.Changes.Where(c => !c.OutsideModifications).Select(c => c.Key), StringComparer.Ordinal);
             foreach (var conflict in overview.Conflicts.Where(c => c.UseFile == true)) fileKeys.UnionWith(conflict.Keys);

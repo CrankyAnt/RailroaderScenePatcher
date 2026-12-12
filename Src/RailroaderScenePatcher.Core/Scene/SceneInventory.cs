@@ -470,9 +470,8 @@ public sealed class SceneInventory {
     }
     public IEnumerable<SceneObservation> Search(string? text) => Entries.Where(e => e.SearchText.IndexOf(text ?? "", StringComparison.OrdinalIgnoreCase) >= 0);
     public IReadOnlyList<DefinitionInspection> InspectScenePatchFile(string json) {
-        var scenePatchFile = ScenePatchFile.Load(json);
-        if (!scenePatchFile.CanWrite) return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { scenePatchFile.Error }) };
-        if (!maps.Contains((string?)scenePatchFile.Root["sourceMap"]?["mapId"], StringComparer.Ordinal))
+        if (!ScenePatchFile.Load(json).IsRead(out var scenePatchFile, out var unreadable)) return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), new[] { unreadable.Error }) };
+        if (!maps.Contains(scenePatchFile.MapId, StringComparer.Ordinal))
             return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), OtherMap) };
         var entries = PatchEngine.Entries(scenePatchFile.Modifications);
         var results = new List<DefinitionInspection>();

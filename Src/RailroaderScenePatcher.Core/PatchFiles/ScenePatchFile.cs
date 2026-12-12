@@ -23,6 +23,7 @@ internal sealed class PreservingJson {
     internal JToken Root { get; }
     internal bool Exact { get; private set; }
     internal JValue? Inexact { get; private set; }
+    internal static PreservingJson Of(JObject root) => new PreservingJson(root) { Exact = true };
     internal static PreservingJson Parse(string json) {
         PreservingJson result;
         using (var reader = new JsonTextReader(new StringReader(json))) {
@@ -227,36 +228,52 @@ internal sealed class PreservingJson {
         else token.WriteTo(writer);
     }
 }
-public sealed class ScenePatchFile {
+/// <summary>The result of reading a scene patch file text: a <see cref="ScenePatchFile"/>, or an <see cref="UnreadableScenePatchFile"/> that scene patch editing keeps protected.</summary>
+public abstract class ScenePatchFileReading {
+    private protected ScenePatchFileReading() { }
+    public abstract IReadOnlyList<ScenePatchFileDiagnostic> Diagnostics { get; }
+    internal abstract bool IsRead([NotNullWhen(true)] out ScenePatchFile? file, [NotNullWhen(false)] out UnreadableScenePatchFile? unreadable);
+}
+/// <summary>A scene patch file text whose content this patcher can't read, with the one problem that stops it.</summary>
+public sealed class UnreadableScenePatchFile : ScenePatchFileReading {
+    internal UnreadableScenePatchFile(string error, ScenePatchFileDiagnostic diagnostic) { Error = error; Diagnostic = diagnostic; }
+    public string Error { get; }
+    public ScenePatchFileDiagnostic Diagnostic { get; }
+    public override IReadOnlyList<ScenePatchFileDiagnostic> Diagnostics => new[] { Diagnostic };
+    internal override bool IsRead([NotNullWhen(true)] out ScenePatchFile? file, [NotNullWhen(false)] out UnreadableScenePatchFile? unreadable) {
+        file = null; unreadable = this;
+        return false;
+    }
+}
+public sealed class ScenePatchFile : ScenePatchFileReading {
     public const int CurrentFormat = 1;
-    const string Unreadable = "The scene patch file couldn't be read";
     readonly string original;
-    readonly PreservingJson? source;
+    readonly PreservingJson source;
     readonly List<ScenePatchFileDiagnostic> diagnostics = new List<ScenePatchFileDiagnostic>();
     string? serialized;
     bool edited;
-    public string? Error { get; }
-    [MemberNotNullWhen(false, nameof(Error))]
-    public bool CanWrite => Error == null;
-    internal JObject Root => source?.Root as JObject ?? throw new InvalidOperationException(Unreadable);
+    internal JObject Root { get; }
+    internal JObject Modifications { get; }
+    internal string MapId { get; }
     internal string? EditError { get; }
-    public IReadOnlyList<ScenePatchFileDiagnostic> Diagnostics => diagnostics;
-    ScenePatchFile(PreservingJson source, JObject root, string original) {
-        this.source = source; this.original = original;
+    public override IReadOnlyList<ScenePatchFileDiagnostic> Diagnostics => diagnostics;
+    internal override bool IsRead([NotNullWhen(true)] out ScenePatchFile? file, [NotNullWhen(false)] out UnreadableScenePatchFile? unreadable) {
+        file = this; unreadable = null;
+        return true;
+    }
+    ScenePatchFile(PreservingJson source, JObject root, string mapId, JObject modifications, string original) {
+        this.source = source; this.original = original; Root = root; MapId = mapId; Modifications = modifications;
         if (!source.Exact) {
             EditError = "Numeric content of this scene patch file cannot be preserved exactly by an edit";
             var place = source.Inexact;
             diagnostics.Add(ScenePatchFileDiagnostic.Create(original, place?.Path ?? "", EditError, "Write numbers as JSON number literals. Correct values such as NaN or Infinity outside scene patch editing", place ?? (JToken)root));
         }
     }
-    ScenePatchFile(string error, string original) { Error = error; this.original = original; }
-    static ScenePatchFile Protected(string json, string message, string path, string? expected, JToken? token = null, int line = 0, string? technicalDetail = null, bool unreadable = false) {
-        var rejected = new ScenePatchFile(technicalDetail == null ? message : message + ". " + Sentence(technicalDetail), json);
-        rejected.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, path, message, expected, token, line, technicalDetail, unreadable));
-        return rejected;
-    }
+    static UnreadableScenePatchFile Protected(string json, string message, string path, string? expected, JToken? token = null, int line = 0, string? technicalDetail = null, bool unreadable = false) =>
+        new UnreadableScenePatchFile(technicalDetail == null ? message : message + ". " + Sentence(technicalDetail),
+            ScenePatchFileDiagnostic.Create(json, path, message, expected, token, line, technicalDetail, unreadable));
     const string VersionExpected = "Start the file with \"formatVersion\": 1. To read a newer format, use a patcher version that supports it";
-    public static ScenePatchFile Load(string json) {
+    public static ScenePatchFileReading Load(string json) {
         var version = DeclaredVersion(json);
         if (version != null && version.Problem != null) return Protected(json, version.Problem, "formatVersion", VersionExpected, null, version.Line);
         try {
@@ -264,14 +281,14 @@ public sealed class ScenePatchFile {
             var root = source.Root as JObject;
             if (root == null)
                 return Protected(json, "Invalid scene patch file envelope. The scene patch file must be a JSON object", "", "A JSON object with formatVersion, sourceMap, and modifications", source.Root);
-            if (!(root["sourceMap"] is JObject sceneTargetMap) || sceneTargetMap["mapId"]?.Type != JTokenType.String || String.IsNullOrWhiteSpace((string?)sceneTargetMap["mapId"]))
+            if (!(root["sourceMap"] is JObject sceneTargetMap) || sceneTargetMap["mapId"]?.Type != JTokenType.String || (string?)sceneTargetMap["mapId"] is not string mapId || String.IsNullOrWhiteSpace(mapId))
                 return Protected(json, "The scene patch file needs a map ID", "sourceMap.mapId", "\"sourceMap\": { \"mapId\": \"<the scene target map>\" } with the ID of the edited map or one of its map layers. Use a map definition that is not a map patch, normally the bottom map layer", root["sourceMap"]?["mapId"] ?? root["sourceMap"]);
             if (!(root["modifications"] is JObject modifications))
                 return Protected(json, "Set modifications to a JSON object keyed by modification ID", "modifications", "\"modifications\": { \"<modification ID>\": { ... } }", root["modifications"]);
             foreach (var property in modifications.Properties())
                 if (String.IsNullOrWhiteSpace(property.Name) || !(property.Value is JObject))
                     return Protected(json, "Give each modification a non-empty ID and a JSON object", property.Path, "\"<modification ID>\": { \"target\": { ... }, ... } with a non-empty modification ID", property);
-            var loaded = new ScenePatchFile(source, root, json);
+            var loaded = new ScenePatchFile(source, root, mapId, modifications, json);
             foreach (var property in modifications.Properties()) {
                 try { PatchEngine.Parse((JObject)property.Value, null, property.Name); }
                 catch (InvalidOperationException e) {
@@ -349,11 +366,11 @@ public sealed class ScenePatchFile {
         catch (Exception e) when (e is JsonException || e is ArgumentException || e is InvalidOperationException || e is OverflowException) { return false; }
     }
     internal static ScenePatchFile Create(string mapId) {
-        var scenePatchFile = Load(new JObject { ["formatVersion"] = 1, ["sourceMap"] = new JObject { ["mapId"] = mapId }, ["modifications"] = new JObject() }.ToString(Formatting.None));
-        scenePatchFile.edited = true;
-        return scenePatchFile;
+        var modifications = new JObject();
+        var root = new JObject { ["formatVersion"] = CurrentFormat, ["sourceMap"] = new JObject { ["mapId"] = mapId }, ["modifications"] = modifications };
+        return new ScenePatchFile(PreservingJson.Of(root), root, mapId, modifications, root.ToString(Formatting.None)) { edited = true };
     }
-    internal JObject Modifications => Root["modifications"] is JObject modifications ? modifications : throw new InvalidOperationException(Unreadable);
+    internal ScenePatchFile Copy() => Load(Serialize()) as ScenePatchFile ?? throw new InvalidOperationException("The canonical text of the scene patch file couldn't be read again");
     internal IEnumerable<JObject> Items { get { return Modifications.PropertyValues().OfType<JObject>(); } }
     internal static string Key(JObject item) => KeyOrNull(item) ?? throw new InvalidOperationException("The modification isn't in the scene patch file");
     internal static string? KeyOrNull(JObject item) => (item.Parent as JProperty)?.Name;
@@ -366,12 +383,9 @@ public sealed class ScenePatchFile {
         else property.Value = value;
         edited = true; serialized = null; Version++;
     }
-    internal string Serialize() { return serialized ?? (serialized = (source ?? throw new InvalidOperationException(Unreadable)).WriteCanonical()); }
+    internal string Serialize() { return serialized ?? (serialized = source.WriteCanonical()); }
     /// <summary>Returns the file text; an unedited file returns its original text unchanged.</summary>
-    public string Write() {
-        if (!CanWrite) throw new InvalidOperationException("Scene patch file cannot be safely written");
-        return edited ? Serialize() : original;
-    }
+    public string Write() => edited ? Serialize() : original;
 }
 
 internal static class VersionRequirement {

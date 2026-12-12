@@ -376,10 +376,9 @@ public sealed class PatchEngine {
         Observe("document-dispatch", scenePatchFileKey);
         var outcomes = new Dictionary<string, Outcome>();
         var result = new ScenePatchFileResult { Outcomes = outcomes };
-        var scenePatchFile = ScenePatchFile.Load(json);
-        if (!scenePatchFile.CanWrite) { result.Error = scenePatchFile.Error; result.MapEditorOnly = true; return result; }
+        if (!ScenePatchFile.Load(json).IsRead(out var scenePatchFile, out var unreadable)) { result.Error = unreadable.Error; result.MapEditorOnly = true; return result; }
         try {
-            var mapId = (string)scenePatchFile.Root["sourceMap"]!["mapId"]!;
+            var mapId = scenePatchFile.MapId;
             var (mapStatus, mapProblem) = SceneTargetMapCheck.Check(scene, mapId);
             if (mapProblem != null) { result.Error = mapProblem; result.MapEditorOnly = true; result.NotApplicable = NotApplicableText(mapStatus, mapProblem, mapId)!; return result; }
             if (scene.Capability == Capability.Incompatible) { result.Error = "Placement capability is incompatible"; return result; }

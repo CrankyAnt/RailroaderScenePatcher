@@ -176,11 +176,8 @@ static class LocalWorldTests {
     }
 }
 static class CoreEngineTests {
-    static void AssertWriteProtected(string json) {
-        var scenePatchFile = ScenePatchFile.Load(json);
-        try { scenePatchFile.Write(); throw new TestFailureException("Protected scene patch file was writable"); }
-        catch (InvalidOperationException) { Assert(!scenePatchFile.CanWrite, "Protected scene patch file must expose its read failure"); }
-    }
+    static void AssertWriteProtected(string json) =>
+        Assert(ScenePatchFile.Load(json) is UnreadableScenePatchFile { Error.Length: > 0 }, "Protected scene patch file must expose its read failure");
     static void AssertWholeScenePatchFileRejected(string? json, string scenario) {
         var scene = new Scene(); var box = new Box { Position = new[] { 7.0, 8.0, 9.0 }, Rotation = new[] { 1.0, 0.0, 0.0, 0.0 } };
         scene.Objects["p"] = new List<object> { box };
@@ -191,8 +188,8 @@ static class CoreEngineTests {
     }
     static string Item(string id, string path, string deps = "[]", string extra = "") => "\"" + id + "\":{\"target\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"placement\":{\"mode\":\"fixed\",\"position\":[112,2,3],\"rotation\":[0,0,0,1]},\"dependsOn\":" + deps + extra + "}";
     public static void Run() {
-        var doc = ScenePatchFile.Load(Doc("")); Assert(doc.CanWrite, "Valid scene patch file must be writable");
-        Assert(!ScenePatchFile.Load(Doc("\"\":{}")).CanWrite, "Unidentifiable modifications must protect the scene patch file");
+        Assert(ScenePatchFile.Load(Doc("")) is ScenePatchFile, "Valid scene patch file must be writable");
+        Assert(ScenePatchFile.Load(Doc("\"\":{}")) is UnreadableScenePatchFile, "Unidentifiable modifications must protect the scene patch file");
         var scene = new Scene(); var box = new Box(); scene.Objects["p"] = new List<object> { box };
         var engine = new PatchEngine(scene); var result = engine.Apply(Doc(Item("a", "p")));
         Assert(result.Error == null && box.X == 12, "Fixed map placement uses scene origin conversion on an unchecked build");
@@ -231,19 +228,19 @@ static class CoreEngineTests {
         result = new PatchEngine(scene).Apply(Doc(Item("keep", "independent") + "," + Item("fail", "p")));
         Assert(result.Outcomes["keep"].Applied && !result.Outcomes["fail"].Applied && independent.X == 12 && box.X == 9, "Restoring one failed mutation preserves prior independent work");
         scene.FailingTarget = null;
-        Assert(!ScenePatchFile.Load("{\"formatVersion\":999999999999999999999999999,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}").CanWrite, "Huge version is protected");
+        Assert(ScenePatchFile.Load("{\"formatVersion\":999999999999999999999999999,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}") is UnreadableScenePatchFile, "Huge version is protected");
         var zeroRotation = Item("zero", "p").Replace("[0,0,0,1]", "[0,0,0,0]");
         Assert(!new PatchEngine(scene).Apply(Doc(zeroRotation)).Outcomes["zero"].Applied, "Zero quaternion is rejected");
-        var dates = ScenePatchFile.Load(Doc("").Replace("\"modifications\"", "\"unknown\":\"2020-01-01T00:00:00Z\",\"modifications\""));
+        var dates = Readable(Doc("").Replace("\"modifications\"", "\"unknown\":\"2020-01-01T00:00:00Z\",\"modifications\""));
         Assert(dates.Write().Contains("2020-01-01T00:00:00Z"), "Unknown date-like strings keep their meaning");
         var original = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"future\":{\"x\":3},\"modifications\":{}}";
-        var roundtrip = ScenePatchFile.Load(original); Assert(roundtrip.CanWrite && roundtrip.Write().Contains("future"), "Unknown scene patch file content survives round trip");
+        Assert(ScenePatchFile.Load(original) is ScenePatchFile roundtrip && roundtrip.Write().Contains("future"), "Unknown scene patch file content survives round trip");
         var preciseUnknown = Doc("").Replace("\"modifications\"", "\"futureNumber\":0.123456789012345678901234567890123456789,\"modifications\"");
-        Assert(ScenePatchFile.Load(preciseUnknown).Write().Contains("0.123456789012345678901234567890123456789"), "Unknown numeric content retains its exact meaning");
-        Assert(!ScenePatchFile.Load("{broken").CanWrite && !ScenePatchFile.Load("{\"formatVersion\":2,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}").CanWrite, "Unreadable and newer scene patch files are protected");
+        Assert(Readable(preciseUnknown).Write().Contains("0.123456789012345678901234567890123456789"), "Unknown numeric content retains its exact meaning");
+        Assert(ScenePatchFile.Load("{broken") is UnreadableScenePatchFile && ScenePatchFile.Load("{\"formatVersion\":2,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{}}") is UnreadableScenePatchFile, "Unreadable and newer scene patch files are protected");
         const string missingMapId = "{\"formatVersion\":1}";
         var malformedCurrentFormat = ScenePatchFile.Load(missingMapId);
-        Assert(!malformedCurrentFormat.CanWrite && ScenePatchFile.FormatProblem(missingMapId) == null
+        Assert(malformedCurrentFormat is UnreadableScenePatchFile && ScenePatchFile.FormatProblem(missingMapId) == null
             && malformedCurrentFormat.Diagnostics.Single().Path == "sourceMap.mapId",
             "A current-format file with a missing map ID reports the missing value as its problem");
         AssertWriteProtected("{broken");

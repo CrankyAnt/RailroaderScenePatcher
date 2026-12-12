@@ -134,7 +134,7 @@ static class ModObjectTests {
             Assert(!outcome.Applied && outcome.Error == reason && outcome.Failure == FailureKind.Refused && world.Builder.Builds == 0, step + ": " + outcome.Error);
         }
         var file = ScenePatchFile.Load(Doc(ModObject(Key, Station, Made, null, ",\"active\":true")));
-        Assert(file.CanWrite && file.Diagnostics.Count == 1, "Reading the file reports the invalid mod object");
+        Assert(file is ScenePatchFile && file.Diagnostics.Count == 1, "Reading the file reports the invalid mod object");
     }
 
     static void AModObjectLeavesWithItsModification() {

@@ -581,7 +581,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public static string SceneTargetMapFor(IEnumerable<string> mapIds) => SceneTargetMapCheck.BottomLayer(mapIds);
 
-    public string? SceneTargetMap => scenePatchFile == null ? null : (string?)scenePatchFile.Root["sourceMap"]?["mapId"];
+    public string? SceneTargetMap => scenePatchFile?.MapId;
     public string? CopyIdRefusal => scenePatchFile == null ? Blocked ?? "The scene patch file is unavailable" : null;
 
     public string CopyId(SceneObservation entry) {
@@ -624,9 +624,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (scenePatchFileError != null) Blocked = scenePatchFileError;
         else try {
             if (diskText == null) { scenePatchFile = ScenePatchFile.Create(SceneTargetMapFor(scene.MapIds)); imports.ResetStartState(scenePatchFile); return; }
-            var loaded = ScenePatchFile.Load(diskText);
-            Blocked = versionRecovery.Refusal(loaded, diskText);
-            if (Blocked == null) { scenePatchFile = loaded; AdoptSavedText(diskText); imports.ResetStartState(loaded); ResetApplied(loaded.Modifications); }
+            if (versionRecovery.Accepts(ScenePatchFile.Load(diskText), diskText, out var loaded, out var refusal)) { scenePatchFile = loaded; AdoptSavedText(diskText); imports.ResetStartState(loaded); ResetApplied(loaded.Modifications); }
+            else Blocked = refusal;
         } catch (Exception e) { Blocked = "The edited mod's scene patch file cannot be read. " + ScenePatchFile.Sentence(e.Message); }
         if (Blocked != null) { versionRecovery.ScenePatchFileProblem = true; Blocked = ScenePatchFile.Sentence(Blocked) + PatchFileVersionAndRecovery.ProtectedSuffix; }
     }

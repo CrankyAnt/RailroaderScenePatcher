@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Scene;
 
 static class BindingLines {
@@ -49,6 +50,7 @@ static class TestAssert {
     public static void Check(bool value, string message) { if (!value) throw new TestFailureException(message); }
     public static T NotNull<T>(T? value) where T : class => value ?? throw new MissingValueException();
     public static T NotNull<T>(T? value) where T : struct => value ?? throw new MissingValueException();
+    public static ScenePatchFile Readable(string json) => ScenePatchFile.Load(json) as ScenePatchFile ?? throw new MissingValueException();
     public static bool Near(IReadOnlyList<double>? a, IReadOnlyList<double>? b, double tolerance = 0.001) =>
         a != null && b != null && a.Count == b.Count && a.Zip(b, (x, y) => Math.Abs(x - y)).All(d => d <= tolerance);
     public static bool Close(IReadOnlyList<double> a, IReadOnlyList<double> b, double tolerance = 0.001) =>

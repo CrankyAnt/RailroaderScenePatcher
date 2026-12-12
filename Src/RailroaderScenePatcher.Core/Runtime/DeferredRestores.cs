@@ -20,10 +20,9 @@ public sealed class RestoreTargets {
         foreach (var mod in mods ?? Enumerable.Empty<LoadedMod>()) {
             if (mod == null || !mod.Applicable) continue;
             try {
-                var file = ScenePatchFile.Load(mod.Json);
-                if (!file.CanWrite) continue;
-                var map = (string?)file.Root["sourceMap"]?["mapId"];
-                if (map == null || !maps.Contains(map, StringComparer.Ordinal) || patches.Contains(map, StringComparer.Ordinal)) continue;
+                if (ScenePatchFile.Load(mod.Json) is not ScenePatchFile file) continue;
+                var map = file.MapId;
+                if (!maps.Contains(map, StringComparer.Ordinal) || patches.Contains(map, StringComparer.Ordinal)) continue;
                 foreach (var entry in PatchEngine.Entries(file.Modifications)) {
                     try {
                         var parsed = PatchEngine.Parse(entry.Value, mod.Source.Identifier, entry.Key);

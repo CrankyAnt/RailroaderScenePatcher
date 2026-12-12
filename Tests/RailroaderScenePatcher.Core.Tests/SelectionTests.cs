@@ -145,7 +145,7 @@ static class SelectionTests {
     }
 
     static void UnresolvedSceneTargets() {
-        var f = new BoardFixture(applyMove: true); var saved = ScenePatchFile.Load(f.Json);
+        var f = new BoardFixture(applyMove: true); var saved = Readable(f.Json);
         var session = new SelectionSession(f.Candidates); var mutations = f.Scene.MutationCalls;
         Start(session, SelectionKind.SceneObject, null); Check(!session.Confirm() && NotNull(session.Pending).Candidate == null, "Miss leaves target unresolved");
         NotNull(session.Pending).Offer(new[] { f.Candidate }); session.Cancel();
@@ -168,7 +168,7 @@ static class SelectionTests {
     }
 
     static void ReplacementChoices() {
-        var f = new BoardFixture(applyMove: true); var scenePatchFile = ScenePatchFile.Load(f.Json); var mutations = f.Scene.MutationCalls;
+        var f = new BoardFixture(applyMove: true); var scenePatchFile = Readable(f.Json); var mutations = f.Scene.MutationCalls;
         var first = Graph(SelectionKind.TrackSegment, "S-original", "endpoints A/B");
         var intended = Graph(SelectionKind.TrackSegment, "S-verified", "endpoints B/C");
         var node = Graph(SelectionKind.TrackNode, "S-verified", "position B");

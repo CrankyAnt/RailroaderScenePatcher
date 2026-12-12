@@ -57,10 +57,7 @@ static class ShapeTests {
             var result = engine.Apply(text);
             Assert(!String.IsNullOrEmpty(result.Error) && result.MapEditorOnly && result.Outcomes.Count == 0, scenario + ": the whole scene patch file is rejected as structurally invalid without individual outcomes: " + result.Error);
             Assert(w.Scene.ResolveCalls == 0 && w.Scene.MutationCalls == 0 && w.Untouched, scenario + ": no operation runs, including the valid modification");
-            var scenePatchFile = ScenePatchFile.Load(text);
-            var wrote = true;
-            try { scenePatchFile.Write(); } catch (InvalidOperationException) { wrote = false; }
-            Assert(!scenePatchFile.CanWrite && scenePatchFile.Error != null && !wrote, scenario + ": the scene patch file is not writable");
+            Assert(ScenePatchFile.Load(text) is UnreadableScenePatchFile { Error.Length: > 0 }, scenario + ": the scene patch file is not writable");
             var store = new Store { Patch = text }; var mapEditor = new NativeMapEditor();
             var session = new PatchEditingSession(engine, mapEditor, store); mapEditor.Session = session;
             Assert(session.Blocked != null, scenario + ": scene patch editing reports the protected scene patch file");

@@ -110,7 +110,7 @@ static class RecoveryTests {
         };
         foreach (var (name, text) in cases) {
             var file = ScenePatchFile.Load(text);
-            Assert(!file.CanWrite && file.Error != null && file.Diagnostics.Single().Path == "formatVersion", name + ": refused for formatVersion");
+            Assert(file is UnreadableScenePatchFile && file.Diagnostics.Single().Path == "formatVersion", name + ": refused for formatVersion");
             var scene = new Scene(); var box = new Box(); var other = new Box();
             scene.Objects["p"] = new List<object> { box }; scene.Objects["other"] = new List<object> { other };
             var results = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.6.0", "game").ApplyLoaded(new[] {
@@ -124,9 +124,9 @@ static class RecoveryTests {
                 && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion", name + ": editor protects file");
             w.MapEditor.NativeEdit(1); Assert(w.MapEditor.Save() == null && w.Store.Patch == text && w.Store.PatchWrites == 0, name + ": Save does not overwrite");
         }
-        Assert(ScenePatchFile.Load(Doc(valid)).CanWrite
+        Assert(ScenePatchFile.Load(Doc(valid)) is ScenePatchFile
             && UnwritableTexts
-                .All(text => !ScenePatchFile.Load(text).CanWrite && ScenePatchFile.Load(text).Error != null), "Valid, duplicate, non-object, and broken JSON classification");
+                .All(text => ScenePatchFile.Load(text) is UnreadableScenePatchFile { Error.Length: > 0 }), "Valid, duplicate, non-object, and broken JSON classification");
     }
 
     static void RereadAdoptsAnOutsideCorrection() {

@@ -191,8 +191,7 @@ public sealed class PatchRuntime {
             var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
             foreach (var mod in mods) {
                 if (mod == null || !mod.Applicable) continue;
-                var file = ScenePatchFile.Load(mod.Json);
-                if (!file.CanWrite || SceneTargetMapCheck.Check(engine.Scene, (string)file.Root["sourceMap"]!["mapId"]!).Status != SceneTargetMapStatus.Valid) continue;
+                if (ScenePatchFile.Load(mod.Json) is not ScenePatchFile file || SceneTargetMapCheck.Check(engine.Scene, file.MapId).Status != SceneTargetMapStatus.Valid) continue;
                 foreach (var entry in file.Modifications.Properties()) {
                     var identity = (entry.Value as JObject)?["target"] as JObject;
                     if (identity?["scene"]?.Type != JTokenType.String || identity["path"]?.Type != JTokenType.String) continue;

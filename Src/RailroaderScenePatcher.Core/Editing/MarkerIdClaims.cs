@@ -30,8 +30,7 @@ internal static class MarkerIdClaims {
         var read = new HashSet<string>(StringComparer.Ordinal);
         foreach (var mod in mods) {
             if (mod == null || !mod.Applicable || !read.Add(mod.Source.Identifier)) continue;
-            var file = ScenePatchFile.Load(mod.Json);
-            if (!file.CanWrite || (string?)file.Root["sourceMap"]?["mapId"] is not string mapId || SceneTargetMapCheck.Problem(scene, mapId) != null) continue;
+            if (ScenePatchFile.Load(mod.Json) is not ScenePatchFile file || SceneTargetMapCheck.Problem(scene, file.MapId) != null) continue;
             foreach (var id in file.Items.SelectMany(Declarations).Where(id => ReplacementMarkerIds.Problem(id) == null).Distinct(StringComparer.Ordinal)) {
                 if (!claims.TryGetValue(id, out var sources)) claims.Add(id, sources = new List<PatchSource>());
                 sources.Add(mod.Source);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
@@ -84,16 +85,20 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         return shown;
     }
 
-    internal string? Refusal(ScenePatchFile loaded, string text) {
-        ScenePatchFileDiagnostics = loaded.Diagnostics;
-        if (!loaded.CanWrite) return loaded.Diagnostics[0].Message;
-        if (loaded.EditError != null) return loaded.EditError;
-        var map = loaded.Root["sourceMap"]?["mapId"];
-        var (status, message) = SceneTargetMapCheck.Check(engine.Scene, (string)map!);
-        if (message == null) return null;
-        var expected = status == SceneTargetMapStatus.Mismatch ? "The ID of the edited map or one of its map layers, excluding any map patch. Valid IDs: " + String.Join(", ", SceneTargetMapCheck.Valid(engine.Scene)) : null;
-        ScenePatchFileDiagnostics = loaded.Diagnostics.Concat(new[] { ScenePatchFileDiagnostic.Create(text, "sourceMap.mapId", message, expected!, map!) }).ToArray();
-        return message;
+    internal bool Accepts(ScenePatchFileReading reading, string text, [NotNullWhen(true)] out ScenePatchFile? file, [NotNullWhen(false)] out string? refusal) {
+        ScenePatchFileDiagnostics = reading.Diagnostics;
+        file = null;
+        if (!reading.IsRead(out var loaded, out var unreadable)) { refusal = unreadable.Diagnostic.Message; return false; }
+        if (loaded.EditError != null) { refusal = loaded.EditError; return false; }
+        var (status, message) = SceneTargetMapCheck.Check(engine.Scene, loaded.MapId);
+        if (message != null) {
+            var expected = status == SceneTargetMapStatus.Mismatch ? "The ID of the edited map or one of its map layers, excluding any map patch. Valid IDs: " + String.Join(", ", SceneTargetMapCheck.Valid(engine.Scene)) : null;
+            ScenePatchFileDiagnostics = loaded.Diagnostics.Concat(new[] { ScenePatchFileDiagnostic.Create(text, "sourceMap.mapId", message, expected, loaded.Root["sourceMap"]?["mapId"]) }).ToArray();
+            refusal = message;
+            return false;
+        }
+        file = loaded; refusal = null;
+        return true;
     }
 
     internal (FileVersionCheckOutcome Outcome, bool ReadFile, string? ReadText) CheckFileVersion(bool hasDocument, Func<string?, bool> changedOutside) {
@@ -128,8 +133,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 VersionState = FileVersionState.None; VersionMessage = null; ClearVersionAcceptance();
                 return (FileVersionCheckOutcome.Clean, true, text);
             }
-            var loaded = text == null ? null : ScenePatchFile.Load(text);
-            var refusal = loaded == null ? "The file no longer exists" : Refusal(loaded, text!);
+            var refusal = text == null ? "The file no longer exists" : Accepts(ScenePatchFile.Load(text), text, out _, out var problem) ? null : problem;
             VersionState = refusal == null ? FileVersionState.Changed : FileVersionState.Repair;
             VersionMessage = refusal == null ? (previous == FileVersionState.Repair ? "The file is readable again. " : "") + "The scene patch file changed outside scene patch editing. Save won't overwrite it until you choose a version."
                 : "File needs repair: " + ScenePatchFile.Sentence(refusal) + ".";
@@ -189,15 +193,13 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
     internal Outcome UseFileVersion(ScenePatchFile? document, Action checkFileVersion, Func<string, bool> isNotApplied, Action<TargetIdentity, object, string, JObject> revertEntry, Action<ScenePatchFile, string> adoptFile, Action<ScenePatchFile?> restoreDocument) {
         var outcome = new Outcome();
         var snapshots = new List<(object Target, object Snapshot)>();
-        var original = document == null ? null : ScenePatchFile.Load(document.Serialize());
+        var original = document?.Copy();
         var mutationStarted = false;
         try {
             var shown = VerifyShownVersion(checkFileVersion);
             if (VersionState != FileVersionState.Changed) throw new InvalidOperationException("There is no readable file version to use");
-            var text = ReadVerifiedFile(shown);
-            var loaded = ScenePatchFile.Load(text!);
-            var refusal = Refusal(loaded, text!);
-            if (refusal != null) throw new InvalidOperationException(refusal);
+            var text = ReadVerifiedFile(shown) ?? throw new InvalidOperationException("The file no longer exists");
+            if (!Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal)) throw new InvalidOperationException(refusal);
             var scene = engine.Scene;
             var context = scene.MapIds.ToArray();
             void Capture(TargetIdentity target, object resolved) {
@@ -272,9 +274,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 throw new InvalidOperationException(InvalidUtf8Message + " The scene patch file stays protected.");
             }
             if (text == null) throw new InvalidOperationException("The scene patch file no longer exists. Restore the file and read it again, or reopen the Map Editor to start a new one.");
-            var loaded = ScenePatchFile.Load(text);
-            var refusal = Refusal(loaded, text);
-            if (refusal != null) { scenePatchFileProblem = true; throw new InvalidOperationException(ScenePatchFile.Sentence(refusal) + ". The scene patch file stays protected."); }
+            if (!Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal)) { scenePatchFileProblem = true; throw new InvalidOperationException(ScenePatchFile.Sentence(refusal) + ". The scene patch file stays protected."); }
             string? metadata;
             try { metadata = storage.ReadModInfo(); }
             catch (Exception e) { scenePatchFileProblem = false; throw new InvalidOperationException("The edited mod's Info.json cannot be read. " + ScenePatchFile.Sentence(e.Message) + ". Scene patch editing stays unavailable"); }
