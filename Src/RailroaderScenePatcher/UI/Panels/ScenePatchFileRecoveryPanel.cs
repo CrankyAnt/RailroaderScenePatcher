@@ -15,7 +15,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.UI.Panels;
 
 internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEditorAttachment?> attachment, EditFeedback feedback,
-    (Action Inspect, Action ReadPlacement, Action VersionChanged, Action EditingReady, Action<ScenePatchFileResult?> ReplaceDiagnostics) session) {
+    (Action Inspect, Action ReadPlacement, Action VersionChanged, Action<MapEditorAttachment> EditingReady, Action<ScenePatchFileResult?> ReplaceDiagnostics) session) {
     internal static readonly FeedbackPlace RecoveryPlace = new("Scene patch file", fileLevel: true);
     enum RecoveryStep { None, ReviewReread, ReviewFreshStart }
 
@@ -128,7 +128,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         recoveryStep = RecoveryStep.None;
         if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Error); return; }
         var current = editor.Session;
-        session.EditingReady();
+        session.EditingReady(editor);
         if (current.FreshStartPending) {
             freshStartMessage = feedback.Report(RecoveryPlace, "Start fresh completed. The original is backed up at " + current.LastBackup + ". Save replaces it with an empty scene patch file.", StatusTone.Good);
         } else {

@@ -150,7 +150,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             (DrawLeftBand: builder => Inspector.DrawLeftBandSection(builder), IsChanged: entry => Inspector.IsChanged(entry), IsAdded: entry => Inspector.IsAdded(entry),
                 FailureOf: entry => Inspector.FailureOf(entry), EditedModId: () => Inspector.EditedModId));
         Recovery = new ScenePatchFileRecoveryPanel(Ui, () => attachment, feedback,
-            (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: () => editingStatus = ReadyStatus(), ReplaceDiagnostics: ReplaceEditedDiagnostics));
+            (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: editor => editingStatus = ReadyStatus(editor), ReplaceDiagnostics: ReplaceEditedDiagnostics));
         FilePanel = new FilePanel(Ui, () => attachment, feedback, Recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,
             ReadDrafts: () => ReadEditDrafts(), RestoreDrafts: RestoreEditDrafts, TrackTerrain: TrackEditTerrain));
         EmptyFileCleanup = new EmptyFileCleanupPanel(Ui, () => attachment, feedback, (WindowLock: () => WindowLockReason, EditingBlock: EditingBlock,
@@ -452,12 +452,12 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             ModScenePatchFiles.Written = text => definitions.Written(ModScenePatchFiles.EditedModId(), text);
             filled = false;
             worldChoice.Attach(new SnapController(attachment.Session, parts.Capabilities, new NativeSnapScene(parts.Native)));
-            editingStatus = attachment.Session.Blocked ?? ReadyStatus();
+            editingStatus = attachment.Session.Blocked ?? ReadyStatus(attachment);
             attachment.RefreshChrome();
         } catch (Exception e) { refusedMapEditor = found; editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
     }
 
-    string ReadyStatus() => "Editing ready for " + FilePanelState.ShownPath(attachment!.PatchPath, System.IO.Path.GetDirectoryName(Application.dataPath));
+    static string ReadyStatus(MapEditorAttachment attached) => "Editing ready for " + FilePanelState.ShownPath(attached.PatchPath, System.IO.Path.GetDirectoryName(Application.dataPath));
 
     void Present() {
         if (inputBlocker == null || presentation != null || presentationFailed) return;
@@ -1084,7 +1084,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             if (selection.Pending?.InspectOnly == false) BeginWorldEditAction();
             if (selection.Pending != null) feedback.ChoiceStarted();
         } catch (Exception e) {
-            selectionProblem = kind == SelectionKind.SceneObject && origin == null && InventoryPresentationState.EmptyListReason(inventory) != null
+            selectionProblem = kind == SelectionKind.SceneObject && origin == null && InventoryPresentationState.FoundNoEditableObjects(inventory)
                 ? (EditReasons.NothingToSelect, StatusTone.Plain, false)
                 : ("Couldn't start world selection. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".", StatusTone.Bad, false);
         }
