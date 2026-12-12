@@ -40,7 +40,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
     readonly bool prepared;
-    internal const string PreviewUnavailable = "Crossing pad editing is unavailable";
+    internal const string EditingUnavailable = "Crossing pad editing is unavailable";
 
     public override FamilyId FamilyId => FamilyId.CrossingPad;
     public override bool RegisterEarly => false;
@@ -65,7 +65,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         var go = target.gameObject;
         details.Dependencies.Add(HierarchyDependencies.GeneratedPad);
         details.OriginalPadMarkerId = TargetKeyCache.Known(go)?.MarkerId;
-        ObserveMarkerRefusal(go, context, details, "Crossing pad editing is unavailable", ObjectOperations.PadOperations, (g, refs, setups) => PadRefusal(g, refs, setups));
+        ObserveMarkerRefusal(go, context, details, EditingUnavailable, ObjectOperations.PadOperations, (g, refs, setups) => PadRefusal(g, refs, setups));
     }
     public override void ObserveAfterSharedPath(GameObject target, string structure, Action<Action> read, FamilyObservationDetails details) {
         if (structure != Structure) return;
@@ -102,7 +102,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         return builder;
     }
     internal IPadBindingPreview Preview(object target) {
-        if (!prepared) throw new InvalidOperationException(PreviewUnavailable);
+        if (!prepared) throw new InvalidOperationException(EditingUnavailable);
         return new DragPreview(Builder(target));
     }
     static bool BeyondSegment(ArgumentException failure) => failure.Message.Contains("is greater than length");
