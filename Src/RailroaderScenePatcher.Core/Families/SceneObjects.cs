@@ -467,8 +467,8 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         if (state.Placement != null) PlacementMath.Check(state.Placement);
         holds.Remember(world, target);
         ConstructionSegmentRule.Apply(Segments, target, state.Segments);
-        var segments = ConstructionSegmentRule.Verify(Segments, target, state.Segments);
-        if (segments != null) throw new InvalidOperationException("The construction segments didn't match the edit: " + segments);
+        if (!ConstructionSegmentRule.Verified(Segments, target, state.Segments, out var segments))
+            throw new InvalidOperationException("The construction segments didn't match the edit: " + segments);
         var before = world.Observe(target);
         var masked = masks?.Observe(target);
         OwnPlacement.ApplyMembership(world, target, state.Placement);
@@ -490,7 +490,7 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         try {
             if (!ReferenceEquals(world.Observe(target).Parent, captured.Parent)) return false;
             ConstructionSegmentRule.Apply(Segments, target, taken.Segments);
-            if (ConstructionSegmentRule.Verify(Segments, target, taken.Segments) != null) return false;
+            if (!ConstructionSegmentRule.Verified(Segments, target, taken.Segments, out _)) return false;
             var masked = masks?.Observe(target);
             var root = captured.Root;
             world.SetPartMembership(target, taken.Membership);

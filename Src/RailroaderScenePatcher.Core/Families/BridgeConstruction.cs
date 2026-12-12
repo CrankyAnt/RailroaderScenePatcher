@@ -68,10 +68,14 @@ public static class ConstructionSegmentRule {
         world.SetConstructionSegments(target, desired.Sorted);
     }
 
-    public static string? Verify(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired) {
-        if (desired == null || world == null) return null;
+    /// <summary>Whether the controller holds the desired segments; when it doesn't, <paramref name="problem"/> says what it holds instead.</summary>
+    public static bool Verified(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired, out string problem) {
+        problem = "";
+        if (desired == null || world == null) return true;
         var now = Read(world, target);
-        return ConstructionSegments.Same(now, desired) ? null : "the construction segments read " + (now?.Display ?? "none") + " instead of " + desired.Display;
+        if (ConstructionSegments.Same(now, desired)) return true;
+        problem = "the construction segments read " + (now?.Display ?? "none") + " instead of " + desired.Display;
+        return false;
     }
 }
 
@@ -124,8 +128,8 @@ public sealed class ConstructionSceneryScene : SceneTargetHandler {
         ConstructionSegmentRule.Apply(segments, target, state?.Segments);
         if (placement != null && !PlacementMath.SamePlacement(world.Observe(target).Placement, placement))
             throw new InvalidOperationException("The construction controller's placement didn't match the edit.");
-        var problem = ConstructionSegmentRule.Verify(segments, target, state?.Segments);
-        if (problem != null) throw new InvalidOperationException("The construction segments didn't match the edit: " + problem);
+        if (!ConstructionSegmentRule.Verified(segments, target, state?.Segments, out var problem))
+            throw new InvalidOperationException("The construction segments didn't match the edit: " + problem);
     }
 
     public override bool Restore(object target, object snapshot) {
