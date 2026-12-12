@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -46,6 +47,7 @@ internal sealed class GuidedTaskState {
     internal string? Recovery { get; private set; }
     internal bool Success { get; private set; }
     internal void SetValues(string[] values) { if (Step == GuidedTaskStep.Values) draft = (string[])values.Clone(); }
+    [MemberNotNullWhen(false, nameof(Message))]
     internal bool Select(SceneObservation? target) {
         if ((Step == GuidedTaskStep.Values || Step == GuidedTaskStep.Review) && !(Target != null && target != null && ReferenceEquals(Target.Handle, target.Handle) && Target.Identity.Scene == target.Identity.Scene && Target.Identity.Path == target.Identity.Path && Target.Identity.Component == target.Identity.Component && Target.Identity.Structure == target.Identity.Structure)) {
             Message = "Finish this guided task or return to Inspector before clearing the selection or selecting another object."; return false;

@@ -679,9 +679,9 @@ public sealed class InspectedTarget {
     readonly SceneObservation observed;
     internal InspectedTarget(string[] maps, SceneObservation observed) { this.maps = (string[])maps.Clone(); this.observed = observed; }
     internal bool ComparedNow;
-    public void Validate(SceneTargetHandler scene, TargetIdentity identity, object resolved) {
+    public void Validate(SceneTargetHandler? scene, TargetIdentity identity, object resolved) {
         (scene as SceneCapabilities)?.CheckAvailable(resolved);
-        if (!maps.SequenceEqual(scene.MapIds) || !ReferenceEquals(resolved, observed.Handle) ||
+        if (scene == null || !maps.SequenceEqual(scene.MapIds) || !ReferenceEquals(resolved, observed.Handle) ||
             !TargetIdentity.SameObject(identity, observed.Identity) || (identity.Structure != null && identity.Structure != observed.Identity.Structure) || !(scene is IInspectionScene inspection))
             throw new RefusalKindException(RefusalKind.OutdatedTarget, "The map context for this object changed. " + WindowGuidance.RefreshAndInspect);
         if (ComparedNow) { ComparedNow = false; return; }
