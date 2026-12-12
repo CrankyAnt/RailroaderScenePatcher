@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
+using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
@@ -213,6 +214,7 @@ public sealed class SetupReader {
     public string Line => "Read by " + Description;
     internal static bool Same(SetupReader a, SetupReader b) =>
         a.Setup == b.Setup && a.Index == b.Index && a.Count == b.Count && a.Wreck == b.Wreck && a.Cars.SequenceEqual(b.Cars, StringComparer.Ordinal);
+    internal JArray Fingerprint => new(Setup, Index, Count, new JArray(Cars), Wreck);
 }
 
 public static class StarterPlacements {

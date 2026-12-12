@@ -329,7 +329,6 @@ public sealed class SceneObservation {
         ?? GroundMaskHolders.ChangedField(GroundMask, other.GroundMask) ?? Interactive.ChangedField(other.Interactive)
         ?? (SameReaders(other) ? null : "setup readers");
     bool SameReaders(SceneObservation other) => ObservedNumbers.Same(SetupReaders, other.SetupReaders, SetupReader.Same);
-    static JArray ReaderFingerprint(SetupReader reader) => new(reader.Setup, reader.Index, reader.Count, new JArray(reader.Cars), reader.Wreck);
     static string ChangedLine(string part, IReadOnlyList<string> before, IReadOnlyList<string> after) {
         var line = before.Except(after).Concat(after.Except(before)).FirstOrDefault() ?? "order";
         return part + ": " + (line.Length > 160 ? line.Substring(0, 160) + "..." : line);
@@ -346,7 +345,7 @@ public sealed class SceneObservation {
         : new JArray(GroundMask.Self, new JArray(GroundMask.Names), GroundMask.Flattens, GroundMask.Parts, GroundMask.Group);
     string? fingerprint;
     internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, (object?)Identity.Structure ?? JValue.CreateNull(), Family, Json(GroupPath), SeparatePart, Active,
-        Json(PadLength), new JArray(Rotation), new JArray(MarkerBindings.Select(binding => binding.Line)), new JArray(SetupReaders.Select(ReaderFingerprint)),
+        Json(PadLength), new JArray(Rotation), new JArray(MarkerBindings.Select(binding => binding.Line)), new JArray(SetupReaders.Select(reader => reader.Fingerprint)),
         new JArray(OtherBindings.Select(binding => binding.Line)), Interactive.Fingerprint, StorageFingerprint, MaskFingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(LabeledInspectionOnly), Json(GroupMoveRefusal), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
     static bool SameNullableDouble(double? a, double? b) => a is double x ? b is double y && x.Equals(y) : b == null;
     static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {
