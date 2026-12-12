@@ -326,7 +326,10 @@ public sealed class SceneObservation {
     }
     string? UnseenChange(SceneObservation other) =>
         (GroupMoveRefusal != other.GroupMoveRefusal ? "group placement refusal" : null) ?? IndustryStorage.ChangedField(other.IndustryStorage)
-        ?? GroundMaskHolders.ChangedField(GroundMask, other.GroundMask) ?? Interactive.ChangedField(other.Interactive);
+        ?? GroundMaskHolders.ChangedField(GroundMask, other.GroundMask) ?? Interactive.ChangedField(other.Interactive)
+        ?? (SameReaders(other) ? null : "setup readers");
+    bool SameReaders(SceneObservation other) => ObservedNumbers.Same(SetupReaders, other.SetupReaders, SetupReader.Same);
+    static JArray ReaderFingerprint(SetupReader reader) => new(reader.Setup, reader.Index, reader.Count, new JArray(reader.Cars), reader.Wreck);
     static string ChangedLine(string part, IReadOnlyList<string> before, IReadOnlyList<string> after) {
         var line = before.Except(after).Concat(after.Except(before)).FirstOrDefault() ?? "order";
         return part + ": " + (line.Length > 160 ? line.Substring(0, 160) + "..." : line);
@@ -343,7 +346,8 @@ public sealed class SceneObservation {
         : new JArray(GroundMask.Self, new JArray(GroundMask.Names), GroundMask.Flattens, GroundMask.Parts, GroundMask.Group);
     string? fingerprint;
     internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, (object?)Identity.Structure ?? JValue.CreateNull(), Family, Json(GroupPath), SeparatePart, Active,
-        Json(PadLength), new JArray(Rotation), new JArray(Bindings), Interactive.Fingerprint, StorageFingerprint, MaskFingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(LabeledInspectionOnly), Json(GroupMoveRefusal), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
+        Json(PadLength), new JArray(Rotation), new JArray(MarkerBindings.Select(binding => binding.Line)), new JArray(SetupReaders.Select(ReaderFingerprint)),
+        new JArray(OtherBindings.Select(binding => binding.Line)), Interactive.Fingerprint, StorageFingerprint, MaskFingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(LabeledInspectionOnly), Json(GroupMoveRefusal), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
     static bool SameNullableDouble(double? a, double? b) => a is double x ? b is double y && x.Equals(y) : b == null;
     static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {
         if (a.Count != b.Count) return false;
@@ -355,6 +359,8 @@ public sealed class SceneObservation {
         for (var i = 0; i < a.Count; i++) if (!String.Equals(a[i], b[i], StringComparison.Ordinal)) return false;
         return true;
     }
+    static bool SameLines(IReadOnlyList<ObservedBinding> a, IReadOnlyList<ObservedBinding> b) =>
+        ObservedNumbers.Same(a, b, (x, y) => String.Equals(x.Line, y.Line, StringComparison.Ordinal));
     static bool SameObservedReferences(IReadOnlyList<ObservedReference> a, IReadOnlyList<ObservedReference> b) {
         if (a.Count != b.Count) return false;
         for (var i = 0; i < a.Count; i++) if (!a[i].SameFingerprint(b[i])) return false;
@@ -379,7 +385,8 @@ public sealed class SceneObservation {
         && MarkerId == other.MarkerId && MarkerIdStatus == other.MarkerIdStatus
         && MarkerLocationStatus == other.MarkerLocationStatus && SameNullableDouble(MarkerSegmentLength, other.MarkerSegmentLength)
         && ObservedReference.SameLocation(MarkerLocation, other.MarkerLocation)
-        && SameDoubles(Rotation, other.Rotation) && SameStrings(Bindings, other.Bindings) && Interactive.SameFingerprint(other.Interactive)
+        && SameDoubles(Rotation, other.Rotation) && SameLines(MarkerBindings, other.MarkerBindings) && SameReaders(other)
+        && SameLines(OtherBindings, other.OtherBindings) && Interactive.SameFingerprint(other.Interactive)
         && IndustryStorage.Same(other.IndustryStorage) && GroundMaskHolders.Same(GroundMask, other.GroundMask)
         && SameStrings(Dependencies, other.Dependencies) && SameStrings(Problems, other.Problems)
         && SameStrings(Notes, other.Notes) && SameStrings(Information, other.Information)

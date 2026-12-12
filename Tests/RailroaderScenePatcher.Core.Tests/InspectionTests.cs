@@ -23,6 +23,7 @@ static class InspectionTests {
     static readonly double[] ComparedRotation = { 0.0, 0.0, 0.0, 1.0 };
     static readonly double[] TurnedComparedRotation = { 0.0, 1.0, 0.0, 0.0 };
     static readonly string[] ComparedBindings = { "b1" };
+    static readonly string[] TwoCarsAB = { "A", "B" }, OneCarNamedAB = { "A, B" };
     static readonly string[] ChangedBindings = { "b2" };
     static readonly string[] ComparedDependencies = { "d1" };
     static readonly string[] ChangedDependencies = { "d2" };
@@ -552,6 +553,7 @@ static class InspectionTests {
         var refTargetSame = new TargetIdentity("scene", "World/Owner", "Comp", "struct", "pad1") { MarkerId = "M1", MapPosition = new[] { 10.25, 20.5 } };
         var refTargetDiff = new TargetIdentity("scene", "World/Owner", "Comp", "struct", "pad1") { MarkerId = "M2", MapPosition = new[] { 10.25, 20.5 } };
         var loc = new TrackLocation("S1", "a", 12.5);
+        var twoCars = new[] { new SetupReader("ewh-steam", 0, 1, TwoCarsAB, false) };
         SceneObservation Make(
             string scene = "scene", string path = "World/Obj", string comp = "Comp", string structure = "struct",
             string family = "Scene object", string? groupPath = "World/Group", bool separatePart = false, bool active = true,
@@ -561,7 +563,7 @@ static class InspectionTests {
             ReferenceStatus markerLocStatus = ReferenceStatus.Observed, double? segLen = 50.0,
             ObservedReference[]? conn = null, ObservedReference[]? depRefs = null, HierarchyReference[]? hier = null,
             ObservedReference[]? cov = null, InspectionProblem[]? probDetails = null,
-            string[]? runtime = null, bool? enabled = null, string storage = "Logs") =>
+            string[]? runtime = null, bool? enabled = null, string storage = "Logs", SetupReader[]? readers = null) =>
             new SceneObservation(handle, new TargetIdentity(scene, path, comp, structure), family, active,
                 ComparedPosition, rot ?? ComparedRotation,
                 BindingLines.Of(bindings ?? ComparedBindings), deps ?? ComparedDependencies, problems ?? Array.Empty<string>(), ops,
@@ -575,7 +577,7 @@ static class InspectionTests {
                     HierarchyDependencies = hier ?? new[] { new HierarchyReference(refTarget, HierarchyReferenceKind.Component) },
                     CoverageReferences = cov ?? new[] { ObservedReference.ForId(ReferenceRole.SpanId, ReferenceKind.Span, "SP1", ReferenceStatus.Observed) },
                     ProblemDetails = probDetails ?? new[] { new InspectionProblem("P1", InspectionProblemKind.MarkerBinding, readsWhenDisabled: true) },
-                    RuntimeState = runtime ?? ComparedRuntimeState, Enabled = enabled ?? true, Storage = storage
+                    RuntimeState = runtime ?? ComparedRuntimeState, Enabled = enabled ?? true, Storage = storage, SetupReaders = readers ?? twoCars
                 });
 
         var baseline = Make();
@@ -608,6 +610,7 @@ static class InspectionTests {
             ("hierarchyDependencies target key", Make(hier: new[] { new HierarchyReference(refTargetDiff, HierarchyReferenceKind.Component) }), false),
             ("coverageReferences", Make(cov: new[] { ObservedReference.ForId(ReferenceRole.SpanId, ReferenceKind.Span, "SP2", ReferenceStatus.Observed) }), false),
             ("problemKind", Make(probDetails: new[] { new InspectionProblem("P1", InspectionProblemKind.SpanBinding) }), false),
+            ("one car named A, B for two cars A and B", Make(readers: new[] { new SetupReader("ewh-steam", 0, 1, OneCarNamedAB, false) }), false),
         };
         foreach (var (name, candidate, expect) in variants) Check(baseline.Matches(candidate) == expect, "Matches: " + name);
     }
