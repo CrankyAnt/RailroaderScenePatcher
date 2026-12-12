@@ -87,8 +87,8 @@ static class RailBridgeTests {
             Steel = Bridge1.Add(new FakePart { Id = "Steel#2", Offset = new[] { 0.0, 0, 0 }, Constructed = true });
             Beam = Bridge1.Add(new FakePart { Id = "Plate Girder E (4)#3", Offset = new[] { 40.0, -1, 29 }, Parent = Steel });
             Bridge1.Cullers.Add(BridgeCuller);
-            Bridge1.Colliders.Add(new FakeGroupCollider { Id = "Abutments|BoxCollider#11", Shape = "box size=4,6,4" });
-            Bridge1.Colliders.Add(new FakeGroupCollider { Id = "Steel|BoxCollider#12", Shape = "box size=3,1,90" });
+            Bridge1.Colliders.Add(new FakeGroupCollider { Id = "Abutments|BoxCollider#11", Shape = FakeScenery.Box(4, 6, 4) });
+            Bridge1.Colliders.Add(new FakeGroupCollider { Id = "Steel|BoxCollider#12", Shape = FakeScenery.Box(3, 1, 90) });
             var verdicts = SceneObjectRules.Classify(RailBridgeTests.World());
             World.GroupVerdicts = verdicts.ToDictionary(v => v.Path, v => v);
             World.Verdicts = SceneObjectRules.Parts(verdicts).GroupBy(v => v.Path).ToDictionary(g => g.Key, g => g.First());
@@ -96,7 +96,7 @@ static class RailBridgeTests {
             World.PartsAt[Bryson + "/Abutments"] = new List<object> { Abutments }; World.PartsAt[Bryson + "/Steel"] = new List<object> { Steel };
             World.PartsAt[Bryson + "/Steel/Plate Girder E (4)"] = new List<object> { Beam };
             Bridge1.RailBridge = Plate.RailBridge = true;
-            Bridge1.Scenery = "trestle 7 generated=True beams=12";
+            Bridge1.Scenery = FakeScenery.Trestle(7, 0, 0, 0);
             AlmondAbutments = AlmondRoot.Add(new FakePart { Id = "Abutments#31", Offset = new[] { 0.0, 0, 0 }, Constructed = true });
             Bolt = AlmondRoot.Add(new FakePart { Id = "Bridge Abutment#32", Offset = new[] { -50.0, 3, -110 }, Parent = AlmondAbutments });
             AlmondSteel = AlmondRoot.Add(new FakePart { Id = "Steel#33", Offset = new[] { 0.0, 0, 0 }, Constructed = true });

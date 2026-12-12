@@ -84,7 +84,7 @@ internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
             colliders.Add(new ColliderState(Relative(root, t) + "|" + c.GetType().FullName + "|" + c.GetInstanceID(), Shape(c), c.enabled, chain, c.gameObject.activeInHierarchy,
                 new double[] { local.x, local.y, local.z }, new double[] { turn.x, turn.y, turn.z, turn.w }, BoundsFollow(c)));
         }
-        return new BridgeObservation(ReadRootState(bridge), bridge.activeInHierarchy, colliders, SeparateScenery(bridge));
+        return new BridgeObservation(ReadRootState(bridge), bridge.activeInHierarchy, colliders, ReadSeparateScenery(bridge));
     }
 
     protected override void AfterSetPlacement(GameObject bridge) {
@@ -94,16 +94,22 @@ internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
 
     static string Relative(Transform root, Transform t) => t == root ? "." : Relative(root, t.parent) + "/" + t.name;
     static string F(float n) => n.ToString("R", CultureInfo.InvariantCulture);
-    static string V(Vector3 v) => F(v.x) + "," + F(v.y) + "," + F(v.z);
-    static string Q(Quaternion q) => F(q.x) + "," + F(q.y) + "," + F(q.z) + "," + F(q.w);
+    static double[] V(Vector3 v) => new double[] { v.x, v.y, v.z };
+    static double[] Q(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
 
-    internal static string Shape(Collider c) {
-        var shape = c.GetType().FullName + " trigger=" + c.isTrigger + " layer=" + c.gameObject.layer + " contactOffset=" + F(c.contactOffset);
-        if (c is BoxCollider box) shape += " center=" + V(box.center) + " size=" + V(box.size);
-        if (c is SphereCollider sphere) shape += " center=" + V(sphere.center) + " radius=" + F(sphere.radius);
-        if (c is CapsuleCollider capsule) shape += " center=" + V(capsule.center) + " radius=" + F(capsule.radius) + " height=" + F(capsule.height) + " direction=" + capsule.direction;
-        if (c is MeshCollider mesh) shape += " mesh=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.GetInstanceID()) + " vertices=" + (mesh.sharedMesh == null ? 0 : mesh.sharedMesh.vertexCount) + " convex=" + mesh.convex + " cooking=" + mesh.cookingOptions;
-        return shape;
+    internal static ColliderShape Shape(Collider c) {
+        var type = c.GetType().FullName;
+        var trigger = c.isTrigger; var layer = c.gameObject.layer; double offset = c.contactOffset;
+        if (c is BoxCollider box) return new ColliderShape(type, trigger, layer, offset, center: V(box.center), size: V(box.size));
+        if (c is SphereCollider sphere) return new ColliderShape(type, trigger, layer, offset, center: V(sphere.center), radius: sphere.radius);
+        if (c is CapsuleCollider capsule)
+            return new ColliderShape(type, trigger, layer, offset, center: V(capsule.center), radius: capsule.radius, height: capsule.height, direction: capsule.direction);
+        if (c is MeshCollider mesh) {
+            var shared = mesh.sharedMesh;
+            return new ColliderShape(type, trigger, layer, offset, mesh: shared == null ? 0 : shared.GetInstanceID(), vertices: shared == null ? 0 : shared.vertexCount,
+                convex: mesh.convex, cooking: (int)mesh.cookingOptions);
+        }
+        return new ColliderShape(type, trigger, layer, offset);
     }
 
     internal static bool BoundsFollow(Collider c) {
@@ -116,43 +122,40 @@ internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
         return (c.bounds.center - c.transform.TransformPoint(center)).magnitude <= 0.01f;
     }
 
-    string SeparateScenery(GameObject bridge) {
+    SeparateScenery ReadSeparateScenery(GameObject bridge) {
         if (!trestles.TryGetValue(bridge, out var selected)) trestles.Add(bridge, selected = TrestlesNear(bridge.transform.position));
-        var text = new StringBuilder(DescribeTrestles(selected));
+        var construction = new List<ConstructionSceneryState>();
         foreach (var controller in Resources.FindObjectsOfTypeAll<TrackConstructionScenery>().Where(c => c != null && Loaded(c.gameObject)).OrderBy(c => c.GetInstanceID())) {
-            var description = new StringBuilder(); var references = false;
+            var entries = new List<ConstructionEntryState>(); var references = false;
             foreach (var entry in controller.entries) {
                 var targets = entry.targets;
-                description.Append(" entry=").Append(entry.trackConstructionState).Append('/').Append(entry.condition).Append(':')
-                    .Append(String.Join(",", targets.Select(g => g == null ? "null" : g.GetInstanceID().ToString(CultureInfo.InvariantCulture))));
+                entries.Add(new ConstructionEntryState((int)entry.trackConstructionState, entry.condition.ToString(), targets.Select(g => g == null ? (int?)null : g.GetInstanceID())));
                 references |= targets.Any(g => g != null && g.transform.IsChildOf(bridge.transform));
             }
             if (!references) continue;
             var t = controller.transform;
-            text.Append("construction ").Append(controller.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation))
-                .Append(" active=").Append(controller.gameObject.activeSelf).Append(" enabled=").Append(controller.enabled)
-                .Append(" segments=").Append(String.Join(",", controller.segmentIds ?? Array.Empty<string>())).Append(description).AppendLine();
+            construction.Add(new ConstructionSceneryState(controller.GetInstanceID(), SceneHierarchy.PathOf(t), V(t.localPosition), Q(t.localRotation),
+                controller.gameObject.activeSelf, controller.enabled, controller.segmentIds, entries));
         }
-        return text.ToString();
+        return new SeparateScenery(Trestles(selected), construction);
     }
 
-    internal static string DescribeTrestles(IEnumerable<AutoTrestle.AutoTrestle> selected) {
-        var text = new StringBuilder();
+    internal static IReadOnlyList<TrestleState?> Trestles(IEnumerable<AutoTrestle.AutoTrestle> selected) {
+        var found = new List<TrestleState?>();
         foreach (var c in selected) {
-            if (c == null) { text.AppendLine("trestle destroyed"); continue; }
+            if (c == null) { found.Add(null); continue; }
             var t = c.transform;
-            text.Append("trestle ").Append(c.GetInstanceID()).Append(' ').Append(SceneHierarchy.PathOf(t)).Append(" parent=").Append(t.parent == null ? 0 : t.parent.GetInstanceID())
-                .Append(" local=").Append(V(t.localPosition)).Append(' ').Append(Q(t.localRotation)).Append(' ').Append(V(t.localScale))
-                .Append(" active=").Append(c.gameObject.activeSelf).Append('/').Append(c.gameObject.activeInHierarchy).Append(" enabled=").Append(c.enabled)
-                .Append(" generated=").Append(SceneryAccess.HasGenerated(c));
-            if (c.controlPoints != null) foreach (var point in c.controlPoints) text.Append(" point=").Append(point == null ? "null" : V(point.position) + "/" + Q(point.rotation));
+            var points = c.controlPoints?.Select(point => point == null ? null : (IReadOnlyList<double>)V(point.position).Concat(Q(point.rotation)).ToArray());
             var matrices = new StringBuilder(); var count = 0;
             var beams = SceneryAccess.BeamMatrices(c);
             if (beams != null) foreach (var m in beams) { for (var i = 0; i < 16; i++) matrices.Append(F(m[i])).Append(','); matrices.Append(';'); count++; }
-            using (var sha = SHA256.Create()) text.Append(" beams=").Append(count).Append(' ').Append(BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(matrices.ToString()))).Replace("-", ""));
-            text.AppendLine();
+            string hash;
+            using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(matrices.ToString()))).Replace("-", "");
+            found.Add(new TrestleState(c.GetInstanceID(), SceneHierarchy.PathOf(t), t.parent == null ? 0 : t.parent.GetInstanceID(),
+                V(t.localPosition), Q(t.localRotation), V(t.localScale), c.gameObject.activeSelf, c.gameObject.activeInHierarchy, c.enabled,
+                SceneryAccess.HasGenerated(c), points, count, hash));
         }
-        return text.ToString();
+        return found;
     }
 
     internal static AutoTrestle.AutoTrestle[] TrestlesNear(Vector3 center) =>

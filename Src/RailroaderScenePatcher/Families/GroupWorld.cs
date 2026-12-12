@@ -452,9 +452,9 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         return new GroupObservation(state, parts, cullers, t.parent, ownGroup == null ? null : ownGroup.enabled, bridge ? Colliders(t) : null, rail ? TrackScenery(root) : null, partialDisables.ContainsKey(root));
     }
     static readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new();
-    static string TrackScenery(GameObject root) {
+    static SeparateScenery TrackScenery(GameObject root) {
         if (!trestles.TryGetValue(root, out var selected)) trestles[root] = selected = BridgeFamily.TrestlesNear(root.transform.position);
-        return BridgeFamily.DescribeTrestles(selected);
+        return new SeparateScenery(BridgeFamily.Trestles(selected), null);
     }
     static List<ColliderState> Colliders(Transform root) {
         var found = new List<ColliderState>();

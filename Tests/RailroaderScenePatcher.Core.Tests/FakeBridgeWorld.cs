@@ -9,9 +9,15 @@ using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
+static class FakeScenery {
+    internal static ColliderShape Box(params double[] size) => new ColliderShape("UnityEngine.BoxCollider", false, 0, 0.01, center: new double[3], size: size);
+    internal static ColliderShape Mesh(int mesh) => new ColliderShape("UnityEngine.MeshCollider", false, 0, 0.01, mesh: mesh, vertices: 24, convex: false, cooking: 0);
+    internal static SeparateScenery Trestle(int id, params double[] position) => new SeparateScenery(new[] {
+        new TrestleState(id, "World/Trestle " + id, 0, position, new double[] { 0, 0, 0, 1 }, new double[] { 1, 1, 1 }, true, true, true, true, null, 12, "beams") }, null);
+}
 sealed class FakeCollider {
     public required string Id; public required double[] Offset; public bool Enabled = true, ChainActive = true;
-    public string Shape = "BoxCollider size=1,1,1";
+    public ColliderShape Shape = FakeScenery.Box(1, 1, 1);
 }
 sealed class FakeBridge {
     static readonly double[] SteelOffset = { 0.0, 2.0, 0.0 }, AbutmentsOffset = { 10.0, 0.0, 0.0 };
@@ -19,7 +25,7 @@ sealed class FakeBridge {
     public bool Active = true, ParentActive = true;
     public List<FakeCollider> Colliders = new List<FakeCollider> {
         new FakeCollider { Id = "Steel#1", Offset = SteelOffset },
-        new FakeCollider { Id = "Abutments#2", Offset = AbutmentsOffset, Shape = "MeshCollider mesh=7" }
+        new FakeCollider { Id = "Abutments#2", Offset = AbutmentsOffset, Shape = FakeScenery.Mesh(7) }
     };
 }
 sealed class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
@@ -33,7 +39,7 @@ sealed class FakeBridgeWorld : FakeTargetWorld<BridgeObservation> {
         var colliders = bridge.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, c.ChainActive,
             bridge.ParentActive && bridge.Active && c.ChainActive, c.Offset, new double[] { 0, 0, 0, 1 }, !staleBounds));
         return new BridgeObservation(new ObjectState(new Placement(ToMap(bridge.Position), (double[])bridge.Rotation.Clone()), bridge.Active),
-            bridge.ParentActive && bridge.Active, colliders, "trestle " + String.Join(",", TrestlePosition));
+            bridge.ParentActive && bridge.Active, colliders, FakeScenery.Trestle(1, TrestlePosition));
     }
     protected override void ApplyActive(object target, bool active) => ((FakeBridge)target).Active = active;
     protected override void ApplyPlacement(object target, Placement placement) {

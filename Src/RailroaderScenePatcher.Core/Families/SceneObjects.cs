@@ -49,13 +49,13 @@ public sealed class GroupCuller {
     public double? Serialized { get; }
 }
 public sealed class GroupObservation {
-    public GroupObservation(ObjectState root, IEnumerable<GroupPart> parts, IEnumerable<GroupCuller> cullers, object? parent, bool? rootCulling = null, IEnumerable<ColliderState>? colliders = null, string? separateScenery = null, bool selectiveActivity = false) {
+    public GroupObservation(ObjectState root, IEnumerable<GroupPart> parts, IEnumerable<GroupCuller> cullers, object? parent, bool? rootCulling = null, IEnumerable<ColliderState>? colliders = null, SeparateScenery? separateScenery = null, bool selectiveActivity = false) {
         Root = root ?? throw new ArgumentNullException(nameof(root)); Parts = parts.ToArray(); Cullers = cullers.ToArray(); Parent = parent; RootCulling = rootCulling;
         Colliders = (colliders ?? Enumerable.Empty<ColliderState>()).ToArray(); SeparateScenery = separateScenery; SelectiveActivity = selectiveActivity;
     }
     internal bool SelectiveActivity { get; }
     /// <summary>The track-owned scenery beside a rail bridge, such as its trestles; an edit must leave it unchanged.</summary>
-    public string? SeparateScenery { get; }
+    public SeparateScenery? SeparateScenery { get; }
     public IReadOnlyList<ColliderState> Colliders { get; }
     /// <summary>Whether the group's own simple culler switches it by camera distance; the culler pauses while the group is disabled.</summary>
     public bool? RootCulling { get; }
@@ -320,11 +320,11 @@ static class GroupChecks {
         return null;
     }
     internal static string? Colliders(GroupObservation expected, GroupObservation current) {
-        if (expected.SeparateScenery != current.SeparateScenery) return "separate track scenery changed";
+        if (!SeparateScenery.Same(expected.SeparateScenery, current.SeparateScenery)) return "separate track scenery changed";
         if (!expected.Colliders.Select(c => c.Id).SequenceEqual(current.Colliders.Select(c => c.Id))) return "group colliders changed";
         for (var i = 0; i < current.Colliders.Count; i++) {
             var a = expected.Colliders[i]; var b = current.Colliders[i];
-            if (a.Shape != b.Shape) return "collider " + b.Id + " shape changed";
+            if (!ColliderShape.Same(a.Shape, b.Shape)) return "collider " + b.Id + " shape changed";
             if (a.Enabled != b.Enabled) return "collider " + b.Id + " enabled state changed";
             if (!b.BoundsFollow) return "collider " + b.Id + " physics bounds don't match its position and shape";
         }

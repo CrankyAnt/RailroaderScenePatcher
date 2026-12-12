@@ -104,9 +104,9 @@ static class RoadBridgeTests {
             group.Add(new FakePart { Id = "Abutment N#2", Offset = new[] { 0.0, 0, 30 } });
             group.Add(new FakePart { Id = "Abutment S#3", Offset = new[] { 0.0, 0, -30 } });
             group.Cullers.Add(new FakeCuller { Id = "RendererCuller#5", OnRoot = true, Simple = false, Radius = 35, Serialized = 35 });
-            group.Colliders.Add(new FakeGroupCollider { Id = "Deck|BoxCollider#11", Shape = "box size=8,1,60" });
-            group.Colliders.Add(new FakeGroupCollider { Id = "Abutment N|BoxCollider#12", Shape = "box size=8,6,2" });
-            group.Colliders.Add(new FakeGroupCollider { Id = "Abutment S|BoxCollider#13", Shape = "box size=8,6,2" });
+            group.Colliders.Add(new FakeGroupCollider { Id = "Deck|BoxCollider#11", Shape = FakeScenery.Box(8, 1, 60) });
+            group.Colliders.Add(new FakeGroupCollider { Id = "Abutment N|BoxCollider#12", Shape = FakeScenery.Box(8, 6, 2) });
+            group.Colliders.Add(new FakeGroupCollider { Id = "Abutment S|BoxCollider#13", Shape = FakeScenery.Box(8, 6, 2) });
             return group;
         }
         public Span(string path = GovBridge, bool flattens = false, bool maskEnabled = true) {

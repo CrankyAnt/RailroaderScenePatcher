@@ -9,14 +9,58 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
+static class ObservedNumbers {
+    internal static bool Same(double a, double b) =>
+        BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b) || (Double.IsNaN(a) && Double.IsNaN(b));
+    internal static bool Same(IReadOnlyList<double>? a, IReadOnlyList<double>? b) {
+        if (a == null || b == null) return a == null && b == null;
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++) if (!Same(a[i], b[i])) return false;
+        return true;
+    }
+    internal static bool Same(double? a, double? b) => a is { } x ? b is { } y && Same(x, y) : b == null;
+    internal static bool Same<T>(IReadOnlyList<T> a, IReadOnlyList<T> b, Func<T, T, bool> same) {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++) if (!same(a[i], b[i])) return false;
+        return true;
+    }
+}
+
+/// <summary>The physics shape of a collider: its type, trigger, layer and contact offset, and the dimensions its type has.</summary>
+public sealed class ColliderShape {
+    public ColliderShape(string type, bool trigger, int layer, double contactOffset, IEnumerable<double>? center = null, IEnumerable<double>? size = null,
+        double? radius = null, double? height = null, int? direction = null, int? mesh = null, int? vertices = null, bool? convex = null, int? cooking = null) {
+        Type = type ?? ""; Trigger = trigger; Layer = layer; ContactOffset = contactOffset; Center = center?.ToArray(); Size = size?.ToArray();
+        Radius = radius; Height = height; Direction = direction; Mesh = mesh; Vertices = vertices; Convex = convex; Cooking = cooking;
+    }
+    public string Type { get; }
+    public bool Trigger { get; }
+    public int Layer { get; }
+    public double ContactOffset { get; }
+    public IReadOnlyList<double>? Center { get; }
+    public IReadOnlyList<double>? Size { get; }
+    public double? Radius { get; }
+    public double? Height { get; }
+    public int? Direction { get; }
+    public int? Mesh { get; }
+    public int? Vertices { get; }
+    public bool? Convex { get; }
+    public int? Cooking { get; }
+    internal static bool Same(ColliderShape a, ColliderShape b) =>
+        a.Type == b.Type && a.Trigger == b.Trigger && a.Layer == b.Layer && ObservedNumbers.Same(a.ContactOffset, b.ContactOffset)
+        && ObservedNumbers.Same(a.Center, b.Center) && ObservedNumbers.Same(a.Size, b.Size) && ObservedNumbers.Same(a.Radius, b.Radius)
+        && ObservedNumbers.Same(a.Height, b.Height) && a.Direction == b.Direction && a.Mesh == b.Mesh && a.Vertices == b.Vertices
+        && a.Convex == b.Convex && a.Cooking == b.Cooking;
+}
+
 public sealed class ColliderState {
-    public ColliderState(string id, string shape, bool enabled, bool chainActive, bool activeInHierarchy,
+    public ColliderState(string id, ColliderShape shape, bool enabled, bool chainActive, bool activeInHierarchy,
         IEnumerable<double> rootPosition, IEnumerable<double> rootRotation, bool boundsFollow) {
-        Id = id ?? throw new ArgumentNullException(nameof(id)); Shape = shape ?? ""; Enabled = enabled; ChainActive = chainActive;
+        Id = id ?? throw new ArgumentNullException(nameof(id)); Shape = shape ?? throw new ArgumentNullException(nameof(shape)); Enabled = enabled; ChainActive = chainActive;
         ActiveInHierarchy = activeInHierarchy; RootPosition = rootPosition.ToArray(); RootRotation = rootRotation.ToArray(); BoundsFollow = boundsFollow;
     }
     public string Id { get; }
-    public string Shape { get; }
+    public ColliderShape Shape { get; }
     public bool Enabled { get; }
     /// <summary>True when every object from the collider up to, but excluding, the bridge root is active.</summary>
     public bool ChainActive { get; }
@@ -26,15 +70,92 @@ public sealed class ColliderState {
     public bool BoundsFollow { get; }
 }
 
+/// <summary>An observed track trestle; its points are positions followed by rotations, and its beams are counted and hashed.</summary>
+public sealed class TrestleState {
+    public TrestleState(int id, string path, int parent, IEnumerable<double> localPosition, IEnumerable<double> localRotation, IEnumerable<double> localScale,
+        bool activeSelf, bool activeInHierarchy, bool enabled, bool generated, IEnumerable<IReadOnlyList<double>?>? controlPoints, int beams, string beamHash) {
+        Id = id; Path = path ?? ""; Parent = parent; LocalPosition = localPosition.ToArray(); LocalRotation = localRotation.ToArray(); LocalScale = localScale.ToArray();
+        ActiveSelf = activeSelf; ActiveInHierarchy = activeInHierarchy; Enabled = enabled; Generated = generated;
+        ControlPoints = (controlPoints ?? Enumerable.Empty<IReadOnlyList<double>?>()).ToArray(); Beams = beams; BeamHash = beamHash ?? "";
+    }
+    public int Id { get; }
+    public string Path { get; }
+    public int Parent { get; }
+    public IReadOnlyList<double> LocalPosition { get; }
+    public IReadOnlyList<double> LocalRotation { get; }
+    public IReadOnlyList<double> LocalScale { get; }
+    public bool ActiveSelf { get; }
+    public bool ActiveInHierarchy { get; }
+    public bool Enabled { get; }
+    public bool Generated { get; }
+    public IReadOnlyList<IReadOnlyList<double>?> ControlPoints { get; }
+    public int Beams { get; }
+    public string BeamHash { get; }
+    internal static bool Same(TrestleState? a, TrestleState? b) {
+        if (a == null || b == null) return a == null && b == null;
+        return a.Id == b.Id && a.Path == b.Path && a.Parent == b.Parent && ObservedNumbers.Same(a.LocalPosition, b.LocalPosition)
+            && ObservedNumbers.Same(a.LocalRotation, b.LocalRotation) && ObservedNumbers.Same(a.LocalScale, b.LocalScale)
+            && a.ActiveSelf == b.ActiveSelf && a.ActiveInHierarchy == b.ActiveInHierarchy && a.Enabled == b.Enabled && a.Generated == b.Generated
+            && ObservedNumbers.Same(a.ControlPoints, b.ControlPoints, ObservedNumbers.Same) && a.Beams == b.Beams && a.BeamHash == b.BeamHash;
+    }
+}
+
+/// <summary>An observed entry of a construction controller: its state and condition, and the instance IDs of its targets, null for a missing target.</summary>
+public sealed class ConstructionEntryState {
+    public ConstructionEntryState(int state, string condition, IEnumerable<int?> targets) {
+        State = state; Condition = condition ?? ""; Targets = targets.ToArray();
+    }
+    public int State { get; }
+    public string Condition { get; }
+    public IReadOnlyList<int?> Targets { get; }
+    internal static bool Same(ConstructionEntryState a, ConstructionEntryState b) =>
+        a.State == b.State && a.Condition == b.Condition && a.Targets.SequenceEqual(b.Targets);
+}
+
+/// <summary>An observed construction controller that switches parts of a bridge.</summary>
+public sealed class ConstructionSceneryState {
+    public ConstructionSceneryState(int id, string path, IEnumerable<double> localPosition, IEnumerable<double> localRotation, bool active, bool enabled,
+        IEnumerable<string>? segments, IEnumerable<ConstructionEntryState> entries) {
+        Id = id; Path = path ?? ""; LocalPosition = localPosition.ToArray(); LocalRotation = localRotation.ToArray(); Active = active; Enabled = enabled;
+        Segments = (segments ?? Enumerable.Empty<string>()).ToArray(); Entries = entries.ToArray();
+    }
+    public int Id { get; }
+    public string Path { get; }
+    public IReadOnlyList<double> LocalPosition { get; }
+    public IReadOnlyList<double> LocalRotation { get; }
+    public bool Active { get; }
+    public bool Enabled { get; }
+    public IReadOnlyList<string> Segments { get; }
+    public IReadOnlyList<ConstructionEntryState> Entries { get; }
+    internal static bool Same(ConstructionSceneryState a, ConstructionSceneryState b) =>
+        a.Id == b.Id && a.Path == b.Path && ObservedNumbers.Same(a.LocalPosition, b.LocalPosition) && ObservedNumbers.Same(a.LocalRotation, b.LocalRotation)
+        && a.Active == b.Active && a.Enabled == b.Enabled && a.Segments.SequenceEqual(b.Segments, StringComparer.Ordinal)
+        && ObservedNumbers.Same(a.Entries, b.Entries, ConstructionEntryState.Same);
+}
+
+/// <summary>The track-owned scenery beside a bridge: its trestles, null for a destroyed one, and the construction controllers that switch its parts.</summary>
+public sealed class SeparateScenery {
+    public static readonly SeparateScenery None = new SeparateScenery(null, null);
+    public SeparateScenery(IEnumerable<TrestleState?>? trestles, IEnumerable<ConstructionSceneryState>? construction) {
+        Trestles = (trestles ?? Enumerable.Empty<TrestleState?>()).ToArray(); Construction = (construction ?? Enumerable.Empty<ConstructionSceneryState>()).ToArray();
+    }
+    public IReadOnlyList<TrestleState?> Trestles { get; }
+    public IReadOnlyList<ConstructionSceneryState> Construction { get; }
+    internal static bool Same(SeparateScenery? a, SeparateScenery? b) {
+        if (a == null || b == null) return a == null && b == null;
+        return ObservedNumbers.Same(a.Trestles, b.Trestles, TrestleState.Same) && ObservedNumbers.Same(a.Construction, b.Construction, ConstructionSceneryState.Same);
+    }
+}
+
 public sealed class BridgeObservation {
-    public BridgeObservation(ObjectState root, bool activeInHierarchy, IEnumerable<ColliderState> colliders, string separateScenery) {
+    public BridgeObservation(ObjectState root, bool activeInHierarchy, IEnumerable<ColliderState> colliders, SeparateScenery? separateScenery) {
         Root = root ?? throw new ArgumentNullException(nameof(root)); ActiveInHierarchy = activeInHierarchy;
-        Colliders = colliders.ToArray(); SeparateScenery = separateScenery ?? "";
+        Colliders = colliders.ToArray(); SeparateScenery = separateScenery ?? SeparateScenery.None;
     }
     public ObjectState Root { get; }
     public bool ActiveInHierarchy { get; }
     public IReadOnlyList<ColliderState> Colliders { get; }
-    public string SeparateScenery { get; }
+    public SeparateScenery SeparateScenery { get; }
 }
 
 /// <summary>Moves and toggles a bridge root and its colliders while verifying that separate track-owned scenery, such as trestles, stays untouched.</summary>
@@ -75,14 +196,14 @@ public sealed class BridgeScene : PlacementTargetHandler<BridgeObservation> {
         if (restoring && after.ActiveInHierarchy != before.ActiveInHierarchy) return "the activity of the bridge and its parts didn't return to its previous state";
         return Layout(Reference(target), after)
             ?? Activity(before, after)
-            ?? (after.SeparateScenery == before.SeparateScenery ? null : "separate track-owned scenery changed");
+            ?? (SeparateScenery.Same(after.SeparateScenery, before.SeparateScenery) ? null : "separate track-owned scenery changed");
     }
 
     static string? Layout(BridgeObservation expected, BridgeObservation current) {
         if (!expected.Colliders.Select(c => c.Id).SequenceEqual(current.Colliders.Select(c => c.Id))) return "collider identities changed";
         for (var i = 0; i < expected.Colliders.Count; i++) {
             var a = expected.Colliders[i]; var b = current.Colliders[i];
-            if (a.Shape != b.Shape) return "shape of " + b.Id + " changed";
+            if (!ColliderShape.Same(a.Shape, b.Shape)) return "shape of " + b.Id + " changed";
             if (a.Enabled != b.Enabled) return "enabled state of " + b.Id + " changed";
             if (!PlacementMath.Near(a.RootPosition, b.RootPosition) || !PlacementMath.SameRotation(a.RootRotation, b.RootRotation)) return b.Id + " no longer follows the bridge root";
             if (!b.BoundsFollow) return "physics shape of " + b.Id + " does not follow its transform";

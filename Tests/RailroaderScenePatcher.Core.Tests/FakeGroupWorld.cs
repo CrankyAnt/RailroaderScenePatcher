@@ -70,7 +70,7 @@ sealed class FakePart {
     public FakePart() { Renderer = new FakeRenderer { On = this }; }
 }
 sealed class FakeRenderer { public required FakePart On; public bool Enabled = true; }
-sealed class FakeGroupCollider { public required string Id; public string Shape = "box"; public bool Enabled = true, Follows = true; }
+sealed class FakeGroupCollider { public required string Id; public ColliderShape Shape = FakeScenery.Box(); public bool Enabled = true, Follows = true; }
 sealed class FakeCuller {
     public required string Id; public double[] Offset = { 0, 0, 0 }; public double[]? Registered; public bool OnRoot, Switcher; public FakePart? On; public double Radius = 10, Serialized = 10; public List<FakePart> Lists = new List<FakePart>();
     public bool? Simple;
@@ -96,7 +96,7 @@ sealed class FakeGroup {
     public bool Constructed;
     public GameSwitch Switch = GameSwitch.Construction;
     public bool RailBridge;
-    public string? Scenery;
+    public SeparateScenery? Scenery;
     public FakeGroup() { foreach (var part in Parts) part.Group = this; }
     public FakePart Add(FakePart part) { part.Group = this; Parts.Add(part); return part; }
 }
@@ -161,7 +161,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
     public int Mutations;
     public bool ThrowAfterPlacement, SkipCullingRefresh, LeavePartBehind, KeepPartBehind, KeepRootCulling, ThrowAfterPartPlacement, MoveSibling, KeepSiblingMoved;
     public bool DetachCollider, KeepColliderDetached, ChangeColliderShape, ConstructionFlips, DisturbScenery;
-    bool detached; string? shapeBefore;
+    bool detached; ColliderShape? shapeBefore;
     public readonly GameSwitchActivity Constructions;
     sealed class StandIn { internal bool Active; internal required Action<bool> Changed; }
     readonly Dictionary<object, StandIn> diverted = new Dictionary<object, StandIn>();
@@ -260,7 +260,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         if (detached && !KeepColliderDetached) { group.Colliders[0].Follows = true; detached = false; }
         else if (DetachCollider && !detached) { group.Colliders[0].Follows = false; detached = true; DetachCollider = false; }
         if (ConstructionFlips) { ConstructionFlips = false; foreach (var part in group.Parts.Where(p => p.Constructed)) Controller(part, false); }
-        if (DisturbScenery) { DisturbScenery = false; group.Scenery += " trestle moved"; }
+        if (DisturbScenery) { DisturbScenery = false; group.Scenery = FakeScenery.Trestle(7, 5, 0, 0); }
         if (ThrowAfterPlacement) { ThrowAfterPlacement = false; throw new InjectedFailureException("injected after placement"); }
     }
     public void RefreshCulling(object target, CullingPlan plan) {
@@ -327,7 +327,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         if (sibling != null && !KeepSiblingMoved) { other.Offset = sibling; sibling = null; }
         else if (MoveSibling && sibling == null) { sibling = other.Offset; other.Offset = new[] { 7.0, 7, 7 }; MoveSibling = false; }
         if (shapeBefore != null) { group.Colliders[0].Shape = shapeBefore; shapeBefore = null; }
-        else if (ChangeColliderShape && group.Colliders.Count != 0) { shapeBefore = group.Colliders[0].Shape; group.Colliders[0].Shape = "box size=1,1,1"; ChangeColliderShape = false; }
+        else if (ChangeColliderShape && group.Colliders.Count != 0) { shapeBefore = group.Colliders[0].Shape; group.Colliders[0].Shape = FakeScenery.Box(1, 1, 1); ChangeColliderShape = false; }
         if (ThrowAfterPartPlacement) { ThrowAfterPartPlacement = false; throw new InjectedFailureException("injected after part placement"); }
     }
     public virtual bool Alive(object handle) => handle is FakeGroup group ? Objects.Values.Any(list => list.Contains(group)) : handle is FakePart part && part.Group.Parts.Contains(part);
