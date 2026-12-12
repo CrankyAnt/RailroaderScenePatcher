@@ -154,7 +154,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         FilePanel = new FilePanel(Ui, () => attachment, feedback, Recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,
             ReadDrafts: () => ReadEditDrafts(), RestoreDrafts: RestoreEditDrafts, TrackTerrain: TrackEditTerrain));
         EmptyFileCleanup = new EmptyFileCleanupPanel(Ui, () => attachment, feedback, (WindowLock: () => WindowLockReason, EditingBlock: EditingBlock,
-            Busy: () => Requests.Busy, ChangeStamp: ChangeStamp, InventoryStale: () => inventory!.IsStale, Queue: QueueRun, BeginEdit: BeginEdit,
+            Busy: () => Requests.Busy, ChangeStamp: ChangeStamp, InventoryStale: () => inventory?.IsStale != false, Queue: QueueRun, BeginEdit: BeginEdit,
             ReadDrafts: () => ReadEditDrafts(), RemovedAll: drafts => {
                 CrossingConnections.CloseForm(); Outliner.ClearCrossingNode();
                 OwnChange(); fullRefresh = true; RefreshAfterEdit(drafts);
