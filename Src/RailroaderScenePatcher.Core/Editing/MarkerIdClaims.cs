@@ -94,14 +94,14 @@ internal static class ReplacementMarkerIdState {
             + " Click Repair with guided task, or set an existing track on the Connections tab.";
     }
 
-    internal static Refusal? MarkerIdUnavailableRefusal(string family, bool generic, string? underlying, int sharers, bool hasValue) =>
+    internal static Refusal? MarkerIdUnavailableRefusal(bool generic, string? underlying, int sharers, bool hasValue) =>
         !generic ? new Refusal(RefusalCode.Replacement)
         : hasValue ? null
         : underlying == null ? new Refusal(RefusalCode.CurrentId)
         : sharers == 0 ? new Refusal(RefusalCode.UniqueId) : null;
 
-    internal static string? MarkerIdUnavailable(string family, bool generic, string? underlying, int sharers, bool hasValue) =>
-        MarkerIdUnavailableRefusal(family, generic, underlying, sharers, hasValue)?.ShortText;
+    internal static string? MarkerIdUnavailable(bool generic, string? underlying, int sharers, bool hasValue) =>
+        MarkerIdUnavailableRefusal(generic, underlying, sharers, hasValue)?.ShortText;
 
     internal static string? MarkerIdSetReason(string? block, string text, string? current) {
         if (block != null) return block;

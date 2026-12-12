@@ -554,7 +554,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (ObjectOperations.EditsCoverage(selected.Identity) && Save.Attached) live.BellSoundReason = Inspected.Bell.Problem;
         if (markerIdPanel.SupportsReplacementId) {
             var reading = markerIdPanel.ReadSharers();
-            live.MarkerIdReason = ReplacementMarkerIdState.MarkerIdUnavailableRefusal(selected.Family, true, reading.Underlying, reading.Sharers.Count, markerIdPanel.HasMarkerIdValue(selected.Identity));
+            live.MarkerIdReason = ReplacementMarkerIdState.MarkerIdUnavailableRefusal(true, reading.Underlying, reading.Sharers.Count, markerIdPanel.HasMarkerIdValue(selected.Identity));
         }
         return SupportedEdits.Of(selected, live);
     }
@@ -711,7 +711,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             ui.CurrentMarkerBinding(builder, pad ? "Track binding" : null);
         }
         if (pad) DrawPadLength(builder);
-        if (marker) markerIdPanel.Draw(builder);
+        if (marker) markerIdPanel.Draw(builder, selected);
         ui.ObservedBindings(builder, selected.ConnectionReferences, selected.OtherBindings, showNoneIfEmpty: true,
             beforeReferences: !HoldsBinding && selected.MarkerId != null ? (Action)(() => ui.CurrentMarkerBinding(builder, "Track binding")) : null,
             interactive: selected.Interactive);
@@ -790,7 +790,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         ui.DrawBindingProposal(builder, editFields.Binding, block);
         ui.CurrentMarkerBinding(builder, "Current track location");
         foreach (var reference in selected.ConnectionReferences) ui.ReferenceField(builder, reference);
-        markerIdPanel.Draw(builder);
+        markerIdPanel.Draw(builder, selected);
         ScenePatcherUi.Section(builder, "Starting cars");
         var wreckBlock = Unavailable(SupportedEdits.Wreck) ?? block;
         var identity = selected.Identity;
