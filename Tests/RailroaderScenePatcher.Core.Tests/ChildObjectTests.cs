@@ -425,14 +425,15 @@ static class ChildObjectTests {
     }
 
     static void RefusalWithoutDetailStopsEditsAndReleaseRefresh() {
-        foreach (var (name, group, part, edit) in new (string, Refusal?, Refusal?, string)[] {
-            ("group refused by scene", new Refusal(RefusalCode.Scene), null, Group("move-mill", GroupTarget, GroupTurn)),
-            ("group holder refused", new Refusal(RefusalCode.Groups), null, Group("move-mill", GroupTarget, GroupTurn)),
-            ("part refused", null, new Refusal(RefusalCode.Parts), Part("move-lamp", "Lamp", new[] { 1095.0, 12, 20 })),
+        foreach (var (name, group, part, edit, code) in new (string, Refusal?, Refusal?, string, RefusalCode?)[] {
+            ("group refused by scene", new Refusal(RefusalCode.Scene), null, Group("move-mill", GroupTarget, GroupTurn), RefusalCode.Scene),
+            ("group holder refused", new Refusal(RefusalCode.Groups), null, Group("move-mill", GroupTarget, GroupTurn), null),
+            ("part refused", null, new Refusal(RefusalCode.Parts), Part("move-lamp", "Lamp", new[] { 1095.0, 12, 20 }), RefusalCode.Parts),
         }) {
             var f = new Fixture(); f.World.Refused = group; f.World.PartRefused = part;
             var outcome = f.Engine.Apply(Doc(edit)).Outcomes.Values.Single();
             Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0, name + ": refusal without detail stops the edit before any mutation");
+            Assert(code == null || outcome.RefusalCode == code, name + ": the outcome keeps the refusal code " + code + ": " + outcome.RefusalCode);
             f.World.Refused = null; f.World.PartRefused = null;
             Assert(f.Engine.Apply(Doc(Part("move-jetty", "Jetty", JettyTarget, JettyTurn))).Outcomes["move-jetty"].Applied, name + ": setup part edit applies");
             f.World.Refused = group; f.World.PartRefused = part; f.World.Plan = null;

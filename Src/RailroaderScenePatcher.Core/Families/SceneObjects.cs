@@ -382,8 +382,10 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
     }
     /// <summary>Refuses a target the group world refuses; a group holder or a grouped rail bridge part fails as an invalid definition.</summary>
     public override void Preflight(object target) {
-        if (world.Refusal(target) is { HasValue: true } refusal)
-            throw refusal.Code is RefusalCode.Groups or RefusalCode.BridgePart ? new InvalidPatchDefinitionException(refusal.ToString()) : new InvalidOperationException(refusal.ToString());
+        if (world.Refusal(target) is { HasValue: true } refusal) {
+            if (refusal.Code is RefusalCode.Groups or RefusalCode.BridgePart) throw new InvalidPatchDefinitionException(refusal.ToString());
+            throw new RefusalException(refusal);
+        }
         if (!GroupChecks.Finite(world.Observe(target).Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
     }
     /// <summary>Checks membership, construction segments and the group's activity, placement and disable refusals before any change.</summary>
