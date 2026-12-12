@@ -48,7 +48,7 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
         if (!text.StartsWith(AdditionPrefix, StringComparison.Ordinal)) return false;
         var colon = text.IndexOf(':', AdditionPrefix.Length);
         return colon >= 0 && Int32.TryParse(text.Substring(AdditionPrefix.Length, colon - AdditionPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var length)
-            && text.Length > colon + 1 + length;
+            && text.Length - colon - 1 > length;
     }
     /// <summary>The scene patch file key that supplies a detection addition, or null for a native circuit.</summary>
     public string? Owner { get; }

@@ -46,12 +46,12 @@ static class CoverageTests {
         Assert(f.Scene.CoveredSegments(f.Crossing).SequenceEqual(RouteAndRetainedSegments), "Markings include route once per segment");
         Assert(ApplyOne(f, Cover("detach", Detached("Pipr")), "detach").Applied && f.World.IdRegistered("Pcyi") && f.Scene.CoveredSegments(f.Crossing).SequenceEqual(RetainedSegments), "Detached span stays registered and unmarked");
     }
-    const string AdditionText = "addition:0:x";
-    static Fixture WithIsland(bool additionText) {
+    const string AdditionText = "addition:0:x", LongPrefixText = "addition:2147483647:x";
+    static Fixture WithIsland(string? islandId) {
         var f = new Fixture();
-        if (!additionText) return f;
+        if (islandId == null) return f;
         var island = f.OldSpans[1];
-        f.World.Graph.Remove(island.Id); island.Id = AdditionText; f.World.Graph[AdditionText] = island;
+        f.World.Graph.Remove(island.Id); island.Id = islandId; f.World.Graph[islandId] = island;
         return f;
     }
     static string CircuitsOf(FakeCrossing crossing) =>
@@ -59,11 +59,13 @@ static class CoverageTests {
     static void CircuitKeysWrittenAsAdditionKeysAreRefused() {
         const string mapIsland = "map Pcyi," + AdditionText + ",Pws9; map Pdlh,P6id,P1db", plain = "map Pcyi,Pipr,Pws9; map Pdlh,P6id,P1db";
         const string added = "; " + AdditionText + " owned,owned,owned";
-        var rows = new (string Case, bool Island, string Item, string Id, bool Applies, string Circuits)[] {
-            ("a circuits key in the addition key format beside a map island of that ID", true, Cover("c", Detached(AdditionText)), "c", false, mapIsland),
-            ("a circuits key in the addition key format without such an island", false, Cover("c", Detached(AdditionText)), "c", false, plain),
-            ("an addition whose key reads as that text beside a map island of that ID", true, Add("c", Addition("x")), "c", true, mapIsland + added),
-            ("the addition and the circuits key in one modification", true, Add("c", Addition("x"), circuits: Detached(AdditionText)), "c", false, mapIsland),
+        var rows = new (string Case, string? Island, string Item, string Id, bool Applies, string Circuits)[] {
+            ("a circuits key in the addition key format beside a map island of that ID", AdditionText, Cover("c", Detached(AdditionText)), "c", false, mapIsland),
+            ("a circuits key in the addition key format without such an island", null, Cover("c", Detached(AdditionText)), "c", false, plain),
+            ("an addition whose key reads as that text beside a map island of that ID", AdditionText, Add("c", Addition("x")), "c", true, mapIsland + added),
+            ("the addition and the circuits key in one modification", AdditionText, Add("c", Addition("x"), circuits: Detached(AdditionText)), "c", false, mapIsland),
+            ("a circuits key whose owner length runs past its text beside a map island of that ID", LongPrefixText, Cover("c", Detached(LongPrefixText)), "c", true,
+                "map Pdlh,P6id,P1db"),
         };
         var other = Add("other", Addition("spur", "Sspur"), OtherPath);
         foreach (var row in rows) {

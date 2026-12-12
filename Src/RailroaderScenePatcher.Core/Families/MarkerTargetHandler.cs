@@ -218,7 +218,7 @@ internal sealed class MarkerRelationship {
             var placement = new Placement(captured.Position, captured.Rotation);
             Write(target, captured.Location, placement, active, !TrackLocation.Same(before, captured.Location), false, false, captured.Id);
             var verified = Verify(target, captured.Location, placement, active, false, false, captured.Id) == null
-                && (consumer == null || consumer.Restored(target, captured.Consumer ?? throw new InvalidOperationException("The snapshot lacks the consumer state")) == null);
+                && (consumer == null || captured.Consumer is { } consumerState && consumer.Restored(target, consumerState) == null);
             if (verified && !SameBrokenBinding(target, before, idBefore, activeBefore, heldBefore)) world.AfterVerifiedState(target);
             return verified;
         } catch { return false; }

@@ -112,7 +112,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
         public override object Capture(object target) => world.Geometry(target);
         public override void Refresh(object target, bool resolvable, bool following, bool explicitApply) { if (Problem(target, resolvable, following, explicitApply) != null) world.Generate(target); }
         public override string? Problem(object target, bool resolvable, bool following, bool checkRecordedCurves) {
-            var geometry = world.Geometry(target) ?? throw new InvalidOperationException("The pad geometry is unavailable");
+            var geometry = world.Geometry(target);
             if (!resolvable) return geometry.Generated ? "the pad still has generated geometry although its marker location does not resolve" : null;
             var location = world.Location(target);
             if (!geometry.Generated) return "the patcher couldn't find a pad mesh at " + location;
@@ -132,7 +132,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
         public override string? Restored(object target, object captured) {
             var before = (PadGeometry)captured;
             var after = world.Geometry(target);
-            if (before.Generated && after?.Signature != before.Signature) return "the regenerated pad geometry " + (after?.Signature ?? "none") + " differs from the captured geometry " + before.Signature;
+            if (before.Generated && after.Signature != before.Signature) return "the regenerated pad geometry " + (after.Signature ?? "none") + " differs from the captured geometry " + before.Signature;
             return null;
         }
     }

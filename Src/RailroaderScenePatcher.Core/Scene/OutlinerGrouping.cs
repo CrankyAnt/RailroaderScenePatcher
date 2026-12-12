@@ -399,9 +399,8 @@ internal static class OutlinerGrouping {
     }
     static ScenePlace? PlaceOf(SceneObservation e, Func<SceneObservation, double[]?>? trackPoint) {
         if (placeCache.TryGetValue(e, out var cached)) return cached;
-        return placeCache[e] = PlaceAt(e.Identity.Path, Measure(e, trackPoint), PlacedBeforePatches(e, trackPoint));
+        return placeCache[e] = places.Of(e.Identity.Path, Measure(e, trackPoint), PlacedBeforePatches(e, trackPoint));
     }
-    static ScenePlace? PlaceAt(string path, double[]? at, double[]? placedAt) => places.Of(path, at, placedAt);
     static void Prepare(IReadOnlyList<SceneObservation>? entries, Func<SceneObservation, double[]?>? trackPoint) {
         entries ??= Array.Empty<SceneObservation>();
         if (placesBuilt && ReferenceEquals(preparedEntries, entries)) return;
@@ -679,7 +678,7 @@ internal static class OutlinerGrouping {
         var then = new List<double[]>();
         foreach (var m in u.Members)
             if (Measure(m.Row, trackPoint) is { } at && PlacedBeforePatches(m.Row, trackPoint) is { } placedAt) { now.Add(at); then.Add(placedAt); }
-        return PlaceAt(path, Mean(now), Mean(then));
+        return places.Of(path, Mean(now), Mean(then));
     }
     static double[]? Mean(List<double[]> points) => points.Count == 0 ? null : new[] { points.Average(p => p[0]), points.Average(p => p[1]) };
     static string Describe(Unit u) => u.Node.Label + " [" + (u.Row?.Family ?? "no row") + "] " + (u.Row?.Identity.Path ?? u.Key.Replace("\n", " "));
