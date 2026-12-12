@@ -36,7 +36,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     static readonly FeedbackPlace PadLengthPlace = new("Pad length");
     const float RefreshWidth = 75, LampSpacing = 4, LampGap = 3, InventoryWord = 66, SaveWord = 72;
     const float LeftBandWidth = RefreshWidth + 2 * (ScenePatcherUi.LampDot + LampGap) + InventoryWord + SaveWord + 3 * LampSpacing;
-    static readonly string[] TrackLocationColumns = { "Segment", "End", "Distance" }, LengthColumn = { "Length" }, IdsColumn = { "IDs" };
+    static readonly ValueColumn[] LengthColumn = EnteredEditValues.Columns("Length"), IdsColumn = EnteredEditValues.Columns("IDs");
     static readonly string[] PlacementModes = { "Numeric", "Gizmo", "Snap", "Follow" };
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.ObjectTab);
@@ -582,7 +582,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         void PlacementRows(string? block, Func<int, string?> tip, TMP_Text?[]? live = null, bool spaceFirst = false) {
             for (var group = 0; group < 2; group++) {
                 if (group != 0 || spaceFirst) builder.Spacer(6f);
-                var row = ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, editFields.Placement, group * 3, block, tip(group), column => true);
+                var row = ui.ValueRow(builder, Caption(group), EnteredEditValues.PlacementUnits[group], EnteredEditValues.AxisColumns, editFields.Placement, group * 3, block, tip(group), column => true);
                 if (live != null) live[group] = row;
             }
         }
@@ -703,7 +703,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             var locationTip = pad
                 ? "Click Set to rebuild the visible pad at the entered track location. The scene object's position stays the same. Enter a or b in End. Enter the distance from that end in meters. The patcher saves the distance from end a. You can also drag the gizmo to move the pad along the segment."
                 : "The marker's registered track location. Enter a or b in End. Changing the binding leaves the object in place.";
-            ui.ValueRow(builder, "Track location", "m", TrackLocationColumns, editFields.Binding, 0, block,
+            ui.ValueRow(builder, "Track location", "m", EnteredEditValues.TrackLocationColumns, editFields.Binding, 0, block,
                 locationTip, column => column == 2, pad ? SegmentLengthLabel : null);
             if (pad) padEndNote = ScenePatcherUi.Line(builder, PadEndNoteMarkup(), null, null).GetComponentInChildren<TMP_Text>(true);
             if (pad && padBinding.Shown) ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(PadBindingWindow.PadGizmoState(false)) + "</style>");
@@ -785,7 +785,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         ScenePatcherUi.Section(builder, "Place on the track");
         ReplacementRow(builder);
         ScenePatcherUi.Section(builder, "Track location");
-        ui.ValueRow(builder, "Track location", "m", TrackLocationColumns, editFields.Binding, 0, block,
+        ui.ValueRow(builder, "Track location", "m", EnteredEditValues.TrackLocationColumns, editFields.Binding, 0, block,
             "The front of the car cut starts at this track location. The cut extends toward the end you enter (a or b). When you click Set, the patcher uses the game's placement rule to check this cut with the setup's other cuts.", column => column == 2);
         ui.DrawBindingProposal(builder, editFields.Binding, block);
         ui.CurrentMarkerBinding(builder, "Current track location");

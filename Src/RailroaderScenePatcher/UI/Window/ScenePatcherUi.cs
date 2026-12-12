@@ -232,7 +232,7 @@ internal sealed class ScenePatcherUi {
             if (binding.Caption != null) Field(builder, binding.Caption, Breakable(binding.Text)); else PlainLabel(builder, Breakable(binding.Text));
             return;
         }
-        foreach (var pair in binding.Values) Field(builder, binding.FieldCaption(pair), Breakable(EnteredEditValues.Shown(pair.Key, pair.Value)));
+        foreach (var value in binding.Values) Field(builder, binding.FieldCaption(value), Breakable(EnteredEditValues.Shown(value.Kind, value.Value)));
     }
 
     internal void ReferenceField(UIPanelBuilder builder, ObservedReference reference) =>
@@ -274,8 +274,9 @@ internal sealed class ScenePatcherUi {
         if (selected.MarkerNote != null) Field(builder, ObservedBinding.MarkerNoteCaption, Breakable(selected.MarkerNote));
     }
 
-    internal TMP_Text? ValueRow(UIPanelBuilder builder, string caption, string? unit, string[] labels, string[] values, int first, string? block, string? tip, Func<int, bool> numeric,
+    internal TMP_Text? ValueRow(UIPanelBuilder builder, string caption, string? unit, IReadOnlyList<ValueColumn> columns, string[] values, int first, string? block, string? tip, Func<int, bool> numeric,
         Action<UIPanelBuilder>? accessory = null, float fieldWidth = 0, UiAct[]? valueActions = null) {
+        var labels = columns.Select(column => column.Label).ToArray();
         if (accessory == null) FieldLabel(builder, EnteredEditValues.GroupCaption(caption, unit, block == null));
         else builder.HStack(row => {
             row.AddLabel("<style=FieldLabel>" + Literal(EnteredEditValues.GroupCaption(caption, unit, block == null)) + "</style>", text => text.verticalAlignment = VerticalAlignmentOptions.Bottom);
@@ -310,7 +311,7 @@ internal sealed class ScenePatcherUi {
                 if (numeric(column)) AlignNumeric(input);
                 input.Tooltip(EnteredEditValues.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
                 var layout = input.Ensure<LayoutElement>();
-                layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? EnteredEditValues.FieldWeight(label) : 0; layout.layoutPriority = 2;
+                layout.minWidth = 0; layout.preferredWidth = fieldWidth; layout.flexibleWidth = fieldWidth == 0 ? EnteredEditValues.FieldWeight(columns[column].Kind) : 0; layout.layoutPriority = 2;
             }
             if (fieldWidth > 0) row.Spacer();
             if (valueActions != null) foreach (var act in valueActions) FitButton(ActButton(row, act), act.Label, act.Other);

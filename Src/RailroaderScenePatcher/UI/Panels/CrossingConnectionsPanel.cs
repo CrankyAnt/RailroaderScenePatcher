@@ -485,7 +485,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         ui.ActionRow(builder, PickActs(), null);
 
         if (draft.Route != null && draft.Island != null) {
-            ui.ValueRow(builder, "Island span", "m", CircuitDraft.IslandLabels, draft.IslandFields, 0, block,
+            ui.ValueRow(builder, "Island span", "m", CircuitDraft.IslandColumns, draft.IslandFields, 0, block,
                 "Measure Center from the start of the circuit route, in meters. Length is the amount of track the island span "
                     + "covers. Each approach span starts at one end of the island span.", _ => true);
             ScenePatcherUi.PlainLabel(builder, IslandNote());

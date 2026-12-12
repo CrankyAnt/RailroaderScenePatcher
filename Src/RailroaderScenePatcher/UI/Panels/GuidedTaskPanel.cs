@@ -28,7 +28,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     const string GuidedRecovery = "Click Target to discard the draft. Click Refresh, then inspect the object and start again.";
     const string GuidedValuesRecovery = "Click Back to correct the values or click Target to start again.";
     const string WaitForCheck = "Wait for the scene check to finish.";
-    static readonly string[] StepTabs = { "Target", "Values", "Review", "Apply" }, TrackLocationColumns = { "Segment", "End", "Distance" };
+    static readonly string[] StepTabs = { "Target", "Values", "Review", "Apply" };
 
     readonly GuidedTaskState guided = new GuidedTaskState();
     readonly UIState<string> guidedTab = new UIState<string>("Target");
@@ -213,7 +213,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         switch (guided.Kind) {
             case GuidedTaskKind.Placement:
                 for (var group = 0; group < 2; group++)
-                    ui.ValueRow(builder, EnteredEditValues.PlacementGroups[group], EnteredEditValues.PlacementUnits[group], EnteredEditValues.Axes, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
+                    ui.ValueRow(builder, EnteredEditValues.PlacementGroups[group], EnteredEditValues.PlacementUnits[group], EnteredEditValues.AxisColumns, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
                 break;
             case GuidedTaskKind.Snap:
                 var prepared = worldChoice.PreparedSnap;
@@ -237,7 +237,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 if (choiceBlock == null) ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
                 break;
             default:
-                ui.ValueRow(builder, "Track location", "m", TrackLocationColumns, guidedFields, 0, choiceBlock, "Enter the segment ID, end a or b, and distance in meters.", column => column == 2);
+                ui.ValueRow(builder, "Track location", "m", EnteredEditValues.TrackLocationColumns, guidedFields, 0, choiceBlock, "Enter the segment ID, end a or b, and distance in meters.", column => column == 2);
                 ui.DrawBindingProposal(builder, guidedFields, choiceBlock);
                 break;
         }

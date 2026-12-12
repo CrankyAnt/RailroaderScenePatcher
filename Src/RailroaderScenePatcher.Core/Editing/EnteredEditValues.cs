@@ -8,9 +8,18 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
+/// <summary>How a field shows its value and how wide it is.</summary>
+public enum FieldKind { Plain, Number, Segment, TrackEnd, Distance }
+
+internal readonly struct ValueColumn(string label, FieldKind kind = FieldKind.Plain) {
+    internal string Label => label;
+    internal FieldKind Kind => kind;
+}
+
 public static class EnteredEditValues {
-    internal const string SegmentLengthKey = "segment length";
     internal static readonly string[] PlacementGroups = { "Position", "Rotation" }, PlacementUnits = { "m", "deg" }, Axes = { "X", "Y", "Z" };
+    internal static readonly ValueColumn[] AxisColumns = Columns(Axes),
+        TrackLocationColumns = { new("Segment", FieldKind.Segment), new("End", FieldKind.TrackEnd), new("Distance", FieldKind.Distance) };
     internal const string GroupCenterCaption = "Group center", PivotPosition = "Pivot position";
     internal const string GroupCenterTip = "Map coordinates of the center of the parts that move with the group. The Changes tab gives the group's "
         + "pivot position, where its top object stands, as the scene patch file records it.";
@@ -68,9 +77,9 @@ public static class EnteredEditValues {
         return TryParseNumber(entered, out value);
     }
 
-    internal static string? Shown(string key, string? value) =>
-        key == "end" ? (value ?? "").ToLowerInvariant() :
-        (key == "distance" || key == "from" || key == "to" || key == SegmentLengthKey) && TryParseNumber(value, out var number) ? ShownNumber.Text(number) : value;
+    internal static string? Shown(FieldKind kind, string? value) =>
+        kind == FieldKind.TrackEnd ? (value ?? "").ToLowerInvariant() :
+        (kind == FieldKind.Number || kind == FieldKind.Distance) && TryParseNumber(value, out var number) ? ShownNumber.Text(number) : value;
 
     internal static bool SameFields(IReadOnlyList<string>? entered, IReadOnlyList<string>? current, params int[]? exact) {
         if (entered == null || current == null || entered.Count != current.Count) return false;
@@ -102,8 +111,10 @@ public static class EnteredEditValues {
 
     internal static bool HasBoxLabels(IReadOnlyList<string> labels) => labels.Count > 1;
 
-    internal static float FieldWeight(string label) =>
-        label == "Segment" ? 2f : label == "End" ? 0.5f : label == "Distance" ? 1.5f : 1f;
+    internal static ValueColumn[] Columns(params string[] labels) => labels.Select(label => new ValueColumn(label)).ToArray();
+
+    internal static float FieldWeight(FieldKind kind) =>
+        kind == FieldKind.Segment ? 2f : kind == FieldKind.TrackEnd ? 0.5f : kind == FieldKind.Distance ? 1.5f : 1f;
 
     internal static string RunningLine(IReadOnlyList<string> labels, IReadOnlyList<string> values, string? unit) =>
         String.Join("  ", labels.Select((label, i) => (HasBoxLabels(labels) ? label + " " : "")

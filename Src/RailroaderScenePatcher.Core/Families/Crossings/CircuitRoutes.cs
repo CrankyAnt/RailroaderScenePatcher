@@ -322,7 +322,7 @@ public static class CircuitSpans {
     }
 }
 public sealed class CircuitDraft {
-    internal static readonly string[] IslandLabels = { "Center", "Length" };
+    internal static readonly ValueColumn[] IslandColumns = EnteredEditValues.Columns("Center", "Length");
     internal const string ClearCircuit = "Clear circuit", CloseEditor = "Close editor";
     internal const string PickStart = "Click Pick start, then click the track where the circuit starts: the far end of one approach, "
         + "away from the crossing.";

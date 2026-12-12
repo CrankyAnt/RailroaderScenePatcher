@@ -531,8 +531,9 @@ internal sealed class NativeInventory : IInspectionScene {
             var segment = location.segmentId ?? "";
             var resolves = String.IsNullOrWhiteSpace(segment) ? false : discovery.SegmentIds == null ? (bool?)null : discovery.SegmentIds.Contains(segment);
             var length = pad && resolves == true ? SegmentLength(segment) : null;
-            var values = new List<(string, string)> { ("segment", segment), ("end", Text(location.end)), ("distance", Text(location.distance)) };
-            if (length != null) values.Add((EnteredEditValues.SegmentLengthKey, Text(length.Value)));
+            var values = new List<(string, string, FieldKind)> { ("segment", segment, FieldKind.Segment), ("end", Text(location.end), FieldKind.TrackEnd),
+                ("distance", Text(location.distance), FieldKind.Distance) };
+            if (length != null) values.Add(("segment length", Text(length.Value), FieldKind.Number));
             markerBindings.Add(ObservedBinding.Of("Marker", values.ToArray()));
             var problem = BindingRules.MarkerProblem(need, enabled, segment, resolves);
             if (problem != null) problems.Add(problem);
