@@ -260,6 +260,8 @@ public sealed class GroupActivity {
 public interface ITrackMarkerWorld : IDisableRefusal {
     IEnumerable<string> MapIds { get; }
     IReadOnlyList<object> Resolve(TargetIdentity identity);
+    /// <summary>The components that decide whether the patcher edits the object as a generic track marker.</summary>
+    MarkerShape Shape(object marker);
     string? PatternProblem(object marker);
     TrackLocation? Location(object marker);
     IReadOnlyList<double> SegmentLengths(string segment);

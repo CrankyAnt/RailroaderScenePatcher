@@ -332,15 +332,22 @@ public abstract class MarkerTargetHandler : SceneTargetHandler {
     public override bool RewritesRegistration(object target, ObjectState state) => Relationship.RewritesRegistration(target, state);
     public override string? MarkerIdRefusal(object target, string id) => Relationship.MarkerIdRefusal(target, id);
     public override string? NewMarkerIdRefusal(object source, string id) => Relationship.NewMarkerIdRefusal(source, id);
-    internal override void PreflightMarkerId(object target, string id) => Relationship.Preflight(target, id);
+    /// <summary>Whether the family edits only single generic track markers; its preflight refuses any other marker shape before the shared marker checks.</summary>
+    protected virtual bool GenericMarker => false;
+
+    void CheckShape(object target) {
+        if (GenericMarker && MarkerPattern.RefusalDetail(World.Shape(target)) is { } refusal) throw new InvalidOperationException(refusal.ToString());
+    }
+
+    internal override void PreflightMarkerId(object target, string id) { CheckShape(target); Relationship.Preflight(target, id); }
 
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>
         ComponentType != null && identity.Component != ComponentType ? Array.Empty<object>() : Relationship.Resolve(identity);
     public override bool StillIdentifies(object target, TargetIdentity identity) =>
         (ComponentType == null || identity.Component == ComponentType) && Relationship.StillIdentifies(target, identity);
 
-    public override void Preflight(object target) => Relationship.Preflight(target);
-    public override void PreflightPlacement(object target) => Relationship.PreflightPlacement(target);
+    public override void Preflight(object target) { CheckShape(target); Relationship.Preflight(target); }
+    public override void PreflightPlacement(object target) { CheckShape(target); Relationship.PreflightPlacement(target); }
     public override void CheckRelationships(object target, ObjectState state) => Relationship.CheckRelationships(target, state);
     public override object Capture(object target) => Relationship.Capture(target);
     public override ObjectState Read(object target) => Relationship.Read(target);

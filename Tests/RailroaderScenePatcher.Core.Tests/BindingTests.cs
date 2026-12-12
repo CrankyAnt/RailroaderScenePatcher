@@ -62,6 +62,7 @@ static class BindingTests {
 
     public static void Run() {
         SetBindsLocationAndRegistration();
+        OnlyASingleGenericMarkerIsEdited();
         DependentConsumersFollowTheBinding();
         DisabledMarkerKeepsBindingAndDetectsReferenceChange();
         RegistrationWithoutSegmentKeepsEndAndDistanceInReferences();
@@ -90,6 +91,34 @@ static class BindingTests {
         PhysicalSnapKeepsTheBinding();
         GenericMarkerInsideCrossingIsEditable();
         Console.WriteLine("PASS: track-marker relationship set, replacement, detachment, omission, refusal, restoration and scene patch editing");
+    }
+
+    sealed class ShapedMarkerWorld : FakeMarkerWorld {
+        public MarkerShape Current = new MarkerShape(1, false, false, false, "Generic");
+        public override MarkerShape Shape(object target) => Current;
+    }
+
+    static void OnlyASingleGenericMarkerIsEdited() {
+        var rows = new (string Case, MarkerShape Shape, bool Edited)[] {
+            ("a single generic marker", new MarkerShape(1, false, false, false, "Generic"), true),
+            ("an object without a marker", new MarkerShape(0, false, false, false, null), false),
+            ("an object with two markers", new MarkerShape(2, false, false, false, null), false),
+            ("a marker with a missing script", new MarkerShape(1, true, false, false, "Generic"), false),
+            ("a milepost marker", new MarkerShape(1, false, true, false, "Generic"), false),
+            ("a crossing pad marker", new MarkerShape(1, false, false, true, "Generic"), false),
+            ("a marker of another type", new MarkerShape(1, false, false, false, "Crossing"), false),
+        };
+        foreach (var row in rows) {
+            var world = new ShapedMarkerWorld { Current = row.Shape };
+            var sign = new FakeMarker { Id = "Mi4f", Segment = "S9sc", End = "a", Distance = 225.6681 };
+            world.Objects[SignPath] = new List<object> { sign }; world.Load(sign); world.Relative(sign);
+            var scene = new TrackMarkerScene(world, Capability.Unchecked);
+            var outcome = new PatchEngine(scene).Apply(Doc(Binding("bind", At("S9sc", "b", 3))));
+            var applied = outcome.Outcomes.TryGetValue("bind", out var bind) && bind.Applied;
+            bool Refuses(Action check) { try { check(); return false; } catch (InvalidOperationException) { return true; } }
+            Assert(applied == row.Edited && Refuses(() => scene.Preflight(sign)) == !row.Edited && Refuses(() => scene.PreflightPlacement(sign)) == !row.Edited,
+                "Shape decides editing, " + row.Case + ": " + bind?.Error);
+        }
     }
 
     static void GenericMarkerInsideCrossingIsEditable() {

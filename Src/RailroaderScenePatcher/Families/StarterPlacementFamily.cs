@@ -68,9 +68,7 @@ internal sealed class StarterPlacementFamily : TrackMarkerWorld, IStarterPlaceme
     public override string? PatternProblem(object target) {
         var go = target as GameObject;
         if (!VisibleForCheck(go)) return "The starter placement marker's scene isn't loaded";
-        var shapeRefusal = CheckGenericMarkerShape(go, out var m);
-        if (shapeRefusal != null) return shapeRefusal.Detail;
-        return ConsumersRefusal(go, m, CurrentReferrers(), null,
+        return ConsumersRefusal(go, SingleMarker(go), CurrentReferrers(), null,
             (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker",
             groupActivityRefusal: "The track group switches the starter placement marker on and off. The patcher can't edit this marker",
             setupCheck: marker => Setups().Use(marker) != StarterUse.Used ? new Refusal(RefusalCode.Structure, StarterPlacements.NoReader) : null)?.Detail;

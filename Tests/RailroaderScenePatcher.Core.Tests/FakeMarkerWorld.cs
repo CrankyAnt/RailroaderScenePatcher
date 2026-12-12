@@ -107,14 +107,15 @@ class FakeMarkerWorld : ITrackMarkerWorld {
             new ReferenceField("_marker", true, () => m),
             new ReferenceField("targetAngle", false, () => throw new InvalidOperationException("irrelevant value field injected")) } });
     }
-    public virtual string? PatternProblem(object target) =>
-        ((FakeMarker)target).Pattern ?? Structure(target) ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).ReadFields(), i => i is FakeMarker, o => ((FakeOwner)o).Name)
-            .Refusal(target, (o, field) => ((FakeOwner)o).Colocated == target && field == "_marker", o => ((FakeOwner)o).Name);
-    protected static string? Structure(object target) => ((FakeMarker)target).Shape switch {
-        FakeMarkerShape.CrossingPad => "Edit this marker through its crossing pad",
-        FakeMarkerShape.CrossingType => "Only Generic track markers are supported",
-        _ => null
+    public virtual MarkerShape Shape(object target) => ((FakeMarker)target).Shape switch {
+        FakeMarkerShape.CrossingPad => new MarkerShape(1, false, false, true, "Generic"),
+        FakeMarkerShape.CrossingType => new MarkerShape(1, false, false, false, "Crossing"),
+        _ => new MarkerShape(1, false, false, false, "Generic")
     };
+    public virtual string? PatternProblem(object target) =>
+        ((FakeMarker)target).Pattern ?? ReferenceScan.Of(Owners, o => ((FakeOwner)o).ReadFields(), i => i is FakeMarker, o => ((FakeOwner)o).Name)
+            .Refusal(target, (o, field) => ((FakeOwner)o).Colocated == target && field == "_marker", o => ((FakeOwner)o).Name);
+    protected static bool Generic(object target) => ((FakeMarker)target).Shape is null or FakeMarkerShape.Generic;
     public TrackLocation? Location(object target) {
         var m = (FakeMarker)target;
         return String.IsNullOrEmpty(m.Segment) ? null : new TrackLocation(m.Segment, NotNull(m.End), m.Distance);
@@ -228,6 +229,6 @@ class FakeMarkerWorld : ITrackMarkerWorld {
 sealed class PlacementCheckedMarkerWorld : FakeMarkerWorld {
     public int PlacementChecks;
     public override bool StillIdentifies(object target, TargetIdentity identity) =>
-        identity.Component == "Track.TrackMarker" && Objects.TryGetValue(identity.Path, out var found) && found.Contains(target) && Structure(target) == null;
-    public override string? PlacementProblem(object target) { PlacementChecks++; return ((FakeMarker)target).Pattern ?? Structure(target); }
+        identity.Component == "Track.TrackMarker" && Objects.TryGetValue(identity.Path, out var found) && found.Contains(target) && Generic(target);
+    public override string? PlacementProblem(object target) { PlacementChecks++; return ((FakeMarker)target).Pattern; }
 }

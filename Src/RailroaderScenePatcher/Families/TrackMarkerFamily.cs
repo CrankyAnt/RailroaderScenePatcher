@@ -147,7 +147,7 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
 
     public virtual string? PatternProblem(object target) =>
         MarkerCheckReadiness(target as GameObject) ??
-        ProblemRefusal(target as GameObject, CurrentReferrers(), HolderIndex.Lazy(() => SetupPlacementMarkers(VisibleForCheck)), VisibleForCheck(target as GameObject))?.Detail;
+        ProblemRefusal(target as GameObject, CurrentReferrers(), HolderIndex.Lazy(() => SetupPlacementMarkers(VisibleForCheck)), VisibleForCheck(target as GameObject), shapeChecked: true)?.Detail;
 
     protected ReferenceScan CurrentReferrers() {
         var known = InMarkerCheck ? null : KnownReferrers?.Invoke();
@@ -199,20 +199,25 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
     protected static string Describe(object owner) =>
         owner is Component c && c != null ? c.GetType().FullName + " on " + SceneHierarchy.PathOf(c.transform) : Convert.ToString(owner, CultureInfo.CurrentCulture);
 
-    public virtual string? PlacementProblem(object target) => ProblemRefusal(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true)?.Detail;
+    public virtual string? PlacementProblem(object target) => ProblemRefusal(target as GameObject, null, null, ReferenceEquals(target, enablingTarget), true, shapeChecked: true)?.Detail;
 
-    protected static Refusal? CheckGenericMarkerShape(GameObject go, out TrackMarker? marker) {
+    public MarkerShape Shape(object target) => ShapeOf((GameObject)target);
+
+    static MarkerShape ShapeOf(GameObject go) {
         var markers = go.GetComponents<TrackMarker>();
-        marker = markers.Length == 1 ? markers[0] : null;
-        return MarkerPattern.RefusalDetail(new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), go.GetComponent<MilePost>() != null, go.GetComponent<TrackCurveMeshBuilder>() != null,
-            marker == null ? null : marker.type.ToString()));
+        return new MarkerShape(markers.Length, go.GetComponents<Component>().Any(c => c == null), go.GetComponent<MilePost>() != null, go.GetComponent<TrackCurveMeshBuilder>() != null,
+            markers.Length == 1 && markers[0] != null ? markers[0].type.ToString() : null);
     }
 
-    internal static Refusal? ProblemRefusal(GameObject? go, ReferenceScan? references, HolderIndex? setups, bool enabling = false, bool placementOnly = false) {
+    protected static TrackMarker? SingleMarker(GameObject go) {
+        var markers = go.GetComponents<TrackMarker>();
+        return markers.Length == 1 ? markers[0] : null;
+    }
+
+    internal static Refusal? ProblemRefusal(GameObject? go, ReferenceScan? references, HolderIndex? setups, bool enabling = false, bool placementOnly = false, bool shapeChecked = false) {
         if (go == null || !Loaded(go) && !(enabling && go.scene.IsValid())) return new Refusal(RefusalCode.Scene, "The track marker's scene isn't loaded");
-        var refusal = CheckGenericMarkerShape(go, out var m);
-        if (refusal != null) return refusal;
-        return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", placementOnly);
+        if (!shapeChecked && MarkerPattern.RefusalDetail(ShapeOf(go)) is { } shape) return shape;
+        return ConsumersRefusal(go, SingleMarker(go), references, setups, (owner, field) => owner is TrackRelativePosition c && c.gameObject == go && field == "_marker", placementOnly);
     }
 
     internal static Refusal? ConsumersRefusal(GameObject go, Component? markerComponent, ReferenceScan? references, HolderIndex? setups, Func<object, string, bool> allowed, bool placementOnly = false, Func<Delegate, bool>? allowedListener = null, string? groupActivityRefusal = null, Func<TrackMarker, Refusal?>? setupCheck = null) {

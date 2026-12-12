@@ -27,6 +27,7 @@ public sealed class TrackMarkerScene : MarkerTargetHandler {
     }
 
     public override FamilyId FamilyId => FamilyId.TrackMarker;
+    protected override bool GenericMarker => true;
 
     /// <summary>Wires the groups that markers can belong to; groups are wired at world load, after early marker checks may run.</summary>
     public void UseGroups(IGroupWorld world, PartHolds partHolds) => grouping = new Grouping(world, partHolds);

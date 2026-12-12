@@ -267,6 +267,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
 
     public override FamilyId FamilyId => FamilyId.StarterPlacement;
     internal override bool UsesPlannedState => true;
+    protected override bool GenericMarker => true;
     public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) => CutPath(target, location);
     public override bool RewritesRegistration(object target, ObjectState state) => base.RewritesRegistration(target, state) || state?.Starter?.Track != null;
 
