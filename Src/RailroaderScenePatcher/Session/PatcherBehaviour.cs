@@ -329,16 +329,16 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         return prepared = new PreparedRuntime(engine, native, capabilities, new NativePatchDiagnostics(Report), early.MarkerWorld, early.MarkerScene);
     }
 
-    internal string? BeforeMarkerCheck(IModContext value, Track.TrackMarker marker) {
+    internal MarkerCheckWatch BeforeMarkerCheck(IModContext value, Track.TrackMarker marker) {
         var parts = PrepareRuntime(value);
-        if (markerChecksFinished) return null;
-        if (parts.MarkerWorld == null) return "The patcher couldn't prepare track marker changes before the game's marker check";
+        if (markerChecksFinished) return MarkerCheckWatch.None;
+        if (parts.MarkerWorld == null) return MarkerCheckWatch.Because("The patcher couldn't prepare track marker changes before the game's marker check");
         var component = SceneHierarchy.Get(marker.gameObject, TrackMarkerWorld.Milepost) == null ? TrackMarkerWorld.MarkerType : MilepostScene.Component;
         var identity = new TargetIdentity(marker.gameObject.scene.name, SceneHierarchy.PathOf(marker.transform), component);
         return TrackMarkerWorld.DuringEnable(marker.gameObject, () => {
             var result = parts.Runtime.BeforeNativeCheck(ModScenePatchFiles.Discover, identity, marker.gameObject);
             if (result?.EarlyRouteUnavailable != null) PatcherLog.Debug(() => identity.Label + ". " + result.EarlyRouteUnavailable);
-            return result == null ? "No applicable early marker modification" : null;
+            return result == null ? MarkerCheckWatch.Because("No applicable early marker modification") : MarkerCheckWatch.None;
         });
     }
 

@@ -92,13 +92,13 @@ internal sealed class PatcherLifecycle {
         state.ReportWorld(message);
     }
 
-    string? BeforeMarkerCheck(Track.TrackMarker marker) {
+    MarkerCheckWatch BeforeMarkerCheck(Track.TrackMarker marker) {
         try {
             var binding = Binding();
             var state = binding.Prepare(MapContext());
-            if (state == null) return "The patcher couldn't prepare to apply changes before the world finished loading: " + binding.Error;
+            if (state == null) return MarkerCheckWatch.Because("The patcher couldn't prepare to apply changes before the world finished loading: " + binding.Error);
             return state.BeforeMarkerCheck(Context, marker);
-        } catch (Exception e) { return "The patcher couldn't prepare to apply changes before the world finished loading: " + PatcherLog.Reason(e, useBaseException: true); }
+        } catch (Exception e) { return MarkerCheckWatch.Because("The patcher couldn't prepare to apply changes before the world finished loading: " + PatcherLog.Reason(e, useBaseException: true)); }
     }
 
     void BeforeNewGameStart() {

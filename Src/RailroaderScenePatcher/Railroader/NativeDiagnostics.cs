@@ -26,10 +26,23 @@ internal class NativeCurrentWarnings : ICurrentWarnings {
     }
 }
 
+internal sealed class MarkerCheckWatch {
+    MarkerCheckWatch(bool watched, string reason) {
+        Watched = watched;
+        Reason = reason;
+    }
+
+    internal static readonly MarkerCheckWatch None = new MarkerCheckWatch(false, "");
+    internal static MarkerCheckWatch Because(string reason) => new MarkerCheckWatch(true, reason);
+
+    internal bool Watched { get; }
+    internal string Reason { get; }
+}
+
 internal static class NativeRepairHooks {
     const string Id = "crankyant.scene-patcher.diagnostics";
     static HarmonyScope? harmony;
-    static Func<TrackMarker, string?>? beforeCheck;
+    static Func<TrackMarker, MarkerCheckWatch>? beforeCheck;
     static object? graph;
     static object? restoredMarker;
     static bool applying;
@@ -62,7 +75,7 @@ internal static class NativeRepairHooks {
         }
     }
 
-    internal static void Install(Func<TrackMarker, string?> beforeMarkerCheck) {
+    internal static void Install(Func<TrackMarker, MarkerCheckWatch> beforeMarkerCheck) {
         beforeCheck = beforeMarkerCheck;
         try {
             harmony = HarmonyHost.Install(Id, patcher => {
@@ -84,12 +97,12 @@ internal static class NativeRepairHooks {
     internal static void Reset() { warnings.Clear(); checkedMarkers.Clear(); graph = null; }
     internal static void Remove() { harmony?.Dispose(); harmony = null; beforeCheck = null; Reset(); Installation = Installation.Removed(); }
 
-    static string? TryEarly(TrackMarker? marker) {
-        if (applying || marker == null || !marker.gameObject.scene.IsValid() || ReferenceEquals(restoredMarker, marker)) return null;
+    static MarkerCheckWatch TryEarly(TrackMarker? marker) {
+        if (applying || marker == null || !marker.gameObject.scene.IsValid() || ReferenceEquals(restoredMarker, marker)) return MarkerCheckWatch.None;
         if (!ReferenceEquals(graph, Graph.Shared)) { Reset(); graph = Graph.Shared; }
-        if (Graph.Shared == null || !Graph.Shared.HasPopulatedCollections) return null;
+        if (Graph.Shared == null || !Graph.Shared.HasPopulatedCollections) return MarkerCheckWatch.None;
         applying = true;
-        try { return beforeCheck?.Invoke(marker); }
+        try { return beforeCheck?.Invoke(marker) ?? MarkerCheckWatch.None; }
         finally { applying = false; }
     }
 
@@ -105,8 +118,8 @@ internal static class NativeRepairHooks {
         try {
             var marker = __instance;
             if (marker == null || !marker.gameObject.scene.IsValid()) return;
-            var reason = TryEarly(marker);
-            if (reason == null) return;
+            var watch = TryEarly(marker);
+            if (!watch.Watched) return;
             var location = marker.Location;
             if (location.HasValue && location.Value.IsValid) return;
             if (String.IsNullOrEmpty(marker.id) || Resources.FindObjectsOfTypeAll<TrackMarker>().Count(m => m != null && m.gameObject.scene.IsValid() && m.id == marker.id) != 1) return;
@@ -115,7 +128,7 @@ internal static class NativeRepairHooks {
             var expected = "Track marker " + marker.id + " is not on the track at " + segment + " + " + distance.ToString("F1", CultureInfo.CurrentCulture) + "m and will have no effect.";
             var collector = MessageCollector.Shared;
             if (collector == null) return;
-            var state = new CheckState(marker, reason, expected, collector);
+            var state = new CheckState(marker, watch.Reason, expected, collector);
             collector.OnMessageAdded += state.Observe; collector.OnMessageUpdated += state.Observe;
             __state = state;
         } catch { }
