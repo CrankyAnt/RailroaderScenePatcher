@@ -85,6 +85,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         SearchTip = "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type.";
     internal const float DefaultWidth = OutlinerWidth, MinimumWidth = OutlinerWidth, RowDecoration = 80, OutlineIndent = 16f;
     const string OutlinerWidthKey = "window." + ScenePatchWindow.WindowIdentifier + ".outliner-width";
+    static readonly FeedbackPlace FitPlace = new("Fit", general: true);
 
     UIOutlineViewState state = new UIOutlineViewState();
     readonly OutlinerExpansion expansion = new OutlinerExpansion();
@@ -141,7 +142,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         var point = crossingNode?.Point;
         if (point == null) return;
         try { PatcherBehaviour.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2])); }
-        catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
+        catch (Exception e) { feedback.Report(PatcherBehaviour.FocusPlace, "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
     }
 
     internal void Draw(UIPanelBuilder builder) {
@@ -324,6 +325,6 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         var divider = NativePresentation.DividerWidth + 26;
         Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.LivePresentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
         var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-        if (wanted > width + 0.5f) feedback.Report("Fit", "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
+        if (wanted > width + 0.5f) feedback.Report(FitPlace, "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
     }
 }

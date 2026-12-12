@@ -11,20 +11,20 @@ internal sealed class RequestQueue {
     internal static bool ClearsConnectionsPreviewOnQueue(RequestKind kind) => kind != RequestKind.Gizmo;
     internal static FeedbackKind FeedbackKindFor(RequestKind kind) => kind == RequestKind.Gizmo ? FeedbackKind.Gizmo : FeedbackKind.Normal;
     readonly EditFeedback feedback;
-    (RequestKind Kind, string Place, string Action, Action Run)? pending;
+    (RequestKind Kind, FeedbackPlace Place, string Action, Action Run)? pending;
     bool running, refreshing;
-    readonly List<(string Place, string Action)> busyRefusals = new List<(string, string)>();
+    readonly List<(FeedbackPlace Place, string Action)> busyRefusals = new List<(FeedbackPlace, string)>();
     internal bool WaitingForTerrain { get; private set; }
     internal RequestQueue(EditFeedback feedback) { this.feedback = feedback ?? throw new ArgumentNullException(nameof(feedback)); }
     internal RequestKind? Kind => pending?.Kind;
-    internal string? Place => pending?.Place;
+    internal FeedbackPlace? Place => pending?.Place;
     internal bool Pending => pending != null;
     internal bool Busy => Pending || running || refreshing || WaitingForTerrain;
     internal void WaitForRefresh() { refreshing = true; }
     internal void Refreshed() { refreshing = false; }
     internal void WaitForTerrain() { WaitingForTerrain = true; }
     internal void ObserveTerrain(bool working) { if (!working) WaitingForTerrain = false; }
-    internal bool RefuseBusyInput(string place, string action) {
+    internal bool RefuseBusyInput(FeedbackPlace place, string action) {
         if (!Busy) return false;
         busyRefusals.Add((place, action));
         return true;
@@ -36,7 +36,7 @@ internal sealed class RequestQueue {
             feedback.AddNotice(refusal.Place, refusal.Action + reason, StatusTone.Bad);
         busyRefusals.Clear();
     }
-    internal void Enqueue(string place, string action, Action run, RequestKind kind = RequestKind.Other) {
+    internal void Enqueue(FeedbackPlace place, string action, Action run, RequestKind kind = RequestKind.Other) {
         if (Busy) throw new InvalidOperationException("Another edit is still running");
         pending = (kind, place, action, run ?? throw new ArgumentNullException(nameof(run)));
     }

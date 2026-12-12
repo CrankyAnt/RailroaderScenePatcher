@@ -15,12 +15,12 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Session;
 
-internal delegate void EditSubmit(string place, string action, SessionEdit change, bool consumes = false, bool guarded = true, string[]? submitted = null,
+internal delegate void EditSubmit(FeedbackPlace place, string action, SessionEdit change, bool consumes = false, bool guarded = true, string[]? submitted = null,
     string? result = null, RequestKind kind = RequestKind.Other, Action<bool>? completed = null, PlacementEffect effect = PlacementEffect.None);
 
 internal enum PlacementEffect { None, Fixes, Follows }
 
-internal delegate void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null,
+internal delegate void QueueRun(FeedbackPlace place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null,
     RequestKind kind = RequestKind.Other);
 
 internal delegate void SelectionStart(SelectionKind kind, SceneObservation? origin, TrackPickPurpose trackPurpose = TrackPickPurpose.Other);

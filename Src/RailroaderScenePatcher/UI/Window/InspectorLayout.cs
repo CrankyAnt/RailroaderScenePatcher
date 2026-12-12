@@ -29,9 +29,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
     const string ClearActivity = "Clear activity", DiscardPrepared = "Discard", ClearBinding = "Clear binding", ClearLocation = "Clear location";
-    const string TeleportNamePlace = "Teleport name", SetTeleportNameAction = "Set teleport name";
+    static readonly FeedbackPlace TeleportNamePlace = new("Teleport name");
+    const string SetTeleportNameAction = "Set teleport name";
     const string BellSound = "Bell sound", BellSoundTip = "Choose the crossing's bell sound. Choose None to silence the bell.";
-    const string PadLengthPlace = "Pad length";
+    static readonly FeedbackPlace BellSoundPlace = new(BellSound);
+    static readonly FeedbackPlace PadLengthPlace = new("Pad length");
     const float RefreshWidth = 75, LampSpacing = 4, LampGap = 3, InventoryWord = 66, SaveWord = 72;
     const float LeftBandWidth = RefreshWidth + 2 * (ScenePatcherUi.LampDot + LampGap) + InventoryWord + SaveWord + 3 * LampSpacing;
     static readonly string[] TrackLocationColumns = { "Segment", "End", "Distance" }, LengthColumn = { "Length" }, IdsColumn = { "IDs" };
@@ -669,7 +671,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         else if (currentIndex < 0) { currentIndex = labels.Count; labels.Add(current == CrossingBellChoice.None ? "None" : current == CrossingBellChoice.Default ? "Default" : current ?? "Unavailable"); }
         var picker = builder.AddDropdown(labels, currentIndex, index => {
             if (index >= options.Count || index == currentIndex) return;
-            ui.LivePresentation.Action(() => act.Edit(BellSound, SupportedEdits.BellSound, SessionEdits.SetCrossingBell(identity, options[index].Identifier)))();
+            ui.LivePresentation.Action(() => act.Edit(BellSoundPlace, SupportedEdits.BellSound, SessionEdits.SetCrossingBell(identity, options[index].Identifier)))();
         }).Tooltip(BellSound, EditReasons.Tooltip(BellSoundTip, block));
         var dropdown = picker.GetComponent<TMP_Dropdown>();
         dropdown.interactable = block == null;
@@ -720,7 +722,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         var block = Save.EditBlock ?? Unavailable(SupportedEdits.PadLength);
         var canClear = false;
         if (block == null) canClear = Inspected.HasPadLength;
-        ui.ValueRow(builder, PadLengthPlace, "m", LengthColumn, editFields.PadLength, 0, block,
+        ui.ValueRow(builder, PadLengthPlace.Name, "m", LengthColumn, editFields.PadLength, 0, block,
             "The total length of the pad along the track. Changing it rebuilds the pad at its track location.", _ => true, fieldWidth: 88, valueActions: new[] {
                 ScenePatcherUi.Slot("Set length", "Rebuild the pad with this length.", block, () => SetPadLength(identity)),
                 ScenePatcherUi.Slot("Clear length", "Restore the pad's length without this mod's setting.",
@@ -773,7 +775,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         act.Edit(PatcherBehaviour.SegmentsPlace, "Construction segments", SessionEdits.SetConstructionSegments(identity, ids), true, submitted: editFields.Segments);
     }
 
-    void EditTarget(TargetIdentity? identity, string place, string action, Func<TargetIdentity, SessionEdit> change, bool consumes = false, bool guarded = true,
+    void EditTarget(TargetIdentity? identity, FeedbackPlace place, string action, Func<TargetIdentity, SessionEdit> change, bool consumes = false, bool guarded = true,
         PlacementEffect effect = PlacementEffect.None) {
         if (identity != null) act.Edit(place, action, change(identity), consumes, guarded, effect: effect);
     }
@@ -943,33 +945,33 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             }
             state = intro + paused + problem + blocker + selectionError + candidateLine + details;
         } else if (guidedPanel.Enabled && !String.IsNullOrEmpty(guidedPanel.Recovery)) { source = "Guided task"; state = ScenePatcherUi.Literal(guidedPanel.Recovery); }
-        else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)); }
+        else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis) { source = ScenePatchFileRecoveryPanel.RecoveryPlace.Name; state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)); }
         else if (World.SelectionProblem != null) { source = World.SelectionProblem?.FromMarkings == true ? null : "World choice"; state = SelectionProblemMarkup; }
         else if (primary == EditFeedback.PrimaryMessage.Reported) { state = null; }
         else if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice && confirmation != null) { source = "World choice"; state = ScenePatcherUi.Tint(ScenePatcherUi.Green, "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)); }
         else if (!guidedPanel.Enabled && Inspected.Selected != null && Save.FooterEditBlock is string block) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block)); }
         else if (feedback.Recovery?.Kind != FailureKind.IncompleteCleanup && feedback.Recovery?.Kind != FailureKind.Blocked && Inspected.CleanupState is string cleanup) { source = "Editing"; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, cleanup); }
-        else if (!guidedPanel.Enabled && HoldWarning is string warning) { source = PatcherBehaviour.ActivityPlace; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning); }
+        else if (!guidedPanel.Enabled && HoldWarning is string warning) { source = PatcherBehaviour.ActivityPlace.Name; state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning); }
 
         var messages = feedback.Messages;
         var messageArea = ui.LivePresentation.Scroll(builder, messageHeight, lines => {
-            gizmoDragMessage = ScenePatcherUi.MessageSlot(lines, PatcherBehaviour.GizmoPlace, ScenePatcherUi.Literal(WorldState.GizmoDragging), false).gameObject;
-            padDragMessage = ScenePatcherUi.MessageSlot(lines, PatcherBehaviour.BindingPlace, ScenePatcherUi.Literal(PadBindingWindow.PadGizmoDragging), false).gameObject;
+            gizmoDragMessage = ScenePatcherUi.MessageSlot(lines, PatcherBehaviour.GizmoPlace.Name, ScenePatcherUi.Literal(WorldState.GizmoDragging), false).gameObject;
+            padDragMessage = ScenePatcherUi.MessageSlot(lines, PatcherBehaviour.BindingPlace.Name, ScenePatcherUi.Literal(PadBindingWindow.PadGizmoDragging), false).gameObject;
             ShowLiveGizmoDrag(World.GizmoActive);
             var firstReport = 0;
             if (state is { Length: > 0 }) ScenePatcherUi.MessageSlot(lines, source, state, false);
             else if (messages.Count != 0) { ReportSlot(0); firstReport = 1; }
             if (World.PreparedSnap != null && guidedPanel.Enabled && guidedPanel.Step == GuidedTaskStep.Values)
-                ScenePatcherUi.MessageSlot(lines, GuidedTaskPanel.GuidedPlace, "Click Next to review the snap.", false);
+                ScenePatcherUi.MessageSlot(lines, GuidedTaskPanel.GuidedPlace.Name, "Click Next to review the snap.", false);
             for (var i = firstReport; i < messages.Count; i++) ReportSlot(i);
             if ((primary == EditFeedback.PrimaryMessage.ConfirmedChoice || primary == EditFeedback.PrimaryMessage.Reported) && EditFeedback.HasBackupNotice(version))
-                ScenePatcherUi.MessageSlot(lines, ScenePatchFileRecoveryPanel.RecoveryPlace, ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)), true);
+                ScenePatcherUi.MessageSlot(lines, ScenePatchFileRecoveryPanel.RecoveryPlace.Name, ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)), true);
 
             void ReportSlot(int i) {
                 var message = messages[i]; var older = i > 0;
                 var tone = ScenePatcherUi.ToneColor(message.Tone);
-                var text = EditFeedback.WithoutSource(message.Source, message.Text);
-                ScenePatcherUi.MessageSlot(lines, message.Source, ScenePatcherUi.PathBreaks(tone == null ? ScenePatcherUi.Literal(text) : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)), older);
+                var text = EditFeedback.WithoutSource(message.Source.Name, message.Text);
+                ScenePatcherUi.MessageSlot(lines, message.Source.Name, ScenePatcherUi.PathBreaks(tone == null ? ScenePatcherUi.Literal(text) : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)), older);
             }
         }, false);
         var messageScroll = messageArea.GetComponent<ScrollRect>();

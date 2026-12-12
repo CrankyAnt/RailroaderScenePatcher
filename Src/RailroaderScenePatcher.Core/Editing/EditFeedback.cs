@@ -21,8 +21,14 @@ internal readonly struct FileVersionSnapshot(object? owner, FileVersionState sta
     internal bool HasBackupNotice => lastBackup != null && message != null && hasDiagnostics;
 }
 
+internal sealed class FeedbackPlace(string name, bool general = false, bool fileLevel = false) {
+    internal string Name => name;
+    internal bool General => general;
+    internal bool FileLevel => fileLevel;
+}
+
 internal sealed class EditFeedback {
-    internal const string CopyIdPlace = "Copy ID", HistoryPlace = "Undo/Redo", GizmoPlace = "Gizmo";
+    internal static readonly FeedbackPlace CopyIdPlace = new("Copy ID", general: true), HistoryPlace = new("Undo/Redo", fileLevel: true), GizmoPlace = new("Gizmo");
     internal const string UnchangedResult = "The object already has this value.";
 
     internal static string EditResult(string action, bool unchanged, bool reverted, string? completed) =>
@@ -62,13 +68,12 @@ internal sealed class EditFeedback {
     internal static string BackupNotice(FileVersionSnapshot? version) =>
         "Scene Patcher backed up the original file at " + version?.LastBackup + ". " + version?.Message;
 
-    internal sealed class Message(string source, string text, StatusTone tone, long order, bool followUp, bool general, bool kept, FeedbackKind kind, RefusalCode refusalCode) {
-        internal string Source => source;
+    internal sealed class Message(FeedbackPlace source, string text, StatusTone tone, long order, bool followUp, bool kept, FeedbackKind kind, RefusalCode refusalCode) {
+        internal FeedbackPlace Source => source;
         internal string Text => text;
         internal StatusTone Tone => tone;
         internal long Order => order;
         internal bool FollowUp => followUp;
-        internal bool General => general;
         internal bool Kept => kept;
         internal FeedbackKind Kind => kind;
         internal RefusalCode RefusalCode => refusalCode;
@@ -76,18 +81,16 @@ internal sealed class EditFeedback {
     }
 
     internal Recovery? Recovery => messages.Select(m => m.Recovery).FirstOrDefault(r => r != null);
-    internal readonly HashSet<string> GeneralPlaces = new HashSet<string>(StringComparer.Ordinal);
-    Message New(string place, string message, StatusTone tone, bool followUp, FeedbackKind kind = FeedbackKind.Normal, RefusalCode refusalCode = RefusalCode.None) =>
-        new Message(place, message ?? "", tone, ++messageOrder, followUp, GeneralPlaces.Contains(place), ReferenceEquals(inspected, released), kind, refusalCode);
+    Message New(FeedbackPlace place, string message, StatusTone tone, bool followUp, FeedbackKind kind = FeedbackKind.Normal, RefusalCode refusalCode = RefusalCode.None) =>
+        new Message(place, message ?? "", tone, ++messageOrder, followUp, ReferenceEquals(inspected, released), kind, refusalCode);
 
     readonly List<Message> messages = new List<Message>();
     internal IReadOnlyList<Message> Messages => messages;
-    internal string? Place => messages.Count == 0 ? null : messages[0].Source;
+    internal FeedbackPlace? Place => messages.Count == 0 ? null : messages[0].Source;
     internal string Result => messages.Count == 0 ? "" : messages[0].Text;
     internal Func<string, string>? Describe;
-    internal readonly HashSet<string> FilePlaces = new HashSet<string>(StringComparer.Ordinal);
     internal string LogLine(string message, string objectPath, string fileLabel) =>
-        LogEntry(Place, Place != null && FilePlaces.Contains(Place) ? fileLabel : objectPath, message);
+        LogEntry(Place?.Name, Place is { FileLevel: true } ? fileLabel : objectPath, message);
     void Log() { var result = Result; var describe = Describe; PatcherLog.Debug(() => describe == null ? result : describe(result)); }
 
     (string Text, StatusTone Tone)? pendingHistoryNotice;
@@ -113,7 +116,7 @@ internal sealed class EditFeedback {
     string? context;
     internal void View(string key, bool preserve = false) {
         if (key == context) return;
-        if (context != null && !preserve) messages.RemoveAll(m => !m.General && !m.Kept);
+        if (context != null && !preserve) messages.RemoveAll(m => !m.Source.General && !m.Kept);
         context = key;
     }
 
@@ -121,20 +124,22 @@ internal sealed class EditFeedback {
     internal void ChoiceStarted() { messages.RemoveAll(m => !m.Kept); }
     internal void InventoryCurrent() { messages.RemoveAll(m => m.RefusalCode == RefusalCode.StaleInventory); }
 
-    internal void Report(string place, string message, StatusTone tone, FeedbackKind kind = FeedbackKind.Normal, RefusalCode refusalCode = RefusalCode.None) {
+    internal Message Report(FeedbackPlace place, string message, StatusTone tone, FeedbackKind kind = FeedbackKind.Normal, RefusalCode refusalCode = RefusalCode.None) {
         if (kind == FeedbackKind.Gizmo) messages.RemoveAll(m => m.Kind != FeedbackKind.CopyId || m.FollowUp);
         else messages.Clear();
-        messages.Insert(0, New(place, message, tone, false, kind, refusalCode));
+        var reported = New(place, message, tone, false, kind, refusalCode);
+        messages.Insert(0, reported);
         Log();
+        return reported;
     }
-    internal void Report(string place, (string Text, StatusTone Tone) message, FeedbackKind kind = FeedbackKind.Normal) => Report(place, message.Text, message.Tone, kind);
-    internal void Follow(string place, string message, StatusTone tone) { messages.RemoveAll(m => m.FollowUp); messages.Insert(0, New(place, message, tone, true)); Log(); }
-    internal void AddNotice(string place, string message, StatusTone tone) { messages.Insert(0, New(place, message, tone, false)); Log(); }
+    internal void Report(FeedbackPlace place, (string Text, StatusTone Tone) message, FeedbackKind kind = FeedbackKind.Normal) => Report(place, message.Text, message.Tone, kind);
+    internal void Follow(FeedbackPlace place, string message, StatusTone tone) { messages.RemoveAll(m => m.FollowUp); messages.Insert(0, New(place, message, tone, true)); Log(); }
+    internal void AddNotice(FeedbackPlace place, string message, StatusTone tone) { messages.Insert(0, New(place, message, tone, false)); Log(); }
 
     object? observedOwner;
     FileVersionState observedState;
     string? observedMessage, observedBackup;
-    internal bool ObserveFileVersion(FileVersionSnapshot version, string place) {
+    internal bool ObserveFileVersion(FileVersionSnapshot version, FeedbackPlace place) {
         var changed = !ReferenceEquals(observedOwner, version.Owner) || observedState != version.State
             || observedMessage != version.Message || observedBackup != version.LastBackup;
         if (changed) messages.RemoveAll(m => m.Source == place);
@@ -142,19 +147,19 @@ internal sealed class EditFeedback {
         return changed;
     }
 
-    internal void ClearPlace(string place) { messages.RemoveAll(m => m.Source == place && !m.Kept); }
-    internal void Withdraw(string place, string message) { messages.RemoveAll(m => m.Source == place && m.Text == message); }
+    internal void ClearPlace(FeedbackPlace place) { messages.RemoveAll(m => m.Source == place && !m.Kept); }
+    internal void Withdraw(Message message) { messages.Remove(message); }
 
-    internal void Refuse(string place, string action, Refusal? refusal, FeedbackKind kind = FeedbackKind.Normal) {
+    internal void Refuse(FeedbackPlace place, string action, Refusal? refusal, FeedbackKind kind = FeedbackKind.Normal) {
         var code = refusal?.Code ?? RefusalCode.None;
         Report(place, action + " refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail)), StatusTone.Bad, kind, code);
     }
-    internal void Refuse(string place, string action, string? reason, FeedbackKind kind = FeedbackKind.Normal) =>
+    internal void Refuse(FeedbackPlace place, string action, string? reason, FeedbackKind kind = FeedbackKind.Normal) =>
         Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad, kind);
-    internal void Refuse(string place, string action, Exception exception, bool useBaseException = false, FeedbackKind kind = FeedbackKind.Normal) =>
+    internal void Refuse(FeedbackPlace place, string action, Exception exception, bool useBaseException = false, FeedbackKind kind = FeedbackKind.Normal) =>
         Report(place, action + " refused. " + EditReasons.Sentence(PatcherLog.Reason(exception, useBaseException)), StatusTone.Bad, kind, Refusal.CodeOf(exception));
 
-    internal bool Run(string place, string action, string? blocked, SceneInventory? inventory, SceneObservation? selected, Func<InspectedTarget, Outcome?> change,
+    internal bool Run(FeedbackPlace place, string action, string? blocked, SceneInventory? inventory, SceneObservation? selected, Func<InspectedTarget, Outcome?> change,
         Func<SceneObservation, InspectedTarget>? pin = null, string? completed = null, Func<Outcome?>? guard = null,
         StatusTone completedTone = StatusTone.Good) {
         if (blocked != null) { Refuse(place, action, blocked); return false; }
@@ -173,7 +178,7 @@ internal sealed class EditFeedback {
         return true;
     }
 
-    void ReportFailure(string place, string action, SceneObservation selected, Outcome outcome) {
+    void ReportFailure(FeedbackPlace place, string action, SceneObservation selected, Outcome outcome) {
         if (RecoveryGuidance.For(outcome) is not { } recovery) return;
         var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
         var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;

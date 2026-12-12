@@ -29,7 +29,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     WorldChoice worldChoice, (Action<CoveragePick> BeginPick, Action CancelSelection) world,
     (Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark, Func<CircuitRoute, GameObject?, IslandSpan?> Propose,
         Func<CircuitRoute?, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<string>> Warnings) track) {
-    const string CoveragePlace = PatcherBehaviour.CoveragePlace;
+    static readonly FeedbackPlace CoveragePlace = PatcherBehaviour.CoveragePlace;
 
     sealed class CrossingConnectionsState {
         internal CircuitKey? Circuit;

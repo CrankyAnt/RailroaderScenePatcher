@@ -26,9 +26,10 @@ namespace RailroaderScenePatcher.Session;
 
 public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     internal const string Version = "0.5.0";
-    internal const string BindingPlace = "Track binding", PlacementPlace = "Placement", GizmoPlace = EditFeedback.GizmoPlace, SnapPlace = "Snap",
-        ActivityPlace = "Activity", ModificationPlace = "Modification", SavePlace = "Save", TerrainPlace = "Terrain output",
-        CoveragePlace = "Crossing coverage", WreckPlace = "Start derailed", SegmentsPlace = "Construction segments", FollowPlace = "Follow";
+    internal static readonly FeedbackPlace BindingPlace = new("Track binding"), PlacementPlace = new("Placement"), GizmoPlace = EditFeedback.GizmoPlace,
+        SnapPlace = new("Snap"), ActivityPlace = new("Activity"), ModificationPlace = new("Modification", general: true),
+        SavePlace = new("Save", general: true, fileLevel: true), TerrainPlace = new("Terrain output"), CoveragePlace = new("Crossing coverage"),
+        WreckPlace = new("Start derailed"), SegmentsPlace = new("Construction segments"), FollowPlace = new("Follow"), FocusPlace = new("Focus");
     const double InventoryCheckBudgetMs = 2, EditCheckBudgetMs = 8;
     const float ComparedSeconds = 120;
 
@@ -84,7 +85,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     CrossingObjectScene? crossingObjectScene;
     NativeOverlapNotices? overlapNotices;
     EditDrafts? pendingEditDrafts;
-    string? placementFeedbackPlace;
+    FeedbackPlace? placementFeedbackPlace;
     RequestQueue? requests;
     (long Signs, long Masks) editTerrain;
 
@@ -93,7 +94,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     readonly HashSet<string> reported = new HashSet<string>();
     readonly List<string> diagnostics = new List<string>(), editedDiagnostics = new List<string>();
     readonly InventoryPresentationState inventoryPresentation = new InventoryPresentationState();
-    readonly EditFeedback feedback = NewFeedback();
+    readonly EditFeedback feedback = new EditFeedback();
     readonly string[] placementFields = { "", "", "", "", "", "" };
     readonly string[] binding = { "", "a", "" };
     readonly string[] segmentFields = { "" };
@@ -188,7 +189,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     InspectorSnapshot Snapshot() => new InspectorSnapshot(
-        new InspectorSnapshot.SaveState(attachment, editingStatus, Requests.Place, ChangeStamp,
+        new InspectorSnapshot.SaveState(attachment, editingStatus, Requests.Place?.Name, ChangeStamp,
             (Edit: EditBlock(), Modification: IsStarter ? StarterBlock() : ObjectEditBlock(), Footer: FooterEditBlock(), WindowLock: WindowLockReason)),
         new InspectorSnapshot.InspectedState(Selected, inventory, attachment, capabilities, (DefinitionsStale: definitions.Stale, Editable: Editable, HoldsSegments: HoldsConstructionSegments,
             MovesCrossingSetup: crossingCoverageScene?.MovesSetup == true, MovesCrossing: crossingObjectScene?.MovesCrossing == true), severalModifications,
@@ -239,13 +240,6 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     bool Editable => Selected != null && ObjectOperations.EditableStructure(Selected.Identity.Structure) && Selected.Handle is GameObject;
     bool HoldsConstructionSegments => Selected != null && (Selected.Identity.Structure == ConstructionSceneryScene.Structure
         || (Selected.Identity.Structure == SceneObjects.Structure && Selected.Handle is GameObject root && ConstructionSegmentNative.On(root) != null));
-
-    static EditFeedback NewFeedback() {
-        var created = new EditFeedback();
-        foreach (var place in new[] { ModificationPlace, SavePlace, EditFeedback.CopyIdPlace, "Fit" }) created.GeneralPlaces.Add(place);
-        foreach (var place in new[] { SavePlace, FilePanel.ImportPlace, ScenePatchFileRecoveryPanel.RecoveryPlace, EditFeedback.HistoryPlace }) created.FilePlaces.Add(place);
-        return created;
-    }
 
     internal void Initialize(IModContext value) {
         EnsureCollaborators();
@@ -565,13 +559,13 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         fullRefresh = true; refreshTarget = null; refreshFrame = Time.frameCount + 2;
         inventory?.CancelFreshnessCheck();
     }
-    void RefreshAfterEdit(EditDrafts? drafts, string? placementPlace = null) {
+    void RefreshAfterEdit(EditDrafts? drafts, FeedbackPlace? placementPlace = null) {
         refreshFrame = Time.frameCount + 2; refreshTarget = Selected; pendingEditDrafts = drafts;
         placementFeedbackPlace = placementPlace;
         Requests.WaitForRefresh();
         inventory?.CancelFreshnessCheck();
     }
-    void ReportPartMembership(string? place, SceneObservation? before, SceneObservation? after) {
+    void ReportPartMembership(FeedbackPlace? place, SceneObservation? before, SceneObservation? after) {
         if (place == null || before == null || after == null || !ReferenceEquals(before.Handle, after.Handle) || before.SeparatePart == after.SeparatePart) return;
         var entries = inventory?.Entries;
         if (after.SeparatePart && OutlinerGrouping.SplitFromDissolved(entries, after)) {
@@ -872,7 +866,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                     session.IncompleteOperation + "|" + attachment.Fault.Text;
             }
         } catch (Exception e) { outstanding = PatcherLog.Reason(e, useBaseException: true)!; }
-        return String.Join("|", Guided.Enabled, Guided.Step, Guided.Kind, Guided.Message, Guided.Recovery, Inspector.ActiveTab, presentation?.HelpRegion, Inspector.CandidateDetails, Inspector.GizmoTool, Requests.Place, status, scene?.Status, inventory?.IsStale, inventory?.StaleReason, definitions.Stale, editingStatus, feedback.Place, feedback.Result,
+        return String.Join("|", Guided.Enabled, Guided.Step, Guided.Kind, Guided.Message, Guided.Recovery, Inspector.ActiveTab, presentation?.HelpRegion, Inspector.CandidateDetails, Inspector.GizmoTool, Requests.Place?.Name, status, scene?.Status, inventory?.IsStale, inventory?.StaleReason, definitions.Stale, editingStatus, feedback.Place?.Name, feedback.Result,
             scenePatchFileInspection, String.Join("\n", diagnostics), selectionProblem?.Text, inputBlocker?.WorldInputProblem,
             pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
             pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
@@ -1198,7 +1192,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }
     }
 
-    void RefuseClickLocation(string place, string action, Exception exception) =>
+    void RefuseClickLocation(FeedbackPlace place, string action, Exception exception) =>
         feedback.Refuse(place, action, PatcherLog.Reason(exception, useBaseException: true)!.TrimEnd('.') + ". " + WindowGuidance.EnterByHand);
 
     internal string? EditBlock() => ObjectEditBlock() ?? severalModifications;
@@ -1326,13 +1320,13 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void BeginEdit() { EndWorldEditAction(); presentation?.ClearFocus(); }
-    void QueueRun(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused, RequestKind kind) => Queue(place, action, run, refused, kind: kind);
+    void QueueRun(FeedbackPlace place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused, RequestKind kind) => Queue(place, action, run, refused, kind: kind);
 
-    void SubmitEdit(string place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind, Action<bool>? completed,
+    void SubmitEdit(FeedbackPlace place, string action, SessionEdit change, bool consumes, bool guarded, string[]? submitted, string? result, RequestKind kind, Action<bool>? completed,
         PlacementEffect effect) =>
         Edit(place, action, change, consumes, completed, guarded, submitted, result, kind, effect);
 
-    void Edit(string place, string action, SessionEdit change, bool consumes = false, Action<bool>? completed = null, bool guarded = true, string[]? submitted = null, string? result = null, RequestKind kind = RequestKind.Other,
+    void Edit(FeedbackPlace place, string action, SessionEdit change, bool consumes = false, Action<bool>? completed = null, bool guarded = true, string[]? submitted = null, string? result = null, RequestKind kind = RequestKind.Other,
         PlacementEffect effect = PlacementEffect.None) {
         BeginEdit();
         Queue(place, action, pin => {
@@ -1350,7 +1344,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         }, () => completed?.Invoke(false), kind: kind);
     }
 
-    void Queue(string place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null, bool retryOnHistoryChange = false, RequestKind kind = RequestKind.Other) {
+    void Queue(FeedbackPlace place, string action, Action<Func<SceneObservation, InspectedTarget>> run, Action? refused = null, bool retryOnHistoryChange = false, RequestKind kind = RequestKind.Other) {
         CompleteSteppedRefresh();
         void Refuse(string reason) { feedback.Refuse(place, action, reason, RequestQueue.FeedbackKindFor(kind)); refused?.Invoke(); }
         if (Requests.RefuseBusyInput(place, action)) { refused?.Invoke(); return; }
@@ -1536,7 +1530,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             var point = FocusTarget.Point(entry.Family, new double[] { map.x, map.y, map.z }, TrackPoints(entry), out var refusal);
             if (point == null) throw new InvalidOperationException(refusal);
             JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
-        } catch (Exception e) { feedback.Report("Focus", "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
+        } catch (Exception e) { feedback.Report(FocusPlace, "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
     }
 
     double[][]? TrackPoints(SceneObservation entry) {

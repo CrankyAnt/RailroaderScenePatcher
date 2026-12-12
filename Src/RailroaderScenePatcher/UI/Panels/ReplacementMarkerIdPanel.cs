@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.UI.Panels;
 internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
     EditFeedback feedback, EditSubmit edit, (Func<string?> Edit, Func<string?> Starter, Func<string, string?> Unavailable) blocks,
     (Action<SceneObservation> Select, Action<string> ShowTab, Func<GuidedTaskKind, string?> GuidedBlock, Action<GuidedTaskKind> StartGuided) actions) {
-    internal const string MarkerIdPlace = "Marker ID";
+    internal static readonly FeedbackPlace MarkerIdPlace = new("Marker ID");
     internal sealed class SharerReading(object? handle, int frame) {
         internal readonly object? Handle = handle;
         internal readonly int Frame = frame;

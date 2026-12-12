@@ -24,7 +24,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         Func<string[], double[]?, SceneObservation?, Placement?> EnteredPlacement) inspector,
     WorldChoice worldChoice, (SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Action CancelGizmo) world,
     (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
-    internal const string GuidedPlace = "Guided task";
+    internal static readonly FeedbackPlace GuidedPlace = new("Guided task");
     const string GuidedRecovery = "Click Target to discard the draft. Click Refresh, then inspect the object and start again.";
     const string GuidedValuesRecovery = "Click Back to correct the values or click Target to start again.";
     const string WaitForCheck = "Wait for the scene check to finish.";
@@ -48,7 +48,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     internal string[] DraftFields => guidedFields;
     internal bool SnapValues => guided.Step == GuidedTaskStep.Values && guided.Kind == GuidedTaskKind.Snap;
     internal bool TrackValues => guided.Step == GuidedTaskStep.Values && (guided.Kind == GuidedTaskKind.Binding || guided.Kind == GuidedTaskKind.StarterPlacement);
-    internal string FeedbackView() => GuidedPlace + "/" + guided.Step;
+    internal string FeedbackView() => GuidedPlace.Name + "/" + guided.Step;
     bool IsStarter => selected()?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => selected()?.Identity.Structure == CrossingPadScene.Structure;
     string? Wait() => session.Pending() ? WaitForCheck : null;
@@ -404,7 +404,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     }
 
     void Apply() {
-        string place, action; bool consumes; var requestKind = RequestKind.Other; var effect = PlacementEffect.None;
+        FeedbackPlace place; string action; bool consumes; var requestKind = RequestKind.Other; var effect = PlacementEffect.None;
         var location = EnteredEditValues.TrackLocation(guidedFields);
         var markerId = guided.Kind == GuidedTaskKind.MarkerId ? guidedFields[0] : null;
         switch (guided.Kind) {

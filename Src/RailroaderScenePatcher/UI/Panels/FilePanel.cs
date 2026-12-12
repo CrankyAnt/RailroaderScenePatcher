@@ -16,7 +16,7 @@ namespace RailroaderScenePatcher.UI.Panels;
 
 internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> attachment, EditFeedback feedback, ScenePatchFileRecoveryPanel recovery,
     (Action VersionChanged, Action Inspect, Action ReadPlacement, Func<EditDrafts?> ReadDrafts, Action<EditDrafts?> RestoreDrafts, Func<Func<Outcome>, Outcome> TrackTerrain) session) {
-    internal const string ImportPlace = "Import";
+    internal static readonly FeedbackPlace ImportPlace = new("Import", fileLevel: true);
 
     internal FilePanelState.Kind Kind => FilePanelState.Of(attachment()?.Session.FilePanelSnapshot);
     internal bool Locked => Kind != FilePanelState.Kind.None;

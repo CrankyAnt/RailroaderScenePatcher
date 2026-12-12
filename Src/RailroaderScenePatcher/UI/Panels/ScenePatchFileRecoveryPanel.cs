@@ -16,11 +16,11 @@ namespace RailroaderScenePatcher.UI.Panels;
 
 internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEditorAttachment?> attachment, EditFeedback feedback,
     (Action Inspect, Action ReadPlacement, Action VersionChanged, Action EditingReady, Action<ScenePatchFileResult?> ReplaceDiagnostics) session) {
-    internal const string RecoveryPlace = "Scene patch file";
+    internal static readonly FeedbackPlace RecoveryPlace = new("Scene patch file", fileLevel: true);
     enum RecoveryStep { None, ReviewReread, ReviewFreshStart }
 
     RecoveryStep recoveryStep;
-    string? freshStartMessage;
+    EditFeedback.Message? freshStartMessage;
     bool freshStartSeen;
 
     internal static string FullDiagnosis(IReadOnlyList<ScenePatchFileDiagnostic> problems, string? versionMessage) => problems.Count == 0 ? (versionMessage ?? "") : String.Join("\n\n",
@@ -60,7 +60,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         if (current.FreshStartPending) { freshStartSeen = true; return; }
         if (!freshStartSeen) return;
         freshStartSeen = false;
-        if (freshStartMessage != null) { feedback.Withdraw(RecoveryPlace, freshStartMessage); freshStartMessage = null; }
+        if (freshStartMessage != null) { feedback.Withdraw(freshStartMessage); freshStartMessage = null; }
         session.ReplaceDiagnostics(null);
         session.Inspect();
         ui.Presentation?.RequestRefresh();
@@ -131,8 +131,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         var current = attachment()!.Session;
         session.EditingReady();
         if (current.FreshStartPending) {
-            freshStartMessage = "Start fresh completed. The original is backed up at " + current.LastBackup + ". Save replaces it with an empty scene patch file.";
-            feedback.Report(RecoveryPlace, freshStartMessage, StatusTone.Good);
+            freshStartMessage = feedback.Report(RecoveryPlace, "Start fresh completed. The original is backed up at " + current.LastBackup + ". Save replaces it with an empty scene patch file.", StatusTone.Good);
         } else {
             var (reread, tone) = FilePanelState.RereadCompleted(current.LastReread);
             feedback.Report(RecoveryPlace, reread, tone);

@@ -22,20 +22,20 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
     const string RemoveAllModifications = "Remove all modifications";
     const string RemoveEmptyFile = "Remove empty scene patch file";
     const string CleanupPending = "Save will remove the empty scene patch file and the Scene Patcher dependency.";
-    const string RecoveryPlace = ScenePatchFileRecoveryPanel.RecoveryPlace;
+    static readonly FeedbackPlace RecoveryPlace = ScenePatchFileRecoveryPanel.RecoveryPlace;
 
     internal string? CleanupCommandBlock() => session.WindowLock() ?? session.EditingBlock()
         ?? (attachment()?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
         ?? (session.Busy() ? "Wait for the current edit to finish." : null);
 
-    internal void RemoveWithCleanup(TargetIdentity identity, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) =>
+    internal void RemoveWithCleanup(TargetIdentity identity, FeedbackPlace place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) =>
         RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
-    internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, string place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) {
+    internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, FeedbackPlace place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) {
         Review(place, InspectorLayout.RemoveModification, "Removing this modification leaves the scene patch file empty.",
             editor => editor.Session.CleanupForRemoval(targets), sameTarget, (choice, validate) => remove(choice, validate), () => remove(null, null));
     }
 
-    void Review(string place, string action, string introduction,
+    void Review(FeedbackPlace place, string action, string introduction,
         Func<MapEditorAttachment, IReadOnlyList<string>?> content, Func<bool> sameTarget, Action<EmptyFileChoice, Action> apply,
         Action? proceedWithoutQuestion = null) {
         if (CleanupCommandBlock() is string reason) { feedback.Refuse(place, action, reason); return; }

@@ -26,7 +26,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     (Action<SceneObservation, string> InspectOn, Func<string?> EditingBlock, Func<bool> Pending, Func<bool> Busy, Func<bool> FileLocked, Action EndEdits,
         Func<Func<Outcome>, Outcome> TrackTerrain, Action ModObjectsChanged, Func<Vector2?> WorldClick) session) {
     const string TabWithoutFirstClickEdits = ScenePatcherUi.PlacementTab;
-    const string DuplicatePlace = "Duplicate";
+    static readonly FeedbackPlace DuplicatePlace = new("Duplicate");
 
     sealed class PlacingPointer : IPlacingPointer {
         internal Vector2? At, Click;
@@ -212,7 +212,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
 
     internal void Draw(UIPanelBuilder builder) {
         var source = duplicate.Source!;
-        ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
+        ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace.Name, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
         ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(InventoryPresentationState.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
         ScenePatcherUi.Heading(builder, "Object", null, null).Height(30);
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
