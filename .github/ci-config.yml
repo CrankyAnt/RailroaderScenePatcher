@@ -18,8 +18,6 @@ parts:
       - Src/RailroaderScenePatcher/
       - Directory.Build.props
       - .editorconfig
-      - Src/.editorconfig
-      - Tests/.editorconfig
   powershell-test:
     scripts:
       - script: Tests/CodeChecks/Test-CodeHygiene.ps1
@@ -31,9 +29,6 @@ parts:
           - Tests/CodeChecks/**
           - Directory.Build.props
           - .editorconfig
-          - Src/.editorconfig
-          - Tests/.editorconfig
-          - Tools/.editorconfig
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher
