@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UObject = UnityEngine.Object;
@@ -22,6 +23,7 @@ internal sealed class FieldReader
     static readonly ConditionalWeakTable<object, ManagedId> managedIds = new ConditionalWeakTable<object, ManagedId>();
     static long nextManagedId;
     readonly Dictionary<Type, FieldInfo[]> fields = new Dictionary<Type, FieldInfo[]>();
+    readonly Dictionary<Type, Dictionary<string, string>> enumTexts = new Dictionary<Type, Dictionary<string, string>>();
     readonly IDictionary<string, int> omissions;
     JArray edges = new JArray();
     int remaining;
@@ -95,7 +97,7 @@ internal sealed class FieldReader
         if (value is IntPtr || value is UIntPtr || value is Delegate || value is MemberInfo || value is IEnumerator
             || value is System.Threading.Tasks.Task || value is Stream)
             return Omit("opaque handle, delegate, metadata, iterator, task or stream");
-        if (type.IsEnum) return new JObject { ["name"] = Enum.Format(type, value, "G"), ["value"] = Enum.Format(type, value, "D") };
+        if (type.IsEnum) return EnumValue(type, value);
         if (type.IsPrimitive && !type.IsPointer || value is decimal)
             return value is char character ? new JValue(character.ToString()) : new JValue(value);
         if (value is Vector2 v2) return new JArray(v2.x, v2.y);
@@ -152,6 +154,20 @@ internal sealed class FieldReader
             return Omit("network state");
         return new JObject { ["type"] = type.FullName, ["managedId"] = type.IsValueType ? (long?)null : Id(value),
             ["fields"] = Fields(value, path, depth + 1) };
+    }
+
+    JToken EnumValue(Type type, object value)
+    {
+        if (!enumTexts.TryGetValue(type, out var texts))
+        {
+            texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var member in type.GetFields(BindingFlags.Public | BindingFlags.Static))
+                if (member.GetCustomAttribute<EnumMemberAttribute>()?.Value is { } text) texts[member.Name] = text;
+            enumTexts[type] = texts;
+        }
+        var name = Enum.GetName(type, value);
+        if (name != null && texts.TryGetValue(name, out var memberText)) return new JValue(memberText);
+        return new JObject { ["name"] = Enum.Format(type, value, "G"), ["value"] = Enum.Format(type, value, "D") };
     }
 
     JObject Reference(UObject value, string path)

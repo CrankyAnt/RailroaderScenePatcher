@@ -63,7 +63,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
     JObject? request;
     JObject? initial;
     JArray? bindings;
-    string state = ProbeState.Idle.Text();
+    ProbeState state = ProbeState.Idle;
     object? harmony;
     int droppedFrames, droppedCalls, captureErrors;
     IReadOnlyList<ProbeTarget> targets = [];
@@ -171,11 +171,6 @@ internal sealed class PerformanceObserver : MonoBehaviour {
 
     string Folder => dir ?? throw new InvalidOperationException("probe output directory is not configured");
 
-    ProbeState State {
-        get => ProbeStates.Parse(state);
-        set => state = value.Text();
-    }
-
     public void Init(string path) {
         var c = ProbeFiles.Read(Path.Combine(path, "PerformanceProbe.config.json"));
         if (!c.Properties().Select(x => x.Name).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(ConfigFields))
@@ -198,7 +193,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
         } catch (Exception) {
         }
         request = null;
-        State = ProbeState.Disabled;
+        state = ProbeState.Disabled;
         Debug.LogError(Tag + "DISABLED: " + reason
             + ". No performance windows will be recorded; requests are answered with status rejected.");
         if (watch != null) AbortWatch("probe disabled: " + reason);
@@ -207,8 +202,8 @@ internal sealed class PerformanceObserver : MonoBehaviour {
 
     public void Loaded() {
         if (watch != null) AbortWatch("world loaded during watch");
-        if (State == ProbeState.Disabled) return;
-        if (State != ProbeState.Idle) Abort("world loaded during window");
+        if (state == ProbeState.Disabled) return;
+        if (state != ProbeState.Idle) Abort("world loaded during window");
         epoch++;
         epochId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
         loadedUtc = DateTimeOffset.UtcNow;
@@ -223,7 +218,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
         loaded = false;
         if (watch != null) AbortWatch("world unloaded");
         if (audio != null) AbortAudio("world unloaded", "world unloaded");
-        if (State != ProbeState.Idle && State != ProbeState.Disabled) Abort("world unloaded");
+        if (state != ProbeState.Idle && state != ProbeState.Disabled) Abort("world unloaded");
     }
 
     void Preflight() {
@@ -333,7 +328,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
         }
         try {
             long now = Stopwatch.GetTimestamp();
-            if (State == ProbeState.Recording) {
+            if (state == ProbeState.Recording) {
                 long product, ui;
                 lock (Gate) {
                     product = frameProduct;
@@ -360,8 +355,8 @@ internal sealed class PerformanceObserver : MonoBehaviour {
             }
             if (now < nextPoll) return;
             nextPoll = now + frequency / 4;
-            if (State == ProbeState.Idle && loaded) CheckRequest();
-            else if (State == ProbeState.Disabled) RejectPending();
+            if (state == ProbeState.Idle && loaded) CheckRequest();
+            else if (state == ProbeState.Disabled) RejectPending();
         } catch (Exception e) {
             Abort(e.ToString());
         }
@@ -411,7 +406,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
             } finally {
                 File.Delete(file);
             }
-            if (State == ProbeState.Disabled) throw new InvalidOperationException("probe disabled: " + disabledReason);
+            if (state == ProbeState.Disabled) throw new InvalidOperationException("probe disabled: " + disabledReason);
             var fields = stop && kind.StopFields is { } stopFields ? stopFields : kind.Fields;
             if (!q.Properties().Select(x => x.Name).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(fields))
                 throw new InvalidDataException(kind.Noun + " request fields must be exactly " + string.Join(", ", fields));
@@ -534,7 +529,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
                     Debug.LogError(ex);
                 }
                 request = null;
-                State = State == ProbeState.Disabled ? ProbeState.Disabled : ProbeState.Idle;
+                state = state == ProbeState.Disabled ? ProbeState.Disabled : ProbeState.Idle;
             }
         }
     }
@@ -549,7 +544,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
         startUtc = ProbeFiles.Now();
         previous = 0;
         deadline = start + (long)durationSeconds * frequency;
-        State = ProbeState.Recording;
+        state = ProbeState.Recording;
     }
 
     void InstallPatches() {
@@ -650,11 +645,11 @@ internal sealed class PerformanceObserver : MonoBehaviour {
             } catch (Exception e) {
                 Debug.LogError(e);
                 request = null;
-                State = ProbeState.Idle;
+                state = ProbeState.Idle;
             }
         } else {
             Debug.LogError(Tag + error);
-            if (State != ProbeState.Disabled) State = ProbeState.Idle;
+            if (state != ProbeState.Disabled) state = ProbeState.Idle;
         }
     }
 
@@ -689,7 +684,7 @@ internal sealed class PerformanceObserver : MonoBehaviour {
         var id = ProbeFiles.ValidId((string?)finished["id"]) ?? throw new InvalidDataException("the window request has no valid id");
         ProbeFiles.WriteNew(ResultPath(Folder, id), result);
         request = null;
-        State = ProbeState.Idle;
+        state = ProbeState.Idle;
     }
 
     void HandleWatch(ProbeRequest r) {

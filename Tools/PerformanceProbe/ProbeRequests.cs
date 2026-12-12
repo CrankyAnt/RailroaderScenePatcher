@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
@@ -12,17 +13,10 @@ using Newtonsoft.Json.Linq;
 
 namespace PerformanceProbe;
 
-internal enum ProbeState { Idle, Recording, Disabled }
-
-internal static class ProbeStates {
-    static readonly string[] Names = ["idle", "recording", "disabled"];
-
-    internal static string Text(this ProbeState state) => Names[(int)state];
-
-    internal static ProbeState Parse(string text) {
-        var index = Array.IndexOf(Names, text);
-        return index >= 0 ? (ProbeState)index : throw new ArgumentOutOfRangeException(nameof(text), text, "unknown probe state");
-    }
+internal enum ProbeState {
+    [EnumMember(Value = "idle")] Idle,
+    [EnumMember(Value = "recording")] Recording,
+    [EnumMember(Value = "disabled")] Disabled,
 }
 
 internal enum Outcome { Complete, Incomplete }
