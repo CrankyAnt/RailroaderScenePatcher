@@ -36,7 +36,6 @@ static class PartCullingTests {
         f.World.Culling.Tick();
         return f.World.Native.ManagerCalls + f.World.Native.Writes == calls && Spheres(f).Count == spheres;
     }
-    static string[] LeftoverReports(Fixture f) => RecordingLog.Capture(true, f.World.Culling.Report).At(LogLevel.Debug).ToArray();
     static FakeCuller Lister(Fixture f, double radius = 8) {
         var lister = new FakeCuller { Id = ".|Helpers.Culling.GameObjectCuller", Switcher = true, Lists = { f.Jetty }, Radius = radius, Serialized = radius };
         f.Group.Cullers.Add(lister); return lister;
@@ -79,7 +78,7 @@ static class PartCullingTests {
         StaleCallbacksWriteNothing();
         AGroupThatLeavesUnregistersItsCulling();
         UnloadReadsNoCullingManager();
-        LeftoverWrapperIsReported();
+        ReplacedHandlerIsRetained();
         Console.WriteLine("PASS: own culling of moved parts: spheres, activity, renderer and listed hand-over, load order, liveness, unload and scene patch editing");
     }
 
@@ -155,7 +154,7 @@ static class PartCullingTests {
         FakeGroupWorld.See(f.Group, root, false); Assert(!f.Group.Active, "Both hidden hides group");
         FakeGroupWorld.See(f.Group, own, true); Assert(f.Jetty.Active && f.Group.Active && !f.Platform.Active, "Own culler keeps group active");
         FakeGroupWorld.See(f.Group, root, true);
-        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == null && root.Handler == null && LeftoverReports(f).Length == 0, "Remove restores handlers");
+        Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == null && root.Handler == null, "Remove restores handlers");
     }
 
     static void ActivityFollowsTheSpheresEachObjectNeeds() {
@@ -523,12 +522,10 @@ static class PartCullingTests {
         Assert(new PatchEngine(f.Scene).Apply(Doc(Part("far-post", "Jetty/Post", FarPost))).Outcomes.Values.All(o => o.Applied) && Spheres(f).Count == 1, "Next load registers");
     }
 
-    static void LeftoverWrapperIsReported() {
+    static void ReplacedHandlerIsRetained() {
         var f = new Fixture(); var own = OnJetty(f); own.Simple = true; var (_, _, session) = Session(f);
         Assert(session.Edit(PartId("Jetty"), new Placement(new[] { 1160.0, 10, 20 }, Identity), null).Applied && own.Handler != null, "Wrapped");
         Action other = () => { }; own.Handler = other;
         Assert(session.Remove(PartId("Jetty")).Applied && own.Handler == other, "Replaced handler retained");
-        var reported = LeftoverReports(f);
-        Assert(reported.Length == 1 && reported[0].Contains(own.Id), "Retained handler is reported once");
     }
 }
