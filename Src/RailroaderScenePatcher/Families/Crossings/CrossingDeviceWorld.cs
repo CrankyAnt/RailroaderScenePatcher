@@ -220,7 +220,7 @@ internal sealed class CrossingEquipmentFamily : ModFamily {
         context.Read(() => details.RuntimeNotes.AddRange(CrossingDeviceWorld.CullingState(go)));
         for (var t = go.transform.parent; t != null; t = t.parent)
             if (context.Incoming.TryGetValue(t.gameObject, out var above))
-                details.RuntimeReferences.AddRange(above.Select(line => new HierarchyReference(line.Target, "Above this object, " + line.Before.ToLowerInvariant(), line.After, line.Field)));
+                details.RuntimeReferences.AddRange(above.Select(line => new HierarchyReference(line.Target, HierarchyReferenceKind.ReferrerAbove, line.Field)));
         details.Refusal = refusal;
         details.Structure = refusal == null ? Structure : null;
         details.Operations = refusal == null ? (bells ? ObjectOperations.BellOperations : ObjectOperations.MastOperations) : ObjectOperations.NotEditable(refusal.Detail);

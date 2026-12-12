@@ -157,17 +157,18 @@ internal sealed class NativeInventory : IInspectionScene {
     static IEnumerable<ObservedReference> CoverageReferences(IEnumerable<DetectionSpan?> spans, ISet<string>? segmentIds) {
         var read = spans.OfType<DetectionSpan>().ToArray();
         foreach (var id in read.Select(span => span.Id).OfType<string>().Distinct(StringComparer.Ordinal))
-            yield return ObservedReference.ForId("Span ID", ReferenceKind.Span, id, ReferenceStatus.Observed);
+            yield return ObservedReference.ForId(ReferenceRole.SpanId, ReferenceKind.Span, id, ReferenceStatus.Observed);
         foreach (var id in read.SelectMany(span => new[] { span.Lower?.Segment, span.Upper?.Segment }).OfType<string>().Distinct(StringComparer.Ordinal))
-            yield return ObservedReference.ForId("Track segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, segmentIds));
+            yield return ObservedReference.ForId(ReferenceRole.TrackSegment, ReferenceKind.Segment, id, ReferenceReadout.Membership(id, segmentIds));
     }
     static IEnumerable<HierarchyReference> OrderedReferences(IEnumerable<HierarchyReference> references) {
         if (references is ICollection<HierarchyReference> collection && collection.Count <= 1) return references;
         return references
-            .GroupBy(line => new { line.Target.Scene, line.Target.Path, line.Target.Component, line.Before, line.After, line.Field, line.ComponentState })
+            .GroupBy(line => new { line.Target.Scene, line.Target.Path, line.Target.Component, line.Kind, line.Field, line.ConstructionState, line.ConstructionCondition })
             .OrderBy(group => group.Key.Path, StringComparer.Ordinal).ThenBy(group => group.Key.Scene, StringComparer.Ordinal)
-            .ThenBy(group => group.Key.Component, StringComparer.Ordinal).ThenBy(group => group.Key.Before, StringComparer.Ordinal)
-            .ThenBy(group => group.Key.Field, StringComparer.Ordinal).ThenBy(group => group.Key.After, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Component, StringComparer.Ordinal).ThenBy(group => group.Key.Kind)
+            .ThenBy(group => group.Key.Field, StringComparer.Ordinal).ThenBy(group => group.Key.ConstructionState, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.ConstructionCondition, StringComparer.Ordinal)
             .Select(group => group.First());
     }
     static double? SegmentLength(string id) {
@@ -213,7 +214,7 @@ internal sealed class NativeInventory : IInspectionScene {
                     var held = field.Serialized ? Incoming : RuntimeHeld;
                     if (!held.TryGetValue(referenced, out var refs)) held.Add(referenced, refs = new List<HierarchyReference>());
                     var ownerComponent = (Component)owner;
-                    refs.Add(new HierarchyReference(OwnerIdentity(ownerComponent), field.Serialized ? "Referenced by " : "Referenced at runtime by ", field: field.Name));
+                    refs.Add(new HierarchyReference(OwnerIdentity(ownerComponent), field.Serialized ? HierarchyReferenceKind.Referrer : HierarchyReferenceKind.RuntimeReferrer, field.Name));
                 }
             } catch { ScanErrors++; }
         }
@@ -484,22 +485,20 @@ internal sealed class NativeInventory : IInspectionScene {
                 }
                 var below = containers != null && HierarchyDependencies.BelowContainer(childTransform, containers, t => t.parent);
                 if (HierarchyDependencies.IsOutput(NativeSceneObjects.Transient(childTransform, goTransform), below)) {
-                    var kind = below ? "Generated pad object" : "Runtime object";
-                    runtimeReferences.Add(new HierarchyReference(new TargetIdentity(goScene, lastChildPath, TypeName(child)), kind + " ", componentState: " (" + kind.ToLowerInvariant() + ")"));
+                    var kind = below ? HierarchyReferenceKind.GeneratedPadObject : HierarchyReferenceKind.RuntimeObject;
+                    runtimeReferences.Add(new HierarchyReference(new TargetIdentity(goScene, lastChildPath, TypeName(child)), kind));
                     continue;
                 }
                 var childTypeName = TypeName(child);
                 if (HierarchyDependencies.IsRuntimeComponent(childTypeName)) {
-                    runtimeReferences.Add(new HierarchyReference(new TargetIdentity(goScene, lastChildPath, childTypeName), "Runtime component ", componentState: " (runtime component)"));
+                    runtimeReferences.Add(new HierarchyReference(new TargetIdentity(goScene, lastChildPath, childTypeName), HierarchyReferenceKind.RuntimeComponent));
                     continue;
                 }
                 var identity = new TargetIdentity(goScene, lastChildPath, childTypeName);
-                hierarchyDependencies.Add(new HierarchyReference(identity, "Component ", componentState: ""));
+                hierarchyDependencies.Add(new HierarchyReference(identity, HierarchyReferenceKind.Component));
                 if (discovery.Incoming.TryGetValue(child, out var refs)) hierarchyDependencies.AddRange(refs);
-                if (child is Behaviour behaviour) {
-                    var state = behaviour.enabled ? " enabled" : " disabled";
-                    runtimeReferences.Add(new HierarchyReference(identity, after: state, componentState: state));
-                }
+                if (child is Behaviour behaviour)
+                    runtimeReferences.Add(new HierarchyReference(identity, behaviour.enabled ? HierarchyReferenceKind.ComponentEnabled : HierarchyReferenceKind.ComponentDisabled));
                 if (discovery.RuntimeHeld.TryGetValue(child, out var held)) runtimeReferences.AddRange(held);
             }
             if (discovery.Incoming.TryGetValue(go, out var rootRefs)) hierarchyDependencies.AddRange(rootRefs);
@@ -550,11 +549,12 @@ internal sealed class NativeInventory : IInspectionScene {
         }
 
         void ReadSpan(TrackSpan span) => Read(() => {
-            connectionReferences.Add(ObservedReference.ForId("Span ID", ReferenceKind.Span, span.id, ReferenceStatus.Observed));
-            foreach (var (role, location) in new[] { ("Lower", TrackMarkerAccess.SpanLower(span)), ("Upper", TrackMarkerAccess.SpanUpper(span)) }) {
+            connectionReferences.Add(ObservedReference.ForId(ReferenceRole.SpanId, ReferenceKind.Span, span.id, ReferenceStatus.Observed));
+            foreach (var (role, endpoint, location) in new[] {
+                ("Lower", ReferenceRole.LowerEndpoint, TrackMarkerAccess.SpanLower(span)), ("Upper", ReferenceRole.UpperEndpoint, TrackMarkerAccess.SpanUpper(span)) }) {
                 CheckSpanEnd(location, role);
                 var at = StoredLocation(location);
-                connectionReferences.Add(ObservedReference.ForLocation(role + " endpoint", at, ReferenceReadout.Membership(at.Segment, discovery.SegmentIds), isBinding: true));
+                connectionReferences.Add(ObservedReference.ForLocation(endpoint, at, ReferenceReadout.Membership(at.Segment, discovery.SegmentIds), isBinding: true));
             }
             dependencies.Add("Track graph span registration and occupancy consumers.");
         });
@@ -594,9 +594,10 @@ internal sealed class NativeInventory : IInspectionScene {
             foreach (var entry in entries) {
                 var targets = entry.targets;
                 if (targets == null) throw new InvalidOperationException("Construction scenery targets unavailable");
-                var condition = "state=" + Text(entry.trackConstructionState) + "; condition=" + Text(entry.condition);
+                var state = Text(entry.trackConstructionState);
+                var condition = Text(entry.condition);
                 foreach (var controlled in targets) {
-                    if (controlled != null) hierarchyDependencies.Add(new HierarchyReference(IdentityOf(controlled.transform), "Construction target ", " (" + condition + ")."));
+                    if (controlled != null) hierarchyDependencies.Add(HierarchyReference.ConstructionTarget(IdentityOf(controlled.transform), state, condition));
                     if (controlled == null) problems.Add(new InspectionProblem("Missing object controlled by track construction"));
                 }
             }
@@ -604,7 +605,7 @@ internal sealed class NativeInventory : IInspectionScene {
         });
 
         void ReadCircuits(GradeCrossingController controller) => Read(() => {
-            dependencyReferences.Add(ObservedReference.ForTarget("Controller", IdentityOf(controller), ReferenceStatus.Observed));
+            dependencyReferences.Add(ObservedReference.ForTarget(ReferenceRole.Controller, IdentityOf(controller), ReferenceStatus.Observed));
             var sets = controller.circuitSets;
             if (sets == null) throw new InvalidOperationException("Crossing circuit sets unavailable");
             var index = 0;
@@ -730,7 +731,7 @@ internal sealed class NativeInventory : IInspectionScene {
             if (markerHolders.Duplicate) {
                 markerIdNote = markerHolders.DependencySummary(repairable);
                 dependencyReferences.AddRange(markerHolders.Ordered(go).Select(holder => ObservedReference.ForTarget(
-                    holder.Registers ? "Active marker ID holder" : "Inactive marker ID holder", holder.Identity, ReferenceStatus.Observed, "Unknown")));
+                    holder.Registers ? ReferenceRole.ActiveMarkerIdHolder : ReferenceRole.InactiveMarkerIdHolder, holder.Identity, ReferenceStatus.Observed, ReferenceAbsence.Unknown)));
             }
             if (markerHolders.Problem(go, repairable, enabled: enabled && marker.enabled) is string shared) problems.Add(new InspectionProblem(shared));
         }
@@ -738,7 +739,7 @@ internal sealed class NativeInventory : IInspectionScene {
         void CheckConstructionSegments(string? structure) {
             var ids = constructionIds;
             if (ids != null)
-                connectionReferences.AddRange(ids.Select(id => ObservedReference.ForId("Construction segment", ReferenceKind.Segment, id, ReferenceReadout.Membership(id, discovery.SegmentIds), isBinding: true)));
+                connectionReferences.AddRange(ids.Select(id => ObservedReference.ForId(ReferenceRole.ConstructionSegment, ReferenceKind.Segment, id, ReferenceReadout.Membership(id, discovery.SegmentIds), isBinding: true)));
             var construction = ConstructionSegmentEditing.RepairableConstructionFindings(structure, ids, discovery.SegmentIds, discovery.GraphError);
             problems.AddRange(construction.Problems);
             if (construction.Note != null) notes.Add(construction.Note);

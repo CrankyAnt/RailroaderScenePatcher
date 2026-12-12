@@ -55,7 +55,7 @@ static class InspectionTests {
         SearchRefreshAndPins(); SteppedFreshness(); FreshnessConfirmsAChangedPadBinding(); PadFreshnessChecksTheOtherEntriesOnRetry();
         ComponentsLeavingDuringAPass(); StaleNoticePromisesOnlyWhatPinRefuses(); BindingProblemsFollowTheGame(); FreshnessBoundary();
         EveryPinGuardsTheEdit(); PinsRefuseWhatChanged(); PlacementsKeepTheirMapPosition(); AnOwnEditTakesItsRelatedObservations();
-        MatchesComparesTheObservedState(); SteppedRefreshCommitsAtomically();
+        MatchesComparesTheObservedState(); ReferencesCompareByTheirTypedFacts(); SteppedRefreshCommitsAtomically();
         AnEntryMissingFromTheInspectedTargetsIsRefused();
         Console.WriteLine("PASS: inventory classification and dependencies");
     }
@@ -521,17 +521,17 @@ static class InspectionTests {
                     Notes = notes ?? ComparedNotes, InspectionOnly = only, Information = info ?? ComparedInformation,
                     MarkerId = markerId, MarkerIdStatus = markerIdStatus, MarkerLocation = markerLoc ?? loc,
                     MarkerLocationStatus = markerLocStatus, MarkerSegmentLength = segLen,
-                    ConnectionReferences = conn ?? new[] { ObservedReference.ForLocation("Conn", loc, ReferenceStatus.Observed) },
-                    DependencyReferences = depRefs ?? new[] { ObservedReference.ForTarget("Dep", refTarget, ReferenceStatus.Observed) },
-                    HierarchyDependencies = hier ?? new[] { new HierarchyReference(refTarget, "Component ", "", null, "") },
-                    CoverageReferences = cov ?? new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP1", ReferenceStatus.Observed) },
+                    ConnectionReferences = conn ?? new[] { ObservedReference.ForLocation(ReferenceRole.LowerEndpoint, loc, ReferenceStatus.Observed) },
+                    DependencyReferences = depRefs ?? new[] { ObservedReference.ForTarget(ReferenceRole.Controller, refTarget, ReferenceStatus.Observed) },
+                    HierarchyDependencies = hier ?? new[] { new HierarchyReference(refTarget, HierarchyReferenceKind.Component) },
+                    CoverageReferences = cov ?? new[] { ObservedReference.ForId(ReferenceRole.SpanId, ReferenceKind.Span, "SP1", ReferenceStatus.Observed) },
                     ProblemDetails = probDetails ?? new[] { new InspectionProblem("P1", InspectionProblemKind.MarkerBinding, readsWhenDisabled: true) },
                     RuntimeState = runtime ?? ComparedRuntimeState, Enabled = enabled ?? true, Storage = storage
                 });
 
         var baseline = Make();
         var variants = new (string Name, SceneObservation Candidate, bool ExpectMatch)[] {
-            ("identical copy", Make(depRefs: new[] { ObservedReference.ForTarget("Dep", refTargetSame, ReferenceStatus.Observed) }, hier: new[] { new HierarchyReference(refTargetSame, "Component ", "", null, "") }), true),
+            ("identical copy", Make(depRefs: new[] { ObservedReference.ForTarget(ReferenceRole.Controller, refTargetSame, ReferenceStatus.Observed) }, hier: new[] { new HierarchyReference(refTargetSame, HierarchyReferenceKind.Component) }), true),
             ("excluded RuntimeState/Enabled/Storage", Make(runtime: ChangedRuntimeState, enabled: false, storage: "Coal"), true),
             ("scene", Make(scene: "other"), false),
             ("path", Make(path: "World/Other"), false),
@@ -554,13 +554,50 @@ static class InspectionTests {
             ("markerLocation", Make(markerLoc: new TrackLocation("S2", "a", 12.5)), false),
             ("markerLocationStatus", Make(markerLocStatus: ReferenceStatus.Missing), false),
             ("markerSegmentLength", Make(segLen: 60.0), false),
-            ("connectionReferences", Make(conn: new[] { ObservedReference.ForLocation("Conn", new TrackLocation("S1", "b", 12.5), ReferenceStatus.Observed) }), false),
-            ("dependencyReferences target key", Make(depRefs: new[] { ObservedReference.ForTarget("Dep", refTargetDiff, ReferenceStatus.Observed) }), false),
-            ("hierarchyDependencies target key", Make(hier: new[] { new HierarchyReference(refTargetDiff, "Component ", "", null, "") }), false),
-            ("coverageReferences", Make(cov: new[] { ObservedReference.ForId("Span", ReferenceKind.Span, "SP2", ReferenceStatus.Observed) }), false),
+            ("connectionReferences", Make(conn: new[] { ObservedReference.ForLocation(ReferenceRole.LowerEndpoint, new TrackLocation("S1", "b", 12.5), ReferenceStatus.Observed) }), false),
+            ("dependencyReferences target key", Make(depRefs: new[] { ObservedReference.ForTarget(ReferenceRole.Controller, refTargetDiff, ReferenceStatus.Observed) }), false),
+            ("hierarchyDependencies target key", Make(hier: new[] { new HierarchyReference(refTargetDiff, HierarchyReferenceKind.Component) }), false),
+            ("coverageReferences", Make(cov: new[] { ObservedReference.ForId(ReferenceRole.SpanId, ReferenceKind.Span, "SP2", ReferenceStatus.Observed) }), false),
             ("problemKind", Make(probDetails: new[] { new InspectionProblem("P1", InspectionProblemKind.SpanBinding) }), false),
         };
         foreach (var (name, candidate, expect) in variants) Check(baseline.Matches(candidate) == expect, "Matches: " + name);
+    }
+
+    static void ReferencesCompareByTheirTypedFacts() {
+        var handle = new object();
+        var holder = new TargetIdentity("scene", "World/Holder", "Track.TrackMarker");
+        var at = new TrackLocation("S1", "a", 12.5);
+        SceneObservation Entry(ObservedReference? connection = null, ObservedReference? dependency = null, HierarchyReference? hierarchy = null) =>
+            new SceneObservation(handle, new TargetIdentity("scene", "World/Obj", "Comp"), "Scene object", true, ComparedPosition, ComparedRotation,
+                Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), "Ops", new SceneObservationDetails {
+                    ConnectionReferences = connection == null ? null : new[] { connection },
+                    DependencyReferences = dependency == null ? null : new[] { dependency },
+                    HierarchyDependencies = hierarchy == null ? null : new[] { hierarchy } });
+        var rows = new (string Name, SceneObservation Before, SceneObservation After, bool Same)[] {
+            ("same endpoint", Entry(ObservedReference.ForLocation(ReferenceRole.LowerEndpoint, at, ReferenceStatus.Observed)),
+                Entry(ObservedReference.ForLocation(ReferenceRole.LowerEndpoint, at, ReferenceStatus.Observed)), true),
+            ("other endpoint at the same location", Entry(ObservedReference.ForLocation(ReferenceRole.LowerEndpoint, at, ReferenceStatus.Observed)),
+                Entry(ObservedReference.ForLocation(ReferenceRole.UpperEndpoint, at, ReferenceStatus.Observed)), false),
+            ("marker ID holder stops registering", Entry(dependency: ObservedReference.ForTarget(ReferenceRole.ActiveMarkerIdHolder, holder, ReferenceStatus.Observed)),
+                Entry(dependency: ObservedReference.ForTarget(ReferenceRole.InactiveMarkerIdHolder, holder, ReferenceStatus.Observed)), false),
+            ("same circuit span", Entry(ObservedReference.ForCircuitSpan(0, CircuitRole.Island, holder)), Entry(ObservedReference.ForCircuitSpan(0, CircuitRole.Island, holder)), true),
+            ("span in another circuit", Entry(ObservedReference.ForCircuitSpan(0, CircuitRole.Island, holder)), Entry(ObservedReference.ForCircuitSpan(1, CircuitRole.Island, holder)), false),
+            ("span in another role", Entry(ObservedReference.ForCircuitSpan(0, CircuitRole.Island, holder)), Entry(ObservedReference.ForCircuitSpan(0, CircuitRole.ApproachA, holder)), false),
+            ("unknown binding becomes detached", Entry(dependency: ObservedReference.StoredMarkerBinding(null, null)),
+                Entry(dependency: ObservedReference.StoredMarkerBinding(new TrackLocation("", "a", 0), null)), false),
+            ("same component", Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Component)),
+                Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Component)), true),
+            ("component becomes a referrer", Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Component)),
+                Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Referrer)), false),
+            ("referrer through another field", Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Referrer, "bell")),
+                Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Referrer, "gate")), false),
+            ("same construction target", Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "Equal")),
+                Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "Equal")), true),
+            ("construction target under another condition", Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "Equal")),
+                Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "NoOverlap")), false),
+        };
+        foreach (var row in rows)
+            Check(row.Before.Matches(row.After) == row.Same && (row.Before.Difference(row.After) == "identity") == row.Same, "References compare: " + row.Name);
     }
 
     static void SteppedRefreshCommitsAtomically() {

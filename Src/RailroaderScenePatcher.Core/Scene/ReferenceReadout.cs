@@ -138,21 +138,59 @@ public static class ReferenceReadout {
     }
 }
 
+/// <summary>What a hierarchy reference names; the order is the order in which references to one component are listed.</summary>
+public enum HierarchyReferenceKind {
+    ComponentDisabled, ComponentEnabled, ReferrerAbove, Component, ConstructionTarget, GeneratedPadObject, RuntimeReferrer, Referrer, RuntimeComponent, RuntimeObject
+}
+
 public sealed class HierarchyReference {
-    public HierarchyReference(TargetIdentity target, string before = "", string after = "", string? field = null, string? componentState = null) {
-        Target = target; Before = before; After = after; Field = field; ComponentState = componentState;
+    public HierarchyReference(TargetIdentity target, HierarchyReferenceKind kind, string? field = null) : this(target, kind, field, null, null) { }
+    HierarchyReference(TargetIdentity target, HierarchyReferenceKind kind, string? field, string? constructionState, string? constructionCondition) {
+        Target = target; Kind = kind; Field = field; ConstructionState = constructionState; ConstructionCondition = constructionCondition;
     }
+    public static HierarchyReference ConstructionTarget(TargetIdentity target, string state, string condition) =>
+        new HierarchyReference(target, HierarchyReferenceKind.ConstructionTarget, null, state, condition);
 
     public TargetIdentity Target { get; }
-    public string Before { get; }
-    public string After { get; }
+    public HierarchyReferenceKind Kind { get; }
     public string? Field { get; }
-    /// <summary>Empty for an ordinary component; null for a reference that keeps its own line.</summary>
-    public string? ComponentState { get; }
-    internal JArray Fingerprint => new JArray(Target.Text, Before, After, ReferenceReadout.FingerprintItem(Field), ReferenceReadout.FingerprintItem(ComponentState));
+    /// <summary>The construction state of a construction target's entry, or null for any other reference.</summary>
+    public string? ConstructionState { get; }
+    /// <summary>The condition of a construction target's entry, or null for any other reference.</summary>
+    public string? ConstructionCondition { get; }
+    internal JArray Fingerprint => new JArray(Target.Text, (int)Kind, ReferenceReadout.FingerprintItem(Field),
+        ReferenceReadout.FingerprintItem(ConstructionState), ReferenceReadout.FingerprintItem(ConstructionCondition));
     internal bool SameFingerprint(HierarchyReference? other) =>
-        other != null && TargetIdentity.SameText(Target, other.Target)
-        && Before == other.Before && After == other.After && Field == other.Field && ComponentState == other.ComponentState;
+        other != null && TargetIdentity.SameText(Target, other.Target) && Kind == other.Kind && Field == other.Field
+        && ConstructionState == other.ConstructionState && ConstructionCondition == other.ConstructionCondition;
+
+    string Before => Kind switch {
+        HierarchyReferenceKind.ReferrerAbove => "Above this object, referenced by ",
+        HierarchyReferenceKind.Component => "Component ",
+        HierarchyReferenceKind.ConstructionTarget => "Construction target ",
+        HierarchyReferenceKind.GeneratedPadObject => "Generated pad object ",
+        HierarchyReferenceKind.RuntimeReferrer => "Referenced at runtime by ",
+        HierarchyReferenceKind.Referrer => "Referenced by ",
+        HierarchyReferenceKind.RuntimeComponent => "Runtime component ",
+        HierarchyReferenceKind.RuntimeObject => "Runtime object ",
+        _ => "",
+    };
+    string After => Kind switch {
+        HierarchyReferenceKind.ComponentEnabled => " enabled",
+        HierarchyReferenceKind.ComponentDisabled => " disabled",
+        HierarchyReferenceKind.ConstructionTarget => " (state=" + ConstructionState + "; condition=" + ConstructionCondition + ").",
+        _ => "",
+    };
+    bool ListedWithItsObject => Kind is HierarchyReferenceKind.Component or HierarchyReferenceKind.ComponentEnabled or HierarchyReferenceKind.ComponentDisabled
+        or HierarchyReferenceKind.RuntimeComponent or HierarchyReferenceKind.RuntimeObject or HierarchyReferenceKind.GeneratedPadObject;
+    string ComponentState => Kind switch {
+        HierarchyReferenceKind.ComponentEnabled => " enabled",
+        HierarchyReferenceKind.ComponentDisabled => " disabled",
+        HierarchyReferenceKind.RuntimeComponent => " (runtime component)",
+        HierarchyReferenceKind.RuntimeObject => " (runtime object)",
+        HierarchyReferenceKind.GeneratedPadObject => " (generated pad object)",
+        _ => "",
+    };
 
     string? RelativeTo(TargetIdentity root) {
         if (Target.Scene != root.Scene) return null;
@@ -170,7 +208,7 @@ public sealed class HierarchyReference {
         var grouped = new List<KeyValuePair<string, HierarchyReference>>();
         foreach (var reference in references) {
             var relative = shortForm ? reference.RelativeTo(root) : null;
-            if (relative != null && reference.ComponentState != null) grouped.Add(new KeyValuePair<string, HierarchyReference>(relative, reference));
+            if (relative != null && reference.ListedWithItsObject) grouped.Add(new KeyValuePair<string, HierarchyReference>(relative, reference));
             else yield return reference.Render(status, relative);
         }
         foreach (var group in grouped.OrderBy(pair => pair.Key.Length == 0 ? 0 : 1).GroupBy(pair => pair.Key)) {
@@ -183,42 +221,73 @@ public sealed class HierarchyReference {
     }
 }
 
-public sealed class ObservedReference {
-    ObservedReference(string caption, ReferenceStatus status, string empty) { Caption = caption; Status = status; Empty = empty; }
+/// <summary>The part an observed reference plays for the inspected object; it names the row.</summary>
+public enum ReferenceRole {
+    SpanId, TrackSegment, LowerEndpoint, UpperEndpoint, Controller, CircuitSpan, ActiveMarkerIdHolder, InactiveMarkerIdHolder,
+    ConstructionSegment, TrackBinding, RegisteredLocation, RegistrationBucket, RegistrationOwner
+}
+/// <summary>Why an observed reference names nothing.</summary>
+public enum ReferenceAbsence { None, Unknown, Detached }
 
-    public string Caption { get; }
+public sealed class ObservedReference {
+    ObservedReference(ReferenceRole role, ReferenceStatus status, ReferenceAbsence absence) { Role = role; Status = status; Absence = absence; }
+
+    public ReferenceRole Role { get; }
+    public string Caption => Role switch {
+        ReferenceRole.SpanId => "Span ID",
+        ReferenceRole.TrackSegment => "Track segment",
+        ReferenceRole.LowerEndpoint => "Lower endpoint",
+        ReferenceRole.UpperEndpoint => "Upper endpoint",
+        ReferenceRole.Controller => "Controller",
+        ReferenceRole.CircuitSpan => "Circuit " + Circuit + " " + (SpanRole is { } spanRole ? CircuitCoverage.RoleCaption(CircuitCoverage.Key(spanRole)) : ""),
+        ReferenceRole.ActiveMarkerIdHolder => "Active marker ID holder",
+        ReferenceRole.InactiveMarkerIdHolder => "Inactive marker ID holder",
+        ReferenceRole.ConstructionSegment => "Construction segment",
+        ReferenceRole.TrackBinding => "Track binding",
+        ReferenceRole.RegisteredLocation => "Registered track location",
+        ReferenceRole.RegistrationBucket => "Registration bucket",
+        ReferenceRole.RegistrationOwner => "Registration owner",
+        _ => Role.ToString(),
+    };
     public ReferenceStatus Status { get; }
     public ReferenceKind Kind { get; private set; }
     public string? Id { get; private set; }
     public ObservedTrackLocation? Location { get; private set; }
     public TargetIdentity? Target { get; private set; }
-    public string Empty { get; }
+    public ReferenceAbsence Absence { get; }
     public bool IsBinding { get; private set; }
     public int? Circuit { get; private set; }
+    /// <summary>The span role of a circuit span reference, or null for any other reference.</summary>
+    public CircuitRole? SpanRole { get; private set; }
 
-    public static ObservedReference ForId(string caption, ReferenceKind kind, string id, ReferenceStatus status, bool isBinding = false) =>
-        new ObservedReference(caption, status, "None") { Kind = kind, Id = id, IsBinding = isBinding };
-    public static ObservedReference ForLocation(string caption, TrackLocation? location, ReferenceStatus status, string empty = "Unknown", bool isBinding = false) =>
-        new ObservedReference(caption, status, empty) { Location = ObservedTrackLocation.Of(location), IsBinding = isBinding };
-    public static ObservedReference ForTarget(string caption, TargetIdentity? target, ReferenceStatus status, string empty = "None") =>
-        new ObservedReference(caption, status, empty) { Target = target };
+    public static ObservedReference ForId(ReferenceRole role, ReferenceKind kind, string id, ReferenceStatus status, bool isBinding = false) =>
+        new ObservedReference(role, status, ReferenceAbsence.None) { Kind = kind, Id = id, IsBinding = isBinding };
+    public static ObservedReference ForLocation(ReferenceRole role, TrackLocation? location, ReferenceStatus status, ReferenceAbsence absence = ReferenceAbsence.Unknown, bool isBinding = false) =>
+        new ObservedReference(role, status, absence) { Location = ObservedTrackLocation.Of(location), IsBinding = isBinding };
+    public static ObservedReference ForTarget(ReferenceRole role, TargetIdentity? target, ReferenceStatus status, ReferenceAbsence absence = ReferenceAbsence.None) =>
+        new ObservedReference(role, status, absence) { Target = target };
     public static ObservedReference ForCircuitSpan(int circuit, CircuitRole role, TargetIdentity? span) =>
-        new ObservedReference("Circuit " + circuit + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Key(role)), span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed, "None") {
-            Target = span, Circuit = circuit };
+        new ObservedReference(ReferenceRole.CircuitSpan, span == null ? ReferenceStatus.Missing : ReferenceStatus.Observed, ReferenceAbsence.None) {
+            Target = span, Circuit = circuit, SpanRole = role };
 
     public string Display(bool stale = false) {
         var current = ReferenceReadout.Current(Status, stale);
         if (Location != null) return ReferenceReadout.Location(Location.Segment, Location.End, Location.Distance, current);
         if (Target != null) return ReferenceReadout.Target(Target, current);
         if (Id != null) return ReferenceReadout.Id(Kind, Id, current, captionNamesKind: true);
-        return Empty;
+        return Absence switch {
+            ReferenceAbsence.Unknown => "Unknown",
+            ReferenceAbsence.Detached => "Detached",
+            _ => "None",
+        };
     }
 
-    internal JArray Fingerprint => new JArray(Caption, (int)Status, (int)Kind, ReferenceReadout.FingerprintItem(Id), ReferenceReadout.FingerprintItem(Location?.ToString()),
-        ReferenceReadout.FingerprintItem(Target?.Text), Empty, IsBinding);
+    internal JArray Fingerprint => new JArray((int)Role, ReferenceReadout.FingerprintItem(Circuit), ReferenceReadout.FingerprintItem(SpanRole.HasValue ? (int)SpanRole.Value : (int?)null),
+        (int)Status, (int)Kind, ReferenceReadout.FingerprintItem(Id), ReferenceReadout.FingerprintItem(Location?.ToString()),
+        ReferenceReadout.FingerprintItem(Target?.Text), (int)Absence, IsBinding);
     internal bool SameFingerprint(ObservedReference? other) =>
-        other != null && Caption == other.Caption && Status == other.Status && Kind == other.Kind
-        && Id == other.Id && Empty == other.Empty && IsBinding == other.IsBinding
+        other != null && Role == other.Role && Circuit == other.Circuit && SpanRole == other.SpanRole && Status == other.Status && Kind == other.Kind
+        && Id == other.Id && Absence == other.Absence && IsBinding == other.IsBinding
         && SameLocation(Location, other.Location) && TargetIdentity.SameText(Target, other.Target);
     internal static bool SameLocation(TrackLocation? a, TrackLocation? b) => SameLocation(ObservedTrackLocation.Of(a), ObservedTrackLocation.Of(b));
     static bool SameLocation(ObservedTrackLocation? a, ObservedTrackLocation? b) {
@@ -229,22 +298,22 @@ public sealed class ObservedReference {
     internal string? SearchText => Id ?? Location?.Segment ?? Target?.Path;
 
     public static ObservedReference StoredMarkerBinding(TrackLocation? location, ISet<string>? loadedSegments) =>
-        ForLocation("Track binding", String.IsNullOrWhiteSpace(location?.Segment) ? null : location,
-            ReferenceReadout.Membership(location?.Segment, loadedSegments), location == null ? "Unknown" : "Detached");
+        ForLocation(ReferenceRole.TrackBinding, String.IsNullOrWhiteSpace(location?.Segment) ? null : location,
+            ReferenceReadout.Membership(location?.Segment, loadedSegments), location == null ? ReferenceAbsence.Unknown : ReferenceAbsence.Detached);
 
     public static IEnumerable<ObservedReference> MarkerRegistrations(IReadOnlyList<MarkerRegistration>? registrations, ISet<string>? loadedSegments) {
         if (registrations == null || registrations.Count == 0) {
-            yield return ForLocation("Registered track location", null, registrations == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
-                registrations == null ? "Unknown" : "None");
+            yield return ForLocation(ReferenceRole.RegisteredLocation, null, registrations == null ? ReferenceStatus.Unverified : ReferenceStatus.Observed,
+                registrations == null ? ReferenceAbsence.Unknown : ReferenceAbsence.None);
             yield break;
         }
         foreach (var registration in registrations) {
             var location = registration.ObservedLocation;
             var status = location.Segment is { Length: > 0 } segment ? ReferenceReadout.Membership(segment, loadedSegments) : ReferenceStatus.Unverified;
-            yield return new ObservedReference("Registered track location", status, "Unknown") { Location = location };
+            yield return new ObservedReference(ReferenceRole.RegisteredLocation, status, ReferenceAbsence.Unknown) { Location = location };
             if (registration.Bucket != null && !String.Equals(registration.Bucket, location.Segment, StringComparison.Ordinal))
-                yield return ForId("Registration bucket", ReferenceKind.Segment, registration.Bucket, ReferenceStatus.Observed);
-            yield return ForTarget("Registration owner", registration.OwnerIdentity, ReferenceStatus.Observed, "Unknown");
+                yield return ForId(ReferenceRole.RegistrationBucket, ReferenceKind.Segment, registration.Bucket, ReferenceStatus.Observed);
+            yield return ForTarget(ReferenceRole.RegistrationOwner, registration.OwnerIdentity, ReferenceStatus.Observed, ReferenceAbsence.Unknown);
         }
     }
 }
