@@ -75,8 +75,8 @@ sealed class FakeSnapTracks : ISnapScene {
 }
 
 class FakeMarkerWorld : ITrackMarkerWorld {
-    public string? DisableRefused;
-    public string? DisableRefusal(object target) => DisableRefused;
+    public Refusal? DisableRefused;
+    public Refusal? DisableRefusal(object target) => DisableRefused;
     public string[] Maps = { "map" };
     public IEnumerable<string> MapIds => Maps;
     public Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();

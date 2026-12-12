@@ -133,7 +133,7 @@ internal sealed class MarkerRelationship {
                 throw new InvalidPatchDefinitionException(Refused(holders, target));
             }
         }
-        if (state.Active == false && world.DisableRefusal(target) is string reason) throw new InvalidOperationException(reason);
+        if (state.Active == false && world.DisableRefusal(target) is { } refusal) throw new InvalidOperationException(refusal.ToString());
         var group = world.GroupActivity(target);
         if (group != null && state.Active == true)
             throw new InvalidPatchDefinitionException("The game enables or disables this object with track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + ". You can disable the object. Omit active to let the track group control it.", refusalCode: RefusalCode.GroupEnable);

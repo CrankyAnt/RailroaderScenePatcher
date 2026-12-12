@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 
@@ -12,7 +13,7 @@ abstract class FakeTargetWorld<TObservation> : ITargetWorld<TObservation> {
     public readonly Dictionary<string, List<object>> Objects = new Dictionary<string, List<object>>();
     public string? RequiredScene;
     public string? Refused;
-    public string? DisableRefused;
+    public Refusal? DisableRefused;
     public bool ThrowAfterPlacement;
     public int Mutations;
 
@@ -33,7 +34,7 @@ abstract class FakeTargetWorld<TObservation> : ITargetWorld<TObservation> {
         if (Refused != null) throw new InvalidOperationException(Refused);
     }
 
-    public virtual string? DisableRefusal(object target) => DisableRefused;
+    public virtual Refusal? DisableRefusal(object target) => DisableRefused;
 
     public abstract TObservation Observe(object target);
     protected abstract void ApplyActive(object target, bool active);

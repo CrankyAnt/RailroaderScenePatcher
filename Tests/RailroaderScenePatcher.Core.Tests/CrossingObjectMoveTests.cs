@@ -52,7 +52,7 @@ static class CrossingObjectMoveTests {
         public IReadOnlyList<object> Find(string scene, string path) => All.Where(n => n.Crossbuck && n.Path == path).Cast<object>().ToList();
         public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) =>
             All.Where(n => n.Crossbuck && n.Path == path).Select(n => { var id = n.Parent?.Kids.FirstOrDefault(k => k.Pad)?.PadId; return new CrossbuckPadIdentity(n, id, NotNull(id)); }).ToList();
-        public Refusal? Refusal(object group) => GroupRefusal; public string? DisableRefusal(object target) => null;
+        public Refusal? Refusal(object group) => GroupRefusal; public Refusal? DisableRefusal(object target) => null;
         public GroupObservation Observe(object group) {
             var root = (Node)group; var at = World(root); var inverse = Turn.Inverse(at.Rotation);
             var parts = root.Below().Select((n, i) => { var w = World(n); return new GroupPart(n.Path.Substring(root.Path.Length) + "#" + i, Turn.Rotate(inverse, Minus(w.Position, at.Position)), Turn.Multiply(inverse, w.Rotation), n.Active, false, n, n.Parent == root ? null : n.Parent); });
@@ -61,8 +61,8 @@ static class CrossingObjectMoveTests {
         public void SetActive(object group, bool active) { Mutations++; ((Node)group).Active = active; }
         public void SetPlacement(object group, Placement placement) { Mutations++; SetWorld((Node)group, placement); }
         public IReadOnlyList<object> FindParts(string scene, string path) => All.Where(n => !n.Crossbuck && n.Top != null && n.Path == path).Cast<object>().ToList();
-        public Refusal? PartRefusal(object part) => null; public string? ActivityRefusal(object part) => null;
-        public string? FollowingRefusal(object target) => null; public string? PlacementRefusal(object target) => null;
+        public Refusal? PartRefusal(object part) => null; public Refusal? ActivityRefusal(object part) => null;
+        public Refusal? FollowingRefusal(object target) => null; public Refusal? PlacementRefusal(object target) => null;
         public PartObservation ObservePart(object part) { var n = (Node)part; var g = NotNull(n.Top); return new PartObservation(new ObjectState(World(n), n.Active), g, Observe(g), n.Parent, World(NotNull(n.Parent))); }
         public void SetPartActive(object part, bool active) { Mutations++; ((Node)part).Active = active; }
         public void SetPartPlacement(object part, Placement placement) { Mutations++; SetWorld((Node)part, placement); }
@@ -77,7 +77,7 @@ static class CrossingObjectMoveTests {
         public object? PartGroup(object part) => null; public bool IsSeparatePart(object part) => false;
         public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) => null;
         public bool? PartMembership(object part) => null; public void SetPartMembership(object part, bool? separate) { }
-        public string? GroupActivityRefusal(object group) => null; public object? MarkerGroup(object target) => null;
+        public Refusal? GroupActivityRefusal(object group) => null; public object? MarkerGroup(object target) => null;
         public Placement? MarkerParentPlacement(object target) => null;
         public IReadOnlyList<object> Stays(object group) => ((Node)group).Below().Where(n => n.Pad).Cast<object>().ToList();
         public void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept) {

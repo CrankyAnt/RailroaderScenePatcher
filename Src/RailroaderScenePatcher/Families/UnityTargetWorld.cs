@@ -75,8 +75,8 @@ internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld
         if (SyncPhysics) Physics.SyncTransforms();
     }
 
-    public virtual string? DisableRefusal(object target) =>
-        UsesGroupActivity ? GroupWorld.DisableProblem(target as GameObject) : null;
+    public virtual Refusal? DisableRefusal(object target) =>
+        UsesGroupActivity ? GroupWorld.DisableProblemRefusal(target as GameObject) : null;
 
     protected GameObject RequireObject(object target) {
         if (!(target is GameObject go) || go == null) throw new InvalidOperationException(MissingTargetMessage);

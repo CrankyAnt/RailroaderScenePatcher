@@ -42,7 +42,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             if (renderer != null && renderer.isPartOfStaticBatch && renderer.GetComponents<Component>().Any(c => c != null && c.GetType().FullName == SceneObjectRules.LakeSurface)) return renderer;
         return null;
     }
-    public string? PlacementRefusal(object target) {
+    public Refusal? PlacementRefusal(object target) {
         var water = BatchedLake(target as GameObject);
         return water == null ? null : SceneObjectRules.StaticBatchRefusal(water.name);
     }
@@ -120,14 +120,13 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     internal static void HoldFollower(GameObject? go, bool hold) { if (go != null) switches?.HoldFollower(go, hold); }
     internal static bool OffThroughProgression(GameObject go) => ProgressionEnabled(go) == true && !Serialized(go);
     internal static string? HoldWarning(GameObject? go, bool clearOnly = false) => go == null || switches == null ? null : GameSwitchActivity.HoldWarning(switches.HeldAgainst(go), clearOnly);
-    public string? DisableRefusal(object target) => DisableProblem(target as GameObject);
+    public Refusal? DisableRefusal(object target) => DisableProblemRefusal(target as GameObject);
     internal static Refusal? DisableProblemRefusal(GameObject? go) {
         if (go == null) return null;
         if ((SwitchKinds(go) & GameSwitchActivity.Progressions) != 0 && switches == null) return GameSwitchActivity.UnsharedRefusalDetail;
         if (!SceneryAccess.HasProgressionLists && SceneryAccess.NamedInAnyListField(LoadedOf<ProgressionEntityObjectController>(), go)) return GameSwitchActivity.ProgressionMembersRefusalDetail;
         return null;
     }
-    internal static string? DisableProblem(GameObject? go) => DisableProblemRefusal(go)?.Detail;
     internal static GameObject? HeldThrough(UnityEngine.Object? standIn) => standIn is GameObject go && go != null ? switchHost?.HeldBy(go) : null;
     public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
 
@@ -206,9 +205,9 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         if (root == null) return new Refusal(RefusalCode.Structure, "This part's group is no longer listed");
         return rootRefusal != null ? rootRefusal(root) : ProblemRefusal(root);
     }
-    public string? ActivityRefusal(object part) => ActivityProblemRefusal(part as GameObject)?.Detail;
+    public Refusal? ActivityRefusal(object part) => ActivityProblemRefusal(part as GameObject);
     internal static Refusal? ActivityProblemRefusal(GameObject? go) => go == null ? null : CameraSwitchedPartRefusal(go) ?? MarkerActivityRefusal(go);
-    public string? GroupActivityRefusal(object group) => MarkerActivityRefusal(group as GameObject)?.Detail;
+    public Refusal? GroupActivityRefusal(object group) => MarkerActivityRefusal(group as GameObject);
     static Refusal? MarkerActivityRefusal(GameObject? go) {
         if (go == null) return null;
         var verdict = NativeSceneObjects.VerdictOf(go);
@@ -216,7 +215,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         if (!NativeSceneObjects.IsPart(go)) return null;
         return go.GetComponentsInChildren<TrackMarker>(true).Any(c => c != null && (c.gameObject.hideFlags & HideFlags.DontSave) == 0) ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) : null;
     }
-    public string? FollowingRefusal(object target) => null;
+    public Refusal? FollowingRefusal(object target) => null;
     static bool RailBridgeRoot(GameObject? go) => go != null && NativeSceneObjects.VerdictOf(go) is { Disposition: GroupDisposition.Group, Bridge: BridgeKind.Rail };
     const string ProgressionListsUnreadable = "The patcher can't read which objects the game's progression controllers switch on or off. " + PatcherLog.ReportToAuthor;
     static readonly Dictionary<Type, Component[]> loadedSwitches = new();
@@ -721,10 +720,10 @@ internal abstract class GroupWorldAdapter : IGroupWorld {
     public virtual void SetPlacement(object group, Placement placement) => Groups.SetPlacement(group, placement);
     public virtual IReadOnlyList<object> FindParts(string scene, string path) => Array.Empty<object>();
     public virtual Refusal? PartRefusal(object part) => Groups.PartRefusal(part);
-    public virtual string? ActivityRefusal(object part) => Groups.ActivityRefusal(part);
-    public virtual string? DisableRefusal(object target) => Groups.DisableRefusal(target);
-    public virtual string? FollowingRefusal(object target) => null;
-    public virtual string? PlacementRefusal(object target) => Groups.PlacementRefusal(target);
+    public virtual Refusal? ActivityRefusal(object part) => Groups.ActivityRefusal(part);
+    public virtual Refusal? DisableRefusal(object target) => Groups.DisableRefusal(target);
+    public virtual Refusal? FollowingRefusal(object target) => null;
+    public virtual Refusal? PlacementRefusal(object target) => Groups.PlacementRefusal(target);
     public virtual PartObservation ObservePart(object part) => Groups.ObservePart(part);
     public virtual void SetPartActive(object part, bool active) => Groups.SetPartActive(part, active);
     public virtual void SetPartPlacement(object part, Placement placement) => Groups.SetPartPlacement(part, placement);
@@ -742,7 +741,7 @@ internal abstract class GroupWorldAdapter : IGroupWorld {
     public bool? PartMembership(object part) => Groups.PartMembership(part);
     public void SetPartMembership(object part, bool? separate) => Groups.SetPartMembership(part, separate);
     public IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path) => Array.Empty<CrossbuckPadIdentity>();
-    public string? GroupActivityRefusal(object group) => null;
+    public Refusal? GroupActivityRefusal(object group) => null;
     public object? MarkerGroup(object target) => null;
     public Placement? MarkerParentPlacement(object target) => null;
     public abstract IReadOnlyList<object> Stays(object group);

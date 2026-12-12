@@ -60,7 +60,7 @@ static class ConstructionSegmentTests {
         var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
         var girder = new TargetIdentity(SceneName, RailBridgeTests.Girder, SceneObjects.ComponentType, SceneObjects.Structure);
         Assert(session.Edit(girder, new Placement(new[] { 4100.0, 529, 5667 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.Remove(girder).Applied, "Plate girder edit and removal apply");
-        f.World.PlacementRefused[f.Bridge1] = "S-gone placement refused";
+        f.World.PlacementRefused[f.Bridge1] = new Refusal(RefusalCode.Other, "S-gone placement refused");
         var refused = session.Edit(GroupId(Bryson), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null);
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused, "Bryson move is refused");
         f.World.Objects.Remove(RailBridgeTests.Girder);

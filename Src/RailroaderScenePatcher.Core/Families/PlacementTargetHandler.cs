@@ -45,8 +45,8 @@ public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler 
 
     public override void CheckRelationships(object target, ObjectState state) {
         base.CheckRelationships(target, state);
-        if (state?.Active == false && World.DisableRefusal(target) is string reason)
-            throw new InvalidOperationException(reason);
+        if (state?.Active == false && World.DisableRefusal(target) is { } refusal)
+            throw new InvalidOperationException(refusal.ToString());
     }
 
     public override object Capture(object target) => World.Observe(target);

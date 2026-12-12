@@ -86,10 +86,10 @@ public interface IGroupWorld : IDisableRefusal {
     IReadOnlyList<object> FindParts(string scene, string path);
     Refusal? PartRefusal(object part);
     /// <summary>Refuses activity where a game object culler sets the active state by camera distance.</summary>
-    string? ActivityRefusal(object part);
-    string? FollowingRefusal(object target);
+    Refusal? ActivityRefusal(object part);
+    Refusal? FollowingRefusal(object target);
     /// <summary>Refuses placement when a static-batched lake surface below would stay drawn at its old position.</summary>
-    string? PlacementRefusal(object target);
+    Refusal? PlacementRefusal(object target);
     PartObservation ObservePart(object part);
     void SetPartActive(object part, bool active);
     void SetPartPlacement(object part, Placement placement);
@@ -111,7 +111,7 @@ public interface IGroupWorld : IDisableRefusal {
     bool? PartMembership(object part);
     void SetPartMembership(object part, bool? separate);
     IReadOnlyList<CrossbuckPadIdentity> CrossbucksAt(string scene, string path);
-    string? GroupActivityRefusal(object group);
+    Refusal? GroupActivityRefusal(object group);
     object? MarkerGroup(object target);
     Placement? MarkerParentPlacement(object target);
     IReadOnlyList<object> Stays(object group);
@@ -394,11 +394,11 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         if (state?.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship.");
         if (state?.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship.");
         if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
-        if (state?.Follows == true && world.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
+        if (state?.Follows == true && world.FollowingRefusal(target) is { } following) throw new InvalidOperationException(following.ToString());
         var refusal = (state?.Active == null ? null : world.GroupActivityRefusal(target))
             ?? (state?.HasPlacement != true ? null : world.PlacementRefusal(target))
             ?? (state?.Active == false ? world.DisableRefusal(target) : null);
-        if (refusal != null) throw new InvalidOperationException(refusal);
+        if (refusal != null) throw new InvalidOperationException(refusal.ToString());
     }
     sealed class Snapshot(GroupObservation observed, ConstructionSegments? segments, Placement? held, Placement? scene, bool? membership) {
         internal readonly GroupObservation Observed = observed;
@@ -534,10 +534,10 @@ public sealed class ChildObjects : PartTargetHandler {
         OwnPlacement.CheckMembership(World, target, state?.Placement);
         if (state?.Coverage != null) throw new InvalidOperationException("Parts do not support crossing-coverage relationships");
         if (state?.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
-        if (state?.Follows == true && World.FollowingRefusal(target) is string following) throw new InvalidOperationException(following);
+        if (state?.Follows == true && World.FollowingRefusal(target) is { } following) throw new InvalidOperationException(following.ToString());
         var refusal = (state?.Active == null ? null : World.ActivityRefusal(target)) ?? (state?.HasPlacement != true ? null : World.PlacementRefusal(target))
             ?? (state?.Active == false ? World.DisableRefusal(target) : null);
-        if (refusal != null) throw new InvalidOperationException(refusal);
+        if (refusal != null) throw new InvalidOperationException(refusal.ToString());
     }
     public override string? MinimumPatcherVersion(TargetIdentity target) => VersionRequirement.For(target, Structure, ComponentType, RequiredVersion);
 }

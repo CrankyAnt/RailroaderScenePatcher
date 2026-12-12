@@ -413,7 +413,7 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
         GroupWorld.HoldFollower((GameObject)target, true);
     }
 
-    public string? DisableRefusal(object target) => GroupWorld.DisableProblem(target as GameObject);
+    public Refusal? DisableRefusal(object target) => GroupWorld.DisableProblemRefusal(target as GameObject);
 
     public double[] Position(object target) {
         var transform = ((GameObject)target).transform;

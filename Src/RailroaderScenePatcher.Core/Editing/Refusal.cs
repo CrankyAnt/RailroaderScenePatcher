@@ -54,6 +54,7 @@ public enum RefusalCode {
     MarkerEnable,
     StaleInventory,
     BridgePart,
+    StaticBatch,
 }
 
 public sealed class Refusal {

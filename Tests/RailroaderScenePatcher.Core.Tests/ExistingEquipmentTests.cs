@@ -266,7 +266,7 @@ static class ExistingEquipmentTests {
         }
         foreach (var bell in new[] { false, true }) {
             var u = new Fixture(); u.Mast1.Constructed = u.Bell.Constructed = true; u.Mast1.Switch = u.Bell.Switch = GameSwitch.Progression;
-            u.World.DisableRefused = GameSwitchActivity.ProgressionMembersRefusal;
+            u.World.DisableRefused = GameSwitchActivity.ProgressionMembersRefusalDetail;
             var part = bell ? u.Bell : u.Mast1;
             var refusedOff = Apply(u, bell ? Bell("off", active: false) : Mast("off", active: false));
             Assert(!refusedOff.Applied && refusedOff.Failure == FailureKind.Refused && u.World.Mutations == 0 && part.Active, "Unheld disable refused before mutation");

@@ -134,6 +134,6 @@ public sealed class ExistingEquipmentScene : PartTargetHandler {
         if (state.Coverage != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a crossing-coverage relationship. Set coverage on its crossing controller.");
         if (state.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
         var refusal = (state.Active == null ? null : World.ActivityRefusal(target)) ?? (state.Active == false ? World.DisableRefusal(target) : null);
-        if (refusal != null) throw new InvalidOperationException(refusal);
+        if (refusal != null) throw new InvalidOperationException(refusal.ToString());
     }
 }

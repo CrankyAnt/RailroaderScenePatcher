@@ -207,7 +207,7 @@ static class GroundMaskTests {
     }
 
     static void RefusedLoadMoveShowsAsRefused() {
-        var f = new Stop(); f.World.PlacementRefused[f.Group] = "The station can't be placed in this test.";
+        var f = new Stop(); f.World.PlacementRefused[f.Group] = new Refusal(RefusalCode.Other, "The station can't be placed in this test.");
         var text = Doc(GroupMod("move-station", Far));
         Assert(f.Engine.Apply(text, "author/pack").Outcomes["move-station"].Failure == FailureKind.Refused, "Load refuses move");
         var mapEditor = new NativeMapEditor();

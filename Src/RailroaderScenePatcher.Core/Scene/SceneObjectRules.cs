@@ -550,8 +550,8 @@ public static class SceneObjectRules {
     /// <summary>LogPond.ComputeLayout places logs at water height 0; capsule extents span X = width, Z = length + width, Y = +-radius.</summary>
     public static Tuple<double[], double[]> LogPondBox(double width, double length, double radius) =>
         Tuple.Create(new[] { 0.0, 0, 0 }, new[] { width / 2, radius, (Math.Max(length, 0) + width) / 2 });
-    public static string StaticBatchRefusal(string lake) =>
-        "The lake surface " + lake + " can't be moved because the game would still draw it at its old position. Edit the lake masks in the Map Editor.";
+    public static Refusal StaticBatchRefusal(string lake) =>
+        new(RefusalCode.StaticBatch, "The lake surface " + lake + " can't be moved because the game would still draw it at its old position. Edit the lake masks in the Map Editor.");
     /// <summary>LogPond renders instanced logs without a serialized renderer or collider.</summary>
     public const string LogPond = "Scenery.LogPond";
     public const string LakeSurface = "LakePolygon";

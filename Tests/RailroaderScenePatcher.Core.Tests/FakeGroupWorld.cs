@@ -131,9 +131,9 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         return group.Parts.Any(peer => !ReferenceEquals(part, peer) && (!Below(peer, part) || held(peer)) && !IsSeparatePart(peer) &&
             !SceneObjectRules.WithinGroupRange(inMap.Position, Map(ScenePosition(peer))));
     }
-    public string? GroupActivityRefusal(object group) => GroupVerdict(PathOf(group))?.HoldsTrackMarkers == true ? SceneObjectRules.MarkerActivityRefusal : null;
-    public string? DisableRefused;
-    public string? DisableRefusal(object target) => DisableRefused;
+    public Refusal? GroupActivityRefusal(object group) => GroupVerdict(PathOf(group))?.HoldsTrackMarkers == true ? new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal) : null;
+    public Refusal? DisableRefused;
+    public Refusal? DisableRefusal(object target) => DisableRefused;
     public void Dispose() => Culling.ReleaseAll();
     public readonly Dictionary<object, string[]> SegmentsOf = new Dictionary<object, string[]>();
     public readonly Dictionary<string, int> Graph = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -299,10 +299,10 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         }
         return PartRefused;
     }
-    public Dictionary<object, string> PlacementRefused = new Dictionary<object, string>();
-    public string? PlacementRefusal(object target) => PlacementRefused.TryGetValue(target, out var reason) ? reason : null;
-    public string? ActivityRefusal(object part) => ((FakePart)part).Switched || ListedPart((FakePart)part) ? "A culler of the game switches this part by camera distance" : null;
-    public string? FollowingRefusal(object target) => null;
+    public Dictionary<object, Refusal> PlacementRefused = new Dictionary<object, Refusal>();
+    public Refusal? PlacementRefusal(object target) => PlacementRefused.TryGetValue(target, out var refusal) ? refusal : null;
+    public Refusal? ActivityRefusal(object part) => ((FakePart)part).Switched || ListedPart((FakePart)part) ? new Refusal(RefusalCode.Camera, "A culler of the game switches this part by camera distance") : null;
+    public Refusal? FollowingRefusal(object target) => null;
     public PartObservation ObservePart(object target) {
         var part = (FakePart)target; var group = part.Group;
         var parent = part.Parent == null ? new Placement(Map(group.Position), (double[])group.Rotation.Clone()) : new Placement(Map(ScenePosition(part.Parent)), Turn.Multiply(group.Rotation, part.Parent.Rotation));

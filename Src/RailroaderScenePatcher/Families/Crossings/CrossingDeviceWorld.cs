@@ -170,8 +170,8 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         var problem = go == null ? new Refusal(RefusalCode.State, "it no longer exists") : bells ? BellRefusal(go) : MastRefusal(go);
         return problem?.Detail is string detail ? new Refusal(problem.Code, "This " + DeviceNoun + " cannot be edited: " + detail) : null;
     }
-    public override string? ActivityRefusal(object part) => ActivityProblemRefusal(part as GameObject)?.Detail;
-    public override string? PlacementRefusal(object target) => null;
+    public override Refusal? ActivityRefusal(object part) => ActivityProblemRefusal(part as GameObject);
+    public override Refusal? PlacementRefusal(object target) => null;
     public override PartObservation ObservePart(object target) {
         var part = Device(target, DeviceNoun);
         var root = ControllerOf(part);
