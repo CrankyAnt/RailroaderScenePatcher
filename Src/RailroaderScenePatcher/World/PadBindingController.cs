@@ -70,9 +70,11 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
         var padWorld = capabilities()?.ModObjectWorld is ModObjectWorld mods ? mods.PadWorld : null;
         return new PadBindingGesture(start, () => {
             var target = inspected ?? throw new InvalidOperationException("No object is inspected");
-            var guard = attachment()!.Session.GuardOutcome(target.Identity);
+            var map = attachment() ?? throw new EditRefusalException(CrossingPadWorld.PreviewUnavailable);
+            var guard = map.Session.GuardOutcome(target.Identity);
             if (guard != null) throw new EditRefusalException(guard.Error);
-            var observed = capabilities()!.Observe(target.Handle, target.Identity);
+            var scene = capabilities() ?? throw new EditRefusalException(CrossingPadWorld.PreviewUnavailable);
+            var observed = scene.Observe(target.Handle, target.Identity);
             if (!target.Matches(observed)) throw new EditRefusalException(InspectedTarget.Changed(target, observed));
             if (padWorld == null) throw new EditRefusalException(CrossingPadWorld.PreviewUnavailable);
             return padWorld.Preview(target.Handle);
@@ -109,7 +111,7 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
     internal TrackLocation StoredBinding(TrackLocation entered) {
         double? length = null;
         try { if (IsPad && world.Poses is { } poses) length = PadDistance.Length(poses, entered.Segment); } catch { length = null; }
-        return PadBindingWindow.StoredBinding(entered, IsPad, length)!;
+        return PadBindingWindow.StoredBinding(entered, IsPad, length);
     }
 
     internal void UseFields() { if (PadBindingWindow.DefaultEnd(fields)) acts.FieldsShown(); }

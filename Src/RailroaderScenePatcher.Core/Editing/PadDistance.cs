@@ -102,8 +102,8 @@ internal static class PadBindingWindow {
         return "Same place, stored as End a, " + ShownNumber.Text(PadDistance.FromEndA(new TrackLocation("", "b", distance), full).Distance) + " m.";
     }
 
-    internal static TrackLocation? StoredBinding(TrackLocation? entered, bool pad, double? length) =>
-        pad && entered != null && length is double full && IsPadEndBOnSegment(entered.End, entered.Distance, full)
+    internal static TrackLocation StoredBinding(TrackLocation entered, bool pad, double? length) =>
+        pad && length is double full && IsPadEndBOnSegment(entered.End, entered.Distance, full)
             ? PadDistance.FromEndA(entered, full) : entered;
 
     internal static bool DefaultEnd(string[]? fields) {
