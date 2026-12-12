@@ -277,14 +277,9 @@ public sealed class PatchEngine {
         internal HashSet<ClaimKey> SharedClaims = new();
     }
 
-    internal sealed class ModObjectSource {
-        readonly Func<Func<FollowingPlacement, Placement>, Placement> placed;
-        ModObjectSource(TargetIdentity identity, string? build, Func<Func<FollowingPlacement, Placement>, Placement> placed) { Identity = identity; Build = build; this.placed = placed; }
-        internal ModObjectSource(TargetIdentity identity, string? build, Placement placement) : this(identity, build, _ => placement) { }
-        internal ModObjectSource(TargetIdentity identity, string? build, FollowingPlacement following) : this(identity, build, evaluate => evaluate(following)) { }
-        internal TargetIdentity Identity { get; }
-        internal string? Build { get; }
-        internal Placement PlacementIn(Func<FollowingPlacement, Placement> evaluate) => placed(evaluate);
+    internal sealed class ModObjectSource(TargetIdentity identity, string? build) {
+        internal readonly TargetIdentity Identity = identity;
+        internal readonly string? Build = build;
     }
 
     internal sealed class Modification(string id, TargetIdentity identity, ObjectState state) {
@@ -722,7 +717,7 @@ public sealed class PatchEngine {
         var (template, templatePath) = sourceMatch == TargetMatch.Unique ? (sources[0], copy.Identity.Path)
             : instead != null ? (instead.Handle, instead.Path)
             : throw new InvalidOperationException(sourceMatch == TargetMatch.Missing ? ModObjects.SourceMissing : ModObjects.SourceAmbiguous);
-        var placement = copy.PlacementIn(Evaluate);
+        var placement = Evaluate(parsed.State).Placement ?? throw Invalid(ModObjects.NeedsPlacement);
         var markerId = parsed.State.MarkerId;
         string? sceneMarkerId = null;
         if (ModObjects.IsSceneMarker(parsed.Identity.Structure)) CheckNewMarkerId(template, sceneMarkerId = markerId ?? throw Invalid(ModObjects.NeedsMarkerId));
@@ -1151,13 +1146,12 @@ public sealed class PatchEngine {
             if (source != null && identity.Structure == CrossingPadScene.Structure && mode == FollowingPlacementMode)
                 throw Invalid(CrossingPadScene.PlacementRefusal, RefusalCode.PadFollowsTrack);
             if (placement != null && mode == "fixed" && ScenePatchSchema.Only(placement, ScenePatchSchema.FixedPlacement)) {
-                var fixedPlacement = checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
-                if (placement[Placement.SeparatePartMember] is JToken separate) fixedPlacement.SeparatePart = RequireBool(separate, "Separate part must be true or false");
-                if (source != null) copy = new ModObjectSource(source, build, fixedPlacement);
-            } else if (placement != null && mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers)) {
-                var parsedFollowing = following = ParseFollowing(placement);
-                if (source != null) copy = new ModObjectSource(source, build, parsedFollowing);
-            } else throw Unsupported("Unsupported placement");
+                checkedPlacement = CheckPlacement(Numbers(placement["position"], 3), Numbers(placement["rotation"], 4));
+                if (placement[Placement.SeparatePartMember] is JToken separate) checkedPlacement.SeparatePart = RequireBool(separate, "Separate part must be true or false");
+            } else if (placement != null && mode == FollowingPlacementMode && ScenePatchSchema.Only(placement, ScenePatchSchema.FollowingPlacementMembers))
+                following = ParseFollowing(placement);
+            else throw Unsupported("Unsupported placement");
+            if (source != null) copy = new ModObjectSource(source, build);
         }
         bool? active = item["active"] is JToken activeToken ? RequireBool(activeToken, "active must be true or false") : null;
         MarkerBinding? marker = null; CrossingCoverage? coverage = null; ConstructionSegments? segments = null; string? crossingBell = null;
