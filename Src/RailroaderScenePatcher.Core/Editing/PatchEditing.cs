@@ -1613,7 +1613,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (coverage?["circuits"] is JObject circuits && state.Coverage != null && under.Coverage != null) {
             foreach (var circuit in circuits.Properties().ToList()) {
                 var was = existing?["relationships"]?["crossingCoverage"]?["circuits"]?[circuit.Name];
-                if (Changed(was, circuit.Value) && !PreservingJson.SameValue((was as JObject)?["detach"]!, true) && CircuitCoverage.CoversNativeTrack(state.Coverage[CircuitKey.Native(circuit.Name)], under.Coverage[CircuitKey.Native(circuit.Name)])) circuit.Remove();
+                if (Changed(was, circuit.Value) && !PreservingJson.SameValue((was as JObject)?["detach"], true) && CircuitCoverage.CoversNativeTrack(state.Coverage[CircuitKey.Native(circuit.Name)], under.Coverage[CircuitKey.Native(circuit.Name)])) circuit.Remove();
             }
             if (!circuits.HasValues) coverage.Remove("circuits");
             if (!coverage.HasValues) relationships!.Remove("crossingCoverage");

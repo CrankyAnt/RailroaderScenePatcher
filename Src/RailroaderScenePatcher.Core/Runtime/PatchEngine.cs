@@ -557,7 +557,7 @@ public sealed class PatchEngine {
             if (run.MarkerConflicts is { } conflicts && MarkerIdClaims.Declarations(item).FirstOrDefault(conflicts.ContainsKey) is string conflict) {
                 outcome.ExternalMarkerIdConflict = true; outcome.GroupedMarkerIdConflict = run.GroupedMarkerConflicts;
                 outcome.Target = TryParseTarget(item["target"] as JObject);
-                throw Invalid(conflicts[conflict]);
+                throw Invalid(conflicts[conflict], kind: RefusalKind.InvalidId);
             }
             if (failed.TryGetValue(key, out var previous)) {
                 if (run.RetryFailures && (previous.ResolvedTarget == null || !IsUnsafe(previous.ResolvedTarget))) failed.Remove(key);
@@ -1259,6 +1259,7 @@ public sealed class PatchEngine {
                 var label = (addition ? "addition " : "circuit ") + property.Name;
                 if (property.Value is not JObject circuit) throw Invalid(InvalidRelationship + label + " must be an object");
                 var key = addition ? CircuitKey.Addition(owner, property.Name) : CircuitKey.Native(property.Name);
+                if (!addition && CircuitKey.ReadsAsAddition(property.Name)) throw Invalid(InvalidRelationship + property.Name + " is not the ID of an island span");
                 if (circuit["detach"] != null) {
                     if (addition) throw Invalid(InvalidRelationship + "to delete an addition, remove its entry.");
                     ParseDetach(circuit, "relationship");

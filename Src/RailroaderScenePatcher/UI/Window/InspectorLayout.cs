@@ -108,7 +108,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal string ActiveTab { get => inspectorTab.Value; set => inspectorTab.Value = value; }
     bool IsStarter => Inspected.Selected?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => Inspected.Selected?.Identity.Structure == CrossingPadScene.Structure;
-    internal string HelpRegionOf(string tab) => tab == ScenePatcherUi.ConnectionsTab && crossingPanel.ActiveCircuit != null ? ScenePatcherUi.CircuitEditorHelp : tab;
+    internal string HelpRegionOf(string tab) => tab == ScenePatcherUi.ConnectionsTab && crossingPanel.EditorOpen ? ScenePatcherUi.CircuitEditorHelp : tab;
     internal int PlacementMode { get => placementMode; set => placementMode = value; }
     internal global::UI.Gizmos.TransformGizmoMode GizmoTool => gizmoTool;
     internal bool CandidateDetails => candidateDetails;
@@ -363,7 +363,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             else body(content);
         }, reserveScrollbar: id == ScenePatcherUi.ConnectionsTab);
         var crossing = id == ScenePatcherUi.ConnectionsTab && ObjectOperations.EditsCoverage(Inspected.Selected?.Identity);
-        var actions = ui.ActionRow(builder, TabActs(id), ChoiceBlock, fitFullLabels: crossing && crossingPanel.ActiveCircuit != null);
+        var actions = ui.ActionRow(builder, TabActs(id), ChoiceBlock, fitFullLabels: crossing && crossingPanel.EditorOpen);
         if (crossing) {
             NativePresentation.BlockBackground(view.GetComponent<ScrollRect>().viewport);
             NativePresentation.BlockBackground(actions);

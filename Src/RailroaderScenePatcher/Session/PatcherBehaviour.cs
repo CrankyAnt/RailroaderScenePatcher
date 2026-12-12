@@ -65,7 +65,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     string? worldEditActionTab, presentationSnapshot, reloadRequirement, severalModifications;
     string scenePatchFileInspection = "", status = "Initializing", editingStatus = "";
     string loadId = Guid.NewGuid().ToString("N");
-    string? idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, lastWorldMarkingException, boundKey, loggedChoiceProblem, queuedKey, loggedVerdicts;
+    string? idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, lastWorldMarkingException, loggedChoiceProblem, queuedKey, loggedVerdicts;
     int worldEditActionMode, numericEditFocusFrame, refreshFrame, replayFrame, queuedPasses, trackPointFrame = -1, cutFrame = -100, wreckFrame = -100;
     float nextInventoryCheck, nextDefinitionCheck, nextReloadCheck, nextTrackUpdate, comparedAt, nextFileVersionCheck, outstandingUntil;
     object? worldEditActionTarget, attachedMapEditor, refusedMapEditor, outstandingOwner, terrainFor, followedOf, modeOf, trackPointOf, cutOf, wreckOf;
@@ -877,7 +877,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
             pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
             worldChoice.Selection?.Confirmed?.Identity, worldChoice.PreparedSnap?.Identity, worldChoice.ChoosingSnap, worldChoice.Gizmo?.State, PadBinding.Shown, outstanding, reloadRequirement, MapEditorReload.UnavailableReason, TerrainSnapshot(),
-            CrossingConnections.ActiveCircuit, CrossingConnections.PreviewSnapshot, Recovery.Snapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, FilePanel.ImportSnapshot(),
+            CrossingConnections.EditorOpen, CrossingConnections.EditedCircuit?.Owner, CrossingConnections.EditedCircuit, CrossingConnections.PreviewSnapshot, Recovery.Snapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, FilePanel.ImportSnapshot(),
             attachment?.Session.ModificationCount, attachment?.Session.HasPendingEmptyFileCleanup, attachment?.Session.CanOfferEmptyFileCleanup, Requests.Busy);
     }
 
@@ -1110,6 +1110,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     string? followedKey;
+    (int Selected, string? Stamp, CircuitKey? Circuit)? bound;
     SelectionIdentity[] BoundIdentities(SceneObservation inspectedRow) {
         try {
             var segments = inspectedRow.Identity.Structure == CrossingCoverageScene.Structure
@@ -1125,9 +1126,9 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         if (worldChoice.Selection == null) return;
         var shown = Selected != null && Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab;
         var circuit = ObjectOperations.EditsCoverage(Selected?.Identity) ? CrossingConnections.SelectedCircuit : null;
-        var key = shown ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + circuit : null;
-        if (key == boundKey) return;
-        boundKey = key;
+        (int Selected, string? Stamp, CircuitKey? Circuit)? key = shown ? (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected), ChangeStamp(), circuit) : null;
+        if (key == bound) return;
+        bound = key;
         worldChoice.Selection.Binds(shown ? Selected!.Handle : null, shown ? BoundIdentities(Selected!) : Array.Empty<SelectionIdentity>());
     }
 

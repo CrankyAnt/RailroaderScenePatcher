@@ -27,7 +27,8 @@ public enum CircuitKind { Native, Tracks, Detached, Added }
 /// <summary>Identifies a circuit of a crossing: a native circuit by its island span ID, a detection addition by its supplying scene patch file and addition ID.</summary>
 public readonly struct CircuitKey : IEquatable<CircuitKey> {
     const string AdditionPrefix = "addition:";
-    CircuitKey(string? owner, string id) { Owner = owner; Id = id ?? throw new ArgumentNullException(nameof(id)); }
+    readonly string? id;
+    CircuitKey(string? owner, string id) { Owner = owner; this.id = id ?? throw new ArgumentNullException(nameof(id)); }
     public static CircuitKey Native(string islandSpanId) => new CircuitKey(null, islandSpanId);
     public static CircuitKey Addition(string owner, string id) => new CircuitKey(owner ?? throw new ArgumentNullException(nameof(owner)), id);
     /// <summary>The key of an observed circuit: its addition key, the native key that an owned island span was created for, or the native island span ID; null without a usable island span ID.</summary>
@@ -41,15 +42,21 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
         const string role = ".island";
         return Native(key.EndsWith(role, StringComparison.Ordinal) ? key.Substring(0, key.Length - role.Length) : key);
     }
-    /// <summary>The island span ID of a native circuit, or the addition ID of a detection addition.</summary>
-    public string Id { get; }
+    /// <summary>The island span ID of a native circuit, the addition ID of a detection addition, or empty for the default key, which names no circuit.</summary>
+    public string Id => id ?? "";
+    internal static bool ReadsAsAddition(string text) {
+        if (!text.StartsWith(AdditionPrefix, StringComparison.Ordinal)) return false;
+        var colon = text.IndexOf(':', AdditionPrefix.Length);
+        return colon >= 0 && Int32.TryParse(text.Substring(AdditionPrefix.Length, colon - AdditionPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var length)
+            && text.Length > colon + 1 + length;
+    }
     /// <summary>The scene patch file key that supplies a detection addition, or null for a native circuit.</summary>
     public string? Owner { get; }
     [MemberNotNullWhen(true, nameof(Owner))]
     public bool IsAddition => Owner != null;
     internal string Name => IsAddition ? "Added detection " + Id : "Circuit " + Id;
     internal string SpanStem => Owner == null ? Id : "added." + (Owner.Length == 0 ? "" : Owner + ".") + Id;
-    public bool Equals(CircuitKey other) => String.Equals(Owner, other.Owner, StringComparison.Ordinal) && String.Equals(Id, other.Id, StringComparison.Ordinal);
+    public bool Equals(CircuitKey other) => String.Equals(Owner, other.Owner, StringComparison.Ordinal) && String.Equals(id, other.id, StringComparison.Ordinal);
     public override bool Equals(object? obj) => obj is CircuitKey other && Equals(other);
     public override int GetHashCode() => (Owner == null ? 0 : StringComparer.Ordinal.GetHashCode(Owner) * 397) ^ StringComparer.Ordinal.GetHashCode(Id);
     public static bool operator ==(CircuitKey left, CircuitKey right) => left.Equals(right);

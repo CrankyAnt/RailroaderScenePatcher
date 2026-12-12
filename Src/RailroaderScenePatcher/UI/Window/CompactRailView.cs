@@ -138,8 +138,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
     }
 
     void CoverageContext(UIPanelBuilder builder) {
-        var circuit = crossing.ActiveCircuit;
-        if (circuit != null) {
+        if (crossing.EditorOpen) {
             var label = crossing.ActiveCircuitName();
             ScenePatcherUi.Line(builder, "<b>" + ScenePatcherUi.Literal(label) + "</b>", "Crossing coverage", "Editing " + label
                 + ". Pick the start and the end of the circuit route in the world. In the full window, check the island span and "
@@ -262,7 +261,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
 
     UiAct[] ConnectionsActs() {
         var coverage = ObjectOperations.EditsCoverage(Selected.Identity);
-        if (coverage && crossing.ActiveCircuit != null)
+        if (coverage && crossing.EditorOpen)
             return crossing.PickActs();
         if (coverage && attachment() != null) return inspector.ReplacementActs();
         if (!IsStarter && !reads.HoldsConstructionSegments() && !inspector.HoldsBinding) return coverage ? inspector.ReplacementActs() : Array.Empty<UiAct>();

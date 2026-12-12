@@ -36,6 +36,7 @@ static class CoverageTests {
         SaveAndReloadReproduceCoverageOnce();
         DependedCoverageKeepsItsLastEntry();
         UnresolvedDetectionSpanIsAControllerProblem();
+        CircuitKeysWrittenAsAdditionKeysAreRefused();
         Console.WriteLine("PASS: crossing coverage omission, explicit selection, detachment, retention, refusal, restoration and scene patch editing");
     }
     static void MarkingsIncludeTheWholeRouteOfEvaluatedSpans() {
@@ -44,6 +45,39 @@ static class CoverageTests {
         f.OldSpans[0].Route = new[] { "Sold", "Smiddle", "Sspur" };
         Assert(f.Scene.CoveredSegments(f.Crossing).SequenceEqual(RouteAndRetainedSegments), "Markings include route once per segment");
         Assert(ApplyOne(f, Cover("detach", Detached("Pipr")), "detach").Applied && f.World.IdRegistered("Pcyi") && f.Scene.CoveredSegments(f.Crossing).SequenceEqual(RetainedSegments), "Detached span stays registered and unmarked");
+    }
+    const string AdditionText = "addition:0:x";
+    static Fixture WithIsland(bool additionText) {
+        var f = new Fixture();
+        if (!additionText) return f;
+        var island = f.OldSpans[1];
+        f.World.Graph.Remove(island.Id); island.Id = AdditionText; f.World.Graph[AdditionText] = island;
+        return f;
+    }
+    static string CircuitsOf(FakeCrossing crossing) =>
+        String.Join("; ", crossing.Circuits.Select(c => (c.Addition?.ToString() ?? "map") + " " + String.Join(",", c.Spans.Select(s => s.Owned ? "owned" : s.Id))));
+    static void CircuitKeysWrittenAsAdditionKeysAreRefused() {
+        const string mapIsland = "map Pcyi," + AdditionText + ",Pws9; map Pdlh,P6id,P1db", plain = "map Pcyi,Pipr,Pws9; map Pdlh,P6id,P1db";
+        const string added = "; " + AdditionText + " owned,owned,owned";
+        var rows = new (string Case, bool Island, string Item, string Id, bool Applies, string Circuits)[] {
+            ("a circuits key in the addition key format beside a map island of that ID", true, Cover("c", Detached(AdditionText)), "c", false, mapIsland),
+            ("a circuits key in the addition key format without such an island", false, Cover("c", Detached(AdditionText)), "c", false, plain),
+            ("an addition whose key reads as that text beside a map island of that ID", true, Add("c", Addition("x")), "c", true, mapIsland + added),
+            ("the addition and the circuits key in one modification", true, Add("c", Addition("x"), circuits: Detached(AdditionText)), "c", false, mapIsland),
+        };
+        var other = Add("other", Addition("spur", "Sspur"), OtherPath);
+        foreach (var row in rows) {
+            var f = WithIsland(row.Island);
+            var outcome = ApplyOne(f, row.Item, row.Id);
+            Assert(outcome.Applied == row.Applies && (row.Applies || (outcome.Failure == FailureKind.Refused && outcome.Cause == FailureCause.InvalidDefinition))
+                && CircuitsOf(f.Crossing) == row.Circuits, "Apply, " + row.Case + ": " + outcome.Error + " | " + CircuitsOf(f.Crossing));
+            var (g, session, _, store) = Session(null, WithIsland(row.Island));
+            store.Patch = Doc(row.Item + "," + other); session.CheckFileVersion();
+            Assert(session.OpenImport().Applied, "Import opens, " + row.Case);
+            var imported = session.ApplyImport();
+            Assert(imported.Applied && CircuitsOf(g.Crossing) == row.Circuits && g.Other.Circuits.Count == 2,
+                "Import, " + row.Case + ": " + imported.Error + " | " + CircuitsOf(g.Crossing));
+        }
     }
     static void UnresolvedDetectionSpanIsAControllerProblem() {
         var f = new Fixture(); var result = Apply(f, Cover("reroute", Tracks("Pipr"), additions: Addition("siding")));
