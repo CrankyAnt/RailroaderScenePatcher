@@ -62,7 +62,6 @@ internal sealed class NativePresentation : IDisposable {
     const float NativeIconFill = 118f / 128f, IconBottom = 1.4f / 32f;
     internal const float DividerWidth = 6, DisclosureHitSize = 24;
     const float TitleGlyphSize = 13, TitleGlyphFont = 18;
-    internal const string WindowHelpRegion = "main";
     static readonly Color TitleGlyph = new Color32(0xC0, 0xAE, 0x89, 0xFF), TitleGlyphOpen = new Color32(0xFF, 0xF2, 0xD6, 0xFF);
 
     readonly ScenePatchWindow window;
@@ -95,7 +94,7 @@ internal sealed class NativePresentation : IDisposable {
 
     internal Action? ResetRequested, CancelEdit;
     internal Func<bool>? PartialRefresh;
-    internal Action<UIPanelBuilder, string>? Help;
+    internal Action<UIPanelBuilder, HelpRegion>? Help;
     internal Action<UIPanelBuilder>? Details;
     internal Func<bool>? AutoOpenReady;
     internal Action<string>? Logged;
@@ -103,7 +102,7 @@ internal sealed class NativePresentation : IDisposable {
     internal string? EntryProblem { get; private set; }
     internal string? TitleHelpProblem { get; private set; }
     internal string? TitleIconProblem { get; private set; }
-    internal string? HelpRegion { get; private set; }
+    internal HelpRegion? HelpRegion { get; private set; }
 
     internal bool TitleHelp => titleHelp != null;
     internal bool TitleReset => titleReset != null;
@@ -135,7 +134,7 @@ internal sealed class NativePresentation : IDisposable {
     internal void SetFileLock(string? reason) {
         lockReason = reason;
         if (reason != null && Compact) { compact.Exit(); CompactSwitched?.Invoke(compact.State() + "; reason=file lock"); }
-        if (reason != null && HelpRegion != WindowHelpRegion) CloseHelp();
+        if (reason != null && HelpRegion != UI.Window.HelpRegion.Window) CloseHelp();
         if (divider != null) divider.enabled = reason == null;
         SetTitleControls();
     }
@@ -238,7 +237,7 @@ internal sealed class NativePresentation : IDisposable {
             close = native.GetComponentsInChildren<Button>(true).FirstOrDefault(b => content == null || !b.transform.IsChildOf(content));
             if (close == null) { TitleHelpProblem = "the patcher couldn't find the window's Close button"; return; }
             titleClose = (RectTransform)close.transform;
-            titleHelp = BareTitleButton(manager, close.transform.parent, "CrankyAnt Scene Patcher window help", () => ToggleHelp(WindowHelpRegion), out var label);
+            titleHelp = BareTitleButton(manager, close.transform.parent, "CrankyAnt Scene Patcher window help", () => ToggleHelp(UI.Window.HelpRegion.Window), out var label);
             if (label != null) {
                 label.richText = false; label.text = "?"; label.color = TitleGlyph;
                 label.fontStyle = FontStyles.Normal; label.enableAutoSizing = false;
@@ -250,7 +249,7 @@ internal sealed class NativePresentation : IDisposable {
                 }
             }
             titleHelp.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
-                new TooltipInfo("Window help", EditReasons.Tooltip(HelpRegion == WindowHelpRegion ? "Close Scene Patcher help." : "Open Scene Patcher help.", null));
+                new TooltipInfo("Window help", EditReasons.Tooltip(HelpRegion == UI.Window.HelpRegion.Window ? "Close Scene Patcher help." : "Open Scene Patcher help.", null));
             titleHelp.SetAsLastSibling();
         } catch (Exception e) {
             if (titleHelp != null) UnityEngine.Object.Destroy(titleHelp.gameObject);
@@ -319,13 +318,13 @@ internal sealed class NativePresentation : IDisposable {
         if (detailsGlyph != null) { var colour = DetailsOpen ? TitleGlyphOpen : TitleGlyph; if (detailsGlyph.color != colour) detailsGlyph.color = colour; }
     }
 
-    internal void ToggleHelp(string region) {
-        if (disposed || region == null) return;
+    internal void ToggleHelp(HelpRegion region) {
+        if (disposed) return;
         try {
             if (HelpRegion == region && help != null && help.NativeWindow.IsShown) { help.NativeWindow.CloseWindow(); HelpRegion = null; dirty = true; return; }
             if (help == null) {
                 help = WindowManager.Shared.CreateWindowWithComponent<HelpWindow>();
-                help.Build = builder => { if (HelpRegion != null) Help?.Invoke(builder, HelpRegion); };
+                help.Build = builder => { if (HelpRegion is { } shown) Help?.Invoke(builder, shown); };
                 help.NativeWindow.OnShownDidChange += HelpShown;
             }
             HelpRegion = region;

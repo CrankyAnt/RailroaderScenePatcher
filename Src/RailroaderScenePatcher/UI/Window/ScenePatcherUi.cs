@@ -45,7 +45,6 @@ internal struct TrackLocationRow {
 internal enum InspectorTab { Object, Placement, Connections, Changes }
 
 internal sealed class ScenePatcherUi {
-    internal const string CircuitEditorHelp = "circuit-editor";
     internal static string TabId(InspectorTab tab) => tab switch {
         InspectorTab.Object => "object",
         InspectorTab.Placement => "placement",
@@ -59,8 +58,6 @@ internal sealed class ScenePatcherUi {
         "changes" => InspectorTab.Changes,
         _ => InspectorTab.Object,
     };
-    internal static readonly string[] TabHelpRegions =
-        { TabId(InspectorTab.Object), TabId(InspectorTab.Placement), TabId(InspectorTab.Connections), TabId(InspectorTab.Changes), CircuitEditorHelp };
     internal const float InspectorMinimumWidth = 350, TabBodyMinimumHeight = 100, RowHeight = 24, LineHeight = 20, TabStripHeight = 30,
         InspectorMessageHeight = 124, FilePanelMessageHeight = 84, LampRaise = 4, LampDot = 10;
     internal const float MessageAreaMaximumScale = 2f;
@@ -405,7 +402,7 @@ internal sealed class ScenePatcherUi {
         return button;
     }
 
-    internal RectTransform HelpButton(UIPanelBuilder row, string region, string scope) {
+    internal RectTransform HelpButton(UIPanelBuilder row, HelpRegion region, string scope) {
         var open = LivePresentation.HelpRegion == region;
         var button = Button(row, "?", () => LivePresentation.ToggleHelp(region));
         if (FitButton(button, "?") == 0) button.Width(28);

@@ -874,7 +874,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 Inspector.ShowLiveGizmoDrag(Choice.GizmoActive);
                 LogChoiceProblem();
                 feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
-                if (presentation.HelpRegion is string help && help != Inspector.HelpRegionOf(Inspector.ActiveTab) && ScenePatcherUi.TabHelpRegions.Contains(help))
+                if (presentation.HelpRegion is { } help && help != Inspector.HelpRegionOf(Inspector.ActiveTab) && HelpCatalog.ForInspectorTab(help))
                     presentation.CloseHelp();
                 var inventoryChanged = inventoryPresentation.Observe(inventory, Selected, Outliner.SearchText, Outliner.Filter, ChangeStamp());
                 if (snapshot != presentationSnapshot || inventoryChanged) { presentationSnapshot = snapshot; presentation.RequestRefresh(); }

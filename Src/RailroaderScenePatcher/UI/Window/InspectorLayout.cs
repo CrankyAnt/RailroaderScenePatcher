@@ -110,7 +110,12 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal InspectorTab ActiveTab { get => ScenePatcherUi.TabOf(inspectorTab.Value); set => inspectorTab.Value = ScenePatcherUi.TabId(value); }
     bool IsStarter => Inspected.Selected?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => Inspected.Selected?.Identity.Structure == CrossingPadScene.Structure;
-    internal string HelpRegionOf(InspectorTab tab) => tab == InspectorTab.Connections && crossingPanel.EditorOpen ? ScenePatcherUi.CircuitEditorHelp : ScenePatcherUi.TabId(tab);
+    internal HelpRegion HelpRegionOf(InspectorTab tab) => tab switch {
+        InspectorTab.Placement => HelpRegion.Placement,
+        InspectorTab.Connections => crossingPanel.EditorOpen ? HelpRegion.CircuitEditor : HelpRegion.Connections,
+        InspectorTab.Changes => HelpRegion.Changes,
+        _ => HelpRegion.Object,
+    };
     internal int PlacementMode { get => placementMode; set => placementMode = value; }
     internal global::UI.Gizmos.TransformGizmoMode GizmoTool => gizmoTool;
     internal bool CandidateDetails => candidateDetails;
@@ -211,7 +216,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         ui.Button(row, "Copy ID", CopyIdentity).Inactive(copy != null)
             .Tooltip("Copy ID", EditReasons.Tooltip("Copy the object's ID, placement, and the map ID needed by the scene patch file.", copy));
         row.Spacer();
-        windowHelpButton = ui.LivePresentation.TitleHelp ? null : ui.HelpButton(row, NativePresentation.WindowHelpRegion, "Window");
+        windowHelpButton = ui.LivePresentation.TitleHelp ? null : ui.HelpButton(row, HelpRegion.Window, "Window");
     }).Height(ScenePatcherUi.RowHeight);
 
     void CopyIdentity() {

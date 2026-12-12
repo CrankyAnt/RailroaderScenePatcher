@@ -155,7 +155,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             (searchInput != null ? searchInput.gameObject : search.gameObject).Ensure<global::UI.Tooltips.UITooltipProvider>().TooltipInfo = new TooltipInfo(SearchTitle, SearchTip);
             var searchWidth = search.Ensure<LayoutElement>();
             searchWidth.minWidth = 0; searchWidth.preferredWidth = 0; searchWidth.flexibleWidth = 1; searchWidth.layoutPriority = 2;
-            ui.HelpButton(row, "outliner", "Outliner");
+            ui.HelpButton(row, HelpRegion.Outliner, "Outliner");
             IConfigurableElement? fit = null;
             fit = ui.Button(row, "Fit", () => Fit(fit?.RectTransform.GetComponentInChildren<TMP_Text>(true)));
             fit.Tooltip("Fit names", "Fit the column to most names. Drag the divider to adjust the width.");
