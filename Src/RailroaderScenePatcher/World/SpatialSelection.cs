@@ -364,7 +364,7 @@ internal sealed class SpatialSelection {
     }
     internal Rect ChoiceListBounds => Pending?.ListOpen == true ? overlay.ChoiceBounds : default;
     internal void ScrollChoiceList(float wheel) => overlay.ScrollChoiceList(wheel);
-    internal static void HideMarks(OverlayCanvas canvas) => WorldSelectionOverlay.Hide(canvas);
+    internal void HideMarks(OverlayCanvas canvas) { WorldSelectionOverlay.Hide(canvas); overlay.ClearInteraction(); }
 
     internal void Draw(SceneObservation? inspected, IReadOnlyList<Rect> covered, OverlayCanvas canvas, double[]? trackPoint = null, IReadOnlyList<double[]>? cut = null, SpatialCandidate? node = null, BindingEnds? ends = null, CoverageRoutes? routes = null) {
         if (Pending == null && inspected == null && node == null) return;

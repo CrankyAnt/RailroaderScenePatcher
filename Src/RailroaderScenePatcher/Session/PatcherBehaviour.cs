@@ -1055,16 +1055,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             overlay.Layer(OverlayLayerId.PlacingMark).Hide();
             PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + PatcherLog.Reason(e, useBaseException: true));
         }
-        if (Choice.Selection == null) return;
+        if (Choice.Selection is not { } selection) return;
         try {
             var crossingNodeFrame = Duplicate.CrossingNodeFrame();
-            if (Choice.Selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
+            if (selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
             DrawInspectedIcon(overlay);
-            Choice.Selection.Draw(Selected, presentation.WorldUiBounds(), overlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+            selection.Draw(Selected, presentation.WorldUiBounds(), overlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
             WorldMarkingDrawn(ref marksFailed, null);
         } catch (Exception e) {
             overlay.Layer(OverlayLayerId.MapIcon).Hide();
-            SpatialSelection.HideMarks(overlay);
+            selection.HideMarks(overlay);
             WorldMarkingDrawn(ref marksFailed, e);
         }
     }
