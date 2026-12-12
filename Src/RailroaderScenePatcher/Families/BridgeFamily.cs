@@ -129,7 +129,7 @@ internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
             var entries = new List<ConstructionEntryState>(); var references = false;
             foreach (var entry in controller.entries) {
                 var targets = entry.targets;
-                entries.Add(new ConstructionEntryState((int)entry.trackConstructionState, entry.condition.ToString(), targets.Select(g => g == null ? (int?)null : g.GetInstanceID())));
+                entries.Add(new ConstructionEntryState((int)entry.trackConstructionState, SceneryAccess.ConditionOf(entry.condition), targets.Select(g => g == null ? (int?)null : g.GetInstanceID())));
                 references |= targets.Any(g => g != null && g.transform.IsChildOf(bridge.transform));
             }
             if (!references) continue;

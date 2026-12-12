@@ -167,8 +167,8 @@ internal sealed class NativeInventory : IInspectionScene {
             .GroupBy(line => new { line.Target.Scene, line.Target.Path, line.Target.Component, line.Kind, line.Field, line.ConstructionState, line.ConstructionCondition })
             .OrderBy(group => group.Key.Path, StringComparer.Ordinal).ThenBy(group => group.Key.Scene, StringComparer.Ordinal)
             .ThenBy(group => group.Key.Component, StringComparer.Ordinal).ThenBy(group => group.Key.Kind)
-            .ThenBy(group => group.Key.Field, StringComparer.Ordinal).ThenBy(group => group.Key.ConstructionState, StringComparer.Ordinal)
-            .ThenBy(group => group.Key.ConstructionCondition, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Field, StringComparer.Ordinal).ThenBy(group => group.Key.ConstructionState)
+            .ThenBy(group => group.Key.ConstructionCondition)
             .Select(group => group.First());
     }
     static double? SegmentLength(string id) {
@@ -595,10 +595,11 @@ internal sealed class NativeInventory : IInspectionScene {
             foreach (var entry in entries) {
                 var targets = entry.targets;
                 if (targets == null) throw new InvalidOperationException("Construction scenery targets unavailable");
-                var state = Text(entry.trackConstructionState);
-                var condition = Text(entry.condition);
+                var state = (int)entry.trackConstructionState;
+                var stateName = Text(entry.trackConstructionState);
+                var condition = SceneryAccess.ConditionOf(entry.condition);
                 foreach (var controlled in targets) {
-                    if (controlled != null) hierarchyDependencies.Add(HierarchyReference.ConstructionTarget(IdentityOf(controlled.transform), state, condition));
+                    if (controlled != null) hierarchyDependencies.Add(HierarchyReference.ConstructionTarget(IdentityOf(controlled.transform), state, stateName, condition));
                     if (controlled == null) problems.Add(new InspectionProblem("Missing object controlled by track construction"));
                 }
             }

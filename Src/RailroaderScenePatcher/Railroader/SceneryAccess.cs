@@ -12,6 +12,7 @@ using Game.Progression;
 using Helpers;
 using Model.Definition.Data;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Scene;
 using RollingStock;
 using Scenery;
@@ -50,6 +51,11 @@ internal static class SceneryAccess {
     }
 
     internal static bool HasConstructionWrite => hasConstructionWrite;
+    internal static ConstructionCondition ConditionOf(Condition condition) => condition switch {
+        Condition.Equal => ConstructionCondition.Equal,
+        Condition.NoOverlap => ConstructionCondition.NoOverlap,
+        _ => ConstructionCondition.Other,
+    };
     internal static bool HasProgressionLists => hasProgressionLists;
     internal static void RequireTrestleMembers() => MemberCheck.Require(hasTrestleInternals, typeof(AutoTrestle.AutoTrestle), "_beamMatrices/_hasGenerated");
 

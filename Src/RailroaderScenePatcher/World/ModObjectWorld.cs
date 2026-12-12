@@ -464,7 +464,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
             foreach (var controller in Switches<TrackConstructionScenery>(inside))
                 if (controller.entries != null)
                     foreach (var entry in controller.entries)
-                        Set(entry.targets, inside, ConstructionSegmentRule.ShownWhenComplete(entry.condition.ToString(), (int)entry.trackConstructionState));
+                        Set(entry.targets, inside, ConstructionSegmentRule.ShownWhenComplete(SceneryAccess.ConditionOf(entry.condition), (int)entry.trackConstructionState));
             foreach (var feature in Switches<MapFeature>(inside)) Set(feature.gameObjectsEnableOnUnlock, inside, true);
             foreach (var controller in Switches<ProgressionEntityObjectController>(inside)) {
                 if (!SceneryAccess.HasProgressionLists) throw new MissingFieldException(typeof(ProgressionEntityObjectController).FullName, "activeOnProgressionEnabled");

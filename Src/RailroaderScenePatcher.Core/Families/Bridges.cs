@@ -102,11 +102,11 @@ public sealed class TrestleState {
 
 /// <summary>An observed entry of a construction controller: its state and condition, and the instance IDs of its targets, null for a missing target.</summary>
 public sealed class ConstructionEntryState {
-    public ConstructionEntryState(int state, string condition, IEnumerable<int?> targets) {
-        State = state; Condition = condition ?? ""; Targets = targets.ToArray();
+    public ConstructionEntryState(int state, ConstructionCondition condition, IEnumerable<int?> targets) {
+        State = state; Condition = condition; Targets = targets.ToArray();
     }
     public int State { get; }
-    public string Condition { get; }
+    public ConstructionCondition Condition { get; }
     public IReadOnlyList<int?> Targets { get; }
     internal static bool Same(ConstructionEntryState a, ConstructionEntryState b) =>
         a.State == b.State && a.Condition == b.Condition && a.Targets.SequenceEqual(b.Targets);

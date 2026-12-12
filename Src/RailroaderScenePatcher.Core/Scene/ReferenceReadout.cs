@@ -144,22 +144,24 @@ public enum HierarchyReferenceKind {
 }
 
 public sealed class HierarchyReference {
-    public HierarchyReference(TargetIdentity target, HierarchyReferenceKind kind, string? field = null) : this(target, kind, field, null, null) { }
-    HierarchyReference(TargetIdentity target, HierarchyReferenceKind kind, string? field, string? constructionState, string? constructionCondition) {
-        Target = target; Kind = kind; Field = field; ConstructionState = constructionState; ConstructionCondition = constructionCondition;
+    public HierarchyReference(TargetIdentity target, HierarchyReferenceKind kind, string? field = null) : this(target, kind, field, null, null, null) { }
+    HierarchyReference(TargetIdentity target, HierarchyReferenceKind kind, string? field, int? constructionState, string? constructionStateName, ConstructionCondition? constructionCondition) {
+        Target = target; Kind = kind; Field = field; ConstructionState = constructionState; ConstructionStateName = constructionStateName; ConstructionCondition = constructionCondition;
     }
-    public static HierarchyReference ConstructionTarget(TargetIdentity target, string state, string condition) =>
-        new HierarchyReference(target, HierarchyReferenceKind.ConstructionTarget, null, state, condition);
+    public static HierarchyReference ConstructionTarget(TargetIdentity target, int state, string stateName, ConstructionCondition condition) =>
+        new HierarchyReference(target, HierarchyReferenceKind.ConstructionTarget, null, state, stateName, condition);
 
     public TargetIdentity Target { get; }
     public HierarchyReferenceKind Kind { get; }
     public string? Field { get; }
-    /// <summary>The construction state of a construction target's entry, or null for any other reference.</summary>
-    public string? ConstructionState { get; }
+    /// <summary>The track construction state flags of a construction target's entry, or null for any other reference.</summary>
+    public int? ConstructionState { get; }
+    /// <summary>The game's name of <see cref="ConstructionState"/>, for display only.</summary>
+    public string? ConstructionStateName { get; }
     /// <summary>The condition of a construction target's entry, or null for any other reference.</summary>
-    public string? ConstructionCondition { get; }
+    public ConstructionCondition? ConstructionCondition { get; }
     internal JArray Fingerprint => new JArray(Target.Text, (int)Kind, ReferenceReadout.FingerprintItem(Field),
-        ReferenceReadout.FingerprintItem(ConstructionState), ReferenceReadout.FingerprintItem(ConstructionCondition));
+        ReferenceReadout.FingerprintItem(ConstructionState), ReferenceReadout.FingerprintItem(ConstructionCondition is { } condition ? (int)condition : null));
     internal bool SameFingerprint(HierarchyReference? other) =>
         other != null && TargetIdentity.SameText(Target, other.Target) && Kind == other.Kind && Field == other.Field
         && ConstructionState == other.ConstructionState && ConstructionCondition == other.ConstructionCondition;
@@ -178,7 +180,7 @@ public sealed class HierarchyReference {
     string After => Kind switch {
         HierarchyReferenceKind.ComponentEnabled => " enabled",
         HierarchyReferenceKind.ComponentDisabled => " disabled",
-        HierarchyReferenceKind.ConstructionTarget => " (state=" + ConstructionState + "; condition=" + ConstructionCondition + ").",
+        HierarchyReferenceKind.ConstructionTarget => " (state=" + ConstructionStateName + "; condition=" + ConstructionCondition + ").",
         _ => "",
     };
     bool ListedWithItsObject => Kind is HierarchyReferenceKind.Component or HierarchyReferenceKind.ComponentEnabled or HierarchyReferenceKind.ComponentDisabled

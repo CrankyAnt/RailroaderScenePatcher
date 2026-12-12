@@ -33,12 +33,16 @@ public interface IConstructionSegmentWorld {
     void SetConstructionSegments(object target, IReadOnlyList<string> ids);
 }
 
+/// <summary>How a construction controller entry compares the track construction state of its segments; <see cref="Other"/> stands for a condition the patcher doesn't know.</summary>
+public enum ConstructionCondition { Other, Equal, NoOverlap }
+
 public static class ConstructionSegmentRule {
     public const string RequiredVersion = "0.5.0";
     public const string NoDetach = "A rail bridge needs construction segments. Select segments on its track, or clear this mod's value to restore the underlying segments.";
     public const string NoRelationship = "The patcher can't edit construction segments on this object.";
     /// <summary>Whether the game shows construction parts when all track is complete, for a condition and state pair.</summary>
-    public static bool ShownWhenComplete(string condition, int state) => condition == "NoOverlap" || (condition == "Equal" && state == 0);
+    public static bool ShownWhenComplete(ConstructionCondition condition, int state) =>
+        condition == ConstructionCondition.NoOverlap || (condition == ConstructionCondition.Equal && state == 0);
     internal static string Missing(string id) => "Construction segment " + id + " is missing on the loaded track. No other segment is used.";
     internal static string Ambiguous(string id) => "Construction segment " + id + " matches more than one segment on the loaded track. No other segment is used.";
 

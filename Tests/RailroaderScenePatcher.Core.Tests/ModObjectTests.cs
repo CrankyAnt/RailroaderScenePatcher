@@ -345,8 +345,8 @@ static class ModObjectTests {
         Assert(!source.Parts[0].Active && !source.Parts[2].Active && source.Parts[3].Active && NotNull(copy).Parts.All(p => p.Active), "Controller switches only source");
         var disabled = session.Edit(NotNull(placed.Target), null, false);
         Assert(disabled.Applied && !NotNull(copy).Active && source.Active && Near(world.At(NotNull(copy)), AtBryson) && Near(world.At(source), new[] { 1900.0, 4, 300 }), "Copy activity is independent");
-        Assert(ConstructionSegmentRule.ShownWhenComplete("NoOverlap", 0x40) && ConstructionSegmentRule.ShownWhenComplete("Equal", 0)
-            && !ConstructionSegmentRule.ShownWhenComplete("Equal", 0x40) && !ConstructionSegmentRule.ShownWhenComplete("Other", 0), "Complete-track condition matches rule");
+        Assert(ConstructionSegmentRule.ShownWhenComplete(ConstructionCondition.NoOverlap, 0x40) && ConstructionSegmentRule.ShownWhenComplete(ConstructionCondition.Equal, 0)
+            && !ConstructionSegmentRule.ShownWhenComplete(ConstructionCondition.Equal, 0x40) && !ConstructionSegmentRule.ShownWhenComplete(ConstructionCondition.Other, 0), "Complete-track condition matches rule");
     }
 
     sealed class BridgeBuilder : IModObjectScene {

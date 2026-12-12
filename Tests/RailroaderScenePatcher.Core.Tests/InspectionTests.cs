@@ -643,10 +643,10 @@ static class InspectionTests {
                 Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Referrer)), false),
             ("referrer through another field", Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Referrer, "bell")),
                 Entry(hierarchy: new HierarchyReference(holder, HierarchyReferenceKind.Referrer, "gate")), false),
-            ("same construction target", Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "Equal")),
-                Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "Equal")), true),
-            ("construction target under another condition", Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "Equal")),
-                Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "NoOverlap")), false),
+            ("same construction target", Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, 0, "Complete", ConstructionCondition.Equal)),
+                Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, 0, "Complete", ConstructionCondition.Equal)), true),
+            ("construction target under another condition", Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, 0, "Complete", ConstructionCondition.Equal)),
+                Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, 0, "Complete", ConstructionCondition.NoOverlap)), false),
         };
         foreach (var row in rows)
             Check(row.Before.Matches(row.After) == row.Same, "References compare: " + row.Name);
