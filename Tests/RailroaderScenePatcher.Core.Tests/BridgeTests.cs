@@ -31,6 +31,7 @@ static class BridgeTests {
         PreflightRefusalLeavesStateUnchanged();
         FailureAfterMutationRestoresPlacementAndColliders();
         UnverifiedCleanupBlocksRetry();
+        RegroupedConstructionSegmentsAreNoticed();
         IncompatibleBridgeCapabilityIsIsolated();
     }
     static void TargetResolutionIsExact() {
@@ -111,6 +112,21 @@ static class BridgeTests {
         var mutations = world.Mutations;
         var retry = engine.Apply(Doc(Bridge("another-edit", 1060))).Outcomes["another-edit"];
         Assert(!retry.Applied && retry.Failure == FailureKind.Blocked && world.Mutations == mutations, "Retry on unverified bridge is blocked");
+    }
+    static void RegroupedConstructionSegmentsAreNoticed() {
+        foreach (var (from, to, keep, expected) in new[] {
+            (new[] { "a", "b" }, new[] { "a,b" }, false, FailureKind.Restored),
+            (new[] { "a,b" }, new[] { "a", "b" }, false, FailureKind.Restored),
+            (new[] { "a", "b" }, new[] { "a,b" }, true, FailureKind.IncompleteCleanup),
+            (new[] { "a,b" }, new[] { "a", "b" }, true, FailureKind.IncompleteCleanup)
+        }) {
+            var (world, bridge, scene) = Setup();
+            world.Segments = from; world.SegmentsOnPlacement = to; world.KeepSegments = keep;
+            var name = "[" + string.Join("|", from) + "] to [" + string.Join("|", to) + "]" + (keep ? " kept" : "");
+            var outcome = new PatchEngine(scene).Apply(Doc(Bridge("place-ela-bridge"))).Outcomes["place-ela-bridge"];
+            Assert(!outcome.Applied && outcome.Failure == expected, "Construction segments regrouped on placement, " + name + ", report " + expected + ": " + outcome.Failure);
+            Assert(keep || (bridge.Position.SequenceEqual(new[] { 50.0, 5, 7 }) && world.Segments.SequenceEqual(from)), "Restoration returns the bridge and its construction segments, " + name);
+        }
     }
     static void IncompatibleBridgeCapabilityIsIsolated() {
         var boardScene = new Scene { Maps = new[] { "map" } }; var box = new Box(); boardScene.Objects["p"] = new List<object> { box };
