@@ -40,7 +40,7 @@ internal static class SupportedEdits {
         internal Refusal? WholeMoveReason { get; set; }
         internal Refusal? MarkerIdReason { get; set; }
         internal Refusal? SharedTarget { get; set; }
-        internal string? StartersError { get; set; }
+        internal StarterSetups? Starters { get; set; }
         internal bool? HoldsConstructionSegments { get; set; }
     }
     internal const string CrossingNoActivity = "Disabling it can leave its gates down",
@@ -81,7 +81,7 @@ internal static class SupportedEdits {
         if (starter) {
             edits.Add(new Edit(TrackLocation, TrackLocation, RefusalCode.None));
             edits.Add(new Edit(MarkerId, MarkerId, live?.MarkerIdReason));
-            edits.Add(new Edit(Wreck, Wreck, StarterPlacements.WreckRefusal(live?.StartersError, entry.SetupReaders)));
+            edits.Add(new Edit(Wreck, Wreck, StarterPlacements.WreckRefusal(live?.Starters, entry.SetupReaders)));
             return InScene(WithDuplicate(edits, entry, live), live);
         }
         if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, RefusalCode.None)); return InScene(WithDuplicate(edits, entry, live), live); }

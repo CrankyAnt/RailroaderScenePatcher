@@ -1499,7 +1499,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         definitions.Read(ModScenePatchFiles.Discover());
         var activeSession = attachment?.Session is { Blocked: null } s ? s : null;
         scenePatchFileInspection = definitions.SessionDetails(inventory!, activeSession?.ModId, activeSession?.ScenePatchFileText);
-        if (NativeSceneObjects.StartersError != null) AddMapEditorDiagnostic(StarterPlacements.Unreadable(NativeSceneObjects.StartersError));
+        if (NativeSceneObjects.Starters is { Readable: false } unreadable) AddMapEditorDiagnostic(StarterPlacements.Unreadable(unreadable.Error));
         status = InventoryPresentationState.InventoryRead(inspectedBefore && Selected == null);
     }
 
@@ -1559,7 +1559,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     bool CurrentWreck() {
         var effective = attachment?.Session.StarterWreck(Selected!.Identity);
-        if (effective == null) throw new InvalidOperationException(StarterPlacements.WreckReason(NativeSceneObjects.StartersError, Selected!.SetupReaders.ToArray()) ?? "The patcher couldn't read the wreck setting.");
+        if (effective == null) throw new InvalidOperationException(StarterPlacements.WreckReason(NativeSceneObjects.Starters, Selected!.SetupReaders.ToArray()) ?? "The patcher couldn't read the wreck setting.");
         return effective.Value;
     }
 

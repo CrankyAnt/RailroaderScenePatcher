@@ -542,7 +542,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         var target = selected.Handle as GameObject;
         var live = new SupportedEdits.Live {
             Present = selected.Handle is GameObject, Enabled = OwnActivity(selected), HoldsConstructionSegments = Inspected.HoldsConstructionSegments,
-            StartersError = NativeSceneObjects.StartersError, DuplicateReason = DuplicatePanel.RuleRefusal(selected),
+            Starters = NativeSceneObjects.Starters, DuplicateReason = DuplicatePanel.RuleRefusal(selected),
         };
         if (Inspected.Editable && target != null) {
             live.SharedTarget = SharedTarget(selected);

@@ -127,7 +127,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             case GuidedTaskKind.Snap: return inspector.Unavailable(SupportedEdits.Move) ?? (worldChoice.Snap == null ? "Snapping is unavailable." : null);
             case GuidedTaskKind.Activity: return inspector.Unavailable(SupportedEdits.Activity);
             case GuidedTaskKind.StarterPlacement: return IsStarter ? null : "This object is not a starter placement marker.";
-            case GuidedTaskKind.Wreck: return StarterPlacements.WreckTaskReason(IsStarter, NativeSceneObjects.StartersError, current.SetupReaders.ToArray());
+            case GuidedTaskKind.Wreck: return StarterPlacements.WreckTaskReason(IsStarter, NativeSceneObjects.Starters, current.SetupReaders.ToArray());
             case GuidedTaskKind.MarkerId: return markerIds.MarkerIdBlock();
             case GuidedTaskKind.DetachBinding:
                 if (IsPad) return "A crossing pad can't be detached. Disable it on the Object tab to hide it.";

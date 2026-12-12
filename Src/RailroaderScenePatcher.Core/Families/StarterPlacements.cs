@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
@@ -35,11 +36,14 @@ public sealed class StarterSetups {
     public StarterSetups(IEnumerable<StarterCarPlacement>? placements) {
         this.placements = (placements ?? Enumerable.Empty<StarterCarPlacement>()).Where(p => p != null && p.Marker != null).ToArray();
     }
-    public static StarterSetups Unreadable(string? error) => new StarterSetups(null) { Error = String.IsNullOrEmpty(error) ? "unknown error" : error };
+    public static StarterSetups Unreadable(string? error) => new StarterSetups(null) { Readable = false, Error = String.IsNullOrEmpty(error) ? "unknown error" : error };
+    /// <summary>Whether the new-game setups could be read; when they couldn't, <see cref="Error"/> says why.</summary>
+    [MemberNotNullWhen(false, nameof(Error))]
+    public bool Readable { get; private set; } = true;
     public string? Error { get; private set; }
     public IEnumerable<object> Markers => placements.Select(placement => placement.Marker);
     public StarterReading Reading(object? marker, string markerType, bool crossingPad) =>
-        new StarterReading(BindingRules.Need(markerType, crossingPad, Use(marker) == StarterUse.Used), Readers(marker), Error == null ? null : StarterPlacements.Unreadable(Error));
+        new StarterReading(BindingRules.Need(markerType, crossingPad, Use(marker) == StarterUse.Used), Readers(marker), Readable ? null : StarterPlacements.Unreadable(Error));
     public StarterUse Use(object? marker) {
         if (marker == null) return StarterUse.None;
         var holding = placements.Where(p => ReferenceEquals(p.Marker, marker)).ToArray();
@@ -49,7 +53,7 @@ public sealed class StarterSetups {
         switch (Use(marker)) {
             case StarterUse.Used: return StarterPlacements.Family;
             case StarterUse.Unused: return null;
-            default: return sharesSetupHolder && Error == null ? null : otherwise;
+            default: return sharesSetupHolder && Readable ? null : otherwise;
         }
     }
     public IReadOnlyList<string> Readers(object? marker) => Reading(marker).Select(StarterPlacements.Reader).ToArray();
@@ -58,7 +62,7 @@ public sealed class StarterSetups {
     public IReadOnlyList<StarterCarPlacement> Placements(string setup) =>
         placements.Where(p => p.SetupActive && p.Setup == setup).OrderBy(p => p.Index).ToArray();
     public StarterCarPlacement? ReaderRefusal(object? marker, out Refusal refusal) {
-        if (Error != null) { refusal = new Refusal(RefusalCode.Setups, StarterPlacements.Unreadable(Error)); return null; }
+        if (!Readable) { refusal = new Refusal(RefusalCode.Setups, StarterPlacements.Unreadable(Error)); return null; }
         var readers = Reading(marker);
         if (readers.Count == 1) { refusal = Refusal.None; return readers[0]; }
         refusal = readers.Count == 0
@@ -201,14 +205,14 @@ public static class StarterPlacements {
     internal const string WreckValuesHelp = "To remove this mod's value, choose the setting the starting cars have without this mod.";
     internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
     internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";
-    internal static Refusal? WreckRefusal(string? setupsError, IReadOnlyList<string>? readers) {
-        if (setupsError != null) return new Refusal(RefusalCode.Setups, setupsError);
+    internal static Refusal? WreckRefusal(StarterSetups? setups, IReadOnlyList<string>? readers) {
+        if (setups is { Readable: false } unreadable) return new Refusal(RefusalCode.Setups, unreadable.Error);
         var count = readers?.Count ?? 0;
         return count == 1 ? null : count == 0 ? new Refusal(RefusalCode.NoReader) : new Refusal(RefusalCode.SeveralReaders);
     }
-    internal static string? WreckReason(string? setupsError, IReadOnlyList<string>? readers) => WreckRefusal(setupsError, readers)?.ShortText;
-    internal static string? WreckTaskReason(bool starter, string? setupsError, IReadOnlyList<string>? readers) =>
-        starter ? WreckReason(setupsError, readers) : "This object is not a starter placement marker.";
+    internal static string? WreckReason(StarterSetups? setups, IReadOnlyList<string>? readers) => WreckRefusal(setups, readers)?.ShortText;
+    internal static string? WreckTaskReason(bool starter, StarterSetups? setups, IReadOnlyList<string>? readers) =>
+        starter ? WreckReason(setups, readers) : "This object is not a starter placement marker.";
     public const string Operations = "On the Connections tab, set the marker's track location. The start setup places the front of the cut there if all the cars fit. Use Start derailed to start the cut as a wreck. The object's placement and activity don't change where the cars start.";
     public const string OtherRelationships = "A starter placement marker's track location is set through starterPlacement, not through relationships";
     public const string NothingSet = "Invalid starter placement: starterPlacement contains neither track nor wreck. Set track, wreck or both in starterPlacement.";

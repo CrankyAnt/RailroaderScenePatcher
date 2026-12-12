@@ -69,7 +69,7 @@ internal static class NativeSceneObjects {
     }
     static StarterSetups starters = new StarterSetups(null);
     static HashSet<Transform> starterHolders = new HashSet<Transform>();
-    internal static string? StartersError => starters.Error;
+    internal static StarterSetups Starters => starters;
     internal static void ReadStarters() {
         try { starters = TrackMarkerWorld.StarterSetups(); }
         catch (Exception e) { starters = StarterSetups.Unreadable(PatcherLog.Reason(e, useBaseException: true)); }
