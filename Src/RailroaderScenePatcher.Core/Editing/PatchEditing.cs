@@ -789,7 +789,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return WithPlacement(target, existing, PlacementJson(following));
         }, validateBeforeMutation, "follow-");
 
-    public IReadOnlyList<string> Changes(TargetIdentity target) {
+    public IReadOnlyList<string> Changes(TargetIdentity target, PositionName position = PositionName.Position) {
         if (scenePatchFile == null || target == null) return Array.Empty<string>();
         try {
             var resolved = engine.ResolveUnique(target);
@@ -801,7 +801,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var createsObject = own[0][ModObjects.SourceMember] != null;
             var added = createsObject || ModObjects.MadeBy(target.Path, ModId);
             var placement = createsObject || state.Placement == null ? null : scene.InMap(resolved, state.Placement);
-            var lines = ObjectStateFormatter.ChangeLines(state, engine.Underlying(resolved), placement, createsObject ? null : state.Following, added);
+            var lines = ObjectStateFormatter.ChangeLines(state, engine.Underlying(resolved), placement, createsObject ? null : state.Following, added, position);
             if (state.CrossingBell != null) {
                 var choice = scene.BellOptions(resolved).FirstOrDefault(option => option.Identifier == state.CrossingBell);
                 lines.Add("Bell sound: " + (choice?.Name ?? CrossingBellChoice.Label(state.CrossingBell)));

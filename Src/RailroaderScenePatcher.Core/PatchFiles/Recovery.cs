@@ -96,7 +96,7 @@ internal static class ObjectStateFormatter {
         return lines;
     }
 
-    internal static List<string> ChangeLines(ObjectState? state, ObjectState? before, Placement? placement, FollowingPlacement? following, bool added) {
+    internal static List<string> ChangeLines(ObjectState? state, ObjectState? before, Placement? placement, FollowingPlacement? following, bool added, PositionName position = PositionName.Position) {
         var lines = new List<string>();
         if (state == null) return lines;
         const ReferenceStatus stored = ReferenceStatus.Stored;
@@ -105,7 +105,7 @@ internal static class ObjectStateFormatter {
         else if (placement != null) {
             var moved = !PatchEditingSession.SamePosition(placement.Position, was?.Position);
             var turned = !PatchEditingSession.SameRotation(placement.Rotation, was?.Rotation);
-            if (moved) lines.Add("Position: from " + Numbers(was?.Position) + " to " + Numbers(placement.Position));
+            if (moved) lines.Add(EnteredEditValues.PositionCaption(position) + ": from " + Numbers(was?.Position) + " to " + Numbers(placement.Position));
             if (turned) lines.Add("Rotation: changed");
             if (!moved && !turned && !added) lines.Add("Placement: restored to its value without this mod");
         }

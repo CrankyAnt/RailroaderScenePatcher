@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -104,8 +105,7 @@ public static class EnteredEditValues {
 
     internal static string PositionCaption(bool groupCenter) => groupCenter ? GroupCenterCaption : PlacementGroups[0];
 
-    internal static string NamedPivot(string line) =>
-        line.StartsWith(PlacementGroups[0] + ": ", StringComparison.Ordinal) ? PivotPosition + line.Substring(PlacementGroups[0].Length) : line;
+    internal static string PositionCaption(PositionName position) => position == PositionName.Pivot ? PivotPosition : PlacementGroups[0];
 
     internal static string GroupCaption(string caption, string? unit, bool editable) => editable && unit != null ? caption + " (" + unit + ")" : caption;
 

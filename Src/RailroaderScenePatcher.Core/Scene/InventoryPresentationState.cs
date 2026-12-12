@@ -11,10 +11,13 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
+/// <summary>How a change line names the recorded position: as the object's position, or as the pivot of a group whose center is shown.</summary>
+public enum PositionName { Position, Pivot }
+
 public interface IModificationReadout {
     bool IsChanged(TargetIdentity target);
     NotAppliedModification? NotApplied(TargetIdentity target);
-    IReadOnlyList<string> Changes(TargetIdentity target);
+    IReadOnlyList<string> Changes(TargetIdentity target, PositionName position = PositionName.Position);
 }
 
 internal enum OutlinerFilter { All, Problems, Changed, Disabled }
@@ -153,9 +156,9 @@ internal sealed class InventoryPresentationState {
             ?? (OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group ? changes.NotApplied(group.Identity) : null);
     internal static IReadOnlyList<string> ChangeLines(IModificationReadout? changes, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry, bool groupCenter = false) {
         if (changes == null || entry == null) return Array.Empty<string>();
-        var lines = changes.Changes(entry.Identity).Select(line => groupCenter ? EnteredEditValues.NamedPivot(line) : line).ToList();
+        var lines = changes.Changes(entry.Identity, groupCenter ? PositionName.Pivot : PositionName.Position).ToList();
         var group = OutlinerGrouping.DissolvedGroupOf(entries, entry) ?? ListedGroupOf(entries, entry);
-        if (group != null) lines.AddRange(changes.Changes(group.Identity).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + EnteredEditValues.NamedPivot(line)));
+        if (group != null) lines.AddRange(changes.Changes(group.Identity, PositionName.Pivot).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + line));
         return lines;
     }
     static SceneObservation? ListedGroupOf(IReadOnlyList<SceneObservation>? entries, SceneObservation part) =>
