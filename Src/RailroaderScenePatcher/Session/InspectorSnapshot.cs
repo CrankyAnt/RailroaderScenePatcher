@@ -175,15 +175,15 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
     }
 }
 
-internal sealed class WorldState(SpatialSelection? selection, SceneObservation? selected, GizmoController? gizmo, SnapController? snap, SnapRequest? prepared,
+internal sealed class WorldState(SpatialSelection? selection, SceneObservation? selected, (bool Active, string? State) gizmo, SnapController? snap, SnapRequest? prepared,
     (bool ChoosingSnap, bool PickedBinding, bool FollowsTracks) flags, (string Text, StatusTone Tone, bool FromMarkings)? problem, string? inputProblem) {
     internal const string GizmoDragging = GizmoController.DraggingState;
-    internal readonly bool SelectionAvailable = selection != null, SnapAvailable = snap != null, GizmoActive = gizmo?.Active == true,
+    internal readonly bool SelectionAvailable = selection != null, SnapAvailable = snap != null, GizmoActive = gizmo.Active,
         ChoosingSnap = flags.ChoosingSnap, HasPickedBinding = flags.PickedBinding, FollowsTracks = flags.FollowsTracks;
     internal readonly PendingSelection? Pending = selection?.Pending;
     internal readonly ConfirmedSelection? Confirmed = selection?.Confirmed,
         ConfirmedForInspected = selected != null && selection?.ConfirmedFor(selected) == true ? selection.Confirmed : null;
-    internal readonly string? GizmoState = gizmo?.Shown == true ? gizmo.State : null, InputProblem = inputProblem;
+    internal readonly string? GizmoState = gizmo.State, InputProblem = inputProblem;
     internal readonly SnapRequest? PreparedSnap = prepared;
     internal readonly (string Text, StatusTone Tone, bool FromMarkings)? SelectionProblem = problem;
 }

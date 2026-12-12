@@ -24,6 +24,10 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
     internal TrackLocation? PickedTrackLocation { get; private set; }
     internal ConfirmedSelection? PickedTrackSelection { get; private set; }
 
+    internal bool GizmoActive { get { var gizmo = Gizmo; return gizmo != null && gizmo.Active; } }
+    internal bool GizmoShown { get { var gizmo = Gizmo; return gizmo != null && gizmo.Shown; } }
+    internal bool GizmoHolding { get { var gizmo = Gizmo; return gizmo != null && gizmo.Holding; } }
+    internal string? GizmoState { get { var gizmo = Gizmo; return gizmo != null && gizmo.Shown ? gizmo.State : null; } }
     internal bool HasPickedBinding => PickedTrackSelection != null && ReferenceEquals(PickedTrackSelection, Selection?.Confirmed);
     internal bool GizmoJustEnded => Time.frameCount <= gizmoEnded + 1;
     internal NativeTrackPoses? Poses => poses();
@@ -78,7 +82,18 @@ internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapClea
 
     internal void DropGizmo() => Gizmo = null;
 
-    internal void CloseGizmo() { var pending = Gizmo; Gizmo = null; pending?.Close(); }
+    internal void CloseGizmo() { var pending = Gizmo; Gizmo = null; if (pending != null) pending.Close(); }
+
+    internal void CancelGizmoDrag() { var gizmo = Gizmo; if (gizmo != null) gizmo.Cancel(); }
+
+    internal void SetGizmoMode(global::UI.Gizmos.TransformGizmoMode mode) { var gizmo = Gizmo; if (gizmo != null) gizmo.SetMode(mode); }
+
+    internal bool TryGizmoPlacement(out Vector3 map, out Quaternion rotation) {
+        var gizmo = Gizmo;
+        if (gizmo != null) return gizmo.TryPlacement(out map, out rotation);
+        map = default; rotation = default;
+        return false;
+    }
 
     internal void EndGizmo() { Gizmo = null; gizmoEnded = Time.frameCount; gizmoArmKey = null; }
 

@@ -256,7 +256,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
     void DrawFooter(UIPanelBuilder builder, CompactView view) {
         var area = inspector.DrawMessages(builder, CompactRail.MessageHeight);
         area.flexibleHeight = ui.LivePresentation.CompactOutlinerShown || !view.Fills ? 10000 : 0;
-        var acts = worldChoice.Selection?.Pending != null || worldChoice.Gizmo?.Active == true ? inspector.FooterActs() : view.Acts();
+        var acts = worldChoice.Selection?.Pending != null || worldChoice.GizmoActive ? inspector.FooterActs() : view.Acts();
         ui.ActionRow(builder, acts, null);
     }
 

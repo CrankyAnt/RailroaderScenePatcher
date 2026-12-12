@@ -90,7 +90,7 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Wo
     internal Outcome? RetryTerrain(TargetIdentity target) => attachment() is { } current ? trackTerrain(() => current.Session.RetryOutput(target)) : null;
     internal void CopyDiagnosis() { if (attachment() is { } current) GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.Session.ScenePatchFileDiagnostics, current.Session.VersionMessage); }
     internal void ReloadMapEditor() { if (attachment() is { } current) MapEditorReload.Request(current, MapEditorReload.ActiveMapId); }
-    internal void CancelGizmoDrag() => worldChoice.Gizmo?.Cancel();
+    internal void CancelGizmoDrag() => worldChoice.CancelGizmoDrag();
     internal static ReferenceStatus FollowStatus(FollowAnchor anchor) => NativeTrackPoses.FollowAnchorStatus(anchor);
 
     internal void ApplySnap() {
@@ -98,10 +98,7 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Wo
         Edit(PatcherBehaviour.SnapPlace, "Physical snap", (session, inspection) => controller.Apply(request), true, kind: RequestKind.Snap, effect: PlacementEffect.Fixes);
     }
 
-    internal bool TryGizmoPlacement(out Vector3 map, out Quaternion rotation) {
-        map = default; rotation = default;
-        return worldChoice.Gizmo is { } controller && controller.TryPlacement(out map, out rotation);
-    }
+    internal bool TryGizmoPlacement(out Vector3 map, out Quaternion rotation) => worldChoice.TryGizmoPlacement(out map, out rotation);
 
     internal FollowAnchor AnchorFor(ConfirmedSelection picked, string[] maps, SceneObservation inspected) {
         if (capabilities() is not { } current || !maps.SequenceEqual(current.MapIds)) throw new InvalidOperationException("The map context changed after the track was selected. Select the track again.");
