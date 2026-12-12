@@ -46,7 +46,7 @@ static class CoverageTests {
         Assert(f.Scene.CoveredSegments(f.Crossing).SequenceEqual(RouteAndRetainedSegments), "Markings include route once per segment");
         Assert(ApplyOne(f, Cover("detach", Detached("Pipr")), "detach").Applied && f.World.IdRegistered("Pcyi") && f.Scene.CoveredSegments(f.Crossing).SequenceEqual(RetainedSegments), "Detached span stays registered and unmarked");
     }
-    const string AdditionText = "addition:0:x", LongPrefixText = "addition:2147483647:x";
+    const string AdditionText = "addition:0:x", LongPrefixText = "addition:2147483647:x", ShortPrefixText = "addition:50:x";
     static Fixture WithIsland(string? islandId) {
         var f = new Fixture();
         if (islandId == null) return f;
@@ -64,7 +64,9 @@ static class CoverageTests {
             ("a circuits key in the addition key format without such an island", null, Cover("c", Detached(AdditionText)), "c", false, plain),
             ("an addition whose key reads as that text beside a map island of that ID", AdditionText, Add("c", Addition("x")), "c", true, mapIsland + added),
             ("the addition and the circuits key in one modification", AdditionText, Add("c", Addition("x"), circuits: Detached(AdditionText)), "c", false, mapIsland),
-            ("a circuits key whose owner length runs past its text beside a map island of that ID", LongPrefixText, Cover("c", Detached(LongPrefixText)), "c", true,
+            ("a circuits key in the addition key format with the largest owner length beside a map island of that ID", LongPrefixText, Cover("c", Detached(LongPrefixText)), "c", false,
+                "map Pcyi," + LongPrefixText + ",Pws9; map Pdlh,P6id,P1db"),
+            ("a circuits key whose owner length runs past its text beside a map island of that ID", ShortPrefixText, Cover("c", Detached(ShortPrefixText)), "c", true,
                 "map Pdlh,P6id,P1db"),
         };
         var other = Add("other", Addition("spur", "Sspur"), OtherPath);
