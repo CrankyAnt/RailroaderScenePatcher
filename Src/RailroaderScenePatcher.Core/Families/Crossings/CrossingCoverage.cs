@@ -276,7 +276,6 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         return world.Resolve(identity) ?? Array.Empty<object>();
     }
     public override FamilyId FamilyId => FamilyId.CrossingController;
-    public IReadOnlyList<object> OwnedSpans(object target) => baselines.TryGetValue(target, out var b) ? b.Owned.ToArray() : Array.Empty<object>();
     public IReadOnlyList<string> CoveredSegments(object target, CircuitKey? circuit = null) {
         var spans = circuit is not { } key ? world.Circuits(target).SelectMany(world.Spans) : CircuitSpans(target, key);
         return spans.OfType<object>()

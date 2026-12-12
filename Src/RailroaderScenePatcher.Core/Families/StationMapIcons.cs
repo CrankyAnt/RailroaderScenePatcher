@@ -10,8 +10,6 @@ namespace RailroaderScenePatcher.Core.Families;
 
 public static class StationMapIconRules {
     public const string Family = "Station map icon", Component = "UI.Map.MapIcon", Structure = "station-map-icon-v1", RequiredVersion = "0.5.0";
-    /// <summary>The holder path; each child icon is an entry while the holder itself gets no row.</summary>
-    public const string IconsPath = SceneObjectRules.WorldRoot + "/" + SceneObjectRules.MapLabels + "/" + SceneObjectRules.StationIcons;
     public const string Operations = "Move, rotate, enable, or disable this station map icon. Edit the station's track span, house, and station agent in the Map Editor.";
     public const string Dependency = "The Map window shows the icon at its position when you enable it.";
 

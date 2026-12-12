@@ -54,7 +54,6 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
     public const string SylvaScene = "BushnellWhittier-MapManager", SylvaPath = "World/Signs/Loc: Sylva Int";
     /// <summary>The version that pattern-based boards require; the original Sylva target keeps legacy support.</summary>
     public const string PatternVersion = "0.5.0";
-    public const double OutputTimeout = TerrainOutput.Timeout;
     const double RegistrationTolerance = 0.1;
 
     readonly TerrainOutput output;

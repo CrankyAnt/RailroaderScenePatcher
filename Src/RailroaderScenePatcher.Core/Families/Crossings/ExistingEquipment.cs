@@ -82,7 +82,6 @@ public static class ExistingEquipmentPattern {
             if (!keys.Contains(g.Key)) return new Refusal(RefusalCode.Structure, "gate " + g.Name + " observes key '" + g.Key + "', which the crossing controller does not publish");
         return null;
     }
-    public static string? MastProblem(MastFacts m, IReadOnlyList<string> keys) => MastRefusal(m, keys)?.Detail;
     public static Refusal? BellRefusal(ExistingBellFacts b) {
         if (b == null) throw new ArgumentNullException(nameof(b));
         if (b.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, b.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");

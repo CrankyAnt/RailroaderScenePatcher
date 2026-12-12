@@ -159,7 +159,7 @@ static class BoardTests {
         var (world, board, boards, engine) = Setup();
         engine.Apply(Doc(Mod("move", Far)), "author/pack");
         world.PendingTiles.Remove("52,0"); world.BuildTiles(); boards.Poll();
-        world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
+        world.Clock = TerrainOutput.Timeout + 1; boards.Poll();
         var output = boards.Output(board);
         Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled && Near(board.Position, Far) && Consistent(world, board) && boards.Failures.Count() == 1,
             "Failed terrain write is reported and edit is kept");
@@ -195,7 +195,7 @@ static class BoardTests {
         var (world, board, boards, session, mapEditor, _) = PatchEditing();
         Assert(session.Edit(Sylva, PlacementAt(Far), null).Applied, "Board edit applies");
         world.PendingTiles.Remove("52,0"); world.BuildTiles(); boards.Poll();
-        world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
+        world.Clock = TerrainOutput.Timeout + 1; boards.Poll();
         var output = session.Output(Sylva);
         Assert(output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && Near(board.Position, Far) && NotNull(session.ScenePatchFileText).Contains("26310"), "Edit survives terrain failure");
         Assert(mapEditor.Save() == null && !mapEditor.IsDirty && !session.Output(Sylva).Settled, "Save persists file without completing terrain");
@@ -212,7 +212,7 @@ static class BoardTests {
         Assert(!NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]).Any() && mapEditor.UndoGroups.Count == 0, "Failed edit leaves file and history unchanged");
         var blocked = session.Edit(Sylva, PlacementAt(Moved), null);
         Assert(!blocked.Applied && blocked.Failure == FailureKind.AwaitingOutput && !session.CleanupUnverified(Sylva), "Board waits for restored terrain output without incomplete cleanup");
-        world.PendingTiles.Clear(); world.Clock = LocationSigns.OutputTimeout + 1; boards.Poll();
+        world.PendingTiles.Clear(); world.Clock = TerrainOutput.Timeout + 1; boards.Poll();
         Assert(session.Output(Sylva).Error != null && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Stopped restored output keeps guard");
         Assert(session.Recheck(Sylva).Applied && world.Invalidated.Count > 0 && !session.Edit(Sylva, PlacementAt(Moved), null).Applied, "Recheck requests output again and keeps guard until verified");
         world.BuildTiles(); boards.Poll();

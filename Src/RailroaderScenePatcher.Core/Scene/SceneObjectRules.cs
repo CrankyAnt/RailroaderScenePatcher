@@ -573,7 +573,6 @@ public static class SceneObjectRules {
     public static readonly IReadOnlyList<string> Cullers = Array.AsReadOnly(new[] { SimpleCuller, RendererCuller, GameObjectCuller });
     static bool CullerOnlyChild(IHierarchyNode node) => !Present(node) && node.Children.Count != 0 && node.Components.Contains(SimpleCuller);
     public const string CullerOnlyRefusal = "This path names an object that only carries a simple culler, which isn't an editable part. Edit its parts directly.";
-    public static bool Resolves(PartVerdict? verdict) => verdict?.Disposition == PartDisposition.Part || PartRefusalDetail(verdict) != null;
     public const string BridgePartIsGrouped = "This path names a part of a rail bridge. Edit the bridge or select the part under it in the outliner.";
     internal const string BridgeModelRefusal = "This path names a model of a rail bridge part. Edit the part that holds it.";
     public static Refusal? PartRefusalDetail(PartVerdict? verdict) => verdict?.Rule switch {

@@ -423,7 +423,7 @@ static class CircuitRouteTests {
         Assert(stored.SequenceEqual(StoredShortApproaches), "An existing circuit that falls short warns on its stored spans: " + String.Join(" | ", stored));
     }
     static string Short(CircuitWarning warning) => warning.Kind != CircuitWarningKind.ApproachShort ? warning.Kind.ToString()
-        : String.Join(" ", warning.Role, Number(warning.Length), Number(warning.Shortfall), warning.LineSpeed);
+        : String.Join(" ", warning.Role, Number(warning.Length), Number(warning.Needed - warning.Length), warning.LineSpeed);
     static string Number(double value) => Math.Round(value, 1).ToString(CultureInfo.InvariantCulture);
 }
 

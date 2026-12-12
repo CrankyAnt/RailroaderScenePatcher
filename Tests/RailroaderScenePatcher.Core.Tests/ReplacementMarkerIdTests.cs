@@ -74,7 +74,8 @@ static class ReplacementMarkerIdTests {
             Assert(ReplacementMarkerIds.Generate(n => n == 36 ? queue.Dequeue() : throw new TestFailureException("Draws from " + n + " characters"), _ => null, out var reason) == expected && reason == null && queue.Count == 0, "Draws give " + expected);
         }
         var code = ReplacementMarkerIds.GeneratedCodeLetter.Length + ReplacementMarkerIds.GeneratedDraws;
-        Assert(code >= 4 && code <= 7 && ReplacementMarkerIds.GeneratedCombinations == 2176782336L, "The code has " + code + " characters and allows " + ReplacementMarkerIds.GeneratedCombinations + " combinations");
+        var combinations = (long)Math.Pow(ReplacementMarkerIds.GeneratedCharacters.Length, ReplacementMarkerIds.GeneratedDraws);
+        Assert(code >= 4 && code <= 7 && combinations == 2176782336L, "The code has " + code + " characters and allows " + combinations + " combinations");
         var random = new Random(3);
         foreach (var draw in Enumerable.Range(0, 500)) {
             var id = ReplacementMarkerIds.Generate(random.Next, candidate => null, out _);

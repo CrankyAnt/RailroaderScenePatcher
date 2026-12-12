@@ -327,7 +327,6 @@ public static class ReplacementMarkerIds {
     public static string GeneratedPrefix => IdPrefix.Current + IdPrefix.Separator;
     public const string GeneratedCodeLetter = "M", GeneratedCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
     public const int GeneratedDraws = 6, GenerationAttempts = 64;
-    public static long GeneratedCombinations => (long)Math.Pow(GeneratedCharacters.Length, GeneratedDraws);
     public const string NoUnusedId = "Couldn't find an unused ID. Click Generate again, or enter an ID.";
     public const string GeneratedMapObjectsUnknown = "The game hasn't loaded the map objects yet, so the patcher can't check whether they use the generated ID. " + WindowGuidance.TryAfterMapLoaded;
     public static string? Generate(Func<int, int> next, Func<string, string?> refusal, out string? reason) => Generate(next, refusal, GeneratedCodeLetter, out reason);

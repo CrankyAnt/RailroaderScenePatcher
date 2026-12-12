@@ -64,7 +64,7 @@ static class CompositionTests {
         var output = w.Scene.Output(w.Board);
         Assert(output.Outstanding.Count == 2 && !output.Settled, "The composite reports the board's outstanding terrain output");
         Assert(w.Scene.Output(w.Bridge).Settled && w.Scene.Output(w.Bridge).Completed.Count == 0, "An adapter without dependent output reports none");
-        w.Boards.PendingTiles.Clear(); w.Boards.Clock = LocationSigns.OutputTimeout + 1; NotNull(w.BoardCapability).Poll();
+        w.Boards.PendingTiles.Clear(); w.Boards.Clock = TerrainOutput.Timeout + 1; NotNull(w.BoardCapability).Poll();
         Assert(w.Scene.Output(w.Board).Error != null, "A stopped terrain write is visible through the composite");
         w.Scene.RetryOutput(w.Board);
         Assert(w.Scene.Output(w.Board).Error == null && w.Boards.Invalidated.Count > 0, "Retry reaches the board capability");

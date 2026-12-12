@@ -26,7 +26,6 @@ public sealed class CircuitWarning {
     public string? Role { get; internal set; }
     public double Length { get; internal set; }
     public double Needed { get; internal set; }
-    public double Shortfall => Needed - Length;
     public int LineSpeed { get; internal set; }
 }
 public static class CircuitWarnings {

@@ -40,9 +40,6 @@ public static class MapOrigin {
         if (originOffset == null || originOffset.Count != mapPosition.Count) throw new ArgumentException("The origin offset does not fit the position", nameof(originOffset));
         return mapPosition.Select((value, index) => ConvertCoordinate(value, originOffset[index], toScene: true)).ToArray();
     }
-    /// <summary>The origin-shifted position gizmos and world markings use, also for objects that do not move with the origin.</summary>
-    public static double[] MarkPosition(IReadOnlyList<double> mapPosition, IReadOnlyList<double> originOffset) =>
-        ScenePosition(mapPosition, originOffset, true);
 }
 /// <summary>The point the camera focuses on. Starter placements focus on their resolved track location because their transforms can sit at the origin.</summary>
 public static class FocusTarget {

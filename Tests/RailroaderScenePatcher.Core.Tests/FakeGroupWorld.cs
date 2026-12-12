@@ -288,7 +288,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
     public Dictionary<string, PartVerdict>? Verdicts;
     public IReadOnlyList<object> FindParts(string scene, string path) {
         if (GroupVerdicts != null && SceneObjectRules.Resolves(null, GroupVerdict(path)) && Objects.TryGetValue(path, out var root)) return root;
-        if (Verdicts != null && Verdicts.TryGetValue(path, out var verdict) && !SceneObjectRules.Resolves(verdict)) return new List<object>();
+        if (Verdicts != null && Verdicts.TryGetValue(path, out var verdict) && !SceneObjectRules.Resolves(verdict, null)) return new List<object>();
         return PartsAt.TryGetValue(path, out var found) ? found : new List<object>();
     }
     public Refusal? PartRefusal(object part) {

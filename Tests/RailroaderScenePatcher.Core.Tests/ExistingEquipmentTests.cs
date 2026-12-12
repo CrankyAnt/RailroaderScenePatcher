@@ -284,7 +284,7 @@ static class ExistingEquipmentTests {
         follows.World.Controller(follows.Outer1, false); Assert(follows.Mast1.Active && !follows.Outer1.Active, "Unheld mast follows outer off");
         follows.World.Controller(follows.Outer1, true); Assert(follows.Outer1.Active && follows.Mast1.Active, "Unheld mast follows outer on");
         var group = new Fixture(); var (_, editor, session) = Session(group);
-        group.World.PartRefused = Refusal.Custom("This mast cannot be edited: " + ExistingEquipmentPattern.MastProblem(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights" } }, FollowsTrackGroup = true }, MastKeys));
+        group.World.PartRefused = Refusal.Custom("This mast cannot be edited: " + ExistingEquipmentPattern.MastRefusal(new MastFacts { Lamps = { new LampFacts { Name = "Signal 1", Key = "lights" } }, FollowsTrackGroup = true }, MastKeys)?.Detail);
         var refused = Apply(group, Mast("mast-off", active: false));
         Assert(!refused.Applied && refused.Failure == FailureKind.Refused && group.World.Mutations == 0 && group.Mast1.Active, "Track-group follower disable refused");
         var before = session.ScenePatchFileText;

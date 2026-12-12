@@ -506,12 +506,10 @@ static class InspectionTests {
             Check(refused, "Invalid offset throws");
         }
         var change = new double[] { -1500, 0, 500 }; var moved = offset.Select((v, i) => v + change[i]).ToArray();
-        var before = MapOrigin.MarkPosition(starter, offset); var shifted = before.Select((v, i) => v + change[i]).ToArray();
+        var before = MapOrigin.ScenePosition(starter, offset, true); var shifted = before.Select((v, i) => v + change[i]).ToArray();
         Check(before.Select((v, i) => Math.Abs(v - new double[] { -325.94, 528.62, -172.23 }[i])).Max() < 1e-9
-            && shifted.Select((v, i) => Math.Abs(v - MapOrigin.MarkPosition(starter, moved)[i])).Max() < 1e-9
-            && MapOrigin.ScenePosition(starter, moved, false).SequenceEqual(starter)
-            && MapOrigin.MarkPosition(map, offset).SequenceEqual(MapOrigin.ScenePosition(map, offset, true))
-            && MapOrigin.MarkPosition(map, moved).SequenceEqual(MapOrigin.ScenePosition(map, moved, true)), "MarkPosition");
+            && shifted.Select((v, i) => Math.Abs(v - MapOrigin.ScenePosition(starter, moved, true)[i])).Max() < 1e-9
+            && MapOrigin.ScenePosition(starter, moved, false).SequenceEqual(starter), "Mark position");
     }
 
     sealed class RelatedScene : FakeInspectionScene {
