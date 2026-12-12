@@ -132,7 +132,7 @@ internal sealed class Observation : MonoBehaviour {
     static int? EngineRuntimeId() {
         try {
             var patcher = Patchers().SingleOrDefault(c => c != null);
-            var engine = patcher == null ? null : Read(patcher, "engine");
+            var engine = patcher == null ? null : EngineOf(patcher);
             return engine == null ? null : RuntimeHelpers.GetHashCode(engine);
         } catch {
             return null;
@@ -142,6 +142,8 @@ internal sealed class Observation : MonoBehaviour {
     static readonly Type PatcherType = typeof(RailroaderScenePatcher.EntryPoint).Assembly.GetType("RailroaderScenePatcher.Session.PatcherBehaviour", throwOnError: true);
 
     static IEnumerable<Component> Patchers() => Resources.FindObjectsOfTypeAll(PatcherType).OfType<Component>();
+
+    static object? EngineOf(object patcher) => Read(patcher, "prepared") is { } prepared ? Read(prepared, "Engine") : null;
 
     static string PatcherAssembly => typeof(RailroaderScenePatcher.EntryPoint).Assembly.Location;
 
@@ -546,7 +548,7 @@ internal sealed class Observation : MonoBehaviour {
             boardData["eligible"] = eligible;
             var graph = Read(TypeNamed("Track.Graph"), "Shared");
             var patcher = Patchers().Single();
-            var engine = Read(patcher, "engine") ?? throw new InvalidOperationException("No engine");
+            var engine = EngineOf(patcher) ?? throw new InvalidOperationException("No engine");
             var (maskData, modifiers) = Mask(ComponentAt(board, CircleMapMask));
             var registeredMasks = modifiers.OfType<JObject>().Where(x => (bool?)x["registered"] == true).ToArray();
             boardData["eligible"] = eligible && registeredMasks.Length > 0 && registeredMasks.Length == modifiers.Count
@@ -652,10 +654,10 @@ internal sealed class Observation : MonoBehaviour {
             var matches = Patchers().Where(c => c != null).ToArray();
             if (matches.Length != 1) throw new InvalidOperationException("Patcher count=" + matches.Length);
             var p = matches[0];
-            var engine = Read(p, "engine") ?? throw new InvalidOperationException("No engine");
+            var engine = EngineOf(p) ?? throw new InvalidOperationException("No engine");
             Emit("replay-start", new JObject { ["patcherInstanceId"] = p.GetInstanceID(), ["engineIdentity"] = RuntimeHelpers.GetHashCode(engine) });
             Call(p, "ApplyScenePatchFiles");
-            Emit("replay-end", new JObject { ["engineSame"] = ReferenceEquals(engine, Read(p, "engine")) });
+            Emit("replay-end", new JObject { ["engineSame"] = ReferenceEquals(engine, EngineOf(p)) });
             status = "Replay callback completed";
         } catch (Exception e) {
             if (ready && GuardStillValid()) Emit("replay-error", new JObject { ["error"] = e.GetBaseException().ToString() });
