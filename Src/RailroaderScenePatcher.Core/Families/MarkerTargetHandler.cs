@@ -111,7 +111,7 @@ internal sealed class MarkerRelationship {
         if (difference == null) return;
         var holders = Holders(target);
         if (holders?.Duplicate == true) throw Mismatched(holders, target, difference);
-        throw new InvalidOperationException("The game's track information for this marker is out of sync. " + difference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing);
+        throw new RefusalKindException(RefusalKind.ReloadRequired, "The game's track information for this marker is out of sync. " + difference.TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditorBeforeEditing);
     }
 
     internal void CheckRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string>? priorRenames = null) {
@@ -120,7 +120,7 @@ internal sealed class MarkerRelationship {
         var renames = false;
         if (state.MarkerId != null) {
             var unavailable = MarkerIdRefusal(target, state.MarkerId);
-            if (unavailable != null) throw new InvalidPatchDefinitionException(unavailable);
+            if (unavailable != null) throw new InvalidPatchDefinitionException(unavailable, kind: RefusalKind.InvalidId);
             renames = state.MarkerId != world.MarkerId(target);
         }
         var dependent = renames || Changes(target, state) ? null : world.DependentProblem(target);

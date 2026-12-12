@@ -87,6 +87,24 @@ public sealed class Refusal {
     public override string ToString() => Detail ?? ShortText ?? "";
 }
 
+/// <summary>What a refusal asks of the modder before the next attempt; it selects the recovery guidance for a refused edit.</summary>
+public enum RefusalKind { Other, OutdatedTarget, AmbiguousTarget, MissingTarget, ProtectedFile, ReloadRequired, InvalidId }
+
+public sealed class RefusalKindException : InvalidOperationException {
+    public RefusalKindException(RefusalKind kind, string message) : base(message) { Kind = kind; }
+    public RefusalKind Kind { get; }
+
+    internal static RefusalKind Of(Exception exception) {
+        for (var cause = exception; cause != null; cause = cause.InnerException) {
+            if (cause is RefusalKindException kinded) return kinded.Kind;
+            if (cause is RefusalException { Code: RefusalCode.StaleInventory }) return RefusalKind.OutdatedTarget;
+            if (cause is InvalidPatchDefinitionException { Kind: not RefusalKind.Other } definition) return definition.Kind;
+            if (!(cause is System.Reflection.TargetInvocationException) && !(cause is EditRefusalException)) break;
+        }
+        return RefusalKind.Other;
+    }
+}
+
 public sealed class RefusalException : InvalidOperationException {
     public RefusalException(Refusal refusal)
         : base(refusal?.Detail ?? refusal?.ShortText) {

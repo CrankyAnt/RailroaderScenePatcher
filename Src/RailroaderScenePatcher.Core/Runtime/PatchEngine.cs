@@ -17,10 +17,11 @@ public enum PatchDefinitionProblem { Invalid, UnsupportedEnvelope, UnsupportedCo
 
 public sealed class InvalidPatchDefinitionException : InvalidOperationException {
     public InvalidPatchDefinitionException(string? message, RefusalCode refusalCode = RefusalCode.None,
-        PatchDefinitionProblem problem = PatchDefinitionProblem.Invalid, bool includesReportingGuidance = false) : base(message) {
-        RefusalCode = refusalCode; Problem = problem; IncludesReportingGuidance = includesReportingGuidance;
+        PatchDefinitionProblem problem = PatchDefinitionProblem.Invalid, bool includesReportingGuidance = false, RefusalKind kind = RefusalKind.Other) : base(message) {
+        RefusalCode = refusalCode; Problem = problem; IncludesReportingGuidance = includesReportingGuidance; Kind = kind;
     }
     public RefusalCode RefusalCode { get; }
+    public RefusalKind Kind { get; }
     public PatchDefinitionProblem Problem { get; }
     public bool IsUnsupportedContent => Problem is PatchDefinitionProblem.UnsupportedEnvelope or PatchDefinitionProblem.UnsupportedContent;
     internal bool MapEditorOnly => IsUnsupportedContent || Problem == PatchDefinitionProblem.InvalidOrUnsupportedTarget;
@@ -202,6 +203,9 @@ public sealed class Outcome {
     public bool Reverted { get; internal set; }
     public FailureKind Failure { get; internal set; }
     public RefusalCode RefusalCode { get; internal set; }
+    public RefusalKind RefusalKind { get; internal set; }
+    /// <summary>The bare reason of a failed mutation or cleanup, without the sentence that names the failure, or null when <see cref="Error"/> is the reason.</summary>
+    public string? Reason { get; internal set; }
     internal bool WasGuarded { get; set; }
     internal bool ExternalMarkerIdConflict { get; set; }
     internal bool GroupedMarkerIdConflict { get; set; }
@@ -553,6 +557,7 @@ public sealed class PatchEngine {
                     outcome.Error = "Operation already failed during this load: " + previous.Error;
                     outcome.Cause = previous.Cause; outcome.MapEditorOnly = previous.MapEditorOnly; outcome.Target = previous.Target;
                     outcome.Failure = FailureKind.AlreadyFailed; outcome.Remaining = previous.Remaining;
+                    outcome.RefusalKind = previous.RefusalKind; outcome.Reason = previous.Reason;
                     outcome.IncludesReportingGuidance = previous.IncludesReportingGuidance;
                     return run.Outcomes[id] = outcome;
                 }
@@ -583,6 +588,7 @@ public sealed class PatchEngine {
             }
             if (match != TargetMatch.Unique) {
                 var reason = match == TargetMatch.Missing ? TargetMissing : TargetAmbiguous;
+                outcome.RefusalKind = match == TargetMatch.Missing ? RefusalKind.MissingTarget : RefusalKind.AmbiguousTarget;
                 throw Invalid(run.InspectedTargets == null ? reason + " " + (match == TargetMatch.Missing ? TargetMissingAction : TargetAmbiguousAction) : reason);
             }
             var resolved = matches[0];
@@ -590,7 +596,7 @@ public sealed class PatchEngine {
             var mapContext = scene.MapIds.ToArray();
             InspectedTarget? expected = null;
             if (run.InspectedTargets != null && (!run.InspectedTargets.TryGetValue(id, out expected) || expected == null))
-                throw new InvalidOperationException("An inspected target is required for every edited modification");
+                throw new RefusalKindException(RefusalKind.OutdatedTarget, "An inspected target is required for every edited modification");
             expected?.Validate(scene, identity, resolved);
             outcome.ResolvedTarget = resolved;
             if (IsUnsafe(resolved)) throw Guarded(resolved, "Cleanup for this object could not be verified");
@@ -632,10 +638,10 @@ public sealed class PatchEngine {
                 if (!restored) {
                     var left = RemainingState.Describe(before, () => scene.Read(resolved), PatcherLog.Reason(restoreError) ?? "");
                     SetUnsafe(resolved, true, left);
-                    throw AttemptFailureWithReason(FailureKind.IncompleteCleanup, "The change failed. Cleanup could not be verified. Reason: ", e, left);
+                    throw new AttemptFailure(FailureKind.IncompleteCleanup, "The change failed. Cleanup could not be verified. Reason: ", e, left);
                 }
-                if (AwaitOutput(resolved)) throw AttemptFailureWithReason(FailureKind.AwaitingOutput, "The change failed. The object is back as it was. Wait for the game to finish regenerating terrain before editing it again. Reason: ", e);
-                throw AttemptFailureWithReason(FailureKind.Restored, "The change failed. The object is back as it was. Reason: ", e);
+                if (AwaitOutput(resolved)) throw new AttemptFailure(FailureKind.AwaitingOutput, "The change failed. The object is back as it was. Wait for the game to finish regenerating terrain before editing it again. Reason: ", e);
+                throw new AttemptFailure(FailureKind.Restored, "The change failed. The object is back as it was. Reason: ", e);
             }
             outcome.Applied = true;
         } catch (Exception e) {
@@ -651,6 +657,7 @@ public sealed class PatchEngine {
             }
             outcome.Error = PatcherLog.Reason(failure) ?? "";
             outcome.RefusalCode = Refusal.CodeOf(failure);
+            if (outcome.RefusalKind == RefusalKind.Other) outcome.RefusalKind = RefusalKindException.Of(failure);
             if (failure is InvalidPatchDefinitionException definition) {
                 if (definition.Problem != PatchDefinitionProblem.UnsupportedEnvelope) outcome.Cause = FailureCause.InvalidDefinition;
                 if (definition.MapEditorOnly) outcome.MapEditorOnly = true;
@@ -659,7 +666,7 @@ public sealed class PatchEngine {
             if (outcome.Failure == FailureKind.None) {
                 var attempt = failure as AttemptFailure;
                 outcome.Failure = attempt?.Kind ?? FailureKind.Refused;
-                if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; }
+                if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; outcome.Reason = attempt.Reason; }
                 if (outcome.Failure == FailureKind.IncompleteCleanup && outcome.ResolvedTarget == null
                     && BuiltFor(run.FileKey).TryGetValue(id, out var remaining)) outcome.ResolvedTarget = remaining;
             }
@@ -676,7 +683,7 @@ public sealed class PatchEngine {
     }
 
     void CheckNewMarkerId(object template, string id) {
-        if (ReplacementMarkerIds.CheckNewUse(scene, template, id) is string refused) throw Invalid(refused);
+        if (ReplacementMarkerIds.CheckNewUse(scene, template, id) is string refused) throw Invalid(refused, kind: RefusalKind.InvalidId);
     }
 
     internal object Build(Modification parsed, string scenePatchFileKey) {
@@ -727,9 +734,6 @@ public sealed class PatchEngine {
         return built;
     }
 
-    static AttemptFailure AttemptFailureWithReason(FailureKind kind, string prefix, Exception cause, IReadOnlyList<string>? remaining = null) =>
-        new(kind, prefix + PatcherLog.Reason(cause), remaining!);
-
     static string FailedKey(string? scenePatchFileKey, string id) { var scope = scenePatchFileKey ?? ""; return scope.Length + ":" + scope + id; }
 
     static TargetIdentity? TryParseTarget(JObject? target) {
@@ -744,7 +748,7 @@ public sealed class PatchEngine {
                 Record(built).AwaitingRemoval = true;
                 SetUnsafe(built, true, left);
             }
-            return AttemptFailureWithReason(FailureKind.IncompleteCleanup, "The change failed. Cleanup is incomplete. Reason: ", failure, left);
+            return new AttemptFailure(FailureKind.IncompleteCleanup, "The change failed. Cleanup is incomplete. Reason: ", failure, left);
         }
     }
 
@@ -818,7 +822,11 @@ public sealed class PatchEngine {
         + WindowGuidance.ClickRefreshAndInspect + " If it's still refused, this object can only be inspected.";
 
     public static string? InspectedUnresolved(TargetIdentity? identity, IReadOnlyList<object>? matches) =>
-        MatchOf(matches) switch { TargetMatch.Missing => TargetMissing, TargetMatch.Ambiguous => InspectedShared(identity, matches!.Count), _ => null };
+        MatchOf(matches) == TargetMatch.Missing ? TargetMissing : matches is { Count: > 1 } several ? InspectedShared(identity, several.Count) : null;
+
+    public static RefusalKindException? InspectedUnresolvedRefusal(TargetIdentity? identity, IReadOnlyList<object>? matches) =>
+        InspectedUnresolved(identity, matches) is string unresolved
+            ? new RefusalKindException(MatchOf(matches) == TargetMatch.Missing ? RefusalKind.MissingTarget : RefusalKind.OutdatedTarget, unresolved) : null;
 
     static TargetMatch MatchOf(IReadOnlyList<object>? matches) =>
         matches == null || matches.Count == 0 || (matches.Count == 1 && matches[0] == null) ? TargetMatch.Missing
@@ -838,7 +846,7 @@ public sealed class PatchEngine {
     internal object ResolveFresh(TargetIdentity identity) {
         var matches = Matches(identity);
         var match = MatchOf(matches);
-        if (match != TargetMatch.Unique) throw new InvalidOperationException(match == TargetMatch.Missing ? TargetMissing : TargetAmbiguous);
+        if (match != TargetMatch.Unique) throw new RefusalKindException(match == TargetMatch.Missing ? RefusalKind.MissingTarget : RefusalKind.AmbiguousTarget, match == TargetMatch.Missing ? TargetMissing : TargetAmbiguous);
         Track(identity, matches[0]);
         return matches[0];
     }
@@ -848,7 +856,7 @@ public sealed class PatchEngine {
     internal void GuardMutation(TargetIdentity identity, object resolved, string[] mapContext, InspectedTarget? expected, string? markerId = null) {
         Preflight(resolved, markerId);
         var current = Matches(identity);
-        if (current == null || current.Count != 1 || !ReferenceEquals(current[0], resolved)) throw new InvalidOperationException("Target changed before mutation. " + WindowGuidance.RefreshAndInspect);
+        if (current == null || current.Count != 1 || !ReferenceEquals(current[0], resolved)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "Target changed before mutation. " + WindowGuidance.RefreshAndInspect);
         if (!mapContext.SequenceEqual(scene.MapIds)) throw new InvalidOperationException("Map context changed before mutation");
         expected?.Validate(scene, identity, resolved);
     }
@@ -1014,7 +1022,8 @@ public sealed class PatchEngine {
         } finally { chain.RemoveAt(chain.Count - 1); }
     }
 
-    static InvalidPatchDefinitionException Invalid(string message, RefusalCode code = RefusalCode.None, PatchDefinitionProblem problem = PatchDefinitionProblem.Invalid) => new(message, code, problem);
+    static InvalidPatchDefinitionException Invalid(string message, RefusalCode code = RefusalCode.None, PatchDefinitionProblem problem = PatchDefinitionProblem.Invalid, RefusalKind kind = RefusalKind.Other) =>
+        new(message, code, problem, kind: kind);
     static InvalidPatchDefinitionException Unsupported(string message) => new(message, problem: PatchDefinitionProblem.UnsupportedContent);
     static InvalidPatchDefinitionException InvalidTarget() => new("Invalid or unsupported target", problem: PatchDefinitionProblem.InvalidOrUnsupportedTarget);
     static bool IsNumber(JToken? token) => token?.Type is JTokenType.Integer or JTokenType.Float;
@@ -1164,7 +1173,7 @@ public sealed class PatchEngine {
     static string ParseMarkerId(JToken token) {
         if (token.Type != JTokenType.String) throw Invalid(ReplacementMarkerIds.NotAString);
         var id = (string)token!;
-        return ReplacementMarkerIds.Problem(id) is string problem ? throw Invalid(problem) : id;
+        return ReplacementMarkerIds.Problem(id) is string problem ? throw Invalid(problem, kind: RefusalKind.InvalidId) : id;
     }
 
     static FollowingPlacement ParseFollowing(JObject placement) {

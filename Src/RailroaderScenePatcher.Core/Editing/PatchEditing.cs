@@ -453,7 +453,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         const string name = "Place mod object";
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw new InvalidOperationException(Blocked);
+            if (Blocked != null) throw BlockedRefusal(Blocked);
             var (key, identity, value) = ModObjectOperations.PreparePlacement(scenePatchFile!, engine, scenePatchFileKey, inspectedObject, placement, inspected, group, next, mastController, NewId, () => FileMarkerIds());
             outcome.Target = identity;
             outcome.ResolvedTarget = EstablishModObject(key, identity, value);
@@ -491,7 +491,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         const string name = "Remove mod object";
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw new InvalidOperationException(Blocked);
+            if (Blocked != null) throw BlockedRefusal(Blocked);
             var identity = PatchEngine.Parse((JObject)scenePatchFile!.Modifications[key]!, scenePatchFileKey, key).Identity;
             var resolved = Resolve(identity);
             if (resolved != null) inspected?.Validate(scene, target, resolved);
@@ -627,10 +627,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (versionRecovery.Accepts(ScenePatchFile.Load(diskText), diskText, out var loaded, out var refusal)) { scenePatchFile = loaded; AdoptSavedText(diskText); imports.ResetStartState(loaded); ResetApplied(loaded.Modifications); }
             else Blocked = refusal;
         } catch (Exception e) { Blocked = "The edited mod's scene patch file cannot be read. " + ScenePatchFile.Sentence(e.Message); }
-        if (Blocked != null) { versionRecovery.ScenePatchFileProblem = true; Blocked = ScenePatchFile.Sentence(Blocked) + PatchFileVersionAndRecovery.ProtectedSuffix; }
+        if (Blocked != null) { versionRecovery.ScenePatchFileProblem = true; Blocked = ScenePatchFile.Sentence(Blocked) + PatchFileVersionAndRecovery.ProtectedSuffix; blockedKind = RefusalKind.ProtectedFile; }
     }
 
     public string? Blocked { get; private set; }
+    RefusalKind blockedKind;
+    RefusalKindException BlockedRefusal(string blocked) => new RefusalKindException(blockedKind, blocked);
     public string? IncompleteOperation { get; private set; }
     public SaveReport? LastSave { get; private set; }
     public string? ScenePatchFileText => scenePatchFile == null ? diskText : scenePatchFile.Serialize();
@@ -746,7 +748,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     void IPlacementEditor.PreflightPlacement(object target) {
-        if (scenePatchFile == null) throw new InvalidOperationException(Blocked ?? "Editing is unavailable");
+        if (scenePatchFile == null) throw BlockedRefusal(Blocked ?? "Editing is unavailable");
         var own = Own(target);
         if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
         foreach (var item in own) PatchEngine.Parse(item);
@@ -979,8 +981,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 else if (!scene.Restore(target, snapshot!)) return false;
                 return Same(scene.Read(target), prior);
             }, out var left))
-                throw FailureWithReason(FailureKind.Restored, failure + "The object is back as it was. Reason: ", e);
-            throw FailureWithReason(FailureKind.IncompleteCleanup, failure + "Cleanup could not be verified. Reason: ", e, left);
+                throw new AttemptFailure(FailureKind.Restored, failure + "The object is back as it was. Reason: ", e);
+            throw new AttemptFailure(FailureKind.IncompleteCleanup, failure + "Cleanup could not be verified. Reason: ", e, left);
         }
     }
 
@@ -1087,7 +1089,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 return Empty(rest) ? null : rest;
             }
             var problem = ReplacementMarkerIds.Problem(id!);
-            if (problem != null) throw new InvalidPatchDefinitionException(problem);
+            if (problem != null) throw new InvalidPatchDefinitionException(problem, kind: RefusalKind.InvalidId);
             var value = existing == null ? new JObject { ["target"] = TargetJson(target) } : (JObject)existing.DeepClone();
             value[ReplacementMarkerIds.Member] = id;
             if (value["dependsOn"] == null) value["dependsOn"] = new JArray();
@@ -1180,7 +1182,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var other = engine.OtherMarkerIdClaims(scenePatchFileKey);
         foreach (var id in ids) {
             var refusal = MarkerIdClaims.Refusal(id, file, other);
-            if (refusal != null) throw new InvalidPatchDefinitionException(refusal);
+            if (refusal != null) throw new InvalidPatchDefinitionException(refusal, kind: RefusalKind.InvalidId);
         }
     }
 
@@ -1229,7 +1231,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     CoveragePreview Preview(TargetIdentity target, string circuit, CircuitCoverage? coverage, InspectedTarget? inspected, bool addition) {
         try {
-            if (Blocked != null) throw new InvalidOperationException(Blocked);
+            if (Blocked != null) throw BlockedRefusal(Blocked);
             var resolved = engine.ResolveUnique(target);
             inspected?.Validate(scene, target, resolved);
             if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
@@ -1267,12 +1269,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     JObject? CoverageValue(TargetIdentity target, JObject? existing, string circuit, CircuitCoverage? coverage, bool addition) {
-        if (String.IsNullOrWhiteSpace(circuit)) throw new InvalidOperationException(addition ? "Enter an ID for the detection addition." : "Select a circuit for this crossing.");
+        if (String.IsNullOrWhiteSpace(circuit)) throw addition ? new RefusalKindException(RefusalKind.InvalidId, "Enter an ID for the detection addition.") : new InvalidOperationException("Select a circuit for this crossing.");
         if (coverage != null && coverage.Kind == CircuitKind.Native) throw new InvalidOperationException("To restore the circuit's original detection spans, clear the coverage set by this mod.");
         if (coverage != null && (coverage.Kind == CircuitKind.Added) != addition) throw new InvalidOperationException(addition ? "Select the tracks for the detection addition" : "For a native circuit, select tracks or detach the circuit. To cover extra tracks, add a detection addition.");
         if (existing != null) PatchEngine.Parse(existing);
         if (addition && coverage != null && scenePatchFile!.Items.Any(m => !ReferenceEquals(m, existing) && PatchEngine.AdditionIds(m).Contains(circuit, StringComparer.Ordinal)))
-            throw new InvalidOperationException("Addition ID " + circuit + " is already used by another modification in this scene patch file. " + WindowGuidance.ChooseAnotherId);
+            throw new RefusalKindException(RefusalKind.InvalidId, "Addition ID " + circuit + " is already used by another modification in this scene patch file. " + WindowGuidance.ChooseAnotherId);
         var name = addition ? "additions" : "circuits";
         var value = existing == null ? new JObject { ["target"] = TargetJson(target) } : (JObject)existing.DeepClone();
         var relationships = value["relationships"] as JObject ?? new JObject();
@@ -1405,7 +1407,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     Outcome Change(string name, TargetIdentity target, InspectedTarget? inspected, Func<JObject?, JObject?> next, Action? validateBeforeMutation = null, string prefix = "place-", string? replacementId = null) {
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw new InvalidOperationException(Blocked);
+            if (Blocked != null) throw BlockedRefusal(Blocked);
             var resolved = engine.ResolveUnique(target);
             inspected?.Validate(scene, target, resolved);
             outcome.ResolvedTarget = resolved;
@@ -1556,8 +1558,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return changed;
     }
 
-    static AttemptFailure FailureWithReason(FailureKind kind, string prefix, Exception cause, IReadOnlyList<string>? left = null) =>
-        new AttemptFailure(kind, prefix + PatcherLog.Reason(cause), left!);
 
     internal static void Fail(Outcome outcome, Exception e) {
 #if SCENE_PATCHER_FAULTS
@@ -1566,7 +1566,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         outcome.Error = PatcherLog.Reason(e) ?? "";
         var attempt = e as AttemptFailure;
         outcome.Failure = attempt?.Kind ?? FailureKind.Refused;
-        if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; }
+        outcome.RefusalKind = RefusalKindException.Of(e);
+        if (attempt != null) { outcome.Remaining = attempt.Remaining; outcome.WasGuarded = attempt.WasGuarded; outcome.Reason = attempt.Reason; }
     }
 
     public bool CleanupUnverified(TargetIdentity target) => engine.UnverifiedCleanup(target) != null;
@@ -1777,9 +1778,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e) ?? "");
             if (!mutating) throw;
             if (!TryRestoreAndDescribe(engine, scene, target, prior, () => RestorePrior(target, prior, snapshot), out var left, tripFault: true))
-                throw FailureWithReason(FailureKind.IncompleteCleanup, "The edit failed. Cleanup could not be verified. Reason: ", e, left);
-            if (engine.AwaitOutput(target)) throw FailureWithReason(FailureKind.AwaitingOutput, "The edit failed and the object is back as it was. The game is still updating the output affected by this edit. Wait for Scene Patcher to verify it before editing again. Reason: ", e);
-            throw FailureWithReason(FailureKind.Restored, "The edit failed. The object is back as it was. Reason: ", e);
+                throw new AttemptFailure(FailureKind.IncompleteCleanup, "The edit failed. Cleanup could not be verified. Reason: ", e, left);
+            if (engine.AwaitOutput(target)) throw new AttemptFailure(FailureKind.AwaitingOutput, "The edit failed and the object is back as it was. The game is still updating the output affected by this edit. Wait for Scene Patcher to verify it before editing again. Reason: ", e);
+            throw new AttemptFailure(FailureKind.Restored, "The edit failed. The object is back as it was. Reason: ", e);
         }
         Reapplied(key);
     }
@@ -1787,10 +1788,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public Outcome Recheck(TargetIdentity target, InspectedTarget? inspected = null) {
         var outcome = new Outcome();
         try {
-            if (Blocked != null) throw new InvalidOperationException(Blocked);
+            if (Blocked != null) throw BlockedRefusal(Blocked);
             var resolved = engine.ResolveUnique(target);
             if (engine.CleanupNeedsReload(resolved))
-                throw new InvalidOperationException(ModObjects.UnfinishedRemoval + " " + WindowGuidance.ReloadMapEditorBeforeEditing);
+                throw new RefusalKindException(RefusalKind.ReloadRequired, ModObjects.UnfinishedRemoval + " " + WindowGuidance.ReloadMapEditorBeforeEditing);
             inspected?.Validate(scene, target, resolved);
             outcome.ResolvedTarget = resolved;
             var mapContext = scene.MapIds.ToArray();
@@ -1810,7 +1811,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 catch (Exception e) {
                     var left = PatchFiles.RemainingState.Describe(desired, () => scene.Read(resolved), PatcherLog.Reason(e) ?? "");
                     engine.SetUnsafe(resolved, true, left);
-                    throw FailureWithReason(FailureKind.IncompleteCleanup, "The object still does not match the scene patch file. Reason: ", e, left);
+                    throw new AttemptFailure(FailureKind.IncompleteCleanup, "The object still does not match the scene patch file. Reason: ", e, left);
                 }
             }
             engine.SetUnsafe(resolved, false);

@@ -408,12 +408,12 @@ public sealed class SceneInventory {
     public InspectedTarget PinAfterPass(SceneObservation entry, int passesBefore, bool validateEvery = false) {
         if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
         if (CompletedPasses <= passesBefore) throw new InvalidOperationException("The patcher hasn't finished checking the scene for this edit");
-        if (!Entries.Contains(entry)) throw new InvalidOperationException("The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
+        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry) { ComparedNow = !validateEvery };
     }
     public InspectedTarget PinCompared(SceneObservation entry) {
         if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
-        if (!Entries.Contains(entry)) throw new InvalidOperationException("The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
+        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
     static IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation?> observations) => observations.OfType<SceneObservation>();
@@ -533,7 +533,7 @@ public sealed class SceneInventory {
     public InspectedTarget Pin(SceneObservation entry) {
         CheckFreshness();
         if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
-        if (!Entries.Contains(entry)) throw new InvalidOperationException("The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
+        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
     public InspectedTarget PinForEdit(SceneObservation entry) {
@@ -658,10 +658,10 @@ public sealed class InspectedTarget {
         (scene as SceneCapabilities)?.CheckAvailable(resolved);
         if (!maps.SequenceEqual(scene.MapIds) || !ReferenceEquals(resolved, observed.Handle) ||
             !TargetIdentity.SameObject(identity, observed.Identity) || (identity.Structure != null && identity.Structure != observed.Identity.Structure) || !(scene is IInspectionScene inspection))
-            throw new InvalidOperationException("The map context for this object changed. " + WindowGuidance.RefreshAndInspect);
+            throw new RefusalKindException(RefusalKind.OutdatedTarget, "The map context for this object changed. " + WindowGuidance.RefreshAndInspect);
         if (ComparedNow) { ComparedNow = false; return; }
         var current = inspection.Observe(observed.Handle, identity);
-        if (!observed.Matches(current)) throw new InvalidOperationException(Changed(observed, current));
+        if (!observed.Matches(current)) throw new RefusalKindException(RefusalKind.OutdatedTarget, Changed(observed, current));
     }
     public static string Changed(SceneObservation observed, SceneObservation? now) =>
         Changed(now == null ? "missing" : !ReferenceEquals(now.Handle, observed.Handle) ? "another object" : observed.Difference(now));

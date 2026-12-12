@@ -303,13 +303,13 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
             if (set == null || read == null || read.Count != 3 || spans.Length != 3) throw new InvalidOperationException("A circuit of this crossing lacks one of its three spans");
             var addition = world.AdditionKey(set);
             if (addition is { } added) {
-                if (!added.IsAddition || baseline.Added.Any(c => c.Key == added)) throw new InvalidOperationException("The patcher can't identify an added circuit on this crossing. " + WindowGuidance.ReloadBeforeEditing);
+                if (!added.IsAddition || baseline.Added.Any(c => c.Key == added)) throw new RefusalKindException(RefusalKind.ReloadRequired, "The patcher can't identify an added circuit on this crossing. " + WindowGuidance.ReloadBeforeEditing);
                 baseline.Added.Add(new Circuit(added, set, null));
                 baseline.Owned.AddRange(spans.Where(s => !baseline.Owned.Any(o => ReferenceEquals(o, s))));
                 continue;
             }
-            if (spans.Any(s => !world.Registered(s))) throw new InvalidOperationException("A span of this crossing is not registered in the track graph under its ID. " + WindowGuidance.ReloadBeforeEditing);
-            if (spans.Any(s => (world.SpanId(s) ?? "").StartsWith(OwnedPrefix, StringComparison.Ordinal))) throw new InvalidOperationException("An earlier edit created the spans for this circuit, so the map's own coverage is unknown. " + WindowGuidance.ReloadBeforeEditing);
+            if (spans.Any(s => !world.Registered(s))) throw new RefusalKindException(RefusalKind.ReloadRequired, "A span of this crossing is not registered in the track graph under its ID. " + WindowGuidance.ReloadBeforeEditing);
+            if (spans.Any(s => (world.SpanId(s) ?? "").StartsWith(OwnedPrefix, StringComparison.Ordinal))) throw new RefusalKindException(RefusalKind.ReloadRequired, "An earlier edit created the spans for this circuit, so the map's own coverage is unknown. " + WindowGuidance.ReloadBeforeEditing);
             var island = world.SpanId(spans[1]);
             if (String.IsNullOrWhiteSpace(island)) throw new InvalidOperationException("The patcher can't identify a circuit whose island span has no ID");
             var key = CircuitKey.Native(island);
@@ -355,7 +355,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         var baseline = BaselineOf(target);
         var difference = Coherence(target, baseline, false);
         if (difference != null)
-            throw new InvalidOperationException("The crossing's circuits differ from their native or patched coverage: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
+            throw new RefusalKindException(RefusalKind.ReloadRequired, "The crossing's circuits differ from their native or patched coverage: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
     }
     public override void CheckRelationships(object target, ObjectState state) {
         if (state == null) return;

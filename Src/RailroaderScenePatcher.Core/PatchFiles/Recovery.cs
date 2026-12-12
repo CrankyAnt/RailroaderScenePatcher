@@ -55,9 +55,13 @@ internal sealed class AttemptFailure : InvalidOperationException {
     internal AttemptFailure(FailureKind kind, string message, IReadOnlyList<string>? remaining = null, bool wasGuarded = false) : base(message) {
         Kind = kind; Remaining = remaining ?? Array.Empty<string>(); WasGuarded = wasGuarded;
     }
+    internal AttemptFailure(FailureKind kind, string prefix, Exception cause, IReadOnlyList<string>? remaining = null) : this(kind, prefix + PatcherLog.Reason(cause), remaining) {
+        Reason = PatcherLog.Reason(cause);
+    }
     internal bool WasGuarded { get; }
     internal FailureKind Kind { get; }
     internal IReadOnlyList<string> Remaining { get; }
+    internal string? Reason { get; }
 }
 public static class RemainingState {
     /// <summary>Lists the per-setting differences, or an uncertainty note when a state couldn't be read or an internal check failed.</summary>
@@ -148,8 +152,9 @@ internal static class ObjectStateFormatter {
 }
 public sealed class Recovery {
     readonly bool wasGuarded;
-    internal Recovery(FailureKind kind, string problem, string correction, IReadOnlyList<string> remaining, bool wasGuarded) {
-        Kind = kind; Problem = problem; Correction = correction; Remaining = remaining; this.wasGuarded = wasGuarded;
+    readonly string? reason;
+    internal Recovery(FailureKind kind, string problem, string? reason, string correction, IReadOnlyList<string> remaining, bool wasGuarded) {
+        Kind = kind; Problem = problem; this.reason = reason; Correction = correction; Remaining = remaining; this.wasGuarded = wasGuarded;
     }
     public FailureKind Kind { get; }
     public string Problem { get; }
@@ -167,12 +172,8 @@ public sealed class Recovery {
         }
     }
     public string Line(string action, string? problem = null) {
-        var detail = Kind == FailureKind.Blocked ? "" : problem ?? Problem;
-        if (Kind == FailureKind.Restored || Kind == FailureKind.AwaitingOutput || Kind == FailureKind.IncompleteCleanup) {
-            const string reason = " Reason: ";
-            var start = detail.IndexOf(reason, StringComparison.Ordinal);
-            if (start >= 0) detail = detail.Substring(start + reason.Length);
-        }
+        var detail = Kind == FailureKind.Blocked ? "" : problem
+            ?? (Kind is FailureKind.Restored or FailureKind.AwaitingOutput or FailureKind.IncompleteCleanup ? reason : null) ?? Problem;
         return action + " " + Heading + "." + (String.IsNullOrEmpty(detail) ? "" : " " + Sentence(detail)) +
             (Remaining.Count == 0 ? "" : " What remains: " + String.Join("; ", Remaining.Select(line => line.TrimEnd('.'))) + ".") +
             (String.IsNullOrEmpty(Correction) ? "" : " " + Correction);
@@ -189,9 +190,10 @@ public static class RecoveryGuidance {
     public static Recovery? For(Outcome? outcome) {
         if (outcome == null || outcome.Applied) return null;
         var problem = String.IsNullOrWhiteSpace(outcome.Error) ? "the patcher has no reason for the failure" : outcome.Error;
-        return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, Correction(outcome.Failure, problem), outcome.Remaining, outcome.WasGuarded);
+        return new Recovery(outcome.Failure == FailureKind.None ? FailureKind.Refused : outcome.Failure, problem, outcome.Reason,
+            Correction(outcome.Failure, outcome.RefusalKind), outcome.Remaining, outcome.WasGuarded);
     }
-    static string Correction(FailureKind kind, string problem) {
+    static string Correction(FailureKind kind, RefusalKind refusal) {
         switch (kind) {
             case FailureKind.Restored: return "The scene patch file is unchanged. Correct the cause and try again.";
             case FailureKind.AwaitingOutput: return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
@@ -199,13 +201,14 @@ public static class RecoveryGuidance {
             case FailureKind.Blocked: return "Cleanup remains unverified. " + WindowGuidance.Recheck;
             case FailureKind.DependencyFailed: return "Correct the modification that this one depends on, then try again.";
         }
-        if (Mentions(problem, "Target changed", "inspected", "refresh", "Inspect")) return "Nothing changed. Click Refresh, inspect the object again, then repeat the action.";
-        if (Mentions(problem, PatchEngine.TargetAmbiguous)) return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
-        if (Mentions(problem, "resolve uniquely", PatchEngine.TargetMissing)) return "Nothing changed. Click Refresh, then inspect the object again.";
-        if (Mentions(problem, "protected from overwrite")) return "Nothing changed. This scene patch file cannot be overwritten.";
-        if (Mentions(problem, "Reload before", "Reload the Map Editor before")) return "";
-        if (Mentions(problem, "Choose an ID", "Choose another ID", "Remove the space", "Enter an ID")) return "Nothing changed.";
-        return "Nothing changed. Correct the problem and try again.";
+        switch (refusal) {
+            case RefusalKind.OutdatedTarget: return "Nothing changed. Click Refresh, inspect the object again, then repeat the action.";
+            case RefusalKind.AmbiguousTarget: return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
+            case RefusalKind.MissingTarget: return "Nothing changed. Click Refresh, then inspect the object again.";
+            case RefusalKind.ProtectedFile: return "Nothing changed. This scene patch file cannot be overwritten.";
+            case RefusalKind.ReloadRequired: return "";
+            case RefusalKind.InvalidId: return "Nothing changed.";
+            default: return "Nothing changed. Correct the problem and try again.";
+        }
     }
-    static bool Mentions(string text, params string[] words) => words.Any(w => text.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
 }

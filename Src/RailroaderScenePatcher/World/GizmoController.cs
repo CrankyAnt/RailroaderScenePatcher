@@ -98,8 +98,7 @@ public sealed class GizmoController : SceneGizmoBase {
 
     object Checked(SceneTargetHandler scene, InspectedTarget inspection) => EditRefusalException.Check(() => {
         var matches = scene.Matching(RequiredIdentity);
-        var unresolved = PatchEngine.InspectedUnresolved(RequiredIdentity, matches);
-        if (unresolved != null) throw new InvalidOperationException(unresolved);
+        if (PatchEngine.InspectedUnresolvedRefusal(RequiredIdentity, matches) is { } unresolved) throw unresolved;
         inspection.Validate(scene, RequiredIdentity, matches[0]); scene.Preflight(matches[0]);
         return matches[0];
     });

@@ -48,17 +48,16 @@ public sealed class SnapController(IPlacementEditor editor, SceneTargetHandler s
     public SnapRequest Prepare(TargetIdentity target, InspectedTarget? inspected, ConfirmedSelection? selected, SelectionCandidate? confirmedCandidate) {
         if (selected == null || selected.Identity.Kind == SelectionKind.SceneObject)
             throw new InvalidOperationException("Select a track segment or endpoint to snap to.");
-        if (inspected == null) throw new InvalidOperationException("Inspect an object before snapping.");
+        if (inspected == null) throw new RefusalKindException(RefusalKind.OutdatedTarget, "Inspect an object before snapping.");
         var maps = selected.MapIds.ToArray();
         CheckMaps(maps);
         if (selected.Source != null && !selected.Source.Equals(SelectionIdentity.SceneObject(target)))
             throw new InvalidOperationException("The selected snap target was for a different object. Select a new target.");
         var geometry = Resolve(selected.Identity);
         if (confirmedCandidate == null || !confirmedCandidate.Matches(geometry.Candidate))
-            throw new InvalidOperationException("Snap target changed after confirmation. " + WindowGuidance.SelectAgain);
+            throw new RefusalKindException(RefusalKind.OutdatedTarget, "Snap target changed after confirmation. " + WindowGuidance.SelectAgain);
         var resolved = scene.Matching(target);
-        var unresolved = PatchEngine.InspectedUnresolved(target, resolved);
-        if (unresolved != null) throw new InvalidOperationException(unresolved);
+        if (PatchEngine.InspectedUnresolvedRefusal(target, resolved) is { } unresolved) throw unresolved;
         inspected.Validate(scene, target, resolved[0]);
         var recorded = scene.Read(resolved[0]).Placement ?? throw new InvalidOperationException("The object's map coordinates are unavailable");
         var prior = scene.InMap(resolved[0], recorded);
@@ -79,7 +78,7 @@ public sealed class SnapController(IPlacementEditor editor, SceneTargetHandler s
 
     void Validate(SnapRequest request) {
         CheckMaps(request.Maps);
-        if (!request.Geometry.Matches(Resolve(request.Identity))) throw new InvalidOperationException("Snap target changed. " + WindowGuidance.SelectAgain);
+        if (!request.Geometry.Matches(Resolve(request.Identity))) throw new RefusalKindException(RefusalKind.OutdatedTarget, "Snap target changed. " + WindowGuidance.SelectAgain);
         CheckMaps(request.Maps);
     }
 
