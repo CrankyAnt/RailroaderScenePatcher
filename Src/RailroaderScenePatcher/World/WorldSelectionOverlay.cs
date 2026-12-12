@@ -489,12 +489,15 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         piece = read.Piece;
         return true;
     }
-    sealed class InventoryGroup(GameObject root, SpatialCandidate[] objects, SceneObservation[] rows, bool[] listed, int stands, int choiceRoot, ComplexKind kind,
-        SceneObservation? placementTarget) {
+    readonly struct GroupMember(SpatialCandidate candidate, SceneObservation row, bool listed) {
+        internal SpatialCandidate Candidate { get; } = candidate;
+        internal SceneObservation Row { get; } = row;
+        internal bool Listed { get; } = listed;
+    }
+    sealed class InventoryGroup(GameObject root, GroupMember[] members, int stands, int choiceRoot, ComplexKind kind, SceneObservation? placementTarget) {
         internal readonly GameObject Root = root;
-        internal readonly SpatialCandidate[] Objects = objects;
-        internal readonly SceneObservation[] Rows = rows;
-        internal readonly bool[] Listed = listed;
+        internal readonly GroupMember[] Members = members;
+        internal readonly bool[] Listed = members.Select(member => member.Listed).ToArray();
         internal readonly int Stands = stands;
         internal readonly int ChoiceRoot = choiceRoot;
         internal readonly ComplexKind Kind = kind;
@@ -547,11 +550,8 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                         placed.Add((CandidateFor(group.WholeCrossing), group.WholeCrossing, false, false, false));
                     }
                     var placementTarget = choiceRoot < 0 ? null : placed[choiceRoot].Row;
-                    var objs = new SpatialCandidate[placed.Count];
-                    var rows = new SceneObservation[placed.Count];
-                    var flags = new bool[placed.Count];
-                    for (var p = 0; p < placed.Count; p++) { objs[p] = placed[p].Object; rows[p] = placed[p].Row; flags[p] = placed[p].Listed; }
-                    return new InventoryGroup(group.Anchor, objs, rows, flags, stands, choiceRoot, group.Kind, placementTarget);
+                    var members = placed.Select(member => new GroupMember(member.Object, member.Row, member.Listed)).ToArray();
+                    return new InventoryGroup(group.Anchor, members, stands, choiceRoot, group.Kind, placementTarget);
                 });
                 if (read != null) found.Add(read);
             }
@@ -591,23 +591,23 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     }
     ObjectMarkingGroupPiece? CrossingPieceOf(int g, Vector3 origin, bool measure, bool budgeted) {
         var group = inventoryGroups[g];
-        var objects = group.Objects;
-        var frame = crossingFrames[g] ??= new CrossingFrame(objects.Length);
+        var members = group.Members;
+        var frame = crossingFrames[g] ??= new CrossingFrame(members.Length);
         var piece = frame.Piece;
         var same = piece != null; var hasPad = false; var along = Vector3.zero;
-        for (var k = 0; k < objects.Length; k++) {
-            if (!group.Listed[k] || k == group.ChoiceRoot) continue;
-            var member = objects[k];
+        for (var k = 0; k < members.Length; k++) {
+            if (!members[k].Listed || k == group.ChoiceRoot) continue;
+            var member = members[k].Candidate;
             var boxes = PartBoxes(member, origin, measure, budgeted);
             var anchor = boxes == null ? Live(member, origin) : Vector3.zero;
             if (!ReferenceEquals(boxes, frame.Boxes[k]) || !anchor.Equals(frame.Anchors[k])) { same = false; frame.Boxes[k] = boxes; frame.Anchors[k] = anchor; }
-            if (!hasPad && PadFamilies.Contains(group.Rows[k].Family) && member.Choice.Handle is GameObject pad && pad != null) { hasPad = true; along = pad.transform.forward; }
+            if (!hasPad && PadFamilies.Contains(members[k].Row.Family) && member.Choice.Handle is GameObject pad && pad != null) { hasPad = true; along = pad.transform.forward; }
         }
         if (piece == null || !same || hasPad != frame.HasPad || !along.Equals(frame.Along)) {
             frame.HasPad = hasPad; frame.Along = along;
             var parts = new List<IReadOnlyList<WorldPoint>>();
-            for (var k = 0; k < objects.Length; k++) {
-                if (!group.Listed[k] || k == group.ChoiceRoot) continue;
+            for (var k = 0; k < members.Length; k++) {
+                if (!members[k].Listed || k == group.ChoiceRoot) continue;
                 if (frame.Boxes[k] is not { } boxes) parts.Add(new[] { Point(frame.Anchors[k]) });
                 else foreach (var box in boxes) parts.Add(ObjectMarkingGeometry.CornersOf(box));
             }
@@ -623,8 +623,8 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (!byHandle.TryGetValue(candidates[i].Choice.Handle, out var list)) byHandle[candidates[i].Choice.Handle] = list = new List<int>();
             list.Add(i);
         }
-        mapped = groups.Select(group => group.Objects.Select(member => {
-            if (byHandle.TryGetValue(member.Choice.Handle, out var list)) foreach (var i in list) if (Same(candidates[i], member.Choice)) return i;
+        mapped = groups.Select(group => group.Members.Select(member => {
+            if (byHandle.TryGetValue(member.Candidate.Choice.Handle, out var list)) foreach (var i in list) if (Same(candidates[i], member.Candidate.Choice)) return i;
             return -1;
         }).ToArray()).ToArray();
         mappedFor = candidates;
@@ -645,7 +645,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var eye = Point(cameraPosition);
         bool Inspected(SpatialCandidate member) => inspected != null && Same(member, inspected.Choice);
         for (var g = 0; g < groups.Length; g++) {
-            var objects = groups[g].Objects; var indices = map[g];
+            var groupMembers = groups[g].Members; var indices = map[g];
             var listed = groups[g].Listed;
             var memberCount = 0;
             var hasListed = false;
@@ -687,13 +687,13 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     deferredGroupPieces = true;
                     continue;
                 }
-                var frames = new ObjectMarkingFrame?[objects.Length];
-                for (var k = 0; k < objects.Length; k++) {
+                var frames = new ObjectMarkingFrame?[groupMembers.Length];
+                for (var k = 0; k < groupMembers.Length; k++) {
                     if (indices[k] >= 0) frames[k] = measured[indices[k]];
-                    else if (listed[k]) Project(objects[k], pass, origin, ObjectMarkingGeometry.FrameDistance, out frames[k]);
+                    else if (listed[k]) Project(groupMembers[k].Candidate, pass, origin, ObjectMarkingGeometry.FrameDistance, out frames[k]);
                 }
-                var anchors = new WorldPoint[objects.Length];
-                for (var k = 0; k < objects.Length; k++) anchors[k] = Point(Live(objects[k], origin));
+                var anchors = new WorldPoint[groupMembers.Length];
+                for (var k = 0; k < groupMembers.Length; k++) anchors[k] = Point(Live(groupMembers[k].Candidate, origin));
                 var orientation = root != null ? Basis(root.transform) : (WorldBasis?)null;
                 if (groupPieces.Length != groups.Length) groupPieces = new ObjectMarkingGroupPiece?[groups.Length];
                 var keptPiece = groupPieces[g];
@@ -716,7 +716,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var ownDistance = Complexes.OwnFrameDistance(marking.Shows);
             if (own.Length != 0 && ownDistance > ObjectMarkingGeometry.FrameDistance) layout.OwnAtGroupDistance.AddRange(own);
             var choiceRoot = groups[g].ChoiceRoot < 0 ? -1 : indices[groups[g].ChoiceRoot];
-            var top = groups[g].Stands < 0 ? null : objects[groups[g].Stands].Observation;
+            var top = groups[g].Stands < 0 ? null : groupMembers[groups[g].Stands].Candidate.Observation;
             var text = InventoryPresentationState.GroupMarkerText(top?.DisplayName ?? (root != null ? root.name : null), InventoryPresentationState.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None));
             shown.Add(new ShownGroup(members, own, choiceRoot, ProjectGroup(marking, camera), groups[g].Kind, text));
         }
