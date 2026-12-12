@@ -579,7 +579,6 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     internal UiAct[] EditorActs(string? block, SceneObservation crossing) {
         if (!editorOpen || attachment() is not { } editor) return Array.Empty<UiAct>();
         var circuit = coverageCircuit;
-        var identity = crossing.Identity;
         var creating = circuit == null;
         var current = ReadCoverage(crossing, out var reason);
         var last = CrossingCoverage.LastCovered(current, circuit);
