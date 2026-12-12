@@ -433,9 +433,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
             }
         });
         GameObject? CopyOf(GameObject source) {
-            var at = paired ? Array.IndexOf(sources, source.transform) : -1;
-            if (at < 0) return null;
-            var copy = copies[at];
+            var copy = Twin(source.transform);
             return copy != null ? copy.gameObject : null;
         }
         StandBuilt(from, made, CopyOf);
