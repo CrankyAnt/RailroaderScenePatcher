@@ -222,9 +222,8 @@ static class ModObjectCrossingTests {
         Assert(world.Source.Circuits.Count == 2 && world.Source.Circuits.SelectMany(c => c.Spans).SequenceEqual(world.NativeSpans)
             && world.NativeSpans.All(s => world.Crossings.Registered(s)) && world.Crossings.Graph.Count == 6, "Original keeps circuits and spans");
         Assert(world.Triggers(world.Source, "Sold", 300) && !world.Triggers(NotNull(copy), "Sold", 300) && !world.Triggers(NotNull(copy), "Sother", 200), "Original track triggers original alone");
-        Assert(CircuitSpanProblems.Undetected(session.Coverage(NotNull(placed.Target))) == CircuitSpanProblems.NoDetection
-            && CircuitSpanProblems.NoDetectionProblem().Kind == InspectionProblemKind.CrossingDetection
-            && CircuitSpanProblems.Undetected(session.Coverage(CrossingId(CrossingPath))) == null, "Duplicate reports detection problem; original does not");
+        Assert(NotNull(copy).Circuits.Count == 0 && CircuitSpanProblems.NoDetectionProblem().Kind == InspectionProblemKind.CrossingDetection
+            && world.Source.Circuits.Count != 0, "Duplicate has no circuits for the detection problem; original keeps its circuits");
         var item = Item(session, NotNull(placed.Target));
         Assert((string?)NotNull(item["source"])["path"] == CrossingPath && item["placement"] != null && item["relationships"] == null, "Patch holds source and placement without detection");
         editor.Undo();
@@ -242,7 +241,7 @@ static class ModObjectCrossingTests {
         var copy = world.Copy(NotNull(placed.Target));
         Assert(world.Triggers(NotNull(copy), "Snew", 300) && !world.Triggers(world.Source, "Snew", 300)
             && world.Triggers(world.Source, "Sold", 300) && !world.Triggers(NotNull(copy), "Sold", 300), "Each crossing answers only its own detection");
-        Assert(CircuitSpanProblems.Undetected(session.Coverage(NotNull(placed.Target))) == null, "With detection duplicate has no problem");
+        Assert(NotNull(copy).Circuits.Count == 1, "With detection duplicate has a circuit");
         var original = session.Coverage(CrossingId(CrossingPath));
         Assert(original.Circuits.Count == 2 && original.Circuits.All(c => c.Value.Kind == CircuitKind.Native) && world.Source.Circuits.SelectMany(c => c.Spans).SequenceEqual(world.NativeSpans),
             "Original keeps its circuits");
@@ -254,7 +253,7 @@ static class ModObjectCrossingTests {
         Assert(next.Triggers(NotNull(loaded), "Snew", 300) && !next.Triggers(next.Source, "Snew", 300) && next.Triggers(next.Source, "Sold", 300) && !next.Triggers(NotNull(loaded), "Sold", 300), "Reload isolates detections");
         var deleted = session.DeleteDetection(NotNull(placed.Target), "siding");
         Assert(deleted.Applied && world.Copy(NotNull(placed.Target)) == copy && NotNull(copy).Circuits.Count == 0
-            && CircuitSpanProblems.Undetected(session.Coverage(NotNull(placed.Target))) == CircuitSpanProblems.NoDetection && world.Crossings.Graph.Count == 6,
+            && world.Crossings.Graph.Count == 6,
             "Deleting detection leaves copy without spans");
     }
 

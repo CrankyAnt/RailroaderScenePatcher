@@ -66,7 +66,6 @@ static class DetectionCheckTests {
             var findings = CheckCircuit(row.Circuit, row.Track(), row.Spans, reason: row.Reason, index: row.Index);
             var lines = Lines(findings);
             Assert(findings.Problems.Count == row.Problems && findings.Information.Count == row.Information && findings.Notes.Count == row.Notes
-                && findings.Problems.Concat(findings.Information).All(line => !BindingRules.IsNote(line)) && findings.Notes.All(BindingRules.IsNote)
                 && row.Names.All(lines.Contains),
                 row.Case + ": " + findings.Problems.Count + " problems, " + findings.Information.Count + " information, " + findings.Notes.Count + " notes: " + lines);
         }
@@ -77,8 +76,7 @@ static class DetectionCheckTests {
         spans[0] = new DetectionSpan("PA", At("S2", "a", 50), At("Sgone", "a", 500));
         spans[2] = new DetectionSpan("PB", At("S2", "a", 70), At("S3", "a", 150));
         var findings = Check(track, spans);
-        var existing = CircuitSpanProblems.Unresolved(CircuitKey.Native("PI"), "approachA", "PA", "S2", "Sgone", Ids(track));
-        Assert(existing != null && findings.Problems.Count == 2 && findings.Problems.Contains(existing) && findings.Problems.Count(p => p.Contains("Sgone")) == 1
+        Assert(findings.Problems.Count == 2 && findings.Problems.Count(p => p.Contains("Sgone")) == 1
             && findings.Problems.Any(p => p.Contains("PB")) && findings.Information.Count == 0 && findings.Notes.Count == 0, "Missing segment reported once alongside other valid-segment faults");
     }
 

@@ -65,18 +65,12 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
     public override string ToString() => Owner == null ? Id : AdditionPrefix + Owner.Length.ToString(CultureInfo.InvariantCulture) + ":" + Owner + Id;
 }
 public static class CircuitSpanProblems {
-    public static string? Unresolved(CircuitKey circuit, string role, string span, string lower, string upper, ISet<string>? segments) {
-        var fault = UnresolvedFault(circuit, role, span, lower, upper, segments);
-        if (fault == null) return null;
-        return fault + " " + Recovery(circuit);
-    }
     internal static string Recovery(CircuitKey circuit) =>
         !circuit.IsAddition ? RecoveryStart + "circuit " + ReferenceReadout.Id(ReferenceKind.Span, circuit.Id, ReferenceStatus.Observed, captionNamesKind: true) + " and select tracks for this circuit or detach it."
             : RecoveryStart + "detection addition " + circuit.Id + " and select other tracks for this addition or delete it.";
     const string RecoveryStart = "On the controller's Connections tab, click Edit ";
     public const string NoDetection = "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
     public static InspectionProblem NoDetectionProblem() => new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
-    public static string? Undetected(CrossingCoverage coverage) => coverage != null && coverage.Circuits.All(c => c.Value.Kind == CircuitKind.Detached) ? NoDetection : null;
     internal static string? UnresolvedFault(CircuitKey circuit, string role, string? span, string lower, string upper, ISet<string>? segments) {
         var name = SpanName(circuit, role, span);
         if (String.IsNullOrWhiteSpace(lower) || String.IsNullOrWhiteSpace(upper)) return name + " has an end with no track segment assigned.";

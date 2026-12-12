@@ -51,7 +51,7 @@ static class FileImportTests {
     }
     static void TargetMovedAwayFromEditedObjectConflicts() {
         var w = new World(Doc(), "p", "r");
-        Assert(w.Session.Edit(Target("p"), At(125), null).Applied && w.Session.HasSteps("place-p"), "Fixture edit adds place-p");
+        Assert(w.Session.Edit(Target("p"), At(125), null).Applied && NotNull(w.Session.ScenePatchFileText).Contains("\"place-p\""), "Fixture edit adds place-p");
         w.Outside(Doc(Item("b", "p", 150))); Assert(w.Session.OpenImport().Applied, "First overview opens");
         w.Session.ChooseImportVersion(1, false); Assert(w.Session.ApplyImport().Applied && w.X("p") == 125, "First Import keeps editor version");
         w.Outside(Doc(Item("b", "r", 150))); Assert(w.Session.OpenImport().Applied, "Second overview opens");
@@ -129,7 +129,10 @@ static class FileImportTests {
                 Assert(!NotNull(s.ScenePatchFileText).Contains("place-p") && Clean(s), "File choice replaces editor entry and cleans");
                 w.History.Undo(); Assert(w.X("p") == expectedX, "Discarded undo never overwrites imported value");
             } else if (expectedCase == ImportConflictCase.EditedInBoth) {
-                Assert(s.HasSteps("a") && s.Outstanding(false).Contains(PatchEditingSession.PatchData), "Editor choice keeps steps and unsaved status");
+                Assert(s.Outstanding(false).Contains(PatchEditingSession.PatchData), "Editor choice keeps unsaved status");
+                w.Outside(Doc(Item("a", "p", 121)));
+                Assert(s.OpenImport().Applied && NotNull(s.Import).Conflicts.SingleOrDefault()?.Case == ImportConflictCase.EditedInBoth, "Editor choice keeps steps, so a later file change conflicts again");
+                s.CancelImport();
                 w.History.Undo(); Assert(w.X("p") == 110, "Kept entry step still undoes");
             }
         }
@@ -139,10 +142,12 @@ static class FileImportTests {
         Assert(s.Edit(Target("p"), At(125), null).Applied, "Fixture edit");
         w.Outside(Doc(Item("a", "p", 119))); Assert(s.OpenImport().Applied, "Overview opens");
         s.ChooseImportVersion(NotNull(s.Import).Conflicts.Single().Number, true);
-        Assert(s.ApplyImport().Applied && w.X("p") == 119 && !s.HasSteps("a") && Clean(s), "File choice discards steps and cleans");
+        Assert(s.ApplyImport().Applied && w.X("p") == 119 && Clean(s), "File choice cleans");
         var undo = w.History.UndoGroups.Count;
         w.History.Undo(); Assert(w.X("p") == 119 && w.History.CanRedo && Clean(s), "Undo of discarded step is no-op");
         w.History.Redo(); Assert(w.X("p") == 119 && w.History.UndoGroups.Count == undo && Clean(s), "Redo of discarded step is no-op");
+        w.Outside(Doc(Item("a", "p", 121)));
+        Assert(s.OpenImport().Applied && NotNull(s.Import).Conflicts.Count == 0, "File choice discards steps, so a later file change imports without a conflict");
     }
     static void CancelKeepsTheChoicePending() {
         var w = new World(Doc(Item("a", "p", 110)), "p");

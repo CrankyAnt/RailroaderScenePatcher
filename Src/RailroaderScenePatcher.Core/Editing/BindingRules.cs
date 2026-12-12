@@ -35,10 +35,6 @@ public static class BindingRules {
     public static IReadOnlyList<string> Problems(bool enabled, IEnumerable<string> all, IEnumerable<string> readAnyway) =>
         (enabled ? all ?? Enumerable.Empty<string>() : readAnyway ?? Enumerable.Empty<string>()).ToArray();
 
-    public static bool IsNote(string line) =>
-        line != null && (line.StartsWith("Direct-reference scan incomplete", StringComparison.Ordinal) || line.StartsWith("Inspection unavailable", StringComparison.Ordinal)
-            || line.IndexOf("validity unknown", StringComparison.Ordinal) >= 0 || line.StartsWith("Missing script in inspected hierarchy", StringComparison.Ordinal));
-
     static bool Empty(string segment) => String.IsNullOrWhiteSpace(segment);
     static bool Read(BindingNeed need, bool enabled) => need == BindingNeed.ReadAnyway || (enabled && need != BindingNeed.Never);
 

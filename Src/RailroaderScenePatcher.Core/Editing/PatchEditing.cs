@@ -329,7 +329,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public ImportOverview? Import => imports.Import;
     public bool ImportOutdated { get => imports.ImportOutdated; set => imports.ImportOutdated = value; }
     public ImportResult? LastImport => imports.LastImport;
-    public bool HasSteps(string key) => imports.HasSteps(key);
     public Outcome OpenImport() => imports.OpenImport(Blocked, scenePatchFile, saved, CheckFileVersion);
     public void CancelImport() => imports.CancelImport();
     public void ChooseImportVersion(int conflict, bool useFile) => imports.ChooseImportVersion(conflict, useFile);

@@ -33,11 +33,11 @@ static class StarterPlacementTests {
                 var bindings = new List<string> { "Marker ID=" + marker.Name + "; type=Generic", "Marker segment=" + segment + "; end=b; distance=45" };
                 var reading = Setups.Reading(marker, "Generic", false);
                 var problem = BindingRules.Problem(reading.Need, enabled, "Marker", segment, resolves);
-                var lines = new List<string>(); if (problem != null) lines.Add(problem); if (reading.Note != null) lines.Add(reading.Note);
-                var defects = BindingRules.Problems(enabled, lines.Where(l => !BindingRules.IsNote(l)), reading.Need == BindingNeed.ReadAnyway ? lines.Where(l => !BindingRules.IsNote(l)) : Array.Empty<string>());
+                var problems = problem == null ? Array.Empty<string>() : new[] { problem };
+                var defects = BindingRules.Problems(enabled, problems, reading.Need == BindingNeed.ReadAnyway ? problems : Array.Empty<string>());
                 yield return new SceneObservation(marker, new TargetIdentity("level4", "Setups/Starter Equipment Setup/" + marker.Name, "Track.TrackMarker", starter ? null : "track-marker-v1"), family, enabled,
                     new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 }, BindingLines.Of(bindings), Array.Empty<string>(), defects,
-                    starter ? StarterPlacements.Operations : "Track binding", new SceneObservationDetails { Enabled = enabled, Notes = lines.Where(BindingRules.IsNote).ToArray(), SetupReaders = reading.Readers });
+                    starter ? StarterPlacements.Operations : "Track binding", new SceneObservationDetails { Enabled = enabled, Notes = reading.Note == null ? Array.Empty<string>() : new[] { reading.Note }, SetupReaders = reading.Readers });
             }
         }
     }
