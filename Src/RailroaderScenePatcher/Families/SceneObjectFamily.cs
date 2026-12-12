@@ -63,7 +63,7 @@ internal sealed class SceneObjectFamily : ModFamily {
         details.GroupMoveRefusal = ObjectOperations.GroupMoveRefusal(verdict);
         details.Refusal = groupRefusal;
         details.Structure = details.InspectionOnly == null && groupRefusal == null ? Structure : null;
-        details.Operations = details.InspectionOnly != null ? details.InspectionOnly.Detail
+        details.Operations = details.InspectionOnly != null ? details.InspectionOnly.LabeledDetail
             : groupRefusal == null ? (verdict?.Crossbuck == true ? ObjectOperations.CrossbuckOperations : ObjectOperations.GroupOperations)
             : ObjectOperations.NotEditable(groupRefusal.Detail);
         details.Category = verdict?.Category;

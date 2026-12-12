@@ -70,9 +70,9 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
         var marker = target is TrackMarker own && own != null ? own : go.GetComponent<TrackMarker>();
         context.Read(() => {
             if (marker == null)
-                onlyRefusal = new Refusal(RefusalCode.Family, ObjectOperations.NotYetSupported("track markers of an unknown type"));
+                onlyRefusal = ObjectOperations.NotYetSupported("track markers of an unknown type");
             else if (marker.type != TrackMarkerType.Generic)
-                onlyRefusal = new Refusal(RefusalCode.Family, ObjectOperations.NotYetSupported("track markers of type " + marker.type));
+                onlyRefusal = ObjectOperations.NotYetSupported("track markers of type " + marker.type);
         });
         if (onlyRefusal != null) {
             details.InspectionOnly = onlyRefusal;

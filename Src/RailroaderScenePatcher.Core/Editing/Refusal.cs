@@ -57,18 +57,25 @@ public enum RefusalCode {
     StaticBatch,
 }
 
+internal enum ReasonLabel { None, NotEditable, NotYetSupported, NotEditableAsGroup }
+
 public sealed class Refusal {
     public static readonly Refusal None = new Refusal(RefusalCode.None, null);
 
-    public Refusal(RefusalCode code, string? detail = null) {
+    public Refusal(RefusalCode code, string? detail = null) : this(code, detail, ReasonLabel.None) { }
+
+    internal Refusal(RefusalCode code, string? detail, ReasonLabel label) {
         Code = code;
         Detail = detail;
+        Label = label;
     }
 
     public RefusalCode Code { get; }
     public string? Detail { get; }
+    internal ReasonLabel Label { get; }
+    internal string? LabeledDetail => Detail == null ? null : EditReasons.Labeled(Label, Detail);
     public bool HasValue => Code != RefusalCode.None;
-    public string? ShortText => Code == RefusalCode.None ? null : EditReasons.Text(Code) ?? Detail;
+    public string? ShortText => Code == RefusalCode.None ? null : EditReasons.Text(Code) ?? LabeledDetail;
 
     public static Refusal? Of(RefusalCode code, string? detail = null) =>
         code == RefusalCode.None ? null : new Refusal(code, detail);
@@ -85,7 +92,7 @@ public sealed class Refusal {
         return RefusalCode.None;
     }
 
-    public override string ToString() => Detail ?? ShortText ?? "";
+    public override string ToString() => LabeledDetail ?? ShortText ?? "";
 }
 
 /// <summary>What a refusal asks of the modder before the next attempt; it selects the recovery guidance for a refused edit.</summary>
@@ -108,7 +115,7 @@ public sealed class RefusalKindException : InvalidOperationException {
 
 public sealed class RefusalException : InvalidOperationException {
     public RefusalException(Refusal refusal)
-        : base(refusal?.Detail ?? refusal?.ShortText) {
+        : base(refusal?.LabeledDetail ?? refusal?.ShortText) {
         Refusal = refusal ?? Refusal.None;
     }
 

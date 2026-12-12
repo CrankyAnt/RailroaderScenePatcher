@@ -83,15 +83,14 @@ internal static class EditReasons {
     internal static string? Message(RefusalCode code, string? fallback) =>
         code == RefusalCode.None ? fallback : Text(code) ?? fallback;
 
-    static readonly string[] ReasonLabels = { ObjectOperations.NotEditablePrefix, ObjectOperations.NotYetSupportedPrefix,
-        ObjectOperations.NotEditableAsGroupPrefix, "Track binding unavailable: ", "Pad binding unavailable: " };
+    internal static string Labeled(ReasonLabel label, string? reason) => label switch {
+        ReasonLabel.NotEditable => "Not editable: ",
+        ReasonLabel.NotYetSupported => "Not yet supported: ",
+        ReasonLabel.NotEditableAsGroup => "Not editable as a group: ",
+        _ => "",
+    } + reason;
     internal static string Sentence(string? reason) {
         var text = (reason ?? "").Trim();
-        for (var stripped = true; stripped;) {
-            stripped = false;
-            foreach (var label in ReasonLabels)
-                if (text.StartsWith(label, StringComparison.Ordinal)) { text = text.Substring(label.Length).TrimStart(); stripped = true; }
-        }
         return text.Length == 0 ? text : FullStop(Char.ToUpperInvariant(text[0]) + text.Substring(1));
     }
     static string FullStop(string text) =>

@@ -95,6 +95,7 @@ public sealed class SceneObservationDetails {
     public bool? Enabled { get; set; }
     public IEnumerable<string>? Notes { get; set; }
     public string? InspectionOnly { get; set; }
+    internal ReasonLabel InspectionOnlyLabel { get; set; }
     internal string? GroupMoveRefusal { get; set; }
     public string? DisplayName { get; set; }
     public string? GroupPath { get; set; }
@@ -184,6 +185,8 @@ public sealed class SceneObservation {
     public IReadOnlyList<string> Notes { get; }
     public IReadOnlyList<string> Information { get; }
     public string? InspectionOnly { get; }
+    internal ReasonLabel InspectionOnlyLabel { get; }
+    internal string? LabeledInspectionOnly => InspectionOnly == null ? null : EditReasons.Labeled(InspectionOnlyLabel, InspectionOnly);
     internal string? GroupMoveRefusal { get; }
     public string? GroupPath { get; }
     public bool SeparatePart { get; }
@@ -247,6 +250,7 @@ public sealed class SceneObservation {
         SeparateFrom = d.SeparatePart ? d.SeparateFrom : null;
         Information = Array.AsReadOnly((d.Information ?? Array.Empty<string>()).ToArray());
         InspectionOnly = d.InspectionOnly;
+        InspectionOnlyLabel = d.InspectionOnlyLabel;
         GroupMoveRefusal = d.GroupMoveRefusal;
         var noted = (d.Notes ?? Array.Empty<string>()).ToArray();
         var findings = problems.Select(text => new InspectionProblem(text))
@@ -296,7 +300,7 @@ public sealed class SceneObservation {
         if (SeparatePart != other.SeparatePart || GroupPath != other.GroupPath) return "group membership";
         if (PadLength != other.PadLength) return "pad length";
         if (Operations != other.Operations) return "supported edits";
-        if (InspectionOnly != other.InspectionOnly) return "inspection only";
+        if (LabeledInspectionOnly != other.LabeledInspectionOnly) return "inspection only";
         if (MarkerLocation?.ToString() != other.MarkerLocation?.ToString())
             return "binding: " + ReferenceReadout.Location(MarkerLocation, MarkerLocationStatus);
         if (MarkerId != other.MarkerId)
@@ -332,7 +336,7 @@ public sealed class SceneObservation {
         : new JArray(GroundMask.Self, new JArray(GroundMask.Names), GroundMask.Flattens, GroundMask.Parts, GroundMask.Group);
     string? fingerprint;
     internal string Fingerprint => fingerprint ?? (fingerprint = new JArray(Identity.Scene, Identity.Path, Identity.Component, (object?)Identity.Structure ?? JValue.CreateNull(), Family, Json(GroupPath), SeparatePart, Active,
-        Json(PadLength), new JArray(Rotation), new JArray(Bindings), Interactive.Fingerprint, StorageFingerprint, MaskFingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(InspectionOnly), Json(GroupMoveRefusal), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
+        Json(PadLength), new JArray(Rotation), new JArray(Bindings), Interactive.Fingerprint, StorageFingerprint, MaskFingerprint, new JArray(Dependencies), new JArray(Problems), Json(Operations), new JArray(Notes), Json(LabeledInspectionOnly), Json(GroupMoveRefusal), new JArray(Information), ReferenceFingerprint).ToString(Newtonsoft.Json.Formatting.None));
     static bool SameNullableDouble(double? a, double? b) => a is double x ? b is double y && x.Equals(y) : b == null;
     static bool SameDoubles(IReadOnlyList<double> a, IReadOnlyList<double> b) {
         if (a.Count != b.Count) return false;
@@ -364,7 +368,7 @@ public sealed class SceneObservation {
         && Identity.Component == other.Identity.Component && Identity.Structure == other.Identity.Structure
         && Family == other.Family && GroupPath == other.GroupPath && SeparatePart == other.SeparatePart
         && Active == other.Active && SameNullableDouble(PadLength, other.PadLength)
-        && Operations == other.Operations && InspectionOnly == other.InspectionOnly && GroupMoveRefusal == other.GroupMoveRefusal
+        && Operations == other.Operations && LabeledInspectionOnly == other.LabeledInspectionOnly && GroupMoveRefusal == other.GroupMoveRefusal
         && MarkerId == other.MarkerId && MarkerIdStatus == other.MarkerIdStatus
         && MarkerLocationStatus == other.MarkerLocationStatus && SameNullableDouble(MarkerSegmentLength, other.MarkerSegmentLength)
         && ObservedReference.SameLocation(MarkerLocation, other.MarkerLocation)

@@ -124,9 +124,6 @@ internal static class SupportedEdits {
 }
 
 internal static class ObjectOperations {
-    internal const string NotEditablePrefix = "Not editable: ", NotYetSupportedPrefix = "Not yet supported: ",
-        NotEditableAsGroupPrefix = "Not editable as a group: ";
-
     internal const string GroupOperations = "Move, rotate, enable, or disable the whole group.";
     internal const string CrossingObjectOperations = "Move or rotate the whole crossing. The crossbucks move together. The pads stay on their tracks.";
     internal const string CrossbuckOperations = "Move, rotate, enable, or disable this crossbuck.";
@@ -137,7 +134,7 @@ internal static class ObjectOperations {
         "Move or rotate the crossing setup, edit circuit coverage, add detection, or choose a bell sound.";
     internal const string MastOperations = "Move, rotate, enable, or disable this mast with its light and gate.";
     internal const string BellOperations = "Move, rotate, enable, or disable this bell.";
-    internal const string DetectionSpanOperations = NotEditablePrefix + "Edit coverage on the crossing controller's Connections tab.";
+    internal static readonly string DetectionSpanOperations = NotEditable("Edit coverage on the crossing controller's Connections tab.");
     internal const string MilepostOperations = "Move, rotate, enable, disable, or change the milepost's track binding.";
     internal const string PadOperations = "Change the pad's track location to move it. You can also enable or disable it.";
 
@@ -160,8 +157,8 @@ internal static class ObjectOperations {
         ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure,
         CrossingObjectScene.Structure, StarterPlacementScene.Structure };
 
-    internal static string NotEditable(string? reason) => NotEditablePrefix + reason;
-    internal static string NotYetSupported(string kind) => NotYetSupportedPrefix + kind + " cannot be edited";
+    internal static string NotEditable(string? reason) => EditReasons.Labeled(ReasonLabel.NotEditable, reason);
+    internal static Refusal NotYetSupported(string kind) => new Refusal(RefusalCode.Family, kind + " cannot be edited", ReasonLabel.NotYetSupported);
 
     internal static string? GroupMoveRefusal(SceneObjectVerdict? verdict) =>
         verdict != null && verdict.Disposition != GroupDisposition.Group && verdict.ReasonIsSentence ? verdict.Reason ?? "" : null;
@@ -169,13 +166,13 @@ internal static class ObjectOperations {
     internal static Refusal? GroupInspectionOnlyRefusal(SceneObjectVerdict? verdict, string family) {
         if (verdict?.Disposition == GroupDisposition.Group) return null;
         if (verdict != null && GroupMoveRefusal(verdict) is { } reason)
-            return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, NotEditableAsGroupPrefix + reason);
-        return new Refusal(RefusalCode.Family, NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant()));
+            return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, reason, ReasonLabel.NotEditableAsGroup);
+        return NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant());
     }
 
     internal static Refusal? InspectionOnlyRefusal(string family, bool supportedKind) =>
         supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null
-            : new Refusal(RefusalCode.Family, NotYetSupported("Objects listed under " + family));
+            : NotYetSupported("Objects listed under " + family);
 
     internal static Refusal? SpanInspectionOnlyRefusal(bool controllerHolds) =>
         InspectionOnlyRefusal(SceneFamilies.TrackSpan, controllerHolds);

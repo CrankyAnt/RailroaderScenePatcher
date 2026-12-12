@@ -663,7 +663,7 @@ internal static class OutlinerGrouping {
                 else if (numberedCrossings.TryGetValue(u.Key, out var name)) u.Node.Label = name;
             }
             if (u.Category == SceneObjectCategories.GradeCrossing) u.Kind = SceneObjectRules.CrossingKind(u.Row?.Family ?? CrossingObjectScene.Family);
-            if (b.Diagnostics && u.Row?.InspectionOnly != null) b.Result.InspectionOnlyRows.Add(u.Node.Label + " (" + u.Row.Identity.Path + ") [" + u.Row.Family + "] under " + u.Category + ": " + u.Row.InspectionOnly);
+            if (b.Diagnostics && u.Row?.InspectionOnly != null) b.Result.InspectionOnlyRows.Add(u.Node.Label + " (" + u.Row.Identity.Path + ") [" + u.Row.Family + "] under " + u.Category + ": " + u.Row.LabeledInspectionOnly);
         }
         if (numberedCrossings != null) return;
         foreach (var group in copiedCrossings.GroupBy(pair => pair.Key.Place ?? "")) {

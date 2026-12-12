@@ -438,7 +438,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (!String.IsNullOrEmpty(groupPath)) partLine.Tooltip("Group", groupPath);
             ScenePatcherUi.HRow(builder, row => ui.ActButton(row, SelectGroupAct()), spacer: true);
         }
-        if (selected.InspectionOnly != null) { ScenePatcherUi.Section(builder, "Inspection only"); ScenePatcherUi.PlainLabel(builder, selected.InspectionOnly); }
+        if (selected.LabeledInspectionOnly is { } inspectionOnly) { ScenePatcherUi.Section(builder, "Inspection only"); ScenePatcherUi.PlainLabel(builder, inspectionOnly); }
         ScenePatcherUi.Section(builder, "Detected problems");
         if (Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.DefinitionsStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
         if (selected.Problems.Count == 0 && ReplacementMarkerIdState.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId))

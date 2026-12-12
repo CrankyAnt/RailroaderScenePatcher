@@ -321,11 +321,11 @@ internal sealed class NativeInventory : IInspectionScene {
         internal string? EditableStructure => InspectionOnly?.Detail == null ? Structure : null;
         internal static Editability Of(FamilyObservationDetails details) {
             var only = details.InspectionOnly;
-            return only != null ? new Editability(only, null, only.Detail, only) : new Editability(null, details.Structure, details.Operations, details.Refusal);
+            return only != null ? new Editability(only, null, only.LabeledDetail, only) : new Editability(null, details.Structure, details.Operations, details.Refusal);
         }
         internal static Editability WithoutFamily(string family) {
             var only = ObjectOperations.InspectionOnlyRefusal(family, false);
-            return new Editability(only, null, only?.Detail, only);
+            return new Editability(only, null, only?.LabeledDetail, only);
         }
         internal void RefuseSharedPath(Refusal shared) {
             Structure = null;
@@ -426,6 +426,7 @@ internal sealed class NativeInventory : IInspectionScene {
                     Enabled = enabled,
                     Notes = notes,
                     InspectionOnly = edit.InspectionOnly?.Detail,
+                    InspectionOnlyLabel = edit.InspectionOnly?.Label ?? ReasonLabel.None,
                     GroupMoveRefusal = details?.GroupMoveRefusal,
                     DisplayName = displayName,
                     GroupPath = groupPath,
