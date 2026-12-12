@@ -894,7 +894,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
             pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
             worldChoice.Selection?.Confirmed?.Identity, worldChoice.PreparedSnap?.Identity, worldChoice.ChoosingSnap, worldChoice.Gizmo?.State, PadBinding.Shown, outstanding, reloadRequirement, MapEditorReload.UnavailableReason, TerrainSnapshot(),
-            CrossingConnections.EditorOpen, CrossingConnections.EditedCircuit?.Owner, CrossingConnections.EditedCircuit, CrossingConnections.PreviewSnapshot, Recovery.Snapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, FilePanel.ImportSnapshot(),
+            CrossingConnections.EditorOpen, CrossingConnections.PreviewSnapshot, Recovery.Snapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, FilePanel.ImportSnapshot(),
             attachment?.Session.ModificationCount, attachment?.Session.HasPendingEmptyFileCleanup, attachment?.Session.CanOfferEmptyFileCleanup, Requests.Busy);
     }
 

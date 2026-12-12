@@ -68,7 +68,6 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     CrossingConnectionsState StateOf(SceneObservation crossing) => states.GetValue(crossing.Handle, _ => new CrossingConnectionsState());
     internal CircuitKey? SelectedCircuit => selected() is { } current ? StateOf(current).Circuit : null;
     internal bool EditorOpen => editorOpen;
-    internal CircuitKey? EditedCircuit => editorOpen ? coverageCircuit : null;
     internal CoveragePick? Choosing { get => choosing; set => choosing = value; }
     internal string PreviewSnapshot => draft.Revision + (preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error);
 
