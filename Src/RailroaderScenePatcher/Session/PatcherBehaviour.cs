@@ -568,8 +568,8 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void ReportPartMembership(FeedbackPlace? place, SceneObservation? before, SceneObservation? after) {
         if (place == null || before == null || after == null || !ReferenceEquals(before.Handle, after.Handle) || before.SeparatePart == after.SeparatePart) return;
         var entries = inventory?.Entries;
-        if (after.SeparatePart && OutlinerGrouping.SplitFromDissolved(entries, after)) {
-            var group = after.SeparateFrom!.Substring(after.SeparateFrom!.LastIndexOf('/') + 1);
+        if (after.SeparatePart && after.SeparateFrom is { } from && OutlinerGrouping.SplitFromDissolved(entries, after)) {
+            var group = from.Substring(from.LastIndexOf('/') + 1);
             feedback.AddNotice(place, "This part is outside its group's range, so " + group + " is no longer a group. Its parts are now listed on their own.", StatusTone.Plain);
             return;
         }

@@ -743,7 +743,6 @@ internal static class OutlinerGrouping {
     static bool CanJoinCrossing(SceneObservation r) =>
         !r.SeparatePart && (r.FamilyId.IsCrossingEquipment() || SceneObjectRules.IsCrossbuck(r));
 
-    static string? MarkerIdOf(SceneObservation row) => row.Identity.PadMarkerId ?? row.OriginalPadMarkerId ?? row.MarkerId;
     static int CrossingChildRank(SceneObservation? row) =>
         row == null ? 99 : SceneObjectRules.IsCrossbuck(row) ? 0 : FamilyDescriptors.ById(row.FamilyId)?.CrossingRank ?? 5;
     static string CrossingMemberLabel(SceneObservation? row, string label) =>
@@ -831,7 +830,7 @@ internal static class OutlinerGrouping {
             if (!crossingObjects.Contains(crossing)) continue;
             string? padMarkerId = null;
             if (sharedPadIds.TryGetValue(crossing, out var ids)) {
-                var id = MarkerIdOf(r);
+                var id = r.CrossingPadMarkerId;
                 if (id != null && ids.Contains(id)) padMarkerId = id;
                 else if (b.Diagnostics) b.Result.Crossings.Add("unmatched in shared crossing " + crossing.Path + ": " + r.Family + " " + ModObjects.NameOf(r.Identity.Path) + " (marker id " + (id ?? "none") + ")");
             }

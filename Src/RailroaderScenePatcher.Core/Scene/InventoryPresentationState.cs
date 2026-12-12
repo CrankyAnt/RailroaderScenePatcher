@@ -143,11 +143,6 @@ internal sealed class InventoryPresentationState {
         var path = part.Identity.Path; var group = part.GroupPath;
         return group != null && path.StartsWith(group + "/", StringComparison.Ordinal) ? path.Substring(group.Length + 1).Replace("/", " / ") : part.DisplayName;
     }
-    internal static IReadOnlyList<TargetIdentity> ChangeTargets(IReadOnlyList<SceneObservation>? entries, SceneObservation? entry) {
-        if (entry == null) return Array.Empty<TargetIdentity>();
-        var group = OutlinerGrouping.DissolvedGroupOf(entries, entry);
-        return group == null ? new[] { entry.Identity } : new[] { entry.Identity, group.Identity };
-    }
     internal static bool IsChanged(IModificationReadout? changes, IReadOnlyList<SceneObservation>? entries, SceneObservation? entry) =>
         changes != null && entry != null && (changes.IsChanged(entry.Identity)
             || OutlinerGrouping.DissolvedGroupOf(entries, entry) is SceneObservation group && changes.IsChanged(group.Identity));

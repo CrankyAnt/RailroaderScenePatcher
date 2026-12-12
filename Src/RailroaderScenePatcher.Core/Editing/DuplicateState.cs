@@ -132,8 +132,6 @@ internal sealed class DuplicateState {
     internal string? Instruction => MastChoices.Count > 0 ? null : Step == DuplicateStep.Placing ? PlacingInstruction : Step == DuplicateStep.Blank ? BlankInstruction : null;
     internal string[] Actions => Step == DuplicateStep.Placing ? new[] { ReleaseLabel, CancelLabel } : Step == DuplicateStep.Blank ? new[] { PlaceLabel, CancelLabel } : Array.Empty<string>();
 
-    internal static string? GroupOf(SceneObservation? source) => source?.GroupPath ?? source?.SeparateFrom;
-
     internal void Begin(SceneObservation? source) {
         if (source == null || Open) return;
         Source = source; Step = DuplicateStep.Blank; Message = null;

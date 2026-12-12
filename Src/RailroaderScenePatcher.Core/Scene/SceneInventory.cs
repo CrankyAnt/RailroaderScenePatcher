@@ -191,6 +191,8 @@ public sealed class SceneObservation {
     public string? GroupPath { get; }
     public bool SeparatePart { get; }
     public string? SeparateFrom { get; }
+    /// <summary>The group a duplicate of this object stands beside: the group it belongs to, or the group a separate part was split from.</summary>
+    public string? HomeGroup => GroupPath ?? SeparateFrom;
     public string? Category { get; }
     public string? Kind { get; }
     public BridgeKind Bridge { get; }
@@ -205,6 +207,11 @@ public sealed class SceneObservation {
     public IReadOnlyList<double>? GamePosition { get; }
     public static ObservedBinding MarkerIdBinding(string? id, string? type) => ObservedBinding.Of("Marker", ("ID", id ?? ""), ("type", type ?? ""));
     public string? MarkerId { get; }
+    /// <summary>
+    /// The pad marker ID that ties a crossbuck or crossing pad to its pad in an unprotected crossing: the pad marker ID of its target,
+    /// else the pad marker ID it had before a replacement ID, else its own marker ID.
+    /// </summary>
+    public string? CrossingPadMarkerId => Identity.PadMarkerId ?? OriginalPadMarkerId ?? MarkerId;
     public SceneObservation(
         object handle,
         TargetIdentity identity,
@@ -391,6 +398,13 @@ public sealed class SceneInventory {
     readonly IInspectionScene scene;
     string[] maps = Array.Empty<string>();
     public IReadOnlyList<SceneObservation> Entries { get; private set; } = Array.Empty<SceneObservation>();
+
+    /// <summary>
+    /// The targets whose modifications removing this entry's modification removes: the entry, and the group it is the only listed
+    /// part of, because that group is not listed on its own.
+    /// </summary>
+    public IReadOnlyList<TargetIdentity> RemovalTargets(SceneObservation entry) =>
+        OutlinerGrouping.DissolvedGroupOf(Entries, entry) is { } group ? new[] { entry.Identity, group.Identity } : new[] { entry.Identity };
     public bool IsStale { get; private set; } = true;
     public const string StaleRefusal = "The inventory is stale";
     public string? StaleReason { get; private set; } = "not yet scanned";

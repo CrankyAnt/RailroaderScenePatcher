@@ -1008,7 +1008,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         const string UnderlyingTip = "Remove this mod's modification. The object returns to its underlying state.";
         if (Inspected.Selected is not { } inspected) return ScenePatcherUi.Slot(RemoveModification, UnderlyingTip, ModificationBlock(), () => { });
         var identity = inspected.Identity;
-        var targets = InventoryPresentationState.ChangeTargets(Inspected.Inventory?.Entries, inspected);
+        var targets = Inspected.Inventory?.RemovalTargets(inspected) ?? new[] { identity };
         var unchanged = ModificationBlock() ?? (IsChanged(inspected) ? null : "This mod does not change this object.") ?? Inspected.SeveralModificationsText;
         var modObject = false;
         try { modObject = Inspected.ModObject == true; } catch { }

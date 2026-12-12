@@ -56,8 +56,57 @@ static class InspectionTests {
         ComponentsLeavingDuringAPass(); StaleNoticePromisesOnlyWhatPinRefuses(); BindingProblemsFollowTheGame(); FreshnessBoundary();
         EveryPinGuardsTheEdit(); PinsRefuseWhatChanged(); PlacementsKeepTheirMapPosition(); AnOwnEditTakesItsRelatedObservations();
         MatchesComparesTheObservedState(); ReferencesCompareByTheirTypedFacts(); SteppedRefreshCommitsAtomically();
-        AnEntryMissingFromTheInspectedTargetsIsRefused();
+        AnEntryMissingFromTheInspectedTargetsIsRefused(); RemovalTakesTheGroupOfItsOnlyPart(); ADuplicateStandsBesideItsHomeGroup(); CrossingRowsJoinByTheirPadMarkerId();
         Console.WriteLine("PASS: inventory classification and dependencies");
+    }
+
+    static SceneObservation GroupRow(string path, string family, string? group = null, bool separate = false, TargetIdentity? identity = null, SceneObservationDetails? details = null) {
+        var d = details ?? new SceneObservationDetails();
+        d.GroupPath = separate ? null : group; d.SeparatePart = separate; d.SeparateFrom = separate ? group : null;
+        return new SceneObservation(new object(), identity ?? new TargetIdentity("scene", path, "UnityEngine.Transform"), family, true, new double[] { 1, 2, 3 }, new double[] { 0, 0, 0, 1 },
+            Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), null, d);
+    }
+
+    static void RemovalTakesTheGroupOfItsOnlyPart() {
+        const string Group = "World/Yard", Shed = Group + "/Shed", Tank = Group + "/Tank";
+        var rows = new (string Case, string[] Parts, string Removed, bool SeparateShed, string[] Targets)[] {
+            ("the only part of a group", new[] { Shed }, Shed, false, new[] { Shed, Group }),
+            ("one of two parts of a group", new[] { Shed, Tank }, Shed, false, new[] { Shed }),
+            ("the group of an only part", new[] { Shed }, Group, false, new[] { Group }),
+            ("a separate part split from its group", new[] { Shed }, Shed, true, new[] { Shed }),
+        };
+        foreach (var row in rows) {
+            var scene = Fixture();
+            scene.Objects.Add(GroupRow(Group, SceneFamilies.SceneObject));
+            foreach (var part in row.Parts) scene.Objects.Add(GroupRow(part, SceneFamilies.ChildObject, Group, separate: row.SeparateShed && part == Shed));
+            var inventory = new SceneInventory(scene); inventory.Refresh();
+            var targets = inventory.RemovalTargets(inventory.Entries.Single(e => e.Identity.Path == row.Removed)).Select(t => t.Path).ToArray();
+            Check(targets.SequenceEqual(row.Targets), "Removal targets, " + row.Case + ": " + String.Join(", ", targets));
+        }
+    }
+
+    static void ADuplicateStandsBesideItsHomeGroup() {
+        var rows = new (string Case, SceneObservation Row, string? Home)[] {
+            ("a part in its group", GroupRow("World/Yard/Shed", SceneFamilies.ChildObject, "World/Yard"), "World/Yard"),
+            ("a separate part", GroupRow("World/Yard/Shed", SceneFamilies.ChildObject, "World/Yard", separate: true), "World/Yard"),
+            ("an object on its own", GroupRow("World/Yard", SceneFamilies.SceneObject), null),
+        };
+        foreach (var row in rows) Check(row.Row.HomeGroup == row.Home, "Home group, " + row.Case + ": " + row.Row.HomeGroup);
+    }
+
+    static void CrossingRowsJoinByTheirPadMarkerId() {
+        const string Path = "World/Crossing/Crossbuck";
+        TargetIdentity Target(string? pad) => new TargetIdentity("scene", Path, "Track.TrackMarker", null, pad);
+        var rows = new (string Case, TargetIdentity Target, string? Original, string? Marker, string? Expected)[] {
+            ("a target with a pad marker ID", Target("Mpad"), "Mold", "Mown", "Mpad"),
+            ("a marker with a replaced ID", Target(null), "Mold", "Mown", "Mold"),
+            ("a marker with its own ID", Target(null), null, "Mown", "Mown"),
+            ("a row without any marker ID", Target(null), null, null, null),
+        };
+        foreach (var row in rows) {
+            var observed = GroupRow(Path, SceneFamilies.CrossingPad, identity: row.Target, details: new SceneObservationDetails { OriginalPadMarkerId = row.Original, MarkerId = row.Marker });
+            Check(observed.CrossingPadMarkerId == row.Expected, "Crossing pad marker ID, " + row.Case + ": " + observed.CrossingPadMarkerId);
+        }
     }
 
     static void SearchRefreshAndPins() {
