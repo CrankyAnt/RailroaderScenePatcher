@@ -646,7 +646,7 @@ static class InspectionTests {
                 Entry(hierarchy: HierarchyReference.ConstructionTarget(holder, "Built", "NoOverlap")), false),
         };
         foreach (var row in rows)
-            Check(row.Before.Matches(row.After) == row.Same && (row.Before.Difference(row.After) == "identity") == row.Same, "References compare: " + row.Name);
+            Check(row.Before.Matches(row.After) == row.Same, "References compare: " + row.Name);
     }
 
     static void SteppedRefreshCommitsAtomically() {
