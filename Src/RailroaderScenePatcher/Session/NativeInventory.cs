@@ -318,7 +318,7 @@ internal sealed class NativeInventory : IInspectionScene {
         internal string? Structure { get; private set; }
         internal string? Operations { get; private set; }
         internal Refusal? Refusal { get; private set; }
-        internal string? SharedPath { get; private set; }
+        internal Refusal? SharedPath { get; private set; }
         internal string? EditableStructure => InspectionOnly?.Detail == null ? Structure : null;
         internal static Editability Of(FamilyObservationDetails details) {
             var only = details.InspectionOnly;
@@ -332,7 +332,7 @@ internal sealed class NativeInventory : IInspectionScene {
             Structure = null;
             Operations = ObjectOperations.NotEditable(shared.Detail);
             Refusal = shared;
-            SharedPath = shared.Detail;
+            SharedPath = shared;
         }
     }
 
@@ -747,7 +747,8 @@ internal sealed class NativeInventory : IInspectionScene {
 
         void CheckDetection(GradeCrossingController? controller, FamilyObservationDetails? details, Editability edit) {
             if (detection.Count == 0) return;
-            var coverageRefusal = details?.Refusal?.Detail ?? (edit.InspectionOnly == null ? null : EditReasons.Short(edit.InspectionOnly));
+            var coverageRefusal = details?.Refusal is { Detail: not null } own ? own
+                : edit.InspectionOnly is { } only && EditReasons.Short(only) is { } shortText ? new Refusal(only.Code, shortText) : null;
             if (!CircuitSpanChecks.Judges(ReferenceEquals(controller, target), edit.Structure, coverageRefusal, edit.SharedPath, out var detectionRefusal)) return;
             Read(() => {
                 IDetectionTrack? track = null;

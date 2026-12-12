@@ -21,7 +21,7 @@ static class DetectionCheckTests {
     static DetectionFindings Check(IDetectionTrack track, DetectionSpan?[]? spans = null, ISet<string>? ids = null, string? reason = null, int index = 0) =>
         CheckCircuit(CircuitKey.Native("PI"), track, spans, ids, reason, index);
     static DetectionFindings CheckCircuit(CircuitKey? circuit, IDetectionTrack track, DetectionSpan?[]? spans = null, ISet<string>? ids = null, string? reason = null, int index = 0) =>
-        CircuitSpanChecks.Findings(index, circuit, spans ?? Valid(), ids ?? Ids((track as CountingTrack)?.Inner ?? (track as ThrowingTrack)?.Inner ?? (FakeDetectionTrack)track), track, reason);
+        CircuitSpanChecks.Findings(index, circuit, spans ?? Valid(), ids ?? Ids((track as CountingTrack)?.Inner ?? (track as ThrowingTrack)?.Inner ?? (FakeDetectionTrack)track), track, Refusal.Custom(reason));
 
     public static void Run() {
         FindingsSortEachFaultIntoProblemsInformationAndNotes();
@@ -106,7 +106,7 @@ static class DetectionCheckTests {
             (false, null, null, null, false, null), (false, CrossingCoverageScene.Structure, null, null, false, null),
             (true, CrossingCoverageScene.Structure, null, null, true, null), (true, null, "Missing script on the crossing object", null, true, "Missing script on the crossing object"),
             (true, null, null, shared, true, shared), (true, null, null, null, true, CircuitSpanChecks.NoCoverageEdit)
-        }) Assert(CircuitSpanChecks.Judges(itself, structure, coverage, path, out var refusal) == expectedJudge && refusal == expectedRefusal, "Judges mismatch");
+        }) Assert(CircuitSpanChecks.Judges(itself, structure, Refusal.Custom(coverage), Refusal.Custom(path), out var refusal) == expectedJudge && refusal?.Detail == expectedRefusal, "Judges mismatch");
         DetectionSpan?[] spans = Valid(); spans[2] = null;
         var findings = Check(Track(), spans, reason: CircuitSpanChecks.NoCoverageEdit, index: 1);
         Assert(findings.Problems.Count == 0 && findings.Information.Count == 1 && findings.Information[0].Contains(CircuitSpanChecks.NoCoverageEdit), "Neutral refusal moves finding to information");

@@ -58,15 +58,20 @@ public sealed class DetectionFindings {
 public static class CircuitSpanChecks {
     const float EndTolerance = 0.0001f;
 
-    public static bool Judges(bool controllerItself, string? structure, string? coverageRefusal, string? sharedPath, out string? refusal) {
+    /// <summary>
+    /// Whether the detection of a controller is checked: only the controller itself is. When the patcher can't edit its
+    /// coverage, <paramref name="refusal"/> says why, and its findings become information.
+    /// </summary>
+    public static bool Judges(bool controllerItself, string? structure, Refusal? coverageRefusal, Refusal? sharedPath, out Refusal? refusal) {
         refusal = null;
         if (!controllerItself) return false;
-        if (structure != CrossingCoverageScene.Structure) refusal = coverageRefusal ?? sharedPath ?? NoCoverageEdit;
+        if (structure != CrossingCoverageScene.Structure) refusal = coverageRefusal ?? sharedPath ?? NoCoverageEditRefusal;
         return true;
     }
     public const string NoCoverageEdit = "The patcher has no crossing coverage edit for this controller";
+    static readonly Refusal NoCoverageEditRefusal = new Refusal(RefusalCode.Other, NoCoverageEdit);
 
-    public static DetectionFindings Findings(int index, CircuitKey? circuit, IReadOnlyList<DetectionSpan?> spans, ISet<string>? segments, IDetectionTrack? track, string? refusal) {
+    public static DetectionFindings Findings(int index, CircuitKey? circuit, IReadOnlyList<DetectionSpan?> spans, ISet<string>? segments, IDetectionTrack? track, Refusal? refusal) {
         var missing = new List<string>();
         var existing = new List<string>();
         var faults = new List<string>();
@@ -85,7 +90,7 @@ public static class CircuitSpanChecks {
             catch (Exception e) { notes.Add(Unavailable(CircuitSpanProblems.SpanName(name, role, span.Id), e)); }
         }
         if (refusal != null) {
-            var reason = " The patcher can't fix this because it can't edit this controller's crossing coverage: " + refusal.TrimEnd('.') + ".";
+            var reason = " The patcher can't fix this because it can't edit this controller's crossing coverage: " + refusal.ToString().TrimEnd('.') + ".";
             return new DetectionFindings(Enumerable.Empty<InspectionProblem>(), missing.Select(m => m + ".").Concat(existing).Concat(faults).Select(f => f + reason), notes);
         }
         var recovery = named is { } recovered ? " " + CircuitSpanProblems.Recovery(recovered) : "";
