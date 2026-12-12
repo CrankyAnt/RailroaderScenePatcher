@@ -187,7 +187,7 @@ public static class SceneObjectRules {
         return ancestor && types.Contains(Milepost) ? ScopeRule.SystemObject : ScopeRule.None;
     }
     static ScopeRule ListingScope(IHierarchyNode node) => node.Serialized ? ScopeOf(node) : ScopeRule.RuntimeObject;
-    static ScopeRule CategoryScope(IHierarchyNode category) =>
+    internal static ScopeRule CategoryScope(IHierarchyNode category) =>
         !category.Serialized || category.Components.Any(RuntimeGenerators.Contains) ? ScopeRule.RuntimeObject : ScopeOf(category);
     static bool MatchesPath(IHierarchyNode? node, string[] names) {
         for (var i = names.Length - 1; i >= 0; i--) {

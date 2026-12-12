@@ -489,7 +489,7 @@ internal static class NativeSceneObjects {
     static readonly Dictionary<Transform, bool> excludedCategories = new Dictionary<Transform, bool>();
     static bool ExcludedCategory(Transform category) {
         if (!excludedCategories.TryGetValue(category, out var excluded))
-            excludedCategories[category] = excluded = SceneObjectRules.CategoryExclusion(new HierarchyNode(category, driven)) != null;
+            excludedCategories[category] = excluded = SceneObjectRules.CategoryScope(new HierarchyNode(category, driven)) != SceneObjectRules.ScopeRule.None;
         return excluded;
     }
     static readonly Dictionary<Transform, ulong> categoryHashes = new Dictionary<Transform, ulong>(), categoryHashesNow = new Dictionary<Transform, ulong>();
