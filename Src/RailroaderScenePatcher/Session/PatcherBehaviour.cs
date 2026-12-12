@@ -71,7 +71,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     OverlayCanvas? worldOverlay;
     WorldMapIcon? inspectedIcon;
     bool marksFailed;
-    WorldChoice worldChoice = null!;
     bool worldEditActionOpen, urgentCheck, inMapEditor, staleLogged = true, presentationFailed, fullRefresh, filled, initialSteppedRefresh, escapeHeld, running, applicationFocused, fileCheckAfterFocus, released;
     Action? afterSteppedRefresh;
     (string Text, StatusTone Tone, bool FromMarkings)? selectionProblem;
@@ -115,90 +114,115 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     readonly List<TargetIdentity> replayed = new List<TargetIdentity>();
     readonly List<object> moved = new List<object>();
 
-    ScenePatcherUi Ui { get; set; } = null!;
-    OutlinerPanel Outliner { get; set; } = null!;
-    internal InspectorLayout Inspector { get; private set; } = null!;
-    CompactRailView CompactRail { get; set; } = null!;
-    FilePanel FilePanel { get; set; } = null!;
-    EmptyFileCleanupPanel EmptyFileCleanup { get; set; } = null!;
-    ScenePatchFileRecoveryPanel Recovery { get; set; } = null!;
-    DuplicatePanel Duplicate { get; set; } = null!;
-    internal GuidedTaskPanel Guided { get; private set; } = null!;
-    CrossingConnectionsPanel CrossingConnections { get; set; } = null!;
-    ReplacementMarkerIdPanel MarkerIds { get; set; } = null!;
-    internal PadBindingController PadBinding { get; private set; } = null!;
+    sealed class Collaborators(WorldChoice choice, ScenePatcherUi ui, OutlinerPanel outliner, InspectorLayout inspector, CompactRailView compactRail, FilePanel filePanel,
+        EmptyFileCleanupPanel emptyFileCleanup, ScenePatchFileRecoveryPanel recovery, DuplicatePanel duplicate, GuidedTaskPanel guided,
+        CrossingConnectionsPanel crossingConnections, ReplacementMarkerIdPanel markerIds, PadBindingController padBinding) {
+        internal WorldChoice Choice { get; } = choice;
+        internal ScenePatcherUi Ui { get; } = ui;
+        internal OutlinerPanel Outliner { get; } = outliner;
+        internal InspectorLayout Inspector { get; } = inspector;
+        internal CompactRailView CompactRail { get; } = compactRail;
+        internal FilePanel FilePanel { get; } = filePanel;
+        internal EmptyFileCleanupPanel EmptyFileCleanup { get; } = emptyFileCleanup;
+        internal ScenePatchFileRecoveryPanel Recovery { get; } = recovery;
+        internal DuplicatePanel Duplicate { get; } = duplicate;
+        internal GuidedTaskPanel Guided { get; } = guided;
+        internal CrossingConnectionsPanel CrossingConnections { get; } = crossingConnections;
+        internal ReplacementMarkerIdPanel MarkerIds { get; } = markerIds;
+        internal PadBindingController PadBinding { get; } = padBinding;
+    }
+
+    Collaborators? collaborators;
+    Collaborators Parts => collaborators ?? throw new InvalidOperationException("The patcher behaviour isn't awake yet.");
+    WorldChoice Choice => Parts.Choice;
+    ScenePatcherUi Ui => Parts.Ui;
+    OutlinerPanel Outliner => Parts.Outliner;
+    InspectorLayout Inspector => Parts.Inspector;
+    CompactRailView CompactRail => Parts.CompactRail;
+    FilePanel FilePanel => Parts.FilePanel;
+    EmptyFileCleanupPanel EmptyFileCleanup => Parts.EmptyFileCleanup;
+    ScenePatchFileRecoveryPanel Recovery => Parts.Recovery;
+    DuplicatePanel Duplicate => Parts.Duplicate;
+    GuidedTaskPanel Guided => Parts.Guided;
+    CrossingConnectionsPanel CrossingConnections => Parts.CrossingConnections;
+    ReplacementMarkerIdPanel MarkerIds => Parts.MarkerIds;
+    PadBindingController PadBinding => Parts.PadBinding;
 
     void Awake() => EnsureCollaborators();
     void EnsureCollaborators() {
-        if (Ui != null) return;
-        worldChoice = new WorldChoice(() => trackPoses, () => { CrossingConnections.ResetPreview(); EndWorldEditAction(); },
+        if (collaborators != null) return;
+        collaborators = BuildCollaborators();
+    }
+    Collaborators BuildCollaborators() {
+        var choice = new WorldChoice(() => trackPoses, () => { CrossingConnections.ResetPreview(); EndWorldEditAction(); },
             (Target: () => !Guided.Enabled && Selected != null && Inspector.ActiveTab == InspectorTab.Placement && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad
-                    && worldChoice.Selection?.Pending == null && Editable && attachment != null && (GameObject)Selected.Handle != null ? Selected.Handle : null,
+                    && Choice.Selection?.Pending == null && Editable && attachment != null && (GameObject)Selected.Handle != null ? Selected.Handle : null,
                 Key: () => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + (inventory?.IsStale),
                 Pending: () => Requests.Pending,
                 Busy: () => Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true));
-        Ui = new ScenePatcherUi(() => presentation, () => Selected, () => inventory?.IsStale == true,
+        var ui = new ScenePatcherUi(() => presentation, () => Selected, () => inventory?.IsStale == true,
             (Placement: placementFields, Binding: binding, BindingChanged: () => PadBinding.UseFields(), BindInput: (index, field) => Inspector.BindInput(index, field),
                 BeginNumericEdit: BeginNumericWorldEdit));
-        Outliner = new OutlinerPanel(Ui, () => Selected, () => inventory, feedback,
+        var outliner = new OutlinerPanel(ui, () => Selected, () => inventory, feedback,
             () => UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared),
             (FileLocked: () => FilePanel.Locked, LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
                 AskBeforeSelecting: (target, name, select) => Duplicate.AskBeforeOutlinerSelection(target, name, select), GuidedSelect: observation => Guided.Select(observation),
                 ClearInspection: ClearInspection, Select: observation => {
-                    CancelGizmo(); worldChoice.ClearSnap();
+                    CancelGizmo(); Choice.ClearSnap();
                     Selected = InventoryPresentationState.CurrentSelection(inventory, observation);
                 }, ReadPlacement: ReadPlacement, TrackPoints: TrackPoints),
             (DrawLeftBand: builder => Inspector.DrawLeftBandSection(builder), IsChanged: entry => Inspector.IsChanged(entry), IsAdded: entry => Inspector.IsAdded(entry),
                 FailureOf: entry => Inspector.FailureOf(entry), EditedModId: () => Inspector.EditedModId));
-        Recovery = new ScenePatchFileRecoveryPanel(Ui, () => attachment, feedback,
+        var recovery = new ScenePatchFileRecoveryPanel(ui, () => attachment, feedback,
             (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: editor => editingStatus = ReadyStatus(editor), ReplaceDiagnostics: ReplaceEditedDiagnostics));
-        FilePanel = new FilePanel(Ui, () => attachment, feedback, Recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,
+        var filePanel = new FilePanel(ui, () => attachment, feedback, recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,
             ReadDrafts: () => ReadEditDrafts(), RestoreDrafts: RestoreEditDrafts, TrackTerrain: TrackEditTerrain));
-        EmptyFileCleanup = new EmptyFileCleanupPanel(Ui, () => attachment, feedback, (WindowLock: () => WindowLockReason, EditingBlock: EditingBlock,
+        var emptyFileCleanup = new EmptyFileCleanupPanel(ui, () => attachment, feedback, (WindowLock: () => WindowLockReason, EditingBlock: EditingBlock,
             Busy: () => Requests.Busy, ChangeStamp: ChangeStamp, InventoryStale: () => inventory?.IsStale != false, Queue: QueueRun, BeginEdit: BeginEdit,
             ReadDrafts: () => ReadEditDrafts(), RemovedAll: drafts => {
                 CrossingConnections.CloseForm(); Outliner.ClearCrossingNode();
                 OwnChange(); fullRefresh = true; RefreshAfterEdit(drafts);
             }));
-        CrossingConnections = new CrossingConnectionsPanel(Ui, () => Selected, () => inventory, () => attachment, () => crossingCoverageScene, feedback,
+        var crossingConnections = new CrossingConnectionsPanel(ui, () => Selected, () => inventory, () => attachment, () => crossingCoverageScene, feedback,
             (Edit: SubmitEdit, Queue: QueueRun, ChangeStamp: ChangeStamp, EditBlock: EditBlock, FileLocked: () => FilePanel.Locked, Guided: () => Guided.Enabled),
             (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, ChoiceBlock: () => Inspector.ChoiceBlock, PickBlock: () => Inspector.CoveragePickBlock,
                 DrawBell: builder => Inspector.DrawCrossingBell(builder)),
-            worldChoice, (BeginPick: pick => BeginSelection(SelectionKind.TrackSegment, Selected, pick), CancelSelection: CancelSelection),
+            choice, (BeginPick: pick => BeginSelection(SelectionKind.TrackSegment, Selected, pick), CancelSelection: CancelSelection),
             (EndMark: at => CoverageRoutes.EndMark(trackPoses, at), Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner, trackPoses),
                 Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route, ranges, owner, trackPoses)));
         var blocks = (Edit: (Func<string?>)EditBlock, Starter: (Func<string?>)StarterEditBlock, Unavailable: (Func<string, string?>)(edit => Inspector.EditUnavailable(edit)));
-        MarkerIds = new ReplacementMarkerIdPanel(Ui, () => Selected, () => inventory, () => attachment, feedback, SubmitEdit, blocks,
+        var markerIds = new ReplacementMarkerIdPanel(ui, () => Selected, () => inventory, () => attachment, feedback, SubmitEdit, blocks,
             (Select: entry => {
-                    CancelGizmo(); worldChoice.ClearSnap();
+                    CancelGizmo(); Choice.ClearSnap();
                     CrossingConnections.ClearCircuitSelection();
                     Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
                     ReadPlacement();
                 }, ShowTab: tab => Inspector.ActiveTab = tab,
                 GuidedBlock: kind => Guided.Block(kind), StartGuided: kind => Guided.Start(kind)));
-        Guided = new GuidedTaskPanel(Ui, () => Selected, () => inventory, () => attachment, () => prepared?.Capabilities, feedback, MarkerIds,
+        var guided = new GuidedTaskPanel(ui, () => Selected, () => inventory, () => attachment, () => prepared?.Capabilities, feedback, markerIds,
             (Edit: SubmitEdit, Queue: QueueRun, Pending: () => Requests.Pending, CancelRequest: CancelRequest, EditBlock: blocks.Edit, StarterBlock: blocks.Starter,
                 ReadPlacement: ReadPlacement, Reselect: entry => { Selected = InventoryPresentationState.CurrentSelection(inventory, entry); ReadPlacement(); }),
             (ActiveTab: () => Inspector.ActiveTab, ShowTab: tab => Inspector.ActiveTab = tab, FeedbackView: () => Inspector.FeedbackView(), ChoiceBlock: () => Inspector.ChoiceBlock,
                 Unavailable: blocks.Unavailable, BindingUnavailable: () => Inspector.BindingUnavailable(), EnteredPlacement: (fields, own, observation) => Inspector.EnteredPlacement(fields, own, observation)),
-            worldChoice, (BeginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose), CancelSelection: CancelSelection, BeginSnap: BeginSnap,
+            choice, (BeginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose), CancelSelection: CancelSelection, BeginSnap: BeginSnap,
                 CancelGizmo: CancelGizmo),
             (PlacementValues: PlacementValues, CurrentPlacement: CurrentPlacement, CurrentBinding: CurrentBinding, CurrentWreck: CurrentWreck, StoredBinding: location => location == null ? null : PadBinding.StoredBinding(location)));
-        Duplicate = new DuplicatePanel(Ui, () => Selected, () => inventory, () => attachment, feedback, Outliner, EmptyFileCleanup, MarkerIds.Random.Next,
+        var duplicate = new DuplicatePanel(ui, () => Selected, () => inventory, () => attachment, feedback, outliner, emptyFileCleanup, markerIds.Random.Next,
             (InspectOn: InspectOn, EditingBlock: EditingBlock, Pending: () => Requests.Pending, Busy: () => Requests.Busy, FileLocked: () => FilePanel.Locked,
-                EndEdits: () => { CancelGizmo(); worldChoice.ClearSnap(); CrossingConnections.CloseForm(); EndWorldEditAction(); }, TrackTerrain: TrackEditTerrain,
+                EndEdits: () => { CancelGizmo(); Choice.ClearSnap(); CrossingConnections.CloseForm(); EndWorldEditAction(); }, TrackTerrain: TrackEditTerrain,
                 ModObjectsChanged: ModObjectsChanged, WorldClick: () => inputBlocker?.WorldClick));
-        PadBinding = new PadBindingController(worldChoice, () => attachment, () => prepared?.Capabilities, () => Selected, binding, feedback, transform,
+        var padBinding = new PadBindingController(choice, () => attachment, () => prepared?.Capabilities, () => Selected, binding, feedback, transform,
             (ConnectionsOpen: () => Inspector.ActiveTab == InspectorTab.Connections, EditBlock: EditBlock, Guided: () => Guided.Enabled, Busy: () => Requests.Busy,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0, ChangeStamp: ChangeStamp, FieldEdited: () => Inspector.FieldEdited),
             (ApplyBinding: () => Inspector.ApplyBinding(), FieldsShown: () => Inspector.ShowBindingFields(), RequestRefresh: () => presentation?.RequestRefresh(),
                 GizmoUnavailable: GizmoUnavailable));
-        Inspector = new InspectorLayout(Ui, Snapshot, Actions(), feedback, (placementFields, binding, segmentFields, padLengthFields), Outliner, FilePanel, Duplicate,
-            Guided, CrossingConnections, MarkerIds, PadBinding, EmptyFileCleanup, Recovery, builder => CompactRail.Draw(builder));
-        CompactRail = new CompactRailView(Ui, Inspector, Outliner, Guided, CrossingConnections, () => Duplicate.CrossingNodeLabel(), () => Selected, () => inventory, () => attachment,
-            worldChoice, () => binding,
+        var inspector = new InspectorLayout(ui, Snapshot, Actions(choice), feedback, (placementFields, binding, segmentFields, padLengthFields), outliner, filePanel, duplicate,
+            guided, crossingConnections, markerIds, padBinding, emptyFileCleanup, recovery, builder => CompactRail.Draw(builder));
+        var compactRail = new CompactRailView(ui, inspector, outliner, guided, crossingConnections, () => Duplicate.CrossingNodeLabel(), () => Selected, () => inventory, () => attachment,
+            choice, () => binding,
             (CurrentPlacement: CurrentPlacement, HoldsConstructionSegments: () => HoldsConstructionSegments, GroupCenter: () => InspectedGroupPiece(Selected) != null,
                 TrackPoint: InspectedTrackPoint, FocusUnavailable: FocusUnavailable, Pending: () => Requests.Pending, EditBlock: EditBlock));
+        return new Collaborators(choice, ui, outliner, inspector, compactRail, filePanel, emptyFileCleanup, recovery, duplicate, guided, crossingConnections, markerIds, padBinding);
     }
 
     InspectorSnapshot Snapshot() => new InspectorSnapshot(
@@ -207,11 +231,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         new InspectorSnapshot.InspectedState(Selected, inventory, attachment, prepared?.Capabilities, (DefinitionsStale: definitions.Stale, Editable: Editable, HoldsSegments: HoldsConstructionSegments,
             MovesCrossingSetup: crossingCoverageScene?.MovesSetup == true, MovesCrossing: crossingObjectScene?.MovesCrossing == true), severalModifications,
             (FocusUnavailable: FocusUnavailable, TrackPoint: InspectedTrackPoint, Segments: CurrentSegments, GroupPiece: InspectedGroupPiece)),
-        new WorldState(worldChoice.Selection, Selected, (worldChoice.GizmoActive, worldChoice.GizmoState), worldChoice.Snap, worldChoice.PreparedSnap, (ChoosingSnap: worldChoice.ChoosingSnap, PickedBinding: worldChoice.HasPickedBinding, FollowsTracks: trackPoses != null),
+        new WorldState(Choice.Selection, Selected, (Choice.GizmoActive, Choice.GizmoState), Choice.Snap, Choice.PreparedSnap, (ChoosingSnap: Choice.ChoosingSnap, PickedBinding: Choice.HasPickedBinding, FollowsTracks: trackPoses != null),
             selectionProblem, inputBlocker?.WorldInputProblem));
 
-    InspectorActions Actions() => new InspectorActions(
-        attachment: () => attachment, worldChoice: worldChoice,
+    InspectorActions Actions(WorldChoice choice) => new InspectorActions(
+        attachment: () => attachment, worldChoice: choice,
         capabilities: () => prepared?.Capabilities, poses: () => trackPoses, trackTerrain: TrackEditTerrain,
         selected: () => Selected, inventory: () => inventory, currentPlacement: CurrentPlacement, currentBinding: CurrentBinding,
         placementValues: PlacementValues, wreck: InspectedWreck, groupPiece: InspectedGroupPiece,
@@ -220,15 +244,15 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         commands: (Refresh: () => { CheckFileVersion(); if (!FilePanel.Locked) { OutlinerGrouping.InvalidatePlaces(); BeginInspectRefresh(); } },
             RefreshSeveralModifications: () => severalModifications = SeveralModifications(Selected?.Identity), Inspect: () => Inspect(),
             ConfirmSelection: () => ConfirmSelection(), CancelSelection: () => CancelSelection(), ClearInspection: () => ClearInspection(),
-            ConsumeChoice: () => { worldChoice.Selection?.Consume(); EndWorldEditAction(); }, CancelPickedBinding: () => CancelPickedBinding(),
+            ConsumeChoice: () => { Choice.Selection?.Consume(); EndWorldEditAction(); }, CancelPickedBinding: () => CancelPickedBinding(),
             DiscardSnap: () => DiscardSnap(), ReadNumericPlacement: () => ReadNumericPlacement()),
         inspectCandidate: observation => { CancelGizmo(); InspectObservation(observation); }, focus: Focus,
         select: SelectEntry,
         beginSnap: BeginSnap, changePlacementMode: ChangePlacementMode, reportSelectionProblem: text => selectionProblem = (text, StatusTone.Bad, false),
-        setGizmoTool: tool => { if (worldChoice.Selection?.Pending != null) return false; worldChoice.SetGizmoMode(tool); WorldInputHooks.PlacementAction(); return true; });
+        setGizmoTool: tool => { if (Choice.Selection?.Pending != null) return false; Choice.SetGizmoMode(tool); WorldInputHooks.PlacementAction(); return true; });
 
     void InspectOn(SceneObservation entry, InspectorTab tab) {
-        worldChoice.ClearSnap();
+        Choice.ClearSnap();
         Selected = entry;
         Inspector.ActiveTab = tab;
         feedback.Inspecting(entry.Handle);
@@ -236,7 +260,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void SelectEntry(SceneObservation? entry) {
-        CancelGizmo(); worldChoice.ClearSnap();
+        CancelGizmo(); Choice.ClearSnap();
         if (inventory != null) Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
         ReadPlacement();
     }
@@ -244,7 +268,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     internal bool Initialized { get; private set; }
     internal SceneObservation? Selected {
         get => inspected;
-        set { inspected = value; worldChoice.Selection?.Inspect(value); }
+        set { inspected = value; Choice.Selection?.Inspect(value); }
     }
     internal RequestQueue Requests => requests ?? (requests = new RequestQueue(feedback));
     string? WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
@@ -277,7 +301,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 var selection = new SpatialSelection(parts.Native, () => inventory?.Entries, row =>
                     row != null && Selected != null && ReferenceEquals(row.Handle, Selected.Handle) && TargetIdentity.SameObject(row.Identity, Selected.Identity)
                         ? InspectedGroupPiece(Selected) : ReadGroupPiece(row));
-                worldChoice.Start(selection);
+                Choice.Start(selection);
                 try {
                     inputBlocker = gameObject.AddComponent<InspectionInputBlocker>();
                     inputBlocker.Initialize(selection.WorldInput);
@@ -434,7 +458,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var found = controller == null ? null : controller.MapEditor;
         if (ReferenceEquals(found, attachedMapEditor)) { if (found != null) Present(); return; }
         presentation?.Dispose(); presentation = null;
-        worldChoice.Selection?.Cancel(); selectionProblem = null; worldChoice.ClearSnap();
+        Choice.Selection?.Cancel(); selectionProblem = null; Choice.ClearSnap();
         Detach(); attachedMapEditor = found; refusedMapEditor = null; presentationSnapshot = null; presentationFailed = false;
         if (found == null) return;
         Present();
@@ -452,7 +476,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             attachment.Session.ModObjectsChanged = ModObjectsChanged;
             ModScenePatchFiles.Written = text => definitions.Written(ModScenePatchFiles.EditedModId(), text);
             filled = false;
-            worldChoice.Attach(new SnapController(attachment.Session, parts.Capabilities, new NativeSnapScene(parts.Native)));
+            Choice.Attach(new SnapController(attachment.Session, parts.Capabilities, new NativeSnapScene(parts.Native)));
             editingStatus = attachment.Session.Blocked ?? ReadyStatus(attachment);
             attachment.RefreshChrome();
         } catch (Exception e) { refusedMapEditor = found; editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
@@ -505,11 +529,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void Detach() {
         CancelSteppedRefresh();
         reloadRequirement = null;
-        Duplicate.Detach();
+        var parts = collaborators;
+        parts?.Duplicate.Detach();
         presentation?.SetFileLock(null);
-        Guided.Cancel();
-        worldChoice.Detach();
-        PadBinding.Cancel();
+        parts?.Guided.Cancel();
+        parts?.Choice.Detach();
+        parts?.PadBinding.Cancel();
         CancelRequest("you left the Map Editor before the request ran");
         Requests.ObserveTerrain(false);
         Requests.Refreshed();
@@ -526,12 +551,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var openWindow = presentation is { IsOpen: true } window ? window : null;
         var open = openWindow != null;
         inputBlocker.SetRegions(open, openWindow?.PanelBounds ?? Rect.zero, presentation == null ? Rect.zero : presentation.EntryBounds);
-        inputBlocker.ChoiceListBounds = open && !Requests.Busy && worldChoice.Selection != null ? worldChoice.Selection.ChoiceListBounds : default;
-        var pendingInspectOnly = worldChoice.Selection?.Pending?.InspectOnly == true;
-        var pendingEdit = worldChoice.Selection?.Pending != null && !pendingInspectOnly;
+        inputBlocker.ChoiceListBounds = open && !Requests.Busy && Choice.Selection != null ? Choice.Selection.ChoiceListBounds : default;
+        var pendingInspectOnly = Choice.Selection?.Pending?.InspectOnly == true;
+        var pendingEdit = Choice.Selection?.Pending != null && !pendingInspectOnly;
         var padBlocks = open && PadBinding.EditBlocks();
         PadDistanceGizmo.Blocking = padBlocks;
-        var gizmoShown = worldChoice.GizmoShown || padBlocks;
+        var gizmoShown = Choice.GizmoShown || padBlocks;
         if (worldEditActionOpen && (!open || worldEditActionTab != Inspector.ActiveTab || worldEditActionMode != Inspector.PlacementMode || !ReferenceEquals(worldEditActionTarget, Selected?.Handle)))
             EndWorldEditAction();
         ReleaseUnchangedNumericEdit();
@@ -542,7 +567,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         inputBlocker.GizmoShown = open && gizmoShown;
         var placement = Inspector.ActiveTab == InspectorTab.Placement;
         var connections = Inspector.ActiveTab == InspectorTab.Connections;
-        var recheckingStandingGizmo = worldChoice.GizmoHolding && Requests.Kind == RequestKind.Gizmo;
+        var recheckingStandingGizmo = Choice.GizmoHolding && Requests.Kind == RequestKind.Gizmo;
         WorldInputHooks.GizmoEditOpen = open && (placement || connections) &&
             (pendingEdit || worldEditActionOpen || placing || Requests.Busy && !recheckingStandingGizmo || connections && Inspector.FieldEdited);
         var gizmoTarget = open && !Guided.Enabled && Selected != null &&
@@ -603,7 +628,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         void InspectIt() {
             Outliner?.ScrollToNextSelection();
             presentation?.RequestRefresh();
-            if (entry != null) { worldChoice.ClearSnap(); Selected = entry; }
+            if (entry != null) { Choice.ClearSnap(); Selected = entry; }
             else { Selected = observation; Inspect(); }
             ReadPlacement();
         }
@@ -668,8 +693,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var reason = FilePanel.LockReason;
         if (reason != null) {
             Duplicate.End();
-            CancelGizmo(); worldChoice.ClearSnap();
-            worldChoice.Selection?.Cancel();
+            CancelGizmo(); Choice.ClearSnap();
+            Choice.Selection?.Cancel();
             CancelRequest(reason);
             EndWorldEditAction();
             presentation?.ClearFocus();
@@ -746,15 +771,15 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         }
         if (inventory != null && inventory.RefreshInProgress) {
             if (presentation == null || !presentation.IsOpen) CancelSteppedRefresh();
-            else if (!Requests.Pending && !worldChoice.GizmoActive && !PadBinding.Dragging) StepRefresh(EditCheckBudgetMs);
+            else if (!Requests.Pending && !Choice.GizmoActive && !PadBinding.Dragging) StepRefresh(EditCheckBudgetMs);
         }
         if (!filled && attachment != null && inventory != null && presentation != null && presentation.IsOpen && inventory.Entries.Count == 0 && refreshFrame == 0 && !inventory.RefreshInProgress) {
             filled = true;
             BeginInspectRefresh(preserveFeedback: false, after: () => { Duplicate.InspectPlaced(); ReadPlacement(); }, initial: true);
         }
         var fieldFocused = presentation != null && presentation.FieldFocused;
-        var escapable = Requests.Busy || !fieldFocused && (worldChoice.Selection?.Pending != null
-            || worldChoice.GizmoActive || PadBinding.Dragging || worldChoice.GizmoJustEnded
+        var escapable = Requests.Busy || !fieldFocused && (Choice.Selection?.Pending != null
+            || Choice.GizmoActive || PadBinding.Dragging || Choice.GizmoJustEnded
             || EscapeGizmo() || EscapeSnap() || Duplicate.Placing);
         if (escapable != escapeHeld) try {
             if (escapable) UiAccess.RegisterTransientEscapeHandler(HandleEscape);
@@ -779,7 +804,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         Duplicate.Tick(open);
         var inspectionClick = inputBlocker?.InspectionClick;
         var worldClick = inputBlocker?.WorldClick;
-        if (openWindow != null && !Requests.Busy && worldChoice.Selection is { Pending: PendingSelection pending } selection) {
+        if (openWindow != null && !Requests.Busy && Choice.Selection is { Pending: PendingSelection pending } selection) {
             Action? choose = pending.InspectOnly ? inspectionClick : worldClick is Vector2 at ? () => selection.Pick(at, openWindow.WorldUiBounds()) : null;
             if (choose != null) try {
                 choose();
@@ -793,7 +818,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             var key = ChangeStamp();
             if (key != idleKey) { idleKey = key; urgentCheck = true; nextInventoryCheck = 0; feedback.HistoryMoved(); }
             feedback.FlushHistoryNotice();
-            var previewing = worldChoice.GizmoActive || PadBinding.Dragging;
+            var previewing = Choice.GizmoActive || PadBinding.Dragging;
             if (previewing) inventory.CancelFreshnessCheck();
             if (!Requests.Pending && !previewing && refreshFrame == 0 && replayFrame == 0 && !inventory.RefreshInProgress && (inventory.CheckInProgress || Time.unscaledTime >= nextInventoryCheck) && (urgentCheck || Time.frameCount % 3 == 0)) {
                 Step(inventory, urgentCheck ? EditCheckBudgetMs : InventoryCheckBudgetMs);
@@ -810,7 +835,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         }
         UpdateFollowingAndPads();
         var surfaceKey = ChangeStamp();
-        if (surfaceKey != surfaceStamp) { surfaceStamp = surfaceKey; worldChoice.Selection?.ClearSurface(); }
+        if (surfaceKey != surfaceStamp) { surfaceStamp = surfaceKey; Choice.Selection?.ClearSurface(); }
         var terrainReadFailed = false;
         if (scene != null) try {
             scene.Poll();
@@ -843,10 +868,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 feedback.Inspecting(Selected?.Handle);
                 MarkFollowed();
                 MarkBound();
-                if (worldChoice.Arm()) BeginGizmo(Inspector.GizmoTool);
+                if (Choice.Arm()) BeginGizmo(Inspector.GizmoTool);
                 PadBinding.Arm();
                 Inspector.ShowLivePlacement();
-                Inspector.ShowLiveGizmoDrag(worldChoice.GizmoActive);
+                Inspector.ShowLiveGizmoDrag(Choice.GizmoActive);
                 LogChoiceProblem();
                 feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
                 if (presentation.HelpRegion is string help && help != Inspector.HelpRegionOf(Inspector.ActiveTab) && ScenePatcherUi.TabHelpRegions.Contains(help))
@@ -860,7 +885,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void UpdateFollowingAndPads() {
-        if (attachment == null || worldChoice.GizmoActive || PadBinding.Dragging || Time.unscaledTime < nextTrackUpdate) return;
+        if (attachment == null || Choice.GizmoActive || PadBinding.Dragging || Time.unscaledTime < nextTrackUpdate) return;
         nextTrackUpdate = Time.unscaledTime + 0.25f;
         try {
             if (!attachment.Session.HasTrackUpdates) return;
@@ -868,7 +893,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 if (item.Value.Applied) {
                     PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                     if (item.Value.ResolvedTarget != null && !moved.Any(known => ReferenceEquals(known, item.Value.ResolvedTarget))) moved.Add(item.Value.ResolvedTarget);
-                    worldChoice.Selection?.ClearSurface();
+                    Choice.Selection?.ClearSurface();
                 } else if (reported.Add("follow/" + item.Key + "/" + item.Value.Error)) {
                     diagnostics.Add(item.Key + (item.Value.UpdatesPadGeometry ? " couldn't rebuild at its bound track location: " : " couldn't follow its track: ") + item.Value.Error);
                     PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
@@ -879,7 +904,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     internal string? ChangeStamp() { try { return attachment?.ChangeKey; } catch { return null; } }
 
     string PresentationSnapshot() {
-        var pending = worldChoice.Selection?.Pending;
+        var pending = Choice.Selection?.Pending;
         string outstanding = "";
         try {
             if (attachment != null) {
@@ -894,7 +919,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             scenePatchFileInspection, String.Join("\n", diagnostics), selectionProblem?.Text, inputBlocker?.WorldInputProblem,
             pending?.Purpose, pending?.Source?.Label, pending?.Problem, pending?.Candidate?.Label,
             pending == null ? "" : String.Join("\n", pending.Offers.Select(o => o.Label)),
-            worldChoice.Selection?.Confirmed?.Identity, worldChoice.PreparedSnap?.Identity, worldChoice.ChoosingSnap, worldChoice.GizmoState, PadBinding.Shown, outstanding, reloadRequirement, MapEditorReload.UnavailableReason, TerrainSnapshot(),
+            Choice.Selection?.Confirmed?.Identity, Choice.PreparedSnap?.Identity, Choice.ChoosingSnap, Choice.GizmoState, PadBinding.Shown, outstanding, reloadRequirement, MapEditorReload.UnavailableReason, TerrainSnapshot(),
             CrossingConnections.EditorOpen, CrossingConnections.PreviewSnapshot, Recovery.Snapshot(), attachment?.Session.VersionState, attachment?.Session.VersionMessage, attachment?.Session.ObservedVersion, FilePanel.ImportSnapshot(),
             attachment?.Session.ModificationCount, attachment?.Session.HasPendingEmptyFileCleanup, attachment?.Session.CanOfferEmptyFileCleanup, Requests.Busy);
     }
@@ -928,7 +953,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             terrainState = state; terrainOverdueAt = null;
             if (state == TerrainFollow.Outstanding) { feedback.Follow(TerrainPlace, "Updating terrain…", StatusTone.Plain); terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds; }
             else if (state == TerrainFollow.None && was == TerrainFollow.Outstanding) feedback.Follow(TerrainPlace, "Terrain unchanged.", StatusTone.Plain);
-            else if (state == TerrainFollow.Complete) { feedback.Follow(TerrainPlace, "Terrain updated.", StatusTone.Good); worldChoice.Selection?.ClearSurface(); }
+            else if (state == TerrainFollow.Complete) { feedback.Follow(TerrainPlace, "Terrain updated.", StatusTone.Good); Choice.Selection?.ClearSurface(); }
             else if (state == TerrainFollow.Stopped) feedback.Follow(TerrainPlace, "Terrain update stopped: " + (output.Error ?? "").TrimEnd('.') + ". " + WindowGuidance.RetryOnChanges, StatusTone.Bad);
         }
         else if (state == TerrainFollow.Outstanding && changeKey != terrainChangeKey) terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
@@ -964,7 +989,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     internal void EndAttempt() {
         presentation?.Dispose(); presentation = null; attachedMapEditor = null; refusedMapEditor = null; presentationSnapshot = null;
-        Detach(); worldChoice.Selection?.Cancel();
+        Detach(); Choice.Selection?.Cancel();
         Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null; placementFeedbackPlace = null;
         replayed.Clear(); moved.Clear();
         CancelSteppedRefresh();
@@ -981,19 +1006,19 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         if (Duplicate.ReleasePlacing()) { presentation?.RequestRefresh(); return true; }
         var escape = WindowInput.Escape(
             presentation != null && presentation.FieldFocused,
-            worldChoice.Selection?.Pending?.ListOpen == true,
-            worldChoice.Selection?.Pending != null,
-            worldChoice.GizmoActive || PadBinding.Dragging,
+            Choice.Selection?.Pending?.ListOpen == true,
+            Choice.Selection?.Pending != null,
+            Choice.GizmoActive || PadBinding.Dragging,
             EscapeGizmo(),
             EscapeSnap());
-        if (WindowInput.HandleEscapeChoice(escape, () => worldChoice.Selection?.Pending?.CloseList(), CancelSelection)) {
+        if (WindowInput.HandleEscapeChoice(escape, () => Choice.Selection?.Pending?.CloseList(), CancelSelection)) {
             selectionProblem = null;
             presentation?.RequestRefresh();
             return true;
         }
         switch (escape) {
             case WindowInput.EscapeStep.CancelDrag:
-                if (PadBinding.Dragging) PadBinding.CancelDrag(); else worldChoice.CancelGizmoDrag();
+                if (PadBinding.Dragging) PadBinding.CancelDrag(); else Choice.CancelGizmoDrag();
                 presentation?.RequestRefresh();
                 return true;
             case WindowInput.EscapeStep.CancelGizmo:
@@ -1006,14 +1031,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 presentation?.RequestRefresh();
                 return true;
         }
-        return worldChoice.GizmoJustEnded;
+        return Choice.GizmoJustEnded;
     }
 
     internal void Release() { if (released) return; released = true; ReleaseParts(); }
     void ReleaseParts() {
         worldOverlay?.Release(); worldOverlay = null;
         presentation?.Dispose(); presentation = null; attachedMapEditor = null;
-        Detach(); inputBlocker?.Release(); inputBlocker = null; worldChoice.Release();
+        Detach(); inputBlocker?.Release(); inputBlocker = null; collaborators?.Choice.Release();
         prepared?.Capabilities.Dispose();
         groundMasks?.Dispose(); groundMasks = null; GroundMaskWorld.Release(groundMaskWorld); groundMaskWorld = null; scene?.Dispose(); scene = null; terrainWorld?.Dispose(); terrainWorld = null; maskHandlers.Clear(); prepared = null; crossingCoverageScene = null; inventory = null; Selected = null;
         rows?.Abandon(); rows = null; overlapNotices = null;
@@ -1030,12 +1055,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             overlay.Layer(OverlayLayerId.PlacingMark).Hide();
             PatcherLog.Debug("The pointer mark for placing a mod object is unavailable: " + PatcherLog.Reason(e, useBaseException: true));
         }
-        if (worldChoice.Selection == null) return;
+        if (Choice.Selection == null) return;
         try {
             var crossingNodeFrame = Duplicate.CrossingNodeFrame();
-            if (worldChoice.Selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
+            if (Choice.Selection.Pending == null && Selected == null && crossingNodeFrame == null) return;
             DrawInspectedIcon(overlay);
-            worldChoice.Selection.Draw(Selected, presentation.WorldUiBounds(), overlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
+            Choice.Selection.Draw(Selected, presentation.WorldUiBounds(), overlay, InspectedTrackPoint(), InspectedCut(), crossingNodeFrame, PadBinding.MarkedEnds(), CrossingConnections.ShownRoutes());
             WorldMarkingDrawn(ref marksFailed, null);
         } catch (Exception e) {
             overlay.Layer(OverlayLayerId.MapIcon).Hide();
@@ -1067,10 +1092,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void BeginSelection(SelectionKind kind, SceneObservation? origin, CoveragePick? coveragePick = null, TrackPickPurpose trackPurpose = TrackPickPurpose.Other) {
         CompleteSteppedRefresh();
-        if (worldChoice.Selection?.Pending != null) return;
-        CancelGizmo(); worldChoice.ClearSnap();
+        if (Choice.Selection?.Pending != null) return;
+        CancelGizmo(); Choice.ClearSnap();
         try {
-            var selection = worldChoice.Selection ?? throw new InvalidOperationException("World selection isn't available in this session");
+            var selection = Choice.Selection ?? throw new InvalidOperationException("World selection isn't available in this session");
             IReadOnlyList<SelectionIdentity>? excluded = !coveragePick.HasValue && kind == SelectionKind.TrackSegment && origin != null && ReferenceEquals(origin, Selected)
                 ? SelectionOffers.TrackPickExclusions(trackPurpose, CurrentSegments, origin.MarkerLocation?.Segment) : null;
             string? purpose = null;
@@ -1092,10 +1117,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void CancelSelection() => CancelSelection(windowClosed: false);
-    void CancelSelection(bool windowClosed) { worldChoice.Selection?.Cancel(windowClosed); selectionProblem = null; worldChoice.ClearSnap(); }
+    void CancelSelection(bool windowClosed) { Choice.Selection?.Cancel(windowClosed); selectionProblem = null; Choice.ClearSnap(); }
 
-    bool EscapeGizmo() => PointerOverPanel() && (worldChoice.GizmoShown || Requests.Kind == RequestKind.Gizmo);
-    bool EscapeSnap() => PointerOverPanel() && (worldChoice.PreparedSnap != null || Requests.Kind == RequestKind.Snap);
+    bool EscapeGizmo() => PointerOverPanel() && (Choice.GizmoShown || Requests.Kind == RequestKind.Gizmo);
+    bool EscapeSnap() => PointerOverPanel() && (Choice.PreparedSnap != null || Requests.Kind == RequestKind.Snap);
     bool PointerOverPanel() {
         if (presentation == null || !presentation.IsOpen) return false;
         var pointer = Input.mousePosition;
@@ -1103,13 +1128,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void ClearInspection() {
-        if (Guided.Enabled && (Guided.Step == GuidedTaskStep.Values || Guided.Step == GuidedTaskStep.Review) && worldChoice.Selection?.Pending != null) {
+        if (Guided.Enabled && (Guided.Step == GuidedTaskStep.Values || Guided.Step == GuidedTaskStep.Review) && Choice.Selection?.Pending != null) {
             CancelSelection(); presentation?.RequestRefresh(); return;
         }
         if (!Guided.Select(null)) return;
         Guided.Cancel();
-        var waited = Requests.ReleaseInspection(worldChoice.Selection?.Pending != null, CancelSelection,
-            () => { worldChoice.Selection?.Clear(); selectionProblem = null; CancelGizmo(); worldChoice.ClearSnap(); CrossingConnections.CloseForm(); Selected = null; },
+        var waited = Requests.ReleaseInspection(Choice.Selection?.Pending != null, CancelSelection,
+            () => { Choice.Selection?.Clear(); selectionProblem = null; CancelGizmo(); Choice.ClearSnap(); CrossingConnections.CloseForm(); Selected = null; },
             "the inspection was cleared before the request ran");
         if (waited) inventory?.CancelFreshnessCheck();
         presentation?.RequestRefresh();
@@ -1123,7 +1148,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         try { if (Selected != null && attachment != null) following = attachment.Session.FollowingOf(Selected.Identity); } catch { }
         if (Selected != null && !ReferenceEquals(modeOf, Selected.Handle)) { modeOf = Selected.Handle; Inspector.PlacementMode = SupportedEdits.PlacementMode(following != null); }
         if (Selected == null) modeOf = null;
-        worldChoice.Selection?.Follows(Selected?.Handle, FollowingPlacement.Followed(following));
+        Choice.Selection?.Follows(Selected?.Handle, FollowingPlacement.Followed(following));
     }
 
     string? followedKey;
@@ -1140,17 +1165,17 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void MarkBound() {
-        if (worldChoice.Selection == null) return;
+        if (Choice.Selection == null) return;
         var shown = Selected != null && Inspector.ActiveTab == InspectorTab.Connections ? Selected : null;
         var circuit = ObjectOperations.EditsCoverage(Selected?.Identity) ? CrossingConnections.SelectedCircuit : null;
         (int Selected, string? Stamp, CircuitKey? Circuit)? key = shown != null ? (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(shown), ChangeStamp(), circuit) : null;
         if (key == bound) return;
         bound = key;
-        worldChoice.Selection.Binds(shown?.Handle, shown == null ? Array.Empty<SelectionIdentity>() : BoundIdentities(shown));
+        Choice.Selection.Binds(shown?.Handle, shown == null ? Array.Empty<SelectionIdentity>() : BoundIdentities(shown));
     }
 
     void LogChoiceProblem() {
-        var pending = worldChoice.Selection?.Pending;
+        var pending = Choice.Selection?.Pending;
         var problem = pending?.Problem ?? (selectionProblem?.FromMarkings == true ? null : selectionProblem?.Text);
         var offers = pending?.Offers;
         var forObject = pending?.Source == null ? null : Selected?.Identity.Path;
@@ -1165,8 +1190,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     SceneInventory NewInventory(NativeInventory native) => new SceneInventory(native, entries => OutlinerGrouping.Prepared(entries, Outliner.TrackPoint));
 
     void ConfirmSelection() {
-        if (worldChoice.Selection is not { } selection) return;
-        var snapping = worldChoice.ChoosingSnap;
+        if (Choice.Selection is not { } selection) return;
+        var snapping = Choice.ChoosingSnap;
         try {
             var inspectOnly = selection.Pending?.InspectOnly == true;
             var forObject = selection.Pending?.Source == null ? null : Selected?.Identity.Path;
@@ -1174,14 +1199,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             if (candidate == null) { presentation?.RequestRefresh(); return; }
             PatcherLog.Debug(() => SelectionOffers.ChoiceConfirmedLog(forObject, candidate.Choice.Label));
             if (!inspectOnly) feedback.ChoiceConfirmed(attachment?.Session.FileVersionSnapshot);
-            worldChoice.ClearPickedTrack();
+            Choice.ClearPickedTrack();
             selectionProblem = null;
             if (snapping) {
                 var snapped = Selected ?? throw new InvalidOperationException("no object is inspected to snap");
                 var confirmed = selection.Confirmed; var choice = candidate.Choice;
-                worldChoice.EndSnapChoice();
+                Choice.EndSnapChoice();
                 Queue(SnapPlace, "Snap target", (_, pin) => {
-                    try { worldChoice.PrepareSnap(snapped.Identity, pin(snapped), confirmed, choice); }
+                    try { Choice.PrepareSnap(snapped.Identity, pin(snapped), confirmed, choice); }
                     catch (Exception e) { EndWorldEditAction(); feedback.Refuse(SnapPlace, "Snap target", e, useBaseException: true); }
                 }, EndWorldEditAction, kind: RequestKind.Snap);
             }
@@ -1193,7 +1218,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 Selected != null && (IsStarter || Selected.Identity.Structure == TrackMarkerScene.Structure || Selected.Identity.Structure == CrossingPadScene.Structure || Selected.Identity.Structure == MilepostScene.Structure) &&
                 picked.Source != null && picked.Source.Equals(SelectionIdentity.SceneObject(Selected.Identity))) {
                 fillsBinding = true;
-                worldChoice.PickTrack(picked);
+                Choice.PickTrack(picked);
                 binding[0] = segment;
                 PadBinding.UseFields();
                 PlaceAtClick(candidate, segment);
@@ -1211,10 +1236,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         const string action = "Select track location";
         if (trackPoses == null) { feedback.Refuse(BindingPlace, action, "the track graph is unavailable in this game build. " + WindowGuidance.EnterByHand); return; }
         try {
-            var (at, found) = worldChoice.Locate(candidate, segment);
+            var (at, found) = Choice.Locate(candidate, segment);
             if (!found) { feedback.Refuse(BindingPlace, action, "the patcher couldn't find the clicked point on the track segment. " + WindowGuidance.EnterByHand); return; }
             if (!EnteredEditValues.FillTrackLocation(binding, at)) { feedback.Refuse(BindingPlace, action, "The track location has an invalid segment ID, end, or distance. " + WindowGuidance.EnterTrackLocation); return; }
-            worldChoice.PlaceTrack(at);
+            Choice.PlaceTrack(at);
         } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }
     }
 
@@ -1234,32 +1259,32 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
         : FilePanel.LockReason != null ? FilePanel.LockReason
         : attachment.Session.Blocked != null ? attachment.Session.Blocked + " Open Session details for recovery options."
-        : worldChoice.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
+        : Choice.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
         : IsStarter && StarterBlock() is string starterBlock ? starterBlock
         : ObjectOperations.InspectorEditBlock(Editable, Selected)
-        ?? (worldChoice.GizmoActive || PadBinding.Dragging ? "Release the gizmo to apply, or press Escape to cancel."
+        ?? (Choice.GizmoActive || PadBinding.Dragging ? "Release the gizmo to apply, or press Escape to cancel."
         : !Alive(Selected) ? "The inspected object no longer exists. Refresh the inventory." : null);
     string? StarterBlock() => EditingBlock() ?? (Alive(Selected) ? null : DuplicateState.Gone);
     string? EditingBlock() =>
         attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
         : FilePanel.LockReason != null ? FilePanel.LockReason
-        : worldChoice.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
-        : worldChoice.GizmoActive || PadBinding.Dragging ? "Release the gizmo to apply, or press Escape to cancel." : null;
+        : Choice.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
+        : Choice.GizmoActive || PadBinding.Dragging ? "Release the gizmo to apply, or press Escape to cancel." : null;
     internal static bool Alive(SceneObservation? entry) => entry?.Handle is GameObject live && live != null;
 
     void DiscardSnap() {
         if (Requests.Kind == RequestKind.Snap) CancelRequest("you cancelled the snap before the action could run");
-        if (worldChoice.DiscardSnap()) selectionProblem = null;
+        if (Choice.DiscardSnap()) selectionProblem = null;
         EndWorldEditAction();
     }
     void ChangePlacementMode(int mode) {
         if (Inspector.PlacementMode == mode) return;
-        if (Inspector.PlacementMode == SupportedEdits.SnapMode && (worldChoice.ChoosingSnap || worldChoice.PreparedSnap != null || Requests.Kind == RequestKind.Snap)) DiscardSnap();
+        if (Inspector.PlacementMode == SupportedEdits.SnapMode && (Choice.ChoosingSnap || Choice.PreparedSnap != null || Requests.Kind == RequestKind.Snap)) DiscardSnap();
         Inspector.PlacementMode = mode;
     }
     void BeginSnap(SelectionKind kind) {
         BeginSelection(kind, Selected, trackPurpose: TrackPickPurpose.Snap);
-        worldChoice.ChooseSnap();
+        Choice.ChooseSnap();
     }
 
     void ReadPlacement() {
@@ -1290,7 +1315,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         }
     }
     void ReadNumericPlacement() { EndWorldEditAction(); presentation?.ClearFocus(); ReadPlacement(); }
-    void CancelPickedBinding() { worldChoice.ClearPickedTrack(); worldChoice.Selection?.Consume(); ReadBinding(); EndWorldEditAction(); }
+    void CancelPickedBinding() { Choice.ClearPickedTrack(); Choice.Selection?.Consume(); ReadBinding(); EndWorldEditAction(); }
 
     string[]? CurrentPlacement() {
         var values = PlacementValues();
@@ -1318,12 +1343,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
     void FollowGroupModels() {
         if (Selected == null || groupPlacementPiece == null || !ReferenceEquals(groupPlacementRead, Selected) || groupPlacementPiece.Current) return;
-        bool editing = !ReferenceEquals(numericEditField, null), shown = worldChoice.Gizmo != null, guided = Guided.Enabled, pending = Requests.Pending || refreshFrame != 0;
+        bool editing = !ReferenceEquals(numericEditField, null), shown = Choice.Gizmo != null, guided = Guided.Enabled, pending = Requests.Pending || refreshFrame != 0;
         if (editing || shown || guided || pending) return;
         if (!EnteredEditValues.MayFollowGroupMiddle(placementFields, CurrentPlacement(), editing, shown, guided, pending)) return;
         var row = Selected;
         groupPlacementPiece = new GroupPlacement.KeptPiece(row.Handle as GameObject, () => ReadGroupPiece(row));
-        worldChoice.Selection?.ForgetGroupPiece(row.Handle);
+        Choice.Selection?.ForgetGroupPiece(row.Handle);
         var current = CurrentPlacement();
         if (current != null) for (var i = 0; i < 6; i++) placementFields[i] = current[i];
         presentation?.RequestRefresh();
@@ -1363,7 +1388,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             var drafts = ReadEditDrafts(submitted);
             var applied = feedback.Run(place, action, null, inventory, Selected, inspection => change(attached.Session, inspection), pin, completion.Text, guard, completion.Tone);
             if (applied) {
-                if (consumes) worldChoice.Selection?.Consume();
+                if (consumes) Choice.Selection?.Consume();
                 OwnChange(); RefreshAfterEdit(drafts, fixedPlacement ? place : null);
             }
             completed?.Invoke(applied);
@@ -1374,11 +1399,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         CompleteSteppedRefresh();
         void Refuse(string reason) { feedback.Refuse(place, action, reason, RequestQueue.FeedbackKindFor(kind)); refused?.Invoke(); }
         if (Requests.RefuseBusyInput(place, action)) { refused?.Invoke(); return; }
-        var blocked = worldChoice.Selection?.Pending != null ? "a world selection is pending. Confirm or cancel it first."
-            : worldChoice.GizmoActive || PadBinding.Dragging ? "the gizmo is being dragged. Release it to apply, or press Escape to cancel."
+        var blocked = Choice.Selection?.Pending != null ? "a world selection is pending. Confirm or cancel it first."
+            : Choice.GizmoActive || PadBinding.Dragging ? "the gizmo is being dragged. Release it to apply, or press Escape to cancel."
             : attachment == null ? "editing is unavailable" : null;
         if (blocked != null) { Refuse(blocked); return; }
-        worldChoice.ResetSnap();
+        Choice.ResetSnap();
         if (RequestQueue.ClearsConnectionsPreviewOnQueue(kind)) CrossingConnections.ResetPreview();
         var inspectedNow = Selected;
         queuedCompared = Compared();
@@ -1418,18 +1443,18 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         presentation?.RequestRefresh();
     }
 
-    void CancelGizmo() { worldChoice.CloseGizmo(); PadBinding.Cancel(); }
+    void CancelGizmo() { Choice.CloseGizmo(); PadBinding.Cancel(); }
 
     void BeginGizmo(global::UI.Gizmos.TransformGizmoMode mode) {
-        if (!worldChoice.GizmoHolding) worldChoice.CloseGizmo();
+        if (!Choice.GizmoHolding) Choice.CloseGizmo();
         Queue(GizmoPlace, "Gizmo", (attached, pin) => {
-            var standing = worldChoice.Gizmo;
+            var standing = Choice.Gizmo;
             if (standing == null || !standing.Holding) { StartGizmo(mode, attached, pin); return; }
             try {
                 var held = Selected ?? throw new EditRefusalException(GizmoNeedsObject);
                 standing.Rebind(EditRefusalException.Check(() => pin(held))); standing.SetMode(mode);
             }
-            catch (Exception e) { worldChoice.CloseGizmo(); GizmoUnavailable(e); }
+            catch (Exception e) { Choice.CloseGizmo(); GizmoUnavailable(e); }
         }, retryOnHistoryChange: true, kind: RequestKind.Gizmo);
     }
 
@@ -1437,26 +1462,26 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void StartGizmo(global::UI.Gizmos.TransformGizmoMode mode, MapEditorAttachment attached, Func<SceneObservation, InspectedTarget> pin) {
         try {
-            if (!Editable || worldChoice.Selection?.Pending != null) throw new EditRefusalException(GizmoNeedsObject);
+            if (!Editable || Choice.Selection?.Pending != null) throw new EditRefusalException(GizmoNeedsObject);
             var edited = Selected;
             var inspection = EditRefusalException.Check(() => pin(edited));
             var root = new GameObject("CrankyAnt Scene Patcher transform gizmo");
             root.transform.SetParent(transform, false);
-            var opened = worldChoice.OpenGizmo(root);
+            var opened = Choice.OpenGizmo(root);
             var terrainBeforeGizmo = TerrainRevision();
             EditDrafts? drafts = null;
             var engine = attached.Session.Engine;
             opened.Initialize(engine, engine.Scene, attached, edited.Identity, inspection, mode, trackPlaced, () => Requests.Busy, () => {
                 terrainBeforeGizmo = TerrainRevision(); drafts = ReadEditDrafts();
             }, (outcome, message) => {
-                worldChoice.EndGizmo();
+                Choice.EndGizmo();
                 if (outcome?.Applied == true && !outcome.Unchanged) CrossingConnections.ResetPreview();
                 feedback.Report(GizmoPlace, message ?? EditFeedback.GizmoResult(outcome, IsPad), FeedbackKind.Gizmo);
                 OwnChange(); RefreshAfterEdit(drafts, outcome?.Applied == true && !outcome.Unchanged ? GizmoPlace : null);
                 WaitForEditTerrain(terrainBeforeGizmo);
                 attachment?.RefreshChrome();
             });
-        } catch (Exception e) { worldChoice.DropGizmo(); GizmoUnavailable(e); }
+        } catch (Exception e) { Choice.DropGizmo(); GizmoUnavailable(e); }
     }
 
     internal void GizmoUnavailable(Exception e) {
@@ -1476,7 +1501,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void BeginInspectRefresh(bool preserveFeedback = false, Action? after = null, bool initial = false) {
         if (!preserveFeedback) feedback.Refreshed();
-        worldChoice.ClearSnap();
+        Choice.ClearSnap();
         if (inventory == null) { AddMapEditorDiagnostic("Inspection is unavailable"); return; }
         NativeSceneObjects.Invalidate();
         Families.Crossings.CrossingDetectionTrack.Invalidate();
@@ -1540,7 +1565,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void Inspect(bool preserveFeedback = false) {
         CancelSteppedRefresh();
         if (!preserveFeedback) feedback.Refreshed();
-        worldChoice.ClearSnap();
+        Choice.ClearSnap();
         try {
             var read = inventory ?? throw new InvalidOperationException("Inspection is unavailable");
             read.Refresh();
@@ -1560,7 +1585,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void Focus(SceneObservation entry) {
         try {
             if (!(entry.Handle is GameObject target) || target == null) throw new InvalidOperationException("The inspected object no longer exists. " + WindowGuidance.ClickRefreshAndInspect);
-            var map = (entry.Family == StarterPlacements.Family ? null : worldChoice.Selection?.FrameMiddle(entry)) ?? NativeInventory.MapPosition(target.transform);
+            var map = (entry.Family == StarterPlacements.Family ? null : Choice.Selection?.FrameMiddle(entry)) ?? NativeInventory.MapPosition(target.transform);
             var point = FocusTarget.Point(entry.Family, new double[] { map.x, map.y, map.z }, TrackPoints(entry), out var refusal);
             if (point == null) throw new InvalidOperationException(refusal);
             JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
