@@ -10,10 +10,13 @@ public enum ReloadChoice { Cancel, Save, Discard }
 /// <summary>Whether Save may write, and the reason shown when it may not.</summary>
 public readonly struct SaveCheck {
     readonly string? reason;
-    SaveCheck(bool allowed, string reason) { Allowed = allowed; this.reason = reason; }
-    public static readonly SaveCheck Allow = new(true, "");
-    public static SaveCheck Refuse(string reason) => new(false, reason);
+    SaveCheck(bool allowed, string reason, bool fileVersion) { Allowed = allowed; this.reason = reason; FileVersion = fileVersion; }
+    public static readonly SaveCheck Allow = new(true, "", false);
+    public static SaveCheck Refuse(string reason) => new(false, reason, false);
+    internal static SaveCheck RefuseFileVersion(string reason) => new(false, reason, true);
     public bool Allowed { get; }
+    /// <summary>Whether the file version check refused Save, so the reason is the file version message.</summary>
+    public bool FileVersion { get; }
     /// <summary>The refusal shown to the user; empty when Save may write.</summary>
     public string Reason => reason ?? "";
 }

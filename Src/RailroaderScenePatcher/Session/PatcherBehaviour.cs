@@ -441,9 +441,9 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         try {
             attachment = new MapEditorAttachment(parts.Engine, found); MapEditorEditingHooks.Attach(found, attachment.Manager, attachment);
             attachment.VersionChanged = VersionChanged;
-            attachment.SaveRefused = reason => {
-                feedback.Refuse(SavePlace, "Save", reason);
-                var alert = FilePanelState.SaveRefusalAlert(presentation != null && presentation.IsOpen, reason, attachment.Session.VersionState == FileVersionState.Changed && reason == attachment.Session.SaveRefusal);
+            attachment.SaveRefused = check => {
+                feedback.Refuse(SavePlace, "Save", check.Reason);
+                var alert = FilePanelState.SaveRefusalAlert(presentation != null && presentation.IsOpen, check.Reason, check.FileVersion && attachment.Session.VersionState == FileVersionState.Changed);
                 if (alert != null) global::UI.Common.ModalAlertController.PresentOkay(alert.Value.Title, alert.Value.Message);
             };
             attachment.Session.Replayed = identity => replayed.Add(identity);

@@ -37,7 +37,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
     internal readonly string PatchPath;
     internal readonly EditingFault Fault = new EditingFault();
     internal Action VersionChanged = () => { };
-    internal Action<string> SaveRefused = _ => { };
+    internal Action<SaveCheck> SaveRefused = _ => { };
     internal string FileLabel => "[" + Session.ScenePatchFileKey + "] scene patch file";
     internal string Outstanding() { var list = Session.Outstanding(NativeDirty); return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem)); }
     readonly Action handler;
@@ -81,7 +81,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
         try { check = Session.CheckBeforeSave(); }
         catch (Exception e) { check = SaveCheck.Refuse("The patcher couldn't check the scene patch file before saving: " + PatcherLog.Reason(e, useBaseException: true)); }
         if (check.Allowed) return true;
-        try { PatcherLog.Debug("Save refused for " + FileLabel + ": " + check.Reason); SaveRefused(check.Reason); }
+        try { PatcherLog.Debug("Save refused for " + FileLabel + ": " + check.Reason); SaveRefused(check); }
         finally { VersionChanged(); RefreshChrome(); }
         return false;
     }
