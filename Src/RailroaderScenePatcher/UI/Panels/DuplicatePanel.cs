@@ -23,9 +23,9 @@ namespace RailroaderScenePatcher.UI.Panels;
 
 internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
     EditFeedback feedback, OutlinerPanel outliner, EmptyFileCleanupPanel cleanup, Func<int, int> nextRandom,
-    (Action<SceneObservation, string> InspectOn, Func<string?> EditingBlock, Func<bool> Pending, Func<bool> Busy, Func<bool> FileLocked, Action EndEdits,
+    (Action<SceneObservation, InspectorTab> InspectOn, Func<string?> EditingBlock, Func<bool> Pending, Func<bool> Busy, Func<bool> FileLocked, Action EndEdits,
         Func<Func<Outcome>, Outcome> TrackTerrain, Action ModObjectsChanged, Func<Vector2?> WorldClick) session) {
-    const string TabWithoutFirstClickEdits = ScenePatcherUi.PlacementTab;
+    const InspectorTab TabWithoutFirstClickEdits = InspectorTab.Placement;
     static readonly FeedbackPlace DuplicatePlace = new("Duplicate");
     const string NoEditing = "editing is unavailable";
 

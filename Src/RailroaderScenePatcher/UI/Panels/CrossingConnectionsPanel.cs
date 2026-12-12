@@ -25,7 +25,7 @@ internal enum CoveragePick { Start, End, Island }
 internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
     Func<CrossingCoverageScene?> coverageScene, EditFeedback feedback,
     (EditSubmit Edit, QueueRun Queue, Func<string?> ChangeStamp, Func<string?> EditBlock, Func<bool> FileLocked, Func<bool> Guided) session,
-    (Func<string> ActiveTab, Action<string> ShowTab, Func<string?> ChoiceBlock, Func<string?> PickBlock, Action<UIPanelBuilder> DrawBell) inspector,
+    (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<string?> ChoiceBlock, Func<string?> PickBlock, Action<UIPanelBuilder> DrawBell) inspector,
     WorldChoice worldChoice, (Action<CoveragePick> BeginPick, Action CancelSelection) world,
     (Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark, Func<CircuitRoute, GameObject?, IslandSpan?> Propose,
         Func<CircuitRoute?, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<string>> Warnings) track) {
@@ -85,7 +85,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         coverageScene() is { } scene ? CoverageRoutes.Read(scene, target, circuit, mark) : null;
 
     internal CoverageRoutes? ShownRoutes() {
-        if (inspector.ActiveTab() != ScenePatcherUi.ConnectionsTab || session.FileLocked() || session.Guided() || inventory()?.IsStale == true) return null;
+        if (inspector.ActiveTab() != InspectorTab.Connections || session.FileLocked() || session.Guided() || inventory()?.IsStale == true) return null;
         var full = !ui.LivePresentation.Compact;
         if (full && preparedCoverage?.Matches(draft.Stamp) == true && preparedCoverage.Routes != null) {
             if (editorOpen) preparedCoverage.Routes.EndMarks = EndMarks();
@@ -333,9 +333,9 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     internal void CheckEditorContext() {
         if (!editorOpen || discardOpen) return;
         if (!ReferenceEquals(editorOwner, selected()?.Handle)) { CloseForm(); return; }
-        if (inspector.ActiveTab() == ScenePatcherUi.ConnectionsTab || session.Guided() || session.FileLocked()) return;
+        if (inspector.ActiveTab() == InspectorTab.Connections || session.Guided() || session.FileLocked()) return;
         var next = inspector.ActiveTab();
-        inspector.ShowTab(ScenePatcherUi.ConnectionsTab);
+        inspector.ShowTab(InspectorTab.Connections);
         ConfirmDiscard(() => { ReturnToSummary(); inspector.ShowTab(next); });
     }
 

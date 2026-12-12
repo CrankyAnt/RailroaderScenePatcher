@@ -75,7 +75,8 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     bool worldEditActionOpen, urgentCheck, inMapEditor, staleLogged = true, presentationFailed, fullRefresh, filled, initialSteppedRefresh, escapeHeld, running, applicationFocused, fileCheckAfterFocus, released;
     Action? afterSteppedRefresh;
     (string Text, StatusTone Tone, bool FromMarkings)? selectionProblem;
-    string? worldEditActionTab, presentationSnapshot, reloadRequirement, severalModifications;
+    string? presentationSnapshot, reloadRequirement, severalModifications;
+    InspectorTab? worldEditActionTab;
     string scenePatchFileInspection = "", status = "Initializing", editingStatus = "";
     string loadId = Guid.NewGuid().ToString("N");
     string? idleKey, comparedKey, passKey, surfaceStamp, outstandingKey, outstandingText, lastWorldMarkingException, loggedChoiceProblem, queuedKey, loggedVerdicts;
@@ -131,7 +132,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void EnsureCollaborators() {
         if (Ui != null) return;
         worldChoice = new WorldChoice(() => trackPoses, () => { CrossingConnections.ResetPreview(); EndWorldEditAction(); },
-            (Target: () => !Guided.Enabled && Selected != null && Inspector.ActiveTab == ScenePatcherUi.PlacementTab && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad
+            (Target: () => !Guided.Enabled && Selected != null && Inspector.ActiveTab == InspectorTab.Placement && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad
                     && worldChoice.Selection?.Pending == null && Editable && attachment != null && (GameObject)Selected.Handle != null ? Selected.Handle : null,
                 Key: () => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected) + "|" + ChangeStamp() + "|" + (inventory?.IsStale),
                 Pending: () => Requests.Pending,
@@ -188,7 +189,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 EndEdits: () => { CancelGizmo(); worldChoice.ClearSnap(); CrossingConnections.CloseForm(); EndWorldEditAction(); }, TrackTerrain: TrackEditTerrain,
                 ModObjectsChanged: ModObjectsChanged, WorldClick: () => inputBlocker?.WorldClick));
         PadBinding = new PadBindingController(worldChoice, () => attachment, () => prepared?.Capabilities, () => Selected, binding, feedback, transform,
-            (ConnectionsOpen: () => Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab, EditBlock: EditBlock, Guided: () => Guided.Enabled, Busy: () => Requests.Busy,
+            (ConnectionsOpen: () => Inspector.ActiveTab == InspectorTab.Connections, EditBlock: EditBlock, Guided: () => Guided.Enabled, Busy: () => Requests.Busy,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0, ChangeStamp: ChangeStamp, FieldEdited: () => Inspector.FieldEdited),
             (ApplyBinding: () => Inspector.ApplyBinding(), FieldsShown: () => Inspector.ShowBindingFields(), RequestRefresh: () => presentation?.RequestRefresh(),
                 GizmoUnavailable: GizmoUnavailable));
@@ -226,7 +227,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         beginSnap: BeginSnap, changePlacementMode: ChangePlacementMode, reportSelectionProblem: text => selectionProblem = (text, StatusTone.Bad, false),
         setGizmoTool: tool => { if (worldChoice.Selection?.Pending != null) return false; worldChoice.Gizmo?.SetMode(tool); WorldInputHooks.PlacementAction(); return true; });
 
-    void InspectOn(SceneObservation entry, string tab) {
+    void InspectOn(SceneObservation entry, InspectorTab tab) {
         worldChoice.ClearSnap();
         Selected = entry;
         Inspector.ActiveTab = tab;
@@ -539,8 +540,8 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         inputBlocker.WorldInspecting = open && pendingInspectOnly;
         inputBlocker.WorldEditing = open && (Requests.Busy || pendingEdit || worldEditActionOpen || placing);
         inputBlocker.GizmoShown = open && gizmoShown;
-        var placement = Inspector.ActiveTab == ScenePatcherUi.PlacementTab;
-        var connections = Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab;
+        var placement = Inspector.ActiveTab == InspectorTab.Placement;
+        var connections = Inspector.ActiveTab == InspectorTab.Connections;
         var recheckingStandingGizmo = worldChoice.Gizmo?.Holding == true && Requests.Kind == RequestKind.Gizmo;
         WorldInputHooks.GizmoEditOpen = open && (placement || connections) &&
             (pendingEdit || worldEditActionOpen || placing || Requests.Busy && !recheckingStandingGizmo || connections && Inspector.FieldEdited);
@@ -1140,7 +1141,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void MarkBound() {
         if (worldChoice.Selection == null) return;
-        var shown = Selected != null && Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab ? Selected : null;
+        var shown = Selected != null && Inspector.ActiveTab == InspectorTab.Connections ? Selected : null;
         var circuit = ObjectOperations.EditsCoverage(Selected?.Identity) ? CrossingConnections.SelectedCircuit : null;
         (int Selected, string? Stamp, CircuitKey? Circuit)? key = shown != null ? (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(shown), ChangeStamp(), circuit) : null;
         if (key == bound) return;
@@ -1188,7 +1189,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             var picked = selection.Confirmed;
             CrossingConnections.HandleConfirmedPick(candidate, picked);
             var fillsBinding = false;
-            if (!snapping && picked is { Identity: { Kind: SelectionKind.TrackSegment, Identifier: { } segment } } && Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab &&
+            if (!snapping && picked is { Identity: { Kind: SelectionKind.TrackSegment, Identifier: { } segment } } && Inspector.ActiveTab == InspectorTab.Connections &&
                 Selected != null && (IsStarter || Selected.Identity.Structure == TrackMarkerScene.Structure || Selected.Identity.Structure == CrossingPadScene.Structure || Selected.Identity.Structure == MilepostScene.Structure) &&
                 picked.Source != null && picked.Source.Equals(SelectionIdentity.SceneObject(Selected.Identity))) {
                 fillsBinding = true;
@@ -1197,7 +1198,7 @@ public sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 PadBinding.UseFields();
                 PlaceAtClick(candidate, segment);
             }
-            if (Inspector.ActiveTab == ScenePatcherUi.ConnectionsTab && !fillsBinding) EndWorldEditAction();
+            if (Inspector.ActiveTab == InspectorTab.Connections && !fillsBinding) EndWorldEditAction();
         } catch (Exception e) {
             if (snapping && selection.Pending == null) EndWorldEditAction();
             selection.Pending?.Offer(Array.Empty<SelectionCandidate>());

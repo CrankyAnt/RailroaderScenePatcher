@@ -39,7 +39,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     static readonly ValueColumn[] LengthColumn = EnteredEditValues.Columns("Length"), IdsColumn = EnteredEditValues.Columns("IDs");
     static readonly string[] PlacementModes = { "Numeric", "Gizmo", "Snap", "Follow" };
 
-    readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.ObjectTab);
+    readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
     readonly TMP_InputField?[] bindingInputs = new TMP_InputField?[3];
     TMP_Text? segmentLengthText;
     TMP_Text? padEndNote;
@@ -107,15 +107,15 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         });
     }
 
-    internal string ActiveTab { get => inspectorTab.Value; set => inspectorTab.Value = value; }
+    internal InspectorTab ActiveTab { get => ScenePatcherUi.TabOf(inspectorTab.Value); set => inspectorTab.Value = ScenePatcherUi.TabId(value); }
     bool IsStarter => Inspected.Selected?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => Inspected.Selected?.Identity.Structure == CrossingPadScene.Structure;
-    internal string HelpRegionOf(string tab) => tab == ScenePatcherUi.ConnectionsTab && crossingPanel.EditorOpen ? ScenePatcherUi.CircuitEditorHelp : tab;
+    internal string HelpRegionOf(InspectorTab tab) => tab == InspectorTab.Connections && crossingPanel.EditorOpen ? ScenePatcherUi.CircuitEditorHelp : ScenePatcherUi.TabId(tab);
     internal int PlacementMode { get => placementMode; set => placementMode = value; }
     internal global::UI.Gizmos.TransformGizmoMode GizmoTool => gizmoTool;
     internal bool CandidateDetails => candidateDetails;
     internal string? ChoiceBlock => World.Pending != null ? "Confirm or cancel the pending world choice first." : null;
-    internal string FeedbackView() => inspectorTab.Value + "/" + (inspectorTab.Value == ScenePatcherUi.PlacementTab ? placementMode : 0);
+    internal string FeedbackView() => inspectorTab.Value + "/" + (ActiveTab == InspectorTab.Placement ? placementMode : 0);
     internal void ResetLiveDragVisuals() { gizmoPlacement = null; gizmoDragMessage = null; padDragMessage = null; }
 
     internal void DrawWindow(UIPanelBuilder builder) {
@@ -250,10 +250,10 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         else if (guidedPanel.Enabled) guidedPanel.Draw(builder);
         else {
             builder.AddTabbedPanels(inspectorTab, tabs => {
-                tabs.AddTab("Object", ScenePatcherUi.ObjectTab, body => DrawTab(body, ScenePatcherUi.ObjectTab, DrawObject));
-                tabs.AddTab("Placement", ScenePatcherUi.PlacementTab, body => DrawTab(body, ScenePatcherUi.PlacementTab, DrawPlacement));
-                tabs.AddTab("Connections", ScenePatcherUi.ConnectionsTab, body => DrawTab(body, ScenePatcherUi.ConnectionsTab, DrawConnections));
-                tabs.AddTab("Changes", ScenePatcherUi.ChangesTab, body => DrawTab(body, ScenePatcherUi.ChangesTab, DrawChanges));
+                tabs.AddTab("Object", ScenePatcherUi.TabId(InspectorTab.Object), body => DrawTab(body, InspectorTab.Object, DrawObject));
+                tabs.AddTab("Placement", ScenePatcherUi.TabId(InspectorTab.Placement), body => DrawTab(body, InspectorTab.Placement, DrawPlacement));
+                tabs.AddTab("Connections", ScenePatcherUi.TabId(InspectorTab.Connections), body => DrawTab(body, InspectorTab.Connections, DrawConnections));
+                tabs.AddTab("Changes", ScenePatcherUi.TabId(InspectorTab.Changes), body => DrawTab(body, InspectorTab.Changes, DrawChanges));
             });
         }
         var tabView = headingRow.parent.GetComponentInChildren<global::UI.TabView.TabView>(true);
@@ -353,7 +353,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }, height, spacing: 12f);
     }
 
-    void DrawTab(UIPanelBuilder builder, string id, Action<UIPanelBuilder> body) {
+    void DrawTab(UIPanelBuilder builder, InspectorTab id, Action<UIPanelBuilder> body) {
         var view = ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
             var region = HelpRegionOf(id);
             var help = HelpCatalog.Regions[region];
@@ -363,8 +363,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             }).Height(32);
             if (Inspected.Selected == null) content.AddExpandingVerticalSpacer();
             else body(content);
-        }, reserveScrollbar: id == ScenePatcherUi.ConnectionsTab);
-        var crossing = id == ScenePatcherUi.ConnectionsTab && ObjectOperations.EditsCoverage(Inspected.Selected?.Identity);
+        }, reserveScrollbar: id == InspectorTab.Connections);
+        var crossing = id == InspectorTab.Connections && ObjectOperations.EditsCoverage(Inspected.Selected?.Identity);
         var actions = ui.ActionRow(builder, TabActs(id), ChoiceBlock, fitFullLabels: crossing && crossingPanel.EditorOpen);
         if (crossing) {
             NativePresentation.BlockBackground(view.GetComponent<ScrollRect>().viewport);
@@ -1046,12 +1046,12 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             feedback.Recovery == null ? "No failed action to show here." : null, () => { if (feedback.Recovery != null) GuideLinks.Open(GuideLinks.FailedAction); }, "Guide for the failed action");
     }
 
-    internal UiAct[] TabActs(string id, bool withDuplicate = true) {
+    internal UiAct[] TabActs(InspectorTab id, bool withDuplicate = true) {
         var selected = Inspected.Selected;
         var block = selected == null ? "Inspect an object first." : Save.EditBlock;
         var identity = selected?.Identity;
         switch (id) {
-            case ScenePatcherUi.PlacementTab:
+            case InspectorTab.Placement:
                 if (IsPad) return Array.Empty<UiAct>();
                 block = (selected == null ? null : Unavailable(SupportedEdits.Move)) ?? block;
                 if (selected != null && SupportedEdits.PlacementModes(selected).Count == 0) return Array.Empty<UiAct>();
@@ -1086,13 +1086,13 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                         ScenePatcherUi.Slot("Stop", "Stop following and keep the current placement.", unavailable ?? (following == null ? "This object does not follow a track." : null),
                             () => EditTarget(identity, PatcherBehaviour.FollowPlace, "Stop following", SessionEdits.StopFollowing, effect: PlacementEffect.Fixes), "Stop following") };
                 }
-            case ScenePatcherUi.ConnectionsTab: {
+            case InspectorTab.Connections: {
                 if (selected is { } crossing && ObjectOperations.EditsCoverage(crossing.Identity)) return crossingPanel.EditorActs(ChoiceBlock ?? block, crossing);
                 if (!IsStarter && !Inspected.HoldsConstructionSegments && !HoldsBinding) return Array.Empty<UiAct>();
                 var row = TrackLocationActs(block);
                 return new[] { row.Set, row.Detach, row.Clear, row.Pick };
             }
-            case ScenePatcherUi.ChangesTab: {
+            case InspectorTab.Changes: {
                 if (!HasTerrain) return Array.Empty<UiAct>();
                 var idle = block;
                 var retried = identity;

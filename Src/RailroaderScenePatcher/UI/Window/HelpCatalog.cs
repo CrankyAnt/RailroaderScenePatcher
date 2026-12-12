@@ -29,18 +29,18 @@ internal static class HelpCatalog {
                 new[] { "Collapse all", "Click Collapse all to close every group in the list." },
                 new[] { "Focus & Fit names", "Click Focus to move the camera to the selection. Click Fit to size the name column." } },
             GuideLabel = "Outliner guide", GuideTopic = GuideLinks.Outliner },
-        [ScenePatcherUi.ObjectTab] = new HelpText { Title = "Object", Intro = "Check the selected object's state and what you can edit.",
+        [ScenePatcherUi.TabId(InspectorTab.Object)] = new HelpText { Title = "Object", Intro = "Check the selected object's state and what you can edit.",
             Terms = new[] {
                 new[] { "Supported edits", "Hover over a disabled control to see why you can't use it." },
                 new[] { "Detected problems", "Detected problems lists issues you can fix. Other findings, if the object has any, appear under Information or Inspection notes." },
                 new[] { "Duplicate & Copy ID", "Click Duplicate to add a mod object: a new object like this one, which this mod adds at the place you choose. Copy ID copies the object ID, placement, and map ID." } },
             GuideLabel = "Object guide", GuideTopic = GuideLinks.Object },
-        [ScenePatcherUi.PlacementTab] = new HelpText { Title = "Placement", Intro = "Change where the object stands and which way it faces.",
+        [ScenePatcherUi.TabId(InspectorTab.Placement)] = new HelpText { Title = "Placement", Intro = "Change where the object stands and which way it faces.",
             Terms = new[] {
                 new[] { "Numeric & Gizmo", "Enter map coordinates and angles, or drag the gizmo handles. Press Escape to cancel a drag." },
                 new[] { "Snap & Follow", "Snap moves the object to a track or node once. Follow keeps the object at its place relative to the track or node, so the object moves when the track moves." } },
             GuideLabel = "Placement guide", GuideTopic = GuideLinks.Placement },
-        [ScenePatcherUi.ConnectionsTab] = new HelpText { Title = "Connections", Intro = "Edit track bindings, crossing coverage, bell sounds, marker IDs, and construction segments.",
+        [ScenePatcherUi.TabId(InspectorTab.Connections)] = new HelpText { Title = "Connections", Intro = "Edit track bindings, crossing coverage, bell sounds, marker IDs, and construction segments.",
             Terms = new[] {
                 new[] { "Track bindings", "Click Set, Detach, or Clear binding. Only crossing pads move when you change their binding." },
                 new[] { "Crossing coverage",
@@ -57,7 +57,7 @@ internal static class HelpCatalog {
                 new[] { "Preview & Apply", "Click Preview to check the route and see the approach spans and the island span. Preview changes nothing. Click Apply to use the previewed coverage." },
                 new[] { "Close editor", "Click Close editor to return to the crossing. If you entered values that you didn't apply, you can keep editing or discard them." } },
             GuideLabel = "Connections guide", GuideTopic = GuideLinks.Connections },
-        [ScenePatcherUi.ChangesTab] = new HelpText { Title = "Changes", Intro = "Review or remove this mod's changes.",
+        [ScenePatcherUi.TabId(InspectorTab.Changes)] = new HelpText { Title = "Changes", Intro = "Review or remove this mod's changes.",
             Terms = new[] {
                 new[] { "Remove modification", "Restores the object's state without this mod's modification." },
                 new[] { "Recheck & Retry", "Click Recheck to bring the object back in line with the scene patch file. Click Retry to request new terrain output." } },

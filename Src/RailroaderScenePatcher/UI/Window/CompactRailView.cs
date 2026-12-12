@@ -34,10 +34,10 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
     bool IsStarter => selected()?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => selected()?.Identity.Structure == CrossingPadScene.Structure;
 
-    static string TitleOf(string tab) => tab switch {
-        ScenePatcherUi.PlacementTab => "Placement",
-        ScenePatcherUi.ConnectionsTab => "Connections",
-        ScenePatcherUi.ChangesTab => "Changes",
+    static string TitleOf(InspectorTab tab) => tab switch {
+        InspectorTab.Placement => "Placement",
+        InspectorTab.Connections => "Connections",
+        InspectorTab.Changes => "Changes",
         _ => "Object",
     };
 
@@ -47,9 +47,9 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
         var view = new CompactView { Title = TitleOf(tab) };
         if (selected() is not { } current) return view;
         switch (tab) {
-            case ScenePatcherUi.PlacementTab: view.Context = PlacementContext; view.Acts = () => inspector.TabActs(ScenePatcherUi.PlacementTab); view.Fills = true; break;
-            case ScenePatcherUi.ConnectionsTab: view.Context = builder => ConnectionsContext(builder, current); view.Acts = () => ConnectionsActs(current); break;
-            case ScenePatcherUi.ChangesTab: view.Context = builder => ChangesContext(builder, current); view.Acts = ChangesActs; break;
+            case InspectorTab.Placement: view.Context = PlacementContext; view.Acts = () => inspector.TabActs(InspectorTab.Placement); view.Fills = true; break;
+            case InspectorTab.Connections: view.Context = builder => ConnectionsContext(builder, current); view.Acts = () => ConnectionsActs(current); break;
+            case InspectorTab.Changes: view.Context = builder => ChangesContext(builder, current); view.Acts = ChangesActs; break;
             default: view.Context = builder => ObjectContext(builder, current); view.Acts = ObjectActs; break;
         }
         return view;
@@ -262,7 +262,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
 
     UiAct[] GuidedActs() => guided.WorldActsInPlace(reads.Pending() ? "Wait for the scene check to finish." : null);
 
-    UiAct[] ObjectActs() => inspector.TabActs(ScenePatcherUi.ObjectTab, withDuplicate: false)
+    UiAct[] ObjectActs() => inspector.TabActs(InspectorTab.Object, withDuplicate: false)
         .Concat(inspector.SelectedHasGroup ? new[] { inspector.SelectGroupAct() } : Array.Empty<UiAct>()).ToArray();
 
     UiAct[] ConnectionsActs(SceneObservation selected) {
@@ -275,7 +275,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
         return inspector.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
     }
 
-    UiAct[] ChangesActs() => inspector.TabActs(ScenePatcherUi.ChangesTab).Concat(new[] { inspector.RecheckAct(), inspector.GuideAct() }).ToArray();
+    UiAct[] ChangesActs() => inspector.TabActs(InspectorTab.Changes).Concat(new[] { inspector.RecheckAct(), inspector.GuideAct() }).ToArray();
 
     void DrawOutlinerSection(UIPanelBuilder builder) {
         builder.AddHRule();

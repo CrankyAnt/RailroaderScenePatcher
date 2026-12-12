@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher.UI.Panels;
 
 internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
     EditFeedback feedback, EditSubmit edit, (Func<string?> Edit, Func<string?> Starter, Func<string, string?> Unavailable) blocks,
-    (Action<SceneObservation> Select, Action<string> ShowTab, Func<GuidedTaskKind, string?> GuidedBlock, Action<GuidedTaskKind> StartGuided) actions) {
+    (Action<SceneObservation> Select, Action<InspectorTab> ShowTab, Func<GuidedTaskKind, string?> GuidedBlock, Action<GuidedTaskKind> StartGuided) actions) {
     internal static readonly FeedbackPlace MarkerIdPlace = new("Marker ID");
     internal sealed class SharerReading(object? handle, int frame) {
         internal readonly object? Handle = handle;
@@ -116,7 +116,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
     void SelectSharer(SceneObservation? entry) {
         if (entry == null || !InventoryPresentationState.CanSelect(inventory(), entry)) return;
         actions.Select(entry);
-        actions.ShowTab(ScenePatcherUi.ConnectionsTab);
+        actions.ShowTab(InspectorTab.Connections);
     }
 
     internal void DrawRow(UIPanelBuilder builder, string[] fields, string? block, TargetIdentity? target) =>
@@ -146,7 +146,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
         ScenePatcherUi.HRow(builder, row => {
             ui.ProblemButton(row, ReplacementMarkerIdState.RepairDuplicateId, () => actions.StartGuided(GuidedTaskKind.MarkerId)).Inactive(reason != null)
                 .Tooltip(ReplacementMarkerIdState.RepairDuplicateId, EditReasons.Tooltip("Start a guided task that gives this marker a replacement ID.", reason));
-            ui.ProblemButton(row, ReplacementMarkerIdState.SetIdOnConnections, () => actions.ShowTab(ScenePatcherUi.ConnectionsTab)).Inactive(section != null)
+            ui.ProblemButton(row, ReplacementMarkerIdState.SetIdOnConnections, () => actions.ShowTab(InspectorTab.Connections)).Inactive(section != null)
                 .Tooltip(ReplacementMarkerIdState.SetIdOnConnections, EditReasons.Tooltip(ReplacementMarkerIdState.SetIdOnConnectionsTip, section));
         }, spacer: true);
         var reading = ReadSharers();

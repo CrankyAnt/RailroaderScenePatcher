@@ -42,10 +42,25 @@ internal struct TrackLocationRow {
     internal TrackLocationRow(UiAct set, UiAct detach, UiAct clear, UiAct pick) { Set = set; Detach = detach; Clear = clear; Pick = pick; }
 }
 
+internal enum InspectorTab { Object, Placement, Connections, Changes }
+
 internal sealed class ScenePatcherUi {
-    internal const string ObjectTab = "object", PlacementTab = "placement", ConnectionsTab = "connections", ChangesTab = "changes";
     internal const string CircuitEditorHelp = "circuit-editor";
-    internal static readonly string[] TabHelpRegions = { ObjectTab, PlacementTab, ConnectionsTab, ChangesTab, CircuitEditorHelp };
+    internal static string TabId(InspectorTab tab) => tab switch {
+        InspectorTab.Object => "object",
+        InspectorTab.Placement => "placement",
+        InspectorTab.Connections => "connections",
+        InspectorTab.Changes => "changes",
+        _ => throw new ArgumentOutOfRangeException(nameof(tab)),
+    };
+    internal static InspectorTab TabOf(string? id) => id switch {
+        "placement" => InspectorTab.Placement,
+        "connections" => InspectorTab.Connections,
+        "changes" => InspectorTab.Changes,
+        _ => InspectorTab.Object,
+    };
+    internal static readonly string[] TabHelpRegions =
+        { TabId(InspectorTab.Object), TabId(InspectorTab.Placement), TabId(InspectorTab.Connections), TabId(InspectorTab.Changes), CircuitEditorHelp };
     internal const float InspectorMinimumWidth = 350, TabBodyMinimumHeight = 100, RowHeight = 24, LineHeight = 20, TabStripHeight = 30,
         InspectorMessageHeight = 124, FilePanelMessageHeight = 84, LampRaise = 4, LampDot = 10;
     internal const float MessageAreaMaximumScale = 2f;

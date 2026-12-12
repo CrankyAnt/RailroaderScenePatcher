@@ -20,7 +20,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     Func<SceneCapabilities?> capabilities, EditFeedback feedback, ReplacementMarkerIdPanel markerIds,
     (EditSubmit Edit, QueueRun Queue, Func<bool> Pending, Action<string> CancelRequest, Func<string?> EditBlock, Func<string?> StarterBlock, Action ReadPlacement,
         Action<SceneObservation?> Reselect) session,
-    (Func<string> ActiveTab, Action<string> ShowTab, Func<string> FeedbackView, Func<string?> ChoiceBlock, Func<string, string?> Unavailable, Func<string> BindingUnavailable,
+    (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<string> FeedbackView, Func<string?> ChoiceBlock, Func<string, string?> Unavailable, Func<string> BindingUnavailable,
         Func<string[], double[]?, SceneObservation?, Placement?> EnteredPlacement) inspector,
     WorldChoice worldChoice, (SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Action CancelGizmo) world,
     (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
@@ -39,7 +39,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     double[]? guidedPlacement;
     bool guidedFlag, guidedFlagBefore;
     SnapRequest? guidedSnap;
-    string? guidedInspectorTab;
+    InspectorTab? guidedInspectorTab;
     ConfirmedSelection? choiceBeforeGuided;
 
     internal bool Enabled => guided.Enabled;
@@ -83,11 +83,11 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     }
 
     internal void Cancel() {
-        if (guidedInspectorTab != null) {
+        if (guidedInspectorTab is { } before) {
             if (!ReferenceEquals(worldChoice.Selection?.Confirmed, choiceBeforeGuided)) ReleaseChoice();
             else if (worldChoice.Selection?.Pending != null) world.CancelSelection();
             else worldChoice.ClearSnap();
-            inspector.ShowTab(guidedInspectorTab);
+            inspector.ShowTab(before);
             feedback.View(inspector.FeedbackView(), preserve: true);
         }
         guidedInspectorTab = null; choiceBeforeGuided = null;
@@ -170,7 +170,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     internal void DrawProblemTasks(UIPanelBuilder builder) {
         if (selected() is not { } current) return;
         if (ConstructionSegmentEditing.OffersConstructionRepair(current.ProblemDetails))
-            ui.ProblemButton(builder, ConstructionSegmentEditing.RepairConstructionSegments, () => inspector.ShowTab(ScenePatcherUi.ConnectionsTab))
+            ui.ProblemButton(builder, ConstructionSegmentEditing.RepairConstructionSegments, () => inspector.ShowTab(InspectorTab.Connections))
                 .Tooltip(ConstructionSegmentEditing.RepairConstructionSegments, ConstructionSegmentEditing.RepairConstructionSegmentsTip);
         if (!GuidedTaskState.OffersBindingRepair(current.ProblemDetails)) return;
         var kind = IsStarter ? GuidedTaskKind.StarterPlacement : GuidedTaskKind.Binding;
@@ -364,7 +364,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         if (guided.Step == GuidedTaskStep.Values) {
             var back = ScenePatcherUi.Slot("Back", "Discard the entered values and return to Target.", wait, ResetTarget);
             var next = ScenePatcherUi.Typed(ScenePatcherUi.Slot("Next", "Review your changes without applying them.", wait, Review), () => Wait() ?? ValuesBlock());
-            return new[] { back }.Concat(WorldActs(wait, () => inspector.ShowTab(ScenePatcherUi.ConnectionsTab))).Concat(new[] { next }).ToArray();
+            return new[] { back }.Concat(WorldActs(wait, () => inspector.ShowTab(InspectorTab.Connections))).Concat(new[] { next }).ToArray();
         }
         return new[] {
             ScenePatcherUi.Slot("Back", "Return to Values and keep the draft.", wait, () => { guided.Back(); feedback.View(FeedbackView()); guidedFields = guided.Draft; if (guided.Kind == GuidedTaskKind.Snap) worldChoice.RestoreSnap(guidedSnap); }),
