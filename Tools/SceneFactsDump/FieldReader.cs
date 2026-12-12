@@ -23,7 +23,7 @@ internal sealed class FieldReader
     static readonly ConditionalWeakTable<object, ManagedId> managedIds = new ConditionalWeakTable<object, ManagedId>();
     static long nextManagedId;
     readonly Dictionary<Type, FieldInfo[]> fields = new Dictionary<Type, FieldInfo[]>();
-    readonly Dictionary<Type, Dictionary<string, string>> enumTexts = new Dictionary<Type, Dictionary<string, string>>();
+    readonly Dictionary<Type, Dictionary<string, string?>> enumTexts = new Dictionary<Type, Dictionary<string, string?>>();
     readonly IDictionary<string, int> omissions;
     JArray edges = new JArray();
     int remaining;
@@ -160,13 +160,16 @@ internal sealed class FieldReader
     {
         if (!enumTexts.TryGetValue(type, out var texts))
         {
-            texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            texts = new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (var member in type.GetFields(BindingFlags.Public | BindingFlags.Static))
-                if (member.GetCustomAttribute<EnumMemberAttribute>()?.Value is { } text) texts[member.Name] = text;
+            {
+                var number = Enum.Format(type, member.GetValue(null), "D");
+                var text = member.GetCustomAttribute<EnumMemberAttribute>()?.Value;
+                texts[number] = texts.TryGetValue(number, out var alias) && alias != text ? null : text;
+            }
             enumTexts[type] = texts;
         }
-        var name = Enum.GetName(type, value);
-        if (name != null && texts.TryGetValue(name, out var memberText)) return new JValue(memberText);
+        if (texts.TryGetValue(Enum.Format(type, value, "D"), out var memberText) && memberText != null) return new JValue(memberText);
         return new JObject { ["name"] = Enum.Format(type, value, "G"), ["value"] = Enum.Format(type, value, "D") };
     }
 
