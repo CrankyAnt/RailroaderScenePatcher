@@ -1,1 +1,50 @@
 version: 1
+parts:
+  dotnet-test:
+    projects:
+      - sdk-version: "10.0.x"
+        project: Tests/RailroaderScenePatcher.Core.Tests/RailroaderScenePatcher.Core.Tests.csproj
+        configuration: Release
+        console-runner: true
+      - sdk-version: "10.0.x"
+        project: Tests/RailroaderScenePatcher.Core.Tests/RailroaderScenePatcher.Core.Tests.csproj
+        configuration: Release
+        msbuild-properties:
+          SceneFaults: "true"
+        console-runner: true
+    paths:
+      - Src/RailroaderScenePatcher.Core/
+      - Tests/RailroaderScenePatcher.Core.Tests/
+      - Src/RailroaderScenePatcher/
+      - Directory.Build.props
+      - .editorconfig
+      - Src/.editorconfig
+      - Tests/.editorconfig
+  powershell-test:
+    scripts:
+      - script: Tests/CodeChecks/Test-CodeHygiene.ps1
+        paths:
+          - Src/**/*.cs
+          - Src/**/*.csproj
+          - Tests/**/*.cs
+          - Tests/**/*.csproj
+          - Tests/CodeChecks/**
+          - Directory.Build.props
+          - .editorconfig
+          - Src/.editorconfig
+          - Tests/.editorconfig
+          - Tools/.editorconfig
+dependabot:
+  nuget:
+    - /Src/RailroaderScenePatcher
+    - /Src/RailroaderScenePatcher.Core
+    - /Tests/RailroaderScenePatcher.Core.Tests
+    - /Tools/AudioCapture
+    - /Tools/CameraHelper
+    - /Tools/NativeObservation
+    - /Tools/PerformanceProbe
+    - /Tools/ProbeTargetCheck
+    - /Tools/SceneFactsDump
+    - /Tools/SceneFaultSwitch
+    - /Tools/TerrainHeightReadout
+    - /Tools/VisualPartsViewer

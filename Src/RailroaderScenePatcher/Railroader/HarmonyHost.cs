@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System.Collections.Generic;
+using System.Reflection;
+using System;
+using HarmonyLib;
+
+namespace RailroaderScenePatcher.Railroader;
+
+internal static class HarmonyHost {
+    internal const BindingFlags AllFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+    static readonly object gate = new object();
+    static readonly Dictionary<string, Harmony> active = new Dictionary<string, Harmony>(StringComparer.Ordinal);
+
+    internal static MethodInfo? FindMethod(Type? type, string name, params Type[] parameters) =>
+        type?.GetMethod(name, AllFlags, null, parameters, null);
+
+    internal static MethodInfo Method(Type? type, string name, params Type[] parameters) =>
+        FindMethod(type, name, parameters) ?? throw new MissingMethodException(type?.FullName, name);
+
+    internal static MethodInfo? FindPropertyGetter(Type? type, string name) =>
+        type?.GetProperty(name, AllFlags)?.GetGetMethod(true);
+
+    internal static HarmonyScope Install(string id, Action<Harmony> apply, Action? onDispose = null) {
+        if (String.IsNullOrEmpty(id)) throw new ArgumentException("Harmony ID is required.", nameof(id));
+        if (apply == null) throw new ArgumentNullException(nameof(apply));
+        var patcher = new Harmony(id);
+        try {
+            apply(patcher);
+            lock (gate) active[id] = patcher;
+            return new HarmonyScope(id, patcher, onDispose);
+        } catch {
+            try { patcher.UnpatchAll(id); } catch { }
+            throw;
+        }
+    }
+
+    internal static void Unpatch(string id) {
+        if (String.IsNullOrEmpty(id)) return;
+        Harmony? patcher;
+        lock (gate) {
+            active.TryGetValue(id, out patcher);
+            active.Remove(id);
+        }
+        patcher?.UnpatchAll(id);
+    }
+}
+
+internal sealed class HarmonyScope : IDisposable {
+    Harmony? patcher;
+    Action? onDispose;
+
+    internal HarmonyScope(string id, Harmony patcher, Action? onDispose = null) {
+        Id = id;
+        this.patcher = patcher;
+        this.onDispose = onDispose;
+    }
+
+    internal string Id { get; }
+
+    internal void Patch(MethodBase original, HarmonyMethod? prefix = null, HarmonyMethod? postfix = null, HarmonyMethod? transpiler = null, HarmonyMethod? finalizer = null) {
+        if (patcher == null) throw new ObjectDisposedException(nameof(HarmonyScope));
+        patcher.Patch(original, prefix: prefix, postfix: postfix, transpiler: transpiler, finalizer: finalizer);
+    }
+
+    public void Dispose() {
+        var current = patcher;
+        var cleanup = onDispose;
+        patcher = null;
+        onDispose = null;
+        if (current == null) return;
+        try { cleanup?.Invoke(); }
+        finally { HarmonyHost.Unpatch(Id); }
+    }
+}

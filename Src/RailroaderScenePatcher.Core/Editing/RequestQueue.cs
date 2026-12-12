@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+
+namespace RailroaderScenePatcher.Core.Editing;
+
+internal enum RequestKind { Other, Gizmo, Snap }
+
+internal sealed class RequestQueue {
+    internal static bool ClearsConnectionsPreviewOnQueue(RequestKind kind) => kind != RequestKind.Gizmo;
+    internal static FeedbackKind FeedbackKindFor(RequestKind kind) => kind == RequestKind.Gizmo ? FeedbackKind.Gizmo : FeedbackKind.Normal;
+    readonly EditFeedback feedback;
+    (RequestKind Kind, FeedbackPlace Place, string Action, Action Run)? pending;
+    bool running, refreshing;
+    readonly List<(FeedbackPlace Place, string Action)> busyRefusals = new List<(FeedbackPlace, string)>();
+    internal bool WaitingForTerrain { get; private set; }
+    internal RequestQueue(EditFeedback feedback) { this.feedback = feedback ?? throw new ArgumentNullException(nameof(feedback)); }
+    internal RequestKind? Kind => pending?.Kind;
+    internal FeedbackPlace? Place => pending?.Place;
+    internal bool Pending => pending != null;
+    internal bool Busy => Pending || running || refreshing || WaitingForTerrain;
+    internal void WaitForRefresh() { refreshing = true; }
+    internal void Refreshed() { refreshing = false; }
+    internal void WaitForTerrain() { WaitingForTerrain = true; }
+    internal void ObserveTerrain(bool working) { if (!working) WaitingForTerrain = false; }
+    internal bool RefuseBusyInput(FeedbackPlace place, string action) {
+        if (!Busy) return false;
+        busyRefusals.Add((place, action));
+        return true;
+    }
+    internal void ShowBusyRefusals() {
+        if (Busy) return;
+        const string reason = " refused. Another edit is still running.";
+        foreach (var refusal in busyRefusals)
+            feedback.AddNotice(refusal.Place, refusal.Action + reason, StatusTone.Bad);
+        busyRefusals.Clear();
+    }
+    internal void Enqueue(FeedbackPlace place, string action, Action run, RequestKind kind = RequestKind.Other) {
+        if (Busy) throw new InvalidOperationException("Another edit is still running");
+        pending = (kind, place, action, run ?? throw new ArgumentNullException(nameof(run)));
+    }
+    internal void Run() {
+        var request = pending;
+        pending = null;
+        if (request == null) return;
+        running = true;
+        try { request.Value.Run(); }
+        finally { running = false; }
+    }
+    internal bool Release(string reason) {
+        feedback.Released();
+        return Cancel(reason);
+    }
+    internal bool ReleaseInspection(bool choicePending, Action? cancelChoice, Action? restore, string reason) {
+        if (choicePending) cancelChoice?.Invoke();
+        restore?.Invoke();
+        return Release(reason);
+    }
+    internal bool Cancel(string reason) {
+        if (pending is not { } request) return false;
+        pending = null;
+        feedback.Refuse(request.Place, request.Action, reason, FeedbackKindFor(request.Kind));
+        return true;
+    }
+}

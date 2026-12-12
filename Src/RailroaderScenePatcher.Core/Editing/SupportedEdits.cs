@@ -1,0 +1,205 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System.Collections.Generic;
+using System.Linq;
+using System;
+using RailroaderScenePatcher.Core.Families.Crossings;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Core.Runtime;
+
+namespace RailroaderScenePatcher.Core.Editing;
+
+internal static class SupportedEdits {
+    internal const string Move = "Move", Rotate = "Rotate", Follow = "Follow a track", Activity = "Activity", Binding = "Set track binding",
+        PadLength = "Set pad length", MarkerId = "Set replacement marker ID", Coverage = "Edit crossing coverage", BellSound = "Set crossing bell sound",
+        Segments = "Set construction segments", TrackLocation = "Set track location", Wreck = "Set whether the cars start derailed";
+    internal const int NumericMode = 0, GizmoMode = 1, SnapMode = 2, FollowMode = 3;
+    internal static int PlacementMode(bool followsTrack) => followsTrack ? FollowMode : NumericMode;
+    internal static string? ModeTip(int mode, string? description, string? modeBlock, string? fieldBlock) =>
+        EditReasons.Tooltip(description, modeBlock ?? (mode == NumericMode ? fieldBlock : null));
+    internal sealed class Edit {
+        internal Edit(string key, string name, Refusal? refusal) {
+            Key = key; Name = name;
+            Code = refusal?.Code ?? RefusalCode.None;
+            Reason = EditReasons.Shown(refusal);
+        }
+        internal Edit(string key, string name, RefusalCode code) : this(key, name, Refusal.Of(code)) { }
+        internal string Key { get; }
+        internal string Name { get; }
+        internal RefusalCode Code { get; }
+        internal string? Reason { get; }
+    }
+    internal sealed class Live {
+        internal bool? Present { get; set; }
+        internal bool? Enabled { get; set; }
+        internal Refusal? ActivitySwitched { get; set; }
+        internal Refusal? DisableProblem { get; set; }
+        internal Refusal? BellSoundReason { get; set; }
+        internal Refusal? DuplicateReason { get; set; }
+        internal Refusal? WholeMoveReason { get; set; }
+        internal Refusal? MarkerIdReason { get; set; }
+        internal Refusal? SharedTarget { get; set; }
+        internal StarterSetups? Starters { get; set; }
+        internal bool? HoldsConstructionSegments { get; set; }
+    }
+    internal const string CrossingNoActivity = "Disabling it can leave its gates down",
+        CrossingObjectActivity = "Disabling it would take its crossing pads off the track", MarkerActivity = "Disabling it would take its track markers off the track",
+        CrossingObjectEnable = "Enabling it would put its crossing pads on the track", MarkerEnable = "Enabling it would put its track markers on the track";
+    internal static bool EditsBinding(string? structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
+    internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
+    internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
+    internal static bool FollowsGroup(SceneObservation? entry) => entry?.FollowsTrackGroup == true;
+    internal static bool HoldsSegments(SceneObservation? entry, Live? live = null) =>
+        entry != null && (entry.Identity.Structure == ConstructionSceneryScene.Structure
+            || entry.Identity.Structure == SceneObjects.Structure && (live?.HoldsConstructionSegments ?? entry.ConnectionReferences.Any(reference => reference.IsBinding && reference.Kind == ReferenceKind.Segment)));
+
+    internal static IReadOnlyList<Edit> Of(SceneObservation? entry, Live? live = null) {
+        if (entry == null) return Array.Empty<Edit>();
+        var structure = entry.Identity.Structure;
+        var starter = structure == StarterPlacementScene.Structure;
+        var editable = ObjectOperations.EditableStructure(structure) && live?.Present != false;
+        var coverage = ObjectOperations.EditsCoverage(entry.Identity);
+        var whole = coverage || structure == CrossingObjectScene.Structure;
+        var controller = structure == ConstructionSceneryScene.Structure;
+        var own = live?.Present == false ? new Refusal(RefusalCode.Scene)
+            : !editable ? (entry.Refusal ?? (String.IsNullOrWhiteSpace(entry.Operations) ? new Refusal(RefusalCode.State) : new Refusal(RefusalCode.Structure, entry.Operations)))
+            : live?.SharedTarget;
+        var move = own ?? live?.WholeMoveReason
+            ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack) : null);
+        var edits = new List<Edit> {
+            new Edit(Move, Move, move),
+            new Edit(Rotate, Rotate, move),
+            new Edit(Follow, Follow, move),
+        };
+        var enabled = live?.Enabled ?? entry.Enabled;
+        edits.Add(new Edit(Activity, enabled ? "Disable" : "Enable",
+            own ?? (controller ? new Refusal(RefusalCode.ControllerNoActivity) : coverage ? new Refusal(RefusalCode.CrossingNoActivity)
+                : whole ? new Refusal(enabled ? RefusalCode.CrossingObjectActivity : RefusalCode.CrossingObjectEnable) : null)
+            ?? ForEnable(live?.ActivitySwitched, enabled) ?? (enabled ? live?.DisableProblem : null)
+            ?? ObjectOperations.ActivityRefusal(!enabled, FollowsGroup(entry))));
+        if (starter) {
+            edits.Add(new Edit(TrackLocation, TrackLocation, RefusalCode.None));
+            edits.Add(new Edit(MarkerId, MarkerId, live?.MarkerIdReason));
+            edits.Add(new Edit(Wreck, Wreck, StarterPlacements.WreckRefusal(live?.Starters, entry.SetupReaders)));
+            return InScene(WithDuplicate(edits, entry, live), live);
+        }
+        if (HoldsSegments(entry, live)) { edits.Add(new Edit(Segments, Segments, RefusalCode.None)); return InScene(WithDuplicate(edits, entry, live), live); }
+        if (coverage) {
+            edits.Add(new Edit(Coverage, Coverage, RefusalCode.None));
+            edits.Add(new Edit(BellSound, BellSound, live?.BellSoundReason));
+        }
+        if (HoldsBinding(entry.FamilyId)) edits.Add(new Edit(Binding, Binding, editable && EditsBinding(structure) ? null : own ?? entry.Refusal ?? new Refusal(RefusalCode.Structure, entry.Operations)));
+        if (structure == CrossingPadScene.Structure) edits.Add(new Edit(PadLength, PadLength, own));
+        if (EditsBinding(structure))
+            edits.Add(new Edit(MarkerId, MarkerId, own ?? (ObjectOperations.TakesMarkerId(entry.Identity) ? live?.MarkerIdReason : new Refusal(RefusalCode.Replacement))));
+        return InScene(WithDuplicate(edits, entry, live), live);
+    }
+    static Refusal? ForEnable(Refusal? refusal, bool enabled) =>
+        !enabled && refusal?.Code == RefusalCode.MarkerActivity ? new Refusal(RefusalCode.MarkerEnable, refusal.Detail) : refusal;
+    static List<Edit> WithDuplicate(List<Edit> edits, SceneObservation entry, Live? live) {
+        edits.Add(new Edit(DuplicateState.Label, DuplicateState.Label, live?.DuplicateReason ?? DuplicateState.ReasonRefusal(entry, null)));
+        return edits;
+    }
+    static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live? live) => live?.Present == false
+        ? edits.Select(edit => new Edit(edit.Key, edit.Name, RefusalCode.Scene)).ToArray() : edits;
+    internal static string? ReasonOf(IEnumerable<Edit>? edits, string key) => edits?.FirstOrDefault(edit => edit.Key == key)?.Reason;
+    internal static string? ModeReason(IEnumerable<Edit>? edits, int mode) => ReasonOf(edits, mode == FollowMode ? Follow : Move);
+    internal static string? ModeBlock(IEnumerable<Edit>? edits, int mode, bool keepsNumeric) => mode == NumericMode && keepsNumeric ? null : ModeReason(edits, mode);
+    static readonly int[] AllModes = { NumericMode, GizmoMode, SnapMode, FollowMode };
+    internal static string? WholeMoveRefusal(SceneObservation? entry) =>
+        entry?.GroupMoveRefusal;
+    internal static IReadOnlyList<int> PlacementModes(SceneObservation? entry) =>
+        WholeMoveRefusal(entry) != null ? Array.Empty<int>() : AllModes;
+    internal static IReadOnlyList<string> Lines(IReadOnlyList<Edit> edits) {
+        var lines = new List<string>();
+        var available = edits.Where(edit => edit.Reason == null).Select(edit => edit.Name).ToArray();
+        if (available.Length != 0) lines.Add("Available: " + String.Join(", ", available));
+        var unavailable = edits.Where(edit => edit.Reason != null).GroupBy(edit => (edit.Reason ?? "").TrimEnd('.')).ToArray();
+        if (unavailable.Length != 0) lines.Add("Unavailable:");
+        foreach (var group in unavailable)
+            lines.Add("• " + group.Key + ": " + String.Join(", ", group.Select(edit => edit.Name)));
+        return lines;
+    }
+}
+
+internal static class ObjectOperations {
+    internal const string GroupOperations = "Move, rotate, enable, or disable the whole group.";
+    internal const string CrossingObjectOperations = "Move or rotate the whole crossing. The crossbucks move together. The pads stay on their tracks.";
+    internal const string CrossbuckOperations = "Move, rotate, enable, or disable this crossbuck.";
+    internal const string PartOperations = "Move, rotate, enable, or disable this part.";
+    internal const string ConstructionSceneryOperations = "Move or rotate the controller, make it follow a track, or set its construction segments.";
+    internal const string MarkerOperations = "Edit track binding, placement, and activity.";
+    internal const string CrossingControllerOperations =
+        "Move or rotate the crossing setup, edit circuit coverage, add detection, or choose a bell sound.";
+    internal const string MastOperations = "Move, rotate, enable, or disable this mast with its light and gate.";
+    internal const string BellOperations = "Move, rotate, enable, or disable this bell.";
+    internal static readonly string DetectionSpanOperations = NotEditable("Edit coverage on the crossing controller's Connections tab.");
+    internal const string MilepostOperations = "Move, rotate, enable, disable, or change the milepost's track binding.";
+    internal const string PadOperations = "Change the pad's track location to move it. You can also enable or disable it.";
+
+    internal const string GroupEnableReason = "Clear activity restores track group control";
+    internal const string NoTrackBinding = "Only markers, mileposts and pads use bindings";
+    internal const string ControllerNoActivity = "Disabling it would stop bridge parts from following construction state";
+    internal const string PadFollowsTrack = "Placed by its track binding";
+
+    internal const string SharedPathBlock = "This path doesn't identify one object";
+    const string SharedPathTail = " objects have this hierarchy path. A scene patch file target can't single out this object";
+    internal const string KeyMarkerIdField = "Target marker ID", KeyPositionField = "Target map position";
+    internal const string KeyMarkerIdTooltip = "This object's marker ID in the game. Other objects share its hierarchy path, "
+        + "so the scene patch file uses both the path and this ID to identify it.";
+    internal const string KeyPositionTooltip = "The map coordinates (x and z) where the game placed this object. Other objects share its "
+        + "hierarchy path, so the scene patch file uses both the path and these coordinates to identify it.";
+
+    static readonly HashSet<string> EditableStructures = new(StringComparer.Ordinal) {
+        LocationSigns.Structure, BridgeScene.Structure, TrackMarkerScene.Structure, MilepostScene.Structure, CrossingCoverageScene.Structure,
+        CrossingPadScene.Structure, SceneObjects.Structure, ChildObjects.Structure, StationMapIconRules.Structure, SpawnPoints.Structure,
+        ExistingEquipmentScene.MastStructure, ExistingEquipmentScene.BellStructure, ConstructionSceneryScene.Structure,
+        CrossingObjectScene.Structure, StarterPlacementScene.Structure };
+
+    internal static string NotEditable(string? reason) => EditReasons.Labeled(ReasonLabel.NotEditable, reason);
+    internal static Refusal NotYetSupported(string kind) => new Refusal(RefusalCode.Family, kind + " cannot be edited", ReasonLabel.NotYetSupported);
+
+    internal static string? GroupMoveRefusal(SceneObjectVerdict? verdict) =>
+        verdict != null && verdict.Disposition != GroupDisposition.Group && verdict.ReasonIsSentence ? verdict.Reason ?? "" : null;
+
+    internal static Refusal? GroupInspectionOnlyRefusal(SceneObjectVerdict? verdict, string family) {
+        if (verdict?.Disposition == GroupDisposition.Group) return null;
+        if (verdict != null && GroupMoveRefusal(verdict) is { } reason)
+            return new Refusal(verdict.RefusalCode != RefusalCode.None ? verdict.RefusalCode : RefusalCode.Structure, reason, ReasonLabel.NotEditableAsGroup);
+        return NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant());
+    }
+
+    internal static Refusal? InspectionOnlyRefusal(string family, bool supportedKind) =>
+        supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction ? null
+            : NotYetSupported("Objects listed under " + family);
+
+    internal static Refusal? SpanInspectionOnlyRefusal(bool controllerHolds) =>
+        InspectionOnlyRefusal(SceneFamilies.TrackSpan, controllerHolds);
+
+    internal static bool RefusedEquipment(FamilyId family, Refusal? refusal) =>
+        (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && refusal != null;
+    internal static bool RefusedEquipment(string family, Refusal? refusal) => RefusedEquipment(SceneFamilies.Parse(family), refusal);
+
+    internal static Refusal? SharedPathRefusal(int holders) => holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
+    internal static string KeyPosition(double[] at) => "x " + ShownNumber.Text(at[0]) + ", z " + ShownNumber.Text(at[1]);
+
+    internal static string? EditReason(SceneObservation? entry) {
+        if (entry == null) return EditReasons.State;
+        if (entry.Refusal != null) return EditReasons.Short(entry.Refusal);
+        return String.IsNullOrWhiteSpace(entry.Operations) ? EditReasons.State : EditReasons.Structure;
+    }
+    internal static string? InspectorEditBlock(bool editable, SceneObservation? entry) => editable ? null : EditReason(entry);
+
+    internal static bool EditableStructure(string? structure) => structure != null && EditableStructures.Contains(structure);
+    internal static bool SupportsMarkerId(string? structure) =>
+        structure != null && (ModObjects.IsSceneMarker(structure) || structure == StarterPlacementScene.Structure);
+    internal static bool TakesMarkerId(TargetIdentity? identity) => SupportsMarkerId(identity?.Structure);
+    internal static bool EditsCoverage(TargetIdentity? identity) => identity?.Structure == CrossingCoverageScene.Structure;
+
+    internal static Refusal? ActivityRefusal(bool enable, bool followsGroup) =>
+        enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
+    internal static string TrackGroup(bool editable) => editable
+        ? "Activity follows the track group. Disable keeps it inactive. Clear activity returns control to the track group."
+        : "Activity follows the track group.";
+}
