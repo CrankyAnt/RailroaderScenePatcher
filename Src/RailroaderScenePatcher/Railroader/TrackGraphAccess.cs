@@ -38,6 +38,16 @@ internal static class TrackGraphAccess {
     internal static Dictionary<string, Dictionary<string, Graph.NamedLocation>> NamedLocationsBySegmentId(Graph? graph) =>
         (graph ?? throw new InvalidOperationException("The track graph is unavailable"))._namedLocationsBySegmentId;
 
+    internal static void RemoveAnyNamedLocation(Graph graph, string id) => graph.RemoveNamedLocation(id);
+
+    internal static void RemoveOwnNamedLocation(Graph graph, TrackMarker marker) {
+        var id = marker.id;
+        foreach (var bucket in NamedLocationsBySegmentId(graph)) {
+            var entries = bucket.Value;
+            if (entries.TryGetValue(id, out var named) && ReferenceEquals(named.ObjectValue, marker)) entries.Remove(id);
+        }
+    }
+
     internal static Delegate? GroupEnabledHandlers(Graph? graph) {
         if (graph == null) throw new InvalidOperationException("The track graph is unavailable");
         var field = groupEnabledEventField ?? throw new MissingMemberException(typeof(Graph).FullName, "GroupEnabledDidChange");

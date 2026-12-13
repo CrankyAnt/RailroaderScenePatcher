@@ -193,7 +193,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
                 if (IsPad(marker)) {
                     ClearPadMesh(marker);
                     if (padLocation != null) BindPad(made, padLocation);
-                    else marker.Location = null;
+                    else NativeMarkerLocation.Clear(marker);
                 }
             }
             made.transform.SetParent(parent, true);
@@ -374,7 +374,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
             culler.gameObjects?.RemoveAll(item => item == null);
         var pads = Pads(made);
         if (pads.Count != partMarkerIds.Count) throw new InvalidOperationException(ModObjects.PartMarkerIdCount(pads.Count, partMarkerIds.Count));
-        for (var i = 0; i < pads.Count; i++) { pads[i].id = partMarkerIds[i]; pads[i].Location = null; ClearPadMesh(pads[i]); }
+        for (var i = 0; i < pads.Count; i++) { pads[i].id = partMarkerIds[i]; NativeMarkerLocation.Clear(pads[i]); ClearPadMesh(pads[i]); }
     }
     static void OwnGlobalIds(GameObject made, string path) {
         foreach (var global in made.GetComponentsInChildren<GlobalKeyValueObject>(true))
