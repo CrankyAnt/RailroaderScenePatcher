@@ -1011,7 +1011,7 @@ foreach ($ecPath in $editorConfigFiles) {
     for ($i = 0; $i -lt $ecLines.Count; $i++) {
         $line = $ecLines[$i]
         if ($line.TrimStart().StartsWith('#', [StringComparison]::Ordinal)) { continue }
-        if ($line -match '^\s*dotnet_diagnostic\.[A-Za-z0-9_]+\.severity\s*=\s*(none|silent|suggestion)\b') {
+        if ($line -match '^\s*dotnet_diagnostic\.[A-Za-z0-9_]+\.severity\s*[:=]\s*(none|silent|suggestion)\b') {
             Fail "${rel}:$($i + 1): diagnostic suppression in .editorconfig is forbidden. Fix the diagnostic instead of lowering its severity: $($line.Trim())"
         }
     }
