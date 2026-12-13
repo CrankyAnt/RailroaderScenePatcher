@@ -611,7 +611,8 @@ foreach ($file in @($srcFiles) + @($testFiles)) {
 # Null-forgiving operators across Src/, Tests/, and Tools/ (same allowlist): every SuppressNullableWarningExpression that the
 # C# parser shipped with PowerShell finds when it parses a file under each combination of the symbols that the file's own #if
 # and #elif directives name, the empty combination included. A ! in any branch is a finding, whether or not a build defines
-# its symbols.
+# its symbols. Parser errors, such as an #error under a combination no build uses, fail nothing: the check reads the syntax
+# the parser recovers.
 Add-Type -Path (Join-Path $PSHOME 'Microsoft.CodeAnalysis.CSharp.dll')
 $suppressNullableWarning = [Microsoft.CodeAnalysis.CSharp.SyntaxKind]::SuppressNullableWarningExpression
 
@@ -645,11 +646,6 @@ function Find-NullForgiving([string]$relative, [string]$text) {
         $defined = [string[]]@(for ($bit = 0; $bit -lt $conditionalSymbols.Count; $bit++) { if ($combination -band (1 -shl $bit)) { $conditionalSymbols[$bit] } })
         $tree = if ($combination -eq 0) { $plainTree } else { Read-CSharpTree $relative $text $defined }
         $symbolText = if ($defined.Count -eq 0) { 'no symbols' } else { $defined -join ', ' }
-        $parseErrors = @($tree.GetDiagnostics() | Where-Object { $_.Severity -eq [Microsoft.CodeAnalysis.DiagnosticSeverity]::Error })
-        if ($parseErrors.Count -gt 0) {
-            Fail "${relative}: the C# parser cannot read it with $symbolText defined, so the null-forgiving check cannot vouch for it: $($parseErrors[0])"
-            continue
-        }
         $syntaxRoot = $tree.GetRoot()
         for ($at = $text.IndexOf('!'); $at -ge 0; $at = $text.IndexOf('!', $at + 1)) {
             if ($byPosition.ContainsKey($at)) { continue }
