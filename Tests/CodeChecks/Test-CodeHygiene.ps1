@@ -1076,7 +1076,8 @@ function Find-WrappedApiUses([string]$text, [object[]]$branches, [string]$identi
             else {
                 $name.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax] -and
                 [object]::ReferenceEquals($name.Parent.Left, $name) -and
-                $name.Parent.Right -isnot [Microsoft.CodeAnalysis.CSharp.Syntax.InitializerExpressionSyntax] -and
+                [Microsoft.CodeAnalysis.CSharp.CSharpExtensions]::Kind($name.Parent.Right) -ne
+                [Microsoft.CodeAnalysis.CSharp.SyntaxKind]::CollectionInitializerExpression -and
                 $name.Parent.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.InitializerExpressionSyntax]
             }
             if (-not $hit) { continue }
@@ -1118,6 +1119,7 @@ $wrappedSelfTests = @(
     @{ Api = 1; Hit = $true; Text = 'marker.Location ??= fallback;' },
     @{ Api = 1; Hit = $true; Text = ('marker', '    .Location = null;') -join "`n" },
     @{ Api = 1; Hit = $true; Text = 'var holder = new Holder { Location = null };' },
+    @{ Api = 1; Hit = $true; Text = 'var holder = new Holder { Location = { X = 1 } };' },
     @{ Api = 1; Hit = $true; Text = 'var copy = marker with { Location = null };' },
     @{ Api = 1; Hit = $true; Text = '(marker.Location, count) = (null, 0);' },
     @{ Api = 1; Hit = $false; Text = 'if (marker.Location == null) return;' },
