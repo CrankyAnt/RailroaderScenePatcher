@@ -986,16 +986,15 @@ if (-not (Test-Path -LiteralPath $rootEditorConfigPath -PathType Leaf)) {
     $editorConfigFiles.Add($rootEditorConfigPath)
 }
 foreach ($top in @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.Name -cne '.git' })) {
-    foreach ($ec in @(Get-ChildItem -LiteralPath $top.FullName -Recurse -File -Force -Filter '.editorconfig')) {
-        if (-not (Is-BuildArtifact (Get-RelativePath $ec.FullName))) { $editorConfigFiles.Add($ec.FullName) }
-    }
+    foreach ($ec in @(Get-ChildItem -LiteralPath $top.FullName -Recurse -File -Force -Filter '.editorconfig')) { $editorConfigFiles.Add($ec.FullName) }
 }
-$inheritanceProbe = [Microsoft.CodeAnalysis.AnalyzerConfig]::Parse("[*]`nhygiene_inherited_probe = inherited", $rootEditorConfigPath)
+$probeKey = "hygiene_inherited_probe_$([guid]::NewGuid().ToString('N'))"
+$inheritanceProbe = [Microsoft.CodeAnalysis.AnalyzerConfig]::Parse("[*]`n$probeKey = inherited", $rootEditorConfigPath)
 function Test-EditorConfigRoot([string]$path) {
     $child = [Microsoft.CodeAnalysis.AnalyzerConfig]::Parse([IO.File]::ReadAllText($path), $path)
     $set = [Microsoft.CodeAnalysis.AnalyzerConfigSet]::Create([Microsoft.CodeAnalysis.AnalyzerConfig[]]@($inheritanceProbe, $child))
     $probeSource = Join-Path (Split-Path -Parent $path) 'hygiene-probe.cs'
-    return -not $set.GetOptionsForSourcePath($probeSource).AnalyzerOptions.ContainsKey('hygiene_inherited_probe')
+    return -not $set.GetOptionsForSourcePath($probeSource).AnalyzerOptions.ContainsKey($probeKey)
 }
 foreach ($ecPath in $editorConfigFiles) {
     $rel = Get-RelativePath $ecPath
