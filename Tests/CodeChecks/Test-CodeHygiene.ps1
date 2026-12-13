@@ -1035,7 +1035,7 @@ $wrappedApis = @(
         Name    = 'Graph.RemoveNamedLocation'
         Regex   = [regex]::new('\.RemoveNamedLocation\s*\(', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
         Files   = @($srcFiles) + @($testFiles)
-        Wrapper = 'TrackGraphAccess.RemoveAnyNamedLocation or TrackGraphAccess.RemoveOwnNamedLocation'
+        Wrapper = 'TrackGraphAccess.RemoveAllNamedLocationsForId or TrackGraphAccess.RemoveOwnNamedLocation'
     },
     @{
         Name    = 'the TrackMarker.Location setter'

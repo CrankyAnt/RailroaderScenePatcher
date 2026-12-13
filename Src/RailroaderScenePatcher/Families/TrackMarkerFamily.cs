@@ -367,7 +367,7 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
         return null;
     }
 
-    public void Unregister(object target) => TrackGraphAccess.RemoveAnyNamedLocation(Graph(), MarkerOf(target).id);
+    public void Unregister(object target) => TrackGraphAccess.RemoveAllNamedLocationsForId(Graph(), MarkerOf(target).id);
 
     public void Register(object target) {
         var m = MarkerOf(target);
@@ -453,7 +453,10 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
     internal static int IdWrites { get; private set; }
     public void SetMarkerId(object target, string id) { MarkerOf(target).id = id; IdWrites++; }
 
-    public void UnregisterOwn(object target) => TrackGraphAccess.RemoveOwnNamedLocation(Graph(), MarkerOf(target));
+    public void UnregisterOwn(object target) {
+        var marker = MarkerOf(target);
+        TrackGraphAccess.RemoveOwnNamedLocation(Graph(), marker);
+    }
 
     public IReadOnlyList<string> IdUsers(string id, object except) {
         var excluded = except is GameObject exceptObject && exceptObject != null ? exceptObject.GetComponent<TrackMarker>() : null;

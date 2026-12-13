@@ -38,7 +38,7 @@ internal static class TrackGraphAccess {
     internal static Dictionary<string, Dictionary<string, Graph.NamedLocation>> NamedLocationsBySegmentId(Graph? graph) =>
         (graph ?? throw new InvalidOperationException("The track graph is unavailable"))._namedLocationsBySegmentId;
 
-    internal static void RemoveAnyNamedLocation(Graph graph, string id) => graph.RemoveNamedLocation(id);
+    internal static void RemoveAllNamedLocationsForId(Graph graph, string id) => graph.RemoveNamedLocation(id);
 
     internal static void RemoveOwnNamedLocation(Graph graph, TrackMarker marker) {
         var id = marker.id;
