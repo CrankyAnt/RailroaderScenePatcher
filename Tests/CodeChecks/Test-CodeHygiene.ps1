@@ -354,8 +354,9 @@ foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) { [void]$scanned
 $consoleEncoding = [Console]::OutputEncoding
 try {
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $trackedCSharp = @(git -C $Root -c core.quotepath=off ls-files -- 'Src/*.cs' 'Tests/*.cs' 'Tools/*.cs')
+    $listing = (git -C $Root ls-files -z -- 'Src/*.cs' 'Tests/*.cs' 'Tools/*.cs') -join "`n"
     $lsFilesExit = $LASTEXITCODE
+    $trackedCSharp = $listing.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
 } finally {
     [Console]::OutputEncoding = $consoleEncoding
 }
