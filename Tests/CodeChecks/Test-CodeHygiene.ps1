@@ -17,7 +17,9 @@
 # 11. no MSBuild guardrail bypass in Directory.Build.props or project files, no diagnostic suppression in any .editorconfig,
 #     and no .editorconfig below the repository root that Roslyn reads as a root (root = true in its preamble);
 # 12. Graph.RemoveNamedLocation and TrackMarker.Location assignments stay behind their Railroader/ wrappers;
-# 13. tracked source and configuration files under Src/, Tests/, and Tools/ have lowercase extensions.
+# 13. tracked source and configuration files under Src/, Tests/, and Tools/ have lowercase extensions;
+# 14. every tracked .csproj folder is listed for NuGet in .github/ci-config.yml (dependabot) and .github/dependabot.yml,
+#     and both lists name no other folder.
 param([string]$Root = (Join-Path $PSScriptRoot '../..'))
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
 $ErrorActionPreference = 'Stop'
@@ -1086,8 +1088,66 @@ foreach ($tracked in $trackedInFolders) {
     }
 }
 
+# 14. Dependabot NuGet folders match the tracked .csproj folders.
+function Read-NuGetFolders([string[]]$lines, [string]$layout) {
+    $folders = [Collections.Generic.List[string]]::new()
+    $inList = $false
+    $ecosystem = ''
+    $insideDependabot = $false
+    foreach ($line in $lines) {
+        if ($line.Trim().Length -eq 0 -or $line.TrimStart().StartsWith('#', [StringComparison]::Ordinal)) { continue }
+        if ($layout -ceq 'ci-config') {
+            if ($line -match '^\S') { $insideDependabot = $line -match '^dependabot:\s*$'; $inList = $false; continue }
+            if (-not $insideDependabot) { continue }
+            if ($line -match '^\s+([A-Za-z][\w-]*):\s*$') { $inList = $Matches[1] -ceq 'nuget'; continue }
+        } else {
+            if ($line -match '^\s*-?\s*package-ecosystem:\s*["'']?([\w-]+)') { $ecosystem = $Matches[1]; $inList = $false; continue }
+            if ($line -match '^\s+directory:\s*["'']?(/[^"''\s]*)') { if ($ecosystem -ceq 'nuget') { $folders.Add($Matches[1]) }; continue }
+            if ($line -match '^\s+directories:\s*$') { $inList = $ecosystem -ceq 'nuget'; continue }
+        }
+        if ($inList -and $line -match '^\s+-\s+["'']?(/[^"''\s]*)["'']?\s*$') { $folders.Add($Matches[1]); continue }
+        $inList = $false
+    }
+    return ,$folders.ToArray()
+}
+$selfCiConfig = Read-NuGetFolders @('parts:', '  dotnet-test:', '    paths:', '      - /Ignored', 'dependabot:', '  nuget:', '    - /Src/A', '    - /Tools/B', '  github-actions:', '    - /') 'ci-config'
+$selfDependabot = Read-NuGetFolders @('version: 2', 'updates:', '  - package-ecosystem: github-actions', '    directories:', '      - /', '  - package-ecosystem: nuget', '    directories:', '      - /Src/A', '      - /Tools/B', '    schedule:', '      interval: weekly') 'dependabot'
+if (($selfCiConfig -join ',') -cne '/Src/A,/Tools/B' -or ($selfDependabot -join ',') -cne '/Src/A,/Tools/B') {
+    Fail "The Dependabot folder check failed its self-test (ci-config: $($selfCiConfig -join ','); dependabot: $($selfDependabot -join ','))"
+}
+$projectFolders = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+foreach ($project in (Get-TrackedFiles @('*.csproj') 'that every tracked .csproj folder is listed for Dependabot')) {
+    $folder = [IO.Path]::GetDirectoryName($project).Replace('\', '/')
+    [void]$projectFolders.Add('/' + $folder)
+}
+if ($projectFolders.Count -lt 3) {
+    Fail "The Dependabot folder check found $($projectFolders.Count) tracked .csproj folders; expected at least 3"
+}
+foreach ($source in @(
+    @{ Path = '.github/ci-config.yml'; Layout = 'ci-config'; Where = 'the dependabot nuget list' },
+    @{ Path = '.github/dependabot.yml'; Layout = 'dependabot'; Where = 'the nuget directories list' }
+)) {
+    $full = Join-Path $Root $source.Path
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+        Fail "Missing $($source.Path), so the Dependabot folder check cannot compare it with the tracked .csproj folders"
+        continue
+    }
+    $listed = [Collections.Generic.HashSet[string]]::new([string[]](Read-NuGetFolders ([IO.File]::ReadAllLines($full)) $source.Layout), [StringComparer]::Ordinal)
+    foreach ($folder in $projectFolders) {
+        if (-not $listed.Contains($folder)) {
+            Fail "$($source.Path): $folder holds a tracked .csproj but is missing from $($source.Where). Add it there."
+        }
+    }
+    $listedSorted = Sort-Ordinal @($listed)
+    foreach ($folder in $listedSorted) {
+        if (-not $projectFolders.Contains($folder)) {
+            Fail "$($source.Path): $folder is listed in $($source.Where) but holds no tracked .csproj. Remove it."
+        }
+    }
+}
+
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Host "FAIL: $_" }
     exit 1
 }
-Write-Host "PASS: code hygiene and architecture checks passed across $($srcFiles.Count) Src files, $($testFiles.Count) test files, and $($toolFiles.Count) Tools files (logging, constants, native button text, no source-scraping tests, reflection and Harmony seam, no partial types, no forbidden directives, no null-forgiving operators, comment hygiene, God-locator ban, layer seams, MSBuild guardrails, .editorconfig severities, wrapped Railroader APIs, lowercase extensions)"
+Write-Host "PASS: code hygiene and architecture checks passed across $($srcFiles.Count) Src files, $($testFiles.Count) test files, and $($toolFiles.Count) Tools files (logging, constants, native button text, no source-scraping tests, reflection and Harmony seam, no partial types, no forbidden directives, no null-forgiving operators, comment hygiene, God-locator ban, layer seams, MSBuild guardrails, .editorconfig severities, wrapped Railroader APIs, lowercase extensions, Dependabot folders)"
