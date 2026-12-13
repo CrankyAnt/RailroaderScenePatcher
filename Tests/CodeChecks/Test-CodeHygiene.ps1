@@ -1148,7 +1148,7 @@ foreach ($api in $wrappedApis) {
 
 # 13. Lowercase extensions on tracked source and configuration files, so CI path filters see them.
 $checkedExtensions = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-foreach ($ext in @('.cs', '.csproj', '.props', '.targets', '.json', '.ps1', '.psm1', '.py', '.yml', '.yaml', '.editorconfig')) {
+foreach ($ext in @('.cs', '.csproj', '.props', '.targets', '.json', '.ps1', '.psm1', '.py', '.toml', '.yml', '.yaml', '.editorconfig')) {
     [void]$checkedExtensions.Add($ext)
 }
 $trackedInFolders = Get-TrackedFiles @('Src', 'Tests', 'Tools') 'that every tracked file has a lowercase extension'
