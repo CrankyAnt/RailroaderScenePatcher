@@ -27,7 +27,12 @@ parts:
           - Tests/**/*.cs
           - Tests/**/*.csproj
           - Tools/**/*.cs
-          - Tools/**/*.csproj
+          - Src/RailroaderScenePatcher.Core/**/*.props
+          - Src/RailroaderScenePatcher.Core/**/*.targets
+          - Src/RailroaderScenePatcher/**/*.props
+          - Src/RailroaderScenePatcher/**/*.targets
+          - Tests/RailroaderScenePatcher.Core.Tests/**/*.props
+          - Tests/RailroaderScenePatcher.Core.Tests/**/*.targets
           - Tests/CodeChecks/**
           - Directory.Build.props
           - '**/.editorconfig'
