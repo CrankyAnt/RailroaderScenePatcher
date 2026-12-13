@@ -99,7 +99,7 @@ internal static class NativeSceneObjects {
         if (candidate == Candidate.None) return null;
         var go = c.gameObject;
         var starter = candidate == Candidate.Marker && starters.Use(c) == StarterUse.Used;
-        if (!SceneObjectRules.InScope(Facts(go), starter)) return null;
+        if (!InScope(go, starter)) return null;
         return candidate switch {
             Candidate.Transform => TransformGroupFamily(go) ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null),
             Candidate.Milepost => SceneFamilies.Milepost,
