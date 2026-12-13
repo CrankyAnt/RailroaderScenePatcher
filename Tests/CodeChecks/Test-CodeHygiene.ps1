@@ -16,7 +16,8 @@
 # 10. layer dependency seams in Src/RailroaderScenePatcher/;
 # 11. no MSBuild guardrail bypass in Directory.Build.props or project files, no diagnostic suppression in any .editorconfig,
 #     and no .editorconfig below the repository root that Roslyn reads as a root (root = true in its preamble);
-# 12. Graph.RemoveNamedLocation and TrackMarker.Location assignments stay behind their Railroader/ wrappers.
+# 12. Graph.RemoveNamedLocation and TrackMarker.Location assignments stay behind their Railroader/ wrappers;
+# 13. tracked source and configuration files under Src/, Tests/, and Tools/ have lowercase extensions.
 param([string]$Root = (Join-Path $PSScriptRoot '../..'))
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
 $ErrorActionPreference = 'Stop'
@@ -41,6 +42,20 @@ function Sort-Ordinal([string[]]$items) {
     }
     $list.Sort([StringComparer]::Ordinal)
     return ,$list.ToArray()
+}
+
+function Get-TrackedFiles([string[]]$pathspecs, [string]$purpose) {
+    $info = [Diagnostics.ProcessStartInfo]::new('git')
+    foreach ($argument in @('-C', $Root, 'ls-files', '-z', '--') + $pathspecs) { $info.ArgumentList.Add($argument) }
+    $info.RedirectStandardOutput = $true
+    $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+    $process = [Diagnostics.Process]::Start($info)
+    $files = $process.StandardOutput.ReadToEnd().Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) {
+        Fail "git ls-files failed with exit code $($process.ExitCode), so the check cannot confirm $purpose"
+    }
+    return ,$files
 }
 
 function Read-JsonArray([string]$path, [string]$label) {
@@ -352,17 +367,7 @@ $toolFiles = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Tools') -Recurse -Fi
 # The scan covers every tracked C# file under Src/, Tests/, and Tools/, wherever a project compiles it from.
 $scannedCSharp = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) { [void]$scannedCSharp.Add((Get-RelativePath $file.FullName)) }
-$gitInfo = [Diagnostics.ProcessStartInfo]::new('git')
-foreach ($argument in @('-C', $Root, 'ls-files', '-z', '--', 'Src/*.cs', 'Tests/*.cs', 'Tools/*.cs')) { $gitInfo.ArgumentList.Add($argument) }
-$gitInfo.RedirectStandardOutput = $true
-$gitInfo.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
-$git = [Diagnostics.Process]::Start($gitInfo)
-$trackedCSharp = $git.StandardOutput.ReadToEnd().Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
-$git.WaitForExit()
-$lsFilesExit = $git.ExitCode
-if ($lsFilesExit -ne 0) {
-    Fail "git ls-files failed with exit code $lsFilesExit, so the check cannot confirm that it scans every tracked C# file"
-}
+$trackedCSharp = Get-TrackedFiles @('Src/*.cs', 'Tests/*.cs', 'Tools/*.cs') 'that it scans every tracked C# file'
 foreach ($tracked in $trackedCSharp) {
     if ($scannedCSharp.Contains($tracked) -or -not (Test-Path -LiteralPath (Join-Path $Root $tracked) -PathType Leaf)) { continue }
     Fail "${tracked}: tracked C# file that the hygiene scan does not read. Include it in the file collection of Tests/CodeChecks/Test-CodeHygiene.ps1."
@@ -1064,8 +1069,25 @@ foreach ($api in $wrappedApis) {
     }
 }
 
+# 13. Lowercase extensions on tracked source and configuration files, so CI path filters see them.
+$checkedExtensions = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($ext in @('.cs', '.csproj', '.props', '.targets', '.json', '.ps1', '.psm1', '.py', '.yml', '.yaml', '.editorconfig')) {
+    [void]$checkedExtensions.Add($ext)
+}
+$trackedInFolders = Get-TrackedFiles @('Src', 'Tests', 'Tools') 'that every tracked file has a lowercase extension'
+if ($trackedInFolders.Count -le 300) {
+    Fail "The extension scan read $($trackedInFolders.Count) tracked files under Src/, Tests/, and Tools/; expected >300"
+}
+foreach ($tracked in $trackedInFolders) {
+    $extension = [IO.Path]::GetExtension($tracked)
+    $lower = $extension.ToLowerInvariant()
+    if ($checkedExtensions.Contains($lower) -and $extension -cne $lower) {
+        Fail "${tracked}: extension $extension is not lowercase, so case-sensitive CI path filters on *$lower miss it. Rename the file to end in $lower."
+    }
+}
+
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Host "FAIL: $_" }
     exit 1
 }
-Write-Host "PASS: code hygiene and architecture checks passed across $($srcFiles.Count) Src files, $($testFiles.Count) test files, and $($toolFiles.Count) Tools files (logging, constants, native button text, no source-scraping tests, reflection and Harmony seam, no partial types, no forbidden directives, no null-forgiving operators, comment hygiene, God-locator ban, layer seams, MSBuild guardrails, .editorconfig severities, wrapped Railroader APIs)"
+Write-Host "PASS: code hygiene and architecture checks passed across $($srcFiles.Count) Src files, $($testFiles.Count) test files, and $($toolFiles.Count) Tools files (logging, constants, native button text, no source-scraping tests, reflection and Harmony seam, no partial types, no forbidden directives, no null-forgiving operators, comment hygiene, God-locator ban, layer seams, MSBuild guardrails, .editorconfig severities, wrapped Railroader APIs, lowercase extensions)"
