@@ -649,7 +649,9 @@ function Find-NullForgiving([string]$relative, [string]$text) {
         $known = $symbols.Count
         $combinations = [Collections.Generic.List[string[]]]::new()
         $combinations.Add([string[]]@())
-        foreach ($symbol in $symbols) { foreach ($subset in $combinations.ToArray()) { $combinations.Add([string[]](@($subset) + $symbol)) } }
+        foreach ($symbol in $symbols) {
+            foreach ($subset in $combinations.ToArray()) { $combinations.Add([string[]](@($subset) + $symbol)) }
+        }
         foreach ($defined in $combinations) {
             $symbolText = if ($defined.Count -eq 0) { 'no symbols' } else { $defined -join ', ' }
             if (-not $parsed.Add($symbolText)) { continue }
