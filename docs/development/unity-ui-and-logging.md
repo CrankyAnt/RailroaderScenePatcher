@@ -9,11 +9,10 @@ Railroader and Unity behavior that the input, UI, overlay, and logging code depe
 - `MapEditorController` and `ObjectPicker` call `ClaimPrimaryPress` in `Update`, after the patcher's `Update`. The patcher reads the claim in `LateUpdate` and acts on the press the next frame (`World/InspectionInputBlocker.cs:248`, `Railroader/UiAccess.cs:54`).
 - `MapEditorController.HandleMouseInput` handles reserved tools and visible gizmo handles, and `PickAt` handles ordinary selection. `ObjectPicker` can activate a world object before it falls back to `TrackContextMenu.TryShow`. Each path needs its own block (`Railroader/WorldInputHooks.cs:62`, `:68`).
 - `GameInput.IsMouseOverUI` blocks clicks, pan, and rotation, and reads the cached `EventSystem` hover state. Take the patcher's native window and drag image out of hit tests before you read it (`World/InspectionInputBlocker.cs:192`, `:223`).
-- `EventSystem` hover includes only canvases with a raycaster. The world overlay has none, so a postfix adds it to `IsMouseOverUI` (`Railroader/WorldInputHooks.cs:172`).
+- `EventSystem` hover includes only canvases with a raycaster. The world overlay has none, so a postfix adds it to `IsMouseOverUI`, only while an inspection holds the pointer and the camera isn't navigating (`Railroader/WorldInputHooks.cs:172`, `World/InspectionInputBlocker.cs:243`).
 - Strategy-camera zoom checks `IsMouseOverGameWindow`, which uses `WindowManager.HitTest` instead of UI raycasts. An invisible native window covers the patcher's own UI (`World/InspectionInputBlocker.cs:101`).
 - A Map Editor reload replaces the `WindowManager` and orphans windows parented to the old one. Renew the native window after a reload (`World/InspectionInputBlocker.cs:121`).
 - `TransformGizmo` clears hover and pointer ownership in its own `Update` while `Visible` is false (`Railroader/WorldInputHooks.cs:227`).
-- In the Map Editor, a mouse button-up over exposed world is a selection click one tick later. The compact window moves only after that (`Core/Editing/CompactRail.cs:89`, `UI/Window/CompactRailController.cs:61`).
 
 ## Unity UI and scenes
 

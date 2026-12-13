@@ -7,7 +7,7 @@ Railroader, Unity, and Harmony behavior that the load, reload, and save code dep
 ## World load and reload
 
 - `ApplyNewGameSetup` places a new game's spawn before `OnWorldLoad` runs. Spawn point changes apply in a prefix on it (`Railroader/NewGameStartHook.cs:19`).
-- `RestoreNotifier` calls `OnEnableWithProperties` before `OnWorldLoad`, and `TrackConstructionScenery` reads its `segmentIds` there at once. `DeferredRestores` skips those calls and hands them back after the patch files apply (`Railroader/DeferredRestores.cs:55`, `:69`).
+- `RestoreNotifier` calls `OnEnableWithProperties` before `OnWorldLoad`, and `TrackConstructionScenery` reads its `segmentIds` there at once. `DeferredRestores` defers such a restore only when its saved segments are off the track and the patch file sets segments that are on it, and hands it back after the patch files apply (`Core/Runtime/DeferredRestores.cs:44`, `Railroader/DeferredRestores.cs:69`).
 - During a map change, Unity can destroy the old host after the next one has started. Shared hooks and flags count or check their owner, so a late release drops only its own share (`Railroader/WorldInputHooks.cs:57`, `Core/Runtime/LocalWorldBinding.cs:75`).
 - `ModAssemblyManager` creates entry points again in the same `AppDomain` and reuses cached assemblies, so static state survives a mod reload. `Unload` removes every hook and resets shared state (`Session/PatcherLifecycle.cs:129`).
 - `AppDomain` data lasts for the whole process. The reload return stores only a JSON string there, never a mod or game type (`Core/Runtime/ReloadReturn.cs:35`).
@@ -18,11 +18,11 @@ Railroader, Unity, and Harmony behavior that the load, reload, and save code dep
 
 - The Map Editor opens `rr/editor-default-map` with its `Patch` layers, and gameplay leaves them out. The patcher finds patch layers by their role (`Railroader/ModScenePatchFiles.cs:45`, `Core/Runtime/PatchEngine.cs:386`).
 - Clicking **Save** writes terrain first, and a terrain failure stops the map writes. The patcher's own save keeps that order (`Session/MapEditorReload.cs:84`, `:89`).
-- The Map Editor rebuilds its title and **Save** button before `UndoManager.DidChange` handlers run, also after Undo and Redo. The patcher refreshes them after its own changes (`Session/Editing.cs:56`, `:111`).
+- The Map Editor refreshes its title and **Save** button in its own `UndoManager.DidChange` handler, which runs before the patcher's, also after Undo and Redo. The patcher refreshes them again after its own changes (`Session/Editing.cs:56`, `:111`).
 - `UndoManager` stalls when an operation throws. The session then reports that the history can't be recovered (`Core/Editing/PatchEditing.cs:1875`).
 
 ## Harmony hooks
 
-- An exception from a Harmony prefix skips the game's method and reaches its caller. Prefixes catch their own failures so the game's method still runs (`Railroader/DeferredRestores.cs:57`, `Railroader/NewGameStartHook.cs:32`).
+- An exception from a Harmony prefix skips the game's method and reaches its caller. The prefixes of `DeferredRestores` and `NewGameStartHook` catch their own failures so the game's method still runs (`Railroader/DeferredRestores.cs:57`, `Railroader/NewGameStartHook.cs:32`).
 - The Map Editor save prefix is the exception. `BeginSave` throws to refuse a save, which stops the native write (`Railroader/MapEditorEditingHooks.cs:66`, `Core/Editing/PatchEditing.cs:1950`).
 - A tool that runs without `0Harmony` keeps every HarmonyLib reference in one class, so its other types still load (`Tools/PerformanceProbe/PerformanceEntry.cs:48`).
