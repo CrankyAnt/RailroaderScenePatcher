@@ -420,8 +420,8 @@ foreach ($folder in $compiledFolders) {
         Fail "The constant scan found no files in $folder"
     }
 }
-$buildProps = Join-Path $Root 'Directory.Build.props'
-if (Test-Path -LiteralPath $buildProps -PathType Leaf) { $tracked.Add($buildProps) }
+$rootBuildProps = Join-Path $Root 'Directory.Build.props'
+if (Test-Path -LiteralPath $rootBuildProps -PathType Leaf) { $tracked.Add($rootBuildProps) }
 
 foreach ($filePath in $tracked) {
     $relative = Get-RelativePath $filePath
@@ -1146,7 +1146,7 @@ if ((Find-MsBuildBypasses '<PropertyGroup><Nullable>enable</Nullable><EnableNETA
 }
 
 $msbuildFiles = [Collections.Generic.List[string]]::new()
-if (Test-Path -LiteralPath $buildProps -PathType Leaf) { $msbuildFiles.Add($buildProps) }
+if (Test-Path -LiteralPath $rootBuildProps -PathType Leaf) { $msbuildFiles.Add($rootBuildProps) }
 foreach ($folder in @('Src', 'Tests')) {
     foreach ($proj in @(Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Recurse -File -Filter '*.csproj')) {
         $rel = Get-RelativePath $proj.FullName
