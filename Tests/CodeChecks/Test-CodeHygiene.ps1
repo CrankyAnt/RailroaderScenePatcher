@@ -348,6 +348,25 @@ $testFiles = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Tests') -Recurse -Fi
 $toolFiles = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Tools') -Recurse -File -Filter '*.cs' |
     Where-Object { -not (Is-BuildArtifact (Get-RelativePath $_.FullName)) })
 
+# The scan covers every tracked C# file under Src/, Tests/, and Tools/, wherever a project compiles it from.
+$scannedCSharp = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) { [void]$scannedCSharp.Add((Get-RelativePath $file.FullName)) }
+$consoleEncoding = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $trackedCSharp = @(git -C $Root -c core.quotepath=off ls-files -- 'Src/*.cs' 'Tests/*.cs' 'Tools/*.cs')
+    $lsFilesExit = $LASTEXITCODE
+} finally {
+    [Console]::OutputEncoding = $consoleEncoding
+}
+if ($lsFilesExit -ne 0) {
+    Fail "git ls-files failed with exit code $lsFilesExit, so the check cannot confirm that it scans every tracked C# file"
+}
+foreach ($tracked in $trackedCSharp) {
+    if ($scannedCSharp.Contains($tracked) -or -not (Test-Path -LiteralPath (Join-Path $Root $tracked) -PathType Leaf)) { continue }
+    Fail "${tracked}: tracked C# file that the hygiene scan does not read. Include it in the file collection of Tests/CodeChecks/Test-CodeHygiene.ps1."
+}
+
 # Cache lexed lines per relative path
 $scannedByRel = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
 foreach ($file in @($srcFiles) + @($testFiles)) {
@@ -648,17 +667,6 @@ function Find-NullForgiving([string]$relative, [string]$text) {
     return ,@($byPosition.Values)
 }
 
-$nullForgivingScope = @(@($srcFiles) + @($testFiles) + @($toolFiles) | ForEach-Object { Get-RelativePath $_.FullName })
-foreach ($folder in @('Src', 'Tests', 'Tools')) {
-    foreach ($project in @(Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Recurse -File -Filter '*.csproj')) {
-        $rel = Get-RelativePath $project.FullName
-        if (Is-BuildArtifact $rel) { continue }
-        $projectFolder = $rel.Substring(0, $rel.LastIndexOf('/') + 1)
-        if (-not ($nullForgivingScope | Where-Object { $_.StartsWith($projectFolder, [StringComparison]::Ordinal) })) {
-            Fail "${rel}: the null-forgiving scan found no C# file in this project's folder"
-        }
-    }
-}
 foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) {
     $relative = Get-RelativePath $file.FullName
     $occurrences = Find-NullForgiving $relative ([IO.File]::ReadAllText($file.FullName))
