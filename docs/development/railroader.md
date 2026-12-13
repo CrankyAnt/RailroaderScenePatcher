@@ -26,7 +26,7 @@ Railroader 0.6.3 behavior that the patcher depends on.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys all children of its `meshContainer`, scene-saved ones too.
 - `TrackCurveMeshBuilder` generates on culling events while it has no renderers and is visible or within band 1.
-- `GraphView.LocationByMoving` treats landing on a segment end as crossing it, so a dead end throws `EndOfTrack` unless clamped.
+- `GraphView.LocationByMoving` throws `EndOfTrack` on reaching a dead end, unless `Clamp` stops or `Unclamped` continues.
 - `GradeCrossingController` plays its bell from a child at the controller's position.
 - `IntegerLoopingPlayer.OnDisable` destroys the split clips it owns.
 - `GradeCrossingController` configures its bell when its async audio load finishes, overwriting an earlier `Configure`.
@@ -49,8 +49,8 @@ Railroader 0.6.3 behavior that the patcher depends on.
 - `ObjectPicker` claims the primary press while a gizmo is hovered or dragged, `MapEditorController` only for presses it handles.
 - A secondary click activates the pickable under the mouse, or else `TrackContextMenu.TryShow` opens over track only.
 - `GameInput.IsMouseOverUI` counts `UI`-layer hits and UI Toolkit panel picks.
-- Over UI, the strategy camera starts no pan or rotation, but continues a running drag.
-- Strategy-camera wheel zoom checks only `WindowManager.HitTest` window rectangles.
+- The pointer over UI blocks new strategy-camera mouse drags, but not keyboard input or running drags.
+- Strategy-camera wheel zoom checks screen bounds, then `WindowManager.HitTest` outside photo mode.
 - `StrategyCameraController.Update` overwrites its movement input every frame.
 - A hidden `TransformGizmo` releases hover and pointer ownership.
 - A Map Editor relaunch destroys windows parented to the old `WindowManager`.
