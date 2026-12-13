@@ -13,7 +13,9 @@ Reference and instructions for working on Railroader Scene Patcher and its devel
 
 ## Rules
 
-- Never write code walkthroughs, class/method lists, test lists, or one-off build measurements.
-- Keep every file under 60 lines and 450 words, using short bullets (~20 words per sentence).
-- When updating a file, review it in full. Integrate new facts, keep current ones, and remove obsolete ones.
-- Add material to an existing file when it fits. If you add a file for a new topic, update this list.
+- Never write code walkthroughs, class or method lists, test lists, or one-off build measurements.
+- Never write `:line` references, explanations of this repository's own code, or general Unity, C#, or Harmony knowledge.
+- Record game quirks only in `railroader.md`, which stays at most 600 words and is never split to escape that limit.
+- Keep every other document in this folder at most 300 words, with sentences of about 20 words.
+- Review a file in full when you update it, and remove every fact that no longer holds.
+- List every document in this folder under Contents.
