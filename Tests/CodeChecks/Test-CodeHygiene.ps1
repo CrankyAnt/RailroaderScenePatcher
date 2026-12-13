@@ -16,7 +16,7 @@
 # 10. layer dependency seams in Src/RailroaderScenePatcher/;
 # 11. no MSBuild guardrail bypass in Directory.Build.props or project files, no diagnostic suppression in any .editorconfig,
 #     and no .editorconfig below the repository root that Roslyn reads as a root (root = true in its preamble);
-# 12. Graph.RemoveNamedLocation and TrackMarker.Location assignments stay behind their Railroader/ wrappers;
+# 12. Graph.RemoveNamedLocation and TrackMarker.Location writes stay behind their Railroader/ wrappers;
 # 13. tracked source and configuration files under Src/, Tests/, and Tools/ have lowercase extensions;
 # 14. every tracked .csproj folder is listed for NuGet in .github/ci-config.yml (dependabot) and .github/dependabot.yml,
 #     and both lists name no other folder.
@@ -646,12 +646,11 @@ function Add-ConditionalSymbols($syntaxRoot, $symbols) {
 $maxConditionalSymbols = 8
 
 # Parses under every combination of the symbols seen so far until no parse shows a new one, since a symbol can sit in code
-# that only another symbol uncovers.
-function Find-NullForgiving([string]$relative, [string]$text) {
-    $lines = $text -split '\r?\n'
+# that only another symbol uncovers. Returns one entry per parse with its syntax root and the symbols it defined.
+function Read-SyntaxBranches([string]$relative, [string]$text) {
     $symbols = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     $parsed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $byPosition = [Collections.Generic.SortedDictionary[int, hashtable]]::new()
+    $branches = [Collections.Generic.List[hashtable]]::new()
     do {
         $known = $symbols.Count
         $combinations = [Collections.Generic.List[string[]]]::new()
@@ -664,30 +663,44 @@ function Find-NullForgiving([string]$relative, [string]$text) {
             if (-not $parsed.Add($symbolText)) { continue }
             $syntaxRoot = (Read-CSharpTree $relative $text $defined).GetRoot()
             Add-ConditionalSymbols $syntaxRoot $symbols
-            for ($at = $text.IndexOf('!'); $at -ge 0; $at = $text.IndexOf('!', $at + 1)) {
-                if ($byPosition.ContainsKey($at)) { continue }
-                $token = $syntaxRoot.FindToken($at)
-                if ($token.SpanStart -ne $at -or $null -eq $token.Parent -or
-                    [Microsoft.CodeAnalysis.CSharp.CSharpExtensions]::Kind($token.Parent) -ne $suppressNullableWarning) { continue }
-                $line = $token.GetLocation().GetLineSpan().StartLinePosition.Line
-                $byPosition[$at] = @{
-                    LineNumber = $line + 1
-                    Text       = $token.Parent.ToString() -replace '\s+', ' '
-                    Raw        = $lines[$line]
-                    Symbols    = $symbolText
-                }
-            }
+            $branches.Add(@{ Root = $syntaxRoot; Symbols = $symbolText })
         }
     } while ($symbols.Count -gt $known -and $symbols.Count -le $maxConditionalSymbols)
     if ($symbols.Count -gt $maxConditionalSymbols) {
-        Fail "${relative}: its #if and #elif directives name $($symbols.Count) or more conditional symbols, more than the $maxConditionalSymbols the null-forgiving check combines, so it cannot read every branch of this file"
+        Fail "${relative}: its #if and #elif directives name $($symbols.Count) or more conditional symbols, more than the $maxConditionalSymbols the syntax checks combine, so they cannot read every branch of this file"
+    }
+    return ,$branches.ToArray()
+}
+
+function Find-NullForgiving([string]$text, [object[]]$branches) {
+    $lines = $text -split '\r?\n'
+    $byPosition = [Collections.Generic.SortedDictionary[int, hashtable]]::new()
+    foreach ($branch in $branches) {
+        $syntaxRoot = $branch.Root
+        for ($at = $text.IndexOf('!'); $at -ge 0; $at = $text.IndexOf('!', $at + 1)) {
+            if ($byPosition.ContainsKey($at)) { continue }
+            $token = $syntaxRoot.FindToken($at)
+            if ($token.SpanStart -ne $at -or $null -eq $token.Parent -or
+                [Microsoft.CodeAnalysis.CSharp.CSharpExtensions]::Kind($token.Parent) -ne $suppressNullableWarning) { continue }
+            $line = $token.GetLocation().GetLineSpan().StartLinePosition.Line
+            $byPosition[$at] = @{
+                LineNumber = $line + 1
+                Text       = $token.Parent.ToString() -replace '\s+', ' '
+                Raw        = $lines[$line]
+                Symbols    = $branch.Symbols
+            }
+        }
     }
     return ,@($byPosition.Values)
 }
 
+$syntaxByRel = [Collections.Generic.Dictionary[string, hashtable]]::new([StringComparer]::Ordinal)
 foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) {
     $relative = Get-RelativePath $file.FullName
-    $occurrences = Find-NullForgiving $relative ([IO.File]::ReadAllText($file.FullName))
+    $text = [IO.File]::ReadAllText($file.FullName)
+    $branches = Read-SyntaxBranches $relative $text
+    $syntaxByRel[$relative] = @{ Text = $text; Branches = $branches }
+    $occurrences = Find-NullForgiving $text $branches
     foreach ($occurrence in $occurrences) {
         $suppressions.Add(@{
             File     = $relative
@@ -1029,44 +1042,106 @@ foreach ($ecPath in $editorConfigFiles) {
     }
 }
 
-# 12. Railroader APIs that only their Railroader/ wrappers call.
+# 12. Railroader APIs that only their Railroader/ wrappers use, read from the syntax of every #if branch: any member
+#     access to RemoveNamedLocation, and any write to a Location member (=, ??=, compound, deconstruction, or an object
+#     or with initializer). Comments and strings never match because only identifier tokens count.
+function Test-MemberName($name) {
+    $parent = $name.Parent
+    return ($parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax] -or
+        $parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.MemberBindingExpressionSyntax]) -and [object]::ReferenceEquals($parent.Name, $name)
+}
+
+function Test-AssignedTarget($node) {
+    $current = $node
+    while ($current.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.ParenthesizedExpressionSyntax]) { $current = $current.Parent }
+    $parent = $current.Parent
+    if ($parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax]) { return [object]::ReferenceEquals($parent.Left, $current) }
+    if ($parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax] -and
+        $parent.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.TupleExpressionSyntax]) { return Test-AssignedTarget $parent.Parent }
+    return $false
+}
+
+function Find-WrappedApiUses([string]$text, [object[]]$branches, [string]$identifier, [bool]$writesOnly) {
+    $lines = $text -split '\r?\n'
+    $found = [Collections.Generic.SortedDictionary[int, hashtable]]::new()
+    foreach ($branch in $branches) {
+        for ($at = $text.IndexOf($identifier, [StringComparison]::Ordinal); $at -ge 0;
+            $at = $text.IndexOf($identifier, $at + 1, [StringComparison]::Ordinal)) {
+            $token = $branch.Root.FindToken($at)
+            if ($token.ValueText -cne $identifier -or $token.Span.End -ne $at + $identifier.Length -or
+                $token.Parent -isnot [Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax] -or $found.ContainsKey($token.SpanStart)) { continue }
+            $name = $token.Parent
+            $hit = if (-not $writesOnly) { Test-MemberName $name }
+            elseif (Test-MemberName $name) { Test-AssignedTarget $name.Parent }
+            else {
+                $name.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax] -and
+                [object]::ReferenceEquals($name.Parent.Left, $name) -and
+                $name.Parent.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.InitializerExpressionSyntax]
+            }
+            if (-not $hit) { continue }
+            $line = $token.GetLocation().GetLineSpan().StartLinePosition.Line
+            $found[$token.SpanStart] = @{ LineNumber = $line + 1; Raw = $lines[$line] }
+        }
+    }
+    return ,@($found.Values)
+}
+
 $wrappedApis = @(
     @{
-        Name    = 'Graph.RemoveNamedLocation'
-        Regex   = [regex]::new('\.RemoveNamedLocation\s*\(', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-        Files   = @($srcFiles) + @($testFiles)
-        Wrapper = 'TrackGraphAccess.RemoveAllNamedLocationsForId or TrackGraphAccess.RemoveOwnNamedLocation'
+        Name       = 'Graph.RemoveNamedLocation'
+        Identifier = 'RemoveNamedLocation'
+        WritesOnly = $false
+        Files      = @($srcFiles) + @($testFiles) + @($toolFiles)
+        Wrapper    = 'TrackGraphAccess.RemoveAllNamedLocationsForId or TrackGraphAccess.RemoveOwnNamedLocation'
     },
     @{
-        Name    = 'the TrackMarker.Location setter'
-        Regex   = [regex]::new('\.\s*Location\s*=', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-        Files   = $modFiles
-        Wrapper = 'NativeMarkerLocation.Write or NativeMarkerLocation.Clear'
+        Name       = 'the TrackMarker.Location setter'
+        Identifier = 'Location'
+        WritesOnly = $true
+        Files      = $modFiles
+        Wrapper    = 'NativeMarkerLocation.Write or NativeMarkerLocation.Clear'
     }
 )
 $wrappedSelfTests = @(
-    @{ Api = 0; Line = 'void Unregister(object target) => Graph().RemoveNamedLocation(MarkerOf(target).id);'; Hit = $true },
-    @{ Api = 0; Line = 'void Unregister(object target) => TrackGraphAccess.RemoveOwnNamedLocation(Graph(), MarkerOf(target));'; Hit = $false },
-    @{ Api = 0; Line = 'var text = "graph.RemoveNamedLocation(id)";'; Hit = $false },
-    @{ Api = 1; Line = 'else marker.Location = null;'; Hit = $true },
-    @{ Api = 1; Line = 'pads[i] . Location = null;'; Hit = $true },
-    @{ Api = 1; Line = 'var current = m.Location ?? throw new InvalidOperationException("The marker location does not resolve");'; Hit = $false },
-    @{ Api = 1; Line = 'var segment = marker.Location?.segment;'; Hit = $false }
+    @{ Api = 0; Hit = $true; Text = 'Graph().RemoveNamedLocation(MarkerOf(target).id);' },
+    @{ Api = 0; Hit = $true; Text = 'graph. RemoveNamedLocation(id);' },
+    @{ Api = 0; Hit = $true; Text = ('graph', '    .RemoveNamedLocation(id);') -join "`n" },
+    @{ Api = 0; Hit = $true; Text = 'graph?.RemoveNamedLocation(id);' },
+    @{ Api = 0; Hit = $true; Text = 'Action<string> remove = graph.RemoveNamedLocation;' },
+    @{ Api = 0; Hit = $false; Text = 'TrackGraphAccess.RemoveAllNamedLocationsForId(Graph(), MarkerOf(target).id);' },
+    @{ Api = 0; Hit = $false; Text = 'TrackGraphAccess.RemoveOwnNamedLocation(Graph(), marker);' },
+    @{ Api = 0; Hit = $false; Text = 'var text = "graph.RemoveNamedLocation(id)";' },
+    @{ Api = 0; Hit = $false; Text = '// graph.RemoveNamedLocation(id)' },
+    @{ Api = 1; Hit = $true; Text = 'marker.Location = null;' },
+    @{ Api = 1; Hit = $true; Text = 'pads[i] . Location = null;' },
+    @{ Api = 1; Hit = $true; Text = 'marker.Location ??= fallback;' },
+    @{ Api = 1; Hit = $true; Text = ('marker', '    .Location = null;') -join "`n" },
+    @{ Api = 1; Hit = $true; Text = 'var holder = new Holder { Location = null };' },
+    @{ Api = 1; Hit = $true; Text = 'var copy = marker with { Location = null };' },
+    @{ Api = 1; Hit = $true; Text = '(marker.Location, count) = (null, 0);' },
+    @{ Api = 1; Hit = $false; Text = 'if (marker.Location == null) return;' },
+    @{ Api = 1; Hit = $false; Text = 'var current = m.Location ?? fallback;' },
+    @{ Api = 1; Hit = $false; Text = 'var segment = marker.Location?.segment;' },
+    @{ Api = 1; Hit = $false; Text = 'var text = "marker.Location = null";' },
+    @{ Api = 1; Hit = $false; Text = 'NativeMarkerLocation.Clear(marker);' },
+    @{ Api = 1; Hit = $false; Text = 'var location = new Location(segment, 1f, end);' },
+    @{ Api = 1; Hit = $false; Text = 'span.TrackLocation = other;' },
+    @{ Api = 1; Hit = $false; Text = 'var anonymous = new { Location = current };' }
 )
 foreach ($sample in $wrappedSelfTests) {
     $api = $wrappedApis[$sample.Api]
-    if ($api.Regex.IsMatch((Invoke-CSharpLineScan @($sample.Line))[0].Code) -ne $sample.Hit) {
-        Fail "The wrapped Railroader API check for $($api.Name) failed its self-test on: $($sample.Line)"
+    $uses = Find-WrappedApiUses $sample.Text (Read-SyntaxBranches 'wrapped-api-self-test.cs' $sample.Text) $api.Identifier $api.WritesOnly
+    if (($uses.Count -gt 0) -ne $sample.Hit) {
+        Fail "The wrapped Railroader API check for $($api.Name) failed its self-test on: $($sample.Text -replace '\s+', ' ')"
     }
 }
 foreach ($api in $wrappedApis) {
     foreach ($file in $api.Files) {
         $relative = Get-RelativePath $file.FullName
         if ($relative.StartsWith('Src/RailroaderScenePatcher/Railroader/', [StringComparison]::Ordinal)) { continue }
-        foreach ($entry in $scannedByRel[$relative]) {
-            if ($api.Regex.IsMatch($entry.Code)) {
-                Fail "${relative}:$($entry.LineNumber): uses $($api.Name) outside Src/RailroaderScenePatcher/Railroader/. Use $($api.Wrapper): $($entry.Raw.Trim())"
-            }
+        $syntax = $syntaxByRel[$relative]
+        foreach ($use in (Find-WrappedApiUses $syntax.Text $syntax.Branches $api.Identifier $api.WritesOnly)) {
+            Fail "${relative}:$($use.LineNumber): uses $($api.Name) outside Src/RailroaderScenePatcher/Railroader/. Use $($api.Wrapper): $($use.Raw.Trim())"
         }
     }
 }
