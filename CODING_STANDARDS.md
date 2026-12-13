@@ -17,7 +17,7 @@ Repository-specific C# and Unity rules for `RailroaderScenePatcher`. Follow thes
 - `Src/RailroaderScenePatcher/UI/`: windows, panels, and outliner. Never depends directly on `Railroader/`; read and act through `Core` models or narrow `Session` capability interfaces.
 - `Src/RailroaderScenePatcher/Session/`: composition root that wires the layers together.
 - `Src/` has no code, hooks, or widened visibility solely for `Tools/` or `Tests/`; dependencies run only from `Tools/` and `Tests/` into `Src/`.
-- The one exception is the `SCENE_FAULTS` / `SCENE_PATCHER_FAULTS` fault-injection hooks: compiled only when `-p:SceneFaults=true` (fault tests and `SceneFaultSwitch`), never into normal Release builds, so `Damage` recovery paths stay testable.
+- The one exception is the `SCENE_PATCHER_FAULTS` fault-injection hooks: compiled only when `-p:SceneFaults=true` (fault tests and `SceneFaultSwitch`), never into normal Release builds, so `Damage` recovery paths stay testable.
 
 ## Compiler, nullable, analyzers, and Unity safety
 
