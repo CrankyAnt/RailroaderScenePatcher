@@ -658,8 +658,16 @@ function Find-NullForgiving([string]$relative, [string]$text) {
     return ,@($byPosition.Values)
 }
 
-if ($toolFiles.Count -le 20) {
-    Fail "The null-forgiving scan read $($toolFiles.Count) Tools C# files; expected >20"
+$nullForgivingScope = @(@($srcFiles) + @($testFiles) + @($toolFiles) | ForEach-Object { Get-RelativePath $_.FullName })
+foreach ($folder in @('Src', 'Tests', 'Tools')) {
+    foreach ($project in @(Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Recurse -File -Filter '*.csproj')) {
+        $rel = Get-RelativePath $project.FullName
+        if (Is-BuildArtifact $rel) { continue }
+        $projectFolder = $rel.Substring(0, $rel.LastIndexOf('/') + 1)
+        if (-not ($nullForgivingScope | Where-Object { $_.StartsWith($projectFolder, [StringComparison]::Ordinal) })) {
+            Fail "${rel}: the null-forgiving scan found no C# file in this project's folder"
+        }
+    }
 }
 foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) {
     $relative = Get-RelativePath $file.FullName
