@@ -637,14 +637,23 @@ function Get-ConditionalSymbols($syntaxRoot) {
     return ,([string[]]@($symbols))
 }
 
+# A file whose directives name more symbols would need more than 2^8 = 256 parses, so it fails instead.
+$maxConditionalSymbols = 8
+
 function Find-NullForgiving([string]$relative, [string]$text) {
     $lines = $text -split '\r?\n'
     $plainTree = Read-CSharpTree $relative $text @()
     $conditionalSymbols = Get-ConditionalSymbols $plainTree.GetRoot()
+    $combinations = [Collections.Generic.List[string[]]]::new()
+    $combinations.Add([string[]]@())
+    if ($conditionalSymbols.Count -gt $maxConditionalSymbols) {
+        Fail "${relative}: its #if and #elif directives name $($conditionalSymbols.Count) conditional symbols, more than the $maxConditionalSymbols the null-forgiving check combines, so it read this file with no symbols defined only"
+    } else {
+        foreach ($symbol in $conditionalSymbols) { foreach ($subset in $combinations.ToArray()) { $combinations.Add([string[]](@($subset) + $symbol)) } }
+    }
     $byPosition = [Collections.Generic.SortedDictionary[int, hashtable]]::new()
-    for ($combination = 0; $combination -lt (1 -shl $conditionalSymbols.Count); $combination++) {
-        $defined = [string[]]@(for ($bit = 0; $bit -lt $conditionalSymbols.Count; $bit++) { if ($combination -band (1 -shl $bit)) { $conditionalSymbols[$bit] } })
-        $tree = if ($combination -eq 0) { $plainTree } else { Read-CSharpTree $relative $text $defined }
+    foreach ($defined in $combinations) {
+        $tree = if ($defined.Count -eq 0) { $plainTree } else { Read-CSharpTree $relative $text $defined }
         $symbolText = if ($defined.Count -eq 0) { 'no symbols' } else { $defined -join ', ' }
         $syntaxRoot = $tree.GetRoot()
         for ($at = $text.IndexOf('!'); $at -ge 0; $at = $text.IndexOf('!', $at + 1)) {
