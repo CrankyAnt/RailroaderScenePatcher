@@ -15,7 +15,8 @@
 # 9. no God-locator couplings to PatcherBehaviour or PatchEditingSession in Src/;
 # 10. layer dependency seams in Src/RailroaderScenePatcher/;
 # 11. no MSBuild guardrail bypass in Directory.Build.props or project files, no diagnostic suppression in any .editorconfig,
-#     and no .editorconfig below the repository root that Roslyn reads as a root (root = true in its preamble).
+#     and no .editorconfig below the repository root that Roslyn reads as a root (root = true in its preamble);
+# 12. Graph.RemoveNamedLocation and TrackMarker.Location assignments stay behind their Railroader/ wrappers.
 param([string]$Root = (Join-Path $PSScriptRoot '../..'))
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
 $ErrorActionPreference = 'Stop'
@@ -1019,8 +1020,50 @@ foreach ($ecPath in $editorConfigFiles) {
     }
 }
 
+# 12. Railroader APIs that only their Railroader/ wrappers call.
+$wrappedApis = @(
+    @{
+        Name    = 'Graph.RemoveNamedLocation'
+        Regex   = [regex]::new('\.RemoveNamedLocation\s*\(', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+        Files   = @($srcFiles) + @($testFiles)
+        Wrapper = 'TrackGraphAccess.RemoveAnyNamedLocation or TrackGraphAccess.RemoveOwnNamedLocation'
+    },
+    @{
+        Name    = 'the TrackMarker.Location setter'
+        Regex   = [regex]::new('\.\s*Location\s*=', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+        Files   = $modFiles
+        Wrapper = 'NativeMarkerLocation.Write or NativeMarkerLocation.Clear'
+    }
+)
+$wrappedSelfTests = @(
+    @{ Api = 0; Line = 'void Unregister(object target) => Graph().RemoveNamedLocation(MarkerOf(target).id);'; Hit = $true },
+    @{ Api = 0; Line = 'void Unregister(object target) => TrackGraphAccess.RemoveOwnNamedLocation(Graph(), MarkerOf(target));'; Hit = $false },
+    @{ Api = 0; Line = 'var text = "graph.RemoveNamedLocation(id)";'; Hit = $false },
+    @{ Api = 1; Line = 'else marker.Location = null;'; Hit = $true },
+    @{ Api = 1; Line = 'pads[i] . Location = null;'; Hit = $true },
+    @{ Api = 1; Line = 'var current = m.Location ?? throw new InvalidOperationException("The marker location does not resolve");'; Hit = $false },
+    @{ Api = 1; Line = 'var segment = marker.Location?.segment;'; Hit = $false }
+)
+foreach ($sample in $wrappedSelfTests) {
+    $api = $wrappedApis[$sample.Api]
+    if ($api.Regex.IsMatch((Invoke-CSharpLineScan @($sample.Line))[0].Code) -ne $sample.Hit) {
+        Fail "The wrapped Railroader API check for $($api.Name) failed its self-test on: $($sample.Line)"
+    }
+}
+foreach ($api in $wrappedApis) {
+    foreach ($file in $api.Files) {
+        $relative = Get-RelativePath $file.FullName
+        if ($relative.StartsWith('Src/RailroaderScenePatcher/Railroader/', [StringComparison]::Ordinal)) { continue }
+        foreach ($entry in $scannedByRel[$relative]) {
+            if ($api.Regex.IsMatch($entry.Code)) {
+                Fail "${relative}:$($entry.LineNumber): uses $($api.Name) outside Src/RailroaderScenePatcher/Railroader/. Use $($api.Wrapper): $($entry.Raw.Trim())"
+            }
+        }
+    }
+}
+
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Host "FAIL: $_" }
     exit 1
 }
-Write-Host "PASS: code hygiene and architecture checks passed across $($srcFiles.Count) Src files, $($testFiles.Count) test files, and $($toolFiles.Count) Tools files (logging, constants, native button text, no source-scraping tests, reflection and Harmony seam, no partial types, no forbidden directives, no null-forgiving operators, comment hygiene, God-locator ban, layer seams, MSBuild guardrails, .editorconfig severities)"
+Write-Host "PASS: code hygiene and architecture checks passed across $($srcFiles.Count) Src files, $($testFiles.Count) test files, and $($toolFiles.Count) Tools files (logging, constants, native button text, no source-scraping tests, reflection and Harmony seam, no partial types, no forbidden directives, no null-forgiving operators, comment hygiene, God-locator ban, layer seams, MSBuild guardrails, .editorconfig severities, wrapped Railroader APIs)"
