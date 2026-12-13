@@ -22,22 +22,10 @@ parts:
     scripts:
       - script: Tests/CodeChecks/Test-CodeHygiene.ps1
         paths:
-          - Src/**/*.cs
-          - Src/**/*.csproj
-          - Tests/**/*.cs
-          - Tests/**/*.csproj
-          - Tools/**/*.cs
-          - Tools/**/*.csproj
-          - Src/RailroaderScenePatcher.Core/**/*.props
-          - Src/RailroaderScenePatcher.Core/**/*.targets
-          - Src/RailroaderScenePatcher/**/*.props
-          - Src/RailroaderScenePatcher/**/*.targets
-          - Tests/RailroaderScenePatcher.Core.Tests/**/*.props
-          - Tests/RailroaderScenePatcher.Core.Tests/**/*.targets
-          - Src/RailroaderScenePatcher.Core/**/*.json
-          - Src/RailroaderScenePatcher/**/*.json
-          - Tests/RailroaderScenePatcher.Core.Tests/**/*.json
-          - Tests/CodeChecks/**
+          - Src/
+          - Tests/
+          - Tools/
+          - '**/*.csproj'
           - Directory.Build.props
           - '**/.editorconfig'
           - .github/ci-config.yml
