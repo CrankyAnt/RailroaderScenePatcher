@@ -224,29 +224,29 @@ A scene object's dependence on its track group, through which enabling or disabl
 A mod value that holds a scene object inactive, which takes precedence over later activity that the game sets from track enablement.
 
 **Circuit**:
-One detection unit of an existing crossing's controller: an island span and two approach spans, approach A and approach B, along one circuit route, whose detection spans decide when the crossing's equipment activates. Approach A and approach B are interchangeable, and a crossing over two tracks needs a circuit for each track.
+One detection unit of an existing crossing's controller: an island span between approach A and approach B along one circuit route. Its two approaches are interchangeable, and a crossing over two tracks needs a circuit for each track.
 
 **Circuit route**:
-The continuous track along which a circuit's detection spans lie, from the far end of approach A through the island span to the far end of approach B. In scene patch editing a modder picks its two ends and the patcher finds the track between them to build a circuit; an existing circuit opens with its current one.
+The continuous track along which a circuit's detection spans lie, from the far end of approach A through the island span to the far end of approach B.
 _Avoid_: Route, routed spans
 
 **Detection span**:
-A crossing's track span in the scene, which a circuit of that crossing uses to detect trains on the tracks in its crossing coverage; approach spans and island spans are detection spans. It is either one of the map's own detection spans or an owned span. The modder reaches it only through its crossing controller's circuits, not as an outliner row or a world selection candidate.
+A crossing's track span in the scene that a circuit uses to detect trains. Approach spans and island spans are detection spans, either the map's own or owned spans.
 
 **Island span**:
-The detection span of a circuit at the road, meant to cover the road on its circuit route with a short margin on each side. While any car overlaps it, moving or standing, the crossing keeps its lights on, its bell ringing and its gates down.
+The detection span of a circuit at the road, covering the road with a short margin on each side. While any car overlaps it, the crossing keeps its lights on, its bell ringing and its gates down.
 
 **Approach span**:
-A detection span of a circuit that runs from the island span away from the crossing along the circuit route. When the car on it nearest the island span moves toward the crossing and would reach it within the crossing's warning time at its current speed, the crossing turns on its lights and bell, and later lowers its gates.
+A detection span of a circuit that runs from the island span away from the crossing along the circuit route. A car on it that would reach the crossing within the warning time starts the crossing's warning.
 
 **Warning time**:
-The time before a train reaches a crossing at which its controller acts: at the lights warning time it turns on the lights and bell, and at the shorter gates warning time it lowers the gates. Each crossing controller stores its own; on the base-game map they are 25 and 20 seconds.
+The time before a train reaches a crossing at which its controller acts: at the lights warning time it turns on the lights and bell, and at the shorter gates warning time it lowers the gates. Each crossing controller stores its own.
 
 **Line speed**:
-The speed Scene Patcher assumes for a train on an approach span: the lowest track speed limit along it, or 45 mph, the game's default railroad speed limit, where a track sets none. An approach span shorter than the distance covered at line speed in the lights warning time warns later than the crossing intends.
+The speed the patcher assumes for a train on an approach span: the lowest track speed limit along it, or the game's default railroad speed limit where a track sets none.
 
 **Crossing coverage**:
-The tracks each circuit of an existing crossing detects, set per circuit by a supplying mod as omitted, explicitly selected tracks or explicitly detached. In scene patch editing the modder selects the tracks by picking a circuit route, never by proximity.
+The tracks each circuit of an existing crossing detects, which a supplying mod sets per circuit as omitted, selected tracks or detached. The tracks are picked through a circuit route, never by proximity.
 
 **Owned span**:
 A detection span that a supplying mod's coherent operation constructs and registers for selected tracks. Removal and cleanup remove owned spans; the map's own detection spans are never removed.
@@ -288,23 +288,20 @@ A retry of an operation whose mutation failed, blocked until the cleanup of the 
 An area of patcher behavior whose required game functions and prerequisites are checked per build, so that a demonstrated incompatibility disables only that area.
 
 **Player log**:
-The game's log file, `Player.log`, where the patcher writes its warnings and errors in both modes, and its debug lines while Debug logging is on. A row that the game's **Log** window shows reaches the Player log through the game, and the patcher adds no second line beside it.
+The game's log file, where the patcher writes its warnings and errors, and its debug lines while Debug logging is on. A row of the game's Log window reaches it through the game, without a second patcher line.
 
 **Debug logging**:
-The option, in the **Scene Patcher** section of the **Mods** tab in Preferences, that adds debug lines to the Player log: load steps, the outcome of each scene patch file, edits, saves and diagnostics. It is off by default, takes effect at once, and is stored in the patcher's `settings.json`.
+The patcher option that adds debug lines about load steps, scene patch file outcomes, edits and saves to the Player log. It is off by default.
 
 ### Scene object terminology
 
 These are project terms for the scene objects that the patcher lists and edits, not additional Railroader definition types or Unity object types.
 
 **Inventory**:
-The scene objects of the map context that the patcher lists for inspection. Rules that the coverage statement names keep other scene objects out.
-
-**Coverage statement**:
-The development reference, outside scene patch editing, that names each rule keeping scene objects out of the inventory.
+The scene objects of the map context that the patcher lists for inspection. Fixed rules keep the other scene objects out.
 
 **Family**:
-A kind of scene object that the patcher supports under its own rules, such as track markers, scene spawn points or station map icons. An object's family decides what an edit of it may do. A family is named after its game class when that class carries one family, such as Milepost, Spawn point, Track span or Grade crossing controller. When one class carries several families, the family name joins the class to the game's word for the role, such as Crossing pad marker, Starter placement marker or Station map icon. Generic track marker joins the class to the game's marker type Generic: it holds the Generic track markers that no more specific family claims, and a track marker of another type that no family claims is not listed. A family with no game class of its own, such as Crossing mast, keeps its name. The window shows family names in sentence case with spaces; Milepost is one word.
+A kind of scene object that the patcher supports under its own rules, such as track markers, scene spawn points or station map icons. An object's family decides what an edit of it may do.
 
 **Category**:
 What a scene object is to a modder: Stations, Platform, Loading docks, Lights, Signs, Grade crossing, Bridge, Storage display, Water, Industry props, Trackside props, Other props, Spawn point, Starter placement, Station map icon or Track marker. A scene object that fits none of them is Unclassified.
@@ -340,19 +337,19 @@ A track span in native map data, which the native map editor edits, such as indu
 A spawn in native map data, which the native map editor edits and calls Spawn. It is distinct from a scene spawn point.
 
 **Complex**:
-A top scene object with the child objects below it. Beyond 125 metres, Scene Patcher shows the complex with one square marker and, within the frame distance, one object frame. Its choice list offers the complex itself and its eligible objects. Examples are a station's building complex, a grade-crossing setup (also a crossing without a controller), a rail bridge construction and an industry storage display. The window never shows the word "complex"; it calls a complex a "group" in every text and control. Where a modder could take that group for a track group of the native map editor, the window's tooltip says that it means scene objects. Each child object keeps its own inventory entry and edits. Only child objects that the game holds under one top scene object form a complex, and only within its group range. When the top scene object has no geometry of its own and only one child object lies within the group range, there is no complex: that child object and the separate child objects are objects of their own. Geometry below the top scene object that belongs to no child object in the inventory counts as its own. Trees and vegetation are terrain and bulk scenery, not complexes. A scene object that holds separate complexes and has no role of its own, such as Bryson Yard, is not a complex, and the patcher does not list it.
+A top scene object with the child objects that the game holds below it within its group range, such as a station's building complex, a grade-crossing setup or a rail bridge construction. The window calls it a group, which is not a track group, and terrain and bulk scenery are never complexes.
 _Avoid_: Cluster
 
 **Group range**:
-The distance of about 373 metres within which the child objects of a complex lie: the diagonal of a 1920 × 1080 view straight down from a strategy camera 250 metres away.
+The distance from a complex's top scene object within which its child objects belong to the complex.
 _Avoid_: Group radius
 
 **Separate child object**:
-A child object outside its complex's group range, by the map's placement or because a modder placed it there. Scene Patcher treats it as an object of its own: what a modder does with the complex leaves it as it is. It keeps its complex's category, and its own kind only when its own category is the same; otherwise it takes the complex's kind. While its complex exists, the window calls it a separate part.
+A child object outside its complex's group range, which the patcher treats as an object of its own. The window calls it a separate part.
 _Avoid_: Loose part
 
 **Child object**:
-A scene object below a top scene object that can receive its own physical placement or activity. The window calls a child object a "part". A component or mesh inside one scene object is not a child object. A child object that only carries a simple culler (the game's SimpleCuller) and has no renderer, collider, light, storage pile or log pond of its own is not an editable child object: the child objects it holds stay listed and are edited under their top scene object.
+A scene object below a top scene object that can receive its own physical placement or activity; the window calls it a part. A component or mesh inside one scene object, or an object that only carries a simple culler, is not a child object.
 
 **Game culler**:
 A game component that culls the objects it covers: the object it stands on, the renderers below it, or the objects on its list. Its three kinds are the simple culler, the renderer culler and the game-object culler.
@@ -405,7 +402,7 @@ A track segment that a construction controller reads to show or hide the objects
 _Avoid_: Construction scenery segment
 
 **Construction controller**:
-The game's controller that sets the activity of the objects its entries name whenever the construction state of its construction segments changes. It stands on the top scene object of a rail bridge construction, or on an object of its own, such as Ela Bridge Scenery. Its own position has no effect in the game.
+The game's controller that sets the activity of the objects its entries name whenever the construction state of its construction segments changes. It stands on the top scene object of a rail bridge construction or on an object of its own. Its own position has no effect in the game.
 _Avoid_: Track construction controller
 
 **Scene marker**:
@@ -477,15 +474,15 @@ The work of making and changing scene patches in the patcher, as distinct from a
 _Avoid_: Authoring, patch authoring
 
 **Outliner**:
-The searchable tree of inventory scene objects beside the inspector in scene patch editing. It has two views, By category and By place.
+The searchable tree of inventory scene objects in scene patch editing, with two outliner views.
 _Avoid_: Object list
 
 **Outliner view**:
-One of the two arrangements of the outliner: By category, which lists category, kind, place and then the objects, or By place, which lists place, category, kind and then the objects. Both views hold the same rows.
+One of the two arrangements of the outliner, By category or By place, which hold the same rows.
 _Avoid_: Mode
 
 **Inspection only**:
-The state of an inventory scene object that no supported family covers and that the native map editor does not edit. The outliner lists it under its category, marked inspection only, and the Object tab gives the reason it is not yet supported.
+The state of an inventory scene object that no supported family covers and that the native map editor does not edit.
 _Avoid_: Inspection only category
 
 **Problems filter**:
@@ -505,37 +502,37 @@ _Avoid_: Properties panel
 The inspector's title for the inspected scene object.
 
 **Command band**:
-The commands and session status at the top of scene patch editing, split at the column divider into status lamps over the outliner and object commands over the inspector.
+The commands and session status at the top of scene patch editing.
 _Avoid_: Toolbar
 
 **Status lamp**:
-A colored dot with a state word that shows session status as information, not as a command.
+An indicator that shows session status as information, not as a command.
 
 **Guided mode**:
-An inspector mode that completes one supported operation for a pinned target through the Target, Values, Review and Apply steps.
+An inspector mode that completes one supported operation for a pinned target step by step.
 _Avoid_: Wizard
 
 **Guided task**:
 One supported operation carried out in Guided mode, with its own pinned target and draft.
 
 **Helper marker**:
-The patcher's own icon that shows where an invisible scene object is, so that the modder can find and place it. The icon tells what the object is, such as a spawn point, a crossing bell or a light-only object, and is generic for every other invisible object; it comes with the object's square marker.
+The patcher's own icon that shows where an invisible scene object is, so that the modder can find and place it.
 
 **Light-only object**:
-An invisible scene object whose only output in the world is a light, such as the Spotlight Outdoor groups.
+An invisible scene object whose only output in the world is a light.
 
 **Square marker**:
-A square that marks a scene object in the world or a complex beyond 125 metres. An object's marker carries a plus. A complex's marker carries its own symbol. A click that picks an object's marker makes the object the candidate. A click that picks a complex's marker opens its choice list.
+A marker that shows a scene object, or a complex seen from far away, in the world. Picking it makes the object the candidate or opens the complex's choice list.
 
 **Object frame**:
-The outline around a scene object in the world, or around a complex beyond 125 metres, which shows within the frame distance.
+The outline around a scene object, or around a complex seen from far away, which shows within the frame distance.
 
 **Frame distance**:
 The camera distance beyond which a scene object or a complex shows only its square marker.
 
 **Candidate**:
-The scene object that a click or a choice from the choice list proposes, framed in blue, before Confirm makes it the inspected object. A candidate in a complex beyond 125 metres shows its own square marker and object frame. No operation uses a candidate.
+The scene object that a click or a choice-list row proposes before Confirm makes it the inspected object. No operation uses a candidate.
 
 **Choice list**:
-The native dropdown for overlapping square markers or a picked complex. It opens beside the pointer and then stays beside the object it was opened for while the camera moves. A complex's list starts with the complex itself, followed by its eligible objects. When square markers overlap, the list includes the choices for each marker. Selecting a row makes its object the candidate.
+The list that opens for overlapping square markers or a picked complex. Selecting a row makes its object the candidate.
 _Avoid_: Picker, popup
