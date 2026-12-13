@@ -15,7 +15,7 @@
 # 9. no God-locator couplings to PatcherBehaviour or PatchEditingSession in Src/;
 # 10. layer dependency seams in Src/RailroaderScenePatcher/;
 # 11. no MSBuild guardrail bypass in Directory.Build.props or project files, no diagnostic suppression in any .editorconfig,
-#     and no root = true in an .editorconfig below the repository root.
+#     and no .editorconfig below the repository root that Roslyn reads as a root (root = true in its preamble).
 param([string]$Root = (Join-Path $PSScriptRoot '../..'))
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
 $ErrorActionPreference = 'Stop'
@@ -972,10 +972,17 @@ if (-not (Test-Path -LiteralPath $rootEditorConfigPath -PathType Leaf)) {
 } else {
     $editorConfigFiles.Add($rootEditorConfigPath)
 }
-foreach ($folder in @('Src', 'Tests', 'Tools')) {
-    foreach ($ec in @(Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Recurse -File -Force -Filter '.editorconfig')) {
+foreach ($top in @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.Name -cne '.git' })) {
+    foreach ($ec in @(Get-ChildItem -LiteralPath $top.FullName -Recurse -File -Force -Filter '.editorconfig')) {
         if (-not (Is-BuildArtifact (Get-RelativePath $ec.FullName))) { $editorConfigFiles.Add($ec.FullName) }
     }
+}
+$inheritanceProbe = [Microsoft.CodeAnalysis.AnalyzerConfig]::Parse("[*]`nhygiene_inherited_probe = inherited", $rootEditorConfigPath)
+function Test-EditorConfigRoot([string]$path) {
+    $child = [Microsoft.CodeAnalysis.AnalyzerConfig]::Parse([IO.File]::ReadAllText($path), $path)
+    $set = [Microsoft.CodeAnalysis.AnalyzerConfigSet]::Create([Microsoft.CodeAnalysis.AnalyzerConfig[]]@($inheritanceProbe, $child))
+    $probeSource = Join-Path (Split-Path -Parent $path) 'hygiene-probe.cs'
+    return -not $set.GetOptionsForSourcePath($probeSource).AnalyzerOptions.ContainsKey('hygiene_inherited_probe')
 }
 foreach ($ecPath in $editorConfigFiles) {
     $rel = Get-RelativePath $ecPath
@@ -986,9 +993,9 @@ foreach ($ecPath in $editorConfigFiles) {
         if ($line -match '^\s*dotnet_diagnostic\.[A-Za-z0-9_]+\.severity\s*=\s*(none|silent|suggestion)\b') {
             Fail "${rel}:$($i + 1): diagnostic suppression in .editorconfig is forbidden. Fix the diagnostic instead of lowering its severity: $($line.Trim())"
         }
-        if ($ecPath -ne $rootEditorConfigPath -and $line -match '^\s*root\s*=\s*true\s*$') {
-            Fail "${rel}:$($i + 1): root = true below the repository root cuts this folder off from the root .editorconfig rules. Remove it."
-        }
+    }
+    if ($ecPath -ne $rootEditorConfigPath -and (Test-EditorConfigRoot $ecPath)) {
+        Fail "${rel}: its preamble declares root = true, which cuts this folder off from the root .editorconfig rules. Remove the declaration."
     }
 }
 
