@@ -625,50 +625,53 @@ function Read-CSharpTree([string]$relative, [string]$text, [string[]]$symbols) {
     return [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($text, $options, $relative)
 }
 
-# The symbols that the #if and #elif directives of a file name, in active and inactive branches alike.
-function Get-ConditionalSymbols($syntaxRoot) {
-    $symbols = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+# Adds the symbols that the #if and #elif directives of a parsed file name, in active and inactive branches alike.
+function Add-ConditionalSymbols($syntaxRoot, $symbols) {
     for ($directive = $syntaxRoot.GetFirstDirective($null); $null -ne $directive; $directive = $directive.GetNextDirective($null)) {
         if ($directive -isnot [Microsoft.CodeAnalysis.CSharp.Syntax.ConditionalDirectiveTriviaSyntax]) { continue }
         foreach ($node in $directive.Condition.DescendantNodesAndSelf()) {
             if ($node -is [Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax]) { [void]$symbols.Add($node.Identifier.ValueText) }
         }
     }
-    return ,([string[]]@($symbols))
 }
 
 # A file whose directives name more symbols would need more than 2^8 = 256 parses, so it fails instead.
 $maxConditionalSymbols = 8
 
+# Parses under every combination of the symbols seen so far until no parse shows a new one, since a symbol can sit in code
+# that only another symbol uncovers.
 function Find-NullForgiving([string]$relative, [string]$text) {
     $lines = $text -split '\r?\n'
-    $plainTree = Read-CSharpTree $relative $text @()
-    $conditionalSymbols = Get-ConditionalSymbols $plainTree.GetRoot()
-    $combinations = [Collections.Generic.List[string[]]]::new()
-    $combinations.Add([string[]]@())
-    if ($conditionalSymbols.Count -gt $maxConditionalSymbols) {
-        Fail "${relative}: its #if and #elif directives name $($conditionalSymbols.Count) conditional symbols, more than the $maxConditionalSymbols the null-forgiving check combines, so it read this file with no symbols defined only"
-    } else {
-        foreach ($symbol in $conditionalSymbols) { foreach ($subset in $combinations.ToArray()) { $combinations.Add([string[]](@($subset) + $symbol)) } }
-    }
+    $symbols = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    $parsed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $byPosition = [Collections.Generic.SortedDictionary[int, hashtable]]::new()
-    foreach ($defined in $combinations) {
-        $tree = if ($defined.Count -eq 0) { $plainTree } else { Read-CSharpTree $relative $text $defined }
-        $symbolText = if ($defined.Count -eq 0) { 'no symbols' } else { $defined -join ', ' }
-        $syntaxRoot = $tree.GetRoot()
-        for ($at = $text.IndexOf('!'); $at -ge 0; $at = $text.IndexOf('!', $at + 1)) {
-            if ($byPosition.ContainsKey($at)) { continue }
-            $token = $syntaxRoot.FindToken($at)
-            if ($token.SpanStart -ne $at -or $null -eq $token.Parent -or
-                [Microsoft.CodeAnalysis.CSharp.CSharpExtensions]::Kind($token.Parent) -ne $suppressNullableWarning) { continue }
-            $line = $token.GetLocation().GetLineSpan().StartLinePosition.Line
-            $byPosition[$at] = @{
-                LineNumber = $line + 1
-                Text       = $token.Parent.ToString() -replace '\s+', ' '
-                Raw        = $lines[$line]
-                Symbols    = $symbolText
+    do {
+        $known = $symbols.Count
+        $combinations = [Collections.Generic.List[string[]]]::new()
+        $combinations.Add([string[]]@())
+        foreach ($symbol in $symbols) { foreach ($subset in $combinations.ToArray()) { $combinations.Add([string[]](@($subset) + $symbol)) } }
+        foreach ($defined in $combinations) {
+            $symbolText = if ($defined.Count -eq 0) { 'no symbols' } else { $defined -join ', ' }
+            if (-not $parsed.Add($symbolText)) { continue }
+            $syntaxRoot = (Read-CSharpTree $relative $text $defined).GetRoot()
+            Add-ConditionalSymbols $syntaxRoot $symbols
+            for ($at = $text.IndexOf('!'); $at -ge 0; $at = $text.IndexOf('!', $at + 1)) {
+                if ($byPosition.ContainsKey($at)) { continue }
+                $token = $syntaxRoot.FindToken($at)
+                if ($token.SpanStart -ne $at -or $null -eq $token.Parent -or
+                    [Microsoft.CodeAnalysis.CSharp.CSharpExtensions]::Kind($token.Parent) -ne $suppressNullableWarning) { continue }
+                $line = $token.GetLocation().GetLineSpan().StartLinePosition.Line
+                $byPosition[$at] = @{
+                    LineNumber = $line + 1
+                    Text       = $token.Parent.ToString() -replace '\s+', ' '
+                    Raw        = $lines[$line]
+                    Symbols    = $symbolText
+                }
             }
         }
+    } while ($symbols.Count -gt $known -and $symbols.Count -le $maxConditionalSymbols)
+    if ($symbols.Count -gt $maxConditionalSymbols) {
+        Fail "${relative}: its #if and #elif directives name $($symbols.Count) or more conditional symbols, more than the $maxConditionalSymbols the null-forgiving check combines, so it cannot read every branch of this file"
     }
     return ,@($byPosition.Values)
 }
