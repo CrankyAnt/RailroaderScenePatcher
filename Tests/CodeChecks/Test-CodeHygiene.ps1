@@ -14,7 +14,8 @@
 #    (Tests/CodeChecks/allowed-comments.json) are permitted;
 # 9. no God-locator couplings to PatcherBehaviour or PatchEditingSession in Src/;
 # 10. layer dependency seams in Src/RailroaderScenePatcher/;
-# 11. no MSBuild guardrail bypass in Directory.Build.props or project files, and no diagnostic suppression in any .editorconfig.
+# 11. no MSBuild guardrail bypass in Directory.Build.props or project files, no diagnostic suppression in any .editorconfig,
+#     and no root = true in an .editorconfig below the repository root.
 param([string]$Root = (Join-Path $PSScriptRoot '../..'))
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
 $ErrorActionPreference = 'Stop'
@@ -984,6 +985,9 @@ foreach ($ecPath in $editorConfigFiles) {
         if ($line.TrimStart().StartsWith('#', [StringComparison]::Ordinal)) { continue }
         if ($line -match '^\s*dotnet_diagnostic\.[A-Za-z0-9_]+\.severity\s*=\s*(none|silent|suggestion)\b') {
             Fail "${rel}:$($i + 1): diagnostic suppression in .editorconfig is forbidden. Fix the diagnostic instead of lowering its severity: $($line.Trim())"
+        }
+        if ($ecPath -ne $rootEditorConfigPath -and $line -match '^\s*root\s*=\s*true\s*$') {
+            Fail "${rel}:$($i + 1): root = true below the repository root cuts this folder off from the root .editorconfig rules. Remove it."
         }
     }
 }
