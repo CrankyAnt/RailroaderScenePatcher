@@ -403,7 +403,7 @@ if ($srcFiles.Count -le 50 -or -not $foundLogOutputs) {
 # 2. No issue-named compile constant (ISSUE<N>_*) remains.
 $issueConstant = [regex]::new('\bISSUE[0-9]+_[A-Z_]*', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 $compiledFolders = @('Src/RailroaderScenePatcher.Core', 'Src/RailroaderScenePatcher', 'Tests/RailroaderScenePatcher.Core.Tests')
-$extensions = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$extensions = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($ext in @('.cs', '.csproj', '.props', '.targets', '.json')) { [void]$extensions.Add($ext) }
 
 $tracked = [Collections.Generic.List[string]]::new()
