@@ -1164,31 +1164,76 @@ foreach ($tracked in $trackedInFolders) {
 }
 
 # 14. Dependabot NuGet folders match the tracked .csproj folders.
+# A YAML comment starts at a # that opens the line or follows whitespace, outside quotes.
+function Remove-YamlComment([string]$line) {
+    $quote = [char]0
+    for ($i = 0; $i -lt $line.Length; $i++) {
+        $c = $line[$i]
+        if ($quote -eq [char]0) {
+            if ($c -eq '"' -or $c -eq "'") { $quote = $c }
+            elseif ($c -eq '#' -and ($i -eq 0 -or [char]::IsWhiteSpace($line[$i - 1]))) { return $line.Substring(0, $i).TrimEnd() }
+        } elseif ($c -eq '\' -and $quote -eq '"') { $i++ }
+        elseif ($c -eq $quote) { $quote = [char]0 }
+    }
+    return $line.TrimEnd()
+}
+
+function Get-YamlScalar([string]$value) {
+    $trimmed = $value.Trim()
+    if ($trimmed.Length -ge 2 -and ($trimmed[0] -eq '"' -or $trimmed[0] -eq "'") -and $trimmed[-1] -eq $trimmed[0]) {
+        return $trimmed.Substring(1, $trimmed.Length - 2)
+    }
+    return $trimmed
+}
+
 function Read-NuGetFolders([string[]]$lines, [string]$layout) {
     $folders = [Collections.Generic.List[string]]::new()
     $inList = $false
     $ecosystem = ''
     $insideDependabot = $false
-    foreach ($line in $lines) {
-        if ($line.Trim().Length -eq 0 -or $line.TrimStart().StartsWith('#', [StringComparison]::Ordinal)) { continue }
+    $listKey = if ($layout -ceq 'ci-config') { 'nuget' } else { 'directories' }
+    foreach ($raw in $lines) {
+        $line = Remove-YamlComment $raw
+        if ($line.Trim().Length -eq 0) { continue }
         if ($layout -ceq 'ci-config') {
             if ($line -match '^\S') { $insideDependabot = $line -match '^dependabot:\s*$'; $inList = $false; continue }
             if (-not $insideDependabot) { continue }
-            if ($line -match '^\s+([A-Za-z][\w-]*):\s*$') { $inList = $Matches[1] -ceq 'nuget'; continue }
         } else {
-            if ($line -match '^\s*-?\s*package-ecosystem:\s*["'']?([\w-]+)') { $ecosystem = $Matches[1]; $inList = $false; continue }
-            if ($line -match '^\s+directory:\s*["'']?(/[^"''\s]*)') { if ($ecosystem -ceq 'nuget') { $folders.Add($Matches[1]) }; continue }
-            if ($line -match '^\s+directories:\s*$') { $inList = $ecosystem -ceq 'nuget'; continue }
+            if ($line -match '^\s*-?\s*package-ecosystem:\s*(.+)$') { $ecosystem = Get-YamlScalar $Matches[1]; $inList = $false; continue }
+            if ($line -match '^\s+directory:\s*(.+)$') {
+                if ($ecosystem -ceq 'nuget') { $folders.Add((Get-YamlScalar $Matches[1])) }
+                continue
+            }
         }
-        if ($inList -and $line -match '^\s+-\s+["'']?(/[^"''\s]*)["'']?\s*$') { $folders.Add($Matches[1]); continue }
+        if ($line -match '^\s+([A-Za-z][\w-]*):\s*(.*)$') {
+            $key, $value = $Matches[1], $Matches[2]
+            $wanted = $key -ceq $listKey -and ($layout -ceq 'ci-config' -or $ecosystem -ceq 'nuget')
+            $inList = $wanted -and $value.Length -eq 0
+            if ($wanted -and $value -match '^\[(.*)\]$') {
+                foreach ($item in $Matches[1].Split(',')) { if ($item.Trim().Length -gt 0) { $folders.Add((Get-YamlScalar $item)) } }
+            }
+            continue
+        }
+        if ($inList -and $line -match '^\s+-\s+(.+)$') { $folders.Add((Get-YamlScalar $Matches[1])); continue }
         $inList = $false
     }
     return ,$folders.ToArray()
 }
-$selfCiConfig = Read-NuGetFolders @('parts:', '  dotnet-test:', '    paths:', '      - /Ignored', 'dependabot:', '  nuget:', '    - /Src/A', '    - /Tools/B', '  github-actions:', '    - /') 'ci-config'
-$selfDependabot = Read-NuGetFolders @('version: 2', 'updates:', '  - package-ecosystem: github-actions', '    directories:', '      - /', '  - package-ecosystem: nuget', '    directories:', '      - /Src/A', '      - /Tools/B', '    schedule:', '      interval: weekly') 'dependabot'
-if (($selfCiConfig -join ',') -cne '/Src/A,/Tools/B' -or ($selfDependabot -join ',') -cne '/Src/A,/Tools/B') {
-    Fail "The Dependabot folder check failed its self-test (ci-config: $($selfCiConfig -join ','); dependabot: $($selfDependabot -join ','))"
+$selfCiConfig = Read-NuGetFolders @(
+    'parts:', '  dotnet-test:', '    paths:', '      - /Ignored',
+    'dependabot: # NuGet folders', '  nuget:', '    - /Src/A # mod', '    # - /Commented', '    - "/Tools/B"',
+    '  github-actions:', '    - /'
+) 'ci-config'
+$selfDependabot = Read-NuGetFolders @(
+    'version: 2', 'updates:', '  - package-ecosystem: github-actions', '    directories:', '      - /',
+    '  - package-ecosystem: "nuget" # packages', '    directories:', '      - /Src/A # mod', '',
+    '      # - /Commented', "      - '/Tools/B'", '    schedule:', '      interval: weekly'
+) 'dependabot'
+$selfFlow = Read-NuGetFolders @('version: 2', 'updates:', '  - package-ecosystem: nuget', '    directories: ["/Src/A", /Tools/B] # flow') 'dependabot'
+foreach ($self in @(@{ Name = 'ci-config'; Got = $selfCiConfig }, @{ Name = 'dependabot'; Got = $selfDependabot }, @{ Name = 'flow'; Got = $selfFlow })) {
+    if (($self.Got -join ',') -cne '/Src/A,/Tools/B') {
+        Fail "The Dependabot folder check failed its $($self.Name) self-test (read: $($self.Got -join ','))"
+    }
 }
 $projectFolders = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
 foreach ($project in (Get-TrackedFiles @('*.csproj') 'that every tracked .csproj folder is listed for Dependabot')) {
