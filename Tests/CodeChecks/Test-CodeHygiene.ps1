@@ -351,15 +351,14 @@ $toolFiles = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Tools') -Recurse -Fi
 # The scan covers every tracked C# file under Src/, Tests/, and Tools/, wherever a project compiles it from.
 $scannedCSharp = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) { [void]$scannedCSharp.Add((Get-RelativePath $file.FullName)) }
-$consoleEncoding = [Console]::OutputEncoding
-try {
-    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $listing = (git -C $Root ls-files -z -- 'Src/*.cs' 'Tests/*.cs' 'Tools/*.cs') -join "`n"
-    $lsFilesExit = $LASTEXITCODE
-    $trackedCSharp = $listing.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
-} finally {
-    [Console]::OutputEncoding = $consoleEncoding
-}
+$gitInfo = [Diagnostics.ProcessStartInfo]::new('git')
+foreach ($argument in @('-C', $Root, 'ls-files', '-z', '--', 'Src/*.cs', 'Tests/*.cs', 'Tools/*.cs')) { $gitInfo.ArgumentList.Add($argument) }
+$gitInfo.RedirectStandardOutput = $true
+$gitInfo.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+$git = [Diagnostics.Process]::Start($gitInfo)
+$trackedCSharp = $git.StandardOutput.ReadToEnd().Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+$git.WaitForExit()
+$lsFilesExit = $git.ExitCode
 if ($lsFilesExit -ne 0) {
     Fail "git ls-files failed with exit code $lsFilesExit, so the check cannot confirm that it scans every tracked C# file"
 }
