@@ -14,9 +14,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.World.Overlay;
 
 internal sealed class OverlayChoiceList {
-    internal const float RowFill = .45f;
-    const float FontSize = 16, RowHeight = global::UI.DropdownMenu.RowHeight, TextInset = 14, Border = 3, StripeWidth = 3;
-    const float MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2;
+    const float StripeWidth = 3, StripeInset = 4, MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2, TipSlack = 2;
     readonly OverlayCanvas canvas;
     readonly OverlayLayer layer;
     readonly OverlayChoiceStyle style;
@@ -25,8 +23,9 @@ internal sealed class OverlayChoiceList {
     readonly OverlayPool<Row> rows;
     Rect[] visible = Array.Empty<Rect>();
     double[] heights = Array.Empty<double>();
-    Rect rowsView, bar;
-    float scroll, maxScroll, grab, heldAt;
+    Rect rowsView, bar, room;
+    ScreenRect[] uncovered = Array.Empty<ScreenRect>();
+    float scroll, maxScroll, grab, heldAt, rowHeight, fontSize, scale;
     bool dragging;
     string? tipShown;
 
@@ -41,28 +40,28 @@ internal sealed class OverlayChoiceList {
         rows = new OverlayPool<Row>(parent => new Row(canvas, parent, style), viewport);
         track = Part("Scrollbar", style.Track);
         handle = Part("Scrollbar handle", style.Handle);
-        tip = Part("Tooltip", style.Tip);
-        tipText = canvas.AddText(tip, "Text", FontSize);
-        tipText.color = style.Ink;
+        tip = Part("Tooltip", style.Panel);
+        tipText = canvas.AddText(tip, "Text", style.FontSize);
+        style.Text(tipText);
         tipText.rectTransform.offsetMin = new Vector2(TipPadX, TipPadY);
         tipText.rectTransform.offsetMax = new Vector2(-TipPadX, -TipPadY);
     }
 
     RectTransform Part(string name, OverlayChoiceStyle.Look look) {
         var rect = canvas.Child(layer.Root, name);
-        look.Apply(rect.gameObject.AddComponent<Image>());
+        look.Apply(rect.gameObject.AddComponent<Image>(), 1);
         return rect;
     }
 
     internal void Reset() {
         scroll = maxScroll = 0;
-        Bounds = rowsView = bar = default;
+        Bounds = rowsView = bar = room = default;
         dragging = false;
         for (var i = 0; i < visible.Length; i++) visible[i] = default;
     }
 
     internal void Hide() {
-        Bounds = rowsView = bar = default;
+        Bounds = rowsView = bar = room = default;
         dragging = false;
         for (var i = 0; i < visible.Length; i++) visible[i] = default;
     }
@@ -70,7 +69,7 @@ internal sealed class OverlayChoiceList {
     internal Rect RowRect(int index) => index >= 0 && index < visible.Length ? visible[index] : default;
 
     internal void Scroll(float wheel) {
-        scroll = WindowInput.WheelOffset(scroll, wheel, RowHeight * WindowInput.WheelRows, maxScroll + rowsView.height, rowsView.height);
+        scroll = WindowInput.WheelOffset(scroll, wheel, rowHeight * WindowInput.WheelRows, maxScroll + rowsView.height, rowsView.height);
         if (dragging) grab = heldAt - HandleRect().y;
     }
 
@@ -102,24 +101,36 @@ internal sealed class OverlayChoiceList {
             if (Input.GetMouseButton(0) && maxScroll > 0) Drag(pointer);
             else dragging = false;
         }
-        if (visible.Length != count) { visible = new Rect[count]; heights = Enumerable.Repeat((double)RowHeight, count).ToArray(); }
+        Rescale(canvas.NativeScale());
+        if (visible.Length != count || heights.Length != count) {
+            visible = new Rect[count];
+            heights = Enumerable.Repeat((double)rowHeight, count).ToArray();
+        }
+        var insets = style.TextLeft * scale + style.TextRight * scale;
+        var border = style.Border * scale;
         var widths = new float[count];
         var widest = 0f;
+        var widestRow = -1;
         for (var i = 0; i < count; i++) {
             visible[i] = default;
-            widths[i] = canvas.TextSize(texts[i], FontSize, 0).x;
-            if (widths[i] > widest) widest = widths[i];
+            widths[i] = canvas.TextSize(texts[i], fontSize, 0, style.Font).x;
+            if (widths[i] > widest) { widest = widths[i]; widestRow = i; }
         }
-        var inner = zones.Where(zone => zone.width > 2 * Border && zone.height > 2 * Border)
-            .Select(zone => ScreenRect.FromEdges(zone.xMin + Border, zone.yMin + Border, zone.xMax - Border, zone.yMax - Border)).ToArray();
-        var width = Mathf.Min(maximumWidth, Mathf.Ceil(widest + 2 * TextInset + .5f));
-        var area = inner.Length == 0 ? default : WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner);
-        if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = default; return false; }
+        uncovered = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
+        var inner = zones.Where(zone => zone.width > 2 * border && zone.height > 2 * border)
+            .Select(zone => ScreenRect.FromEdges(zone.xMin + border, zone.yMin + border, zone.xMax - border, zone.yMax - border)).ToArray();
+        var width = Mathf.Min(maximumWidth, Mathf.Ceil(widest + insets + .5f));
+        var caption = widestRow >= 0 && widest + insets > maximumWidth ? CaptionSize(texts[widestRow], maximumWidth) : Vector2.zero;
+        var area = inner.Length == 0 ? default : caption.y <= 0
+            ? WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner)
+            : WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner, caption.x - 2 * border, caption.y + TipGap + border);
+        if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = room = default; return false; }
+        room = Rect.MinMaxRect((float)area.X - border, (float)area.Y - border, (float)area.Right + border, (float)area.Bottom + border);
         var rowWidth = Mathf.Min(width, (float)area.Width);
         var layout = WorldPick.ListBeside(anchor.x, anchor.y, rowWidth, heights, area, scroll);
         var barWidth = 0f;
         if (layout.MaxScroll > 0) {
-            barWidth = Mathf.Min(style.BarWidth, rowWidth * .5f);
+            barWidth = Mathf.Min(style.BarWidth * scale, rowWidth * .5f);
             var outerWidth = Mathf.Min(rowWidth + barWidth, (float)area.Width);
             rowWidth = outerWidth - barWidth;
             layout = WorldPick.ListBeside(anchor.x, anchor.y, outerWidth, heights, area, scroll);
@@ -127,7 +138,7 @@ internal sealed class OverlayChoiceList {
         var view = layout.Viewport;
         rowsView = Rect.MinMaxRect((float)view.X, (float)view.Y, (float)view.X + rowWidth, (float)view.Bottom);
         bar = new Rect(rowsView.xMax, rowsView.y, barWidth, rowsView.height);
-        Bounds = Rect.MinMaxRect(rowsView.xMin - Border, rowsView.yMin - Border, bar.xMax + Border, rowsView.yMax + Border);
+        Bounds = Rect.MinMaxRect(rowsView.xMin - border, rowsView.yMin - border, bar.xMax + border, rowsView.yMax + border);
         maxScroll = (float)layout.MaxScroll;
         scroll = (float)layout.Scroll;
 
@@ -141,28 +152,48 @@ internal sealed class OverlayChoiceList {
             if (shown.Height == 0) continue;
             visible[i] = new Rect(rowsView.x, (float)shown.Y, rowWidth, (float)shown.Height);
             var hovered = hovering && !dragging && visible[i].Contains(pointer);
-            rows.Next().Set(new Rect(0, (float)layout.Rows[i].Y - rowsView.y, rowWidth, RowHeight), stripes[i], texts[i], hovered);
-            if (hovered && widths[i] > rowWidth - 2 * TextInset) tipRow = i;
+            var place = new Rect(0, (float)layout.Rows[i].Y - rowsView.y, rowWidth, rowHeight);
+            rows.Next().Set(place, stripes[i], texts[i], hovered, fontSize, scale);
+            if (hovered && widths[i] > rowWidth - insets) tipRow = i;
         }
         rows.End();
         var scrolls = maxScroll > 0 && barWidth > 0;
         Activate(track, scrolls); Activate(handle, scrolls);
         if (scrolls) { OverlayCanvas.Place(track, bar); OverlayCanvas.Place(handle, HandleRect()); }
         Activate(tip, tipRow >= 0);
-        if (tipRow >= 0) PlaceTip(texts[tipRow], visible[tipRow]);
+        if (tipRow >= 0) PlaceTip(texts[tipRow], visible[tipRow], maximumWidth);
         return true;
+    }
+
+    void Rescale(float native) {
+        if (native == scale) return;
+        scale = native;
+        rowHeight = Mathf.Round(style.RowHeight * scale);
+        fontSize = style.FontSize * scale;
+        heights = Array.Empty<double>();
+        tipText.fontSize = fontSize;
+        foreach (var part in new[] { (panel, style.Panel), (track, style.Track), (handle, style.Handle), (tip, style.Panel) })
+            part.Item2.Apply(part.Item1.GetComponent<Image>(), scale);
     }
 
     static void Activate(RectTransform part, bool on) { if (part.gameObject.activeSelf != on) part.gameObject.SetActive(on); }
 
-    void PlaceTip(string text, Rect row) {
-        var width = Mathf.Min(Screen.width, Mathf.Ceil(canvas.TextSize(text, FontSize, 0).x + 2 * TipPadX + .5f));
-        var height = Mathf.Ceil(canvas.TextSize(text, FontSize, Mathf.Max(1, width - 2 * TipPadX)).y + 2 * TipPadY);
-        var x = Mathf.Clamp(row.x, 0f, Mathf.Max(0f, Screen.width - width));
-        var below = Bounds.yMax + TipGap;
-        var above = Bounds.yMin - height - TipGap;
-        var y = below + height <= Screen.height ? below : above >= 0f ? above : Mathf.Clamp(row.yMax, 0f, Mathf.Max(0f, Screen.height - height));
-        OverlayCanvas.Place(tip, new Rect(x, y, width, height));
+    Vector2 CaptionSize(string text, float limit) {
+        var width = Mathf.Max(1f, Mathf.Min(limit, Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font).x + 2 * TipPadX + TipSlack)));
+        return new Vector2(width, CaptionHeight(text, width));
+    }
+
+    float CaptionHeight(string text, float width) =>
+        Mathf.Ceil(canvas.TextSize(text, fontSize, Mathf.Max(1, width - 2 * TipPadX), style.Font).y + 2 * TipPadY);
+
+    void PlaceTip(string text, Rect row, float maximumWidth) {
+        var size = CaptionSize(text, maximumWidth);
+        var list = ScreenRect.FromEdges(Bounds.xMin, Bounds.yMin, Bounds.xMax, Bounds.yMax);
+        var shown = ScreenRect.FromEdges(room.xMin, room.yMin, room.xMax, room.yMax);
+        var place = WorldPick.CaptionArea(list, row.x, size.x, size.y, shown, uncovered, TipGap);
+        var width = (float)place.Width;
+        var height = width < size.x ? CaptionHeight(text, width) : size.y;
+        OverlayCanvas.Place(tip, new Rect((float)place.X, (float)place.Y, width, height));
         if (tipShown == text) return;
         tipShown = text;
         tipText.text = text;
@@ -170,11 +201,12 @@ internal sealed class OverlayChoiceList {
 
     sealed class Row : IOverlayView {
         readonly OverlayChoiceStyle style;
-        readonly RectTransform rect;
+        readonly RectTransform rect, edge;
         readonly Image backdrop, stripe;
         readonly TextMeshProUGUI caption;
         string? shown;
         bool lit;
+        float scale;
         public GameObject Root { get; }
 
         internal Row(OverlayCanvas canvas, RectTransform parent, OverlayChoiceStyle style) {
@@ -182,24 +214,31 @@ internal sealed class OverlayChoiceList {
             rect = canvas.Child(parent, "Row");
             Root = rect.gameObject;
             backdrop = rect.gameObject.AddComponent<Image>();
-            style.Row.Apply(backdrop);
+            style.Row.Apply(backdrop, 1);
             backdrop.enabled = style.Row.Color.a > 0;
-            var edge = canvas.Child(rect, "Stripe");
-            edge.anchorMax = new Vector2(0, 1);
-            edge.sizeDelta = new Vector2(StripeWidth, 0);
+            edge = canvas.Child(rect, "Stripe");
+            edge.anchorMin = new Vector2(0, .5f);
+            edge.anchorMax = new Vector2(0, .5f);
+            edge.pivot = new Vector2(0, .5f);
             stripe = edge.gameObject.AddComponent<Image>();
             stripe.raycastTarget = false;
-            caption = canvas.AddText(rect, "Text", FontSize);
-            caption.color = style.Ink;
+            caption = canvas.AddText(rect, "Text", style.FontSize);
+            style.Text(caption);
             caption.alignment = TextAlignmentOptions.MidlineLeft;
             caption.textWrappingMode = TextWrappingModes.NoWrap;
             caption.overflowMode = TextOverflowModes.Ellipsis;
-            caption.rectTransform.offsetMin = new Vector2(TextInset, 0);
-            caption.rectTransform.offsetMax = new Vector2(-TextInset, 0);
         }
 
-        internal void Set(Rect place, Color stripeColor, string text, bool hovered) {
+        internal void Set(Rect place, Color stripeColor, string text, bool hovered, float fontSize, float scale) {
             OverlayCanvas.Place(rect, place);
+            if (this.scale != scale) {
+                this.scale = scale;
+                caption.fontSize = fontSize;
+                caption.rectTransform.offsetMin = new Vector2(style.TextLeft * scale, style.TextBottom * scale);
+                caption.rectTransform.offsetMax = new Vector2(-style.TextRight * scale, -style.TextTop * scale);
+                edge.anchoredPosition = new Vector2(StripeInset * scale, 0);
+                edge.sizeDelta = new Vector2(StripeWidth * scale, Mathf.Max(1, style.FontSize * scale));
+            }
             if (stripe.color != stripeColor) stripe.color = stripeColor;
             if (lit != hovered) {
                 lit = hovered;
@@ -223,26 +262,33 @@ internal sealed class OverlayChoiceStyle {
         internal Look(Image source, Color color) {
             Sprite = source.sprite; Type = source.type; PixelsPerUnitMultiplier = source.pixelsPerUnitMultiplier; Color = color;
         }
-        internal void Apply(Image target) {
+        internal void Apply(Image target, float scale) {
             target.sprite = Sprite;
             target.type = Sprite == null ? Image.Type.Simple : Type;
-            target.pixelsPerUnitMultiplier = PixelsPerUnitMultiplier;
+            target.pixelsPerUnitMultiplier = PixelsPerUnitMultiplier / Mathf.Max(.01f, scale);
             target.color = Color;
             target.raycastTarget = false;
         }
     }
 
-    static readonly Color Backing = new Color(.106f, .098f, .086f, 1f);
     internal Color Ink = new Color(.8156863f, .7950737f, .746353f, 1f);
-    internal Look Panel = new Look(Backing), Tip = new Look(Backing), Row = new Look(Color.clear);
-    internal Look Track = new Look(new Color(0, 0, 0, .35f)), Handle = new Look(new Color(.8156863f, .7950737f, .746353f, .5f));
-    internal Color RowHover;
-    internal float BarWidth = 12;
+    internal Look Panel = new Look(new Color(.106f, .098f, .086f, 1f)), Row = new Look(new Color(.1098f, .1059f, .098f, 1f));
+    internal Look Track = new Look(new Color(.553f, .5397f, .5051f, 1f)), Handle = new Look(new Color(.8156863f, .7950737f, .746353f, 1f));
+    internal Color RowHover = new Color(.1055f, .1017f, .0941f, 1f);
+    internal TMP_FontAsset? Font;
+    internal FontStyles Weight = FontStyles.Normal;
+    internal float FontSize = 14, RowHeight = 28, BarWidth = 20, Border = 2;
+    internal float TextLeft = 24, TextRight = 10, TextTop = 2, TextBottom = 1;
+
+    internal void Text(TextMeshProUGUI text) {
+        var font = Font;
+        if (font != null) text.font = font;
+        text.fontStyle = Weight;
+        text.color = Ink;
+    }
 
     internal static OverlayChoiceStyle Read() {
         var style = new OverlayChoiceStyle();
-        var hover = WorldSelectionOverlay.Tone(WorldSelectionOverlay.WorldMark.CandidateHover);
-        style.RowHover = new Color(hover.r, hover.g, hover.b, OverlayChoiceList.RowFill);
         var native = new List<string>();
         try { style.ReadNative(native); }
         catch (Exception e) { PatcherLog.Debug("Couldn't read the game's dropdown style: " + PatcherLog.Reason(e, useBaseException: true)); }
@@ -253,46 +299,55 @@ internal sealed class OverlayChoiceStyle {
 
     void ReadNative(List<string> native) {
         var assets = UIBuilderAssets.Shared;
-        var menu = assets == null ? null : assets.dropdownOptionsControl;
-        if (menu == null) return;
-        var scroll = menu.GetComponentInChildren<ScrollRect>(true);
-        if (scroll != null) {
-            for (var node = scroll.transform; node != null && node != menu.transform; node = node.parent) {
-                var image = node.GetComponent<Image>();
-                if (image == null || !image.enabled || image.color.a < .5f) continue;
-                Panel = new Look(image, image.color);
-                native.Add("panel");
-                break;
+        var dropdown = assets == null ? null : assets.dropdownControl;
+        if (dropdown == null) return;
+        var template = dropdown.template;
+        if (template == null) return;
+        var background = template.Find("Background") as RectTransform;
+        var backgroundImage = background == null ? null : background.GetComponent<Image>();
+        if (background != null && backgroundImage != null) {
+            Panel = new Look(backgroundImage, backgroundImage.color);
+            var outset = background.sizeDelta.x / 2;
+            if (outset >= 0 && outset <= 8) Border = outset;
+            native.Add("panel");
+        }
+        var scroll = template.GetComponent<ScrollRect>();
+        var bar = scroll == null ? null : scroll.verticalScrollbar;
+        if (bar != null) {
+            var tint = bar.transition == Selectable.Transition.ColorTint
+                ? bar.colors.normalColor * bar.colors.colorMultiplier : Color.white;
+            var trackImage = bar.GetComponent<Image>();
+            var handleRect = bar.handleRect;
+            var handleImage = handleRect == null ? null : handleRect.GetComponent<Image>();
+            if (handleImage != null) {
+                Handle = new Look(handleImage, handleImage.color * tint);
+                Track = trackImage != null && trackImage.enabled ? new Look(trackImage, trackImage.color) : new Look(Color.clear);
+                native.Add("scrollbar");
             }
-            var bar = scroll.verticalScrollbar;
-            if (bar != null) {
-                var tint = bar.transition == Selectable.Transition.ColorTint ? bar.colors.normalColor * bar.colors.colorMultiplier : Color.white;
-                var trackImage = bar.GetComponent<Image>();
-                var handleRect = bar.handleRect;
-                var handleImage = handleRect == null ? null : handleRect.GetComponent<Image>();
-                if (handleImage != null && (handleImage.color * tint).a >= .2f) {
-                    Handle = new Look(handleImage, handleImage.color * tint);
-                    Track = trackImage != null && trackImage.enabled ? new Look(trackImage, trackImage.color) : new Look(Color.clear);
-                    native.Add("scrollbar");
-                }
-                var width = ((RectTransform)bar.transform).rect.width;
-                if (width >= 6 && width <= 32) BarWidth = width;
+            var width = ((RectTransform)bar.transform).sizeDelta.x;
+            if (width >= 6 && width <= 32) BarWidth = width;
+        }
+        var item = template.GetComponentInChildren<Toggle>(true);
+        if (item != null) {
+            var height = ((RectTransform)item.transform).sizeDelta.y;
+            if (height >= 12 && height <= 64) RowHeight = height;
+            if (item.transition == Selectable.Transition.ColorTint && item.targetGraphic is Image backdrop && backdrop != null) {
+                var colors = item.colors;
+                Row = new Look(backdrop, backdrop.color * colors.normalColor * colors.colorMultiplier);
+                RowHover = backdrop.color * colors.highlightedColor * colors.colorMultiplier;
+                native.Add("rows");
             }
         }
-        var item = menu.GetComponentInChildren<global::UI.DropdownMenuItem>(true);
-        if (item == null) return;
-        var button = item.GetComponentInChildren<Button>(true);
-        if (button != null && button.transition == Selectable.Transition.ColorTint && button.targetGraphic is Image backdrop && backdrop != null) {
-            var colors = button.colors;
-            var normal = backdrop.color * colors.normalColor * colors.colorMultiplier;
-            var lit = backdrop.color * colors.highlightedColor * colors.colorMultiplier;
-            if (lit.a >= .05f && lit != normal) {
-                Row = new Look(backdrop, normal);
-                RowHover = lit;
-                native.Add("row highlight");
-            }
+        var label = dropdown.itemText;
+        if (label != null) {
+            if (label.font != null) Font = label.font;
+            if (label.fontSize >= 8 && label.fontSize <= 32) FontSize = label.fontSize;
+            Weight = label.fontStyle;
+            Ink = label.color;
+            var margins = label.rectTransform;
+            TextLeft = margins.offsetMin.x; TextRight = -margins.offsetMax.x;
+            TextBottom = margins.offsetMin.y; TextTop = -margins.offsetMax.y;
+            native.Add("text");
         }
-        var title = item.GetComponentsInChildren<TMP_Text>(true).OrderByDescending(text => text.fontSize).FirstOrDefault();
-        if (title != null && title.color.a >= .5f) { Ink = title.color; native.Add("text colour"); }
     }
 }

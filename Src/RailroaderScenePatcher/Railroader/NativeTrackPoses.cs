@@ -23,19 +23,21 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry {
     internal NativeTrackPoses() {
         if (!TrackMarkerAccess.HasMarkerLocation) throw new MissingFieldException(typeof(TrackMarker).FullName, "_location");
     }
-    internal double[]? MarkerPoint(GameObject? go) {
+    internal static double[]? MarkerPoint(GameObject? go) {
+        if (!TrackMarkerAccess.HasMarkerLocation) return null;
         var marker = go == null ? null : go.GetComponent<TrackMarker>();
         if (marker == null) return null;
         try {
             var at = TrackMarkerAccess.SerializedLocation(marker);
             if (!(at.segmentId is { Length: > 0 } segment)) return null;
             var end = at.end == TrackSegment.End.A ? "a" : "b";
-            return TrackPose(FollowAnchor.At(new TrackLocation(segment, end, at.distance))).Position;
+            return PoseOf(FollowAnchor.At(new TrackLocation(segment, end, at.distance))).Position;
         } catch (Exception) {
             return null;
         }
     }
-    public TrackPose TrackPose(FollowAnchor anchor) {
+    public TrackPose TrackPose(FollowAnchor anchor) => PoseOf(anchor);
+    static TrackPose PoseOf(FollowAnchor anchor) {
         var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
         if (anchor.Node != null) {
             var node = shared.GetNode(anchor.Node) ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing track node");

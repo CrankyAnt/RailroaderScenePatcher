@@ -334,12 +334,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public Outcome Reread(bool confirmed, bool nativeDirty = false) =>
         versionRecovery.Reread(confirmed, Blocked != null, scenePatchFile != null, HasMapEdits(nativeDirty), (loaded, text, metadata) => {
-            scenePatchFile = loaded; info = metadata; AdoptSavedText(text); imports.ResetStartState(loaded); Blocked = null; ResetApplied(loaded.Modifications);
+            scenePatchFile = loaded; info = metadata; AdoptSavedText(text); imports.ResetStartState(loaded); blockedState = null;
+            ResetApplied(loaded.Modifications);
         });
 
     public Outcome FreshStart(bool confirmed, bool nativeDirty = false) =>
         versionRecovery.FreshStart(confirmed, Blocked != null, scenePatchFile != null, HasMapEdits(nativeDirty), fresh => {
-            scenePatchFile = fresh; imports.ResetStartState(fresh); ResetApplied(fresh.Modifications); saved = null; comparedVersion = -1; Blocked = null;
+            scenePatchFile = fresh; imports.ResetStartState(fresh); ResetApplied(fresh.Modifications); saved = null; comparedVersion = -1;
+            blockedState = null;
         });
 
     public ImportOverview? Import => imports.Import;
@@ -669,19 +671,31 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         try { info = storage.ReadModInfo(); }
         catch (Exception e) {
             PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e));
-            Blocked = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataSuffix;
+            blockedState = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataSuffix;
             return;
         }
-        if (scenePatchFileError != null) Blocked = scenePatchFileError;
-        else try {
+        var refused = scenePatchFileError;
+        if (refused == null) try {
             if (diskText == null) { scenePatchFile = ScenePatchFile.Create(SceneTargetMapFor(scene.MapIds)); imports.ResetStartState(scenePatchFile); return; }
             if (versionRecovery.Accepts(ScenePatchFile.Load(diskText), diskText, out var loaded, out var refusal)) { scenePatchFile = loaded; AdoptSavedText(diskText); imports.ResetStartState(loaded); ResetApplied(loaded.Modifications); }
-            else Blocked = refusal;
-        } catch (Exception e) { PatcherLog.Debug(() => "Loading the scene patch file: " + PatcherLog.Reason(e)); Blocked = "Check that the edited mod's scene patch file is readable."; }
-        if (Blocked != null) { scenePatchFile = null; versionRecovery.ScenePatchFileProblem = true; Blocked = ScenePatchFile.Sentence(Blocked) + PatchFileVersionAndRecovery.ProtectedSuffix; blockedKind = RefusalKind.ProtectedFile; }
+            else refused = refusal;
+        } catch (Exception e) {
+            PatcherLog.Debug(() => "Loading the scene patch file: " + PatcherLog.Reason(e));
+            refused = "Check that the edited mod's scene patch file is readable.";
+        }
+        if (refused != null) {
+            scenePatchFile = null; versionRecovery.ScenePatchFileProblem = true;
+            blockedState = ScenePatchFile.Sentence(refused) + PatchFileVersionAndRecovery.ProtectedState;
+            blockedKind = RefusalKind.ProtectedFile;
+        }
     }
 
-    public string? Blocked { get; private set; }
+    string? blockedState;
+    /// <summary>Why editing is blocked, with the correction guidance for a protected scene patch file.</summary>
+    public string? Blocked => blockedState != null && blockedKind == RefusalKind.ProtectedFile
+        ? blockedState + PatchFileVersionAndRecovery.ProtectedGuidance : blockedState;
+    /// <summary>Why editing is blocked, without the correction guidance that the scene patch file recovery shows.</summary>
+    public string? BlockedState => blockedState;
     RefusalKind blockedKind;
     RefusalKindException BlockedRefusal() => new RefusalKindException(blockedKind, Blocked ?? "Editing is unavailable");
     ScenePatchFile Editable => scenePatchFile ?? throw BlockedRefusal();

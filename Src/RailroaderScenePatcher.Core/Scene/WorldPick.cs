@@ -108,20 +108,51 @@ public static class WorldPick {
             objects.All(i => Listed(onlyGroup, i));
         return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
     }
-    /// <summary>Picks the available area that shows the most of the list, nearest the click on a tie.</summary>
+    /// <summary>
+    /// Picks the available area that shows the most of the list, nearest the click on a tie. An area that also holds a full row
+    /// caption of the given size under or over the whole list comes first.
+    /// </summary>
     public static ScreenRect ChoiceListArea(double x, double y, double width, IReadOnlyList<double> heights,
-        IEnumerable<ScreenRect> available) {
+        IEnumerable<ScreenRect> available, double captionWidth = 0, double captionHeight = 0) {
         var total = ListHeight(heights);
+        bool HoldsCaption(ScreenRect area, ScreenRect view) => captionHeight <= 0 ||
+            view.Height >= total && area.Width >= captionWidth && area.Height >= view.Height + captionHeight;
         return available.Select(area => new { Area = area, View = ListViewport(x, y, width, total, area) })
-            .OrderByDescending(item => item.View.Width * item.View.Height)
+            .OrderByDescending(item => HoldsCaption(item.Area, item.View))
+            .ThenByDescending(item => item.View.Width * item.View.Height)
             .ThenBy(item => Math.Max(0, Math.Max(item.View.X - x, x - item.View.Right)) +
                 Math.Max(0, Math.Max(item.View.Y - y, y - item.View.Bottom)))
             .ThenByDescending(item => item.View.X)
             .Select(item => item.Area).FirstOrDefault();
     }
 
-    static double ListHeight(IReadOnlyList<double> heights) =>
-        heights.Sum() + ObjectMarkingGeometry.LabelStack * Math.Max(0, heights.Count - 1);
+    /// <summary>
+    /// Places a row's full caption under the list, else over it, inside the list's own area; else whole in the nearest other
+    /// available area; else as far inside the list's area as it goes.
+    /// </summary>
+    public static ScreenRect CaptionArea(ScreenRect list, double rowX, double width, double height, ScreenRect room,
+        IEnumerable<ScreenRect> available, double gap) {
+        double Clamp(double value, double low, double high) => Math.Max(low, Math.Min(value, Math.Max(low, high)));
+        ScreenRect At(double left, double top, double w) =>
+            ScreenRect.FromEdges((float)left, (float)top, (float)(left + w), (float)(top + height));
+        if (width <= room.Width) {
+            var x = Clamp(rowX, room.X, room.Right - width);
+            if (list.Bottom + gap + height <= room.Bottom) return At(x, list.Bottom + gap, width);
+            if (list.Y - gap - height >= room.Y) return At(x, list.Y - gap - height, width);
+        }
+        var near = available.Where(area => area.Width >= width && area.Height >= height)
+            .Select(area => At(Clamp(rowX, area.X, area.Right - width), Clamp(list.Bottom + gap, area.Y, area.Bottom - height), width))
+            .Where(place => !Overlaps(place, list))
+            .OrderBy(place => Math.Abs(place.X - rowX) + Math.Abs(place.Y - list.Bottom))
+            .Select(place => (ScreenRect?)place).FirstOrDefault();
+        if (near is { } found) return found;
+        var fitted = Math.Min(width, room.Width);
+        return At(Clamp(rowX, room.X, room.Right - fitted), Clamp(list.Bottom + gap, room.Y, room.Bottom - height), fitted);
+    }
+
+    static bool Overlaps(ScreenRect a, ScreenRect b) => a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
+
+    static double ListHeight(IReadOnlyList<double> heights) => heights.Sum();
 
     static ScreenRect ListViewport(double x, double y, double width, double height, ScreenRect area) {
         const double gap = 16;
@@ -144,7 +175,7 @@ public static class WorldPick {
         var rows = new List<ScreenRect>();
         foreach (var height in heights) {
             rows.Add(ScreenRect.FromEdges((float)viewport.X, (float)top, (float)viewport.Right, (float)(top + height)));
-            top += height + ObjectMarkingGeometry.LabelStack;
+            top += height;
         }
         return new ChoiceListLayout(viewport, rows, scroll, maxScroll);
     }

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
@@ -27,9 +28,12 @@ internal sealed class SpatialCandidate {
     internal Vector3 Position => Points[Points.Length / 2];
     internal IReadOnlyList<GameObject>? Parts { get; }
     internal IReadOnlyList<GameObject>? UncutParts { get; }
+    internal bool MarksTrackPoint { get; }
 
-    internal SpatialCandidate(SelectionCandidate choice, Vector3[] points, string details, SceneObservation? observation = null, Vector3[]? controlPoints = null, Vector3[]? path = null, IReadOnlyList<GameObject>? parts = null, IReadOnlyList<GameObject>? uncutParts = null) {
-        Parts = parts; UncutParts = uncutParts;
+    internal SpatialCandidate(SelectionCandidate choice, Vector3[] points, string details, SceneObservation? observation = null,
+        Vector3[]? controlPoints = null, Vector3[]? path = null, IReadOnlyList<GameObject>? parts = null,
+        IReadOnlyList<GameObject>? uncutParts = null, bool marksTrackPoint = false) {
+        Parts = parts; UncutParts = uncutParts; MarksTrackPoint = marksTrackPoint;
         Choice = choice;
         Points = points;
         Details = details;
@@ -56,8 +60,10 @@ internal sealed class SpatialSelectionScene : ISelectionScene {
     public IEnumerable<SelectionCandidate> Discover(SelectionKind kind) => Scan(kind, inspectOnly: true).Select(c => c.Choice);
 
     internal static SpatialCandidate Observe(SceneObservation entry) {
-        var position = entry.Position.Count == 3
-            ? new[] { new Vector3((float)entry.Position[0], (float)entry.Position[1], (float)entry.Position[2]) }
+        var track = entry.Family == StarterPlacements.Family ? NativeTrackPoses.MarkerPoint(entry.Handle as GameObject) : null;
+        IReadOnlyList<double> point = track ?? entry.Position;
+        var position = point.Count == 3
+            ? new[] { new Vector3((float)point[0], (float)point[1], (float)point[2]) }
             : Array.Empty<Vector3>();
         var details = entry.ConnectionReferences.Select(reference => reference.Caption + ": " + reference.Display()).ToList();
         if (entry.MarkerId != null)
@@ -65,7 +71,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene {
         if (entry.MarkerLocation != null)
             details.Insert(0, "Track binding: " + (String.IsNullOrWhiteSpace(entry.MarkerLocation.Segment) ? "Detached" : ReferenceReadout.Location(entry.MarkerLocation, entry.MarkerLocationStatus)));
         return new SpatialCandidate(new SelectionCandidate(entry.Handle, SelectionIdentity.SceneObject(entry.Identity), InventoryPresentationState.ShownFamily(entry), entry.Active),
-            position, String.Join("\n", details), entry);
+            position, String.Join("\n", details), entry, marksTrackPoint: track != null);
     }
 
     internal IEnumerable<SpatialCandidate> Scan(SelectionKind kind, bool inspectOnly = false) {

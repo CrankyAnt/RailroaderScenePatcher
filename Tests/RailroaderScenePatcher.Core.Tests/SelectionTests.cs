@@ -53,7 +53,39 @@ static class SelectionTests {
         UnresolvedSceneTargets();
         ReplacementChoices();
         ConfirmationFindsOneIdentity();
+        FullRowCaptionsStayInAnUncoveredArea();
         Console.WriteLine("PASS: selection tests");
+    }
+
+    static ScreenRect Rect(float left, float top, float right, float bottom) => ScreenRect.FromEdges(left, top, right, bottom);
+    static bool Inside(ScreenRect inner, ScreenRect outer) =>
+        inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
+    static bool Apart(ScreenRect a, ScreenRect b) => a.X >= b.Right || b.X >= a.Right || a.Y >= b.Bottom || b.Y >= a.Bottom;
+
+    static void FullRowCaptionsStayInAnUncoveredArea() {
+        var strip = Rect(0, 0, 800, 60);
+        var below = Rect(0, 300, 800, 1000);
+        var picked = WorldPick.ChoiceListArea(100, 10, 300, new double[] { 28, 28 }, new[] { strip, below }, 400, 84);
+        Check(picked.Y == below.Y && picked.Bottom == below.Bottom,
+            "a short list near a window takes the area that also holds its full row caption");
+        Check(WorldPick.ChoiceListArea(100, 10, 300, new double[] { 28, 28 }, new[] { strip, below }).Y == strip.Y,
+            "without a caption the list keeps the area nearest the click");
+        var rows = new[] {
+            (Rule: "under the list inside its area", List: Rect(116, 300, 416, 360), Room: below, Width: 400.0, Height: 80.0,
+                Areas: new[] { below }, Expected: below),
+            (Rule: "over the list when its area ends under it", List: Rect(116, 330, 416, 390), Room: Rect(0, 0, 800, 400),
+                Width: 400.0, Height: 80.0, Areas: new[] { Rect(0, 0, 800, 400) }, Expected: Rect(0, 0, 800, 400)),
+            (Rule: "in another area when the list's area is too short", List: Rect(116, 2, 416, 58), Room: strip, Width: 400.0,
+                Height: 80.0, Areas: new[] { strip, below }, Expected: below),
+            (Rule: "in a wider area when the list's area is too narrow", List: Rect(16, 100, 280, 156), Room: Rect(0, 0, 300, 1000),
+                Width: 400.0, Height: 80.0, Areas: new[] { Rect(0, 0, 300, 1000), Rect(400, 0, 1200, 1000) },
+                Expected: Rect(400, 0, 1200, 1000)),
+        };
+        foreach (var row in rows) {
+            var place = WorldPick.CaptionArea(row.List, row.List.X, row.Width, row.Height, row.Room, row.Areas, 2);
+            Check(place.Width == row.Width && place.Height == row.Height && Inside(place, row.Expected) && Apart(place, row.List),
+                "a full row caption goes " + row.Rule);
+        }
     }
 
     static void AChoiceAmongSeveralOffersIsExplicit() {

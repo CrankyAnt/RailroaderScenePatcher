@@ -33,7 +33,9 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         PatcherLog.Debug(() => "Scene patch file recovery: " + outcome.Error);
     }
 
-    internal const string ProtectedSuffix = ". The scene patch file is protected from overwrite. Correct it outside scene patch editing and click Read again, or click Start fresh to back up and replace it.";
+    internal const string ProtectedState = ". The scene patch file is protected from overwrite.";
+    internal const string ProtectedGuidance =
+        " Correct it outside scene patch editing and click Read again, or click Start fresh to back up and replace it.";
     internal const string MetadataSuffix = ". Scene patch editing and Save of the scene patch file are unavailable. Correct Info.json outside scene patch editing and read it again.";
     internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
     internal const string ChangedSinceShown = "The file changed while you were choosing a version. " + WindowGuidance.ReviewUpdatedChoice;

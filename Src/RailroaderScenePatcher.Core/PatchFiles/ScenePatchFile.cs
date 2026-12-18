@@ -273,7 +273,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
         new UnreadableScenePatchFile(
             unreadable ? message + ". " + (line > 0 ? "Line " + line : "The text") + InvalidJsonCorrection : message,
             ScenePatchFileDiagnostic.Create(json, path, message, expected, token, line, technicalDetail, unreadable));
-    const string InvalidJsonExpected = "Valid JSON", InvalidJsonCorrection = " isn't valid JSON. Correct it outside scene patch editing";
+    const string InvalidJsonExpected = "Valid JSON", InvalidJsonCorrection = " isn't valid JSON";
     const string VersionExpected = "Start the file with \"formatVersion\": 1. To read a newer format, use a patcher version that supports it";
     public static ScenePatchFileReading Load(string json) {
         var version = DeclaredVersion(json);

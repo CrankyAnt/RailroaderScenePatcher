@@ -33,7 +33,25 @@ internal sealed class CoverageRoutes {
         stage = mark == WorldSelectionOverlay.WorldMark.CandidateSelected ? "preview" : "applied";
         Color = WorldSelectionOverlay.Tone(mark);
         PatcherLog.Debug("Detection route " + stage + " sampled points per span: " + String.Join(", ", paths.Select(path => path.Count)));
+        if (PatcherLog.DebugEnabled)
+            PatcherLog.Debug("Detection route " + stage + " span shapes: " + String.Join("; ", paths.Select(Shape)));
     }
+
+    static string Shape(IReadOnlyList<Vector3> path) {
+        if (path.Count < 2) return "none";
+        var along = 0f;
+        for (var i = 1; i < path.Count; i++) along += Vector3.Distance(path[i - 1], path[i]);
+        Vector3 first = path[0], last = path[path.Count - 1], chord = last - first;
+        var off = 0f;
+        foreach (var point in path) {
+            var t = chord.sqrMagnitude == 0 ? 0 : Mathf.Clamp01(Vector3.Dot(point - first, chord) / chord.sqrMagnitude);
+            off = Mathf.Max(off, Vector3.Distance(point, first + chord * t));
+        }
+        return ShownNumber.Text(along) + " m along, " + ShownNumber.Text(chord.magnitude) + " m chord, " + ShownNumber.Text(off) +
+            " m off the chord, from " + Map(first) + " to " + Map(last);
+    }
+
+    static string Map(Vector3 point) => ShownNumber.Text(point.x) + "/" + ShownNumber.Text(point.y) + "/" + ShownNumber.Text(point.z);
 
     internal void LogDraw(int triangles) {
         var visible = triangles != 0;

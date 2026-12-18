@@ -19,7 +19,9 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     const int MeasuredLimit = 512;
     static TMP_FontAsset? nativeFont;
     Parts? parts;
-    readonly Dictionary<(string, float, float), Vector2> measured = new Dictionary<(string, float, float), Vector2>();
+    readonly Dictionary<(string, float, float, TMP_FontAsset?), Vector2> measured =
+        new Dictionary<(string, float, float, TMP_FontAsset?), Vector2>();
+    Canvas? nativeCanvas;
     float nextOrder;
     string? orderLine;
     bool visible;
@@ -95,11 +97,13 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         return text;
     }
 
-    internal Vector2 TextSize(string text, float size, float wrapWidth) {
-        var key = (text, size, wrapWidth);
+    internal Vector2 TextSize(string text, float size, float wrapWidth, TMP_FontAsset? font = null) {
+        var key = (text, size, wrapWidth, font);
         if (measured.TryGetValue(key, out var known)) return known;
         if (measured.Count >= MeasuredLimit) measured.Clear();
         var measurer = Built.Measurer;
+        var shown = font != null ? font : NativeFont();
+        if (shown != null && measurer.font != shown) measurer.font = shown;
         measurer.fontSize = size;
         measurer.textWrappingMode = wrapWidth > 0 ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         var result = measurer.GetPreferredValues(text ?? "", wrapWidth > 0 ? wrapWidth : 32767f, 32767f);
@@ -132,11 +136,21 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         }
     }
 
-    void Order(Canvas canvas) {
-        nextOrder = Time.unscaledTime + OrderInterval;
+    internal float NativeScale() {
+        var native = nativeCanvas;
+        if (native == null) native = nativeCanvas = NativeRoot();
+        return native == null || native.scaleFactor <= 0 ? 1 : native.scaleFactor;
+    }
+
+    static Canvas? NativeRoot() {
         var manager = WindowManager.Shared;
         var native = manager == null ? null : manager.GetComponentInParent<Canvas>();
-        if (native != null) native = native.rootCanvas;
+        return native == null ? null : native.rootCanvas;
+    }
+
+    void Order(Canvas canvas) {
+        nextOrder = Time.unscaledTime + OrderInterval;
+        var native = nativeCanvas = NativeRoot();
         var camera = native != null && native.renderMode == RenderMode.ScreenSpaceCamera ? native.worldCamera : null;
         var mode = camera != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
         if (canvas.renderMode != mode) canvas.renderMode = mode;

@@ -477,7 +477,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             ModScenePatchFiles.Written = text => definitions.Written(ModScenePatchFiles.EditedModId(), text);
             filled = false;
             Choice.Attach(new SnapController(attachment.Session, parts.Capabilities, new NativeSnapScene(parts.Native)));
-            editingStatus = attachment.Session.Blocked ?? ReadyStatus(attachment);
+            editingStatus = attachment.Session.BlockedState ?? ReadyStatus(attachment);
             attachment.RefreshChrome();
         } catch (Exception e) { refusedMapEditor = found; editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true); }
     }
@@ -708,6 +708,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void Update() {
         rows?.Flush();
         ClickedTooltips.Tick();
+        LogQueuedVerdicts();
         if (!Initialized || prepared == null) return;
         GroupWorld.Tick();
         GroupWorld.ReportCulling();
@@ -1491,13 +1492,27 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(e));
     }
 
+    const int VerdictLinesPerFrame = 4;
+    readonly Queue<string> verdictLines = new Queue<string>();
+
     void LogGroupVerdicts() {
         if (loggedVerdicts == loadId) return;
         loggedVerdicts = loadId;
+        verdictLines.Clear();
         if (!PatcherLog.DebugEnabled) return;
         var entries = inventory?.Entries;
-        try { foreach (var line in SceneObjectChecks.Summary(NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path)))) PatcherLog.Debug(LoadAttempt.Label + ": " + line); }
-        catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + PatcherLog.Reason(e, useBaseException: true)); }
+        var label = LoadAttempt.Label + ": ";
+        try {
+            var checks = NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path));
+            foreach (var line in SceneObjectChecks.Summary(checks)) verdictLines.Enqueue(label + line);
+        } catch (Exception e) {
+            var reason = PatcherLog.Reason(e, useBaseException: true);
+            verdictLines.Enqueue(label + "The patcher couldn't report the scene object checks: " + reason);
+        }
+    }
+
+    void LogQueuedVerdicts() {
+        for (var i = 0; i < VerdictLinesPerFrame && verdictLines.Count != 0; i++) PatcherLog.Debug(verdictLines.Dequeue());
     }
 
     void BeginInspectRefresh(bool preserveFeedback = false, Action? after = null, bool initial = false) {
@@ -1596,7 +1611,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     double[][]? TrackPoints(SceneObservation entry) {
         if (trackPoses == null || !(entry?.Handle is GameObject target) || target == null) return null;
         if (entry.Family != StarterPlacements.Family) return null;
-        var point = trackPoses.MarkerPoint(target);
+        var point = NativeTrackPoses.MarkerPoint(target);
         return point == null ? Array.Empty<double[]>() : new[] { point };
     }
 

@@ -36,6 +36,7 @@ internal static class WorldInputHooks {
         set => WindowInput.SetBoxEditLock(ref editOpen, value, CancelBoxDrag);
     }
     internal static bool OverlayShielded { get; set; }
+    internal static Rect ChoiceListShield { get; set; }
     internal static bool GizmoEditOpen { get; set; }
     static bool Editing(PlacementGizmos shown) => GizmoEditOpen || shown.MoveDragging || shown.PadDragging;
 
@@ -75,6 +76,8 @@ internal static class WorldInputHooks {
             var uiGate = HarmonyHost.Method(typeof(GameInput), nameof(GameInput.IsMouseOverUI),
                 typeof(TooltipInfo).MakeByRefType(), typeof(string).MakeByRefType());
             patcher.Patch(uiGate, postfix: new HarmonyMethod(typeof(WorldInputHooks), nameof(IncludeOverlay)));
+            patcher.Patch(HarmonyHost.Method(typeof(GameInput), nameof(GameInput.IsMouseOverGameWindow), typeof(global::UI.Windows.Window)),
+                postfix: Hook(nameof(ExcludeChoiceList)));
         });
         owners = 1;
     }
@@ -87,6 +90,7 @@ internal static class WorldInputHooks {
         visibility = new GizmoVisibility();
         placementTarget = null;
         GizmoEditOpen = false;
+        ChoiceListShield = default;
     }
 
     static HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(WorldInputHooks), name);
@@ -174,6 +178,14 @@ internal static class WorldInputHooks {
         __0 = TooltipInfo.Empty;
         __1 = "Over a Scene Patcher world label";
         __result = true;
+    }
+
+    static void ExcludeChoiceList(global::UI.Windows.Window? __0, ref bool __result) {
+        if (!__result || __0 != null) return;
+        var shield = ChoiceListShield;
+        if (shield.width <= 0 || shield.height <= 0) return;
+        var pointer = Mouse.current.position.ReadValue();
+        if (shield.Contains(new Vector2(pointer.x, Screen.height - pointer.y))) __result = false;
     }
 
     static bool UpdateBoxSelect() {

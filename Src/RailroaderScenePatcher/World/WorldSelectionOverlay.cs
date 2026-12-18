@@ -1214,7 +1214,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                     passIncomplete = true;
                     lastWaits = true;
                 } else {
-                    var pivot = go.transform.position;
+                    var pivot = candidate.MarksTrackPoint ? SceneCoordinates.ToScene(candidate.Position, origin) : go.transform.position;
                     var helper = HelperMarkers.Mark(Point(pivot), passEye, Colliders(go), pass.Project, pass.View, frameDistance, Basis(go.transform));
                     icon = IconOf(observation.Family, go);
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
@@ -1476,12 +1476,14 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 new Vector2((float)triangle.C.X, (float)triangle.C.Y), color);
     }
 
-    const float MarkerEdge = 2f;
+    const float MarkerEdge = 2f, StrongGrowth = 2f;
     static readonly Color MarkerDark = new Color(.08f, .08f, .08f, 1f);
     static void DrawShape(Mark mark, OverlayShapes mesh) {
         var marker = mark.Shape.Marker;
         var strong = mark.Emphasis == Emphasis.Strong;
-        if (strong) marker = new Rect(marker.x - 6, marker.y - 6, marker.width + 12, marker.height + 12);
+        if (strong)
+            marker = new Rect(marker.x - StrongGrowth, marker.y - StrongGrowth,
+                marker.width + 2 * StrongGrowth, marker.height + 2 * StrongGrowth);
         mesh.Quad(marker, strong ? Color.white : mark.Color);
         mesh.Quad(new Rect(marker.x + MarkerEdge, marker.y + MarkerEdge, marker.width - 2 * MarkerEdge, marker.height - 2 * MarkerEdge), strong ? mark.Color : MarkerDark);
         var symbol = strong ? MarkerDark : mark.Color;
