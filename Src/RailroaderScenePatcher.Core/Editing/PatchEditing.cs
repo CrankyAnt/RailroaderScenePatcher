@@ -423,8 +423,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 } else {
                     if (resolved == null) throw new InvalidOperationException("The patcher couldn't find the object for modification " + key + ".");
                     scene.Preflight(resolved);
-                    Commit(target, resolved, null, key, value, null);
-                    RecordStep(RemoveAllName, key, (g, kg) => Replay(RemoveAllName, key, target, value, g, kg));
+                    var priorDependents = Commit(target, resolved, null, key, value, null);
+                    RecordStep(RemoveAllName, key, (g, kg) => Replay(RemoveAllName, key, target, value, priorDependents, g, kg));
                 }
             }
             outcome.Applied = true;
@@ -1455,8 +1455,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 if (value.Parent != null) value = (JObject)value.DeepClone();
                 PreservingJson.KeepLiterals(existing, value);
             }
-            Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation);
-            RecordStep(name, slot, (g, kg) => Replay(name, slot, target, existing, g, kg));
+            var priorDependents = Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation);
+            RecordStep(name, slot, (g, kg) => Replay(name, slot, target, existing, priorDependents, g, kg));
             outcome.Applied = true;
         } catch (Exception e) { Fail(outcome, e); }
         return outcome;
@@ -1632,9 +1632,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return la > 0 && lb > 0 && Math.Abs(dot) / Math.Sqrt(la * lb) >= 1 - 1e-8;
     }
 
-    void Replay(string name, string slot, TargetIdentity target, JObject? value, int generation, int keyGeneration) {
+    void Replay(string name, string slot, TargetIdentity target, JObject? value, IReadOnlyList<(string Key, JObject Value)> dependents, int generation, int keyGeneration) {
         if (generation != versionRecovery.VersionGeneration || keyGeneration != imports.KeyGeneration(slot)) {
-            RegisterPatchAction(() => Replay(name, slot, target, value, generation, keyGeneration), name);
+            RegisterPatchAction(() => Replay(name, slot, target, value, dependents, generation, keyGeneration), name);
             NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
             return;
         }
@@ -1642,11 +1642,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var current = file.Modifications[slot] as JObject;
         var currentRefused = current != null && NotAppliedOf(slot) != null;
         var sceneHoldsNothing = current == null || currentRefused;
+        IReadOnlyList<(string Key, JObject Value)> priorDependents = Array.Empty<(string, JObject)>();
         try {
             contentRefusal = null;
             var resolved = engine.ResolveUnique(target);
             if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified");
-            Commit(target, resolved, null, slot, current, value);
+            priorDependents = Commit(target, resolved, null, slot, current, value, dependents: dependents);
             NotifyReplayed(target);
         } catch (Exception) when (value != null && contentRefusal != null && sceneHoldsNothing) {
             file.Replace(slot, value);
@@ -1658,7 +1659,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             uncertain = true;
             IncompleteOperation = name + " couldn't be reversed or reapplied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "") + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
         }
-        RegisterPatchAction(() => Replay(name, slot, target, current, generation, keyGeneration), name);
+        RegisterPatchAction(() => Replay(name, slot, target, current, priorDependents, generation, keyGeneration), name);
     }
 
     NotAppliedModification? contentRefusal;
@@ -1739,13 +1740,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return false;
     }
 
-    void Commit(TargetIdentity identity, object target, InspectedTarget? inspected, string key, JObject? current, JObject? value, Action? validateBeforeMutation = null) {
+    List<(string Key, JObject Value)> Commit(TargetIdentity identity, object target, InspectedTarget? inspected, string key, JObject? current, JObject? value,
+        Action? validateBeforeMutation = null, IReadOnlyList<(string Key, JObject Value)>? dependents = null) {
         CheckMarkerIdDeclarations(current, value);
         var mapContext = scene.MapIds.ToArray();
         var prior = scene.Read(target);
         engine.Underlying(target);
-        var markerDependents = MarkerGroupDependents(identity, target, key, current, value);
         var file = Editable;
+        var markerDependents = new List<(string Key, JObject Value)>(); var priorDependents = new List<(string Key, JObject Value)>();
+        foreach (var dependent in dependents ?? MarkerGroupDependents(identity, target, key, current, value)) {
+            if (!(file.Modifications[dependent.Key] is JObject before)) continue;
+            markerDependents.Add(dependent); priorDependents.Add((dependent.Key, before));
+        }
         file.Replace(key, value);
         var mutating = false; var contentChecked = false; object? snapshot = null;
         contentRefusal = null;
@@ -1780,6 +1786,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             throw new AttemptFailure(FailureKind.Restored, "The edit failed. The object is back as it was. Reason: ", e);
         }
         Reapplied(key);
+        return priorDependents;
     }
 
     public Outcome Recheck(TargetIdentity target, InspectedTarget? inspected = null) {

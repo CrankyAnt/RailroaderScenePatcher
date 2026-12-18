@@ -195,7 +195,34 @@ empty-file question    | remove";
     }
     const string Bound = "Mspd=S9sc|a|120 registered S9sc|a|120 cache ela; Myrd=Sjdl|b|38.6 registered Sjdl|b|38.6 cache alarka; Myr1=S9sc|b|10 registered S9sc|b|10 cache ela";
 
+    const string UndoContentTable = @"
+remove all, without group dependency | all   | no
+remove all, with group dependency    | all   | yes
+remove group, without group dependency | group | no";
+    static void UndoRestoresTheMarkerDependenciesOfTheFile() {
+        foreach (var line in UndoContentTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            bool all = cells[1] == "all", recorded = cells[2] == "yes";
+            var f = new Fixture(); var session = f.Session(out var store, out var editor);
+            Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied
+                && session.Edit(MarkerId(SpeedPath), new Placement(new[] { 4451.0, 11, 5256 }, Turn.Yaw(120)), null).Applied && editor.Save() == null, line + ": fixture edits");
+            var root = JObject.Parse(NotNull(store.Patch));
+            if (!recorded) foreach (var entry in NotNull((JObject?)root["modifications"]).Properties()) entry.Value["dependsOn"] = new JArray();
+            var text = root.ToString();
+            var g = new Fixture();
+            Assert(g.Engine.Apply(text, "author/pack").Outcomes.Values.All(o => o.Applied), line + ": file applies");
+            var loadedStore = new Store { Patch = text }; var history = new NativeMapEditor();
+            var loaded = new PatchEditingSession(g.Engine, history, loadedStore, LoadedMod.PatcherId, "author/pack"); history.Session = loaded;
+            bool FileUnsaved() => loaded.Outstanding(false).Contains(PatchEditingSession.PatchData);
+            Assert(!FileUnsaved() && (all ? loaded.RemoveAll(EmptyFileChoice.Keep) : loaded.Remove(GroupId())).Applied && FileUnsaved(), line + ": removal is unsaved");
+            history.Undo(); Assert(!FileUnsaved(), line + ": Undo restores the saved file content");
+            history.Redo(); Assert(FileUnsaved(), line + ": Redo removes again");
+            history.Undo(); Assert(!FileUnsaved() && ScenePatchFile.SameContent(loaded.ScenePatchFileText, text), line + ": second Undo restores the saved file content");
+        }
+    }
+
     internal static void Run() {
+        UndoRestoresTheMarkerDependenciesOfTheFile();
         TurningAboutTheGroupMiddleKeepsBindings();
         SpeedSignGroupsAreGroupsOfTheFamily();
         MovingTheGroupMovesItsMarkersAndPartsTogether();
