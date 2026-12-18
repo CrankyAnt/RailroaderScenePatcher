@@ -28,6 +28,25 @@ public sealed class CircuitWarning {
     public double Needed { get; internal set; }
     public int LineSpeed { get; internal set; }
 }
+/// <summary>One approach span's line speed check: the numbers that decide whether Preview warns that it is short.</summary>
+public sealed class ApproachCheck {
+    internal ApproachCheck(int role, double length, IReadOnlyList<(string Segment, int SpeedLimit)> speedLimits, int lineSpeed,
+        bool ownLimit, double needed, double warningTime, bool warns) {
+        Role = role; Length = length; SpeedLimits = speedLimits; LineSpeed = lineSpeed; OwnLimit = ownLimit;
+        Needed = needed; WarningTime = warningTime; Warns = warns;
+    }
+    /// <summary>The approach's index in the circuit's ranges: 0 for approach A, 2 for approach B.</summary>
+    public int Role { get; }
+    public double Length { get; }
+    /// <summary>The segments on the approach in route order, with their own speed limit in mph, 0 when they set none.</summary>
+    public IReadOnlyList<(string Segment, int SpeedLimit)> SpeedLimits { get; }
+    public int LineSpeed { get; }
+    /// <summary>True when the line speed is a segment's own speed limit, false when it is the default for a track without one.</summary>
+    public bool OwnLimit { get; }
+    public double Needed { get; }
+    public double WarningTime { get; }
+    public bool Warns { get; }
+}
 public static class CircuitWarnings {
     /// <summary>The game's TrackSegment.DefaultRailroadSpeedLimitMph: the speed limit of a track that sets none of its own.</summary>
     public const int DefaultLineSpeed = 45;
@@ -39,7 +58,15 @@ public static class CircuitWarnings {
     /// controller count, as for the island span proposal. A span that doesn't lie on the route and a missing lights warning
     /// time skip the checks that need them.
     /// </summary>
-    public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads, IEnumerable<RoadCrossing>? roads, double? lightsWarningTime) {
+    public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads,
+        IEnumerable<RoadCrossing>? roads, double? lightsWarningTime) => Check(route, ranges, pads, roads, lightsWarningTime, out _);
+
+    /// <summary>The same check, which also gives the approach checks behind its approach warnings.</summary>
+    /// <param name="approaches">The approach checks that the approach warnings come from, for a caller that also reports them.</param>
+    public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads,
+        IEnumerable<RoadCrossing>? roads, double? lightsWarningTime, out IReadOnlyList<ApproachCheck> approaches) {
+        var checks = Approaches(route, ranges, lightsWarningTime);
+        approaches = checks;
         var found = new List<CircuitWarning>();
         if (route == null || ranges == null || ranges.Count != 3 || ranges.Any(range => range == null)) return found;
         var island = Stretch(route, ranges[1]);
@@ -62,24 +89,37 @@ public static class CircuitWarnings {
                     MissedPad = missedPad, MissedRoad = missedRoad,
                 });
         }
-        if (lightsWarningTime is double time && time > 0) {
-            foreach (var role in new[] { 0, 2 }) {
-                var approach = Stretch(route, ranges[role]);
-                if (approach == null) continue;
-                var length = approach.Value.To - approach.Value.From;
-                var speed = route.LowestSpeedLimit(approach.Value.From, approach.Value.To, DefaultLineSpeed, out var ownLimit);
-                var needed = speed * MetresPerSecondPerMph * time;
-                if (length >= needed - Tolerance) continue;
-                found.Add(new CircuitWarning(CircuitWarningKind.ApproachShort, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is " + Meters(length) + " long, " + Meters(needed - length) + " shorter than the " + Meters(needed)
-                    + " a train covers in the lights warning time of " + ShownNumber.Text(Math.Round(time, 1)) + " s at a line speed of " + speed + " mph ("
-                    + (ownLimit ? "the lowest speed limit on the span" : "a track on the span has no speed limit")
-                    + "). The crossing warns late for a train at line speed. To extend this approach span, click "
-                    + (role == 0 ? "Pick start" : "Pick end") + " and click the track farther from the crossing.") {
-                    Role = CircuitCoverage.Roles[role], Length = length, Needed = needed, LineSpeed = speed,
-                });
-            }
+        foreach (var check in checks) {
+            if (!check.Warns) continue;
+            var role = check.Role;
+            double length = check.Length, needed = check.Needed;
+            found.Add(new CircuitWarning(CircuitWarningKind.ApproachShort, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is "
+                + Meters(length) + " long, " + Meters(needed - length) + " shorter than the " + Meters(needed)
+                + " a train covers in the lights warning time of " + ShownNumber.Text(Math.Round(check.WarningTime, 1))
+                + " s at a line speed of " + check.LineSpeed + " mph ("
+                + (check.OwnLimit ? "the lowest speed limit on the span" : "a track on the span has no speed limit")
+                + "). The crossing warns late for a train at line speed. To extend this approach span, click "
+                + (role == 0 ? "Pick start" : "Pick end") + " and click the track farther from the crossing.") {
+                Role = CircuitCoverage.Roles[role], Length = length, Needed = needed, LineSpeed = check.LineSpeed,
+            });
         }
         return found;
+    }
+
+    static List<ApproachCheck> Approaches(CircuitRoute route, IReadOnlyList<SpanRange> ranges, double? lightsWarningTime) {
+        var checks = new List<ApproachCheck>();
+        if (route == null || ranges == null || ranges.Count != 3 || !(lightsWarningTime is double time && time > 0)) return checks;
+        foreach (var role in new[] { 0, 2 }) {
+            if (ranges[role] == null || !(Stretch(route, ranges[role]) is { } approach)) continue;
+            var length = approach.To - approach.From;
+            var limits = route.SpeedLimits(approach.From, approach.To);
+            var speed = limits.Count == 0 ? DefaultLineSpeed
+                : limits.Min(limit => limit.SpeedLimit > 0 ? limit.SpeedLimit : DefaultLineSpeed);
+            var ownLimit = limits.Any(limit => limit.SpeedLimit > 0 && limit.SpeedLimit == speed);
+            var needed = speed * MetresPerSecondPerMph * time;
+            checks.Add(new ApproachCheck(role, length, limits, speed, ownLimit, needed, time, length < needed - Tolerance));
+        }
+        return checks;
     }
     static (double From, double To)? Stretch(CircuitRoute route, SpanRange range) {
         var from = route.Coordinate(range.From); var to = route.Coordinate(range.To);

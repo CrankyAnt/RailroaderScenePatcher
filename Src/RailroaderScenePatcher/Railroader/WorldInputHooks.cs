@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using Cameras;
 using Game.MapEditor;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 using UI.ContextMenu;
 using UI.Gizmos;
 using UI;
@@ -78,6 +80,10 @@ internal static class WorldInputHooks {
             patcher.Patch(uiGate, postfix: new HarmonyMethod(typeof(WorldInputHooks), nameof(IncludeOverlay)));
             patcher.Patch(HarmonyHost.Method(typeof(GameInput), nameof(GameInput.IsMouseOverGameWindow), typeof(global::UI.Windows.Window)),
                 postfix: Hook(nameof(ExcludeChoiceList)));
+            var cameraInput = HarmonyHost.FindMethod(typeof(StrategyCameraController), "UpdateInput");
+            if (cameraInput != null && hasCameraWheel)
+                patcher.Patch(cameraInput, prefix: First(nameof(BeforeCameraInput)), postfix: Hook(nameof(KeepWheelOnChoiceList)));
+            else PatcherLog.Warning("The patcher couldn't keep the mouse wheel over a world choice list from zooming the camera.");
         });
         owners = 1;
     }
@@ -181,11 +187,22 @@ internal static class WorldInputHooks {
     }
 
     static void ExcludeChoiceList(global::UI.Windows.Window? __0, ref bool __result) {
-        if (!__result || __0 != null) return;
+        if (__result && __0 == null && PointerOnChoiceList()) __result = false;
+    }
+
+    static readonly bool hasCameraWheel = MemberCheck.Field<StrategyCameraController>("_distanceScrollInput", typeof(float));
+
+    static void BeforeCameraInput(float ____distanceScrollInput, out float __state) => __state = ____distanceScrollInput;
+
+    static void KeepWheelOnChoiceList(ref float ____distanceScrollInput, float __state) {
+        if (PointerOnChoiceList()) ____distanceScrollInput = __state;
+    }
+
+    static bool PointerOnChoiceList() {
         var shield = ChoiceListShield;
-        if (shield.width <= 0 || shield.height <= 0) return;
-        var pointer = Mouse.current.position.ReadValue();
-        if (shield.Contains(new Vector2(pointer.x, Screen.height - pointer.y))) __result = false;
+        if (shield.width <= 0 || shield.height <= 0) return false;
+        var pointer = Input.mousePosition;
+        return shield.Contains(new Vector2(pointer.x, Screen.height - pointer.y));
     }
 
     static bool UpdateBoxSelect() {

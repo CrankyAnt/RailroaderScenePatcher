@@ -747,17 +747,29 @@ public static class SceneObjectRules {
     }
 }
 
-public static class SceneObjectChecks {
+/// <summary>
+/// Summarises the scene object checks for the debug log: counts by result, with the paths of a result listed only up to the
+/// list limit so the log stays readable. It takes one check at a time and yields one line at a time, so a caller can spread the
+/// work over frames; only a result with at most the list limit of objects has its paths sorted.
+/// </summary>
+public sealed class SceneObjectSummary {
     const int ListLimit = 30;
-    /// <summary>Collapses verdicts exceeding listLimit to counts so debug logs stay readable.</summary>
-    public static IEnumerable<string> Summary(IEnumerable<KeyValuePair<string, string>>? checks, int listLimit = ListLimit) {
-        var all = (checks ?? Enumerable.Empty<KeyValuePair<string, string>>()).ToArray();
-        yield return "Checked " + all.Length + " candidate scene objects. Counts by result:";
-        foreach (var verdict in all.GroupBy(c => c.Value, StringComparer.Ordinal).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)) {
-            var count = verdict.Count();
-            yield return count + (count == 1 ? " object: " : " objects: ") + verdict.Key;
-            if (count > listLimit) continue;
-            foreach (var path in verdict.Select(c => c.Key).OrderBy(p => p, StringComparer.Ordinal)) yield return "  " + path;
+    readonly Dictionary<string, List<string>> byVerdict = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+    readonly int listLimit;
+    int count;
+    public SceneObjectSummary(int listLimit = ListLimit) { this.listLimit = listLimit; }
+    public void Add(string path, string verdict) {
+        count++;
+        if (!byVerdict.TryGetValue(verdict, out var paths)) byVerdict[verdict] = paths = new List<string>();
+        paths.Add(path);
+    }
+    public IEnumerable<string> Lines() {
+        yield return "Checked " + count + " candidate scene objects. Counts by result:";
+        foreach (var verdict in byVerdict.OrderByDescending(g => g.Value.Count).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray()) {
+            var shown = verdict.Value.Count;
+            yield return shown + (shown == 1 ? " object: " : " objects: ") + verdict.Key;
+            if (shown > listLimit) continue;
+            foreach (var path in verdict.Value.OrderBy(p => p, StringComparer.Ordinal)) yield return "  " + path;
         }
     }
 }

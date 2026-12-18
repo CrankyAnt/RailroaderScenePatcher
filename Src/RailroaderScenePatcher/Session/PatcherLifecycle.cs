@@ -41,7 +41,12 @@ internal sealed class PatcherLifecycle {
         if (ClickedTooltips.Installation.HasFailed) PatcherLog.Warning(ClickedTooltips.Installation.Reason + ". A tooltip can appear right after a click. " + PatcherLog.ReportToAuthor);
     }
 
-    LocalWorldBinding<PatcherBehaviour> Binding() => world ?? (world = new LocalWorldBinding<PatcherBehaviour>(CreateHost, DestroyHost, h => h.BeginAttempt(), () => LoadAttempt.Begin(LoadedMap())));
+    LocalWorldBinding<PatcherBehaviour> Binding() => world ?? (world = new LocalWorldBinding<PatcherBehaviour>(CreateHost, DestroyHost,
+        h => h.BeginAttempt(), () => {
+            var state = world?.State;
+            if (state != null) state.FlushVerdicts();
+            LoadAttempt.Begin(LoadedMap());
+        }));
     static string? LoadedMap() { try { return ModScenePatchFiles.MapIds().FirstOrDefault(); } catch { return null; } }
 
     internal void WorldLoad() {

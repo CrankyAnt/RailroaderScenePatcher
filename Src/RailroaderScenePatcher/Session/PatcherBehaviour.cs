@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
+using Game.Events;
 using Newtonsoft.Json.Linq;
 using Railroader.Modding;
 using RailroaderScenePatcher.Core.Editing;
@@ -989,6 +990,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     internal void EndAttempt() {
+        FlushVerdicts();
         presentation?.Dispose(); presentation = null; attachedMapEditor = null; refusedMapEditor = null; presentationSnapshot = null;
         Detach(); Choice.Selection?.Cancel();
         Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null; placementFeedbackPlace = null;
@@ -1037,6 +1039,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     internal void Release() { if (released) return; released = true; ReleaseParts(); }
     void ReleaseParts() {
+        FlushVerdicts();
+        verdictUnloadWatch?.Dispose(); verdictUnloadWatch = null;
         worldOverlay?.Release(); worldOverlay = null;
         presentation?.Dispose(); presentation = null; attachedMapEditor = null;
         Detach(); inputBlocker?.Release(); inputBlocker = null; collaborators?.Choice.Release();
@@ -1493,25 +1497,80 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     const int VerdictLinesPerFrame = 4;
+    const double VerdictMillisecondsPerFrame = 2;
     readonly Queue<string> verdictLines = new Queue<string>();
+    IReadOnlyList<SceneObservation>? verdictEntries;
+    IReadOnlyList<NativeSceneObjects.ReportFact>? verdictFacts;
+    SceneObjectSummary? verdictSummary;
+    IEnumerator<string>? verdictSummaryLines;
+    IDisposable? verdictUnloadWatch;
+    bool verdictCapturePending;
+    string verdictLabel = "";
+    int verdictsFrom, verdictNext;
 
     void LogGroupVerdicts() {
         if (loggedVerdicts == loadId) return;
         loggedVerdicts = loadId;
-        verdictLines.Clear();
+        FlushVerdicts();
         if (!PatcherLog.DebugEnabled) return;
-        var entries = inventory?.Entries;
-        var label = LoadAttempt.Label + ": ";
+        verdictUnloadWatch ??= EventBus.Subscribe<MapWillUnloadEvent>(_ => FlushVerdicts());
+        verdictEntries = inventory?.Entries;
+        verdictLabel = LoadAttempt.Label + ": ";
+        verdictsFrom = Time.frameCount + 1;
+        verdictCapturePending = true;
+    }
+
+    void StepVerdicts() {
+        if (Time.frameCount >= verdictsFrom) StepVerdicts(VerdictMillisecondsPerFrame);
+    }
+
+    internal void FlushVerdicts() {
+        StepVerdicts(Double.PositiveInfinity);
+        while (verdictLines.Count != 0) PatcherLog.Debug(verdictLines.Dequeue());
+    }
+
+    void StepVerdicts(double milliseconds) {
+        if (!verdictCapturePending && verdictFacts == null && verdictSummaryLines == null) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try {
-            var checks = NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path));
-            foreach (var line in SceneObjectChecks.Summary(checks)) verdictLines.Enqueue(label + line);
+            if (verdictCapturePending) CaptureVerdicts();
+            while (clock.Elapsed.TotalMilliseconds < milliseconds) {
+                if (verdictFacts != null && verdictSummary != null) {
+                    if (verdictNext < verdictFacts.Count) {
+                        var line = NativeSceneObjects.Describe(verdictFacts[verdictNext++]);
+                        verdictSummary.Add(line.Key, line.Value);
+                        continue;
+                    }
+                    verdictSummaryLines = verdictSummary.Lines().GetEnumerator();
+                    verdictFacts = null; verdictSummary = null;
+                } else if (verdictSummaryLines != null && verdictSummaryLines.MoveNext())
+                    verdictLines.Enqueue(verdictLabel + verdictSummaryLines.Current);
+                else { StopVerdicts(); return; }
+            }
         } catch (Exception e) {
+            StopVerdicts();
             var reason = PatcherLog.Reason(e, useBaseException: true);
-            verdictLines.Enqueue(label + "The patcher couldn't report the scene object checks: " + reason);
+            verdictLines.Enqueue(verdictLabel + "The patcher couldn't report the scene object checks: " + reason);
         }
     }
 
+    void CaptureVerdicts() {
+        verdictCapturePending = false;
+        var entries = verdictEntries;
+        verdictEntries = null;
+        verdictFacts = NativeSceneObjects.CaptureReport((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path));
+        verdictSummary = new SceneObjectSummary();
+        verdictNext = 0;
+    }
+
+    void StopVerdicts() {
+        verdictCapturePending = false; verdictEntries = null;
+        verdictFacts = null; verdictSummary = null; verdictNext = 0;
+        verdictSummaryLines?.Dispose(); verdictSummaryLines = null;
+    }
+
     void LogQueuedVerdicts() {
+        StepVerdicts();
         for (var i = 0; i < VerdictLinesPerFrame && verdictLines.Count != 0; i++) PatcherLog.Debug(verdictLines.Dequeue());
     }
 
