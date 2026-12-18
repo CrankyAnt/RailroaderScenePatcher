@@ -6,6 +6,7 @@ using Helpers;
 using RailroaderScenePatcher.Core.Runtime;
 using TMPro;
 using UI.Windows;
+using UnityEngine.TextCore;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World.Overlay;
@@ -27,13 +28,14 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     bool visible;
 
     sealed class Parts {
-        internal Parts(Canvas canvas, OverlayLayer[] layers, Action<OverlayCanvas> draw, TextMeshProUGUI measurer) {
-            Canvas = canvas; Layers = layers; Draw = draw; Measurer = measurer;
+        internal Parts(Canvas canvas, OverlayLayer[] layers, Action<OverlayCanvas> draw, TextMeshProUGUI measurer, RectTransform hidden) {
+            Canvas = canvas; Layers = layers; Draw = draw; Measurer = measurer; Hidden = hidden;
         }
         internal Canvas Canvas { get; }
         internal OverlayLayer[] Layers { get; }
         internal Action<OverlayCanvas> Draw { get; }
         internal TextMeshProUGUI Measurer { get; }
+        internal RectTransform Hidden { get; }
     }
 
     Parts Built => parts ?? throw new InvalidOperationException("The world overlay canvas has been released.");
@@ -62,7 +64,7 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         hidden.gameObject.AddComponent<CanvasGroup>().alpha = 0;
         var measurer = AddText(hidden, "Measure", 16);
         canvas.enabled = false;
-        parts = new Parts(canvas, layers, onDraw, measurer);
+        parts = new Parts(canvas, layers, onDraw, measurer, hidden);
     }
 
     internal OverlayLayer Layer(OverlayLayerId id) => Built.Layers[(int)id];
@@ -94,8 +96,11 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         text.alignment = TextAlignmentOptions.TopLeft;
         text.textWrappingMode = TextWrappingModes.Normal;
         text.overflowMode = TextOverflowModes.Overflow;
+        if (TMP_Settings.instance != null) text.fontFeatures = new List<OTL_FeatureTag>(TMP_Settings.fontFeatures);
         return text;
     }
+
+    internal TextMeshProUGUI AddMeasure(string name) => AddText(Built.Hidden, name, 16);
 
     internal Vector2 TextSize(string text, float size, float wrapWidth, TMP_FontAsset? font = null,
         FontStyles style = FontStyles.Normal) {

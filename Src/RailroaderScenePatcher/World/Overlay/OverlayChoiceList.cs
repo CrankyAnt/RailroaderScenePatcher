@@ -8,6 +8,7 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using TMPro;
 using UI.Builder;
+using UnityEngine.TextCore;
 using UnityEngine.UI;
 using UnityEngine;
 
@@ -15,12 +16,15 @@ namespace RailroaderScenePatcher.World.Overlay;
 
 internal sealed class OverlayChoiceList {
     const string Ellipsis = "\u2026";
-    const float StripeWidth = 3, StripeInset = 4, MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2, TipSlack = 2;
+    const float StripeWidth = 3, StripeInset = 4, MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2;
+    const int MeasuredLimit = 256;
     readonly OverlayCanvas canvas;
     readonly OverlayLayer layer;
     readonly OverlayChoiceStyle style;
     readonly RectTransform panel, viewport, track, handle, tip;
-    readonly TextMeshProUGUI tipText;
+    readonly TextMeshProUGUI tipText, tipMeasure;
+    readonly Dictionary<(string Text, float Width, float Size), Layout> laidOut =
+        new Dictionary<(string Text, float Width, float Size), Layout>();
     readonly OverlayPool<Row> rows;
     Rect[] visible = Array.Empty<Rect>();
     double[] heights = Array.Empty<double>();
@@ -28,7 +32,7 @@ internal sealed class OverlayChoiceList {
     ScreenRect[] uncovered = Array.Empty<ScreenRect>();
     float scroll, maxScroll, grab, heldAt, rowHeight, fontSize, scale;
     bool dragging;
-    string? tipShown;
+    string? tipShown, tipLogged;
 
     internal Rect Bounds { get; private set; }
 
@@ -46,6 +50,8 @@ internal sealed class OverlayChoiceList {
         style.Text(tipText);
         tipText.rectTransform.offsetMin = new Vector2(TipPadX, TipPadY);
         tipText.rectTransform.offsetMax = new Vector2(-TipPadX, -TipPadY);
+        tipText.overflowMode = TextOverflowModes.Ellipsis;
+        tipMeasure = canvas.AddMeasure("Caption measure");
     }
 
     RectTransform Part(string name, OverlayChoiceStyle.Look look) {
@@ -179,28 +185,88 @@ internal sealed class OverlayChoiceList {
     static void Activate(RectTransform part, bool on) { if (part.gameObject.activeSelf != on) part.gameObject.SetActive(on); }
 
     CaptionMeasure Caption(string text, float limit) {
-        var natural = Mathf.Max(1f, Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font, style.Weight).x + 2 * TipPadX + TipSlack));
-        var ellipsis = canvas.TextSize(Ellipsis, fontSize, 0, style.Font, style.Weight).x;
-        var line = Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font, style.Weight).y);
+        var natural = Mathf.Max(1f, Mathf.Ceil(LaidOut(text, Unbounded).Width + 2 * TipPadX));
+        var ellipsis = LaidOut(Ellipsis, Unbounded).Width;
+        var line = Mathf.Ceil(LaidOut(text, Unbounded).LineHeight);
         return new CaptionMeasure(Mathf.Min(limit, natural), natural, wrapped => CaptionHeight(text, (float)wrapped), 2 * TipPadX,
             2 * TipPadY, ellipsis, line);
     }
 
-    float CaptionHeight(string text, float width) =>
-        Mathf.Ceil(canvas.TextSize(text, fontSize, Mathf.Max(1, width - 2 * TipPadX), style.Font, style.Weight).y + 2 * TipPadY);
+    const float Unbounded = 32767;
+
+    float CaptionHeight(string text, float width) => Mathf.Ceil(LaidOut(text, Mathf.Max(1, width - 2 * TipPadX)).Height + 2 * TipPadY);
+
+    readonly struct Layout(float height, int lines, float width, float lineHeight) {
+        internal float Height { get; } = height;
+        internal int Lines { get; } = lines;
+        internal float Width { get; } = width;
+        internal float LineHeight { get; } = lineHeight;
+    }
+
+    Layout LaidOut(string text, float width) {
+        var key = (text, width, fontSize);
+        if (laidOut.TryGetValue(key, out var known)) return known;
+        if (laidOut.Count >= MeasuredLimit) laidOut.Clear();
+        MatchTip();
+        OverlayCanvas.Place(tipMeasure.rectTransform, new Rect(0, 0, width, Unbounded));
+        var info = tipMeasure.GetTextInfo(text);
+        var lines = info.lineCount;
+        var height = lines == 0 ? 0 : info.lineInfo[0].ascender - info.lineInfo[lines - 1].descender;
+        var line = lines == 0 ? 0 : info.lineInfo[0].ascender - info.lineInfo[0].descender;
+        var wide = tipMeasure.GetPreferredValues(text, width, Unbounded).x;
+        return laidOut[key] = new Layout(height, lines, wide, line);
+    }
+
+    void MatchTip() {
+        var from = tipText; var to = tipMeasure;
+        if (to.font != from.font) to.font = from.font;
+        if (to.fontSharedMaterial != from.fontSharedMaterial) to.fontSharedMaterial = from.fontSharedMaterial;
+        to.fontSize = from.fontSize; to.fontStyle = from.fontStyle; to.fontWeight = from.fontWeight;
+        to.characterSpacing = from.characterSpacing; to.wordSpacing = from.wordSpacing; to.lineSpacing = from.lineSpacing;
+        to.paragraphSpacing = from.paragraphSpacing; to.characterWidthAdjustment = from.characterWidthAdjustment;
+        to.lineSpacingAdjustment = from.lineSpacingAdjustment; to.margin = from.margin; to.extraPadding = from.extraPadding;
+        to.richText = from.richText; to.parseCtrlCharacters = from.parseCtrlCharacters; to.isOrthographic = true;
+        to.enableAutoSizing = from.enableAutoSizing; to.fontSizeMin = from.fontSizeMin; to.fontSizeMax = from.fontSizeMax;
+        to.alignment = from.alignment; to.textWrappingMode = from.textWrappingMode; to.overflowMode = TextOverflowModes.Overflow;
+        to.horizontalMapping = from.horizontalMapping; to.verticalMapping = from.verticalMapping;
+        to.useMaxVisibleDescender = from.useMaxVisibleDescender; to.emojiFallbackSupport = from.emojiFallbackSupport;
+        if (!to.fontFeatures.SequenceEqual(from.fontFeatures)) to.fontFeatures = new List<OTL_FeatureTag>(from.fontFeatures);
+    }
 
     void PlaceTip(string text, Rect row, float maximumWidth) {
         var list = ScreenRect.FromEdges(Bounds.xMin, Bounds.yMin, Bounds.xMax, Bounds.yMax);
         var shown = ScreenRect.FromEdges(room.xMin, room.yMin, room.xMax, room.yMax);
         var hovered = ScreenRect.FromEdges(row.xMin, row.yMin, row.xMax, row.yMax);
-        var placement = WorldPick.CaptionArea(list, hovered, Caption(text, maximumWidth), shown, uncovered, TipGap);
+        var caption = Caption(text, maximumWidth);
+        var placement = WorldPick.CaptionArea(list, hovered, caption, shown, uncovered, TipGap);
         var place = placement.Area;
         Activate(tip, place.Width > 0 && place.Height > 0);
         OverlayCanvas.Place(tip, new Rect((float)place.X, (float)place.Y, (float)place.Width, (float)place.Height));
-        tipText.overflowMode = placement.Clipped ? TextOverflowModes.Ellipsis : TextOverflowModes.Overflow;
-        if (tipShown == text) return;
-        tipShown = text;
-        tipText.text = text;
+        if (tipShown != text) {
+            tipShown = text;
+            tipText.text = text;
+        }
+        if (PatcherLog.DebugEnabled) LogTip(text, caption, placement);
+    }
+
+    void LogTip(string text, CaptionMeasure caption, CaptionPlacement placement) {
+        var place = placement.Area;
+        var key = text + "|" + place.X + "," + place.Y + "," + place.Width + "," + place.Height;
+        if (tipLogged == key) return;
+        tipLogged = key;
+        var measured = place.Width > 0 ? caption.HeightAt(place.Width) : 0;
+        var lines = place.Width > 0 ? LaidOut(text, Mathf.Max(1, (float)place.Width - 2 * TipPadX)).Lines : 0;
+        var drawn = 0;
+        var truncated = false;
+        if (place.Width > 0 && place.Height > 0) {
+            tipText.ForceMeshUpdate();
+            drawn = tipText.textInfo.lineCount;
+            truncated = tipText.isTextTruncated;
+        }
+        PatcherLog.Debug("World choice list caption: requested width " + caption.Width + " (natural " + caption.NaturalWidth
+            + "), chosen " + place.Width + " x " + place.Height + " at " + place.X + ", " + place.Y + ", measured height " + measured
+            + " (" + lines + " lines), drawn " + drawn + " lines, truncated " + (truncated ? "yes" : "no")
+            + ", clipped by placement " + (placement.Clipped ? "yes" : "no") + ".");
     }
 
     sealed class Row : IOverlayView {
