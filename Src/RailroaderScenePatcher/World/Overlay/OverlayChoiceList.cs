@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
@@ -32,7 +33,8 @@ internal sealed class OverlayChoiceList {
     ScreenRect[] uncovered = Array.Empty<ScreenRect>();
     float scroll, maxScroll, grab, heldAt, rowHeight, fontSize, scale;
     bool dragging;
-    string? tipShown, tipLogged;
+    string? tipShown;
+    (string Text, double Requested, float Size, long X, long Y, long Width, long Height)? tipLogged;
 
     internal Rect Bounds { get; private set; }
 
@@ -249,9 +251,13 @@ internal sealed class OverlayChoiceList {
         if (PatcherLog.DebugEnabled) LogTip(text, caption, placement);
     }
 
+    static long Pixel(double value) => (long)Math.Round(value);
+
+    static string Tenths(double value) => Math.Round(value, 1).ToString("0.0", CultureInfo.InvariantCulture);
+
     void LogTip(string text, CaptionMeasure caption, CaptionPlacement placement) {
         var place = placement.Area;
-        var key = text + "|" + place.X + "," + place.Y + "," + place.Width + "," + place.Height;
+        var key = (text, caption.Width, fontSize, Pixel(place.X), Pixel(place.Y), Pixel(place.Width), Pixel(place.Height));
         if (tipLogged == key) return;
         tipLogged = key;
         var measured = place.Width > 0 ? caption.HeightAt(place.Width) : 0;
@@ -263,8 +269,9 @@ internal sealed class OverlayChoiceList {
             drawn = tipText.textInfo.lineCount;
             truncated = tipText.isTextTruncated;
         }
-        PatcherLog.Debug("World choice list caption: requested width " + caption.Width + " (natural " + caption.NaturalWidth
-            + "), chosen " + place.Width + " x " + place.Height + " at " + place.X + ", " + place.Y + ", measured height " + measured
+        PatcherLog.Debug("World choice list caption: requested width " + Tenths(caption.Width) + " (natural " + Tenths(caption.NaturalWidth)
+            + "), chosen " + Tenths(place.Width) + " x " + Tenths(place.Height) + " at " + Tenths(place.X) + ", " + Tenths(place.Y)
+            + ", measured height " + Tenths(measured)
             + " (" + lines + " lines), drawn " + drawn + " lines, truncated " + (truncated ? "yes" : "no")
             + ", clipped by placement " + (placement.Clipped ? "yes" : "no") + ".");
     }
