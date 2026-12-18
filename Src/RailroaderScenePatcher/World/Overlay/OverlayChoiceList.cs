@@ -14,6 +14,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.World.Overlay;
 
 internal sealed class OverlayChoiceList {
+    const string Ellipsis = "\u2026";
     const float StripeWidth = 3, StripeInset = 4, MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2, TipSlack = 2;
     readonly OverlayCanvas canvas;
     readonly OverlayLayer layer;
@@ -120,20 +121,19 @@ internal sealed class OverlayChoiceList {
         var inner = zones.Where(zone => zone.width > 2 * border && zone.height > 2 * border)
             .Select(zone => ScreenRect.FromEdges(zone.xMin + border, zone.yMin + border, zone.xMax - border, zone.yMax - border)).ToArray();
         var width = Mathf.Min(maximumWidth, Mathf.Ceil(widest + insets + .5f));
-        var caption = widestRow >= 0 && widest + insets > maximumWidth ? CaptionSize(texts[widestRow], maximumWidth) : Vector2.zero;
-        var area = inner.Length == 0 ? default : caption.y <= 0
-            ? WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner)
-            : WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner, caption.x - 2 * border, caption.y + TipGap + border);
+        var captioned = widestRow >= 0 && widest + insets > maximumWidth ? texts[widestRow] : null;
+        var rowTextMinimum = insets + canvas.TextSize(Ellipsis, fontSize, 0, style.Font).x;
+        var area = inner.Length == 0 ? default : WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner,
+            captioned == null ? null : Caption(captioned, maximumWidth), TipGap + border, rowTextMinimum, style.BarWidth * scale);
         if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = room = default; return false; }
         room = Rect.MinMaxRect((float)area.X - border, (float)area.Y - border, (float)area.Right + border, (float)area.Bottom + border);
         var rowWidth = Mathf.Min(width, (float)area.Width);
         var layout = WorldPick.ListBeside(anchor.x, anchor.y, rowWidth, heights, area, scroll);
         var barWidth = 0f;
         if (layout.MaxScroll > 0) {
-            barWidth = Mathf.Min(style.BarWidth * scale, rowWidth * .5f);
-            var outerWidth = Mathf.Min(rowWidth + barWidth, (float)area.Width);
-            rowWidth = outerWidth - barWidth;
-            layout = WorldPick.ListBeside(anchor.x, anchor.y, outerWidth, heights, area, scroll);
+            var split = WorldPick.ChoiceListRowWidth(width, area.Width, true, style.BarWidth * scale);
+            rowWidth = (float)split.Rows; barWidth = (float)split.Bar;
+            layout = WorldPick.ListBeside(anchor.x, anchor.y, rowWidth + barWidth, heights, area, scroll);
         }
         var view = layout.Viewport;
         rowsView = Rect.MinMaxRect((float)view.X, (float)view.Y, (float)view.X + rowWidth, (float)view.Bottom);
@@ -160,8 +160,8 @@ internal sealed class OverlayChoiceList {
         var scrolls = maxScroll > 0 && barWidth > 0;
         Activate(track, scrolls); Activate(handle, scrolls);
         if (scrolls) { OverlayCanvas.Place(track, bar); OverlayCanvas.Place(handle, HandleRect()); }
-        Activate(tip, tipRow >= 0);
         if (tipRow >= 0) PlaceTip(texts[tipRow], visible[tipRow], maximumWidth);
+        else Activate(tip, false);
         return true;
     }
 
@@ -178,22 +178,25 @@ internal sealed class OverlayChoiceList {
 
     static void Activate(RectTransform part, bool on) { if (part.gameObject.activeSelf != on) part.gameObject.SetActive(on); }
 
-    Vector2 CaptionSize(string text, float limit) {
-        var width = Mathf.Max(1f, Mathf.Min(limit, Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font).x + 2 * TipPadX + TipSlack)));
-        return new Vector2(width, CaptionHeight(text, width));
+    CaptionMeasure Caption(string text, float limit) {
+        var natural = Mathf.Max(1f, Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font).x + 2 * TipPadX + TipSlack));
+        var ellipsis = canvas.TextSize(Ellipsis, fontSize, 0, style.Font);
+        return new CaptionMeasure(Mathf.Min(limit, natural), natural, wrapped => CaptionHeight(text, (float)wrapped), 2 * TipPadX,
+            2 * TipPadY, ellipsis.x, ellipsis.y);
     }
 
     float CaptionHeight(string text, float width) =>
         Mathf.Ceil(canvas.TextSize(text, fontSize, Mathf.Max(1, width - 2 * TipPadX), style.Font).y + 2 * TipPadY);
 
     void PlaceTip(string text, Rect row, float maximumWidth) {
-        var size = CaptionSize(text, maximumWidth);
         var list = ScreenRect.FromEdges(Bounds.xMin, Bounds.yMin, Bounds.xMax, Bounds.yMax);
         var shown = ScreenRect.FromEdges(room.xMin, room.yMin, room.xMax, room.yMax);
-        var place = WorldPick.CaptionArea(list, row.x, size.x, size.y, shown, uncovered, TipGap);
-        var width = (float)place.Width;
-        var height = width < size.x ? CaptionHeight(text, width) : size.y;
-        OverlayCanvas.Place(tip, new Rect((float)place.X, (float)place.Y, width, height));
+        var hovered = ScreenRect.FromEdges(row.xMin, row.yMin, row.xMax, row.yMax);
+        var placement = WorldPick.CaptionArea(list, hovered, Caption(text, maximumWidth), shown, uncovered, TipGap);
+        var place = placement.Area;
+        Activate(tip, place.Width > 0 && place.Height > 0);
+        OverlayCanvas.Place(tip, new Rect((float)place.X, (float)place.Y, (float)place.Width, (float)place.Height));
+        tipText.overflowMode = placement.Clipped ? TextOverflowModes.Ellipsis : TextOverflowModes.Overflow;
         if (tipShown == text) return;
         tipShown = text;
         tipText.text = text;

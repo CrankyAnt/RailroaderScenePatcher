@@ -62,29 +62,118 @@ static class SelectionTests {
         inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
     static bool Apart(ScreenRect a, ScreenRect b) => a.X >= b.Right || b.X >= a.Right || a.Y >= b.Bottom || b.Y >= a.Bottom;
 
+    static double WrappedCaption(double width) =>
+        width >= 960 ? 56 : width >= 480 ? 80 : width >= 380 ? 104 : width >= 280 ? 128 : 400;
+    static CaptionMeasure LongCaption(double natural = 480) => new CaptionMeasure(480, natural, WrappedCaption, 16, 10, 10, 14);
+
     static void FullRowCaptionsStayInAnUncoveredArea() {
-        var strip = Rect(0, 0, 800, 60);
-        var below = Rect(0, 300, 800, 1000);
-        var picked = WorldPick.ChoiceListArea(100, 10, 300, new double[] { 28, 28 }, new[] { strip, below }, 400, 84);
-        Check(picked.Y == below.Y && picked.Bottom == below.Bottom,
-            "a short list near a window takes the area that also holds its full row caption");
-        Check(WorldPick.ChoiceListArea(100, 10, 300, new double[] { 28, 28 }, new[] { strip, below }).Y == strip.Y,
-            "without a caption the list keeps the area nearest the click");
-        var rows = new[] {
-            (Rule: "under the list inside its area", List: Rect(116, 300, 416, 360), Room: below, Width: 400.0, Height: 80.0,
-                Areas: new[] { below }, Expected: below),
-            (Rule: "over the list when its area ends under it", List: Rect(116, 330, 416, 390), Room: Rect(0, 0, 800, 400),
-                Width: 400.0, Height: 80.0, Areas: new[] { Rect(0, 0, 800, 400) }, Expected: Rect(0, 0, 800, 400)),
-            (Rule: "in another area when the list's area is too short", List: Rect(116, 2, 416, 58), Room: strip, Width: 400.0,
-                Height: 80.0, Areas: new[] { strip, below }, Expected: below),
-            (Rule: "in a wider area when the list's area is too narrow", List: Rect(16, 100, 280, 156), Room: Rect(0, 0, 300, 1000),
-                Width: 400.0, Height: 80.0, Areas: new[] { Rect(0, 0, 300, 1000), Rect(400, 0, 1200, 1000) },
-                Expected: Rect(400, 0, 1200, 1000)),
+        var rows = new double[] { 28, 28 };
+        var strip = Rect(0, 0, 1280, 60);
+        var below = Rect(0, 300, 1280, 1000);
+        var side = Rect(0, 60, 400, 720);
+        var areas = new[] {
+            (Rule: "a short list near a window takes the area that also holds its full row caption",
+                Areas: new[] { strip, below }, Width: 300.0, Caption: true, Expected: below),
+            (Rule: "a narrow tall area holds the caption once it wraps at the area's width",
+                Areas: new[] { strip, side }, Width: 300.0, Caption: true, Expected: side),
+            (Rule: "an area holds the caption only with the height it wraps to at the area's width",
+                Areas: new[] { strip, Rect(0, 100, 400, 250), below }, Width: 300.0, Caption: true, Expected: below),
+            (Rule: "without a caption the list takes the area nearest the click",
+                Areas: new[] { below, strip }, Width: 300.0, Caption: false, Expected: strip),
+            (Rule: "an area too narrow for an ellipsis in its rows comes after one that shows them, whatever the caption fit",
+                Areas: new[] { Rect(2, 2, 1278, 58), Rect(2, 62, 34, 1438) }, Width: 300.0, Caption: true, Expected: Rect(2, 2, 1278, 58)),
+            (Rule: "a scrolling list keeps the spare width beside its scrollbar for its rows",
+                Areas: new[] { Rect(2, 2, 82, 32), Rect(2, 62, 38, 1438) }, Width: 60.0, Caption: true, Expected: Rect(2, 2, 82, 32)),
         };
-        foreach (var row in rows) {
-            var place = WorldPick.CaptionArea(row.List, row.List.X, row.Width, row.Height, row.Room, row.Areas, 2);
-            Check(place.Width == row.Width && place.Height == row.Height && Inside(place, row.Expected) && Apart(place, row.List),
-                "a full row caption goes " + row.Rule);
+        foreach (var row in areas) {
+            var picked = WorldPick.ChoiceListArea(100, 10, row.Width, rows, row.Areas, row.Caption ? LongCaption() : null, 4, 44, 20);
+            Check(Inside(picked, row.Expected) && Inside(row.Expected, picked), row.Rule);
+        }
+        var left = Rect(0, 60, 400, 720);
+        var right = Rect(880, 60, 1280, 720);
+        var placements = new[] {
+            (Rule: "under the list inside its area", List: Rect(116, 300, 416, 360), Room: Rect(0, 0, 800, 1000),
+                Areas: new[] { Rect(0, 0, 800, 1000) }, Natural: 480.0, Width: 480.0, Height: 80.0, Clipped: false,
+                Expected: new[] { Rect(0, 0, 800, 1000) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)((place, list) => place.Y >= list.Bottom)),
+            (Rule: "over the list when its area ends under it", List: Rect(116, 330, 416, 390), Room: Rect(0, 0, 800, 400),
+                Areas: new[] { Rect(0, 0, 800, 400) }, Natural: 480.0, Width: 480.0, Height: 80.0, Clipped: false,
+                Expected: new[] { Rect(0, 0, 800, 400) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)((place, list) => place.Bottom <= list.Y)),
+            (Rule: "in another area when the list's area is too short", List: Rect(116, 2, 416, 58), Room: strip,
+                Areas: new[] { strip, below }, Natural: 480.0, Width: 480.0, Height: 80.0, Clipped: false, Expected: new[] { below },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "in a narrower other area once it wraps there", List: Rect(440, 2, 840, 58), Room: strip,
+                Areas: new[] { strip, left, right }, Natural: 480.0, Width: 400.0, Height: 104.0, Clipped: false,
+                Expected: new[] { left, right }, Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "in its own narrower area once it wraps there", List: Rect(16, 100, 380, 156), Room: Rect(0, 0, 400, 1000),
+                Areas: new[] { Rect(0, 0, 400, 1000), Rect(500, 0, 1300, 1000) }, Natural: 480.0, Width: 400.0, Height: 104.0,
+                Clipped: false, Expected: new[] { Rect(0, 0, 400, 1000) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)((place, list) => place.Y >= list.Bottom)),
+            (Rule: "whole on the left of the list in its own area when only that side holds the caption",
+                List: Rect(864, 2, 1164, 58), Room: Rect(0, 0, 1280, 80), Areas: new[] { Rect(0, 0, 1280, 80) }, Natural: 1000.0,
+                Width: 480.0, Height: 80.0, Clipped: false, Expected: new[] { Rect(0, 0, 862, 80) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "over the list before a closer other area once under it is too short",
+                List: Rect(116, 200, 416, 380), Room: Rect(0, 0, 800, 400), Areas: new[] { Rect(0, 0, 800, 400), Rect(0, 410, 800, 1000) },
+                Natural: 480.0, Width: 480.0, Height: 80.0, Clipped: false, Expected: new[] { Rect(0, 0, 800, 400) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)((place, list) => place.Bottom <= list.Y)),
+            (Rule: "into the nearer of two equal other areas, even when the farther comes first",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(0, 300, 800, 400), Rect(0, 100, 800, 200) }, Natural: 480.0, Width: 480.0,
+                Height: 80.0, Clipped: false, Expected: new[] { Rect(0, 100, 800, 200) }, Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "whole into the wider of two places once widened, even when the narrower is nearer",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(0, 100, 960, 160), Rect(0, 300, 1000, 360) }, Natural: 1000.0, Width: 1000.0,
+                Height: 56.0, Clipped: false, Expected: new[] { Rect(0, 300, 1000, 360) }, Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "whole into the widest area beside the list once widened past the label limit", List: Rect(116, 2, 416, 58),
+                Room: strip, Areas: new[] { strip, Rect(0, 300, 1280, 370) }, Natural: 1000.0, Width: 1000.0, Height: 56.0,
+                Clipped: false, Expected: new[] { Rect(0, 300, 1280, 370) }, Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "whole beside the list in its own area when neither under nor over it holds the caption",
+                List: Rect(116, 2, 416, 58), Room: Rect(0, 0, 1280, 80), Areas: new[] { Rect(0, 0, 1280, 80) }, Natural: 1000.0,
+                Width: 480.0, Height: 80.0, Clipped: false, Expected: new[] { Rect(418, 0, 1280, 80) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "clipped to the place with the most text when it is taller than every area, even widened",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 50), Areas: new[] { Rect(0, 0, 420, 50), Rect(0, 200, 1280, 240) },
+                Natural: 1000.0, Width: 1000.0, Height: 40.0, Clipped: true, Expected: new[] { Rect(0, 200, 1280, 240) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "clipped where it shows one line before a wider place too low for a line",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(0, 100, 1000, 122), Rect(0, 200, 120, 240) }, Natural: 1000.0,
+                Width: 120.0, Height: 40.0, Clipped: true, Expected: new[] { Rect(0, 200, 120, 240) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "clipped where the most text shows inside the padding, not the largest share of its height",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(0, 100, 1000, 150), Rect(1100, 0, 1220, 380) }, Natural: 1000.0,
+                Width: 1000.0, Height: 50.0, Clipped: true, Expected: new[] { Rect(0, 100, 1000, 150) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "clipped where the text inside the padding is largest, even when the whole place is smaller",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(0, 100, 1000, 150), Rect(1100, 0, 1220, 390) }, Natural: 1000.0,
+                Width: 120.0, Height: 390.0, Clipped: true, Expected: new[] { Rect(1100, 0, 1220, 390) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "clipped where its text box holds the ellipsis before a strip with more text but too narrow for it",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(500, 0, 518, 380), Rect(600, 0, 650, 30) }, Natural: 1000.0,
+                Width: 50.0, Height: 30.0, Clipped: true, Expected: new[] { Rect(600, 0, 650, 30) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "clipped where its text box holds the ellipsis before a wider-scoring strip four pixels wide inside",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(500, 0, 520, 380), Rect(600, 0, 666, 34) }, Natural: 1000.0,
+                Width: 66.0, Height: 34.0, Clipped: true, Expected: new[] { Rect(600, 0, 666, 34) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "clipped where it is readable before a place that holds it whole but too narrow for the ellipsis",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32),
+                Areas: new[] { Rect(0, 0, 420, 32), Rect(500, 0, 520, 400), Rect(600, 0, 666, 34) }, Natural: 1000.0,
+                Width: 66.0, Height: 34.0, Clipped: true, Expected: new[] { Rect(600, 0, 666, 34) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+        };
+        foreach (var row in placements) {
+            var hovered = Rect((float)row.List.X, (float)row.List.Y, (float)row.List.Right, (float)row.List.Y + 28);
+            var placement = WorldPick.CaptionArea(row.List, hovered, LongCaption(row.Natural), row.Room, row.Areas, 2);
+            var place = placement.Area;
+            Check(place.Width == row.Width && place.Height == row.Height && placement.Clipped == row.Clipped
+                && row.Expected.Any(area => Inside(place, area)) && row.Side(place, row.List), "a full row caption goes " + row.Rule);
         }
     }
 

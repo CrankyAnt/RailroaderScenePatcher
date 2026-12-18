@@ -1434,53 +1434,33 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     static void DrawOutlines(List<Mark> marks, OverlayLayer layer) {
         var outlined = new List<(Mark Mark, IReadOnlyList<MarkingPoint> Outline)>();
         foreach (var mark in marks)
-            if (mark.Detailed && mark.Shape.Outline is { Count: >= 3 } outline && outline.All(q => !Double.IsNaN(q.X) && !Double.IsInfinity(q.X) && !Double.IsNaN(q.Y) && !Double.IsInfinity(q.Y)))
-                outlined.Add((mark, outline));
+            if (mark.Emphasis == Emphasis.Strong && HoverFrame(mark) is { } hovered) outlined.Add((mark, hovered));
+            else if (mark.Detailed && Finite(mark.Shape.Outline) is { } outline) outlined.Add((mark, outline));
         var framed = outlined.OrderBy(entry => entry.Mark.Emphasis == Emphasis.Strong ? 1 : 0).ToArray();
-        var rings = marks.Where(mark => mark.Emphasis == Emphasis.Strong)
-            .Select(mark => (Mark: mark, Ring: HoverRing(mark))).Where(entry => entry.Ring != null).ToArray();
-        if (framed.Length == 0 && rings.Length == 0) return;
+        if (framed.Length == 0) return;
         var visible = WholeScreen();
         layer.Show();
         layer.Shapes.Clear();
         foreach (var entry in framed)
             DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(
-                ObjectMarkingGeometry.OutlineStroke(entry.Outline, entry.Mark.Emphasis == Emphasis.Strong ? 5 : 2), visible),
+                ObjectMarkingGeometry.OutlineStroke(entry.Outline, entry.Mark.Emphasis == Emphasis.Strong ? StrongFrame : 2), visible),
                 entry.Mark.Color);
-        foreach (var entry in rings)
-            DrawTriangles(layer.Shapes,
-                WorldStrokeGeometry.ClipTriangles(ObjectMarkingGeometry.OutlineStroke(entry.Ring, RingWeight), visible), entry.Mark.Color);
         layer.Shapes.Apply();
     }
 
-    const float RingWeight = 5f, RingGap = 2f;
+    const float StrongFrame = 5f, HoverGap = 3f;
 
-    static MarkingPoint[]? HoverRing(Mark mark) {
+    static IReadOnlyList<MarkingPoint>? Finite(IReadOnlyList<MarkingPoint>? outline) =>
+        outline is { Count: >= 3 } && outline.All(q => !Double.IsNaN(q.X) && !Double.IsInfinity(q.X)
+            && !Double.IsNaN(q.Y) && !Double.IsInfinity(q.Y)) ? outline : null;
+
+    static IReadOnlyList<MarkingPoint>? HoverFrame(Mark mark) {
         var marker = mark.Shape.Marker;
         if (marker.width <= 0 || marker.height <= 0) return null;
-        var reach = StrongGrowth + RingGap + RingWeight;
-        var ring = new[] {
-            new MarkingPoint(marker.xMin - reach, marker.yMin - reach), new MarkingPoint(marker.xMax + reach, marker.yMin - reach),
-            new MarkingPoint(marker.xMax + reach, marker.yMax + reach), new MarkingPoint(marker.xMin - reach, marker.yMax + reach),
-        };
-        return mark.Shape.Outline is { Count: >= 3 } outline && Encloses(outline, ring) ? null : ring;
-    }
-
-    static bool Encloses(IReadOnlyList<MarkingPoint> outline, MarkingPoint[] box) {
-        if (!box.All(corner => ObjectMarkingGeometry.Contains(outline, corner.X, corner.Y))) return false;
-        for (var i = 0; i < outline.Count; i++) {
-            var a = outline[i];
-            var b = outline[(i + 1) % outline.Count];
-            for (var k = 0; k < box.Length; k++)
-                if (Crosses(a, b, box[k], box[(k + 1) % box.Length])) return false;
-        }
-        return true;
-    }
-
-    static bool Crosses(MarkingPoint a, MarkingPoint b, MarkingPoint c, MarkingPoint d) {
-        double Side(MarkingPoint p, MarkingPoint q, MarkingPoint r) => (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
-        double ab1 = Side(a, b, c), ab2 = Side(a, b, d), cd1 = Side(c, d, a), cd2 = Side(c, d, b);
-        return (ab1 > 0) != (ab2 > 0) && (cd1 > 0) != (cd2 > 0);
+        var outline = Finite(mark.Shape.Outline);
+        var reach = StrongGrowth + HoverGap + StrongFrame;
+        return ObjectMarkingGeometry.HoverFrame(outline,
+            ScreenRect.FromEdges(marker.xMin - reach, marker.yMin - reach, marker.xMax + reach, marker.yMax + reach));
     }
 
     static void DrawTracks(List<Mark> marks, OverlayLayer layer, CoverageRoutes? routes, ScreenPass pass, Vector3 origin) {

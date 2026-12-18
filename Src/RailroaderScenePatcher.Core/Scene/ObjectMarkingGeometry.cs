@@ -566,6 +566,19 @@ public static class ObjectMarkingGeometry {
         var half = MarkerSize / 2 + MarkerMargin;
         return new[] { new ScreenPoint(x - half, y - half), new ScreenPoint(x + half, y - half), new ScreenPoint(x + half, y + half), new ScreenPoint(x - half, y + half) };
     }
+    /// <summary>
+    /// The frame of a hovered mark: its own outline when that encloses <paramref name="clear"/>, the box around its marker that
+    /// the frame's inward stroke and a gap need, else the convex hull of both. The frame is then never narrower than the mark,
+    /// and nothing of it lies between the box and the marker.
+    /// </summary>
+    public static IReadOnlyList<ScreenPoint> HoverFrame(IReadOnlyList<ScreenPoint>? outline, ScreenRect clear) {
+        var corners = new[] {
+            new ScreenPoint(clear.X, clear.Y), new ScreenPoint(clear.Right, clear.Y),
+            new ScreenPoint(clear.Right, clear.Bottom), new ScreenPoint(clear.X, clear.Bottom),
+        };
+        if (outline is { Count: >= 3 } && corners.All(corner => Contains(outline, corner.X, corner.Y))) return outline;
+        return WorldRibbonGeometry.Hull((outline ?? Array.Empty<ScreenPoint>()).Concat(corners).ToList());
+    }
     /// <summary>Whether a screen point lies inside a convex outline.</summary>
     public static bool Contains(IReadOnlyList<ScreenPoint>? outline, double x, double y) {
         if (outline == null || outline.Count < 3) return false;

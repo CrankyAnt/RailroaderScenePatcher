@@ -52,6 +52,38 @@ public sealed class ChoiceListLayout {
     }
 }
 
+/// <summary>A row's full caption, measured with the drawing font.</summary>
+public sealed class CaptionMeasure {
+    /// <param name="width">The caption's width on one line, capped at the label width limit.</param>
+    /// <param name="naturalWidth">The caption's width on one line without that cap.</param>
+    /// <param name="heightAt">The caption's height when wrapped at a given width.</param>
+    /// <param name="paddingX">The caption's left and right padding together, which shows no text.</param>
+    /// <param name="paddingY">The caption's top and bottom padding together, which shows no text.</param>
+    /// <param name="ellipsisWidth">The width of the ellipsis, which a place's text box needs to show anything readable.</param>
+    /// <param name="ellipsisHeight">The height of the ellipsis, one line of text, which a place's text box needs as well.</param>
+    public CaptionMeasure(double width, double naturalWidth, Func<double, double> heightAt, double paddingX = 0, double paddingY = 0,
+        double ellipsisWidth = 0, double ellipsisHeight = 0) {
+        Width = width; NaturalWidth = Math.Max(width, naturalWidth);
+        HeightAt = heightAt ?? throw new ArgumentNullException(nameof(heightAt));
+        PaddingX = paddingX; PaddingY = paddingY; EllipsisWidth = ellipsisWidth; EllipsisHeight = ellipsisHeight;
+    }
+    public double Width { get; }
+    public double NaturalWidth { get; }
+    public Func<double, double> HeightAt { get; }
+    public double PaddingX { get; }
+    public double PaddingY { get; }
+    public double EllipsisWidth { get; }
+    public double EllipsisHeight { get; }
+}
+
+/// <summary>Where a row's full caption goes: always inside one uncovered area, and clipped when no area holds all of it.</summary>
+public sealed class CaptionPlacement {
+    internal CaptionPlacement(ScreenRect area, bool clipped) { Area = area; Clipped = clipped; }
+    public ScreenRect Area { get; }
+    /// <summary>True when the caption is cut off at the bottom of <see cref="Area"/> and must end in an ellipsis.</summary>
+    public bool Clipped { get; }
+}
+
 public static class WorldPick {
     /// <summary>Half a marker in screen pixels; closer markers overlap their crosses and can't be aimed apart.</summary>
     public const double SameSpot = ObjectMarkingGeometry.MarkerSize / 2;
@@ -109,16 +141,25 @@ public static class WorldPick {
         return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
     }
     /// <summary>
-    /// Picks the available area that shows the most of the list, nearest the click on a tie. An area that also holds a full row
-    /// caption of the given size under or over the whole list comes first.
+    /// Picks the available area that shows the most of the list, nearest the click on a tie. An area whose rows leave less text
+    /// width than <paramref name="rowTextMinimum"/> comes after every area that leaves enough. Among the rest, when a row needs a
+    /// full caption, an area that holds the whole list and, under or over it, that caption wrapped at the area's width comes first.
     /// </summary>
+    /// <param name="caption">The full caption a shortened row needs; null when no row is shortened.</param>
+    /// <param name="captionSpace">Extra height the caption needs between it and the list.</param>
+    /// <param name="rowTextMinimum">The row width the text insets and an ellipsis need.</param>
+    /// <param name="scrollbarWidth">The scrollbar's width, which a list that scrolls takes from its rows, up to half of them.</param>
     public static ScreenRect ChoiceListArea(double x, double y, double width, IReadOnlyList<double> heights,
-        IEnumerable<ScreenRect> available, double captionWidth = 0, double captionHeight = 0) {
+        IEnumerable<ScreenRect> available, CaptionMeasure? caption = null, double captionSpace = 0, double rowTextMinimum = 0,
+        double scrollbarWidth = 0) {
         var total = ListHeight(heights);
-        bool HoldsCaption(ScreenRect area, ScreenRect view) => captionHeight <= 0 ||
-            view.Height >= total && area.Width >= captionWidth && area.Height >= view.Height + captionHeight;
+        bool ShowsRows(ScreenRect area, ScreenRect view) =>
+            ChoiceListRowWidth(width, area.Width, view.Height < total, scrollbarWidth).Rows >= rowTextMinimum;
+        bool HoldsCaption(ScreenRect area, ScreenRect view) => caption == null || view.Height >= total &&
+            area.Height >= view.Height + captionSpace + caption.HeightAt(Math.Min(caption.Width, area.Width));
         return available.Select(area => new { Area = area, View = ListViewport(x, y, width, total, area) })
-            .OrderByDescending(item => HoldsCaption(item.Area, item.View))
+            .OrderByDescending(item => ShowsRows(item.Area, item.View))
+            .ThenByDescending(item => HoldsCaption(item.Area, item.View))
             .ThenByDescending(item => item.View.Width * item.View.Height)
             .ThenBy(item => Math.Max(0, Math.Max(item.View.X - x, x - item.View.Right)) +
                 Math.Max(0, Math.Max(item.View.Y - y, y - item.View.Bottom)))
@@ -127,28 +168,80 @@ public static class WorldPick {
     }
 
     /// <summary>
-    /// Places a row's full caption under the list, else over it, inside the list's own area; else whole in the nearest other
-    /// available area; else as far inside the list's area as it goes.
+    /// The width a choice list's rows keep in an area, and its scrollbar's: a list that scrolls widens into spare room for its
+    /// scrollbar, which takes at most half of the rows.
     /// </summary>
-    public static ScreenRect CaptionArea(ScreenRect list, double rowX, double width, double height, ScreenRect room,
-        IEnumerable<ScreenRect> available, double gap) {
-        double Clamp(double value, double low, double high) => Math.Max(low, Math.Min(value, Math.Max(low, high)));
-        ScreenRect At(double left, double top, double w) =>
-            ScreenRect.FromEdges((float)left, (float)top, (float)(left + w), (float)(top + height));
-        if (width <= room.Width) {
-            var x = Clamp(rowX, room.X, room.Right - width);
-            if (list.Bottom + gap + height <= room.Bottom) return At(x, list.Bottom + gap, width);
-            if (list.Y - gap - height >= room.Y) return At(x, list.Y - gap - height, width);
-        }
-        var near = available.Where(area => area.Width >= width && area.Height >= height)
-            .Select(area => At(Clamp(rowX, area.X, area.Right - width), Clamp(list.Bottom + gap, area.Y, area.Bottom - height), width))
-            .Where(place => !Overlaps(place, list))
-            .OrderBy(place => Math.Abs(place.X - rowX) + Math.Abs(place.Y - list.Bottom))
-            .Select(place => (ScreenRect?)place).FirstOrDefault();
-        if (near is { } found) return found;
-        var fitted = Math.Min(width, room.Width);
-        return At(Clamp(rowX, room.X, room.Right - fitted), Clamp(list.Bottom + gap, room.Y, room.Bottom - height), fitted);
+    public static (double Rows, double Bar) ChoiceListRowWidth(double width, double areaWidth, bool scrolls, double scrollbarWidth) {
+        var rows = Math.Min(width, areaWidth);
+        if (!scrolls) return (rows, 0);
+        var bar = Math.Min(scrollbarWidth, rows * .5);
+        return (Math.Min(rows + bar, areaWidth) - bar, bar);
     }
+
+    /// <summary>
+    /// Places a row's full caption in a free place beside the list: a whole uncovered area, or the part of the list's own area
+    /// under, over, left or right of the list. A readable place, whose text box inside the padding holds the ellipsis, comes
+    /// before every place that is not. Among them, a caption that fits whole at the label width limit comes first: under the
+    /// list, else over it, else in the nearest place, each wrapped at the place's width. Next comes a caption widened past the
+    /// limit that fits whole, in the widest place. Else the caption is clipped in the place that shows the most text inside the
+    /// padding. The result never covers the list and always lies inside one available area; it is empty when no place has room.
+    /// </summary>
+    public static CaptionPlacement CaptionArea(ScreenRect list, ScreenRect row, CaptionMeasure caption, ScreenRect room,
+        IEnumerable<ScreenRect> available, double gap) {
+        if (caption == null) throw new ArgumentNullException(nameof(caption));
+        var areas = available.ToList();
+        if (!areas.Any(area => Same(area, room))) areas.Add(room);
+        double Clamp(double value, double low, double high) => Math.Max(low, Math.Min(value, Math.Max(low, high)));
+        var widths = caption.NaturalWidth > caption.Width ? new[] { caption.Width, caption.NaturalWidth } : new[] { caption.Width };
+        var places = areas.SelectMany(area => Places(area, list, gap)).SelectMany(place => widths.Select(wanted => {
+            var width = Math.Min(wanted, place.Slot.Width);
+            var height = caption.HeightAt(width);
+            var shown = Math.Min(height, place.Slot.Height);
+            var top = place.Side == PlaceSide.Below ? place.Slot.Y : place.Side == PlaceSide.Above ? place.Slot.Bottom - shown
+                : Clamp(place.Side == PlaceSide.Beside ? row.Y : list.Bottom + gap, place.Slot.Y, place.Slot.Bottom - shown);
+            var left = Clamp(row.X, place.Slot.X, place.Slot.Right - width);
+            var text = Math.Max(0, width - caption.PaddingX) * Math.Max(0, shown - caption.PaddingY);
+            return new {
+                Rect = ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + shown)),
+                Whole = height <= place.Slot.Height, AtLimit = wanted == caption.Width, place.Side, Text = text,
+                Readable = width > caption.PaddingX && width - caption.PaddingX >= caption.EllipsisWidth
+                    && shown - caption.PaddingY >= caption.EllipsisHeight,
+            };
+        })).Where(candidate => candidate.Rect.Width > 0 && candidate.Rect.Height > 0).ToArray();
+        var chosen = places
+            .OrderByDescending(candidate => candidate.Readable)
+            .ThenByDescending(candidate => candidate.Whole)
+            .ThenByDescending(candidate => candidate.Whole && candidate.AtLimit)
+            .ThenBy(candidate => !candidate.Whole || !candidate.AtLimit ? 0 : candidate.Side == PlaceSide.Below ? 0
+                : candidate.Side == PlaceSide.Above ? 1 : 2)
+            .ThenByDescending(candidate => candidate.Whole ? (candidate.AtLimit ? 0 : candidate.Rect.Width) : 0)
+            .ThenByDescending(candidate => candidate.Whole ? 0 : candidate.Text)
+            .ThenBy(candidate => Math.Abs(candidate.Rect.X - row.X) + Math.Abs(candidate.Rect.Y - list.Bottom))
+            .FirstOrDefault();
+        if (chosen != null) return new CaptionPlacement(chosen.Rect, !chosen.Whole);
+        var x = Clamp(row.X, room.X, room.Right);
+        return new CaptionPlacement(ScreenRect.FromEdges((float)x, (float)room.Y, (float)x, (float)room.Y), true);
+    }
+
+    enum PlaceSide { Elsewhere, Below, Above, Beside }
+
+    static IEnumerable<(ScreenRect Slot, PlaceSide Side)> Places(ScreenRect area, ScreenRect list, double gap) {
+        if (!Overlaps(area, list)) {
+            yield return (area, PlaceSide.Elsewhere);
+            yield break;
+        }
+        var edges = new[] {
+            (area.X, Math.Max(area.Y, list.Bottom + gap), area.Right, area.Bottom, PlaceSide.Below),
+            (area.X, area.Y, area.Right, Math.Min(area.Bottom, list.Y - gap), PlaceSide.Above),
+            (area.X, area.Y, Math.Min(area.Right, list.X - gap), area.Bottom, PlaceSide.Beside),
+            (Math.Max(area.X, list.Right + gap), area.Y, area.Right, area.Bottom, PlaceSide.Beside),
+        };
+        foreach (var (left, top, right, bottom, side) in edges)
+            if (right > left && bottom > top)
+                yield return (ScreenRect.FromEdges((float)left, (float)top, (float)right, (float)bottom), side);
+    }
+
+    static bool Same(ScreenRect a, ScreenRect b) => a.X == b.X && a.Y == b.Y && a.Right == b.Right && a.Bottom == b.Bottom;
 
     static bool Overlaps(ScreenRect a, ScreenRect b) => a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
 
