@@ -19,8 +19,8 @@ internal sealed class OverlayCanvas : MonoBehaviour {
     const int MeasuredLimit = 512;
     static TMP_FontAsset? nativeFont;
     Parts? parts;
-    readonly Dictionary<(string, float, float, TMP_FontAsset?), Vector2> measured =
-        new Dictionary<(string, float, float, TMP_FontAsset?), Vector2>();
+    readonly Dictionary<(string, float, float, TMP_FontAsset?, FontStyles), Vector2> measured =
+        new Dictionary<(string, float, float, TMP_FontAsset?, FontStyles), Vector2>();
     Canvas? nativeCanvas;
     float nextOrder;
     string? orderLine;
@@ -97,14 +97,16 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         return text;
     }
 
-    internal Vector2 TextSize(string text, float size, float wrapWidth, TMP_FontAsset? font = null) {
-        var key = (text, size, wrapWidth, font);
+    internal Vector2 TextSize(string text, float size, float wrapWidth, TMP_FontAsset? font = null,
+        FontStyles style = FontStyles.Normal) {
+        var key = (text, size, wrapWidth, font, style);
         if (measured.TryGetValue(key, out var known)) return known;
         if (measured.Count >= MeasuredLimit) measured.Clear();
         var measurer = Built.Measurer;
         var shown = font != null ? font : NativeFont();
         if (shown != null && measurer.font != shown) measurer.font = shown;
         measurer.fontSize = size;
+        measurer.fontStyle = style;
         measurer.textWrappingMode = wrapWidth > 0 ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         var result = measurer.GetPreferredValues(text ?? "", wrapWidth > 0 ? wrapWidth : 32767f, 32767f);
         measured[key] = result;

@@ -709,7 +709,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void Update() {
         rows?.Flush();
         ClickedTooltips.Tick();
-        LogQueuedVerdicts();
+        report.Tick(Time.frameCount);
         if (!Initialized || prepared == null) return;
         GroupWorld.Tick();
         GroupWorld.ReportCulling();
@@ -1496,83 +1496,18 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(e));
     }
 
-    const int VerdictLinesPerFrame = 4;
-    const double VerdictMillisecondsPerFrame = 2;
-    readonly Queue<string> verdictLines = new Queue<string>();
-    IReadOnlyList<SceneObservation>? verdictEntries;
-    IReadOnlyList<NativeSceneObjects.ReportFact>? verdictFacts;
-    SceneObjectSummary? verdictSummary;
-    IEnumerator<string>? verdictSummaryLines;
+    readonly SceneObjectReport report = new SceneObjectReport();
     IDisposable? verdictUnloadWatch;
-    bool verdictCapturePending;
-    string verdictLabel = "";
-    int verdictsFrom, verdictNext;
 
     void LogGroupVerdicts() {
         if (loggedVerdicts == loadId) return;
         loggedVerdicts = loadId;
-        FlushVerdicts();
-        if (!PatcherLog.DebugEnabled) return;
-        verdictUnloadWatch ??= EventBus.Subscribe<MapWillUnloadEvent>(_ => FlushVerdicts());
-        verdictEntries = inventory?.Entries;
-        verdictLabel = LoadAttempt.Label + ": ";
-        verdictsFrom = Time.frameCount + 1;
-        verdictCapturePending = true;
+        if (!PatcherLog.DebugEnabled) { report.Flush(); return; }
+        verdictUnloadWatch ??= EventBus.Subscribe<MapWillUnloadEvent>(_ => report.Flush());
+        report.Start(inventory?.Entries, LoadAttempt.Label + ": ", Time.frameCount);
     }
 
-    void StepVerdicts() {
-        if (Time.frameCount >= verdictsFrom) StepVerdicts(VerdictMillisecondsPerFrame);
-    }
-
-    internal void FlushVerdicts() {
-        StepVerdicts(Double.PositiveInfinity);
-        while (verdictLines.Count != 0) PatcherLog.Debug(verdictLines.Dequeue());
-    }
-
-    void StepVerdicts(double milliseconds) {
-        if (!verdictCapturePending && verdictFacts == null && verdictSummaryLines == null) return;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        try {
-            if (verdictCapturePending) CaptureVerdicts();
-            while (clock.Elapsed.TotalMilliseconds < milliseconds) {
-                if (verdictFacts != null && verdictSummary != null) {
-                    if (verdictNext < verdictFacts.Count) {
-                        var line = NativeSceneObjects.Describe(verdictFacts[verdictNext++]);
-                        verdictSummary.Add(line.Key, line.Value);
-                        continue;
-                    }
-                    verdictSummaryLines = verdictSummary.Lines().GetEnumerator();
-                    verdictFacts = null; verdictSummary = null;
-                } else if (verdictSummaryLines != null && verdictSummaryLines.MoveNext())
-                    verdictLines.Enqueue(verdictLabel + verdictSummaryLines.Current);
-                else { StopVerdicts(); return; }
-            }
-        } catch (Exception e) {
-            StopVerdicts();
-            var reason = PatcherLog.Reason(e, useBaseException: true);
-            verdictLines.Enqueue(verdictLabel + "The patcher couldn't report the scene object checks: " + reason);
-        }
-    }
-
-    void CaptureVerdicts() {
-        verdictCapturePending = false;
-        var entries = verdictEntries;
-        verdictEntries = null;
-        verdictFacts = NativeSceneObjects.CaptureReport((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path));
-        verdictSummary = new SceneObjectSummary();
-        verdictNext = 0;
-    }
-
-    void StopVerdicts() {
-        verdictCapturePending = false; verdictEntries = null;
-        verdictFacts = null; verdictSummary = null; verdictNext = 0;
-        verdictSummaryLines?.Dispose(); verdictSummaryLines = null;
-    }
-
-    void LogQueuedVerdicts() {
-        StepVerdicts();
-        for (var i = 0; i < VerdictLinesPerFrame && verdictLines.Count != 0; i++) PatcherLog.Debug(verdictLines.Dequeue());
-    }
+    internal void FlushVerdicts() => report.Flush();
 
     void BeginInspectRefresh(bool preserveFeedback = false, Action? after = null, bool initial = false) {
         if (!preserveFeedback) feedback.Refreshed();

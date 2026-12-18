@@ -274,17 +274,28 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
             unreadable ? message + ". " + (line > 0 ? "Line " + line : "The text") + InvalidJsonCorrection : message,
             ScenePatchFileDiagnostic.Create(json, path, message, expected, token, line, technicalDetail, unreadable));
     const string InvalidJsonExpected = "Valid JSON", InvalidJsonCorrection = " isn't valid JSON";
+    const string ShapeExpected = "A JSON object with formatVersion, sourceMap and modifications, as the format reference describes";
     const string VersionExpected = "Start the file with \"formatVersion\": 1. To read a newer format, use a patcher version that supports it";
     public static ScenePatchFileReading Load(string json) {
         var version = DeclaredVersion(json);
         if (version != null && version.Problem != null) return Protected(json, version.Problem, "formatVersion", VersionExpected, null, version.Line);
+        PreservingJson source;
+        try { source = PreservingJson.Parse(json); }
+        catch (Exception e) when (e is JsonException || e is ArgumentException || e is InvalidOperationException
+            || e is OverflowException) {
+            var reader = e as JsonReaderException;
+            return Protected(json, "Unreadable scene patch file", reader?.Path ?? "", InvalidJsonExpected, line: reader?.LineNumber ?? 0,
+                technicalDetail: e.Message, unreadable: true);
+        }
         try {
-            var source = PreservingJson.Parse(json);
             var root = source.Root as JObject;
             if (root == null)
                 return Protected(json, "Invalid scene patch file envelope. The scene patch file must be a JSON object", "", "A JSON object with formatVersion, sourceMap, and modifications", source.Root);
             if (!(root["sourceMap"] is JObject sceneTargetMap) || sceneTargetMap["mapId"]?.Type != JTokenType.String || (string?)sceneTargetMap["mapId"] is not string mapId || String.IsNullOrWhiteSpace(mapId))
-                return Protected(json, "The scene patch file needs a map ID", "sourceMap.mapId", "\"sourceMap\": { \"mapId\": \"<the scene target map>\" } with the ID of the edited map or one of its map layers. Use a map definition that is not a map patch, normally the bottom map layer", root["sourceMap"]?["mapId"] ?? root["sourceMap"]);
+                return Protected(json, "The scene patch file needs a map ID", "sourceMap.mapId",
+                    "\"sourceMap\": { \"mapId\": \"<the scene target map>\" } with the ID of the edited map or one of its map layers. "
+                    + "Use a map definition that is not a map patch, normally the bottom map layer",
+                    (root["sourceMap"] as JObject)?["mapId"] ?? root["sourceMap"]);
             if (!(root["modifications"] is JObject modifications))
                 return Protected(json, "Set modifications to a JSON object keyed by modification ID", "modifications", "\"modifications\": { \"<modification ID>\": { ... } }", root["modifications"]);
             foreach (var property in modifications.Properties())
@@ -300,9 +311,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
             }
             return loaded;
         } catch (Exception e) when (e is JsonException || e is ArgumentException || e is InvalidOperationException || e is OverflowException) {
-            var reader = e as JsonReaderException;
-            return Protected(json, "Unreadable scene patch file", reader?.Path ?? "", InvalidJsonExpected, line: reader?.LineNumber ?? 0,
-                technicalDetail: e.Message, unreadable: true);
+            return Protected(json, "The patcher couldn't check this scene patch file", "", ShapeExpected, technicalDetail: e.Message);
         }
     }
     public static string? FormatProblem(string json) => DeclaredVersion(json)?.Problem;

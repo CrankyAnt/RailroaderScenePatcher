@@ -56,7 +56,7 @@ public static class CircuitWarnings {
     /// <summary>
     /// Checks the ranges of approach A, the island span and approach B. The crossing pad and the road nearest the crossing
     /// controller count, as for the island span proposal. A span that doesn't lie on the route and a missing lights warning
-    /// time skip the checks that need them.
+    /// time skip the checks that need them. A preview without all three spans gets the checks of its approaches but no warnings.
     /// </summary>
     public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads,
         IEnumerable<RoadCrossing>? roads, double? lightsWarningTime) => Check(route, ranges, pads, roads, lightsWarningTime, out _);
@@ -65,10 +65,14 @@ public static class CircuitWarnings {
     /// <param name="approaches">The approach checks that the approach warnings come from, for a caller that also reports them.</param>
     public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads,
         IEnumerable<RoadCrossing>? roads, double? lightsWarningTime, out IReadOnlyList<ApproachCheck> approaches) {
+        var found = new List<CircuitWarning>();
+        if (route == null || ranges == null || ranges.Count != 3) {
+            approaches = Array.Empty<ApproachCheck>();
+            return found;
+        }
         var checks = Approaches(route, ranges, lightsWarningTime);
         approaches = checks;
-        var found = new List<CircuitWarning>();
-        if (route == null || ranges == null || ranges.Count != 3 || ranges.Any(range => range == null)) return found;
+        if (ranges.Any(range => range == null)) return found;
         var island = Stretch(route, ranges[1]);
         if (island != null) {
             var missed = new List<string>();
@@ -108,7 +112,7 @@ public static class CircuitWarnings {
 
     static List<ApproachCheck> Approaches(CircuitRoute route, IReadOnlyList<SpanRange> ranges, double? lightsWarningTime) {
         var checks = new List<ApproachCheck>();
-        if (route == null || ranges == null || ranges.Count != 3 || !(lightsWarningTime is double time && time > 0)) return checks;
+        if (!(lightsWarningTime is double time && time > 0)) return checks;
         foreach (var role in new[] { 0, 2 }) {
             if (ranges[role] == null || !(Stretch(route, ranges[role]) is { } approach)) continue;
             var length = approach.To - approach.From;

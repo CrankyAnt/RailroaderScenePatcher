@@ -188,7 +188,7 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         var parts = regions;
         if (canvasRoot == null || parts == null || shield == null) return;
         WorldInputHooks.OverlayShielded = false;
-        WorldInputHooks.ChoiceListShield = default;
+        WorldInputHooks.PointerOnChoiceList = false;
         RefreshRegions?.Invoke();
         var position = Input.mousePosition;
         var point = new Vector2(position.x, Screen.height - position.y);
@@ -239,7 +239,7 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
             } finally { parts.DragImage.raycastTarget = true; }
         }
         WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && shield.Captured;
-        WorldInputHooks.ChoiceListShield = overChoices ? ChoiceListBounds : default;
+        WorldInputHooks.PointerOnChoiceList = overChoices;
         SetRegions(panelOpen, panel, toggle);
         SetNativeWindow(captured || overButton || overPanel || overChoices,
             captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : overChoices ? ChoiceListBounds : toggle);
@@ -257,7 +257,7 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
     }
     void OnDisable() {
         captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = GizmoShown = false;
-        if (worldHooks) { WorldInputHooks.OverlayShielded = false; WorldInputHooks.ChoiceListShield = default; }
+        if (worldHooks) { WorldInputHooks.OverlayShielded = false; WorldInputHooks.PointerOnChoiceList = false; }
         WorldClick = candidate = confirmed = null; InspectionClick = null;
         SetNativeWindow(false, panel);
         var root = canvasRoot;
@@ -272,7 +272,7 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         if (inspectShield != null) inspectShield.ChoiceEnded -= EndInspectionChoice;
         if (worldHooks) {
             WorldInputHooks.OverlayShielded = false;
-            WorldInputHooks.ChoiceListShield = default;
+            WorldInputHooks.PointerOnChoiceList = false;
             worldHooks = false;
             WorldInputHooks.Release();
         }

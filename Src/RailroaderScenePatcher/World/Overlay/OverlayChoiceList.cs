@@ -114,7 +114,7 @@ internal sealed class OverlayChoiceList {
         var widestRow = -1;
         for (var i = 0; i < count; i++) {
             visible[i] = default;
-            widths[i] = canvas.TextSize(texts[i], fontSize, 0, style.Font).x;
+            widths[i] = canvas.TextSize(texts[i], fontSize, 0, style.Font, style.Weight).x;
             if (widths[i] > widest) { widest = widths[i]; widestRow = i; }
         }
         uncovered = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
@@ -122,7 +122,7 @@ internal sealed class OverlayChoiceList {
             .Select(zone => ScreenRect.FromEdges(zone.xMin + border, zone.yMin + border, zone.xMax - border, zone.yMax - border)).ToArray();
         var width = Mathf.Min(maximumWidth, Mathf.Ceil(widest + insets + .5f));
         var captioned = widestRow >= 0 && widest + insets > maximumWidth ? texts[widestRow] : null;
-        var rowTextMinimum = insets + canvas.TextSize(Ellipsis, fontSize, 0, style.Font).x;
+        var rowTextMinimum = insets + canvas.TextSize(Ellipsis, fontSize, 0, style.Font, style.Weight).x;
         var area = inner.Length == 0 ? default : WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner,
             captioned == null ? null : Caption(captioned, maximumWidth), TipGap + border, rowTextMinimum, style.BarWidth * scale);
         if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = room = default; return false; }
@@ -179,15 +179,15 @@ internal sealed class OverlayChoiceList {
     static void Activate(RectTransform part, bool on) { if (part.gameObject.activeSelf != on) part.gameObject.SetActive(on); }
 
     CaptionMeasure Caption(string text, float limit) {
-        var natural = Mathf.Max(1f, Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font).x + 2 * TipPadX + TipSlack));
-        var ellipsis = canvas.TextSize(Ellipsis, fontSize, 0, style.Font).x;
-        var line = Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font).y);
+        var natural = Mathf.Max(1f, Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font, style.Weight).x + 2 * TipPadX + TipSlack));
+        var ellipsis = canvas.TextSize(Ellipsis, fontSize, 0, style.Font, style.Weight).x;
+        var line = Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font, style.Weight).y);
         return new CaptionMeasure(Mathf.Min(limit, natural), natural, wrapped => CaptionHeight(text, (float)wrapped), 2 * TipPadX,
             2 * TipPadY, ellipsis, line);
     }
 
     float CaptionHeight(string text, float width) =>
-        Mathf.Ceil(canvas.TextSize(text, fontSize, Mathf.Max(1, width - 2 * TipPadX), style.Font).y + 2 * TipPadY);
+        Mathf.Ceil(canvas.TextSize(text, fontSize, Mathf.Max(1, width - 2 * TipPadX), style.Font, style.Weight).y + 2 * TipPadY);
 
     void PlaceTip(string text, Rect row, float maximumWidth) {
         var list = ScreenRect.FromEdges(Bounds.xMin, Bounds.yMin, Bounds.xMax, Bounds.yMax);

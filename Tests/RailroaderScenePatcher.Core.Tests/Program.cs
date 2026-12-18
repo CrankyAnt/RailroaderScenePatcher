@@ -244,6 +244,11 @@ static class CoreEngineTests {
         Assert(malformedCurrentFormat is UnreadableScenePatchFile && ScenePatchFile.FormatProblem(missingMapId) == null
             && malformedCurrentFormat.Diagnostics.Single().Path == "sourceMap.mapId",
             "A current-format file with a missing map ID reports the missing value as its problem");
+        foreach (var sourceMap in new[] { "\"map\"", "[\"map\"]", "7" }) {
+            var shaped = ScenePatchFile.Load("{\"formatVersion\":1,\"sourceMap\":" + sourceMap + ",\"modifications\":{}}");
+            Assert(shaped is UnreadableScenePatchFile && shaped.Diagnostics.Single() is { Path: "sourceMap.mapId", TechnicalDetail: null },
+                "Valid JSON whose source map is " + sourceMap + " reports the missing map ID, not a syntax error");
+        }
         AssertWriteProtected("{broken");
         AssertWriteProtected(Doc("").Replace("\"formatVersion\":1", "\"formatVersion\":2"));
         AssertWriteProtected(Doc("").Replace("\"formatVersion\":1", "\"formatVersion\":1,\"formatVersion\":1"));

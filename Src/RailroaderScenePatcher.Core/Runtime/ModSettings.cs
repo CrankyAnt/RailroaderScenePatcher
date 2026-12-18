@@ -21,8 +21,7 @@ public sealed class ModSettings {
         try { initial = Read(); }
         catch (Exception e) {
             initial = new JObject();
-            Warn(FileName, "The patcher couldn't read " + FileName + ". Debug logging is off. Generated IDs start with "
-                + IdPrefix.Default + IdPrefix.Separator + ". " + PatcherLog.ReportToAuthor, e);
+            Warn(FileName, "The patcher couldn't read " + FileName + ". " + PatcherLog.ReportToAuthor, e);
         }
     }
 

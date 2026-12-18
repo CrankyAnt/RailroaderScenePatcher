@@ -38,7 +38,7 @@ internal static class WorldInputHooks {
         set => WindowInput.SetBoxEditLock(ref editOpen, value, CancelBoxDrag);
     }
     internal static bool OverlayShielded { get; set; }
-    internal static Rect ChoiceListShield { get; set; }
+    internal static bool PointerOnChoiceList { get; set; }
     internal static bool GizmoEditOpen { get; set; }
     static bool Editing(PlacementGizmos shown) => GizmoEditOpen || shown.MoveDragging || shown.PadDragging;
 
@@ -83,7 +83,10 @@ internal static class WorldInputHooks {
             var cameraInput = HarmonyHost.FindMethod(typeof(StrategyCameraController), "UpdateInput");
             if (cameraInput != null && hasCameraWheel)
                 patcher.Patch(cameraInput, prefix: First(nameof(BeforeCameraInput)), postfix: Hook(nameof(KeepWheelOnChoiceList)));
-            else PatcherLog.Warning("The patcher couldn't keep the mouse wheel over a world choice list from zooming the camera.");
+            else PatcherLog.Warning("The patcher couldn't keep the mouse wheel over a world choice list from zooming the camera, "
+                + "because this game version lacks the camera wheel hook it needs (" + (cameraInput == null
+                    ? "StrategyCameraController.UpdateInput" : "StrategyCameraController._distanceScrollInput") + "). "
+                + PatcherLog.ReportToAuthor);
         });
         owners = 1;
     }
@@ -96,7 +99,7 @@ internal static class WorldInputHooks {
         visibility = new GizmoVisibility();
         placementTarget = null;
         GizmoEditOpen = false;
-        ChoiceListShield = default;
+        PointerOnChoiceList = false;
     }
 
     static HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(WorldInputHooks), name);
@@ -187,7 +190,7 @@ internal static class WorldInputHooks {
     }
 
     static void ExcludeChoiceList(global::UI.Windows.Window? __0, ref bool __result) {
-        if (__result && __0 == null && PointerOnChoiceList()) __result = false;
+        if (__result && __0 == null && PointerOnChoiceList) __result = false;
     }
 
     static readonly bool hasCameraWheel = MemberCheck.Field<StrategyCameraController>("_distanceScrollInput", typeof(float));
@@ -195,14 +198,7 @@ internal static class WorldInputHooks {
     static void BeforeCameraInput(float ____distanceScrollInput, out float __state) => __state = ____distanceScrollInput;
 
     static void KeepWheelOnChoiceList(ref float ____distanceScrollInput, float __state) {
-        if (PointerOnChoiceList()) ____distanceScrollInput = __state;
-    }
-
-    static bool PointerOnChoiceList() {
-        var shield = ChoiceListShield;
-        if (shield.width <= 0 || shield.height <= 0) return false;
-        var pointer = Input.mousePosition;
-        return shield.Contains(new Vector2(pointer.x, Screen.height - pointer.y));
+        if (PointerOnChoiceList) ____distanceScrollInput = __state;
     }
 
     static bool UpdateBoxSelect() {

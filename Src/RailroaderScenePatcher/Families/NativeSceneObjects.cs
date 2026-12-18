@@ -518,7 +518,7 @@ internal static class NativeSceneObjects {
             if (pair.Key == null) continue;
             var scene = pair.Key.scene.name;
             var verdict = pair.Value;
-            facts.Add(new ReportFact(scene + "/" + verdict.Path, verdict, null,
+            facts.Add(new GroupFact(scene + "/" + verdict.Path, verdict,
                 verdict.Disposition == GroupDisposition.Group && dissolved(scene, verdict.Path),
                 verdict.Disposition == GroupDisposition.ExistingFamily ? Families(pair.Key) : ""));
         }
@@ -526,38 +526,42 @@ internal static class NativeSceneObjects {
             if (pair.Key == null) continue;
             var verdict = pair.Value;
             var listed = verdict.Disposition != PartDisposition.NotListed;
-            facts.Add(new ReportFact(pair.Key.scene.name + "/" + verdict.Path, null, verdict, listed && DissolvedRoot(pair.Key),
+            facts.Add(new PartFact(pair.Key.scene.name + "/" + verdict.Path, verdict, listed && DissolvedRoot(pair.Key),
                 listed && verdict.Disposition != PartDisposition.Part ? Families(pair.Key) : ""));
         }
         return facts;
     }
-    internal static KeyValuePair<string, string> Describe(ReportFact fact) {
-        if (fact.Group is { } group) {
-            var shown = group.Disposition switch {
-                GroupDisposition.Group => fact.Dissolved ? DissolvedGroupReport : "Listed as a group",
-                GroupDisposition.InspectionOnly => "Listed for inspection only",
-                GroupDisposition.ExistingFamily => ExistingFamilyReport(fact.Families),
-                _ => "No group row in the outliner. The patcher offers no group edits for this object",
-            };
-            return new KeyValuePair<string, string>(fact.Path, shown + Reason(group.Reason) +
-                (group.Category == null ? "" : ". Category: " + group.Category + (group.Kind == null ? "" : " / " + group.Kind)));
-        }
-        var part = fact.Part;
-        var text = part == null || part.Disposition == PartDisposition.NotListed ? "Not listed as a part"
-            : fact.Dissolved ? (part.Disposition == PartDisposition.ExistingFamily
-                ? ExistingFamilyReport(fact.Families, false, true) : DissolvedPartReport)
-            : part.Disposition == PartDisposition.Part ? "Listed as a part" : ExistingFamilyReport(fact.Families, true);
-        return new KeyValuePair<string, string>(fact.Path, text + Reason(part?.Reason));
-    }
-    internal sealed class ReportFact {
-        internal ReportFact(string path, SceneObjectVerdict? group, PartVerdict? part, bool dissolved, string families) {
-            Path = path; Group = group; Part = part; Dissolved = dissolved; Families = families;
+    internal static KeyValuePair<string, string> Describe(ReportFact fact) => new KeyValuePair<string, string>(fact.Path, fact.Text());
+    internal abstract class ReportFact {
+        private protected ReportFact(string path, bool dissolved, string families) {
+            Path = path; Dissolved = dissolved; Families = families;
         }
         internal string Path { get; }
-        internal SceneObjectVerdict? Group { get; }
-        internal PartVerdict? Part { get; }
         internal bool Dissolved { get; }
         internal string Families { get; }
+        internal abstract string Text();
+    }
+    sealed class GroupFact(string path, SceneObjectVerdict verdict, bool dissolved, string families)
+        : ReportFact(path, dissolved, families) {
+        internal override string Text() {
+            var shown = verdict.Disposition switch {
+                GroupDisposition.Group => Dissolved ? DissolvedGroupReport : "Listed as a group",
+                GroupDisposition.InspectionOnly => "Listed for inspection only",
+                GroupDisposition.ExistingFamily => ExistingFamilyReport(Families),
+                _ => "No group row in the outliner. The patcher offers no group edits for this object",
+            };
+            return shown + Reason(verdict.Reason)
+                + (verdict.Category == null ? "" : ". Category: " + verdict.Category + (verdict.Kind == null ? "" : " / " + verdict.Kind));
+        }
+    }
+    sealed class PartFact(string path, PartVerdict verdict, bool dissolved, string families) : ReportFact(path, dissolved, families) {
+        internal override string Text() {
+            var text = verdict.Disposition == PartDisposition.NotListed ? "Not listed as a part"
+                : Dissolved ? (verdict.Disposition == PartDisposition.ExistingFamily
+                    ? ExistingFamilyReport(Families, false, true) : DissolvedPartReport)
+                : verdict.Disposition == PartDisposition.Part ? "Listed as a part" : ExistingFamilyReport(Families, true);
+            return text + Reason(verdict.Reason);
+        }
     }
     const string DissolvedGroupReport = "The outliner gives this group's parts their own rows because the group has one part in range and no geometry of its own";
     const string DissolvedPartReport = "This part has its own outliner row because its group has one part in range and no geometry of its own. It still moves with the object above it";

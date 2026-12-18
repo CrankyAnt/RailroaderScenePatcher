@@ -179,51 +179,58 @@ public static class WorldPick {
     }
 
     /// <summary>
-    /// Places a row's full caption in a free place beside the list: a whole uncovered area, or the part of the list's own area
-    /// under, over, left or right of the list. Only a readable place counts: its text box inside the padding holds the ellipsis
-    /// and one line of the caption. Among them, a caption that fits whole at the label width limit comes first: under the
-    /// list, else over it, else in the nearest place, each wrapped at the place's width. Next comes a caption widened past the
-    /// limit that fits whole, in the widest place. Else the caption is clipped in the place that shows the most text inside the
-    /// padding. The result never covers the list and always lies inside one available area; it is empty when no place is readable.
+    /// Places a row's full caption in a free place beside the list: an uncovered area, or a largest rectangle across adjacent
+    /// uncovered areas that only windows bound, or the part of such an area under, over, left or right of the list. Only a
+    /// readable place counts: its text box inside the padding holds the ellipsis and one line of the caption. Among them, a
+    /// caption that fits whole at the label width limit comes first: under the list, else over it, else in the nearest place,
+    /// each wrapped at the place's width. Next comes a caption widened past the limit that fits whole, in the widest place.
+    /// Else the caption is clipped in the place that shows the most text inside the padding. The result never covers the list
+    /// or a window; it is empty when no place is readable.
     /// </summary>
     public static CaptionPlacement CaptionArea(ScreenRect list, ScreenRect row, CaptionMeasure caption, ScreenRect room,
         IEnumerable<ScreenRect> available, double gap) {
         if (caption == null) throw new ArgumentNullException(nameof(caption));
-        var areas = available.ToList();
-        if (!areas.Any(area => Same(area, room))) areas.Add(room);
+        var pieces = available.ToList();
+        if (!pieces.Any(area => Same(area, room))) pieces.Add(room);
+        var areas = pieces.Concat(FreeRectangles(pieces).Where(free => !pieces.Any(area => Same(area, free)))).ToList();
         double Clamp(double value, double low, double high) => Math.Max(low, Math.Min(value, Math.Max(low, high)));
         var widths = caption.NaturalWidth > caption.Width ? new[] { caption.Width, caption.NaturalWidth } : new[] { caption.Width };
-        var places = areas.SelectMany(area => Places(area, list, gap)).SelectMany(place => widths.Select(wanted => {
+        var readable = areas.SelectMany(area => Places(area, list, gap)).SelectMany(place => widths.Select(wanted => {
             var width = Math.Min(wanted, place.Slot.Width);
             var height = caption.HeightAt(width);
             var shown = Math.Min(height, place.Slot.Height);
             var top = place.Side == PlaceSide.Below ? place.Slot.Y : place.Side == PlaceSide.Above ? place.Slot.Bottom - shown
                 : Clamp(place.Side == PlaceSide.Beside ? row.Y : list.Bottom + gap, place.Slot.Y, place.Slot.Bottom - shown);
             var left = Clamp(row.X, place.Slot.X, place.Slot.Right - width);
-            var text = Math.Max(0, width - caption.PaddingX) * Math.Max(0, shown - caption.PaddingY);
-            return new {
-                Rect = ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + shown)),
-                Whole = height <= place.Slot.Height, AtLimit = wanted == caption.Width, place.Side, Text = text,
-                Readable = width > caption.PaddingX && width - caption.PaddingX >= caption.EllipsisWidth
+            var rect = ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + shown));
+            return new CaptionCandidate(rect, height <= place.Slot.Height, wanted == caption.Width, place.Side,
+                Math.Max(0, width - caption.PaddingX) * Math.Max(0, shown - caption.PaddingY),
+                width > caption.PaddingX && width - caption.PaddingX >= caption.EllipsisWidth
                     && shown - caption.PaddingY >= caption.LineHeight,
-            };
-        })).Where(candidate => candidate.Rect.Width > 0 && candidate.Rect.Height > 0).ToArray();
-        var chosen = places
-            .OrderByDescending(candidate => candidate.Readable)
-            .ThenByDescending(candidate => candidate.Whole)
-            .ThenByDescending(candidate => candidate.Whole && candidate.AtLimit)
-            .ThenBy(candidate => !candidate.Whole || !candidate.AtLimit ? 0 : candidate.Side == PlaceSide.Below ? 0
-                : candidate.Side == PlaceSide.Above ? 1 : 2)
-            .ThenByDescending(candidate => candidate.Whole ? (candidate.AtLimit ? 0 : candidate.Rect.Width) : 0)
-            .ThenByDescending(candidate => candidate.Whole ? 0 : candidate.Text)
-            .ThenBy(candidate => Math.Abs(candidate.Rect.X - row.X) + Math.Abs(candidate.Rect.Y - list.Bottom))
-            .FirstOrDefault();
-        if (chosen is { Readable: true }) return new CaptionPlacement(chosen.Rect, !chosen.Whole);
+                Math.Abs(rect.X - row.X) + Math.Abs(rect.Y - list.Bottom));
+        })).Where(candidate => candidate.Readable && candidate.Rect.Width > 0 && candidate.Rect.Height > 0).ToArray();
+        var chosen = readable.Where(candidate => candidate.Whole && candidate.AtLimit)
+                .OrderBy(candidate => candidate.Preference).ThenBy(candidate => candidate.Distance).FirstOrDefault()
+            ?? readable.Where(candidate => candidate.Whole)
+                .OrderByDescending(candidate => candidate.Rect.Width).ThenBy(candidate => candidate.Distance).FirstOrDefault()
+            ?? readable.OrderByDescending(candidate => candidate.Text).ThenBy(candidate => candidate.Distance).FirstOrDefault();
+        if (chosen != null) return new CaptionPlacement(chosen.Rect, !chosen.Whole);
         var x = Clamp(row.X, room.X, room.Right);
         return new CaptionPlacement(ScreenRect.FromEdges((float)x, (float)room.Y, (float)x, (float)room.Y), true);
     }
 
     enum PlaceSide { Elsewhere, Below, Above, Beside }
+
+    sealed class CaptionCandidate(ScreenRect rect, bool whole, bool atLimit, PlaceSide side, double text, bool readable,
+        double distance) {
+        internal ScreenRect Rect { get; } = rect;
+        internal bool Whole { get; } = whole;
+        internal bool AtLimit { get; } = atLimit;
+        internal int Preference { get; } = side == PlaceSide.Below ? 0 : side == PlaceSide.Above ? 1 : 2;
+        internal double Text { get; } = text;
+        internal bool Readable { get; } = readable;
+        internal double Distance { get; } = distance;
+    }
 
     static IEnumerable<(ScreenRect Slot, PlaceSide Side)> Places(ScreenRect area, ScreenRect list, double gap) {
         if (!Overlaps(area, list)) {
@@ -239,6 +246,40 @@ public static class WorldPick {
         foreach (var (left, top, right, bottom, side) in edges)
             if (right > left && bottom > top)
                 yield return (ScreenRect.FromEdges((float)left, (float)top, (float)right, (float)bottom), side);
+    }
+
+    static List<ScreenRect> FreeRectangles(List<ScreenRect> pieces) {
+        var xs = pieces.SelectMany(piece => new[] { piece.X, piece.Right }).Distinct().OrderBy(edge => edge).ToArray();
+        var ys = pieces.SelectMany(piece => new[] { piece.Y, piece.Bottom }).Distinct().OrderBy(edge => edge).ToArray();
+        var found = new List<ScreenRect>();
+        int columns = xs.Length - 1, rows = ys.Length - 1;
+        if (columns <= 0 || rows <= 0) return found;
+        var free = new bool[columns, rows];
+        for (var column = 0; column < columns; column++)
+            for (var line = 0; line < rows; line++) {
+                double x = (xs[column] + xs[column + 1]) / 2, y = (ys[line] + ys[line + 1]) / 2;
+                free[column, line] = pieces.Any(piece => piece.X <= x && x <= piece.Right && piece.Y <= y && y <= piece.Bottom);
+            }
+        for (var top = 0; top < rows; top++) {
+            var open = Enumerable.Repeat(true, columns).ToArray();
+            for (var bottom = top; bottom < rows; bottom++) {
+                for (var column = 0; column < columns; column++) open[column] &= free[column, bottom];
+                for (var column = 0; column < columns;) {
+                    if (!open[column]) { column++; continue; }
+                    var start = column;
+                    while (column < columns && open[column]) column++;
+                    if (!RowFree(free, top - 1, start, column) && !RowFree(free, bottom + 1, start, column))
+                        found.Add(ScreenRect.FromEdges((float)xs[start], (float)ys[top], (float)xs[column], (float)ys[bottom + 1]));
+                }
+            }
+        }
+        return found;
+    }
+
+    static bool RowFree(bool[,] free, int row, int from, int to) {
+        if (row < 0 || row >= free.GetLength(1)) return false;
+        for (var column = from; column < to; column++) if (!free[column, row]) return false;
+        return true;
     }
 
     static bool Same(ScreenRect a, ScreenRect b) => a.X == b.X && a.Y == b.Y && a.Right == b.Right && a.Bottom == b.Bottom;
