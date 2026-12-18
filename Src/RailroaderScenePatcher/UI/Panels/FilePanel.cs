@@ -83,9 +83,9 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
                 ScenePatcherUi.Slot(FilePanelState.Import, "Review which changes to bring into the editor.", null, Current(OpenImport)) };
             case FilePanelState.Kind.Repair: return new[] {
                 ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !current.VersionFileMissing && current.BackupPreview == null ? "The backup path is unavailable." : null, Current(now => recovery.ChooseFileVersion(now, false, version))),
-                ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null, () => ui.LivePresentation.ToggleDetails()),
+                ScenePatcherUi.Slot(FilePanelState.Details, "Open Session details to see what needs repair.", null, () => ui.LivePresentation.ToggleDetails()),
                 ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => {
-                    GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage);
+                    GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.Diagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage, includeTechnicalDetail: true);
                     feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard.", StatusTone.Good);
                 }) };
             case FilePanelState.Kind.Import: return new[] {

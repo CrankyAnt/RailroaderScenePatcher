@@ -51,9 +51,7 @@ sealed class BackupStore : Store, IVersionBackupStorage {
     public string ReserveVersionBackup() => FailReserve ? throw new IOException("reserve failed") : "Data/scene-patches.json.backup-test";
     public string RelativeVersionBackup(string path) => path;
     public string? VersionFingerprint() => Patch;
-    public string BackupScenePatchFile() => BackupScenePatchFile(ReserveVersionBackup());
-    public string BackupScenePatchFile(string path) { BeforeBackup?.Invoke(); Backup = Patch; return path; }
-    public void RemoveVersionBackupIfUnchanged(string path) { Backup = null; }
+    public void BackupScenePatchFile(string path) { BeforeBackup?.Invoke(); Backup = Patch; }
     public bool MatchesPatchBackup(string path) => Backup != null && Backup == Patch;
     public bool VersionBackupExists(string path) => Backup != null;
 }

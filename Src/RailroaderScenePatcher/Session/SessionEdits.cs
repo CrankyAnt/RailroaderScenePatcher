@@ -88,7 +88,7 @@ internal sealed class InspectorActions(Func<MapEditorAttachment?> attachment, Wo
     internal bool Changed(TargetIdentity target) => attachment()?.Session.IsChanged(target) == true;
     internal SpatialCandidate? Find(SelectionCandidate? candidate) => worldChoice.Selection?.Find(candidate);
     internal Outcome? RetryTerrain(TargetIdentity target) => attachment() is { } current ? trackTerrain(() => current.Session.RetryOutput(target)) : null;
-    internal void CopyDiagnosis() { if (attachment() is { } current) GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.Session.ScenePatchFileDiagnostics, current.Session.VersionMessage); }
+    internal void CopyDiagnosis() { if (attachment() is { } current) GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.Diagnosis(current.Session.ScenePatchFileDiagnostics, current.Session.VersionMessage, includeTechnicalDetail: true); }
     internal void ReloadMapEditor() { if (attachment() is { } current) MapEditorReload.Request(current, MapEditorReload.ActiveMapId); }
     internal void CancelGizmoDrag() => worldChoice.CancelGizmoDrag();
     internal static ReferenceStatus FollowStatus(FollowAnchor anchor) => NativeTrackPoses.FollowAnchorStatus(anchor);

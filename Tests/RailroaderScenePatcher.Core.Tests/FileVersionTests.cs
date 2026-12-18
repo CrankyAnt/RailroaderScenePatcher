@@ -31,7 +31,7 @@ static class FileVersionTests {
 
     public static void Run() {
         DeletedFileCanBeRestored(); RepairCanBecomeReadableOrAbsent(); RemovalKeepsPendingChoice();
-        RepairBackupsKeepTheBytesOfEveryWriter(); VersionChoiceAndBackupLifecycle();
+        RepairBackupsKeepTheBytesOfEveryWriter(); FailedBackupsIdentifyTheFileLeftBehind(); VersionChoiceAndBackupLifecycle();
         UseFileAppliesValidEntryBesideMissing(); CorrectedFailedEntryRetries();
         FailedReadWithThrowingReserveCancelsCleanupAndImport(); FilePanelActionsRefuseAFileChangedSinceShown();
         AReviewAfterThePatchersOwnSaveIsAccepted(); UseFileIgnoresTheOrderOfDependentEntries();
@@ -176,12 +176,36 @@ static class FileVersionTests {
             }, false, (files, _, _) => Backups(files).Count(b => b == "someone else's bytes") == 1),
             ("the original changes during the backup", broken,
                 (files, storage) => files.AfterWrite = path => { if (IsBackup(path)) { files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{changed"); files.AfterWrite = null; } },
-                false, (files, session, first) => Backups(files).Length == 0 && session.BackupPreview != first && Retried(files, session)),
+                false, (files, session, first) => Backups(files).Single() == "{broken" && session.BackupPreview != first && Retried(files, session)),
         }) {
             var (files, storage, session) = MemorySession(Doc());
             files.Data[storage.PatchPath] = bytes; session.CheckFileVersion();
             var first = session.BackupPreview; arm(files, storage);
-            Assert(session.KeepEditorVersion(session.ObservedVersion).Applied == applies && check(files, session, first), name + ": the backup keeps the bytes of every writer");
+            var result = session.KeepEditorVersion(session.ObservedVersion);
+            if (!result.Applied && files.Data.Keys.SingleOrDefault(IsBackup) is { } retained)
+                Assert(NotNull(result.Notice).Contains(storage.RelativeVersionBackup(retained)), name + ": the notice identifies the remaining backup");
+            Assert(result.Applied == applies && check(files, session, first), name + ": the backup keeps the bytes of every writer");
+        }
+    }
+    static void FailedBackupsIdentifyTheFileLeftBehind() {
+        foreach (var fresh in new[] { false, true }) {
+            var (files, storage, session) = MemorySession(fresh ? "{broken" : Doc());
+            files.Data[storage.PatchPath] = Encoding.UTF8.GetBytes("{broken");
+            if (!fresh) session.CheckFileVersion();
+            files.AfterWrite = path => {
+                files.Data[path] = Encoding.UTF8.GetBytes("another writer");
+                throw new IOException("injected write failure");
+            };
+            var result = fresh ? session.FreshStart(true) : session.KeepEditorVersion(session.ObservedVersion);
+            var path = files.Data.Keys.Single(IsBackup);
+            Assert(!result.Applied && result.Notice != null && result.Notice.Contains(storage.RelativeVersionBackup(path))
+                && !result.Notice.Contains("injected write failure") && Backups(files).Single() == "another writer"
+                && storage.ReadScenePatchFile() == "{broken" && session.LastBackup == null,
+                (fresh ? "Start fresh" : "Keep editor version") + " identifies the retained file and protects both writers");
+            files.AfterWrite = null;
+            var retry = fresh ? session.FreshStart(true) : session.KeepEditorVersion(session.ObservedVersion);
+            Assert(retry.Applied && session.LastBackup != path && storage.MatchesPatchBackup(NotNull(session.LastBackup))
+                && Encoding.UTF8.GetString(files.Read(path)) == "another writer", "Retry creates a verified backup without replacing the other writer's file");
         }
     }
     static bool Retried(MemoryFiles files, PatchEditingSession session) {

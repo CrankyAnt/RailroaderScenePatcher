@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System;
+using RailroaderScenePatcher.Core.Editing;
 using UI.Builder;
 
 namespace RailroaderScenePatcher.UI.Window;
@@ -18,7 +19,7 @@ internal static class HelpCatalog {
         [HelpRegion.Window] = new HelpText { Title = "Scene Patcher help", Intro = "Inspect and edit scene objects. Click Save in the Map Editor to write Data/scene-patches.json.",
             Terms = new[] {
                 new[] { "Save & Undo", "Save writes the scene patch file and Info.json without reloading. Undo reverses one edit at a time." },
-                new[] { "Lamps & Refresh", "Hover over a status lamp for details. Click Refresh after Map Editor edits, Undo, or Redo." },
+                new[] { "Lamps & Refresh", "Hover over a status lamp for details. " + WindowGuidance.RefreshAfterEdits + ", Undo, or Redo." },
                 new[] { "Clear & Escape", "Click Clear to end inspection. Press Escape to close a choice list first, then to cancel the current tool." },
                 new[] { "Failed edits", "If the patcher can't verify that it reversed a failed edit, click Recheck or reload the Map Editor." } },
             GuideLabel = "Modder manual", GuideTopic = GuideLinks.Main },

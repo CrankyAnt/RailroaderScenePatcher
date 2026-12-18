@@ -175,11 +175,18 @@ internal sealed class EditFeedback {
     internal void Refuse(FeedbackPlace place, string action, Exception exception, bool useBaseException = false, FeedbackKind kind = FeedbackKind.Normal) =>
         Refuse(place, action, new Refusal(Refusal.CodeOf(exception), PatcherLog.Reason(exception, useBaseException)), kind);
 
+    internal void RefuseWithGuidance(FeedbackPlace place, string action, Exception exception, string guidance) {
+        PatcherLog.Debug(() => action + ": " + PatcherLog.Reason(exception, useBaseException: true));
+        var code = Refusal.CodeOf(exception);
+        if (code == RefusalCode.StaleInventory) guidance = SceneInventory.StaleRefusal + ". " + WindowGuidance.RefreshAndInspect;
+        Report(place, action + " refused. " + guidance, StatusTone.Bad, refusalCode: code);
+    }
+
     internal bool Run(FeedbackPlace place, string action, string? blocked, SceneInventory? inventory, SceneObservation? selected, Func<InspectedTarget, Outcome?> change,
         Func<SceneObservation, InspectedTarget>? pin = null, string? completed = null, Func<Outcome?>? guard = null,
         StatusTone completedTone = StatusTone.Good) {
         if (blocked != null) { Refuse(place, action, blocked); return false; }
-        if (inventory == null || selected == null) { Refuse(place, action, "Click Refresh, then inspect an object."); return false; }
+        if (inventory == null || selected == null) { Refuse(place, action, WindowGuidance.RefreshAction + ", then inspect an object."); return false; }
         Outcome? guarded = null;
         try { guarded = guard?.Invoke(); } catch (Exception e) { ReportFailure(place, action, e); return false; }
         if (guarded != null && !guarded.Applied) { ReportFailure(place, action, guarded); return false; }
@@ -200,11 +207,11 @@ internal sealed class EditFeedback {
         ReportFailure(place, action, outcome);
     }
 
-    void ReportFailure(FeedbackPlace place, string action, Outcome outcome) {
+    internal void ReportFailure(FeedbackPlace place, string action, Outcome outcome, string? guidance = null) {
         if (RecoveryGuidance.For(outcome) is not { } recovery) return;
         var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
         var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
-        Report(place, recovery.Line(action, reason), RecoveryWarning(recovery.Kind) ? StatusTone.Warning : StatusTone.Bad, refusalCode: isRefusal ? outcome.RefusalCode : RefusalCode.None);
+        Report(place, recovery.Line(action, guidance ?? reason), RecoveryWarning(recovery.Kind) ? StatusTone.Warning : StatusTone.Bad, refusalCode: isRefusal ? outcome.RefusalCode : RefusalCode.None);
         messages[0].Recovery = recovery;
     }
 }

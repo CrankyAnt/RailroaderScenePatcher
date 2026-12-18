@@ -660,20 +660,24 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         cleanup = new EmptyFileCleanupCoordinator(storage, patcherId);
         identity = new HistoryIdentity(history); savedIdentity = identity.Current;
         if (history is INativeHistoryActions) { nativeIdentity = new HistoryIdentity(new NativeOnlyHistory(history, action => patchActions.TryGetValue(action, out _))); savedNativeIdentity = nativeIdentity.Current; }
-        string? scenePatchFileError = null, metadataError = null;
+        string? scenePatchFileError = null;
         try { diskText = storage.ReadScenePatchFile(); }
         catch (System.Text.DecoderFallbackException e) {
             scenePatchFileError = PatchFileVersionAndRecovery.InvalidUtf8Message;
             versionRecovery.SetInvalidUtf8(e);
-        } catch (Exception e) { scenePatchFileError = "The edited mod's scene patch file cannot be read. " + ScenePatchFile.Sentence(e.Message); }
-        try { info = storage.ReadModInfo(); } catch (Exception e) { metadataError = e.Message; }
-        if (metadataError != null) { Blocked = "The edited mod's Info.json cannot be read. " + ScenePatchFile.Sentence(metadataError) + PatchFileVersionAndRecovery.MetadataSuffix; return; }
+        } catch (Exception e) { PatcherLog.Debug(() => "Reading the scene patch file: " + PatcherLog.Reason(e)); scenePatchFileError = "Check that the edited mod's scene patch file is readable."; }
+        try { info = storage.ReadModInfo(); }
+        catch (Exception e) {
+            PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e));
+            Blocked = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataSuffix;
+            return;
+        }
         if (scenePatchFileError != null) Blocked = scenePatchFileError;
         else try {
             if (diskText == null) { scenePatchFile = ScenePatchFile.Create(SceneTargetMapFor(scene.MapIds)); imports.ResetStartState(scenePatchFile); return; }
             if (versionRecovery.Accepts(ScenePatchFile.Load(diskText), diskText, out var loaded, out var refusal)) { scenePatchFile = loaded; AdoptSavedText(diskText); imports.ResetStartState(loaded); ResetApplied(loaded.Modifications); }
             else Blocked = refusal;
-        } catch (Exception e) { Blocked = "The edited mod's scene patch file cannot be read. " + ScenePatchFile.Sentence(e.Message); }
+        } catch (Exception e) { PatcherLog.Debug(() => "Loading the scene patch file: " + PatcherLog.Reason(e)); Blocked = "Check that the edited mod's scene patch file is readable."; }
         if (Blocked != null) { scenePatchFile = null; versionRecovery.ScenePatchFileProblem = true; Blocked = ScenePatchFile.Sentence(Blocked) + PatchFileVersionAndRecovery.ProtectedSuffix; blockedKind = RefusalKind.ProtectedFile; }
     }
 

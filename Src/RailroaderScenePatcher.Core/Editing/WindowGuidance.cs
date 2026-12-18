@@ -16,12 +16,13 @@ public static class WindowGuidance {
     public const string RecheckBeforeFileVersion = "Click Recheck or reload the Map Editor before using the file version.";
     public const string ReloadMapEditor = "Reload the Map Editor.";
     public const string ReviewUpdatedChoice = "Review the updated choice before continuing.";
-    public const string DeleteBackup = "Delete it when you no longer need it.";
     public const string SaveStillAvailable = "Save is still available.";
     public const string UseSpecificTarget = "Use a more specific path or component so the target matches only one object.";
-    public const string RefreshAndInspect = "Refresh and inspect again.";
-    public const string ClickRefreshAndInspect = "Click Refresh and inspect it again.";
-    public const string ClickRefresh = "Click Refresh.";
+    internal const string RefreshAction = "Click Refresh";
+    public const string ClickRefresh = RefreshAction + ".";
+    public const string RefreshAndInspect = RefreshAction + ", then inspect the object again.";
+    internal const string RefreshAfterEdits = RefreshAction + " after Map Editor edits";
+    internal const string FocusFailed = "The camera couldn't move to the selection. " + RefreshAndInspect;
     public const string CancelAndStartAgain = "Cancel and start a new selection.";
     public const string SelectAgain = "Select it again.";
     public const string EnterTrackLocation = "Enter the segment ID, end a or b, and a distance. Use a decimal point.";

@@ -133,14 +133,14 @@ static class FailureRecoveryTests {
     }
     static void RemainingStateIsHonestWhenItCannotCompare() {
         var before = new ObjectState(At(4), true);
-        foreach (var (name, prior, read, cap) in new (string, ObjectState?, Func<ObjectState>, string?)[] {
+        foreach (var (name, prior, read, cause) in new (string, ObjectState?, Func<ObjectState>, string?)[] {
             ("unreadable", before, () => throw new InvalidOperationException("injected read"), null),
             ("unverified capability", before, () => new ObjectState(At(4), true), "mask registration"),
             ("missing prior", null, () => before, null),
             ("changed activity", before, () => new ObjectState(At(4), false), null),
         }) {
-            var lines = RemainingState.Describe(prior, read, cap);
-            Assert(lines.Count == 1 && (cap == null || lines[0].Contains(cap)), name + ": remaining state count is 1");
+            var lines = RemainingState.Describe(prior, read, cause);
+            Assert(lines.Count == 1 && !String.IsNullOrWhiteSpace(lines[0]) && (cause == null || !lines[0].Contains(cause)), name + ": remaining state count is 1");
         }
     }
     static void PendingRestoredOutputIsNoIncompleteCleanup() {

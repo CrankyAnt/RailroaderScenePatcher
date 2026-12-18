@@ -24,7 +24,7 @@ public class DiskFiles : IModFiles {
     public virtual bool Exists(string path) => File.Exists(path);
     public virtual byte[] Read(string path) => File.ReadAllBytes(path);
     public virtual void Write(string path, byte[] bytes) {
-        using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None)) { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
     }
     public virtual void Replace(string source, string destination) { File.Replace(source, destination, null); }
     public virtual void Move(string source, string destination) { File.Move(source, destination); }
@@ -81,35 +81,14 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage {
         AnnouncePending();
         return files.Exists(PatchPath) ? Convert.ToBase64String(Digest(files.Read(PatchPath))) : null;
     }
-    public string BackupScenePatchFile(string path) => BackupScenePatchFile(path, false);
-    string BackupScenePatchFile(string path, bool removePartial) {
+    public void BackupScenePatchFile(string path) {
         var original = files.Read(PatchPath);
         if (files.Exists(path)) throw new IOException("The backup name is already in use: " + path);
-        try {
-            files.Write(path, original);
-            if (!files.Read(path).SequenceEqual(original)) throw new IOException("The backup differs from the original file: " + path);
-        } catch (Exception error) {
-            var mayRemain = true;
-            try {
-                if (files.Exists(path) && (removePartial || Digest(files.Read(path)).SequenceEqual(Digest(original)))) files.Delete(path);
-                mayRemain = files.Exists(path);
-            } catch { }
-            if (mayRemain) throw new IOException("The incomplete backup might still be at " + path + ". " + WindowGuidance.DeleteBackup + " " + error.Message, error);
-            throw;
-        }
+        files.Write(path, original);
+        if (!files.Read(path).SequenceEqual(original)) throw new IOException("The backup differs from the original file: " + path);
         backups[path] = Digest(original);
-        return path;
     }
     static byte[] Digest(byte[] bytes) { using (var sha = SHA256.Create()) return sha.ComputeHash(bytes); }
-    public void RemoveVersionBackupIfUnchanged(string path) {
-        try {
-            if (backups.TryGetValue(path, out var digest) && files.Exists(path) && Digest(files.Read(path)).SequenceEqual(digest)) files.Delete(path);
-            if (files.Exists(path)) throw new IOException("The incomplete backup is still at " + path + ". " + WindowGuidance.DeleteBackup);
-        } finally { backups.Remove(path); }
-    }
-    public string BackupScenePatchFile() {
-        return BackupScenePatchFile(ReserveVersionBackup(), true);
-    }
     public bool MatchesPatchBackup(string backup) {
         if (backup == null || !backups.TryGetValue(backup, out var digest) || !files.Exists(backup) || !files.Exists(PatchPath)) return false;
         return Digest(files.Read(backup)).SequenceEqual(digest) && Digest(files.Read(PatchPath)).SequenceEqual(digest);

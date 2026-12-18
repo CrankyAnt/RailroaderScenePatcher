@@ -19,6 +19,7 @@ static class IdPrefixTests {
 
     static readonly string[] UnreadableTexts = { "{broken", "[]", "" };
     static string? Stored(string text) => (string?)JObject.Parse(text)[IdPrefix.Key];
+    static bool StoredOn(string text) => JObject.Parse(text)[DebugOption.Key] is JValue { Type: JTokenType.Boolean } value && (bool)value;
     static bool StoredOff(string text) => JObject.Parse(text)[DebugOption.Key] is JValue { Type: JTokenType.Boolean } value && !(bool)value;
 
     sealed class Setting {
@@ -37,17 +38,17 @@ static class IdPrefixTests {
         return new[] {
             new Setting {
                 Name = "debug logging", Key = DebugOption.Key,
-                Load = file => debug = new DebugOption(file, available: true),
+                Load = file => debug = new DebugOption(new ModSettings(file), available: true),
                 Set = on => debug?.Set(on),
                 IsSet = () => debug?.On == true,
                 IsDefault = () => debug?.On == false,
                 StoredDefault = StoredOff,
-                StoredSet = DebugOption.Read,
+                StoredSet = StoredOn,
                 InvalidValues = new[] { "{\"debugLogging\":\"yes\"}" },
             },
             new Setting {
                 Name = "ID prefix", Key = IdPrefix.Key,
-                Load = IdPrefix.Install,
+                Load = file => IdPrefix.Install(new ModSettings(file)),
                 Set = on => IdPrefix.Remember(on ? "CA" : IdPrefix.Default),
                 IsSet = () => IdPrefix.Current == "CA",
                 IsDefault = () => IdPrefix.Current == "SP",
@@ -99,24 +100,26 @@ static class IdPrefixTests {
 
     static void DebugLoggingAndThePrefixShareTheFile() {
         var shared = new SettingsFile { Text = "{\"someoneElse\":3,\"debugLogging\":true}" };
-        IdPrefix.Install(shared); IdPrefix.Remember("CA");
-        Assert(DebugOption.Read(shared.Text) && Stored(shared.Text) == "CA", "The prefix keeps debug logging");
-        new DebugOption(shared, available: true).Set(false);
+        var settings = new ModSettings(shared);
+        var debug = new DebugOption(settings, available: true);
+        IdPrefix.Install(settings); IdPrefix.Remember("CA");
+        Assert(StoredOn(shared.Text) && Stored(shared.Text) == "CA", "The prefix keeps debug logging");
+        debug.Set(false);
         Assert(StoredOff(shared.Text) && Stored(shared.Text) == "CA", "Debug logging keeps the prefix");
         IdPrefix.Remember("XY");
         Assert(StoredOff(shared.Text) && Stored(shared.Text) == "XY", "A new prefix keeps debug logging off");
-        new DebugOption(shared, available: true).Set(true);
-        Assert(DebugOption.Read(shared.Text) && Stored(shared.Text) == "XY", "Debug logging on keeps the new prefix");
+        debug.Set(true);
+        Assert(StoredOn(shared.Text) && Stored(shared.Text) == "XY", "Debug logging on keeps the new prefix");
         IdPrefix.Remember(IdPrefix.Default);
-        Assert(DebugOption.Read(shared.Text) && JObject.Parse(shared.Text)[IdPrefix.Key] == null && IdPrefix.Current == "SP" && (int)NotNull(JObject.Parse(shared.Text)["someoneElse"]) == 3,
+        Assert(StoredOn(shared.Text) && JObject.Parse(shared.Text)[IdPrefix.Key] == null && IdPrefix.Current == "SP" && (int)NotNull(JObject.Parse(shared.Text)["someoneElse"]) == 3,
             "Resetting the prefix removes only its key");
     }
 
     static void TheDebugOptionDrivesDebugMode() {
-        var option = new DebugOption(new SettingsFile(), available: true);
+        var option = new DebugOption(new ModSettings(new SettingsFile()), available: true);
         option.Set(true); Assert(PatcherLog.DebugEnabled, "Switching on enables debug mode");
         option.Set(false); Assert(!PatcherLog.DebugEnabled, "Switching off disables debug mode");
-        var stored = new SettingsFile { Text = "{\"debugLogging\":true}" }; var unavailable = new DebugOption(stored, available: false);
+        var stored = new SettingsFile { Text = "{\"debugLogging\":true}" }; var unavailable = new DebugOption(new ModSettings(stored), available: false);
         unavailable.Set(true);
         Assert(!unavailable.Available && !unavailable.On && !PatcherLog.DebugEnabled && stored.Writes == 0, "Unavailable hook forces player mode");
     }

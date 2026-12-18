@@ -70,7 +70,7 @@ internal sealed class BridgeConstructionFamily : UnityTargetWorld<ObjectState>, 
     public override FamilyId FamilyId => FamilyId.BridgeConstruction;
     public override bool MovesGroundMasks => false;
     protected override bool SyncPhysics => false;
-    protected override string DependencyText => BridgeFamily.BridgeDependency;
+    protected override string DependencyText => "Moving this controller has no effect in the game. The bridge scenery it shows or hides stays in place.";
     protected override string OperationsText => ObjectOperations.ConstructionSceneryOperations;
     protected override string ExpectedComponent => ConstructionSceneryScene.ComponentType;
     protected override string MissingTargetMessage => "The construction controller no longer exists.";

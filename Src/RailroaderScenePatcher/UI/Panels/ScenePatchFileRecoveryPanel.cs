@@ -23,7 +23,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
     EditFeedback.Message? freshStartMessage;
     bool freshStartSeen;
 
-    internal static string FullDiagnosis(IReadOnlyList<ScenePatchFileDiagnostic> problems, string? versionMessage) => problems.Count == 0 ? (versionMessage ?? "") : String.Join("\n\n",
+    internal static string Diagnosis(IReadOnlyList<ScenePatchFileDiagnostic> problems, string? versionMessage, bool includeTechnicalDetail) => problems.Count == 0 ? (versionMessage ?? "") : String.Join("\n\n",
         problems.Select(problem => {
             var location = String.IsNullOrEmpty(problem.Path) ? "Scene patch file" : problem.Path;
             if (problem.StartLine > 0)
@@ -31,7 +31,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
             return location + ": " + EditReasons.Sentence(problem.Message)
                 + (String.IsNullOrEmpty(problem.Fragment) ? "" : "\nText there:\n" + problem.Fragment)
                 + (String.IsNullOrEmpty(problem.Expected) ? "" : "\nExpected: " + problem.Expected)
-                + (String.IsNullOrEmpty(problem.TechnicalDetail) ? "" : "\nTechnical detail: " + problem.TechnicalDetail);
+                + (!includeTechnicalDetail || String.IsNullOrEmpty(problem.TechnicalDetail) ? "" : "\nTechnical detail: " + problem.TechnicalDetail);
         }));
 
     internal static string Lines(ScenePatchFileDiagnostic problem) => problem.StartLine == problem.EndLine
@@ -41,7 +41,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         var current = editor.Session;
         var result = useFile ? current.UseFileVersion(shownVersion) : current.KeepEditorVersion(shownVersion);
         feedback.ObserveFileVersion(current.FileVersionSnapshot, RecoveryPlace);
-        if (!result.Applied) { editor.Fault.Refuse(result.Error); feedback.Refuse(RecoveryPlace, useFile ? "Use file version" : "Keep editor version", result.Error); }
+        if (!result.Applied) { feedback.Refuse(RecoveryPlace, useFile ? "Use file version" : "Keep editor version", result.Notice); }
         else {
             editor.Fault.Clear();
             if (useFile) { session.ReplaceDiagnostics(current.LastVersionApplication); session.Inspect(); }
@@ -86,13 +86,12 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
             if (problem.StartLine > 0) ScenePatcherUi.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines", Lines(problem));
             if (!String.IsNullOrEmpty(problem.Fragment)) ScenePatcherUi.Field(builder, "Text there", problem.Fragment);
             if (!String.IsNullOrEmpty(problem.Expected)) ScenePatcherUi.Field(builder, "Expected", problem.Expected);
-            if (!String.IsNullOrEmpty(problem.TechnicalDetail)) ScenePatcherUi.Field(builder, "Technical detail", problem.TechnicalDetail);
         }
         if (problems.Count != 0 || current.Blocked != null) DrawReferenceButtons(builder);
         if (current.LastBackup != null)
             ScenePatcherUi.FieldMarkup(builder, "Backup of the original", ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(current.LastBackup + (current.FreshStartPending ? " (Save replaces the original with the new empty scene patch file)" : ""))));
         if (problems.Count != 0)
-            ui.Button(builder, "Copy to clipboard", () => GUIUtility.systemCopyBuffer = FullDiagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage))
+            ui.Button(builder, "Copy to clipboard", () => GUIUtility.systemCopyBuffer = Diagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage, includeTechnicalDetail: true))
                 .Tooltip("Copy to clipboard", "Copy the full diagnosis.");
         if (current.Blocked == null) { recoveryStep = RecoveryStep.None; return; }
         switch (recoveryStep) {
@@ -126,7 +125,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
 
     void Recover(MapEditorAttachment editor, string action, Outcome outcome) {
         recoveryStep = RecoveryStep.None;
-        if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Error); return; }
+        if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Notice); return; }
         var current = editor.Session;
         session.EditingReady(editor);
         if (current.FreshStartPending) {

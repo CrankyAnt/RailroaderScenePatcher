@@ -124,7 +124,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
             "Generate replacement ID", ReplacementMarkerIdState.GenerateMarkerIdTip, () => Generate(target));
 
     string? Generate(TargetIdentity? target) {
-        string? reason = "inspect an object first. If it isn't listed, click Refresh.", id = null;
+        string? reason = "Inspect an object first. " + WindowGuidance.RefreshAction + " if the object isn't listed.", id = null;
         if (attachment() is { } editor && target != null) id = editor.Session.GenerateMarkerId(target, markerIdRandom.Next, out reason);
         if (id == null) feedback.Refuse(MarkerIdPlace, "Generate replacement ID", reason);
         return id;

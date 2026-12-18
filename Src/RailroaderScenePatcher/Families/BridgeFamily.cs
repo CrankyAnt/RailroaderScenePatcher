@@ -21,7 +21,7 @@ namespace RailroaderScenePatcher.Families;
 internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
     const string SceneryType = "Game.Mow.TrackConstructionScenery";
     const float TrestleRadius = 250f;
-    internal const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
+    const string BridgeDependency = "Colliders and culling. Separate construction scenery has its own placement.";
     const string BridgeOperations = "Move, rotate, enable, or disable the bridge. Track scenery stays in place.";
 
     readonly Dictionary<GameObject, AutoTrestle.AutoTrestle[]> trestles = new Dictionary<GameObject, AutoTrestle.AutoTrestle[]>();

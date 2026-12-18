@@ -57,7 +57,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
         internal (string Stamp, int Modifications) Change => change.Get(this, static s => (s.changeStamp() ?? "", s.attachment?.Session.ModificationCount ?? 0));
         internal string? ModId => modId.Get(this, static s => { try { return s.attachment?.Session.ModId; } catch { return null; } });
         internal string Diagnosis => diagnosis.Get(this, static s => s.attachment == null ? ""
-            : ScenePatchFileRecoveryPanel.FullDiagnosis(s.attachment.Session.ScenePatchFileDiagnostics, s.attachment.Session.VersionMessage));
+            : ScenePatchFileRecoveryPanel.Diagnosis(s.attachment.Session.ScenePatchFileDiagnostics, s.attachment.Session.VersionMessage, includeTechnicalDetail: false));
         internal string? LastSaveFailure => lastSaveFailure.Get(this, static s => SaveFailure(s.attachment?.Session.LastSave));
         internal (bool Unsaved, string Text) Unsaved => unsaved.Get(this, static s => s.ReadUnsaved());
 

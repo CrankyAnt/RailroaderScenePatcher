@@ -4,7 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
 using Newtonsoft.Json.Linq;
-using Newtonsoft.Json;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
@@ -16,18 +15,20 @@ namespace RailroaderScenePatcher.Core.Editing;
 public static class IdPrefix {
     public const string Default = "SP", Key = "idPrefix";
     public const char Separator = '_';
-    static ISettingsStore? store;
+    static ModSettings? settings;
+    public static bool SaveFailed { get; private set; }
     public static string Current { get; private set; } = Default;
 
-    public static void Install(ISettingsStore? settings) {
-        store = settings;
+    public static void Install(ModSettings source) {
+        settings = source ?? throw new ArgumentNullException(nameof(source));
+        SaveFailed = false;
         Current = Default;
-        string? text = null;
-        try { text = settings?.Read(); }
-        catch (Exception e) { PatcherLog.Warning("The patcher couldn't read " + ModSettings.FileName + "; generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor, e); }
-        if (text != null) Current = Read(text, true);
+        var value = source.InitialValue(Key);
+        if (value == null) return;
+        if (value.Type == JTokenType.String && (string?)value is { } stored && IsValid(stored)) Current = stored;
+        else PatcherLog.Warning("The patcher couldn't read " + Key + " in " + ModSettings.FileName + ". An ID prefix can contain " + Allowed + ". Generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor);
     }
-    public static void Remove() { store = null; Current = Default; }
+    public static void Remove() { settings = null; Current = Default; SaveFailed = false; }
 
     /// <summary>The part before the first underscore; null when the ID has no underscore.</summary>
     public static string? Of(string? id) {
@@ -75,30 +76,15 @@ public static class IdPrefix {
     public static string Remember(string prefix) {
         if (!IsValid(prefix)) throw new ArgumentException("An ID prefix can contain " + Allowed, nameof(prefix));
         Current = prefix;
-        if (store == null) return LaterIds;
-        try { store.Write(With(store.Read(), prefix)); }
-        catch (Exception e) {
+        if (settings == null) return LaterIds;
+        try {
+            settings.Save(Key, prefix == Default ? null : new JValue(prefix));
+            SaveFailed = false;
+        } catch (Exception e) {
+            SaveFailed = true;
             PatcherLog.Error("The patcher couldn't save the ID prefix in " + ModSettings.FileName + "; generated IDs start with " + prefix + Separator + " for this session only. " + PatcherLog.ReportToAuthor, e);
             return "Scene Patcher couldn't save the ID prefix, so generated IDs start with " + prefix + Separator + " only until you close the game.";
         }
         return LaterIds;
-    }
-
-    public static string Read(string text) => Read(text, false);
-    static string Read(string text, bool warn) {
-        if (String.IsNullOrWhiteSpace(text)) return Default;
-        try {
-            var value = JObject.Parse(text)[Key];
-            if (value == null) return Default;
-            if (value.Type == JTokenType.String && (string?)value is { } stored && IsValid(stored)) return stored;
-        } catch (JsonException) { }
-        if (warn) PatcherLog.Warning("The patcher couldn't read " + Key + " in " + ModSettings.FileName + " because the file isn't valid JSON or the value isn't unaccented letters and digits; generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor);
-        return Default;
-    }
-    /// <summary>Writes the prefix into the settings text, leaving every other setting as it is. The default prefix is stored as the absence of the key.</summary>
-    public static string With(string? text, string prefix) {
-        var settings = text == null ? new JObject() : JObject.Parse(text);
-        if (prefix == Default) settings.Remove(Key); else settings[Key] = prefix;
-        return settings.ToString(Formatting.Indented);
     }
 }

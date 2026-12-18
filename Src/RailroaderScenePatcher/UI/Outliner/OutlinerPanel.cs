@@ -135,14 +135,13 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         if (selected() != null) session.ClearInspection();
         if (selected() != null) return;
         crossingNodeKey = key; crossingNode = node;
-        clickedSelection = null; clickedCrossingNodeKey = key;
     });
 
     internal void FocusCrossingNode() {
         var point = crossingNode?.Point;
         if (point == null) return;
         try { PatcherBehaviour.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2])); }
-        catch (Exception e) { feedback.Report(PatcherBehaviour.FocusPlace, "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
+        catch (Exception e) { feedback.RefuseWithGuidance(PatcherBehaviour.FocusPlace, "Focus", e, WindowGuidance.FocusFailed); }
     }
 
     internal void Draw(UIPanelBuilder builder) {
@@ -187,7 +186,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         builder.AddHRule();
         builder.Spacer(4f);
         ScenePatcherUi.Line(builder, "<style=Footnote>Use Save, Undo, and Redo in the Map Editor</style>", null, null);
-        ScenePatcherUi.Line(builder, "<style=Footnote>Click Refresh after Map Editor edits</style>", null, null);
+        ScenePatcherUi.Line(builder, "<style=Footnote>" + WindowGuidance.RefreshAfterEdits + "</style>", null, null);
         ScenePatcherUi.Line(builder, "<style=Footnote>Reload clears Undo history</style>", null, null);
         builder.Spacer(4f);
     }
@@ -281,13 +280,19 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             foreach (var ancestor in next.OpenPath) state.SetExpanded(ancestor, true);
             var outlineSelection = new UIState<string?>(next.ScrollToSelection ? selectedKey : null);
             var outline = items.AddOutlineView(rows, state, outlineSelection, key => {
-                if (session.FileLocked()) return;
+                clickedSelection = null; clickedCrossingNodeKey = null;
+                if (session.FileLocked()) { RebuildRows(); return; }
                 if (!byKey.TryGetValue(key, out var observation)) {
-                    if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node))
+                    if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node)) {
                         ui.LivePresentation.Action(() => { if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
+                        if (crossingNodeKey == nodeKey) clickedCrossingNodeKey = nodeKey;
+                        else RebuildRows();
+                    }
                     return;
                 }
                 ui.LivePresentation.Action(() => { if (!session.AskBeforeSelecting(observation, observation.DisplayName, () => SelectRow(observation, true))) SelectRow(observation, false); })();
+                if (ReferenceEquals(selected(), observation)) clickedSelection = observation;
+                else RebuildRows();
             });
             outline.ForceExpand = next.ForceExpand;
             var scrollRect = outline.GetComponent<ScrollRect>();
@@ -308,13 +313,11 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
     }
 
     void SelectRow(SceneObservation observation, bool afterDuplicate) {
-        if (!session.GuidedSelect(observation)) return;
-        if (!InventoryPresentationState.CanSelect(inventory(), observation)) return;
+        if (!session.GuidedSelect(observation) || !InventoryPresentationState.CanSelect(inventory(), observation)) return;
         session.LeaveCircuitEditor(() => {
             ClearCrossingNode();
             if (WindowInput.ClearsInspection(selected(), observation)) { if (!afterDuplicate) session.ClearInspection(); return; }
             session.Select(observation);
-            clickedSelection = selected(); clickedCrossingNodeKey = null;
             session.ReadPlacement();
         });
     }

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Railroader;
 using TMPro;
@@ -21,12 +22,12 @@ internal static class PreferencesModsTab {
     internal const string Title = "Scene Patcher";
     internal const string DebugLabel = "Debug logging";
     internal const string DebugTooltip = "Adds details about loads, edits, and saves to the Player log. Turn this on before reproducing a problem you want to report. Turn it off afterward.";
-    internal static DebugOption Install(string modDirectory) {
+    internal static ModSettings Install(string modDirectory) {
+        string? path = null;
         var available = false;
-        string? settings = null;
         try {
             if (String.IsNullOrEmpty(modDirectory)) throw new InvalidOperationException("the patcher's mod folder is unknown");
-            settings = Path.Combine(modDirectory, ModSettings.FileName);
+            path = Path.Combine(modDirectory, ModSettings.FileName);
             if (AppDomain.CurrentDomain.GetData(Slot) != null && Sections(false) == null) throw new InvalidOperationException("the patcher can't read the list of mod settings sections");
             PreferencesTabsHook.Install(AfterBuildTabs, () => {
                 section = DrawSection;
@@ -38,7 +39,9 @@ internal static class PreferencesModsTab {
             section = null;
             PatcherLog.Warning("The patcher couldn't add the Scene Patcher section to Preferences > Mods. " + PatcherLog.ReportToAuthor, e);
         }
-        return option = new DebugOption(new SettingsFile(settings), available);
+        var settings = new ModSettings(new SettingsFile(path));
+        option = new DebugOption(settings, available);
+        return settings;
     }
     internal static void Remove() {
         try {
@@ -68,7 +71,6 @@ internal static class PreferencesModsTab {
     static void DrawTab(UIPanelBuilder builder) {
         builder.VScrollView(scroll => {
             scroll.ConfigureLayout(null, new RectOffset(0, 4, 0, 0), null);
-            scroll.AddLabel("<style=Footnote>Mod settings are saved on this computer.</style>");
             var list = Sections(false);
             if (list == null) return;
             Action<UIPanelBuilder>[] sections;
@@ -87,15 +89,25 @@ internal static class PreferencesModsTab {
         var current = option;
         if (current == null) return;
         builder.AddExpandable(Title, expanded, content => {
+            TMP_Text? notice = null;
+            string SaveNotice() => (current.SaveFailed, IdPrefix.SaveFailed) switch {
+                (true, true) => "Scene Patcher couldn't save debug logging or the ID prefix. Both changes apply only until you close the game.",
+                (true, false) => "Scene Patcher couldn't save the debug logging setting. The change applies only until you close the game.",
+                (false, true) => "Scene Patcher couldn't save the ID prefix. The change applies only until you close the game.",
+                _ => ""
+            };
             content.HStack(row => {
                 row.Spacer(12f);
                 row.AddToggle(() => current.On, on => {
-                    try { current.Set(on); }
-                    catch (Exception e) { PatcherLog.Error("The patcher couldn't change Debug logging in settings.json. " + PatcherLog.ReportToAuthor, e); }
+                    try {
+                        current.Set(on);
+                        if (notice != null) notice.text = SaveNotice();
+                    } catch (Exception e) { PatcherLog.Error("The patcher couldn't change Debug logging in settings.json. " + PatcherLog.ReportToAuthor, e); }
                 });
                 row.Spacer(8f);
                 row.AddLabel(DebugLabel, text => { text.fontStyle |= FontStyles.Bold; text.alignment = TextAlignmentOptions.Left; }).FlexibleWidth();
             }).Tooltip(DebugLabel, DebugTooltip);
+            content.AddLabel(SaveNotice(), text => notice = text).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
         }, ExpandableStyle.SectionHeader);
     }
 }
@@ -103,10 +115,6 @@ internal static class PreferencesModsTab {
 internal sealed class SettingsFile : ISettingsStore {
     readonly string? path;
     internal SettingsFile(string? path) { this.path = path; }
-    internal static SettingsFile In(string modDirectory) {
-        try { return new SettingsFile(String.IsNullOrEmpty(modDirectory) ? null : Path.Combine(modDirectory, ModSettings.FileName)); }
-        catch (ArgumentException) { return new SettingsFile(null); }
-    }
     public string? Read() {
         if (path == null) return null;
         try { return File.ReadAllText(path); }

@@ -53,9 +53,40 @@ static class RecoveryTests {
         public override byte[] Read(string path) => path == UnreadablePath ? throw new ArgumentException("The scene patch file path is invalid.") : base.Read(path);
     }
 
+    enum BackupRace { OriginalRemoved, OriginalChanged, BackupReplaced, NameTaken }
+
+    sealed class RacingFiles(BackupRace race, string original, byte[] competing) : DiskFiles {
+        public string? FirstPath { get; private set; }
+        bool intervened;
+
+        public override void Write(string path, byte[] bytes) {
+            if (FirstPath == null) {
+                FirstPath = path;
+                if (race == BackupRace.NameTaken) File.WriteAllBytes(path, competing);
+            }
+            base.Write(path, bytes);
+        }
+
+        public override byte[] Read(string path) {
+            var bytes = base.Read(path);
+            if (!intervened && path == FirstPath) {
+                intervened = true;
+                switch (race) {
+                    case BackupRace.OriginalRemoved: File.Delete(original); break;
+                    case BackupRace.OriginalChanged: File.WriteAllBytes(original, competing); break;
+                    case BackupRace.BackupReplaced:
+                        File.WriteAllBytes(path + ".other", competing);
+                        File.Move(path + ".other", path, overwrite: true);
+                        break;
+                }
+            }
+            return bytes;
+        }
+    }
+
     public static void Run() {
         RuntimeAppliesKnownOperationsBesideUnknownContent(); FormatVersionIsCheckedBeforeAnyOtherContent();
-        RereadAdoptsAnOutsideCorrection(); FreshStartSecuresAVerifiedBackup();
+        RereadAdoptsAnOutsideCorrection(); FreshStartSecuresAVerifiedBackup(); BackupRacesPreserveBothWriters();
         FreshStartRefusesWhatItCannotSecure(); DependedModificationsCannotLeaveTheScenePatchFile();
         EditsOfIneffectiveModificationsAreRefused();
         RetiredStructureIdsFailWithoutOverwritingFile(); LegacyCrossingEquipmentIsRejectedWithoutBlockingOthers();
@@ -191,13 +222,49 @@ static class RecoveryTests {
         }
     }
 
+    static void BackupRacesPreserveBothWriters() {
+        var original = Utf8("{broken");
+        var competing = Utf8("{other");
+        foreach (var fresh in new[] { true, false })
+        foreach (var race in Enum.GetValues<BackupRace>()) {
+            using var folder = new Folder(fresh ? original : Utf8(Doc("")));
+            var files = new RacingFiles(race, folder.PatchPath, competing);
+            var session = new World(new ModStorage(folder.Root, files)).Session;
+            if (!fresh) { File.WriteAllBytes(folder.PatchPath, original); session.CheckFileVersion(); }
+            Outcome Attempt() => fresh ? session.FreshStart(true) : session.KeepEditorVersion(session.ObservedVersion);
+            var name = (fresh ? "Start fresh" : "Keep editor version") + " / " + race;
+            var failure = Attempt();
+            var first = NotNull(files.FirstPath);
+            var retained = race is BackupRace.BackupReplaced or BackupRace.NameTaken ? competing : original;
+            Assert(!failure.Applied && session.LastBackup == null && !session.FreshStartPending
+                && (fresh ? session.Blocked != null : !session.CanSaveForReload), name + " refuses replacement");
+            Assert(File.Exists(first) && File.ReadAllBytes(first).SequenceEqual(retained)
+                && NotNull(failure.Notice).Contains("Data/" + Path.GetFileName(first)), name + " keeps and identifies the retained file");
+            if (fresh) session.BeginSave();
+            else Assert(!session.CheckBeforeSave().Allowed, name + " blocks Save");
+            Assert(race == BackupRace.OriginalRemoved ? !File.Exists(folder.PatchPath)
+                : folder.Bytes.SequenceEqual(race == BackupRace.OriginalChanged ? competing : original), name + " leaves the original alone");
+
+            if (race is BackupRace.OriginalRemoved or BackupRace.OriginalChanged) File.WriteAllBytes(folder.PatchPath, original);
+            if (!fresh) session.CheckFileVersion();
+            Assert(Attempt().Applied && session.LastBackup is { } retry && retry != first && folder.Backups.Length == 2
+                && File.ReadAllBytes(retry).SequenceEqual(original) && File.ReadAllBytes(first).SequenceEqual(retained)
+                && folder.Bytes.SequenceEqual(original), name + " retries at a new path and keeps both copies");
+        }
+    }
+
     static void FreshStartRefusesWhatItCannotSecure() {
         var w = new World("{broken");
         Assert(!w.Session.FreshStart(true).Applied && w.Session.Blocked != null, "Storage without backup support refuses fresh start");
         using (var folder = new Folder(Utf8("{broken"))) {
             var f = new World(new ModStorage(folder.Root, new FaultyFiles { FailWrite = "scene-patches.json.backup-" }));
-            Assert(!f.Session.FreshStart(true).Applied && f.Session.Blocked != null && folder.Backups.Length == 0 && File.ReadAllText(folder.PatchPath) == "{broken", "Failed backup removes partial copy");
-            f.MapEditor.NativeEdit(1); Assert(!f.Session.FreshStart(true, f.MapEditor.NativeDirty).Applied && folder.Backups.Length == 0, "Fresh start refuses unsaved native work");
+            var failed = f.Session.FreshStart(true);
+            var partial = folder.Backups.Single();
+            Assert(!failed.Applied && f.Session.Blocked != null && File.ReadAllText(folder.PatchPath) == "{broken"
+                && File.ReadAllText(partial) == "{br" && NotNull(failed.Notice).Contains(Path.GetFileName(partial)),
+                "An interrupted write leaves the original protected and identifies the unverified partial file");
+            f.MapEditor.NativeEdit(1);
+            Assert(!f.Session.FreshStart(true, f.MapEditor.NativeDirty).Applied && folder.Backups.Single() == partial, "Fresh start refuses unsaved native work");
         }
         Assert(!new World(Doc("")).Session.FreshStart(true).Applied && !new World(Doc("")).Session.CanStartFresh, "Fresh start refuses readable file");
         using (var folder = new Folder(Utf8("{broken"))) {

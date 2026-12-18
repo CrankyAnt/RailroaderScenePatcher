@@ -466,6 +466,10 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             ScenePatcherUi.Section(builder, "Use in the game");
             foreach (var use in SpawnPoints.Uses(selected.OtherBindings, SpawnPointFamily.NativeSpawnCount(), SpawnPoints.Rank(selected, Inspected.Inventory?.Entries))) ScenePatcherUi.PlainLabel(builder, use);
         }
+        if (selected.FamilyId == FamilyId.LocationSign) {
+            ScenePatcherUi.Section(builder, "Use in the game");
+            ScenePatcherUi.PlainLabel(builder, "This sign marks a location along the track. Its ground mask moves with it and can affect vegetation or flatten the ground around it.");
+        }
         if (selected.FamilyId == FamilyId.BridgeConstruction) {
             ScenePatcherUi.Section(builder, "Use in the game");
             ScenePatcherUi.PlainLabel(builder, "This controller uses its construction segments' state to show or hide the objects it lists, such as bridge steel and abutments.");
@@ -998,7 +1002,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, act.CancelSelection),
                 ScenePatcherUi.Slot("Focus", "Move the camera to the candidate.", none, () => {
                     try { if (candidate != null) PatcherBehaviour.JumpTo(candidate.Position); }
-                    catch (Exception e) { act.ReportSelectionProblem("Camera focus unavailable: " + PatcherLog.Reason(e, useBaseException: true)); }
+                    catch (Exception e) { PatcherLog.Debug(() => "Focus: " + PatcherLog.Reason(e, useBaseException: true)); act.ReportSelectionProblem("The camera couldn't move to the candidate. " + WindowGuidance.CancelAndStartAgain); }
                 }),
                 ScenePatcherUi.Slot("Details", "Show or hide details about the current candidate in the message area.", EditReasons.CandidateDetailsReason(pending.Offers.Count), () => candidateDetails = !candidateDetails, "Candidate details")
             };

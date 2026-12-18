@@ -12,16 +12,17 @@ internal sealed class RequestQueue {
     internal static FeedbackKind FeedbackKindFor(RequestKind kind) => kind == RequestKind.Gizmo ? FeedbackKind.Gizmo : FeedbackKind.Normal;
     readonly EditFeedback feedback;
     (RequestKind Kind, FeedbackPlace Place, string Action, Action Run)? pending;
-    bool running, refreshing;
+    bool running;
     readonly List<(FeedbackPlace Place, string Action)> busyRefusals = new List<(FeedbackPlace, string)>();
+    internal bool Refreshing { get; private set; }
     internal bool WaitingForTerrain { get; private set; }
     internal RequestQueue(EditFeedback feedback) { this.feedback = feedback ?? throw new ArgumentNullException(nameof(feedback)); }
     internal RequestKind? Kind => pending?.Kind;
     internal FeedbackPlace? Place => pending?.Place;
     internal bool Pending => pending != null;
-    internal bool Busy => Pending || running || refreshing || WaitingForTerrain;
-    internal void WaitForRefresh() { refreshing = true; }
-    internal void Refreshed() { refreshing = false; }
+    internal bool Busy => Pending || running || Refreshing || WaitingForTerrain;
+    internal void WaitForRefresh() { Refreshing = true; }
+    internal void Refreshed() { Refreshing = false; }
     internal void WaitForTerrain() { WaitingForTerrain = true; }
     internal void ObserveTerrain(bool working) { if (!working) WaitingForTerrain = false; }
     internal bool RefuseBusyInput(FeedbackPlace place, string action) {

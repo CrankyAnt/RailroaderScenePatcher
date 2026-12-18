@@ -59,7 +59,6 @@ public sealed class EditingFault {
         var line = (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence + " " + PatcherLog.ReportToAuthor;
         written.Error(line, line);
     }
-    public void Refuse(string? text) { Text = text; }
     public void Clear() { Text = null; }
 }
 

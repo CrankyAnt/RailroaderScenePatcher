@@ -198,7 +198,7 @@ internal sealed class InventoryPresentationState {
         if (inventory != null && !inventory.IsStale && !definitionsStale) return "The object list is up to date. You can inspect and edit objects.";
         var refuses = inventory == null || inventory.IsStale;
         return (inventory == null ? "inspection is unavailable" : inventory.IsStale ? inventory.StaleReason : "loaded scene patch files changed or couldn't be read") +
-            ". Click Refresh to update the object list." + (refuses ? " Editing is unavailable until Refresh finishes." : "");
+            ". " + WindowGuidance.RefreshAction + " to update the object list." + (refuses ? " Editing is unavailable until Refresh finishes." : "");
     }
 
     internal static bool CanSelect(SceneInventory? inventory, SceneObservation? row) =>

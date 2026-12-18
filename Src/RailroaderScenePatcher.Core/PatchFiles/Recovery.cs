@@ -66,12 +66,16 @@ internal sealed class AttemptFailure : InvalidOperationException {
 public static class RemainingState {
     /// <summary>Lists the per-setting differences, or an uncertainty note when a state couldn't be read or an internal check failed.</summary>
     public static IReadOnlyList<string> Describe(ObjectState? before, Func<ObjectState> readNow, string? reason = null) {
+        if (!String.IsNullOrEmpty(reason)) PatcherLog.Debug(() => "Checking related changes after restoration: " + reason);
         ObjectState now;
         try { now = readNow(); }
-        catch (Exception e) { return new[] { "The patcher couldn't read the object's current settings. Reason: " + PatcherLog.Reason(e) }; }
+        catch (Exception e) {
+            PatcherLog.Debug(() => "Reading the current settings after restoration: " + PatcherLog.Reason(e));
+            return new[] { "The patcher couldn't read the object's current settings" };
+        }
         if (before == null) return new[] { "The patcher couldn't read the settings before the edit, so it can't tell what changed" };
         var lines = ObjectStateFormatter.RemainingLines(before, now);
-        if (lines.Count == 0) lines.Add("The object's settings match their values before the edit. The patcher couldn't verify the related changes" + (String.IsNullOrEmpty(reason) ? "" : ". Reason: " + reason));
+        if (lines.Count == 0) lines.Add("The object's settings match their values before the edit. The patcher couldn't verify the related changes");
         return lines;
     }
 }
@@ -200,12 +204,12 @@ public static class RecoveryGuidance {
             case FailureKind.DependencyFailed: return "Correct the modification that this one depends on, then try again.";
         }
         switch (refusal) {
-            case RefusalKind.OutdatedTarget: return "Nothing changed. Click Refresh, inspect the object again, then repeat the action.";
             case RefusalKind.AmbiguousTarget: return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
-            case RefusalKind.MissingTarget: return "Nothing changed. Click Refresh, then inspect the object again.";
-            case RefusalKind.ProtectedFile: return "Nothing changed. This scene patch file cannot be overwritten.";
-            case RefusalKind.ReloadRequired: return "";
+            case RefusalKind.MissingTarget: return "Nothing changed. " + WindowGuidance.RefreshAndInspect;
+            case RefusalKind.OutdatedTarget:
+            case RefusalKind.ProtectedFile:
             case RefusalKind.InvalidId: return "Nothing changed.";
+            case RefusalKind.ReloadRequired: return "";
             default: return "Nothing changed. Correct the problem and try again.";
         }
     }

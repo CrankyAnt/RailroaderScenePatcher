@@ -610,7 +610,7 @@ public sealed class PatchEngine {
             var mapContext = scene.MapIds.ToArray();
             InspectedTarget? expected = null;
             if (run.InspectedTargets != null && (!run.InspectedTargets.TryGetValue(id, out expected) || expected == null))
-                throw new RefusalKindException(RefusalKind.OutdatedTarget, "An inspected target is required for every edited modification");
+                throw new RefusalKindException(RefusalKind.OutdatedTarget, "An inspected target is required for every edited modification. " + WindowGuidance.RefreshAndInspect);
             expected?.Validate(scene, identity, resolved);
             outcome.ResolvedTarget = resolved;
             if (IsUnsafe(resolved)) throw Guarded(resolved, "Cleanup for this object could not be verified");
@@ -835,7 +835,7 @@ public sealed class PatchEngine {
     public static string InspectedShared(TargetIdentity? identity, int matches) =>
         (matches > 2 ? (matches - 1) + " other objects in the loaded map have" : "Another object in the loaded map has")
         + " the same name and path as the inspected object, " + identity?.Path + ", so the patcher can't tell which one to change. "
-        + WindowGuidance.ClickRefreshAndInspect + " If it's still refused, this object can only be inspected.";
+        + WindowGuidance.RefreshAndInspect + " If it's still refused, this object can only be inspected.";
 
     public static string? InspectedUnresolved(TargetIdentity? identity, IReadOnlyList<object>? matches) =>
         MatchOf(matches) == TargetMatch.Missing ? TargetMissing : matches is { Count: > 1 } several ? InspectedShared(identity, several.Count) : null;

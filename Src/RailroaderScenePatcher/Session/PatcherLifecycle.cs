@@ -29,8 +29,8 @@ internal sealed class PatcherLifecycle {
             PatcherLog.HideRoot(Application.persistentDataPath, "");
             PatcherLog.HideRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "~");
         } catch { }
-        PreferencesModsTab.Install(context.ModDirectory);
-        IdPrefix.Install(SettingsFile.In(context.ModDirectory));
+        var settings = PreferencesModsTab.Install(context.ModDirectory);
+        IdPrefix.Install(settings);
         CrossingMastBells.Install(SceneHierarchy.PathOf);
         WorldInputHooks.Connect(() => GizmoController.InputState);
         MapEditorEditingHooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(BeforeMarkerCheck); DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf); NewGameStartHook.Install(BeforeNewGameStart); ClickedTooltips.Install();

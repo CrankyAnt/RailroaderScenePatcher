@@ -25,7 +25,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     WorldChoice worldChoice, (SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Action CancelGizmo) world,
     (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
     internal static readonly FeedbackPlace GuidedPlace = new("Guided task");
-    const string GuidedRecovery = "Click Target to discard the draft. Click Refresh, then inspect the object and start again.";
+    const string GuidedRecovery = "Click Target to discard the draft and start again.";
     const string GuidedValuesRecovery = "Click Back to correct the values or click Target to start again.";
     const string WaitForCheck = "Wait for the scene check to finish.";
     const string NoPlacement = "This object has no placement.", SnapUnavailable = "Snapping is unavailable.",

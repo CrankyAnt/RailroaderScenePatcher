@@ -12,12 +12,10 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
 public interface IVersionBackupStorage {
-    string BackupScenePatchFile();
     bool MatchesPatchBackup(string backup);
     string ReserveVersionBackup();
     string RelativeVersionBackup(string path);
-    string BackupScenePatchFile(string path);
-    void RemoveVersionBackupIfUnchanged(string path);
+    void BackupScenePatchFile(string path);
     string? VersionFingerprint();
     bool VersionBackupExists(string path);
 }
@@ -27,6 +25,14 @@ public enum FileVersionState { None, Changed, Repair }
 internal enum FileVersionCheckOutcome { Skipped, Clean, Changed, Repair, Failed }
 
 internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage storage, string scenePatchFileKey) {
+    sealed class FileRefusal(string message) : InvalidOperationException(message);
+
+    static void Refused(Outcome outcome, Exception error, string guidance) {
+        outcome.Error = PatcherLog.Reason(error);
+        outcome.Notice ??= error is FileRefusal ? error.Message : guidance;
+        PatcherLog.Debug(() => "Scene patch file recovery: " + outcome.Error);
+    }
+
     internal const string ProtectedSuffix = ". The scene patch file is protected from overwrite. Correct it outside scene patch editing and click Read again, or click Start fresh to back up and replace it.";
     internal const string MetadataSuffix = ". Scene patch editing and Save of the scene patch file are unavailable. Correct Info.json outside scene patch editing and read it again.";
     internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
@@ -73,7 +79,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         var text = storage.ReadScenePatchFile();
         if ((storage is IVersionBackupStorage versionStorage ? versionStorage.VersionFingerprint() : text) != shown) {
             onMismatch?.Invoke();
-            throw new InvalidOperationException(ChangedSinceShown);
+            throw new FileRefusal(ChangedSinceShown);
         }
         return text;
     }
@@ -82,7 +88,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
 
     internal string? VerifyShownVersion(string? shown, Action checkFileVersion) {
         checkFileVersion();
-        if (shown != observedVersion) throw new InvalidOperationException(ChangedSinceShown);
+        if (shown != observedVersion) throw new FileRefusal(ChangedSinceShown);
         return shown;
     }
 
@@ -120,7 +126,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             var text = storage.ReadScenePatchFile();
             if (storage is IVersionBackupStorage checkedStorage && checkedStorage.VersionFingerprint() != fingerprint) {
                 observedVersion = null;
-                throw new InvalidOperationException("The file changed while the patcher read it. Click Refresh to check it again.");
+                throw new FileRefusal("The file changed while the patcher read it. " + WindowGuidance.RefreshAction + " to check it again.");
             }
             if (!(storage is IVersionBackupStorage)) observedVersion = text;
             observedMissing = text == null && fingerprint == null;
@@ -143,7 +149,8 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         } catch (Exception e) {
             VersionState = FileVersionState.Repair;
             var diagnosis = e is DecoderFallbackException encodingError ? InvalidUtf8Diagnostic(encodingError)
-                : ScenePatchFileDiagnostic.Create(null, "", PatcherLog.Reason(e) ?? "", "A readable scene patch file");
+                : ScenePatchFileDiagnostic.Create(null, "", e is FileRefusal ? e.Message : "Check that the scene patch file is readable. " + WindowGuidance.ClickRefresh,
+                    "A readable scene patch file", technicalDetail: PatcherLog.Reason(e));
             ScenePatchFileDiagnostics = new[] { diagnosis };
             VersionMessage = "File needs repair: " + ScenePatchFile.Sentence(diagnosis.Message) + ".";
             return (FileVersionCheckOutcome.Failed, false, null);
@@ -152,6 +159,34 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
 
     internal void ReserveVersionBackupIfNeeded() {
         if (backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
+    }
+
+    static bool TryBackup(IVersionBackupStorage storage, string path, Outcome outcome, Func<bool>? versionChanged = null) {
+        var written = false;
+        try {
+            storage.BackupScenePatchFile(path);
+            written = true;
+            if (!storage.MatchesPatchBackup(path)) throw new FileRefusal("The patcher couldn't verify the backup. Check that the original file hasn't changed.");
+            if (versionChanged?.Invoke() == true)
+                throw new FileRefusal("The file changed while the backup was being written. Review the updated diagnosis before continuing.");
+            return true;
+        } catch (Exception error) {
+            Refused(outcome, error, "Check that the original file is readable and the mod folder is writable.");
+            if (written) {
+                outcome.Notice += " Keep " + storage.RelativeVersionBackup(path)
+                    + " until you verify that you have another copy of the original. Check the file before publishing the mod.";
+            } else {
+                bool mayRemain;
+                try { mayRemain = storage.VersionBackupExists(path); }
+                catch (Exception check) {
+                    PatcherLog.Debug(() => "Checking the backup path: " + PatcherLog.Reason(check));
+                    mayRemain = true;
+                }
+                if (mayRemain) outcome.Notice += " A file may remain at " + storage.RelativeVersionBackup(path)
+                    + ". Check it before publishing the mod. Delete it only if you know it's your incomplete backup.";
+            }
+            return false;
+        }
     }
 
     internal Outcome KeepEditorVersion(string? shownVersion, Action checkFileVersion) {
@@ -167,17 +202,11 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     return outcome;
                 }
                 if (!(storage is IVersionBackupStorage backup) || backupPreview == null) throw new InvalidOperationException("This storage cannot create a backup of the file");
-                string? path = null;
-                try {
-                    path = backup.BackupScenePatchFile(backupPreview);
-                    if (!backup.MatchesPatchBackup(path)) throw new InvalidOperationException("The backup could not be verified");
-                    if (backup.VersionFingerprint() != shown) throw new InvalidOperationException("The file changed while the backup was being written. Review the updated diagnosis before continuing.");
-                } catch (Exception error) {
-                    Exception? cleanupError = null;
-                    if (path != null) { try { backup.RemoveVersionBackupIfUnchanged(path); } catch (Exception e) { cleanupError = e; } }
-                    backupPreview = backup.ReserveVersionBackup();
-                    if (cleanupError != null) throw new InvalidOperationException(PatcherLog.Reason(error) + " The backup might remain at " + path + ". " + WindowGuidance.DeleteBackup, error);
-                    throw;
+                var path = backupPreview;
+                if (!TryBackup(backup, path, outcome, () => backup.VersionFingerprint() != shown)) {
+                    backupPreview = null;
+                    ReserveVersionBackupIfNeeded();
+                    return outcome;
                 }
                 replacementBackup = path; versionBackup = true; backedVersionFingerprint = shown; LastBackup = path; lastVersionBackup = true;
                 VersionMessage = "Scene Patcher will not change the backup. Delete it when you no longer need it. It will be published with the mod while it remains there.";
@@ -187,7 +216,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 VersionMessage = null;
             }
             VersionState = FileVersionState.None; outcome.Applied = true;
-        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e) ?? ""; }
+        } catch (Exception e) { Refused(outcome, e, "Check that the mod folder is writable. " + WindowGuidance.ReviewUpdatedChoice); }
         return outcome;
     }
 
@@ -214,7 +243,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 TargetIdentity target; object resolved;
                 try { target = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                 catch (InvalidOperationException) { continue; }
-                if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
+                if (engine.IsUnsafe(resolved)) throw new FileRefusal("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
                 if (isNotApplied(ScenePatchFile.Key(item))) continue;
                 Capture(target, resolved);
             }
@@ -232,14 +261,14 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 TargetIdentity target; object resolved;
                 try { target = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                 catch (InvalidOperationException) { continue; }
-                if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
+                if (engine.IsUnsafe(resolved)) throw new FileRefusal("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
                 if (isNotApplied(property.Name)) continue;
                 scene.Preflight(resolved);
                 mutationStarted = true;
                 revertEntry(target, resolved, property.Name, item);
             }
             if ((storage is IVersionBackupStorage finalStorage ? finalStorage.VersionFingerprint() : storage.ReadScenePatchFile()) != shown)
-                throw new InvalidOperationException("The file changed while the choice was being applied. " + WindowGuidance.ReviewUpdatedChoice);
+                throw new FileRefusal("The file changed while the choice was being applied. " + WindowGuidance.ReviewUpdatedChoice);
             ClearAfterImport();
             adoptFile(loaded, text);
             LastVersionApplication = engine.ApplyFileVersion(text, scenePatchFileKey);
@@ -253,7 +282,11 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 try { restored = engine.Scene.Restore(snapshot.Target, snapshot.Snapshot); } catch { }
                 if (!restored) { engine.SetUnsafe(snapshot.Target, true); unverified = true; }
             }
-            outcome.Error = PatcherLog.Reason(e) + (unverified ? ". The patcher couldn't verify cleanup. The affected objects stay locked for editing" : "");
+            Refused(outcome, e, "Check the scene patch file and its targets. " + WindowGuidance.ClickRefresh);
+            if (unverified) {
+                outcome.Notice = "The patcher couldn't verify cleanup. The affected objects stay locked. " + WindowGuidance.Recheck;
+                outcome.Error += ". The patcher couldn't verify cleanup. The affected objects stay locked for editing";
+            }
         }
         return outcome;
     }
@@ -261,7 +294,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
     static void CheckRecoverable(bool isBlocked, bool hasDocument, bool hasMapEdits) {
         if (!isBlocked || hasDocument) throw new InvalidOperationException("Only a protected scene patch file needs recovery");
         if (hasMapEdits)
-            throw new InvalidOperationException("Scene patch file recovery is unavailable after map edits have started. Save your map edits and reopen the Map Editor before trying to recover the scene patch file.");
+            throw new FileRefusal("Scene patch file recovery is unavailable after map edits have started. Save your map edits and reopen the Map Editor before trying to recover the scene patch file.");
     }
 
     internal Outcome Reread(bool confirmed, bool isBlocked, bool hasDocument, bool hasMapEdits, Action<ScenePatchFile, string, string?> adoptRecovered) {
@@ -275,15 +308,15 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 SetInvalidUtf8(e);
                 throw new InvalidOperationException(InvalidUtf8Message + " The scene patch file stays protected.");
             }
-            if (text == null) throw new InvalidOperationException("The scene patch file no longer exists. Restore the file and read it again, or reopen the Map Editor to start a new one.");
+            if (text == null) throw new FileRefusal("The scene patch file no longer exists. Restore the file and read it again, or reopen the Map Editor to start a new one.");
             if (!Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal)) { scenePatchFileProblem = true; throw new InvalidOperationException(ScenePatchFile.Sentence(refusal) + ". The scene patch file stays protected."); }
             string? metadata;
             try { metadata = storage.ReadModInfo(); }
-            catch (Exception e) { scenePatchFileProblem = false; throw new InvalidOperationException("The edited mod's Info.json cannot be read. " + ScenePatchFile.Sentence(e.Message) + ". Scene patch editing stays unavailable"); }
+            catch (Exception e) { scenePatchFileProblem = false; PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e)); throw new FileRefusal("Correct Info.json and click Read again."); }
             adoptRecovered(loaded, text, metadata);
             LastReread = engine.Apply(text, scenePatchFileKey);
             outcome.Applied = true;
-        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e) ?? ""; }
+        } catch (Exception e) { Refused(outcome, e, "Check the file and correct any errors in Session details. Click Read again."); }
         return outcome;
     }
 
@@ -292,17 +325,17 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         try {
             if (!confirmed) throw new InvalidOperationException("The scene patch file is unchanged. To use Fresh start, confirm that you want to remove its contents.");
             CheckRecoverable(isBlocked, hasDocument, hasMapEdits);
-            if (!scenePatchFileProblem) throw new InvalidOperationException("Scene patch editing is blocked by Info.json, not by the scene patch file. Correct Info.json and read it again.");
+            if (!scenePatchFileProblem) throw new FileRefusal("Scene patch editing is blocked by Info.json, not by the scene patch file. Correct Info.json and read it again.");
             if (!(storage is IVersionBackupStorage recovery)) throw new InvalidOperationException("This storage cannot secure a backup of the original scene patch file");
-            if (!ScenePatchFileExists()) throw new InvalidOperationException("The scene patch file no longer exists. Reopen the Map Editor to start a new one.");
-            var backup = recovery.BackupScenePatchFile();
-            if (String.IsNullOrWhiteSpace(backup) || !recovery.MatchesPatchBackup(backup)) throw new InvalidOperationException("The patcher couldn't verify the backup, so the original scene patch file stays protected");
+            if (!ScenePatchFileExists()) throw new FileRefusal("The scene patch file no longer exists. Reopen the Map Editor to start a new one.");
+            var backup = recovery.ReserveVersionBackup();
+            if (!TryBackup(recovery, backup, outcome)) return outcome;
             var fresh = ScenePatchFile.Create(PatchEditingSession.SceneTargetMapFor(engine.Scene.MapIds));
             replacementBackup = backup; LastBackup = backup;
             ScenePatchFileDiagnostics = Array.Empty<ScenePatchFileDiagnostic>();
             adoptFresh(fresh);
             outcome.Applied = true;
-        } catch (Exception e) { outcome.Error = PatcherLog.Reason(e) ?? ""; }
+        } catch (Exception e) { Refused(outcome, e, "Check that the original file is readable and the mod folder is writable before you start fresh."); }
         return outcome;
     }
 

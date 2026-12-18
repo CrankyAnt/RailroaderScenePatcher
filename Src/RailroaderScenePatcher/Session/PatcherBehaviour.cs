@@ -737,7 +737,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                     if (updated != null) { KeepSelection(current, edited, updated); ReobserveMarkerIdHolders(edited, updated); }
                 }
                 fullRefresh = false;
-                if (updated == null) Inspect(preserveFeedback: edited != null);
+                if (updated == null) Inspect(preserveFeedback: Requests.Refreshing);
                 ReportPartMembership(place, edited, updated ?? Selected);
                 Duplicate.InspectPlaced();
                 ReadPlacement();
@@ -1207,7 +1207,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 Choice.EndSnapChoice();
                 Queue(SnapPlace, "Snap target", (_, pin) => {
                     try { Choice.PrepareSnap(snapped.Identity, pin(snapped), confirmed, choice); }
-                    catch (Exception e) { EndWorldEditAction(); feedback.Refuse(SnapPlace, "Snap target", e, useBaseException: true); }
+                    catch (Exception e) { EndWorldEditAction(); feedback.RefuseWithGuidance(SnapPlace, "Snap target", e, "Select a track or endpoint again and click Confirm."); }
                 }, EndWorldEditAction, kind: RequestKind.Snap);
             }
             if (inspectOnly && candidate.Observation != null) InspectObservation(candidate.Observation);
@@ -1227,7 +1227,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         } catch (Exception e) {
             if (snapping && selection.Pending == null) EndWorldEditAction();
             selection.Pending?.Offer(Array.Empty<SelectionCandidate>());
-            selectionProblem = ("Couldn't confirm the world selection: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad, false);
+            PatcherLog.Debug(() => "Confirming the world selection: " + PatcherLog.Reason(e, useBaseException: true));
+            selectionProblem = ("Couldn't confirm the world selection. " + WindowGuidance.CancelAndStartAgain, StatusTone.Bad, false);
         }
     }
 
@@ -1584,12 +1585,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void Focus(SceneObservation entry) {
         try {
-            if (!(entry.Handle is GameObject target) || target == null) throw new InvalidOperationException("The inspected object no longer exists. " + WindowGuidance.ClickRefreshAndInspect);
+            if (!(entry.Handle is GameObject target) || target == null) { feedback.Refuse(FocusPlace, "Focus", "The inspected object no longer exists. " + WindowGuidance.RefreshAndInspect); return; }
             var map = (entry.Family == StarterPlacements.Family ? null : Choice.Selection?.FrameMiddle(entry)) ?? NativeInventory.MapPosition(target.transform);
             var point = FocusTarget.Point(entry.Family, new double[] { map.x, map.y, map.z }, TrackPoints(entry), out var refusal);
-            if (point == null) throw new InvalidOperationException(refusal);
+            if (point == null) { feedback.Refuse(FocusPlace, "Focus", EditReasons.Sentence(refusal) + " " + WindowGuidance.RefreshAndInspect); return; }
             JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
-        } catch (Exception e) { feedback.Report(FocusPlace, "Focus refused: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad); }
+        } catch (Exception e) { feedback.RefuseWithGuidance(FocusPlace, "Focus", e, WindowGuidance.FocusFailed); }
     }
 
     double[][]? TrackPoints(SceneObservation entry) {
@@ -1630,7 +1631,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             trackPointFrame = Time.frameCount; trackPointOf = Selected.Handle;
             trackPoint = null;
             if (trackPoses == null) trackPointMissing = "The track graph is unavailable in this game build.";
-            else if (!(Selected.Handle is GameObject target) || target == null) trackPointMissing = "The inspected object no longer exists. " + WindowGuidance.ClickRefreshAndInspect;
+            else if (!(Selected.Handle is GameObject target) || target == null) trackPointMissing = "The inspected object no longer exists. " + WindowGuidance.RefreshAndInspect;
             else {
                 try { trackPoint = TrackPoints(Selected)?.FirstOrDefault(); } catch { trackPoint = null; }
                 trackPointMissing = trackPoint == null ? StarterPlacements.NoTrackPoint : null;
