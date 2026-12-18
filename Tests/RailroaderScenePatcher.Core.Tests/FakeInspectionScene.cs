@@ -11,6 +11,7 @@ class FakeInspectionScene : IInspectionScene {
     public string[] Maps = { "map" };
     public List<SceneObservation> Objects = new List<SceneObservation>();
     public Dictionary<object, object>? Holders;
+    public Dictionary<object, string[]>? Below;
 
     public FakeInspectionScene() { }
     public FakeInspectionScene(IEnumerable<SceneObservation>? objects, params string[] maps) {
@@ -27,6 +28,7 @@ class FakeInspectionScene : IInspectionScene {
     public virtual bool Present(object handle) => false;
     public virtual IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
     public virtual object? HolderOf(object handle) => Holders != null && Holders.TryGetValue(handle, out var holder) ? holder : null;
+    public virtual IReadOnlyList<string>? FamiliesBelow(object handle) => Below != null && Below.TryGetValue(handle, out var families) ? families : null;
 }
 
 class FakeTrackPoses : ITrackPoseScene {

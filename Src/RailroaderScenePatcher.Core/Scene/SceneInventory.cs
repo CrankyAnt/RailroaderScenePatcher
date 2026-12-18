@@ -22,6 +22,8 @@ public interface IInspectionScene {
     /// <summary>One entry per scene object the inspection checked: the rule that keeps it out of the list, or null when it is listed.</summary>
     IEnumerable<UnlistedRule?> CheckedObjects();
     object? HolderOf(object handle);
+    /// <summary>The families of the objects below <paramref name="handle"/>, or null when the handle is no scene object.</summary>
+    IReadOnlyList<string>? FamiliesBelow(object handle);
 }
 /// <summary>Converts between scene and map positions. Objects that do not move with the floating origin keep their scene position as their map position.</summary>
 public static class MapOrigin {

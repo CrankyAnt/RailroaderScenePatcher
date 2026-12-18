@@ -434,6 +434,7 @@ static class InspectionTests {
         public bool Present(object handle) => false;
         public IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
         public object? HolderOf(object handle) => null;
+        public IReadOnlyList<string>? FamiliesBelow(object handle) => null;
         public override Capability Capability => Inner.Capability;
         public override IReadOnlyList<object> Resolve(TargetIdentity identity) => Inner.Resolve(identity);
         public override void Preflight(object target) => Inner.Preflight(target);

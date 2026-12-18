@@ -24,6 +24,7 @@ class Scene : TestSceneBase, IInspectionScene {
     public virtual bool Present(object handle) => false;
     public virtual IEnumerable<UnlistedRule?> CheckedObjects() => Array.Empty<UnlistedRule?>();
     public virtual object? HolderOf(object handle) => null;
+    public virtual IReadOnlyList<string>? FamiliesBelow(object handle) => null;
     public override IEnumerable<string> MapIds => Maps;
     public string[] Maps = { "map", "layer" };
     public new Capability Capability { get => capability; set => capability = value; }

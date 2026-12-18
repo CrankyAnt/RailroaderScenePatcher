@@ -58,11 +58,6 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
 
     internal void Detach() { duplicate.End(); placingGhost.Clear(); placedModObject = null; }
 
-    static string[]? FamiliesBelow(SceneObservation entry) {
-        if (!(entry?.Handle is GameObject go) || go == null) return null;
-        return go.GetComponentsInChildren<Component>(true).Where(c => c != null && !(c is Transform)).Select(NativeSceneObjects.FamilyOf).OfType<string>().Distinct().ToArray();
-    }
-
     string? Reason() {
         var subject = selected() ?? CrossingNodeSource();
         if (subject == null) return "Inspect an object first.";
@@ -70,12 +65,12 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     }
 
     internal static Refusal? RuleRefusal(SceneObservation subject) {
-        try { return DuplicateState.ReasonRefusal(subject, FamiliesBelow(subject)); }
+        try { return DuplicateState.ReasonRefusal(subject, NativeInventory.FamiliesBelowOf(subject.Handle)); }
         catch (Exception e) { return new Refusal(RefusalCode.State, "The object couldn't be read: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + "."); }
     }
 
     static string? Rule(SceneObservation subject) {
-        try { return DuplicateState.Reason(subject, FamiliesBelow(subject)); }
+        try { return DuplicateState.Reason(subject, NativeInventory.FamiliesBelowOf(subject.Handle)); }
         catch (Exception e) { return "The object couldn't be read: " + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.') + "."; }
     }
 

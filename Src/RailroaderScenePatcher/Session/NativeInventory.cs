@@ -44,6 +44,11 @@ internal sealed class NativeInventory : IInspectionScene {
         return family == null ? null : Observe(component, family, discovery, null);
     }
     public object? HolderOf(object handle) => handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
+    public IReadOnlyList<string>? FamiliesBelow(object handle) => FamiliesBelowOf(handle);
+    internal static string[]? FamiliesBelowOf(object? handle) {
+        if (!(handle is GameObject go) || go == null) return null;
+        return go.GetComponentsInChildren<Component>(true).Where(c => c != null && !(c is Transform)).Select(NativeSceneObjects.FamilyOf).OfType<string>().Distinct().ToArray();
+    }
     public bool Present(object handle) => handle is GameObject target && target != null && target.scene.IsValid() && target.scene.isLoaded;
     public IEnumerable<SceneObservation>? ObserveRelated(object handle, TargetIdentity identity) {
         var target = handle as GameObject;

@@ -52,11 +52,11 @@ static class ModObjectTests {
         public readonly FakeGroup Building = new FakeGroup { Position = new[] { 733.0, 9, 1473 } };
         public readonly Builder Builder;
         public readonly PatchEngine Engine;
-        public Loaded() {
+        public Loaded(IInspectionScene? inspection = null) {
             World.Objects[Station] = new List<object> { Building };
             World.PartsAt[Part] = new List<object> { Building.Parts[0] };
             var holds = new PartHolds();
-            var scene = new SceneCapabilities(() => World.MapIds, null) { ModObjectWorld = Builder = new Builder(World) };
+            var scene = new SceneCapabilities(() => World.MapIds, inspection) { ModObjectWorld = Builder = new Builder(World) };
             scene.Add(new SceneObjects(World, holds: holds)); scene.Add(new ChildObjects(World, holds));
             Engine = new PatchEngine(scene);
         }
@@ -75,6 +75,7 @@ static class ModObjectTests {
         ARemovedModObjectsOwnedStateIsRetriedOnLoad();
         EachModBuildsItsOwnModObjectUnderTheSameKey();
         PlacingAddsTheModificationAndTheObject();
+        OnlyAnEligibleSourceIsDuplicated();
         EditsOfTheFamilyApplyToAModObject();
         AModObjectCanBeDuplicatedAgain();
         APartIsDuplicatedAsAStandaloneModObject();
@@ -229,6 +230,45 @@ static class ModObjectTests {
         Assert(back.Applied && item["placement"] != null && item["source"] != null && item["active"] == null && NotNull(world.ModObject).Active, "Mod object keeps placement and source");
         editor.Undo(); Assert(!NotNull(world.ModObject).Active && Near(world.At(NotNull(world.ModObject)), moved), "Undo returns last edit");
         Assert(world.Building.Active && Near(world.At(world.Building), new[] { 1733.0, 9, 1473 }), "Source is unchanged");
+    }
+
+    sealed class RefusingBuilder : IModObjectScene {
+        public int Builds;
+        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId) { Builds++; throw new InvalidOperationException("Nothing may be built"); }
+        public void Remove(object modObject) { }
+    }
+    static SceneObservation Observed(object handle, TargetIdentity identity, string family) =>
+        new SceneObservation(handle, identity, family, true, AtBryson, Upright, Array.Empty<ObservedBinding>(), Array.Empty<string>(), Array.Empty<string>(), null);
+    static void OnlyAnEligibleSourceIsDuplicated() {
+        const string ela = "World/Large Scenery/Ela/Ela Bridge Scenery";
+        var elaId = new TargetIdentity(SceneName, ela, ConstructionSceneryScene.ComponentType, ConstructionSceneryScene.Structure);
+        (PatchEditingSession Session, Func<int> Builds) Ela() {
+            var world = new ConstructionSegmentTests.Scenery(); var builder = new RefusingBuilder();
+            var scene = new SceneCapabilities(() => world.MapIds, new FakeInspectionScene(new[] { Observed(world.Controller, elaId, SceneFamilies.BridgeConstruction) }, world.MapIds.ToArray())) { ModObjectWorld = builder };
+            scene.Add(new ConstructionSceneryScene(world));
+            var editor = new NativeMapEditor(); var session = new PatchEditingSession(new PatchEngine(scene), editor, new Store(), LoadedMod.PatcherId, "author/pack"); editor.Session = session;
+            return (session, () => builder.Builds);
+        }
+        (PatchEditingSession Session, Func<int> Builds) SceneObject(params string[] below) {
+            var inspection = new FakeInspectionScene();
+            var world = new Loaded(inspection);
+            inspection.Maps = world.World.MapIds.ToArray();
+            inspection.Objects.Add(Observed(world.Building, Id(Station), SceneFamilies.SceneObject));
+            inspection.Below = new Dictionary<object, string[]> { [world.Building] = below };
+            return (Session(world, out _, out _), () => world.Builder.Builds);
+        }
+        var rows = new (string Name, Func<(PatchEditingSession Session, Func<int> Builds)> Arrange, TargetIdentity Source, bool Refused)[] {
+            ("Ela Bridge Scenery is refused", Ela, elaId, true),
+            ("A scene object holding a crossing pad is refused", () => SceneObject(SceneFamilies.SceneObject, SceneFamilies.CrossingPad), Id(Station), true),
+            ("A scene object holding only copied families is placed", () => SceneObject(SceneFamilies.SceneObject, SceneFamilies.ChildObject), Id(Station), false),
+        };
+        foreach (var row in rows) {
+            var (session, builds) = row.Arrange();
+            var placed = session.PlaceModObject(row.Source, new Placement(AtBryson, Upright));
+            if (!row.Refused) Assert(placed.Applied && Modifications(session).Count == 1 && builds() == 1, row.Name);
+            else Assert(!placed.Applied && placed.Failure == FailureKind.Refused && placed.Error != null
+                && Modifications(session).Count == 0 && builds() == 0 && !session.IsDirty(false), row.Name + ": " + placed.Error);
+        }
     }
 
     static void AModObjectCanBeDuplicatedAgain() {

@@ -49,6 +49,8 @@ internal static class ModObjectOperations {
         var at = PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation);
         var origin = engine.ResolveUnique(inspectedObject);
         inspected?.Validate(scene, inspectedObject, origin);
+        if (scene is IInspectionScene inspection && inspection.Observe(origin, inspectedObject) is { } source
+            && DuplicateState.ReasonRefusal(source, inspection.FamiliesBelow(origin)) is { } refusal) throw new RefusalException(refusal);
         var mastSource = engine.MastCopyOf(origin);
         var from = mastSource?.Source?.Identity ?? SourceOf(document, scenePatchFileKey, inspectedObject);
         var key = newId(new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component), ModObjects.KeyPrefix);
