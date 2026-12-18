@@ -517,6 +517,8 @@ If the path uniquely identifies the crossbuck, the patcher refuses `padMarkerId`
 
 A path that names no listed group, or more than one, fails the modification before changing anything. A modification may set `placement`, `active`, or both, and for Bryson Bridge 1 and the Almond Bridge also `relationships.constructionSegments`; see [construction segments](#construction-segments).
 
+The patcher refuses `placement` before changing anything if a renderer of the group, or of an object below it, belongs to a static batch. Railroader draws such a renderer from a combined scene mesh, so it would stay at its old position. The patcher can apply `active` on its own.
+
 The patcher sets the group's physical placement and activity. Members that support whole-group placement move with the group. Each part keeps its own activity setting. The patcher converts placement from map coordinates through the current origin, as it does for other objects below `World`.
 
 After a move, the patcher refreshes enabled renderer and game-object cullers, moves each simple culler's sphere, and synchronizes physics. Disabling a group without separate parts stops its culling. If the group has separate parts, the patcher disables the members' outputs and keeps culling the separate parts. The hierarchy must have no missing scripts or rigidbodies.
@@ -540,7 +542,7 @@ A part is a scene object below a listed group, at any depth. The scene must seri
 - A LOD group level, which belongs to the object with the LOD group.
 - An object listed by another family.
 
-A path that names no part or more than one fails before changing anything. A modification may set `placement`, `active`, or both. The patcher refuses `active` before changing anything for a part that a game-object culler switches by camera distance. The culler would override a stored setting, so the patcher cannot maintain it and never changes that part's activity. `"active": false` keeps a part off even when its rail bridge's construction controller would switch it on.
+A path that names no part or more than one fails before changing anything. A modification may set `placement`, `active`, or both. As for a group, the patcher refuses `placement` if a renderer of the part, or of an object below it, belongs to a static batch. The patcher refuses `active` before changing anything for a part that a game-object culler switches by camera distance. The culler would override a stored setting, so the patcher cannot maintain it and never changes that part's activity. `"active": false` keeps a part off even when its rail bridge's construction controller would switch it on.
 
 The file records fixed placement relative to the group. Its values match the part's map coordinates with the group at its map placement. Inside a mod object, placement is relative to that mod object at the origin with no rotation. Objects below the part move with it. The group and other parts keep their placement and activity.
 

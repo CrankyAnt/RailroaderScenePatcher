@@ -308,6 +308,8 @@ A part's `placement` is relative to the group. It equals the part's map coordina
 
 A group edit needs a loaded scene and a path that identifies exactly one listed group. Scene Patcher checks for missing scripts and rigidbodies. If the path points to a group container such as `World/Large Scenery/Bryson/Bryson Yard`, edit the groups inside it. A failure leaves the file's other modifications eligible to apply.
 
+Scene Patcher refuses to move or rotate a group or part if a renderer on it or below it is in a static batch. The game draws that renderer from a combined scene mesh, so it would stay at its old position. The refusal names the renderer, and **Disable** and **Enable** stay available.
+
 A part edit needs a path that identifies one listed part of a group that passes the same checks. If the path points to the top scene object, such as a Bryson Yard lamp post, edit it as a group. The failure affects only that modification.
 
 After a group edit, Scene Patcher checks the top object's placement and activity. Member parts must keep their relative placements, including parts with their own placements. Their activity follows their existing settings and any culler.

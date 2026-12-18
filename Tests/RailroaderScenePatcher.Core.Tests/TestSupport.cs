@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Scene;
@@ -14,6 +15,10 @@ using RailroaderScenePatcher.Core.Scene;
 static class BindingLines {
     public static ObservedBinding[] Of(params string[] lines) => lines.Select(line => ObservedBinding.Sentence(line)).ToArray();
     public static ObservedBinding[] Of(IEnumerable<string> lines) => lines.Select(line => ObservedBinding.Sentence(line)).ToArray();
+}
+
+static class ShownFile {
+    public static string? Version(PatchEditingSession session) { session.CheckFileVersion(); return session.ObservedVersion; }
 }
 
 sealed class TestFailureException : Exception {

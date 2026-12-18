@@ -114,7 +114,7 @@ internal sealed class SceneObjectFamily : ModFamily {
             if (self) details.Dependencies.Add("Moving the log pond updates where it lays out its logs.");
         });
         if (hasLakeSurface)
-            details.Dependencies.Add(InventoryPresentationState.LakeSurfaceDependency(GroupWorld.BatchedLake(go) != null));
+            details.Dependencies.Add(InventoryPresentationState.LakeSurfaceDependency(GroupWorld.BatchedLake(go)));
         details.IndustryStorage = new IndustryStorage(link, logPond, logPondsBelow, hasPile ? 0 : pileCount);
         details.Bindings.AddRange(details.IndustryStorage.Bindings);
         context.Read(() => {

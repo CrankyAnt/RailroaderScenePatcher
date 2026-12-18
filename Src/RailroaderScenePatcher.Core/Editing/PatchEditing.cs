@@ -302,14 +302,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
     }
 
-    public Outcome KeepEditorVersion() {
-        var outcome = versionRecovery.KeepEditorVersion(CheckFileVersion);
+    /// <summary>Keeps the editor version; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
+    public Outcome KeepEditorVersion(string? shownVersion) {
+        var outcome = versionRecovery.KeepEditorVersion(shownVersion, CheckFileVersion);
         if (outcome.Applied) imports.CancelImport();
         return outcome;
     }
 
-    public Outcome UseFileVersion() =>
-        versionRecovery.UseFileVersion(scenePatchFile, CheckFileVersion, key => NotAppliedOf(key) != null,
+    /// <summary>Applies the file version; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
+    public Outcome UseFileVersion(string? shownVersion) =>
+        versionRecovery.UseFileVersion(shownVersion, scenePatchFile, CheckFileVersion, key => NotAppliedOf(key) != null,
             (target, resolved, key, item) => Commit(target, resolved, null, key, item, null),
             (loaded, text) => { scenePatchFile = loaded; AdoptSavedText(text); imports.ResetStartState(loaded); imports.ClearStepKeys(); imports.CancelImport(); ResetApplied(loaded.Modifications); },
             original => scenePatchFile = original);
@@ -339,6 +341,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
+    const string CleanupReviewChanged = "The scene patch file changed. Review the removal again.";
+
+    bool ChangedSinceShown(string? shownVersion) {
+        CheckFileVersion();
+        return !String.Equals(ObservedVersion, shownVersion, StringComparison.Ordinal);
+    }
+
     bool CanChooseCleanup => scenePatchFile != null && Blocked == null && SaveRefusal == null && !FreshStartPending && !versionRecovery.AcceptedVersion;
     public int ModificationCount => scenePatchFile?.Modifications.Count ?? 0;
     public bool CanOfferEmptyFileCleanup => cleanup.CanOffer(CanChooseCleanup, ModificationCount, diskText != null);
@@ -362,7 +371,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public Outcome Remove(TargetIdentity target, InspectedTarget? inspected, EmptyFileChoice? choice) {
         if (choice is not { } chosen) return Remove(target, inspected);
         if (chosen == EmptyFileChoice.Cancel) return new Outcome();
-        if (CleanupForRemoval(target) == null) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
+        if (CleanupForRemoval(target) == null) return new Outcome { Error = CleanupReviewChanged };
         return cleanup.ApplyRemoval(chosen, "Remove scene modification", () => Remove(target, inspected), () => versionRecovery.VersionGeneration, RegisterPatchAction);
     }
 
@@ -379,21 +388,23 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         var priorSteps = imports.SnapshotStepKeys();
         if (choice.HasValue) {
-            if (CleanupForRemoval(targets) == null) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
+            if (CleanupForRemoval(targets) == null) return new Outcome { Error = CleanupReviewChanged };
             return cleanup.ApplyRemoval(choice.Value, "Remove scene modification", RemoveEach, () => versionRecovery.VersionGeneration, RegisterPatchAction, () => imports.RestoreStepKeys(priorSteps));
         }
         return cleanup.RunBatch("Remove scene modification", RemoveEach, RegisterPatchAction, () => imports.RestoreStepKeys(priorSteps));
     }
 
-    public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice) {
+    /// <summary>Records the empty-file choice; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
+    public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice, string? shownVersion) {
         if (choice == EmptyFileChoice.Cancel || choice == EmptyFileChoice.Keep) return new Outcome { Applied = true, Unchanged = true };
-        if (!CanOfferEmptyFileCleanup) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
+        if (ChangedSinceShown(shownVersion) || !CanOfferEmptyFileCleanup) return new Outcome { Error = CleanupReviewChanged };
         return cleanup.ApplyRemoval(choice, "Remove empty scene patch file on Save", () => new Outcome { Applied = true }, () => versionRecovery.VersionGeneration, RegisterPatchAction);
     }
 
-    public Outcome RemoveAll(EmptyFileChoice choice) {
+    /// <summary>Removes every modification; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
+    public Outcome RemoveAll(EmptyFileChoice choice, string? shownVersion) {
         if (choice == EmptyFileChoice.Cancel) return new Outcome();
-        if (!CanChooseCleanup || ModificationCount == 0) return new Outcome { Error = "The scene patch file changed. Review the removal again." };
+        if (ChangedSinceShown(shownVersion) || !CanChooseCleanup || ModificationCount == 0) return new Outcome { Error = CleanupReviewChanged };
         var priorSteps = imports.SnapshotStepKeys();
         return cleanup.ApplyRemoval(choice, RemoveAllName, RemoveAllEntries, () => versionRecovery.VersionGeneration, RegisterPatchAction, () => imports.RestoreStepKeys(priorSteps));
     }

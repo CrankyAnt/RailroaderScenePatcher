@@ -33,21 +33,48 @@ static class FileVersionTests {
         DeletedFileCanBeRestored(); RepairCanBecomeReadableOrAbsent(); RemovalKeepsPendingChoice();
         RepairBackupsKeepTheBytesOfEveryWriter(); VersionChoiceAndBackupLifecycle();
         UseFileAppliesValidEntryBesideMissing(); CorrectedFailedEntryRetries();
-        FailedReadWithThrowingReserveCancelsCleanupAndImport();
+        FailedReadWithThrowingReserveCancelsCleanupAndImport(); FilePanelActionsRefuseAFileChangedSinceShown();
+    }
+    static void FilePanelActionsRefuseAFileChangedSinceShown() {
+        var shownFile = DocWith("", "\"shown\":true,"); var laterFile = DocWith("", "\"later\":true,");
+        foreach (var (name, emptyFile, checkedSince, act) in new (string, bool, bool, Func<PatchEditingSession, string?, Outcome>)[] {
+            ("Use file version", false, true, (session, shown) => session.UseFileVersion(shown)),
+            ("Use file version", false, false, (session, shown) => session.UseFileVersion(shown)),
+            ("Keep editor version", false, true, (session, shown) => session.KeepEditorVersion(shown)),
+            ("Keep editor version", false, false, (session, shown) => session.KeepEditorVersion(shown)),
+            ("Remove all", false, false, (session, shown) => session.RemoveAll(EmptyFileChoice.Remove, shown)),
+            ("Remove all", false, true, (session, shown) => session.RemoveAll(EmptyFileChoice.Remove, shown)),
+            ("Remove empty file on Save", true, false, (session, shown) => session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, shown)),
+            ("Remove empty file on Save", true, true, (session, shown) => session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, shown)) }) {
+            var versionChoice = name.EndsWith("version", StringComparison.Ordinal);
+            var label = name + (checkedSince ? ", file checked again since it was shown" : ", file not checked since it was shown");
+            var store = new Store { Patch = Doc() }; var (_, box, history, session) = Session(store, withBox: true);
+            if (!emptyFile) Assert(session.Edit(P, At120, null).Applied, label + ": fixture edit");
+            if (versionChoice) { store.Patch = shownFile; session.CheckFileVersion(); }
+            var shown = ShownFile.Version(session);
+            Assert(versionChoice ? session.VersionState == FileVersionState.Changed : session.VersionState == FileVersionState.None, label + ": fixture shows the choice");
+            store.Patch = laterFile;
+            if (checkedSince) session.CheckFileVersion();
+            var text = session.ScenePatchFileText; var count = session.ModificationCount; var at = box.X; var undo = history.CanUndo;
+            var outcome = act(session, shown);
+            Assert(!outcome.Applied && outcome.Error != null && session.ScenePatchFileText == text && session.ModificationCount == count && box.X == at
+                && history.CanUndo == undo && !session.HasPendingEmptyFileCleanup && store.Patch == laterFile && session.VersionState == FileVersionState.Changed && !session.CanSaveForReload,
+                label + ": refused without any change: " + outcome.Error);
+        }
     }
     static void VersionChoiceAndBackupLifecycle() {
         var store = new Store { Patch = Doc() }; var (_, _, _, session) = Session(store);
         store.Patch = "{\"modifications\":{},\"sourceMap\":{\"mapId\":\"map\"},\"formatVersion\":1}"; session.CheckFileVersion();
         Assert(session.VersionState == FileVersionState.None, "Reordering is not an external change");
         store.Patch = DocWith("", "\"extra\":true,"); session.CheckFileVersion();
-        Assert(session.VersionState == FileVersionState.Changed && !session.CanSaveForReload && session.KeepEditorVersion().Applied, "Changed content requires and applies choice");
+        Assert(session.VersionState == FileVersionState.Changed && !session.CanSaveForReload && session.KeepEditorVersion(session.ObservedVersion).Applied, "Changed content requires and applies choice");
         session.BeginSave(); Assert(!store.Patch.Contains("extra"), "Keeping editor version overwrites changed file on Save");
 
         var s2Store = new Store { Patch = Doc() };
         var (_, box, history, s2) = Session(s2Store, withBox: true);
         Assert(s2.Edit(P, At120, null).Applied, "Edit applies");
         s2Store.Patch = DocWith("", "\"extra\":true,"); s2.CheckFileVersion();
-        Assert(s2.UseFileVersion().Applied && box.X == 0 && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Using file restores edits and keeps native clean");
+        Assert(s2.UseFileVersion(s2.ObservedVersion).Applied && box.X == 0 && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Using file restores edits and keeps native clean");
         history.Undo(); Assert(box.X == 0 && history.CanRedo && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Discarded undo is redoable no-op");
         history.Redo(); Assert(box.X == 0 && history.CanUndo && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Discarded redo is undoable no-op");
         history.NativeEdit(1); Assert(s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Native edit is outstanding");
@@ -60,32 +87,32 @@ static class FileVersionTests {
         backup.Patch = "{\n\"formatVersion\": 99,\n\"modifications\": {}\n}"; bs.CheckFileVersion();
         var invalid = backup.Patch;
         Assert(bs.VersionState == FileVersionState.Repair && bs.ScenePatchFileDiagnostics[0].StartLine == 2 && bs.BackupPreview != null
-            && bs.KeepEditorVersion().Applied && backup.Backup == invalid, "Repair exposes diagnosis and backs up exact changed file");
+            && bs.KeepEditorVersion(bs.ObservedVersion).Applied && backup.Backup == invalid, "Repair exposes diagnosis and backs up exact changed file");
         backup.Backup = null; bs.CheckFileVersion();
         Assert(bs.VersionMessage == null && bs.VersionState == FileVersionState.None && bs.ScenePatchFileDiagnostics[0].StartLine == 2, "Deleting backup clears message without re-entering repair");
         bs.BeginSave();
         Assert((backup.Patch.Contains("\"future\": 42") || backup.Patch.Contains("\"future\":42")) && bs.VersionMessage == null && bs.ScenePatchFileDiagnostics[0].StartLine == 2, "Save retains unknown content and diagnosis");
 
         var changedBackup = new BackupStore { Patch = Doc() }; var (_, _, _, cs) = Session(changedBackup);
-        changedBackup.Patch = "{\n\"formatVersion\":99}"; cs.CheckFileVersion(); Assert(cs.KeepEditorVersion().Applied, "Invalid version backed up");
+        changedBackup.Patch = "{\n\"formatVersion\":99}"; cs.CheckFileVersion(); Assert(cs.KeepEditorVersion(cs.ObservedVersion).Applied, "Invalid version backed up");
         changedBackup.Backup = "changed backup"; cs.CheckFileVersion(); Assert(cs.VersionState == FileVersionState.None, "Changing backup does not re-enter repair");
         changedBackup.Patch = "{\n\"formatVersion\":98}"; cs.CheckFileVersion(); Assert(cs.VersionState == FileVersionState.Repair && !cs.CanSaveForReload, "Changing original requires new choice");
 
         backup.Patch = "{\n\"formatVersion\":99}"; bs.CheckFileVersion();
         backup.BeforeBackup = () => backup.Patch = "{\n\n\"formatVersion\":98}";
-        Assert(!bs.KeepEditorVersion().Applied && bs.VersionState == FileVersionState.Repair, "Changed file cannot use previous diagnosis for backup");
+        Assert(!bs.KeepEditorVersion(bs.ObservedVersion).Applied && bs.VersionState == FileVersionState.Repair, "Changed file cannot use previous diagnosis for backup");
     }
     static void UseFileAppliesValidEntryBesideMissing() {
         var store = new Store { Patch = Doc() }; var (_, box, _, session) = Session(store, withBox: true);
         store.Patch = Doc("\"missing\":{\"target\":{\"scene\":\"s\",\"path\":\"missing\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]},\"valid\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}");
         session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && !box.Active && !NotNull(session.LastVersionApplication).Outcomes["missing"].Applied && NotNull(session.LastVersionApplication).Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
+        Assert(session.UseFileVersion(session.ObservedVersion).Applied && !box.Active && !NotNull(session.LastVersionApplication).Outcomes["missing"].Applied && NotNull(session.LastVersionApplication).Outcomes["valid"].Applied, "Unavailable target does not block valid entry");
     }
     static void RepairCanBecomeReadableOrAbsent() {
         var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
         store.Patch = "{broken"; session.CheckFileVersion();
         store.Patch = DocWith("", "\"extra\":true,"); session.CheckFileVersion(); Assert(session.VersionState == FileVersionState.Changed, "Readable change offers normal choice");
-        store.Patch = null; session.CheckFileVersion(); Assert(session.VersionState == FileVersionState.Repair && session.KeepEditorVersion().Applied, "Deletion enters repair and accepts Keep");
+        store.Patch = null; session.CheckFileVersion(); Assert(session.VersionState == FileVersionState.Repair && session.KeepEditorVersion(session.ObservedVersion).Applied, "Deletion enters repair and accepts Keep");
     }
     static void RemovalKeepsPendingChoice() {
         var store = new Store { Patch = Doc() }; var (_, box, history, session) = Session(store, withBox: true);
@@ -117,17 +144,17 @@ static class FileVersionTests {
             var (files, storage, session) = MemorySession(Doc());
             files.Data[storage.PatchPath] = bytes; session.CheckFileVersion();
             var first = session.BackupPreview; arm(files, storage);
-            Assert(session.KeepEditorVersion().Applied == applies && check(files, session, first), name + ": the backup keeps the bytes of every writer");
+            Assert(session.KeepEditorVersion(session.ObservedVersion).Applied == applies && check(files, session, first), name + ": the backup keeps the bytes of every writer");
         }
     }
     static bool Retried(MemoryFiles files, PatchEditingSession session) {
         session.CheckFileVersion();
-        return session.KeepEditorVersion().Applied && files.Read(NotNull(session.LastBackup)).SequenceEqual(Encoding.UTF8.GetBytes("{changed"));
+        return session.KeepEditorVersion(session.ObservedVersion).Applied && files.Read(NotNull(session.LastBackup)).SequenceEqual(Encoding.UTF8.GetBytes("{changed"));
     }
     static void DeletedFileCanBeRestored() {
         var store = new BackupStore { Patch = Doc() }; var (_, _, _, session) = Session(store);
         store.Patch = null; session.CheckFileVersion();
-        Assert(session.VersionState == FileVersionState.Repair && session.KeepEditorVersion().Applied && store.Backup == null && session.CanSaveForReload, "Keep deleted file needs no backup");
+        Assert(session.VersionState == FileVersionState.Repair && session.KeepEditorVersion(session.ObservedVersion).Applied && store.Backup == null && session.CanSaveForReload, "Keep deleted file needs no backup");
         session.BeginSave(); Assert(store.Patch != null, "Save restores deleted file");
     }
     static void CorrectedFailedEntryRetries() {
@@ -137,7 +164,7 @@ static class FileVersionTests {
         Assert(!engine.Apply(store.Patch, "author/mod").Outcomes["same-id"].Applied && !engine.Apply(ModDoc("p"), "author/mod").Outcomes["same-id"].Applied, "Runtime does not auto-retry failed ID");
         var session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
         store.Patch = ModDoc("p"); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && NotNull(session.LastVersionApplication).Outcomes["same-id"].Applied && !box.Active, "Chosen correction retries failed entry");
+        Assert(session.UseFileVersion(session.ObservedVersion).Applied && NotNull(session.LastVersionApplication).Outcomes["same-id"].Applied && !box.Active, "Chosen correction retries failed entry");
 
         scene = new Scene { FailNextApplies = 1, FailRestore = true };
         scene.Objects["p"] = new List<object> { new Box { Rotation = Identity } };
@@ -147,12 +174,12 @@ static class FileVersionTests {
         scene.FailRestore = false; store = new Store { Patch = ModDoc("missing") };
         session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: "author/mod");
         store.Patch = ModDoc("q"); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && !NotNull(session.LastVersionApplication).Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
+        Assert(session.UseFileVersion(session.ObservedVersion).Applied && !NotNull(session.LastVersionApplication).Outcomes["same-id"].Applied && other.Active, "Explicit retry stays blocked while earlier cleanup is unverified");
     }
     static void FailedReadWithThrowingReserveCancelsCleanupAndImport() {
         var store = new BackupStore { Patch = Doc(), Info = WithPatcher };
         var (_, _, _, session) = Session(store);
-        Assert(session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && session.HasPendingEmptyFileCleanup, "Cleanup consent staged");
+        Assert(session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, ShownFile.Version(session)).Applied && session.HasPendingEmptyFileCleanup, "Cleanup consent staged");
         store.FailRead = true; store.FailReserve = true;
         var threw = false;
         try { session.CheckFileVersion(); } catch (IOException e) { threw = e.Message == "reserve failed"; }
@@ -160,7 +187,7 @@ static class FileVersionTests {
             "Failed read with throwing reserve cancels deletion consent before propagating");
         store.FailRead = false; store.FailReserve = false; store.Patch = "{broken";
         session.CheckFileVersion();
-        Assert(session.BackupPreview != null && session.KeepEditorVersion().Applied, "Recovery reserves backup and accepts editor version once storage works");
+        Assert(session.BackupPreview != null && session.KeepEditorVersion(session.ObservedVersion).Applied, "Recovery reserves backup and accepts editor version once storage works");
         session.BeginSave();
         Assert(store.Patch != null && !session.HasPendingEmptyFileCleanup, "Save writes editor version without reviving cancelled deletion");
 

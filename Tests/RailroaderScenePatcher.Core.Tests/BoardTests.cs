@@ -58,7 +58,7 @@ static class BoardTests {
         var (_, board, _, session, _, store) = PatchEditing(Doc(Mod("move", Moved)));
         store.Patch = Doc(Mod("move", Moved, new[] { 1.0, 0.22025036811828613, 0.0, -0.9754433631896973 }));
         session.CheckFileVersion();
-        var choice = session.UseFileVersion();
+        var choice = session.UseFileVersion(session.ObservedVersion);
         var outcome = NotNull(session.LastVersionApplication).Outcomes["move"];
         Assert(choice.Applied && !outcome.Applied && outcome.Failure == FailureKind.AwaitingOutput && Near(board.Position, new FakeBoard().Position),
             "Invalid board rotation is refused and leaves underlying placement: " + outcome.Failure + " / " + outcome.Error);

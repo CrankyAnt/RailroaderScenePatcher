@@ -79,11 +79,11 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
         };
         switch (kind) {
             case FilePanelState.Kind.VersionChoice: return new[] {
-                ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(now => recovery.ChooseFileVersion(now, true))),
-                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", null, Current(now => recovery.ChooseFileVersion(now, false))),
+                ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(now => recovery.ChooseFileVersion(now, true, version))),
+                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", null, Current(now => recovery.ChooseFileVersion(now, false, version))),
                 ScenePatcherUi.Slot(FilePanelState.Import, "Review which changes to bring into the editor.", null, Current(OpenImport)) };
             case FilePanelState.Kind.Repair: return new[] {
-                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !current.VersionFileMissing && current.BackupPreview == null ? "The backup path is unavailable." : null, Current(now => recovery.ChooseFileVersion(now, false))),
+                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !current.VersionFileMissing && current.BackupPreview == null ? "The backup path is unavailable." : null, Current(now => recovery.ChooseFileVersion(now, false, version))),
                 ScenePatcherUi.Slot(FilePanelState.Details, "Open the session details to read the full diagnosis.", null, () => ui.LivePresentation.ToggleDetails()),
                 ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => {
                     GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.FullDiagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage);

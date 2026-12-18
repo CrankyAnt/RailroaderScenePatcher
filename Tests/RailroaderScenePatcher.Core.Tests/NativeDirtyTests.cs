@@ -40,7 +40,7 @@ static class NativeDirtyTests {
         Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
         dirty.Observe(history.ChangeCount, false);
         store.Patch = NotNull(store.Patch).Replace("\"modifications\"", "\"retained\":true,\"modifications\"");
-        session.CheckFileVersion(); Assert(session.UseFileVersion().Applied, "Fixture version choice failed");
+        session.CheckFileVersion(); Assert(session.UseFileVersion(session.ObservedVersion).Applied, "Fixture version choice failed");
         history.Undo(); Assert(!session.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Undo does not dirty title");
         history.Redo(); Assert(!session.IsDirty(dirty.Observe(history.ChangeCount, false)), "Discarded Redo does not dirty title");
     }
@@ -99,7 +99,7 @@ static class NativeDirtyTests {
         var (history, store, session, _) = Setup(withBox: true, patch: Doc());
         Assert(session.Edit(P, null, false).Applied, "Fixture edit failed");
         store.Patch = DocWith("", "\"retained\":true,");
-        session.CheckFileVersion(); Assert(session.UseFileVersion().Applied, "Fixture version choice failed");
+        session.CheckFileVersion(); Assert(session.UseFileVersion(session.ObservedVersion).Applied, "Fixture version choice failed");
         session.BeginHistoryExecution(); session.EndHistoryExecution(new InjectedFailureException("native history failure"));
         var warning = session.IncompleteOperation; var exit = session.ExitWarning(false);
         Assert(warning != null && exit != null, "Failed history leaves an incomplete operation");

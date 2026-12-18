@@ -60,7 +60,7 @@ static class CanonicalSaveTests {
         var w = new World(Doc(Mod("move-p", "p", "[112,2,3]") + "," + Mod("move-q", "q", "[160,2,3]", "[\"move-p\"]")));
         var info = w.Store.Info;
         Assert(w.Session.ModificationCount == 2 && w.Session.CleanupForRemoval(P) == null, "Single removal leaving another entry offers no cleanup");
-        Assert(w.Session.RemoveAll(EmptyFileChoice.Keep).Applied && w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "RemoveAll restores dependent and prerequisite");
+        Assert(w.Session.RemoveAll(EmptyFileChoice.Keep, ShownFile.Version(w.Session)).Applied && w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "RemoveAll restores dependent and prerequisite");
         Assert(w.MapEditor.Save() == null && NotNull((JObject?)JObject.Parse(NotNull(w.Store.Patch))["modifications"]).Count == 0 && w.Store.Info == info, "Keep writes empty file and keeps dependency");
         w.MapEditor.Undo(); Assert(w.Session.ModificationCount == 2 && w.Box.X == 12 && w.Other.X == 60 && !w.MapEditor.CanUndo, "One Undo restores all");
         w.MapEditor.Redo(); Assert(w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "One Redo removes all");
@@ -69,8 +69,8 @@ static class CanonicalSaveTests {
         var text = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\",\"futureMap\":true},\"modifications\":{},\"futureRoot\":7}";
         var w = new World(text); var info = JObject.Parse(w.Store.Info);
         Assert(w.Session.CanOfferEmptyFileCleanup && w.Session.ModificationCount == 0 && !w.MapEditor.IsDirty && w.Session.CleanupUnknownContent.SequenceEqual(UnknownContentPaths), "Empty file offers cleanup naming unknown fields");
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Keep).Applied && !w.MapEditor.CanUndo && w.Store.Patch == text, "Keep leaves empty file untouched");
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup && w.PatchOutstanding, "Standalone cleanup is unsaved");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Keep, ShownFile.Version(w.Session)).Applied && !w.MapEditor.CanUndo && w.Store.Patch == text, "Keep leaves empty file untouched");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, ShownFile.Version(w.Session)).Applied && w.Session.HasPendingEmptyFileCleanup && w.PatchOutstanding, "Standalone cleanup is unsaved");
         w.MapEditor.Undo(); Assert(w.Store.Patch == text && !w.Session.HasPendingEmptyFileCleanup && !w.PatchOutstanding, "Undo cancels standalone cleanup");
         w.MapEditor.Redo(); Assert(w.MapEditor.Save() == null && w.Store.Patch == null, "Redo and Save delete empty file");
         w.MapEditor.Undo(); Assert(w.MapEditor.Save() == null && ScenePatchFile.SameContent(w.Store.Patch, text) && JToken.DeepEquals(JObject.Parse(w.Store.Info), info), "Undo after Save restores empty file and unknown fields");
@@ -82,7 +82,7 @@ static class CanonicalSaveTests {
         var otherPatch = text.Replace("112", "120"); var info = patchChanged.Store.Info;
         patchChanged.Store.Patch = otherPatch;
         Assert(patchChanged.MapEditor.ClickSave() != null && !patchChanged.Session.HasPendingEmptyFileCleanup && patchChanged.Store.Patch == otherPatch && patchChanged.Store.Info == info, "Outside patch change cancels cleanup and keeps files");
-        Assert(patchChanged.Session.KeepEditorVersion().Applied && patchChanged.MapEditor.Save() == null && patchChanged.Store.Patch != null && patchChanged.Store.Info == info, "Explicit keep writes empty file");
+        Assert(patchChanged.Session.KeepEditorVersion(patchChanged.Session.ObservedVersion).Applied && patchChanged.MapEditor.Save() == null && patchChanged.Store.Patch != null && patchChanged.Store.Info == info, "Explicit keep writes empty file");
 
         var infoChanged = new World(text);
         Assert(infoChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
@@ -97,13 +97,13 @@ static class CanonicalSaveTests {
     }
     static void CleanupChecksDocumentAgainOnSave() {
         var w = new World(Doc(""));
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied && w.Session.HasPendingEmptyFileCleanup && w.Session.Edit(P, PlacementAt(112), null).Applied, "New edit makes file nonempty");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, ShownFile.Version(w.Session)).Applied && w.Session.HasPendingEmptyFileCleanup && w.Session.Edit(P, PlacementAt(112), null).Applied, "New edit makes file nonempty");
         Assert(w.MapEditor.Save() == null && NotNull(JObject.Parse(NotNull(w.Store.Patch))["modifications"]).HasValues && w.Store.Info.Contains("crankyant/scene-patcher"), "Save writes nonempty file and keeps dependency");
         w.MapEditor.Undo(); Assert(!w.Session.HasPendingEmptyFileCleanup && w.MapEditor.Save() == null && w.Store.Patch != null, "Undo after Save does not revive older deletion");
     }
     static void CleanupReportsPartialSaveAndCanRetry() {
         var w = new World(Doc(""));
-        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm cleanup");
+        Assert(w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, ShownFile.Version(w.Session)).Applied, "Confirm cleanup");
         w.Store.FailInfo = true;
         Assert(w.MapEditor.Save() != null && w.Store.Patch == null && w.Store.Info.Contains("crankyant/scene-patcher")
             && !w.PatchOutstanding && w.Session.HasPendingEmptyFileCleanup
@@ -112,7 +112,7 @@ static class CanonicalSaveTests {
         Assert(w.MapEditor.Save() == null && w.Store.PatchWrites == 1 && !w.Store.Info.Contains("crankyant/scene-patcher") && !w.Session.HasPendingEmptyFileCleanup, "Retry completes remaining metadata removal");
 
         var undone = new World(Doc(""));
-        Assert(undone.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove).Applied, "Confirm cleanup for undo recovery");
+        Assert(undone.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, ShownFile.Version(undone.Session)).Applied, "Confirm cleanup for undo recovery");
         undone.Store.FailInfo = true;
         Assert(undone.MapEditor.Save() != null && undone.Store.Patch == null && NotNull(undone.Session.LastSave).Completed.Contains(PatchEditingSession.PatchData), "Partial cleanup deletes patch before metadata failure");
         undone.Store.FailInfo = false;

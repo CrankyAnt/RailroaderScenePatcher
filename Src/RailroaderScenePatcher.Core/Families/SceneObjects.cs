@@ -87,7 +87,7 @@ public interface IGroupWorld : IDisableRefusal {
     Refusal? PartRefusal(object part);
     /// <summary>Refuses activity where a game object culler sets the active state by camera distance.</summary>
     Refusal? ActivityRefusal(object part);
-    /// <summary>Refuses placement when a static-batched lake surface below would stay drawn at its old position.</summary>
+    /// <summary>Refuses placement when a static-batched renderer on or below the target would stay drawn at its old position.</summary>
     Refusal? PlacementRefusal(object target);
     PartObservation ObservePart(object part);
     void SetPartActive(object part, bool active);

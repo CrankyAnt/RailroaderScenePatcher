@@ -214,7 +214,7 @@ remove group, without group dependency | group | no";
             var loadedStore = new Store { Patch = text }; var history = new NativeMapEditor();
             var loaded = new PatchEditingSession(g.Engine, history, loadedStore, LoadedMod.PatcherId, "author/pack"); history.Session = loaded;
             bool FileUnsaved() => loaded.Outstanding(false).Contains(PatchEditingSession.PatchData);
-            Assert(!FileUnsaved() && (all ? loaded.RemoveAll(EmptyFileChoice.Keep) : loaded.Remove(GroupId())).Applied && FileUnsaved(), line + ": removal is unsaved");
+            Assert(!FileUnsaved() && (all ? loaded.RemoveAll(EmptyFileChoice.Keep, ShownFile.Version(loaded)) : loaded.Remove(GroupId())).Applied && FileUnsaved(), line + ": removal is unsaved");
             history.Undo(); Assert(!FileUnsaved(), line + ": Undo restores the saved file content");
             history.Redo(); Assert(FileUnsaved(), line + ": Redo removes again");
             history.Undo(); Assert(!FileUnsaved() && ScenePatchFile.SameContent(loaded.ScenePatchFileText, text), line + ": second Undo restores the saved file content");

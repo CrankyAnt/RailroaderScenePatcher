@@ -300,7 +300,9 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         return PartRefused;
     }
     public Dictionary<object, Refusal> PlacementRefused = new Dictionary<object, Refusal>();
-    public Refusal? PlacementRefusal(object target) => PlacementRefused.TryGetValue(target, out var refusal) ? refusal : null;
+    public Dictionary<object, List<StaticBatchedRenderer>> StaticBatched = new Dictionary<object, List<StaticBatchedRenderer>>();
+    public Refusal? PlacementRefusal(object target) => PlacementRefused.TryGetValue(target, out var refusal) ? refusal
+        : SceneObjectRules.StaticBatchRefusal(StaticBatched.TryGetValue(target, out var batched) ? batched : new List<StaticBatchedRenderer>());
     public Refusal? ActivityRefusal(object part) => ((FakePart)part).Switched || ListedPart((FakePart)part) ? new Refusal(RefusalCode.Camera, "A culler of the game switches this part by camera distance") : null;
     public PartObservation ObservePart(object target) {
         var part = (FakePart)target; var group = part.Group;

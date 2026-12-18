@@ -36,16 +36,14 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         if (CullingAccess.HasBulkMembers) return null;
         return new Refusal(RefusalCode.Members, SceneObjectRules.BulkMembersRefusal(hasPile, hasPond));
     }
-    internal static Renderer? BatchedLake(GameObject? go) {
-        if (go == null) return null;
+    static IEnumerable<StaticBatchedRenderer> StaticBatched(GameObject? go) {
+        if (go == null) yield break;
         foreach (var renderer in go.GetComponentsInChildren<Renderer>(true))
-            if (renderer != null && renderer.isPartOfStaticBatch && renderer.GetComponents<Component>().Any(c => c != null && c.GetType().FullName == SceneObjectRules.LakeSurface)) return renderer;
-        return null;
+            if (renderer != null && renderer.isPartOfStaticBatch)
+                yield return new StaticBatchedRenderer(renderer.name, renderer.GetComponents<Component>().Where(c => c != null).Select(c => c.GetType().FullName));
     }
-    public Refusal? PlacementRefusal(object target) {
-        var water = BatchedLake(target as GameObject);
-        return water == null ? null : SceneObjectRules.StaticBatchRefusal(water.name);
-    }
+    internal static bool BatchedLake(GameObject? go) => StaticBatched(go).Any(renderer => renderer.LakeSurface);
+    public Refusal? PlacementRefusal(object target) => SceneObjectRules.StaticBatchRefusal(StaticBatched(target as GameObject));
     static Mesh? PileColliderMesh(BulkScenery bulk) {
         var holder = bulk is Pile pile ? CullingAccess.PileColliderObject(pile) : null;
         var collider = holder == null ? null : holder.GetComponent<MeshCollider>();

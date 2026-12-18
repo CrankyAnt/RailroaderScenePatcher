@@ -66,7 +66,7 @@ static class PatchEditingTests {
                 && w.MapEditor.Alerts == 0 && w.Store.Patch == bad && w.Store.InfoWrites == 0 && w.MapEditor.IsDirty, "Refused Save writes nothing");
         }
         w.Store.Patch = external; w.Session.CheckFileVersion();
-        Assert(w.Session.KeepEditorVersion().Applied && w.MapEditor.ClickSave() == null && w.MapEditor.TerrainWrites == 1 && w.MapEditor.NativeWrites == 1
+        Assert(w.Session.KeepEditorVersion(w.Session.ObservedVersion).Applied && w.MapEditor.ClickSave() == null && w.MapEditor.TerrainWrites == 1 && w.MapEditor.NativeWrites == 1
             && !w.MapEditor.IsDirty && PositionX(Modification(w.Saved, "move-p")) == 120, "After choice, Save writes all");
         Assert(NewWorld(Doc(Mod("move-p", "p", Fixed(112)))).Session.CheckBeforeSave().Allowed, "Clean world has no refusal");
         var none = NewWorld(); none.MapEditor.NativeEdit(1); Assert(none.MapEditor.ClickSave() == null && none.MapEditor.NativeWrites == 1, "Native-only editor saves natively");

@@ -469,7 +469,7 @@ static class BindingTests {
     static void RefusedFileBindingKeepsHistoryComplete() {
         var (world, sign, _, session, mapEditor, store) = Session();
         store.Patch = Doc(Binding("bad", At("Sgone", "a", 1))); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied, "file version used");
+        Assert(session.UseFileVersion(session.ObservedVersion).Applied, "file version used");
         var outcome = NotNull(session.LastVersionApplication).Outcomes["bad"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && Entry(world, sign) == "S9sc|a|225.6681"
             && session.Refusal(Sign) != null && session.NotApplied(Sign)?.Kind == FailureKind.Refused, "refused binding marks target");
@@ -484,7 +484,7 @@ static class BindingTests {
     static void UndoOfAnEditThatFixedARefusedBindingStaysIncomplete() {
         var (world, sign, _, session, mapEditor, store) = Session();
         store.Patch = Doc(Binding("bad", At("Sgone", "a", 1))); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied && session.Refusal(Sign) != null && session.Bind(Sign, MarkerBinding.At(new TrackLocation("Sjdl", "a", 3))).Applied && Entry(world, sign) == "Sjdl|a|3", "fixed refused binding");
+        Assert(session.UseFileVersion(session.ObservedVersion).Applied && session.Refusal(Sign) != null && session.Bind(Sign, MarkerBinding.At(new TrackLocation("Sjdl", "a", 3))).Applied && Entry(world, sign) == "Sjdl|a|3", "fixed refused binding");
         mapEditor.Undo();
         Assert(session.IncompleteOperation != null && Entry(world, sign) == "Sjdl|a|3" && (string?)NotNull(NotNull(Only(session)["relationships"])["trackMarker"])["segment"] == "Sjdl", "Undo to refused binding keeps step incomplete");
     }

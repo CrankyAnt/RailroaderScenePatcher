@@ -46,22 +46,37 @@ static class LakeSurfaceTests {
     }
 
     static void StaticBatchRefusesAMove() {
-        var reason = SceneObjectRules.StaticBatchRefusal("Fontana Lake (1)");
-        var f = new Lakes(); f.World.PlacementRefused[f.Fontana] = reason;
-        var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, FontanaTarget))).Outcomes["move-fontana"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.StaticBatch && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
-            "A batched lake move is refused before mutation with its code: " + outcome.Failure + " " + outcome.RefusalCode + " " + outcome.Error);
-        var hide = f.Engine.Apply(Doc(GroupMod("hide-fontana", Fontana1, active: false))).Outcomes["hide-fontana"];
-        Assert(hide.Applied && !f.Fontana.Active, "Disabling a batched lake still applies: " + hide.Error);
-        var part = new Lakes(); part.World.PlacementRefused[part.WaterMesh] = SceneObjectRules.StaticBatchRefusal("Whittier Saw Mill Log Pond");
-        outcome = part.Engine.Apply(Doc(Mod("move-water", Water, ChildObjects.Structure, LogsTarget))).Outcomes["move-water"];
-        Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.StaticBatch && part.World.Mutations == 0,
-            "A batched water part move is refused before mutation with its code: " + outcome.RefusalCode + " " + outcome.Error);
-        var session = new Lakes(); session.World.PlacementRefused[session.Fontana] = reason;
-        var store = new Store(); var mapEditor = new NativeMapEditor(); var editing = new PatchEditingSession(session.Engine, mapEditor, store); mapEditor.Session = editing;
-        var edit = editing.Edit(GroupId(Fontana1), new Placement(FontanaTarget, Upright), null);
-        Assert(!edit.Applied && session.World.Mutations == 0 && !mapEditor.IsDirty, "In scene patch editing the move is refused and nothing is outstanding: " + edit.Error);
-        var g = new ChildObjectTests.Fixture(); g.World.PlacementRefused[g.Group] = reason;
+        Assert(SceneObjectRules.StaticBatchRefusal(Array.Empty<StaticBatchedRenderer>()) == null, "An object without static-batched renderers may move");
+        var lake = new StaticBatchedRenderer("Fontana Lake (1)", new[] { Lake, Renderer, Culler });
+        var clockFace = new StaticBatchedRenderer("Bryson Depot Clock Face", new[] { Renderer });
+        var turned = new[] { 0, 0.7071068, 0, 0.7071068 };
+        foreach (var (name, batched, expected) in new[] {
+            ("lake surface", new[] { lake }, "The lake surface Fontana Lake (1) can't be moved"),
+            ("static-batched scenery", new[] { clockFace }, "draws Bryson Depot Clock Face combined with other scenery"),
+            ("lake below other scenery", new[] { clockFace, lake }, "The lake surface Fontana Lake (1) can't be moved") }) {
+            foreach (var (edit, position, rotation) in new[] { ("move", FontanaTarget, Upright), ("rotation", FontanaSerialized, turned) }) {
+                var f = new Lakes(); f.World.StaticBatched[f.Fontana] = batched.ToList();
+                var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, position, rotation: rotation))).Outcomes["move-fontana"];
+                Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.StaticBatch && (outcome.Error ?? "").Contains(expected)
+                    && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
+                    "A " + edit + " of " + name + " is refused before mutation with its reason: " + outcome.Failure + " " + outcome.RefusalCode + " " + outcome.Error);
+                var s = new Lakes(); s.World.StaticBatched[s.Fontana] = batched.ToList();
+                var store = new Store(); var mapEditor = new NativeMapEditor(); var editing = new PatchEditingSession(s.Engine, mapEditor, store); mapEditor.Session = editing;
+                var before = editing.ScenePatchFileText;
+                var result = editing.Edit(GroupId(Fontana1), new Placement(position, rotation), null);
+                Assert(!result.Applied && (result.Error ?? "").Contains(expected) && editing.ScenePatchFileText == before && editing.ModificationCount == 0
+                    && s.World.Mutations == 0 && !mapEditor.IsDirty && Near(s.At(s.Fontana), FontanaSerialized),
+                    "In scene patch editing a " + edit + " of " + name + " is refused and the file and the world stay unchanged: " + result.Error);
+            }
+        }
+        var hidden = new Lakes(); hidden.World.StaticBatched[hidden.Fontana] = new List<StaticBatchedRenderer> { lake };
+        var hide = hidden.Engine.Apply(Doc(GroupMod("hide-fontana", Fontana1, active: false))).Outcomes["hide-fontana"];
+        Assert(hide.Applied && !hidden.Fontana.Active, "Disabling a batched lake still applies: " + hide.Error);
+        var part = new Lakes(); part.World.StaticBatched[part.WaterMesh] = new List<StaticBatchedRenderer> { new StaticBatchedRenderer("Whittier Saw Mill Log Pond", new[] { Lake, Renderer }) };
+        var water = part.Engine.Apply(Doc(Mod("move-water", Water, ChildObjects.Structure, LogsTarget))).Outcomes["move-water"];
+        Assert(!water.Applied && water.Failure == FailureKind.Refused && water.RefusalCode == RefusalCode.StaticBatch && part.World.Mutations == 0,
+            "A batched water part move is refused before mutation with its code: " + water.RefusalCode + " " + water.Error);
+        var g = new ChildObjectTests.Fixture(); g.World.StaticBatched[g.Group] = new List<StaticBatchedRenderer> { lake };
         var gStore = new Store(); var gEditor = new NativeMapEditor(); var gSession = new PatchEditingSession(g.Engine, gEditor, gStore); gEditor.Session = gSession;
         var inventory = new SceneInventory(g.Scene); inventory.Refresh();
         string? refused = null;
@@ -102,9 +117,9 @@ static class LakeSurfaceTests {
         public string Where() => "pond=" + N(At(Pond)) + "; water=" + N(At(WaterMesh)) + "; logs=" + N(At(LogsPart)) + "; fontana=" + N(At(Fontana)) + "; culls=" + (Culls() is { } culls ? N(culls) : "none");
     }
     static string N(IEnumerable<double> values) => String.Join(",", values.Select(v => Math.Round(v, 3).ToString("R", CultureInfo.InvariantCulture)));
-    static string Mod(string id, string path, string structure, double[]? position = null, bool? active = null) =>
-        SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, active: active);
-    static string GroupMod(string id, string path, double[]? position = null, bool? active = null) => Mod(id, path, SceneObjects.Structure, position, active);
+    static string Mod(string id, string path, string structure, double[]? position = null, bool? active = null, double[]? rotation = null) =>
+        SceneMod(id, SceneName, path, "UnityEngine.Transform", structure, position, rotation, active);
+    static string GroupMod(string id, string path, double[]? position = null, bool? active = null, double[]? rotation = null) => Mod(id, path, SceneObjects.Structure, position, active, rotation);
     static TargetIdentity GroupId(string path) => new TargetIdentity(SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure);
     static TargetIdentity PartId(string path) => new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure);
     static readonly double[] Upright = { 0, 0, 0, 1 }, PondTarget = { 1350, 10, 60 }, FontanaTarget = { 700, 5, 420 }, LogsTarget = { 1300, 7, -800 };

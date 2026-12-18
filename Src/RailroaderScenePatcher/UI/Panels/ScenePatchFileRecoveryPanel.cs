@@ -37,9 +37,9 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
     internal static string Lines(ScenePatchFileDiagnostic problem) => problem.StartLine == problem.EndLine
         ? problem.StartLine.ToString(CultureInfo.CurrentCulture) : problem.StartLine + " to " + problem.EndLine;
 
-    internal void ChooseFileVersion(MapEditorAttachment editor, bool useFile) {
+    internal void ChooseFileVersion(MapEditorAttachment editor, bool useFile, string? shownVersion) {
         var current = editor.Session;
-        var result = useFile ? current.UseFileVersion() : current.KeepEditorVersion();
+        var result = useFile ? current.UseFileVersion(shownVersion) : current.KeepEditorVersion(shownVersion);
         feedback.ObserveFileVersion(current.FileVersionSnapshot, RecoveryPlace);
         if (!result.Applied) { editor.Fault.Refuse(result.Error); feedback.Refuse(RecoveryPlace, useFile ? "Use file version" : "Keep editor version", result.Error); }
         else {

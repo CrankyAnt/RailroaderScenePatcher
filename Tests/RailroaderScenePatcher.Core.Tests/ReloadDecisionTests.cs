@@ -22,18 +22,18 @@ static class ReloadDecisionTests {
         var initial = Doc(SceneMod("move", "s", "p", "c", "", new[] { 112.0, 2, 3 }).Replace("\"structure\":\"\",", ""));
         var w = new EditSessionWorld(initial);
         w.Store.Patch = initial.Replace("[112,2,3]", "[114,2,3]"); w.Session.CheckFileVersion();
-        Assert(w.Session.UseFileVersion().Applied && w.Box.X == 14, "Using file version applies its placement");
+        Assert(w.Session.UseFileVersion(w.Session.ObservedVersion).Applied && w.Box.X == 14, "Using file version applies its placement");
     }
     static void KeepEditorPreservesUnknownNumber() {
         var initial = DocWith("", "\"issue59Retained\":{\"number\":0.10},");
         var w = new EditSessionWorld(initial);
         w.Store.Patch = initial.Replace("\"number\":0.10", "\"number\":0.10,\"outside\":true"); w.Session.CheckFileVersion();
-        Assert(w.Session.UseFileVersion().Applied, "Use file version applies");
+        Assert(w.Session.UseFileVersion(w.Session.ObservedVersion).Applied, "Use file version applies");
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
         w.Store.Patch = w.Store.Patch.Replace("0.10", "0.20"); w.Session.CheckFileVersion();
-        Assert(w.Session.KeepEditorVersion().Applied && w.MapEditor.Save() == null && w.Store.Patch.Contains("\"number\": 0.10,"), "Keep and Save preserve unknown number literal");
+        Assert(w.Session.KeepEditorVersion(w.Session.ObservedVersion).Applied && w.MapEditor.Save() == null && w.Store.Patch.Contains("\"number\": 0.10,"), "Keep and Save preserve unknown number literal");
         w.Store.Patch = w.Store.Patch.Replace("0.10", "0.20"); w.Session.CheckFileVersion();
-        Assert(w.Session.Edit(P, PlacementAt(112), null).Applied && w.Session.KeepEditorVersion().Applied && w.MapEditor.Save() == null && w.Store.Patch.Contains("\"number\": 0.10,"), "Edit and Save preserve unknown number literal");
+        Assert(w.Session.Edit(P, PlacementAt(112), null).Applied && w.Session.KeepEditorVersion(w.Session.ObservedVersion).Applied && w.MapEditor.Save() == null && w.Store.Patch.Contains("\"number\": 0.10,"), "Edit and Save preserve unknown number literal");
     }
     static void PendingFileChoicePreventsSaveBeforeReload() {
         var w = new EditSessionWorld(); w.Store.Patch = DocWith("", "\"extra\":true,"); w.Session.CheckFileVersion();

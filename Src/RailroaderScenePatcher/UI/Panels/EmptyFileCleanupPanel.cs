@@ -33,11 +33,11 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
         RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
     internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, FeedbackPlace place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) {
         Review(place, InspectorLayout.RemoveModification, "Removing this modification leaves the scene patch file empty.",
-            editor => editor.Session.CleanupForRemoval(targets), sameTarget, (_, choice, validate) => remove(choice, validate), () => remove(null, null));
+            editor => editor.Session.CleanupForRemoval(targets), sameTarget, (_, choice, _, validate) => remove(choice, validate), () => remove(null, null));
     }
 
     void Review(FeedbackPlace place, string action, string introduction,
-        Func<MapEditorAttachment, IReadOnlyList<string>?> content, Func<bool> sameTarget, Action<MapEditorAttachment, EmptyFileChoice, Action> apply,
+        Func<MapEditorAttachment, IReadOnlyList<string>?> content, Func<bool> sameTarget, Action<MapEditorAttachment, EmptyFileChoice, string?, Action> apply,
         Action? proceedWithoutQuestion = null) {
         if (CleanupCommandBlock() is string reason) { feedback.Refuse(place, action, reason); return; }
         if (attachment() is not { } editor) { feedback.Refuse(place, action, NoEditing); return; }
@@ -67,7 +67,7 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
                 try {
                     if (CleanupCommandBlock() is string blocked) { feedback.Refuse(place, action, blocked); return; }
                     ValidateReview();
-                    apply(editor, choice, ValidateReview);
+                    apply(editor, choice, observedVersion, ValidateReview);
                 } catch (Exception e) { feedback.Refuse(place, action, PatcherLog.Reason(e)); }
             }
             ConfirmDialog.Show(
@@ -106,19 +106,19 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
             ui.Button(builder, RemoveAllModifications, () => Review(RecoveryPlace, RemoveAllModifications,
                 "Removing all modifications leaves the scene patch file empty.",
                 editor => editor.Session.ModificationCount > 0 ? editor.Session.CleanupUnknownContent : null, () => ui.LivePresentation.DetailsOpen,
-                (_, choice, validate) => RemoveAllWithCleanup(choice, validate)))
+                (_, choice, shownVersion, validate) => RemoveAllWithCleanup(choice, shownVersion, validate)))
                 .Disable(blocked != null).Tooltip(RemoveAllModifications, EditReasons.Tooltip(tip, blocked));
         } else if (current.CanOfferEmptyFileCleanup) {
             const string tip = "Choose whether to remove the empty scene patch file and the Scene Patcher dependency the next time you click Save.";
             ui.Button(builder, RemoveEmptyFile, () => Review(RecoveryPlace, RemoveEmptyFile,
                 "The scene patch file has no modifications.",
                 editor => editor.Session.CanOfferEmptyFileCleanup ? editor.Session.CleanupUnknownContent : null, () => ui.LivePresentation.DetailsOpen,
-                (editor, choice, _) => ChooseEmptyFileCleanup(editor, choice)))
+                (editor, choice, shownVersion, _) => ChooseEmptyFileCleanup(editor, choice, shownVersion)))
                 .Disable(blocked != null).Tooltip(RemoveEmptyFile, EditReasons.Tooltip(tip, blocked));
         }
     }
 
-    void RemoveAllWithCleanup(EmptyFileChoice choice, Action validateReview) {
+    void RemoveAllWithCleanup(EmptyFileChoice choice, string? shownVersion, Action validateReview) {
         session.BeginEdit();
         session.Queue(RecoveryPlace, RemoveAllModifications, _ => {
             if (session.InventoryStale()) {
@@ -129,7 +129,7 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
                 validateReview();
                 if (attachment() is not { } editor) throw new InvalidOperationException(NoEditing);
                 var drafts = session.ReadDrafts();
-                var outcome = editor.Session.RemoveAll(choice);
+                var outcome = editor.Session.RemoveAll(choice, shownVersion);
                 if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, RemoveAllModifications, outcome.Error); return; }
                 session.RemovedAll(drafts);
                 feedback.Report(RecoveryPlace, "All modifications removed.", StatusTone.Plain);
@@ -138,8 +138,8 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
         });
     }
 
-    void ChooseEmptyFileCleanup(MapEditorAttachment editor, EmptyFileChoice choice) {
-        var outcome = editor.Session.ChooseEmptyFileCleanup(choice);
+    void ChooseEmptyFileCleanup(MapEditorAttachment editor, EmptyFileChoice choice, string? shownVersion) {
+        var outcome = editor.Session.ChooseEmptyFileCleanup(choice, shownVersion);
         if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, RemoveEmptyFile, outcome.Error); return; }
         editor.RefreshChrome();
         ui.Presentation?.RequestRefresh();

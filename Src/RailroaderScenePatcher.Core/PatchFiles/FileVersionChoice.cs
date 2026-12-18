@@ -78,8 +78,9 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         return text;
     }
 
-    internal string? VerifyShownVersion(Action checkFileVersion) {
-        var shown = observedVersion;
+    internal string? VerifyShownVersion(Action checkFileVersion) => VerifyShownVersion(observedVersion, checkFileVersion);
+
+    internal string? VerifyShownVersion(string? shown, Action checkFileVersion) {
         checkFileVersion();
         if (shown != observedVersion) throw new InvalidOperationException(ChangedSinceShown);
         return shown;
@@ -153,10 +154,10 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         if (backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
     }
 
-    internal Outcome KeepEditorVersion(Action checkFileVersion) {
+    internal Outcome KeepEditorVersion(string? shownVersion, Action checkFileVersion) {
         var outcome = new Outcome();
         try {
-            var shown = VerifyShownVersion(checkFileVersion);
+            var shown = VerifyShownVersion(shownVersion, checkFileVersion);
             if (VersionState == FileVersionState.None) throw new InvalidOperationException("There is no file version to choose");
             if (VersionState == FileVersionState.Repair) {
                 if (shown == null && observedMissing) {
@@ -190,13 +191,13 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         return outcome;
     }
 
-    internal Outcome UseFileVersion(ScenePatchFile? document, Action checkFileVersion, Func<string, bool> isNotApplied, Action<TargetIdentity, object, string, JObject> revertEntry, Action<ScenePatchFile, string> adoptFile, Action<ScenePatchFile?> restoreDocument) {
+    internal Outcome UseFileVersion(string? shownVersion, ScenePatchFile? document, Action checkFileVersion, Func<string, bool> isNotApplied, Action<TargetIdentity, object, string, JObject> revertEntry, Action<ScenePatchFile, string> adoptFile, Action<ScenePatchFile?> restoreDocument) {
         var outcome = new Outcome();
         var snapshots = new List<(object Target, object Snapshot)>();
         var original = document?.Copy();
         var mutationStarted = false;
         try {
-            var shown = VerifyShownVersion(checkFileVersion);
+            var shown = VerifyShownVersion(shownVersion, checkFileVersion);
             if (VersionState != FileVersionState.Changed) throw new InvalidOperationException("There is no readable file version to use");
             var text = ReadVerifiedFile(shown) ?? throw new InvalidOperationException("The file no longer exists");
             if (!Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal)) throw new InvalidOperationException(refusal);

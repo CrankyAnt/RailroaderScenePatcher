@@ -210,7 +210,7 @@ static class CoverageTests {
     static void RefusedFileCoverageKeepsHistoryComplete() {
         var (f, session, mapEditor, store) = Session();
         store.Patch = Doc(Cover("bad", Tracks("Pipr", "Sgone"))); session.CheckFileVersion();
-        Assert(session.UseFileVersion().Applied, "File version used");
+        Assert(session.UseFileVersion(session.ObservedVersion).Applied, "File version used");
         var outcome = NotNull(session.LastVersionApplication).Outcomes["bad"];
         Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.Mutations == 0 && f.Native && session.Changes(Crossing).Count == 1, "Missing track refused without mutation");
         Assert(session.Remove(Crossing).Applied, "Remove refused coverage applies");

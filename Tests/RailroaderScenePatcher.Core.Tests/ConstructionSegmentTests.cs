@@ -27,7 +27,7 @@ static class ConstructionSegmentTests {
             var session = new PatchEditingSession(f.Engine, mapEditor, store); mapEditor.Session = session;
             string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(x => x, StringComparer.Ordinal));
             store.Patch = Doc(Segments("bad", Bryson, relationship)); session.CheckFileVersion();
-            var used = session.UseFileVersion();
+            var used = session.UseFileVersion(session.ObservedVersion);
             var outcome = session.LastVersionApplication?.Outcomes?["bad"];
             Assert(used.Applied && outcome != null && !outcome.Applied && outcome.Failure == FailureKind.Refused && f.World.SegmentWrites == 0 && Now() == "S-bryson"
                 && (!isDetach || outcome.Error == ConstructionSegmentRule.NoDetach), "Use file version refuses " + relationship + " before mutation");

@@ -83,6 +83,11 @@ public sealed class PartVerdict {
     public bool FormerBridgeGroup { get; internal set; }
     internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scope) { FormerBridgeGroup = FormerBridgeGroup };
 }
+/// <summary>A renderer the game draws from a combined static-batch mesh, with the component type names of its object.</summary>
+public readonly struct StaticBatchedRenderer(string name, IEnumerable<string> components) {
+    public string Name { get; } = name;
+    public bool LakeSurface { get; } = components.Contains(SceneObjectRules.LakeSurface);
+}
 /// <summary>Rail bridges can follow track and hold a construction controller; road bridges use fixed placement.</summary>
 public enum BridgeKind { None, Rail, Road }
 public enum GroupDisposition { Group, InspectionOnly, ExistingFamily, NotListed, GroupHolder }
@@ -549,8 +554,19 @@ public static class SceneObjectRules {
     /// <summary>LogPond.ComputeLayout places logs at water height 0; capsule extents span X = width, Z = length + width, Y = +-radius.</summary>
     public static Tuple<double[], double[]> LogPondBox(double width, double length, double radius) =>
         Tuple.Create(new[] { 0.0, 0, 0 }, new[] { width / 2, radius, (Math.Max(length, 0) + width) / 2 });
-    public static Refusal StaticBatchRefusal(string lake) =>
-        new(RefusalCode.StaticBatch, "The lake surface " + lake + " can't be moved because the game would still draw it at its old position. Edit the lake masks in the Map Editor.");
+    /// <summary>
+    /// Refuses a move or rotation of an object with a static-batched renderer on or below it: the game draws that
+    /// renderer from a combined scene mesh, so it would stay drawn at its old position. A lake surface comes first.
+    /// </summary>
+    public static Refusal? StaticBatchRefusal(IEnumerable<StaticBatchedRenderer> batched) {
+        var renderers = batched.ToArray();
+        if (renderers.Length == 0) return null;
+        var lake = renderers.FirstOrDefault(r => r.LakeSurface);
+        return lake.LakeSurface
+            ? new Refusal(RefusalCode.StaticBatch, "The lake surface " + lake.Name + " can't be moved because the game would still draw it at its old position. Edit the lake masks in the Map Editor.")
+            : new Refusal(RefusalCode.StaticBatch, "This object can't be moved or rotated because the game draws " + renderers[0].Name
+                + " combined with other scenery and would still draw it at its old position.");
+    }
     /// <summary>LogPond renders instanced logs without a serialized renderer or collider.</summary>
     public const string LogPond = "Scenery.LogPond";
     public const string LakeSurface = "LakePolygon";
