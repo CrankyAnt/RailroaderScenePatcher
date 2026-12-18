@@ -120,7 +120,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal global::UI.Gizmos.TransformGizmoMode GizmoTool => gizmoTool;
     internal bool CandidateDetails => candidateDetails;
     internal string? ChoiceBlock => World.Pending != null ? "Confirm or cancel the pending world choice first." : null;
-    internal string FeedbackView() => inspectorTab.Value + "/" + (ActiveTab == InspectorTab.Placement ? placementMode : 0);
+    internal FeedbackView FeedbackView() => Core.Editing.FeedbackView.Inspector(ActiveTab, placementMode);
     internal void ResetLiveDragVisuals() { gizmoPlacement = null; gizmoDragMessage = null; padDragMessage = null; }
 
     internal void DrawWindow(UIPanelBuilder builder) {
@@ -138,8 +138,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (ui.LivePresentation.FirstOpen && !firstOpenDone) { firstOpenDone = true; outlinerPanel.ResetWidth(); }
             var width = Mathf.Clamp(outlinerPanel.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum());
             var outlinerRect = row.VStack(col => { currentBandWidth = width; outlinerPanel.Draw(col); });
-            if (filePanel.Locked) FilePanel.LockControls(Save.WindowLockReason, outlinerRect, refreshButton);
-            else if (duplicatePanel.Open) FilePanel.LockControls(Save.WindowLockReason, outlinerRect, true);
+            if (filePanel.Locked) FilePanel.LockControls(Save.WindowLock, outlinerRect, refreshButton);
+            else if (duplicatePanel.Open) FilePanel.LockControls(Save.WindowLock, outlinerRect, true);
             var outliner = outlinerRect.gameObject.AddComponent<LayoutElement>();
             outliner.minWidth = width; outliner.preferredWidth = width; outliner.flexibleWidth = 0; outliner.flexibleHeight = 10000;
             ui.LivePresentation.Divider(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => outlinerPanel.Width, w => outlinerPanel.Width = w);
@@ -173,7 +173,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (filePanel.Locked) ScenePatcherUi.AllowDuringRepair(refresh.RectTransform);
             refresh.Tooltip("Refresh", "Read the scene and the scene patch files of the enabled mods again, without applying changes.");
             DrawLamp(row, fit, filePanel.Locked ? "Paused" : stale ? "Stale" : "Current", !filePanel.Locked && !stale, InventoryWord,
-                filePanel.Locked ? filePanel.LockReason : InventoryPresentationState.Notice(Inspected.Inventory, Inspected.DefinitionsStale));
+                filePanel.Locked ? FilePanelState.Reason(filePanel.Kind) : InventoryPresentationState.Notice(Inspected.Inventory, Inspected.DefinitionsStale));
             DrawLamp(row, fit, unsaved ? "Unsaved" : saveAvailable ? "Saved" : "Blocked", saveAvailable && !unsaved, SaveWord, saveText);
             row.Spacer();
         }).Height(ScenePatcherUi.RowHeight);
@@ -238,11 +238,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         builder.ConfigureLayout(4f);
         act.RefreshSeveralModifications();
         Fresh();
-        FilePanel.LockControls(Save.WindowLockReason, DrawRightBand(builder), windowHelpButton);
+        FilePanel.LockControls(Save.WindowLock, DrawRightBand(builder), windowHelpButton);
         if (duplicatePanel.Open && !filePanel.Locked) { duplicatePanel.Draw(builder); DrawFooter(builder); return; }
         if (filePanel.Locked && Inspected.Selected == null) { filePanel.Draw(builder); DrawFooter(builder); return; }
         var headingRow = ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
-        FilePanel.LockControls(Save.WindowLockReason, headingRow);
+        FilePanel.LockControls(Save.WindowLock, headingRow);
         if (Inspected.Selected == null) {
             var crossingLabel = duplicatePanel.CrossingNodeLabel();
             var subtitle = DuplicateState.EmptyInstruction(crossingLabel) ?? DuplicateState.CrossingField;
@@ -291,7 +291,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     }
 
     void DrawSwitchRow(UIPanelBuilder builder, Func<UIPanelBuilder, RectTransform> drawLeft) {
-        FilePanel.LockControls(Save.WindowLockReason, ScenePatcherUi.HRow(builder, row => {
+        FilePanel.LockControls(Save.WindowLock, ScenePatcherUi.HRow(builder, row => {
             drawLeft(row).EqualFlexibleWidth(0);
             DrawModeSwitch(row);
         }, spacing: 12f));
@@ -551,7 +551,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         };
         if (Inspected.Editable && target != null) {
             live.SharedTarget = SharedTarget(selected);
-            live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : selected.Identity.Structure == ExistingEquipmentScene.MastStructure || selected.Identity.Structure == ExistingEquipmentScene.BellStructure ? CrossingDeviceWorld.ActivityProblemRefusal(target) : null;
+            live.ActivitySwitched = selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup() ? GroupWorld.ActivityProblemRefusal(target) : selected.Identity.Structure == ExistingEquipmentScene.MastStructure || selected.Identity.Structure == ExistingEquipmentScene.BellStructure ? Inspected.ActivityRefusal : null;
             live.DisableProblem = GroupWorld.DisableProblemRefusal(target);
         }
         if (target != null && (ObjectOperations.EditsCoverage(selected.Identity) ? !Inspected.MovesCrossingSetup : selected.Identity.Structure == CrossingObjectScene.Structure && !Inspected.MovesCrossing))
@@ -903,7 +903,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
 
     void DrawFooter(UIPanelBuilder builder) {
         DrawMessages(builder, filePanel.Locked ? ScenePatcherUi.FilePanelMessageHeight : ScenePatcherUi.InspectorMessageHeight);
-        ui.ActionRow(builder, guidedPanel.Enabled && !filePanel.Locked && !duplicatePanel.Open && World.Pending == null ? guidedPanel.Acts() : FooterActs(), Save.WindowLockReason);
+        ui.ActionRow(builder, guidedPanel.Enabled && !filePanel.Locked && !duplicatePanel.Open && World.Pending == null ? guidedPanel.Acts() : FooterActs(), Save.WindowLock.Reason);
     }
 
     internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight) {
@@ -1007,7 +1007,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         return new[] { RemoveModificationAct(), RecheckAct(), GuideAct() };
     }
 
-    string? ModificationBlock() => filePanel.Locked ? filePanel.LockReason : Inspected.Selected == null ? "Inspect an object first." : Save.ModificationBlock;
+    string? ModificationBlock() => filePanel.Locked ? FilePanelState.Reason(filePanel.Kind) : Inspected.Selected == null ? "Inspect an object first." : Save.ModificationBlock;
 
     UiAct RemoveModificationAct() {
         const string UnderlyingTip = "Remove this mod's modification. The object returns to its underlying state.";

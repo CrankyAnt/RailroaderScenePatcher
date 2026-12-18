@@ -62,7 +62,7 @@ internal sealed class OutlinerScene : IOutlinerScene {
         if (go == null) return null;
         var bounds = new Bounds(); var any = false;
         foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
-            if (renderer == null || !SceneObjectRules.GivesPresence(renderer.GetType().FullName, true, false, false)) continue;
+            if (renderer == null || !SceneHierarchy.GivesPresence(renderer)) continue;
             Bounds own;
             if (renderer.enabled && renderer.gameObject.activeInHierarchy && renderer.bounds.size != Vector3.zero) own = renderer.bounds;
             else {

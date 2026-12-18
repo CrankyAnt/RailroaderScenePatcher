@@ -74,7 +74,7 @@ internal sealed class NativePresentation : IDisposable {
     Texture2D? entryTexture, resetTexture, detailsTexture;
     RectTransform? titleHelp, titleReset, titleDetails, titleClose, busyOverlay;
     Image? detailsGlyph;
-    string? lockReason;
+    FilePanelState.Kind fileLock;
     string entryCaption = "Scene Patcher", entryReason = "";
     HelpWindow? help;
     SessionDetailsWindow? details;
@@ -123,19 +123,19 @@ internal sealed class NativePresentation : IDisposable {
     internal ScenePatchWindow MainWindow => window;
     internal float Scale => scale;
     internal bool Disposed => disposed;
-    internal string? LockReason => lockReason;
-    internal bool RepairMode => lockReason != null;
+    internal string? LockReason => RepairMode ? FilePanelState.Reason(fileLock) : null;
+    internal bool RepairMode => fileLock != FilePanelState.Kind.None;
     internal void InvalidateBounds() { boundsFrame = -1; }
     internal void ResetDetailsPlaced() { detailsPlaced = false; }
 
     internal void ToggleCompact() => compact.Toggle();
     internal void ToggleCompactOutliner() => compact.ToggleOutliner();
 
-    internal void SetFileLock(string? reason) {
-        lockReason = reason;
-        if (reason != null && Compact) { compact.Exit(); CompactSwitched?.Invoke(compact.State() + "; reason=file lock"); }
-        if (reason != null && HelpRegion != UI.Window.HelpRegion.Window) CloseHelp();
-        if (divider != null) divider.enabled = reason == null;
+    internal void SetFileLock(FilePanelState.Kind kind) {
+        fileLock = kind;
+        if (RepairMode && Compact) { compact.Exit(); CompactSwitched?.Invoke(compact.State() + "; reason=file lock"); }
+        if (RepairMode && HelpRegion != UI.Window.HelpRegion.Window) CloseHelp();
+        if (divider != null) divider.enabled = !RepairMode;
         SetTitleControls();
     }
 
@@ -150,7 +150,7 @@ internal sealed class NativePresentation : IDisposable {
         }
         if (titleClose != null) {
             var tooltip = titleClose.Ensure<global::UI.Tooltips.UITooltipProvider>();
-            tooltip.DynamicTooltipInfo = () => new TooltipInfo("Close", EditReasons.Tooltip(null, lockReason));
+            tooltip.DynamicTooltipInfo = () => new TooltipInfo("Close", EditReasons.Tooltip(null, LockReason));
             tooltip.enabled = RepairMode;
         }
     }
@@ -259,7 +259,7 @@ internal sealed class NativePresentation : IDisposable {
         }
         var parent = close.transform.parent;
         titleReset = TryAddTitleIcon(manager, parent, "Reset layout", "CrankyAnt Scene Patcher reset layout", ResetGlyph(), () => ResetRequested?.Invoke(),
-            () => new TooltipInfo("Reset layout", EditReasons.Tooltip("Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.", lockReason)), out _);
+            () => new TooltipInfo("Reset layout", EditReasons.Tooltip("Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.", LockReason)), out _);
         titleDetails = TryAddTitleIcon(manager, parent, "Session details", "CrankyAnt Scene Patcher session details", DetailsGlyph(), ToggleDetails,
             () => new TooltipInfo("Session details", DetailsOpen ? "Close the session details." : "Open Session details to see the edited mod's scene patch file, supplied definitions, diagnostics, and world choice candidates."), out detailsGlyph);
         compact.AddIcon(manager, parent);
@@ -628,7 +628,7 @@ internal sealed class NativePresentation : IDisposable {
         drag.Column = column; drag.Minimum = minimum; drag.Maximum = maximum; drag.Changed = changed;
         divider = drag; dividerWidth = desired;
         rule.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
-            new TooltipInfo("Outliner width", EditReasons.Tooltip("Drag to resize the outliner.", lockReason));
+            new TooltipInfo("Outliner width", EditReasons.Tooltip("Drag to resize the outliner.", LockReason));
     }
 
     internal void ResetLayout() => compact.Defer(() => {

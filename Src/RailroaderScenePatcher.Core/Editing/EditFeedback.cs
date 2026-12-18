@@ -21,6 +21,22 @@ internal readonly struct FileVersionSnapshot(object? owner, FileVersionState sta
     internal bool HasBackupNotice => lastBackup != null && message != null && hasDiagnostics;
 }
 
+internal enum InspectorTab { Object, Placement, Connections, Changes }
+
+internal readonly struct FeedbackView : IEquatable<FeedbackView> {
+    readonly InspectorTab? tab;
+    readonly int placementMode;
+    readonly GuidedTaskStep? guidedStep;
+    FeedbackView(InspectorTab? tab, int placementMode, GuidedTaskStep? guidedStep) { this.tab = tab; this.placementMode = placementMode; this.guidedStep = guidedStep; }
+    internal static FeedbackView Inspector(InspectorTab tab, int placementMode) => new(tab, tab == InspectorTab.Placement ? placementMode : 0, null);
+    internal static FeedbackView Guided(GuidedTaskStep step) => new(null, 0, step);
+    public bool Equals(FeedbackView other) => tab == other.tab && placementMode == other.placementMode && guidedStep == other.guidedStep;
+    public override bool Equals(object? obj) => obj is FeedbackView other && Equals(other);
+    public override int GetHashCode() => (tab, placementMode, guidedStep).GetHashCode();
+    public static bool operator ==(FeedbackView left, FeedbackView right) => left.Equals(right);
+    public static bool operator !=(FeedbackView left, FeedbackView right) => !left.Equals(right);
+}
+
 internal sealed class FeedbackPlace(string name, bool general = false, bool fileLevel = false) {
     internal string Name => name;
     internal bool General => general;
@@ -113,11 +129,11 @@ internal sealed class EditFeedback {
     internal void Refreshed() { messages.Clear(); }
     internal void Clear() { messages.Clear(); pendingHistoryNotice = null; inspected = null; context = null; observedOwner = null; observedState = FileVersionState.None; observedMessage = null; observedBackup = null; }
 
-    string? context;
-    internal void View(string key, bool preserve = false) {
-        if (key == context) return;
+    FeedbackView? context;
+    internal void View(FeedbackView view, bool preserve = false) {
+        if (view == context) return;
         if (context != null && !preserve) messages.RemoveAll(m => !m.Source.General && !m.Kept);
-        context = key;
+        context = view;
     }
 
     internal void HistoryMoved() { messages.RemoveAll(m => !m.Kept); }

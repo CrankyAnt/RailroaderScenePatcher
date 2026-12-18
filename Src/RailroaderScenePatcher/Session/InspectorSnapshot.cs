@@ -39,7 +39,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
     }
 
     internal sealed class SaveState(MapEditorAttachment? attachment, string editingStatus, string? workingPlace, Func<string?> changeStamp,
-        (string? Edit, string? Modification, string? Footer, string? WindowLock) blocks) {
+        (string? Edit, string? Modification, string? Footer, WindowLock WindowLock) blocks) {
         readonly MapEditorAttachment? attachment = attachment;
         readonly Func<string?> changeStamp = changeStamp;
         Deferred<(string Stamp, int Modifications)> change;
@@ -48,8 +48,9 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
         Deferred<(bool Unsaved, string Text)> unsaved;
         internal readonly string EditingStatus = editingStatus;
         internal readonly string? WorkingPlace = workingPlace, EditBlock = blocks.Edit, ModificationBlock = blocks.Modification,
-            FooterEditBlock = blocks.Footer, WindowLockReason = blocks.WindowLock, CopyIdRefusal = attachment?.Session.CopyIdRefusal,
+            FooterEditBlock = blocks.Footer, CopyIdRefusal = attachment?.Session.CopyIdRefusal,
             IncompleteOperation = attachment?.Session.IncompleteOperation, Fault = attachment?.Fault.Text;
+        internal readonly WindowLock WindowLock = blocks.WindowLock;
         internal readonly bool Attached = attachment != null, SaveAvailable = attachment != null && attachment.Session.SaveRefusal == null,
             Repair = attachment?.Session.VersionState == FileVersionState.Repair;
         internal readonly FileVersionSnapshot? FileVersion = attachment?.Session.FileVersionSnapshot;
@@ -104,6 +105,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
         Deferred<bool?> modObject;
         Deferred<FollowingPlacement?> following;
         Deferred<(string? Sound, Refusal? Problem)> bell;
+        Deferred<Refusal?> activityRefusal;
         Deferred<IReadOnlyList<CrossingBellOption>> bellOptions;
         Deferred<bool> hasPadLength, hasActivityValue, hasStarterTrack, hasConstructionSegments, hasTrackBinding, cleanupNeedsReload;
         internal readonly SceneObservation? Selected = selected;
@@ -121,6 +123,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
             try { return s.Selected == null ? null : s.attachment?.Session.FollowingOf(s.Selected.Identity); } catch { return null; }
         });
         internal (string? Sound, Refusal? Problem) Bell => bell.Get(this, static s => BellOf(s.attachment, s.Selected?.Identity));
+        internal Refusal? ActivityRefusal => activityRefusal.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.ActivityRefusal(s.Selected.Identity));
         internal IReadOnlyList<CrossingBellOption> BellOptions => bellOptions.Get(this, static s =>
             s.Selected == null || s.attachment == null ? Array.Empty<CrossingBellOption>() : s.attachment.Session.CrossingBellOptions(s.Selected.Identity));
         internal string? RecordedBell => recordedBell.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.RecordedCrossingBell(s.Selected.Identity));

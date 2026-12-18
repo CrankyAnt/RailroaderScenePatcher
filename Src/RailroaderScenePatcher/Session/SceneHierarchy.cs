@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.World;
@@ -15,6 +16,12 @@ internal static class SceneHierarchy {
     internal static bool Loaded(Component? c) => c != null && Loaded(c.gameObject);
     internal static double[] Coordinates(Vector3 v) => new double[] { v.x, v.y, v.z };
     internal static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
+    internal static WorldPoint Point(Vector3 v) => new WorldPoint(v.x, v.y, v.z);
+    internal static Vector3 Vector(WorldPoint p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
+    internal static bool GivesPresence(Renderer renderer) => SceneObjectRules.GivesPresence(renderer.GetType().FullName, true, false, false);
+    internal static bool MissingScript(IEnumerable<Component?> components) => components.Any(c => c == null);
+    internal static bool MissingScript(GameObject go, bool inChildren = false) =>
+        MissingScript(inChildren ? go.GetComponentsInChildren<Component>(true) : go.GetComponents<Component>());
 
     internal static Component? Get(GameObject go, string type) =>
         go.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == type);

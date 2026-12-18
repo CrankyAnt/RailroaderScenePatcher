@@ -56,7 +56,7 @@ internal sealed class MilepostFamily : TrackMarkerWorld {
     internal static Refusal? MilepostRefusal(GameObject? go, ReferenceScan? references, HolderIndex? setups, bool placementOnly = false, bool availableForCheck = false) {
         if (go == null || !availableForCheck && !Loaded(go)) return new Refusal(RefusalCode.Scene, "This object is not loaded, so you can't edit its milepost");
         var components = go.GetComponents<Component>();
-        if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the milepost object");
+        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, "Missing script on the milepost object");
         var posts = go.GetComponents<MilePost>();
         if (posts.Length != 1) return new Refusal(RefusalCode.Structure, posts.Length == 0 ? "The object has no milepost component" : "The object has more than one milepost component");
         var markers = go.GetComponents<TrackMarker>();

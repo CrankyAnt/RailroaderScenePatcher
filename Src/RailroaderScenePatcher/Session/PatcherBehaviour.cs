@@ -177,7 +177,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             (Inspect: () => Inspect(), ReadPlacement: ReadPlacement, VersionChanged: VersionChanged, EditingReady: editor => editingStatus = ReadyStatus(editor), ReplaceDiagnostics: ReplaceEditedDiagnostics));
         var filePanel = new FilePanel(ui, () => attachment, feedback, recovery, (VersionChanged: VersionChanged, Inspect: () => Inspect(), ReadPlacement: ReadPlacement,
             ReadDrafts: () => ReadEditDrafts(), RestoreDrafts: RestoreEditDrafts, TrackTerrain: TrackEditTerrain));
-        var emptyFileCleanup = new EmptyFileCleanupPanel(ui, () => attachment, feedback, (WindowLock: () => WindowLockReason, EditingBlock: EditingBlock,
+        var emptyFileCleanup = new EmptyFileCleanupPanel(ui, () => attachment, feedback, (WindowLock: () => WindowLock, EditingBlock: EditingBlock,
             Busy: () => Requests.Busy, ChangeStamp: ChangeStamp, InventoryStale: () => inventory?.IsStale != false, Queue: QueueRun, BeginEdit: BeginEdit,
             ReadDrafts: () => ReadEditDrafts(), RemovedAll: drafts => {
                 CrossingConnections.CloseForm(); Outliner.ClearCrossingNode();
@@ -227,7 +227,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     InspectorSnapshot Snapshot() => new InspectorSnapshot(
         new InspectorSnapshot.SaveState(attachment, editingStatus, Requests.Place?.Name, ChangeStamp,
-            (Edit: EditBlock(), Modification: IsStarter ? StarterBlock() : ObjectEditBlock(), Footer: FooterEditBlock(), WindowLock: WindowLockReason)),
+            (Edit: EditBlock(), Modification: IsStarter ? StarterBlock() : ObjectEditBlock(), Footer: FooterEditBlock(), WindowLock: WindowLock)),
         new InspectorSnapshot.InspectedState(Selected, inventory, attachment, prepared?.Capabilities, (DefinitionsStale: definitions.Stale, Editable: Editable, HoldsSegments: HoldsConstructionSegments,
             MovesCrossingSetup: crossingCoverageScene?.MovesSetup == true, MovesCrossing: crossingObjectScene?.MovesCrossing == true), severalModifications,
             (FocusUnavailable: FocusUnavailable, TrackPoint: InspectedTrackPoint, Segments: CurrentSegments, GroupPiece: InspectedGroupPiece)),
@@ -271,7 +271,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         set { inspected = value; Choice.Selection?.Inspect(value); }
     }
     internal RequestQueue Requests => requests ?? (requests = new RequestQueue(feedback));
-    string? WindowLockReason => FilePanel.LockReason ?? (Duplicate.Open ? DuplicateState.LockReason : null);
+    WindowLock WindowLock => new(FilePanel.Kind, Duplicate.Open);
     [MemberNotNullWhen(true, nameof(Selected))]
     bool IsStarter => Selected != null && Selected.Identity.Structure == StarterPlacementScene.Structure;
     [MemberNotNullWhen(true, nameof(Selected))]
@@ -505,7 +505,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             presentation.Help = (builder, region) => presentation.Scroll(builder, 80, content => { content.ConfigureLayout(4f); HelpCatalog.Draw(content, region, Ui, ResetLayout); }, false);
             if (presentation.TitleIconProblem != null) PatcherLog.Debug("Scene Patcher title bar icon setup failed for Reset layout or Session details: " + presentation.TitleIconProblem);
             if (presentation.TitleHelpProblem != null) PatcherLog.Debug("Scene Patcher title bar help button setup failed: " + presentation.TitleHelpProblem);
-            if (attachment != null) presentation.SetFileLock(FilePanel.LockReason);
+            if (attachment != null) presentation.SetFileLock(FilePanel.Kind);
         } catch (Exception e) {
             presentation = null; presentationFailed = true;
             Report("inspection-presentation", "The Scene Patcher window couldn't open: " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.ReloadMapEditor + " " + PatcherLog.ReportToAuthor);
@@ -531,7 +531,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         reloadRequirement = null;
         var parts = collaborators;
         parts?.Duplicate.Detach();
-        presentation?.SetFileLock(null);
+        presentation?.SetFileLock(FilePanelState.Kind.None);
         parts?.Guided.Cancel();
         parts?.Choice.Detach();
         parts?.PadBinding.Cancel();
@@ -690,17 +690,17 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void VersionChanged() {
         if (attachment != null) feedback.ObserveFileVersion(attachment.Session.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
-        var reason = FilePanel.LockReason;
-        if (reason != null) {
+        var fileLock = FilePanel.Kind;
+        if (fileLock != FilePanelState.Kind.None) {
             Duplicate.End();
             CancelGizmo(); Choice.ClearSnap();
             Choice.Selection?.Cancel();
-            CancelRequest(reason);
+            CancelRequest(FilePanelState.Reason(fileLock));
             EndWorldEditAction();
             presentation?.ClearFocus();
             ReadPlacement();
         }
-        presentation?.SetFileLock(reason);
+        presentation?.SetFileLock(fileLock);
         attachment?.RefreshChrome();
         presentation?.RequestRefresh();
     }
@@ -1257,7 +1257,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
     string? ObjectEditBlock() =>
         attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
-        : FilePanel.LockReason != null ? FilePanel.LockReason
+        : FilePanel.Locked ? FilePanelState.Reason(FilePanel.Kind)
         : attachment.Session.Blocked != null ? attachment.Session.Blocked + " Open Session details for recovery options."
         : Choice.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
         : IsStarter && StarterBlock() is string starterBlock ? starterBlock
@@ -1267,7 +1267,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     string? StarterBlock() => EditingBlock() ?? (Alive(Selected) ? null : DuplicateState.Gone);
     string? EditingBlock() =>
         attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
-        : FilePanel.LockReason != null ? FilePanel.LockReason
+        : FilePanel.Locked ? FilePanelState.Reason(FilePanel.Kind)
         : Choice.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
         : Choice.GizmoActive || PadBinding.Dragging ? "Release the gizmo to apply, or press Escape to cancel." : null;
     internal static bool Alive(SceneObservation? entry) => entry?.Handle is GameObject live && live != null;

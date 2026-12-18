@@ -17,7 +17,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.UI.Panels;
 
 internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAttachment?> attachment, EditFeedback feedback,
-    (Func<string?> WindowLock, Func<string?> EditingBlock, Func<bool> Busy, Func<string?> ChangeStamp, Func<bool> InventoryStale, QueueRun Queue, Action BeginEdit,
+    (Func<WindowLock> WindowLock, Func<string?> EditingBlock, Func<bool> Busy, Func<string?> ChangeStamp, Func<bool> InventoryStale, QueueRun Queue, Action BeginEdit,
         Func<EditDrafts?> ReadDrafts, Action<EditDrafts?> RemovedAll) session) {
     const string RemoveAllModifications = "Remove all modifications";
     const string RemoveEmptyFile = "Remove empty scene patch file";
@@ -25,7 +25,7 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
     const string NoEditing = "editing is unavailable";
     static readonly FeedbackPlace RecoveryPlace = ScenePatchFileRecoveryPanel.RecoveryPlace;
 
-    internal string? CleanupCommandBlock() => session.WindowLock() ?? session.EditingBlock()
+    internal string? CleanupCommandBlock() => session.WindowLock().Reason ?? session.EditingBlock()
         ?? (attachment()?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
         ?? (session.Busy() ? "Wait for the current edit to finish." : null);
 

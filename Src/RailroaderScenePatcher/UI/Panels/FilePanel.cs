@@ -20,7 +20,6 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
 
     internal FilePanelState.Kind Kind => FilePanelState.Of(attachment()?.Session.FilePanelSnapshot);
     internal bool Locked => Kind != FilePanelState.Kind.None;
-    internal string? LockReason => FilePanelState.Reason(Kind);
 
     internal void Draw(UIPanelBuilder builder) {
         if (attachment() is not { } editor) return;
@@ -149,11 +148,11 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
         } catch { return "Unavailable"; }
     }
 
-    internal static void LockControls(string? reason, RectTransform rect, params RectTransform?[] except) => LockControls(reason, rect, false, except);
-    internal static void LockControls(string? reason, RectTransform rect, bool keepRows, params RectTransform?[] except) {
-        if (reason == null || rect == null) return;
+    internal static void LockControls(WindowLock windowLock, RectTransform rect, params RectTransform?[] except) => LockControls(windowLock, rect, false, except);
+    internal static void LockControls(WindowLock windowLock, RectTransform rect, bool keepRows, params RectTransform?[] except) {
+        if (!windowLock.Locked || rect == null) return;
         var exempt = except.Where(e => e != null).ToArray();
-        var tip = EditReasons.Tooltip(null, reason);
+        var tip = EditReasons.Tooltip(null, windowLock.Reason);
         foreach (var selectable in rect.GetComponentsInChildren<Selectable>(true)) {
             if (selectable is Scrollbar || exempt.Any(e => selectable.transform.IsChildOf(e))) continue;
             if (keepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;

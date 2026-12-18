@@ -84,6 +84,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public override Placement Recorded(object target, Placement inMap) => TryOwner(target, out var owner) ? owner.Recorded(target, inMap) : inMap;
     public override Placement InMap(object target, Placement recorded) => TryOwner(target, out var owner) ? owner.InMap(target, recorded) : recorded;
     internal override bool IsCrossingPad(object target) => TryOwner(target, out var owner) && owner.IsCrossingPad(target);
+    internal override Refusal? ActivityRefusal(object target) => TryOwner(target, out var owner) ? owner.ActivityRefusal(target) : null;
     public override bool Unsettled(object target) => TryOwner(target, out var owner) && owner.Unsettled(target);
     public override bool StillIdentifies(object target, TargetIdentity identity) =>
         TryOwner(target, out var owner) && owner.Capability != Capability.Incompatible && owner.StillIdentifies(target, identity);

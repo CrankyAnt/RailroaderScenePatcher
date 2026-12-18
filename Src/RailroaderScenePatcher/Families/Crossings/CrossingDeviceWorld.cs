@@ -25,13 +25,14 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
     static readonly string? missingMembers = CrossingAccess.EquipmentUnavailable();
     readonly bool bells;
     readonly Action<GameObject?>? reconfigureBell;
+    readonly Refusal? bellEnableRefusal;
     internal CrossingDeviceWorld(GroupWorld groups, bool bells, Action<GameObject?>? reconfigureBell = null, string? reconfigureUnavailable = null)
         : base(groups) {
         if (missingMembers != null) throw new RefusalException(RefusalCode.Members, "Existing crossing equipment is unavailable: " + missingMembers);
         this.bells = bells; this.reconfigureBell = reconfigureBell;
-        if (bells) bellEnableRefusal = reconfigureBell == null ? new Refusal(RefusalCode.GameBuild, "The patcher can't restore the bell sound when you enable the bell in this game build: " + (reconfigureUnavailable ?? "crossing bells are unavailable")) : null;
+        if (bells && reconfigureBell == null)
+            bellEnableRefusal = new Refusal(RefusalCode.GameBuild, "The patcher can't restore the bell sound when you enable the bell in this game build: " + (reconfigureUnavailable ?? "crossing bells are unavailable"));
     }
-    static Refusal? bellEnableRefusal = new(RefusalCode.Members, "Existing crossing bells are unavailable");
     static bool Loaded(GameObject? g) => SceneHierarchy.Loaded(g);
     static T[] All<T>(GameObject root) where T : Component => root.GetComponentsInChildren<T>(true).Where(c => c != null).ToArray();
     static bool Inside(GameObject root, GameObject? child) => child != null && child.transform.IsChildOf(root.transform);
@@ -56,7 +57,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         KeyValueObject? nearest = null;
         for (var t = go.transform; t != null && nearest == null; t = t.parent) nearest = t.GetComponent<KeyValueObject>();
         var facts = new MastFacts {
-            MissingScript = go.GetComponentsInChildren<Component>(true).Any(c => c == null),
+            MissingScript = SceneHierarchy.MissingScript(go, inChildren: true),
             BelowController = owner != null && nearest != null && nearest.gameObject == owner,
             Controllers = All<GradeCrossingController>(go).Length, KeyValueObjects = All<KeyValueObject>(go).Length, Spans = All<TrackSpan>(go).Length, Cullers = All<GameObjectCuller>(go).Length,
             Bells = All<IntegerLoopingPlayer>(go).Length, Rigidbodies = go.GetComponentsInChildren<Rigidbody>(true).Length,
@@ -90,17 +91,16 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         return ExistingEquipmentPattern.BellRefusal(new ExistingBellFacts {
             ControllersOwn = component != null && player != null && ReferenceEquals(CrossingAccess.BellPlayer(component), player),
             ControllerActive = component != null && component.isActiveAndEnabled,
-            MissingScript = go.GetComponentsInChildren<Component>(true).Any(c => c == null),
+            MissingScript = SceneHierarchy.MissingScript(go, inChildren: true),
             SharedPath = SceneHierarchy.LoadedAt(go.scene.name, SceneHierarchy.PathOf(go.transform)).Count(held => held != null && held.GetComponent<IntegerLoopingPlayer>() != null)
         });
     }
-    internal static Refusal? ActivityProblemRefusal(GameObject? go) {
-        if (go == null) return null;
+    static Refusal? CameraRefusal(GameObject go) {
         for (var t = go.transform.parent; t != null; t = t.parent) {
             if (GroupWorld.ListedOn(go, t.gameObject)) return new Refusal(RefusalCode.Camera, EditReasons.Camera);
             if (t.GetComponent<GradeCrossingController>() != null) break;
         }
-        return go.GetComponent<IntegerLoopingPlayer>() != null ? bellEnableRefusal : null;
+        return null;
     }
     internal static void DescribeMast(GameObject go, FamilyObservationDetails details) {
         if (missingMembers != null) return;
@@ -170,7 +170,11 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         var problem = go == null ? new Refusal(RefusalCode.State, "it no longer exists") : bells ? BellRefusal(go) : MastRefusal(go);
         return problem?.Detail is string detail ? new Refusal(problem.Code, "This " + DeviceNoun + " cannot be edited: " + detail) : null;
     }
-    public override Refusal? ActivityRefusal(object part) => ActivityProblemRefusal(part as GameObject);
+    public override Refusal? ActivityRefusal(object part) {
+        var go = part as GameObject;
+        if (go == null) return null;
+        return CameraRefusal(go) ?? (bells && go.GetComponent<IntegerLoopingPlayer>() != null ? bellEnableRefusal : null);
+    }
     public override Refusal? PlacementRefusal(object target) => null;
     public override PartObservation ObservePart(object target) {
         var part = Device(target, DeviceNoun);

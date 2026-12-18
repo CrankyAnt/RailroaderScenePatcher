@@ -724,6 +724,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public bool HasActivityValue(TargetIdentity target) =>
         AnyEntryFor(target, item => item["active"] is { Type: not JTokenType.Null }, matchStructure: true);
     public bool IsChanged(TargetIdentity target) => AnyEntryFor(target, _ => true, matchStructure: true);
+    internal Refusal? ActivityRefusal(TargetIdentity target) => Resolve(target) is { } resolved ? scene.ActivityRefusal(resolved) : null;
 
     public object? Resolve(TargetIdentity target) {
         try { return engine.ResolveUnique(target); }

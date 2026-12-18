@@ -16,6 +16,11 @@ internal readonly struct FilePanelSnapshot(bool hasImport, FileVersionState vers
     internal string? BackupPreview => backupPreview;
 }
 
+internal readonly struct WindowLock(FilePanelState.Kind file, bool duplicate) {
+    internal bool Locked => file != FilePanelState.Kind.None || duplicate;
+    internal string? Reason => file != FilePanelState.Kind.None ? FilePanelState.Reason(file) : duplicate ? DuplicateState.LockReason : null;
+}
+
 internal static class FilePanelState {
     internal enum Kind { None, VersionChoice, Repair, Import }
 
@@ -30,11 +35,12 @@ internal static class FilePanelState {
         !snapshot.HasValue || Of(snapshot) != drawnFor || !String.Equals(snapshot.Value.ObservedVersion, drawnVersion, StringComparison.Ordinal);
 
     internal static string? Heading(Kind kind) => kind == Kind.VersionChoice ? "Version choice" : kind == Kind.Repair ? "Repair" : kind == Kind.Import ? "Import" : null;
-    internal static string? Reason(Kind kind) =>
-        kind == Kind.VersionChoice ? "In the Version choice panel, choose which version to use."
-        : kind == Kind.Repair ? "Open the Repair panel to fix the scene patch file."
-        : kind == Kind.Import ? "Complete or cancel Import first."
-        : null;
+    internal static string Reason(Kind kind) => kind switch {
+        Kind.VersionChoice => "In the Version choice panel, choose which version to use.",
+        Kind.Repair => "Open the Repair panel to fix the scene patch file.",
+        Kind.Import => "Complete or cancel Import first.",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An unlocked file panel has no lock reason"),
+    };
 
     internal const string UseFile = "Use file version", KeepEditor = "Keep editor version", Import = "Import", Details = "Details", Copy = "Copy to clipboard", Cancel = "Cancel";
     internal const string UseFileEffect = "Applies the file immediately and discards your unsaved scene patch edits. Their Undo and Redo steps have no effect. You can still undo and redo other map edits.";

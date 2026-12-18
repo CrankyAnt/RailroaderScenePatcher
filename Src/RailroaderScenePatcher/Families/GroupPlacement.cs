@@ -12,6 +12,7 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families.Crossings;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
+using static RailroaderScenePatcher.Session.SceneHierarchy;
 using RailroaderScenePatcher.World;
 using Scenery;
 using Track;
@@ -64,7 +65,7 @@ internal static class GroupPlacement {
             for (var t = part; t != null && hasBounds.Add(t) && t != frame; t = t.parent) { }
         }
         foreach (var renderer in root.GetComponentsInChildren<Renderer>(true)) {
-            if (renderer == null || !SceneObjectRules.GivesPresence(renderer.GetType().FullName, true, false, false) ||
+            if (renderer == null || !SceneHierarchy.GivesPresence(renderer) ||
                 !Moves(renderer.transform) || Animated(renderer.transform)) continue;
             Add(renderer.transform, MeshBounds(renderer, Local));
         }
@@ -117,6 +118,4 @@ internal static class GroupPlacement {
         var position = SceneCoordinates.ToScene(SceneCoordinates.MapPosition(root), origin);
         return piece.InWorld(point => Point(position + rotation * Vector(point)));
     }
-    static WorldPoint Point(Vector3 point) => new WorldPoint(point.x, point.y, point.z);
-    static Vector3 Vector(WorldPoint point) => new Vector3((float)point.X, (float)point.Y, (float)point.Z);
 }

@@ -177,11 +177,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         if (refusal != null) return refusal;
         if (verdict?.Disposition != GroupDisposition.Group) return new Refusal(RefusalCode.Structure, "This object is not a listed group");
         var components = root.GetComponentsInChildren<Component>(true);
-        for (var i = 0; i < components.Length; i++) {
-            var c = components[i];
-            if (c == null) return new Refusal(RefusalCode.Structure, "Missing script in the group hierarchy");
-            if (c is Rigidbody) return new Refusal(RefusalCode.Structure, "The group contains a rigidbody. The patcher only supports static colliders");
-        }
+        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, "Missing script in the group hierarchy");
+        if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The group contains a rigidbody. The patcher only supports static colliders");
         if (verdict.Bridge == BridgeKind.Rail) {
             var trackOwned = SceneObjectRules.TrackOwnedRefusal(components.Select(c => c.GetType().FullName));
             if (trackOwned != null) return new Refusal(RefusalCode.Structure, trackOwned);
@@ -494,7 +491,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         var points = new List<Vector3>();
         void Add(IEnumerable<Vector3> corners, Component c) { var found = corners.ToList(); if (found.Count == 0) found.Add(c.transform.position); points.AddRange(found); }
         foreach (var shape in part.GetComponentsInChildren<Renderer>(true))
-            if (Counts(shape) && SceneObjectRules.GivesPresence(shape.GetType().FullName, true, false, false)) Add(Corners(shape), shape);
+            if (Counts(shape) && SceneHierarchy.GivesPresence(shape)) Add(Corners(shape), shape);
         var shapes = points.Count;
         foreach (var collider in part.GetComponentsInChildren<Collider>(true)) if (Counts(collider)) Add(Corners(collider), collider);
         if (CullingAccess.HasBulkMembers)

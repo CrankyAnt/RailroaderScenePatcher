@@ -50,12 +50,17 @@ internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAtta
         }
         Cancel();
         padGizmoKey = key;
+        GameObject? root = null;
         try {
-            var root = new GameObject("CrankyAnt Scene Patcher pad distance gizmo");
+            root = new GameObject("CrankyAnt Scene Patcher pad distance gizmo");
             root.transform.SetParent(parent, false);
             padGizmo = root.AddComponent<PadDistanceGizmo>();
             padGizmo.Initialize(map, poses, (selected() ?? throw new InvalidOperationException("No object is inspected")).Identity, start, BeginDrag, Moved, Released, Cancelled);
-        } catch (Exception e) { padGizmo = null; acts.GizmoUnavailable(e); }
+        } catch (Exception e) {
+            padGizmo = null;
+            if (root != null) UnityEngine.Object.Destroy(root);
+            acts.GizmoUnavailable(e);
+        }
     }
 
     internal void Cancel() {

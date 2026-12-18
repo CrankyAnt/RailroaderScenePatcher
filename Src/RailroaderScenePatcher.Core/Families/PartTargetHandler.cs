@@ -36,6 +36,7 @@ public abstract class PartTargetHandler : SceneTargetHandler {
     public override void RetryOutput(object target) => masks?.RetryOutput(target);
     public override IEnumerable<string> MapIds => World.MapIds;
     public override Capability Capability { get; }
+    internal override Refusal? ActivityRefusal(object target) => World.ActivityRefusal(target);
 
     public override void Preflight(object target) {
         if (World.PartRefusal(target) is { HasValue: true } refusal) throw new RefusalException(refusal);

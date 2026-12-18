@@ -82,7 +82,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
         var markers = go.GetComponents<TrackMarker>();
         if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The object has no track marker" : "The object has several track markers");
-        if (go.GetComponents<Component>().Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
+        if (SceneHierarchy.MissingScript(go)) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
         var builders = go.GetComponents<TrackCurveMeshBuilder>();
         if (builders.Length != 1) return new Refusal(RefusalCode.Structure, builders.Length == 0 ? "The object has no crossing-pad builder" : "The object has several crossing-pad builders");
         if (go.GetComponent<MilePost>() != null) return new Refusal(RefusalCode.OnMilepost, "Edit this object as a milepost");

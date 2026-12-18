@@ -102,7 +102,7 @@ internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld
         });
 
     protected static Refusal? CheckStaticComponents(Component[] components, string missingScriptDetail, string rigidbodyDetail) {
-        if (components.Any(c => c == null)) return new Refusal(RefusalCode.Structure, missingScriptDetail);
+        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, missingScriptDetail);
         if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, rigidbodyDetail);
         return null;
     }

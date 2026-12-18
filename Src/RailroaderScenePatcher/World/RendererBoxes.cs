@@ -7,6 +7,7 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
+using static RailroaderScenePatcher.Session.SceneHierarchy;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World;
@@ -48,7 +49,7 @@ sealed class RendererBoxes {
                 var end = Math.Min(current.Value, next + count);
                 for (; next < end; next++) {
                     var p = toSpace.MultiplyPoint3x4(points[next]);
-                    part.Add(new WorldPoint(p.x, p.y, p.z));
+                    part.Add(Point(p));
                     if (Reach.HasValue) { var b = Reach.Value; b.Encapsulate(p); Reach = b; } else Reach = new Bounds(p, Vector3.zero);
                     count--;
                 }
@@ -197,8 +198,8 @@ sealed class RendererBoxes {
     static WorldPoint[] ToWorld(WorldPoint[] corners, Matrix4x4 matrix) {
         var world = new WorldPoint[corners.Length];
         for (var i = 0; i < world.Length; i++) {
-            var p = corners[i]; var q = matrix.MultiplyPoint3x4(new Vector3((float)p.X, (float)p.Y, (float)p.Z));
-            world[i] = new WorldPoint(q.x, q.y, q.z);
+            var p = corners[i]; var q = matrix.MultiplyPoint3x4(Vector(p));
+            world[i] = Point(q);
         }
         return world;
     }

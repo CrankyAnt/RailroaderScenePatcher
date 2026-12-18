@@ -20,7 +20,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     Func<SceneCapabilities?> capabilities, EditFeedback feedback, ReplacementMarkerIdPanel markerIds,
     (EditSubmit Edit, QueueRun Queue, Func<bool> Pending, Action<string> CancelRequest, Func<string?> EditBlock, Func<string?> StarterBlock, Action ReadPlacement,
         Action<SceneObservation?> Reselect) session,
-    (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<string> FeedbackView, Func<string?> ChoiceBlock, Func<string, string?> Unavailable, Func<string> BindingUnavailable,
+    (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<FeedbackView> FeedbackView, Func<string?> ChoiceBlock, Func<string, string?> Unavailable, Func<string> BindingUnavailable,
         Func<string[], double[]?, SceneObservation?, Placement?> EnteredPlacement) inspector,
     WorldChoice worldChoice, (SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Action CancelGizmo) world,
     (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
@@ -50,7 +50,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     internal string[] DraftFields => guidedFields;
     internal bool SnapValues => guided.Step == GuidedTaskStep.Values && guided.Kind == GuidedTaskKind.Snap;
     internal bool TrackValues => guided.Step == GuidedTaskStep.Values && (guided.Kind == GuidedTaskKind.Binding || guided.Kind == GuidedTaskKind.StarterPlacement);
-    internal string FeedbackView() => GuidedPlace.Name + "/" + guided.Step;
+    internal FeedbackView FeedbackView() => Core.Editing.FeedbackView.Guided(guided.Step);
     bool IsStarter => selected()?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => selected()?.Identity.Structure == CrossingPadScene.Structure;
     string? Wait() => session.Pending() ? WaitForCheck : null;

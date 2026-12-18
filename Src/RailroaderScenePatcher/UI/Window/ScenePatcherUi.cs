@@ -42,8 +42,6 @@ internal struct TrackLocationRow {
     internal TrackLocationRow(UiAct set, UiAct detach, UiAct clear, UiAct pick) { Set = set; Detach = detach; Clear = clear; Pick = pick; }
 }
 
-internal enum InspectorTab { Object, Placement, Connections, Changes }
-
 internal sealed class ScenePatcherUi {
     internal static string TabId(InspectorTab tab) => tab switch {
         InspectorTab.Object => "object",

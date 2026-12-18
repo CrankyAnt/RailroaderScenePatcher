@@ -96,6 +96,7 @@ public abstract class SceneTargetHandler {
         ValidateRelationships(target, state);
 
     internal virtual bool HandlesMasts => false;
+    internal virtual Refusal? ActivityRefusal(object target) => null;
     internal virtual Placement RecordForController(object controller, Placement placement) =>
         throw new InvalidOperationException(ModObjects.Unavailable);
     internal virtual Placement MapForController(object controller, Placement placement) =>

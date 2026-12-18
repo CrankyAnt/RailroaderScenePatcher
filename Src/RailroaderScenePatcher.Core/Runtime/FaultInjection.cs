@@ -47,13 +47,15 @@ public static class FaultInjection {
         return true;
     }
     internal static void TripAfterMutation() {
+        string point;
         lock (gate) {
             if (armed != AfterMutation && armed != DuringRestoration) return;
-            failRestoration = armed == DuringRestoration;
-            LastTrip = "Tripped " + armed + " at " + DateTime.UtcNow.ToString("O");
+            point = armed == DuringRestoration ? DuringRestoration : AfterMutation;
+            failRestoration = point == DuringRestoration;
+            LastTrip = "Tripped " + point + " at " + DateTime.UtcNow.ToString("O");
             armed = null;
         }
-        throw new InjectedFault("Injected fault after mutation", false);
+        throw new InjectedFault("Injected fault at the " + point + " fault point", false);
     }
     internal static void TripBetweenAdditionSteps() {
         lock (gate) {
@@ -69,7 +71,7 @@ public static class FaultInjection {
             if (!failRestoration) return;
             failRestoration = false;
         }
-        throw new InjectedFault("Injected fault during restoration", false);
+        throw new InjectedFault("Injected fault at the " + DuringRestoration + " fault point", false);
     }
     internal static void EndAttempt() { lock (gate) failRestoration = false; }
     internal static bool IsInterruption(Exception e) => e is InjectedFault fault && fault.Interruption;

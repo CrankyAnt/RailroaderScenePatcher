@@ -357,13 +357,17 @@ internal static class NativeSceneObjects {
     }
     static HashSet<Transform> driven = new HashSet<Transform>();
     internal static void Invalidate() {
-        verdicts = null; hasVerdictHash = false; separateConstruction = null; excludedCategories.Clear(); categoryHashes.Clear();
+        verdicts = null; hasVerdictHash = false; separateConstruction = null; excludedCategories.Clear(); categoryHashes.Clear(); categoryHashesNow.Clear();
+        partVerdicts = new Dictionary<GameObject, PartVerdict>(); crossingMembership = new Dictionary<GameObject, bool>(); toggleRoots = new HashSet<GameObject>();
+        membershipRoots = new Dictionary<GameObject, GameObject>(); rangeParts = Enumerable.Empty<GameObject>().ToLookup(part => part);
+        driven.RemoveWhere(held => held == null);
         SceneObjectFamily.InvalidateStorage();
         SpawnPointFamily.InvalidateSetups();
         CrossingDeviceWorld.InvalidateHolders();
     }
     internal static void WorldUnloaded() {
         Invalidate();
+        driven = new HashSet<Transform>(); evidence = null;
         photoRigMarkers = null;
         starters = new StarterSetups(null);
         starterHolders = new HashSet<Transform>();
@@ -536,7 +540,7 @@ internal static class NativeSceneObjects {
         Verdicts();
         return membershipRoots.TryGetValue(part, out var root) ? root : null;
     }
-    internal static IEnumerable<GameObject> RangeParts(GameObject root) => rangeParts[root];
+    internal static IEnumerable<GameObject> RangeParts(GameObject root) { Verdicts(); return rangeParts[root]; }
     internal static bool? PartMembership(GameObject? part) =>
         part != null && membershipOverrides.TryGetValue(part, out var recorded) ? recorded.Separate : null;
     internal static void RecordPartMembership(GameObject part, bool? separate) {
@@ -587,7 +591,7 @@ internal static class NativeSceneObjects {
             for (var up = t.parent; up != null && holder == null; up = up.parent) holder = up.GetComponent<LODGroup>();
             if (holder == null) return false;
             var levels = new HashSet<Renderer>(holder.GetLODs().SelectMany(level => level.renderers ?? Array.Empty<Renderer>()).Where(r => r != null));
-            var own = t.GetComponentsInChildren<Renderer>(true).Where(r => r != null && SceneObjectRules.GivesPresence(r.GetType().FullName, true, false, false)).ToArray();
+            var own = t.GetComponentsInChildren<Renderer>(true).Where(r => r != null && SceneHierarchy.GivesPresence(r)).ToArray();
             return own.Length != 0 && own.All(levels.Contains);
         }
         internal HierarchyNode(Transform transform, HashSet<Transform> driven, Dictionary<Transform, HierarchyNode>? cache = null) { Transform = transform; this.driven = driven; this.cache = cache; }

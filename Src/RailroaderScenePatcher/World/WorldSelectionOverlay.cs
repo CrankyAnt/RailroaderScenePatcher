@@ -14,6 +14,7 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
+using static RailroaderScenePatcher.Session.SceneHierarchy;
 using RailroaderScenePatcher.World.Overlay;
 using Scenery;
 using UnityEngine.Rendering;
@@ -1278,8 +1279,6 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         projected.y = Screen.height - projected.y;
         return projected;
     }
-    static WorldPoint Point(Vector3 v) => new WorldPoint(v.x, v.y, v.z);
-    static Vector3 Vector(WorldPoint p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);
     static readonly HashSet<string> PadFamilies = new HashSet<string>(StringComparer.Ordinal) { "Crossing pad marker", "Crossing pad" };
     static Vector3 MarkerOn(Camera camera, WorldPoint? marker, Rect rect) {
         var point = marker.HasValue ? ScreenPoint(camera, Vector(marker.Value), Vector3.zero) : Vector3.zero;
@@ -1329,7 +1328,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         }
         if (source != null) AddFocus(source, Double.PositiveInfinity);
         if (focus.Count == 0 || !pace.Due(viewKey, focusHandles)) return;
-        cameraLine = "Frame check. Camera position: " + Vector(camera.transform.position) + ". View size: " + Number(camera.pixelRect.width) + "x" +
+        cameraLine = "Frame check. Camera position: " + VectorText(camera.transform.position) + ". View size: " + Number(camera.pixelRect.width) + "x" +
             Number(camera.pixelRect.height) + " pixels. Near view limit: " + Number(camera.nearClipPlane) + " m. Far view limit: " + Number(camera.farClipPlane) +
             " m. Maximum frame distance: " + Number(ObjectMarkingGeometry.FrameDistance) + " m.";
         bool moves = lastMoves, waits = lastWaits, incomplete = passIncomplete;
@@ -1383,7 +1382,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var lod = lods.TryGetValue(renderer, out var level) && level.Key != null ? SceneHierarchy.PathOf(level.Key.transform) + ", level " + level.Value : "none";
             text.Clear();
             text.Append("Frame check for ").Append(candidate.Choice.Label).Append(", renderer ").Append(name).Append(' ').Append(SceneHierarchy.PathOf(renderer.transform)).Append(". Drawing component: ").Append(renderer.GetType().Name)
-                .Append(". Box width/height/depth in metres: ").Append(Vector(renderer.bounds.size)).Append(". Drawn together with other scenery: ").Append(renderer.isPartOfStaticBatch)
+                .Append(". Box width/height/depth in metres: ").Append(VectorText(renderer.bounds.size)).Append(". Drawn together with other scenery: ").Append(renderer.isPartOfStaticBatch)
                 .Append(". Distance-based detail group and level: ").Append(lod).Append(". Drawing component switched on: ").Append(renderer.enabled && renderer.gameObject.activeInHierarchy)
                 .Append(". Frame decision: ").Append(decision.Length == 0 ? "No decision recorded." : decision);
             return text.ToString();
@@ -1391,7 +1390,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         foreach (var entry in entries) PatcherLog.Debug(entry);
     }
     static string Number(double value) => ShownNumber.Text(value);
-    static string Vector(Vector3 v) => Number(v.x) + "/" + Number(v.y) + "/" + Number(v.z);
+    static string VectorText(Vector3 v) => Number(v.x) + "/" + Number(v.y) + "/" + Number(v.z);
     static bool InFront(Camera camera, Vector3 point) => point.z >= camera.nearClipPlane && point.z <= camera.farClipPlane;
 
     static List<Rect> VisibleWorld(IReadOnlyList<Rect> exclusions) {

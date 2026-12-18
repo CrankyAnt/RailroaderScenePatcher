@@ -69,7 +69,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
         if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing controller's scene isn't loaded");
         var controllers = go.GetComponents<GradeCrossingController>();
         if (controllers.Length != 1) return new Refusal(RefusalCode.Structure, controllers.Length == 0 ? "The object has no crossing controller" : "The object has several crossing controllers");
-        if (go.GetComponents<Component>().Any(c => c == null)) return new Refusal(RefusalCode.Structure, "Missing script on the crossing object");
+        if (SceneHierarchy.MissingScript(go)) return new Refusal(RefusalCode.Structure, "Missing script on the crossing object");
         var sets = controllers[0].circuitSets;
         if (sets == null) return new Refusal(RefusalCode.Structure, "The crossing controller has no circuit list");
         if (sets.Count == 0 && !ModObjectWorld.IsModObject(go)) return new Refusal(RefusalCode.Structure, CrossingCoverageScene.NoCircuits);
