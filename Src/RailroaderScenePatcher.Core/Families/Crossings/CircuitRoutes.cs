@@ -415,7 +415,9 @@ public sealed class CircuitDraft {
         !previewed ? "Click Preview first." : unchanged ? EditFeedback.UnchangedResult : null;
     internal static (string Text, StatusTone Tone) PreviewMessage(string name, bool unchanged, string? addition, CircuitKind? kind,
         bool hasRoutes, bool retainsOtherCircuits = false, int warnings = 0) {
-        if (unchanged) return (addition == null && kind == null ? "Nothing to clear for " + name + "." : "No coverage change.", StatusTone.Plain);
+        if (unchanged) return addition == null && kind == null ? ("Nothing to clear for " + name + ".", StatusTone.Plain)
+            : warnings > 0 ? ("No coverage change. Read the " + (warnings == 1 ? "warning" : warnings + " warnings") + " under Detection spans.", StatusTone.Warning)
+            : ("No coverage change.", StatusTone.Plain);
         var (message, tone) = kind == null
             ? (addition == null ? "Clear circuit preview ready. Click Apply." : "Delete preview ready. Click Apply.", StatusTone.Good)
             : kind == CircuitKind.Detached ? ("Detach preview ready for " + name + ". Click Apply.", StatusTone.Plain)

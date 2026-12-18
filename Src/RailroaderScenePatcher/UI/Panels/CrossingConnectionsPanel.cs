@@ -504,7 +504,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(RoleWithLength(role, range, routes) + ": " + ReferenceReadout.Range(range.From,
                 RefStatus(crossing, ReferenceKind.Segment, range.From.Segment), range.To, RefStatus(crossing, ReferenceKind.Segment, range.To.Segment))));
         }
-        if (prepared != null && prepared.Preview.Error == null && !prepared.Preview.Unchanged)
+        if (prepared != null && prepared.Preview.Error == null)
             foreach (var warning in prepared.Warnings) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, "Warning: " + warning));
     }
 
@@ -669,7 +669,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             preparedCoverage = new PreparedCoverage(edited, target, value, preview, routes, warnings, session.ChangeStamp(), draft.Stamp);
             if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error);
             else feedback.Report(CoveragePlace, CircuitDraft.PreviewMessage(name, preview.Unchanged, target.IsAddition ? target.Id : null, value?.Kind, routes != null,
-                retainsOtherCircuits: preview.Lines.Count > 1, warnings: preview.Unchanged ? 0 : warnings.Count));
+                retainsOtherCircuits: preview.Lines.Count > 1, warnings: warnings.Count));
             ui.Presentation?.RequestRefresh();
         });
     }
