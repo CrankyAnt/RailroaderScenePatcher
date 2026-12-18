@@ -396,8 +396,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     /// <summary>Records the empty-file choice; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
     public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice, string? shownVersion) {
-        if (choice == EmptyFileChoice.Cancel || choice == EmptyFileChoice.Keep) return new Outcome { Applied = true, Unchanged = true };
+        if (choice == EmptyFileChoice.Cancel) return new Outcome { Applied = true, Unchanged = true };
         if (ChangedSinceShown(shownVersion) || !CanOfferEmptyFileCleanup) return new Outcome { Error = CleanupReviewChanged };
+        if (choice == EmptyFileChoice.Keep) return new Outcome { Applied = true, Unchanged = true };
         return cleanup.ApplyRemoval(choice, "Remove empty scene patch file on Save", () => new Outcome { Applied = true }, () => versionRecovery.VersionGeneration, RegisterPatchAction);
     }
 
@@ -1548,6 +1549,21 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return changed;
     }
 
+    IEnumerable<(string Key, JObject Value)> DependentsToWrite(TargetIdentity identity, object target, string key, JObject? current, JObject? value, IReadOnlyList<RecordedEntry>? recorded) {
+        var computed = MarkerGroupDependents(identity, target, key, current, value);
+        if (recorded == null) return computed;
+        var superseded = new HashSet<string>(recorded.Where(entry => entry.Generation != imports.KeyGeneration(entry.Key)).Select(entry => entry.Key), StringComparer.Ordinal);
+        var exact = recorded.Where(entry => !superseded.Contains(entry.Key)).Select(entry => (entry.Key, entry.Value));
+        if (value != null) return exact.Concat(computed.Where(entry => superseded.Contains(entry.Key)));
+        var released = new List<(string Key, JObject Value)>();
+        foreach (var entry in recorded) {
+            if (!superseded.Contains(entry.Key) || Editable.Modifications[entry.Key] is not JObject imported) continue;
+            var next = WithDependency(imported, key, required: false);
+            if (!ReferenceEquals(next, imported)) released.Add((entry.Key, next));
+        }
+        return exact.Concat(released);
+    }
+
     List<(string Key, JObject Value)> MarkerGroupDependents(TargetIdentity identity, object group, string key, JObject? current, JObject? value) {
         var changed = new List<(string, JObject)>();
         var placed = value?["placement"] != null;
@@ -1644,7 +1660,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return la > 0 && lb > 0 && Math.Abs(dot) / Math.Sqrt(la * lb) >= 1 - 1e-8;
     }
 
-    void Replay(string name, string slot, TargetIdentity target, JObject? value, IReadOnlyList<(string Key, JObject Value)> dependents, int generation, int keyGeneration) {
+    readonly struct RecordedEntry(string key, JObject value, int generation) {
+        internal string Key => key;
+        internal JObject Value => value;
+        internal int Generation => generation;
+    }
+
+    void Replay(string name, string slot, TargetIdentity target, JObject? value, IReadOnlyList<RecordedEntry> dependents, int generation, int keyGeneration) {
         if (generation != versionRecovery.VersionGeneration || keyGeneration != imports.KeyGeneration(slot)) {
             RegisterPatchAction(() => Replay(name, slot, target, value, dependents, generation, keyGeneration), name);
             NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
@@ -1654,7 +1676,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var current = file.Modifications[slot] as JObject;
         var currentRefused = current != null && NotAppliedOf(slot) != null;
         var sceneHoldsNothing = current == null || currentRefused;
-        IReadOnlyList<(string Key, JObject Value)> priorDependents = Array.Empty<(string, JObject)>();
+        IReadOnlyList<RecordedEntry> priorDependents = Array.Empty<RecordedEntry>();
         try {
             contentRefusal = null;
             var resolved = engine.ResolveUnique(target);
@@ -1752,17 +1774,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return false;
     }
 
-    List<(string Key, JObject Value)> Commit(TargetIdentity identity, object target, InspectedTarget? inspected, string key, JObject? current, JObject? value,
-        Action? validateBeforeMutation = null, IReadOnlyList<(string Key, JObject Value)>? dependents = null) {
+    List<RecordedEntry> Commit(TargetIdentity identity, object target, InspectedTarget? inspected, string key, JObject? current, JObject? value,
+        Action? validateBeforeMutation = null, IReadOnlyList<RecordedEntry>? dependents = null) {
         CheckMarkerIdDeclarations(current, value);
         var mapContext = scene.MapIds.ToArray();
         var prior = scene.Read(target);
         engine.Underlying(target);
         var file = Editable;
-        var markerDependents = new List<(string Key, JObject Value)>(); var priorDependents = new List<(string Key, JObject Value)>();
-        foreach (var dependent in dependents ?? MarkerGroupDependents(identity, target, key, current, value)) {
+        var markerDependents = new List<(string Key, JObject Value)>(); var priorDependents = new List<RecordedEntry>();
+        foreach (var dependent in DependentsToWrite(identity, target, key, current, value, dependents)) {
             if (!(file.Modifications[dependent.Key] is JObject before)) continue;
-            markerDependents.Add(dependent); priorDependents.Add((dependent.Key, before));
+            markerDependents.Add(dependent); priorDependents.Add(new RecordedEntry(dependent.Key, before, imports.KeyGeneration(dependent.Key)));
         }
         file.Replace(key, value);
         var mutating = false; var contentChecked = false; object? snapshot = null;
@@ -1995,6 +2017,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             AdoptSavedText(text); versionRecovery.ClearAfterSave(); written.Add(PatchData);
             cleanup.ResetAfterSave();
         } catch (Exception e) { throw new InvalidOperationException("The scene patch file was not written: " + e.Message, e); }
+        CheckFileVersion();
     }
 
     void SaveEmptyFileCleanup() {
@@ -2009,6 +2032,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (deletion.ClearSavedText) AdoptSavedText(null);
         var metadata = cleanup.RemoveCleanupDependency(ModificationCount, info);
         if (metadata.Written) { info = metadata.NextInfoText; written.Add(Metadata); }
+        if (deletion.FileDeleted) CheckFileVersion();
     }
 
     public void CompleteNativeSave() {

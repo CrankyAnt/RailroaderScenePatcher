@@ -305,12 +305,13 @@ static class PatchEditingTests {
     static void AnUnrecordedOwnSaveStaysTheEditorsOwn() {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         WithFolder(saved, new Store().Info, root => {
-            var announced = new List<string?>(); var failures = 1;
-            var storage = new ModStorage(root, new FaultyFiles(), text => { if (failures-- > 0) throw new InvalidOperationException("recorder unavailable"); announced.Add(text); });
+            var announced = new List<string?>(); var recorderAvailable = false;
+            var storage = new ModStorage(root, new FaultyFiles(), text => { if (!recorderAvailable) throw new InvalidOperationException("recorder unavailable"); announced.Add(text); });
             var previous = PatcherLog.Output; PatcherLog.Output = new RecordingLog();
             try {
                 var w = NewWorld(saved, new Store().Info, storage);
                 Assert(w.Session.Edit(P, PlacementAt(130), null).Applied && w.MapEditor.Save() == null && announced.Count == 0, "The Save succeeds while its callback fails");
+                recorderAvailable = true;
                 w.Session.CheckFileVersion();
                 Assert(w.Session.VersionState == FileVersionState.None && w.Session.Blocked == null && w.Session.VersionMessage == null && !w.MapEditor.IsDirty,
                     "The outside-change check takes the save as the editor's own: " + w.Session.VersionState + " " + w.Session.Blocked + " " + w.Session.VersionMessage);

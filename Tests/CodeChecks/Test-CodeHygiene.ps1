@@ -804,6 +804,7 @@ foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) {
         }
     }
     $occurrences = Find-NullForgiving $text $branches
+    $branches = $null
     foreach ($occurrence in $occurrences) {
         $suppressions.Add(@{
             File     = $relative

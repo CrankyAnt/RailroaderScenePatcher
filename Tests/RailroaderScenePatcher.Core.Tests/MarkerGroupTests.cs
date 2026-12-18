@@ -195,14 +195,11 @@ empty-file question    | remove";
     }
     const string Bound = "Mspd=S9sc|a|120 registered S9sc|a|120 cache ela; Myrd=Sjdl|b|38.6 registered Sjdl|b|38.6 cache alarka; Myr1=S9sc|b|10 registered S9sc|b|10 cache ela";
 
-    const string UndoContentTable = @"
-remove all, without group dependency | all   | no
-remove all, with group dependency    | all   | yes
-remove group, without group dependency | group | no";
     static void UndoRestoresTheMarkerDependenciesOfTheFile() {
-        foreach (var line in UndoContentTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
-            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
-            bool all = cells[1] == "all", recorded = cells[2] == "yes";
+        foreach (var (line, all, recorded) in new (string Line, bool All, bool Recorded)[] {
+            ("remove all, without group dependency", true, false),
+            ("remove all, with group dependency", true, true),
+            ("remove group, without group dependency", false, false) }) {
             var f = new Fixture(); var session = f.Session(out var store, out var editor);
             Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied
                 && session.Edit(MarkerId(SpeedPath), new Placement(new[] { 4451.0, 11, 5256 }, Turn.Yaw(120)), null).Applied && editor.Save() == null, line + ": fixture edits");
@@ -221,8 +218,58 @@ remove group, without group dependency | group | no";
         }
     }
 
+    static void UndoKeepsAMarkerImportedAfterTheGroupEdit() {
+        const string Following = "{\"mode\":\"following\",\"anchor\":{\"type\":\"track\",\"segment\":\"Sitz\",\"end\":\"a\",\"distance\":0},\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}";
+        static void TrackPose(Fixture fixture) => fixture.Tracks.Poses["Sitz|a|0"] = new TrackPose(new[] { 4420.16, 529, 5015.7 }, Identity);
+        foreach (var (line, change, markerState) in new (string Line, Action<JObject> Change, Func<Fixture, bool> MarkerState)[] {
+            ("fixed position changed", entry => NotNull(NotNull(entry["placement"])["position"])[0] = 4463.0, fixture => fixture.Speed.Active),
+            ("changed to following placement", entry => entry["placement"] = JObject.Parse(Following), fixture => fixture.Speed.Active && fixture.Placed.Contains(fixture.Speed)),
+            ("changed to an activity-only entry", entry => { entry.Remove("placement"); entry["active"] = false; }, fixture => !fixture.Speed.Active) }) {
+            var f = new Fixture(); var first = f.Session(out var firstStore, out var firstEditor);
+            Assert(first.Edit(MarkerId(SpeedPath), new Placement(new[] { 4451.0, 11, 5256 }, Turn.Yaw(120)), null).Applied && firstEditor.Save() == null, line + ": fixed marker saved");
+            var g = new Fixture(); TrackPose(g);
+            Assert(g.Engine.Apply(NotNull(firstStore.Patch), "author/pack").Outcomes.Values.All(o => o.Applied), line + ": file applies");
+            var store = new Store { Patch = firstStore.Patch }; var history = new NativeMapEditor();
+            var session = new PatchEditingSession(g.Engine, history, store, LoadedMod.PatcherId, "author/pack"); history.Session = session;
+            static JObject Modifications(string? text) => NotNull((JObject?)JObject.Parse(NotNull(text))["modifications"]);
+            static JProperty EntryFor(string? text, string path) => Modifications(text).Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == path);
+            static bool DependsOn(JProperty entry, string key) => NotNull((JArray?)entry.Value["dependsOn"]).Values<string>().Contains(key);
+            Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied && history.Save() == null, line + ": the group edit is saved");
+            var groupKey = EntryFor(store.Patch, Group).Name;
+            Assert(DependsOn(EntryFor(store.Patch, SpeedPath), groupKey), line + ": the group edit adds the group dependency to the marker");
+
+            var outside = JObject.Parse(NotNull(store.Patch));
+            change((JObject)NotNull((JObject?)outside["modifications"]).Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == SpeedPath).Value);
+            store.Patch = outside.ToString(); session.CheckFileVersion();
+            Assert(session.OpenImport().Applied && NotNull(session.Import).Conflicts.Count == 0 && session.ApplyImport().Applied && markerState(g), line + ": the outside marker change imports");
+            var imported = (JObject)EntryFor(session.ScenePatchFileText, SpeedPath).Value.DeepClone();
+            Assert(DependsOn(EntryFor(session.ScenePatchFileText, SpeedPath), groupKey), line + ": the imported marker keeps the group dependency");
+
+            bool WorldMatchesSavedFile() {
+                using var reloaded = new Fixture(); TrackPose(reloaded);
+                return reloaded.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && markerState(reloaded) && markerState(g)
+                    && Near(reloaded.At(reloaded.Speed), g.At(g.Speed)) && Near(reloaded.Root(), g.Root());
+            }
+            bool KeepsImportedMarker(bool grouped) {
+                var entry = EntryFor(session.ScenePatchFileText, SpeedPath);
+                var expected = (JObject)imported.DeepClone();
+                if (!grouped) expected["dependsOn"] = new JArray(NotNull((JArray?)expected["dependsOn"]).Values<string>().Where(d => d != groupKey));
+                return JToken.DeepEquals(entry.Value, expected) && DependsOn(entry, groupKey) == grouped;
+            }
+            history.Undo();
+            Assert(Modifications(session.ScenePatchFileText).Property(groupKey) == null && KeepsImportedMarker(grouped: false), line + ": Undo removes the group edit and keeps the imported marker");
+            Assert(history.Save() == null && ScenePatchFile.SameContent(store.Patch, session.ScenePatchFileText) && WorldMatchesSavedFile(), line + ": Save after Undo writes a file whose marker applies on reload");
+            history.Redo();
+            Assert(Modifications(session.ScenePatchFileText).Property(groupKey) != null && KeepsImportedMarker(grouped: true), line + ": Redo restores the group edit and the imported marker exactly");
+            Assert(history.Save() == null && ScenePatchFile.SameContent(store.Patch, session.ScenePatchFileText) && WorldMatchesSavedFile(), line + ": Save after Redo writes a file whose marker applies on reload");
+            history.Undo();
+            Assert(KeepsImportedMarker(grouped: false), line + ": a second Undo replays the imported marker exactly");
+        }
+    }
+
     internal static void Run() {
         UndoRestoresTheMarkerDependenciesOfTheFile();
+        UndoKeepsAMarkerImportedAfterTheGroupEdit();
         TurningAboutTheGroupMiddleKeepsBindings();
         SpeedSignGroupsAreGroupsOfTheFamily();
         MovingTheGroupMovesItsMarkersAndPartsTogether();

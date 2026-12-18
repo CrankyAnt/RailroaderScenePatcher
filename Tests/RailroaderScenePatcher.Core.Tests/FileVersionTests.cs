@@ -34,32 +34,53 @@ static class FileVersionTests {
         RepairBackupsKeepTheBytesOfEveryWriter(); VersionChoiceAndBackupLifecycle();
         UseFileAppliesValidEntryBesideMissing(); CorrectedFailedEntryRetries();
         FailedReadWithThrowingReserveCancelsCleanupAndImport(); FilePanelActionsRefuseAFileChangedSinceShown();
+        AReviewAfterThePatchersOwnSaveIsAccepted();
     }
     static void FilePanelActionsRefuseAFileChangedSinceShown() {
         var shownFile = DocWith("", "\"shown\":true,"); var laterFile = DocWith("", "\"later\":true,");
-        foreach (var (name, emptyFile, checkedSince, act) in new (string, bool, bool, Func<PatchEditingSession, string?, Outcome>)[] {
-            ("Use file version", false, true, (session, shown) => session.UseFileVersion(shown)),
-            ("Use file version", false, false, (session, shown) => session.UseFileVersion(shown)),
-            ("Keep editor version", false, true, (session, shown) => session.KeepEditorVersion(shown)),
-            ("Keep editor version", false, false, (session, shown) => session.KeepEditorVersion(shown)),
-            ("Remove all", false, false, (session, shown) => session.RemoveAll(EmptyFileChoice.Remove, shown)),
-            ("Remove all", false, true, (session, shown) => session.RemoveAll(EmptyFileChoice.Remove, shown)),
-            ("Remove empty file on Save", true, false, (session, shown) => session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, shown)),
-            ("Remove empty file on Save", true, true, (session, shown) => session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, shown)) }) {
-            var versionChoice = name.EndsWith("version", StringComparison.Ordinal);
-            var label = name + (checkedSince ? ", file checked again since it was shown" : ", file not checked since it was shown");
+        Func<PatchEditingSession, string?, Outcome> useFile = (session, shown) => session.UseFileVersion(shown), keepEditor = (session, shown) => session.KeepEditorVersion(shown),
+            removeAll = (session, shown) => session.RemoveAll(EmptyFileChoice.Remove, shown), removeEmpty = (session, shown) => session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, shown),
+            keepEmpty = (session, shown) => session.ChooseEmptyFileCleanup(EmptyFileChoice.Keep, shown);
+        foreach (var (name, shows, emptyFile, checkedSince, readFails, act) in new (string, FileVersionState, bool, bool, bool, Func<PatchEditingSession, string?, Outcome>)[] {
+            ("Use file version", FileVersionState.Changed, false, true, false, useFile),
+            ("Use file version", FileVersionState.Changed, false, false, false, useFile),
+            ("Keep editor version", FileVersionState.Changed, false, true, false, keepEditor),
+            ("Keep editor version", FileVersionState.Changed, false, false, false, keepEditor),
+            ("Remove all", FileVersionState.None, false, false, false, removeAll),
+            ("Remove all", FileVersionState.None, false, true, false, removeAll),
+            ("Remove empty file on Save", FileVersionState.None, true, false, false, removeEmpty),
+            ("Remove empty file on Save", FileVersionState.None, true, true, false, removeEmpty),
+            ("Remove empty file on Save", FileVersionState.None, true, false, true, removeEmpty),
+            ("Keep empty file", FileVersionState.None, true, false, false, keepEmpty),
+            ("Keep empty file", FileVersionState.None, true, true, false, keepEmpty),
+            ("Keep empty file", FileVersionState.None, true, false, true, keepEmpty) }) {
+            var label = name + (checkedSince ? ", file checked again since it was shown" : ", file not checked since it was shown") + (readFails ? ", its read fails" : "");
             var store = new Store { Patch = Doc() }; var (_, box, history, session) = Session(store, withBox: true);
             if (!emptyFile) Assert(session.Edit(P, At120, null).Applied, label + ": fixture edit");
-            if (versionChoice) { store.Patch = shownFile; session.CheckFileVersion(); }
+            if (shows == FileVersionState.Changed) { store.Patch = shownFile; session.CheckFileVersion(); }
             var shown = ShownFile.Version(session);
-            Assert(versionChoice ? session.VersionState == FileVersionState.Changed : session.VersionState == FileVersionState.None, label + ": fixture shows the choice");
-            store.Patch = laterFile;
+            Assert(session.VersionState == shows, label + ": fixture shows the choice");
+            store.Patch = laterFile; store.FailRead = readFails;
             if (checkedSince) session.CheckFileVersion();
             var text = session.ScenePatchFileText; var count = session.ModificationCount; var at = box.X; var undo = history.CanUndo;
             var outcome = act(session, shown);
             Assert(!outcome.Applied && outcome.Error != null && session.ScenePatchFileText == text && session.ModificationCount == count && box.X == at
-                && history.CanUndo == undo && !session.HasPendingEmptyFileCleanup && store.Patch == laterFile && session.VersionState == FileVersionState.Changed && !session.CanSaveForReload,
+                && history.CanUndo == undo && !session.HasPendingEmptyFileCleanup && store.Patch == laterFile
+                && session.VersionState == (readFails ? FileVersionState.Repair : FileVersionState.Changed) && !session.CanSaveForReload,
                 label + ": refused without any change: " + outcome.Error);
+        }
+    }
+    static void AReviewAfterThePatchersOwnSaveIsAccepted() {
+        foreach (var (name, emptyFile, act) in new (string, bool, Func<PatchEditingSession, string?, Outcome>)[] {
+            ("Remove all", false, (session, shown) => session.RemoveAll(EmptyFileChoice.Remove, shown)),
+            ("Remove empty file on Save", true, (session, shown) => session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, shown)) }) {
+            var store = new Store { Patch = Doc() }; var (_, _, history, session) = Session(store, withBox: true);
+            Assert(session.Edit(P, At120, null).Applied, name + ": fixture edit");
+            session.BeginSave();
+            if (emptyFile) { history.Undo(); session.BeginSave(); }
+            Assert(store.PatchWrites == (emptyFile ? 2 : 1) && session.ModificationCount == (emptyFile ? 0 : 1), name + ": the patcher's own Save wrote the file");
+            var outcome = act(session, session.ObservedVersion);
+            Assert(outcome.Applied, name + ": a review opened right after Save is accepted: " + outcome.Error);
         }
     }
     static void VersionChoiceAndBackupLifecycle() {

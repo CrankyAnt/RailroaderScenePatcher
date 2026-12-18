@@ -50,21 +50,23 @@ static class LakeSurfaceTests {
         var lake = new StaticBatchedRenderer("Fontana Lake (1)", new[] { Lake, Renderer, Culler });
         var clockFace = new StaticBatchedRenderer("Bryson Depot Clock Face", new[] { Renderer });
         var turned = new[] { 0, 0.7071068, 0, 0.7071068 };
-        foreach (var (name, batched, expected) in new[] {
-            ("lake surface", new[] { lake }, "The lake surface Fontana Lake (1) can't be moved"),
-            ("static-batched scenery", new[] { clockFace }, "draws Bryson Depot Clock Face combined with other scenery"),
-            ("lake below other scenery", new[] { clockFace, lake }, "The lake surface Fontana Lake (1) can't be moved") }) {
+        foreach (var (name, batched, named) in new[] {
+            ("lake surface", new[] { lake }, lake),
+            ("static-batched scenery", new[] { clockFace }, clockFace),
+            ("lake below other scenery", new[] { clockFace, lake }, lake) }) {
+            bool NamesOnly(string? reason) => !String.IsNullOrEmpty(reason) && reason.Contains(named.Name)
+                && batched.Where(other => other.Name != named.Name).All(other => !reason.Contains(other.Name));
             foreach (var (edit, position, rotation) in new[] { ("move", FontanaTarget, Upright), ("rotation", FontanaSerialized, turned) }) {
                 var f = new Lakes(); f.World.StaticBatched[f.Fontana] = batched.ToList();
                 var outcome = f.Engine.Apply(Doc(GroupMod("move-fontana", Fontana1, position, rotation: rotation))).Outcomes["move-fontana"];
-                Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.StaticBatch && (outcome.Error ?? "").Contains(expected)
+                Assert(!outcome.Applied && outcome.Failure == FailureKind.Refused && outcome.RefusalCode == RefusalCode.StaticBatch && NamesOnly(outcome.Error)
                     && f.World.Mutations == 0 && Near(f.At(f.Fontana), FontanaSerialized),
                     "A " + edit + " of " + name + " is refused before mutation with its reason: " + outcome.Failure + " " + outcome.RefusalCode + " " + outcome.Error);
                 var s = new Lakes(); s.World.StaticBatched[s.Fontana] = batched.ToList();
                 var store = new Store(); var mapEditor = new NativeMapEditor(); var editing = new PatchEditingSession(s.Engine, mapEditor, store); mapEditor.Session = editing;
                 var before = editing.ScenePatchFileText;
                 var result = editing.Edit(GroupId(Fontana1), new Placement(position, rotation), null);
-                Assert(!result.Applied && (result.Error ?? "").Contains(expected) && editing.ScenePatchFileText == before && editing.ModificationCount == 0
+                Assert(!result.Applied && NamesOnly(result.Error) && editing.ScenePatchFileText == before && editing.ModificationCount == 0
                     && s.World.Mutations == 0 && !mapEditor.IsDirty && Near(s.At(s.Fontana), FontanaSerialized),
                     "In scene patch editing a " + edit + " of " + name + " is refused and the file and the world stay unchanged: " + result.Error);
             }
