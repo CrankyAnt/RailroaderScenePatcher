@@ -13,10 +13,12 @@ public sealed class DebugOption {
         Available = available;
         var value = settings.InitialValue(Key);
         if (value?.Type == JTokenType.Boolean) stored = (bool)value;
-        else if (value != null) PatcherLog.Warning("The patcher couldn't read " + Key + " in " + ModSettings.FileName + " because the value isn't true or false. Debug logging is off. " + PatcherLog.ReportToAuthor);
+        else if (value != null)
+            settings.Warn(Key, "The patcher couldn't read " + Key + " in " + ModSettings.FileName
+                + " because the value isn't true or false. Debug logging is off. " + PatcherLog.ReportToAuthor);
         Apply();
     }
-    public bool SaveFailed { get; private set; }
+    public bool SaveFailed => settings.SaveFailed(Key);
     public bool Available { get; }
     bool stored;
     public bool On => Available && stored;
@@ -24,11 +26,8 @@ public sealed class DebugOption {
         if (!Available) return;
         stored = on;
         Apply();
-        try {
-            settings.Save(Key, on);
-            SaveFailed = false;
-        } catch (Exception e) {
-            SaveFailed = true;
+        try { settings.Save(Key, on); }
+        catch (Exception e) {
             PatcherLog.Error("The patcher couldn't save " + ModSettings.FileName + ". Debug logging is " + (on ? "on" : "off") + " for this session only. " + PatcherLog.ReportToAuthor, e);
         }
     }

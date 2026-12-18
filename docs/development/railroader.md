@@ -13,6 +13,9 @@ Railroader 0.6.3 behavior the patcher depends on.
 - Map Editor **Save** writes terrain first; a terrain failure skips the map.
 - `MapEditorController` refreshes title and **Save** on `UndoManager.DidChange`, Undo and Redo included.
 - A throwing undo action blocks `UndoManager` until `RemoveAllActions`.
+- Pause-menu **Quit** and the editor menu leave the Map Editor through `GlobalGameManager.ReturnToMainMenu`, skipping `ConfirmExitEditor` and `MapEditor.IsDirty`.
+- Joining another railroad (`LeaveAndJoin`) and `TryLoadSave` call the private `_ReturnToMainMenu` directly; error returns and client disconnects call `ReturnToMainMenu` without user intent.
+- A mod pack reload calls `OnModUnload` and `OnModLoad` again on the same loaded assembly, so its static fields survive.
 
 ## Track and crossings
 

@@ -13,6 +13,7 @@ static class IdPrefixTests {
             EachSettingKeepsTheSharedSettingsFile();
             DebugLoggingAndThePrefixShareTheFile();
             TheDebugOptionDrivesDebugMode();
+            UnsavedValuesLastForTheGameSession();
         } finally { IdPrefix.Remove(); PatcherLog.DebugEnabled = enabled; }
         Console.WriteLine("PASS: each setting reads and rewrites only its own key of the shared settings file");
     }
@@ -24,7 +25,9 @@ static class IdPrefixTests {
 
     sealed class Setting {
         internal string Name = "", Key = "";
-        internal Action<SettingsFile> Load = _ => { };
+        internal Action<SettingsFile, SettingsSession> LoadIn = (_, _) => { };
+        internal Action<SettingsFile> Load => file => LoadIn(file, new SettingsSession());
+        internal Func<bool> SaveFailed = () => false;
         internal Action<bool> Set = _ => { };
         internal Func<bool> IsSet = () => false;
         internal Func<bool> IsDefault = () => false;
@@ -38,7 +41,8 @@ static class IdPrefixTests {
         return new[] {
             new Setting {
                 Name = "debug logging", Key = DebugOption.Key,
-                Load = file => debug = new DebugOption(new ModSettings(file), available: true),
+                LoadIn = (file, session) => debug = new DebugOption(new ModSettings(file, session), available: true),
+                SaveFailed = () => debug?.SaveFailed == true,
                 Set = on => debug?.Set(on),
                 IsSet = () => debug?.On == true,
                 IsDefault = () => debug?.On == false,
@@ -48,7 +52,8 @@ static class IdPrefixTests {
             },
             new Setting {
                 Name = "ID prefix", Key = IdPrefix.Key,
-                Load = file => IdPrefix.Install(new ModSettings(file)),
+                LoadIn = (file, session) => IdPrefix.Install(new ModSettings(file, session)),
+                SaveFailed = () => IdPrefix.SaveFailed,
                 Set = on => IdPrefix.Remember(on ? "CA" : IdPrefix.Default),
                 IsSet = () => IdPrefix.Current == "CA",
                 IsDefault = () => IdPrefix.Current == "SP",
@@ -100,7 +105,7 @@ static class IdPrefixTests {
 
     static void DebugLoggingAndThePrefixShareTheFile() {
         var shared = new SettingsFile { Text = "{\"someoneElse\":3,\"debugLogging\":true}" };
-        var settings = new ModSettings(shared);
+        var settings = new ModSettings(shared, new SettingsSession());
         var debug = new DebugOption(settings, available: true);
         IdPrefix.Install(settings); IdPrefix.Remember("CA");
         Assert(StoredOn(shared.Text) && Stored(shared.Text) == "CA", "The prefix keeps debug logging");
@@ -116,11 +121,43 @@ static class IdPrefixTests {
     }
 
     static void TheDebugOptionDrivesDebugMode() {
-        var option = new DebugOption(new ModSettings(new SettingsFile()), available: true);
+        var option = new DebugOption(new ModSettings(new SettingsFile(), new SettingsSession()), available: true);
         option.Set(true); Assert(PatcherLog.DebugEnabled, "Switching on enables debug mode");
         option.Set(false); Assert(!PatcherLog.DebugEnabled, "Switching off disables debug mode");
-        var stored = new SettingsFile { Text = "{\"debugLogging\":true}" }; var unavailable = new DebugOption(new ModSettings(stored), available: false);
+        var stored = new SettingsFile { Text = "{\"debugLogging\":true}" };
+        var unavailable = new DebugOption(new ModSettings(stored, new SettingsSession()), available: false);
         unavailable.Set(true);
         Assert(!unavailable.Available && !unavailable.On && !PatcherLog.DebugEnabled && stored.Writes == 0, "Unavailable hook forces player mode");
+    }
+
+    static void UnsavedValuesLastForTheGameSession() {
+        foreach (var setting in Settings())
+            foreach (var (problem, file) in new (string, SettingsFile)[] {
+                ("unreadable file", new SettingsFile { Text = "{\"someoneElse\":3}", FailRead = true }),
+                ("invalid JSON", new SettingsFile { Text = "{broken" }),
+                ("read-only file", new SettingsFile { Text = "{\"someoneElse\":3}", FailWrite = true }) }) {
+                var name = setting.Name + ", " + problem;
+                var session = new SettingsSession();
+                setting.LoadIn(file, session);
+                RecordingLog.Capture(false, () => setting.Set(true));
+                Assert(setting.IsSet() && setting.SaveFailed(), name + ": the unsaved value applies and the save failure is known");
+                for (var reload = 1; reload <= 3; reload++) {
+                    IdPrefix.Remove();
+                    setting.LoadIn(file, session);
+                    Assert(setting.IsSet() && setting.SaveFailed(),
+                        name + ": the unsaved value and its save failure survive mod reload " + reload);
+                }
+                setting.LoadIn(file, new SettingsSession());
+                Assert(setting.IsDefault() && !setting.SaveFailed(), name + ": a new game session starts from the file");
+
+                file.FailRead = false; file.FailWrite = false; file.Text = "{\"someoneElse\":3}";
+                setting.LoadIn(file, session);
+                setting.Set(false);
+                Assert(file.Writes == 1 && setting.StoredDefault(NotNull(file.Text)) && !setting.SaveFailed(),
+                    name + ": a later successful save ends the session-only value");
+                file.Text = "{\"someoneElse\":3,\"" + setting.Key + "\":" + (setting.Key == IdPrefix.Key ? "\"CA\"" : "true") + "}";
+                setting.LoadIn(file, session);
+                Assert(setting.IsSet() && !setting.SaveFailed(), name + ": after a successful save the file decides again");
+            }
     }
 }

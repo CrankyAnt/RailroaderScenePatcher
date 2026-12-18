@@ -73,24 +73,35 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
     UiAct[] Acts(FilePanelState.Kind kind, MapEditorAttachment editor) {
         var current = editor.Session;
         var version = current.ObservedVersion;
-        Action Current(Action<MapEditorAttachment> run) => () => {
-            if (attachment() is { } now && !FilePanelState.Late(kind, version, now.Session.FilePanelSnapshot)) run(now);
-        };
+        UiAct Current(string label, string tip, string? reason, Action<MapEditorAttachment> run) =>
+            ScenePatcherUi.Slot(label, tip, reason, () => {
+                if (attachment() is not { } now) return;
+                if (FilePanelState.LateRefusal(kind, version, now.Session.FilePanelSnapshot) is not { } late) { run(now); return; }
+                feedback.ObserveFileVersion(now.Session.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
+                feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, label, late);
+                session.VersionChanged();
+                ui.Presentation?.RequestRefresh();
+            });
+        const string KeepEditorTip = "Continue editing with your current version.";
         switch (kind) {
             case FilePanelState.Kind.VersionChoice: return new[] {
-                ScenePatcherUi.Slot(FilePanelState.UseFile, "Use the changes from the file on disk.", null, Current(now => recovery.ChooseFileVersion(now, true, version))),
-                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", null, Current(now => recovery.ChooseFileVersion(now, false, version))),
-                ScenePatcherUi.Slot(FilePanelState.Import, "Review which changes to bring into the editor.", null, Current(OpenImport)) };
+                Current(FilePanelState.UseFile, "Use the changes from the file on disk.", null,
+                    now => recovery.ChooseFileVersion(now, true, version)),
+                Current(FilePanelState.KeepEditor, KeepEditorTip, null, now => recovery.ChooseFileVersion(now, false, version)),
+                Current(FilePanelState.Import, "Review which changes to bring into the editor.", null, OpenImport) };
             case FilePanelState.Kind.Repair: return new[] {
-                ScenePatcherUi.Slot(FilePanelState.KeepEditor, "Continue editing with your current version.", !current.VersionFileMissing && current.BackupPreview == null ? "The backup path is unavailable." : null, Current(now => recovery.ChooseFileVersion(now, false, version))),
+                Current(FilePanelState.KeepEditor, KeepEditorTip,
+                    !current.VersionFileMissing && current.BackupPreview == null ? "The backup path is unavailable." : null,
+                    now => recovery.ChooseFileVersion(now, false, version)),
                 ScenePatcherUi.Slot(FilePanelState.Details, "Open Session details to see what needs repair.", null, () => ui.LivePresentation.ToggleDetails()),
                 ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () => {
                     GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.Diagnosis(current.ScenePatchFileDiagnostics, current.VersionMessage, includeTechnicalDetail: true);
                     feedback.Report(ScenePatchFileRecoveryPanel.RecoveryPlace, "Diagnosis copied to the clipboard.", StatusTone.Good);
                 }) };
             case FilePanelState.Kind.Import: return new[] {
-                ScenePatcherUi.Slot(FilePanelState.Import, "Import the listed changes and apply your choices for each conflict.", current.Import?.ApplyRefusal, Current(ApplyImport)),
-                ScenePatcherUi.Slot(FilePanelState.Cancel, "Discard your conflict choices and return to the version options.", null, Current(CancelImport)) };
+                Current(FilePanelState.Import, "Import the listed changes and apply your choices for each conflict.",
+                    current.Import?.ApplyRefusal, ApplyImport),
+                Current(FilePanelState.Cancel, "Discard your conflict choices and return to the version options.", null, CancelImport) };
             default: return Array.Empty<UiAct>();
         }
     }

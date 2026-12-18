@@ -530,6 +530,10 @@ static class PatchEditingTests {
             ("outstanding work after a Save", w => { w.Session.Edit(P, PlacementAt(112), null); w.MapEditor.Save(); w.Session.Edit(P, PlacementAt(120), null); }, true, true),
             ("a pending version choice", w => { w.Store.Patch = DocWith("", "\"other\":true,"); w.Session.CheckFileVersion(); }, false, true),
             ("a file in repair", w => { w.Store.Patch = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{},\"extra\":\"unterminated"; w.Session.CheckFileVersion(); }, false, true),
+            ("Keep editor version after an outside change", w => {
+                w.Store.Patch = DocWith("", "\"other\":true,"); w.Session.CheckFileVersion();
+                w.Session.KeepEditorVersion(w.Session.ObservedVersion);
+            }, true, true),
         }) {
             var w = NewWorld(Doc()); arrange(w);
             Assert((w.Session.ExitWarning(w.MapEditor.NativeDirty) != null) == warns && w.Session.CheckExit(w.MapEditor.NativeDirty).Confirms == prompts, name + ": exit warning and prompt");

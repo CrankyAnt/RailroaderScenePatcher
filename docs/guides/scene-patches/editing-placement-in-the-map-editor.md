@@ -166,7 +166,16 @@ To retry a failed edit, correct it or click **Recheck**. Scene Patcher checks th
 
 ## Leave the native map editor
 
-If unsaved work remains, the exit confirmation names the data that would be discarded. Click **Cancel** to return to the editor or **Exit** to discard it.
+If unsaved work remains, the exit confirmation names the data that would be discarded. Click **Cancel** to return to the editor or **Exit** to discard it. The confirmation appears when you leave in any of these ways:
+
+- Click the editor's close button or close the editor menu.
+- Click **Quit** in the pause menu.
+- Accept an invitation to another railroad. Scene Patcher asks before the game's own join question.
+- Load a save through the game's saves service. The game reports the request as busy, and the save loads only after you click **Exit**.
+
+While the confirmation is open, other ways out do nothing, and the saves service reports further loads as busy. **Exit** continues only the request that opened the confirmation.
+
+If the game returns to the main menu on its own, after an error or a lost connection, it doesn't ask.
 
 For the fields written by Save, see [scene patch file v1](scene-patch-file-v1.md).
 

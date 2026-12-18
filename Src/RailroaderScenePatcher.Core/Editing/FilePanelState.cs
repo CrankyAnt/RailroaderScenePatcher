@@ -31,8 +31,12 @@ internal static class FilePanelState {
         : snapshot.Value.VersionState == FileVersionState.Repair ? Kind.Repair
         : Kind.None;
 
-    internal static bool Late(Kind drawnFor, string? drawnVersion, FilePanelSnapshot? snapshot) =>
-        !snapshot.HasValue || Of(snapshot) != drawnFor || !String.Equals(snapshot.Value.ObservedVersion, drawnVersion, StringComparison.Ordinal);
+    internal static string? LateRefusal(Kind drawnFor, string? drawnVersion, FilePanelSnapshot? snapshot) =>
+        snapshot.HasValue && !String.Equals(snapshot.Value.ObservedVersion, drawnVersion, StringComparison.Ordinal)
+            ? PatchFileVersionAndRecovery.ChangedSinceShown
+        : !snapshot.HasValue || Of(snapshot) != drawnFor ? NoLongerShown
+        : null;
+    internal const string NoLongerShown = "This choice is no longer shown. " + WindowGuidance.ReviewUpdatedChoice;
 
     internal static string? Heading(Kind kind) => kind == Kind.VersionChoice ? "Version choice" : kind == Kind.Repair ? "Repair" : kind == Kind.Import ? "Import" : null;
     internal static string Reason(Kind kind) => kind switch {

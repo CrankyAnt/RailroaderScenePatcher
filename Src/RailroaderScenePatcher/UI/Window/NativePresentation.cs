@@ -669,7 +669,7 @@ internal sealed class NativePresentation : IDisposable {
         view.Ensure<Game.Settings.ScrollRectSettingsApplicator>();
         var scrollRect = view.GetComponent<ScrollRect>();
         if (scrollRect != null) {
-            scrollRect.scrollSensitivity = PlatformWheelStep;
+            scrollRect.scrollSensitivity = WheelStep;
             view.Ensure<WheelFallback>();
         }
         return view;
@@ -707,32 +707,12 @@ internal sealed class NativePresentation : IDisposable {
         } catch { }
     }
 
-    static float nativeStep;
-    static float NativeStep() {
-        if (nativeStep > 0) return nativeStep;
-        try {
-            foreach (var applicator in UnityEngine.Object.FindObjectsByType<Game.Settings.ScrollRectSettingsApplicator>(FindObjectsSortMode.None)) {
-                var rect = applicator == null ? null : applicator.GetComponent<ScrollRect>();
-                if (rect == null || rect.GetComponentInParent<PatcherWindowBase>() != null) continue;
-                if (rect.scrollSensitivity > 1) return nativeStep = rect.scrollSensitivity;
-            }
-        } catch { }
-        return nativeStep = PlatformWheelStep;
-    }
-
-    static float PlatformWheelStep => WindowInput.WheelStep(Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor,
-        Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor);
-
-    const float NativeOutlineViewRowHeight = 26;
+    const float NativeOutlineViewRowHeight = 26, WheelStep = NativeOutlineViewRowHeight * WindowInput.WheelRows;
     void ApplyScrollStep() {
-        var step = NativeStep();
         foreach (var root in new Component?[] { window, details, help }) {
             if (root == null) continue;
-            foreach (var rect in root.GetComponentsInChildren<ScrollRect>(true)) {
-                if (rect == null) continue;
-                var wanted = rect == OutlinerView ? NativeOutlineViewRowHeight * WindowInput.WheelRows : step;
-                if (rect.scrollSensitivity != wanted) rect.scrollSensitivity = wanted;
-            }
+            foreach (var rect in root.GetComponentsInChildren<ScrollRect>(true))
+                if (rect != null && rect.scrollSensitivity != WheelStep) rect.scrollSensitivity = WheelStep;
         }
     }
 

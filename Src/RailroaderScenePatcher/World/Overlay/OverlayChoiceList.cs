@@ -26,7 +26,7 @@ internal sealed class OverlayChoiceList {
     Rect[] visible = Array.Empty<Rect>();
     double[] heights = Array.Empty<double>();
     Rect rowsView, bar;
-    float scroll, maxScroll, grab;
+    float scroll, maxScroll, grab, heldAt;
     bool dragging;
     string? tipShown;
 
@@ -69,8 +69,10 @@ internal sealed class OverlayChoiceList {
 
     internal Rect RowRect(int index) => index >= 0 && index < visible.Length ? visible[index] : default;
 
-    internal void Scroll(float wheel) =>
+    internal void Scroll(float wheel) {
         scroll = WindowInput.WheelOffset(scroll, wheel, RowHeight * WindowInput.WheelRows, maxScroll + rowsView.height, rowsView.height);
+        if (dragging) grab = heldAt - HandleRect().y;
+    }
 
     internal void Press(Vector2 pointer) {
         if (maxScroll <= 0 || !bar.Contains(pointer)) return;
@@ -88,6 +90,7 @@ internal sealed class OverlayChoiceList {
     }
 
     void Drag(Vector2 pointer) {
+        heldAt = pointer.y;
         var travel = bar.height - HandleRect().height;
         scroll = travel <= 0 ? 0 : maxScroll * Mathf.Clamp01((pointer.y - grab - bar.y) / travel);
     }

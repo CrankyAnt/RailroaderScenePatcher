@@ -10,8 +10,6 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
-using UI.CarEditor;
-using UI.Common;
 
 namespace RailroaderScenePatcher.Session;
 
@@ -36,6 +34,8 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
     internal readonly PatchEditingSession Session;
     internal readonly string PatchPath;
     internal readonly EditingFault Fault = new EditingFault();
+    readonly PendingExit pendingExit = new PendingExit();
+    Action? dismissExit;
     internal Action VersionChanged = () => { };
     internal Action<SaveCheck> SaveRefused = _ => { };
     internal string FileLabel => "[" + Session.ScenePatchFileKey + "] scene patch file";
@@ -124,19 +124,32 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
         try { PatcherLog.Debug(() => "Map Editor Undo or Redo step for " + FileLabel + (error == null ? "" : " with error " + PatcherLog.Reason(error, useBaseException: true)) + "; still to save: " + Outstanding() + (Session.IncompleteOperation == null ? "" : "; incomplete: " + Session.IncompleteOperation)); }
         catch (Exception e) { Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? ""); }
     }
-    bool IMapEditorEvents.AllowExitConfirmation() {
+    bool IMapEditorEvents.AllowLeave(Action leave) {
+        if (pendingExit.Open) return false;
         try {
             Session.CheckFileVersion();
             var exit = Session.CheckExit(NativeDirty);
             if (!exit.Confirms) return true;
-            var message = exit.Prompt;
-            Action<int> choose = choice => {
-                if (choice == 1 && DefinitionEditorModeController.IsEditing) DefinitionEditorModeController.ExitEditorMode();
-            };
-            ModalAlertController.Present("Exit Map Editor", message, new[] { (0, "Cancel"), (1, "Exit") }, choose);
+            var question = pendingExit.Ask(leave);
+            dismissExit = MapEditorAccess.AskToExit(exit.Prompt, choice => AnswerExit(question, choice));
             return false;
-        } catch (Exception e) { Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true) ?? ""); return false; }
+        } catch (Exception e) {
+            WithdrawExit();
+            Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            return false;
+        }
+    }
+    void AnswerExit(int question, bool exit) {
+        dismissExit = null;
+        try { pendingExit.Answer(question, exit); }
+        catch (Exception e) { PatcherLog.Error("The game couldn't leave the Map Editor. " + PatcherLog.ReportToAuthor, e); }
+    }
+    void WithdrawExit() {
+        pendingExit.Withdraw();
+        var dismiss = dismissExit;
+        dismissExit = null;
+        dismiss?.Invoke();
     }
     bool IMapEditorEvents.AllowRelaunch(string mapIdentifier) { MapEditorReload.Request(this, mapIdentifier); return false; }
-    public void Dispose() { Manager.DidChange -= handler; }
+    public void Dispose() { Manager.DidChange -= handler; WithdrawExit(); }
 }

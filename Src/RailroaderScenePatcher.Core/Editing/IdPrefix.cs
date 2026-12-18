@@ -16,19 +16,19 @@ public static class IdPrefix {
     public const string Default = "SP", Key = "idPrefix";
     public const char Separator = '_';
     static ModSettings? settings;
-    public static bool SaveFailed { get; private set; }
+    public static bool SaveFailed => settings?.SaveFailed(Key) == true;
     public static string Current { get; private set; } = Default;
 
     public static void Install(ModSettings source) {
         settings = source ?? throw new ArgumentNullException(nameof(source));
-        SaveFailed = false;
         Current = Default;
         var value = source.InitialValue(Key);
         if (value == null) return;
         if (value.Type == JTokenType.String && (string?)value is { } stored && IsValid(stored)) Current = stored;
-        else PatcherLog.Warning("The patcher couldn't read " + Key + " in " + ModSettings.FileName + ". An ID prefix can contain " + Allowed + ". Generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor);
+        else source.Warn(Key, "The patcher couldn't read " + Key + " in " + ModSettings.FileName + ". An ID prefix can contain " + Allowed
+            + ". Generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor);
     }
-    public static void Remove() { settings = null; Current = Default; SaveFailed = false; }
+    public static void Remove() { settings = null; Current = Default; }
 
     /// <summary>The part before the first underscore; null when the ID has no underscore.</summary>
     public static string? Of(string? id) {
@@ -77,11 +77,8 @@ public static class IdPrefix {
         if (!IsValid(prefix)) throw new ArgumentException("An ID prefix can contain " + Allowed, nameof(prefix));
         Current = prefix;
         if (settings == null) return LaterIds;
-        try {
-            settings.Save(Key, prefix == Default ? null : new JValue(prefix));
-            SaveFailed = false;
-        } catch (Exception e) {
-            SaveFailed = true;
+        try { settings.Save(Key, prefix == Default ? null : new JValue(prefix)); }
+        catch (Exception e) {
             PatcherLog.Error("The patcher couldn't save the ID prefix in " + ModSettings.FileName + "; generated IDs start with " + prefix + Separator + " for this session only. " + PatcherLog.ReportToAuthor, e);
             return "Scene Patcher couldn't save the ID prefix, so generated IDs start with " + prefix + Separator + " only until you close the game.";
         }

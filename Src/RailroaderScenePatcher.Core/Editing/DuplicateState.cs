@@ -115,8 +115,8 @@ internal sealed class DuplicateState {
         return EditReasons.Shown(refusal);
     }
     internal const string SelectTitle = "Cancel Duplicate?", KeepChoice = "Keep duplicating", CancelChoice = "Cancel Duplicate";
-    internal static string SelectQuestion(SceneObservation source, string selectedName) =>
-        "Discard the unplaced mod object made from " + source.DisplayName + " and inspect " + selectedName + "?";
+    internal static string SelectQuestion(string sourceName, string selectedName) =>
+        "Discard the unplaced mod object made from " + sourceName + " and inspect " + selectedName + "?";
     internal static string Title(SceneObservation source) => "Duplicating " + source.DisplayName;
 
     internal DuplicateStep Step { get; private set; }

@@ -90,6 +90,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             inspector.ShowTab(before);
             feedback.View(inspector.FeedbackView(), preserve: true);
         }
+        feedback.ClearPlace(GuidedPlace);
         guidedInspectorTab = null; choiceBeforeGuided = null;
         guided.Cancel(); guidedInspection = null; guidedSnap = null;
         guidedFields = guidedBefore = Array.Empty<string>(); guidedPlacement = null;

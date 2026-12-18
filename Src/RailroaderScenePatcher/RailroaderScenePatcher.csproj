@@ -58,6 +58,8 @@
     <Publicize Include="Core:Core.UndoManager+UndoGroup" />
     <Publicize Include="Railroader:Helpers.WorldTransformer.Shared" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditor._cleanChangeCount" />
+    <Publicize Include="Railroader:UI.Common.ModalAlertController._sessionAlerts" />
+    <Publicize Include="Railroader:UI.Common.ModalAlert.Dismiss" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditor._upgradedOnLoad" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController._window" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditorController._picker" />

@@ -270,8 +270,10 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
         }
     }
     static UnreadableScenePatchFile Protected(string json, string message, string path, string? expected, JToken? token = null, int line = 0, string? technicalDetail = null, bool unreadable = false) =>
-        new UnreadableScenePatchFile(technicalDetail == null ? message : message + ". " + Sentence(technicalDetail),
+        new UnreadableScenePatchFile(
+            unreadable ? message + ". " + (line > 0 ? "Line " + line : "The text") + InvalidJsonCorrection : message,
             ScenePatchFileDiagnostic.Create(json, path, message, expected, token, line, technicalDetail, unreadable));
+    const string InvalidJsonExpected = "Valid JSON", InvalidJsonCorrection = " isn't valid JSON. Correct it outside scene patch editing";
     const string VersionExpected = "Start the file with \"formatVersion\": 1. To read a newer format, use a patcher version that supports it";
     public static ScenePatchFileReading Load(string json) {
         var version = DeclaredVersion(json);
@@ -299,7 +301,8 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
             return loaded;
         } catch (Exception e) when (e is JsonException || e is ArgumentException || e is InvalidOperationException || e is OverflowException) {
             var reader = e as JsonReaderException;
-            return Protected(json, "Unreadable scene patch file", reader?.Path ?? "", null, line: reader?.LineNumber ?? 0, technicalDetail: e.Message, unreadable: true);
+            return Protected(json, "Unreadable scene patch file", reader?.Path ?? "", InvalidJsonExpected, line: reader?.LineNumber ?? 0,
+                technicalDetail: e.Message, unreadable: true);
         }
     }
     public static string? FormatProblem(string json) => DeclaredVersion(json)?.Problem;

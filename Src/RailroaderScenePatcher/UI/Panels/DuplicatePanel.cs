@@ -145,6 +145,9 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
 
     void Cancel() { duplicate.Cancel(); ui.Presentation?.RequestRefresh(); }
 
+    static string SourceName(SceneObservation source) =>
+        source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source);
+
     internal bool AskBeforeOutlinerSelection(object target, string name, Action select) {
         if (duplicate.Source is not { } source || !duplicate.AskBeforeSelecting(target)) return false;
         ui.Presentation?.RequestRefresh();
@@ -162,7 +165,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         try {
             ConfirmDialog.Show(
                 DuplicateState.SelectTitle,
-                DuplicateState.SelectQuestion(source, name),
+                DuplicateState.SelectQuestion(SourceName(source), name),
                 600,
                 (buttons, dismiss) => {
                     buttons.AddButtonMedium(DuplicateState.KeepChoice, () => Choose(false, dismiss));
@@ -184,7 +187,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
 
     void DrawContents(UIPanelBuilder builder, SceneObservation source) {
         ScenePatcherUi.FieldLabel(builder, "Source");
-        Notice(builder, ScenePatcherUi.Breakable(source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source)));
+        Notice(builder, ScenePatcherUi.Breakable(SourceName(source)));
         var crossing = DuplicateState.IsCrossingSource(source);
         foreach (var notice in DuplicateState.ContentsNotices(source)) Notice(builder, notice);
         if (source.Handle is GameObject root && root != null && inventory() is { } current) {

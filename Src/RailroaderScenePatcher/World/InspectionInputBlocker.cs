@@ -44,7 +44,6 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
     internal Action? InspectionClick { get; private set; }
     internal Vector2? WorldClick { get; private set; }
     Vector2? candidate, confirmed;
-    bool choiceWheelShield;
     string? gateProblem, claimProblem;
     internal string? WorldInputProblem => gateProblem ?? claimProblem;
     internal bool Available {
@@ -114,6 +113,7 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         if (group == null) group = root.AddComponent<CanvasGroup>();
         group.alpha = 0; group.interactable = false; group.blocksRaycasts = false;
         foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) { graphic.raycastTarget = false; graphic.enabled = false; }
+        window.DelegateRequestClose = () => { window.CloseWindow(); manager.CloseTopmostWindow(); };
         window.CloseWindow();
     }
     WindowManager? failedManager;
@@ -189,8 +189,6 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         if (canvasRoot == null || parts == null || shield == null) return;
         WorldInputHooks.OverlayShielded = false;
         RefreshRegions?.Invoke();
-        if (choiceWheelShield) SetNativeWindow(false, default);
-        choiceWheelShield = false;
         var position = Input.mousePosition;
         var point = new Vector2(position.x, Screen.height - position.y);
         bool pressed = false, held = false, released = false;
@@ -203,6 +201,9 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         var overPanel = panelOpen && panel.Contains(point);
         var overButton = toggle.Contains(point);
         if (pressed && (overButton || overPanel)) captured = true;
+        var overChoices = !overButton && !overPanel && ChoiceListBounds.Contains(point);
+        var wheel = Input.mouseScrollDelta.y;
+        if (overChoices && wheel != 0) ScrollChoiceList?.Invoke(wheel);
         var primaryPressed = Input.GetMouseButtonDown(0);
         var primaryIdle = !Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0);
         if (primaryIdle) worldCaptured = false;
@@ -213,17 +214,13 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
             try {
                 var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown));
                 var inspectClick = WorldInspecting && !navigating && primaryPressed;
-                var wheel = Input.mouseScrollDelta.y;
-                var choiceWheel = !navigating && wheel != 0 && ChoiceListBounds.Contains(point);
-                if (choiceWheel) {
-                    ScrollChoiceList?.Invoke(wheel);
-                    choiceWheelShield = true;
-                }
                 if (needsWorldShield || inspectClick) {
                     parts.DragImage.raycastTarget = false;
                     bool overUi = GameInput.IsMouseOverUI(out _, out _)
                         || GameInput.IsScreenPointOverUI((Vector2)position, true);
-                    bool overWorld = GameInput.IsMouseOverGameWindow(null);
+                    var boundary = nativeWindow;
+                    bool overWorld = GameInput.IsMouseOverGameWindow(null)
+                        || overChoices && boundary != null && GameInput.IsMouseOverGameWindow(boundary);
                     if (!overUi && overWorld) {
                         worldHoverShield = needsWorldShield;
                         if (inspectClick) {
@@ -242,8 +239,8 @@ public sealed class InspectionInputBlocker : MonoBehaviour {
         }
         WorldInputHooks.OverlayShielded = !navigating && WorldInspecting && shield.Captured;
         SetRegions(panelOpen, panel, toggle);
-        SetNativeWindow(captured || overButton || overPanel || choiceWheelShield,
-            captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : choiceWheelShield ? ChoiceListBounds : toggle);
+        SetNativeWindow(captured || overButton || overPanel || overChoices,
+            captured ? new Rect(0, 0, Screen.width, Screen.height) : overPanel ? panel : overChoices ? ChoiceListBounds : toggle);
     }
     void LateUpdate() {
         if (candidate == null) return;

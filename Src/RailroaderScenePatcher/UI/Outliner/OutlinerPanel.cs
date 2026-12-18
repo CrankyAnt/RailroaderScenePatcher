@@ -290,7 +290,10 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
                     }
                     return;
                 }
-                ui.LivePresentation.Action(() => { if (!session.AskBeforeSelecting(observation, observation.DisplayName, () => SelectRow(observation, true))) SelectRow(observation, false); })();
+                ui.LivePresentation.Action(() => {
+                    if (!session.AskBeforeSelecting(observation, OutlinerGrouping.RowName(observation), () => SelectRow(observation, true)))
+                        SelectRow(observation, false);
+                })();
                 if (ReferenceEquals(selected(), observation)) clickedSelection = observation;
                 else RebuildRows();
             });

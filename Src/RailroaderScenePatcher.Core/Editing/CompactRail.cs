@@ -236,8 +236,6 @@ internal static class WindowInput {
         }
     }
 
-    internal static float WheelStep(bool windows, bool mac) => windows ? 20 : mac ? 2 : 1;
-
     internal static float WheelOffset(float offset, float notches, float step, float contentHeight, float viewHeight) =>
         Math.Min(Math.Max(0, offset - notches * step), Math.Max(0, contentHeight - viewHeight));
 

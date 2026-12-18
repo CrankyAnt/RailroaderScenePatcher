@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System.Reflection;
 using System;
 using Core;
 using Game.MapEditor;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
+using GameManager = UI.Menu.GlobalGameManager;
 
 namespace RailroaderScenePatcher.Railroader;
 
@@ -16,7 +18,7 @@ internal interface IMapEditorEvents {
     bool IsDirty();
     bool BeforeHistory(bool undo);
     void AfterHistory(Exception? error);
-    bool AllowExitConfirmation();
+    bool AllowLeave(Action leave);
     bool AllowRelaunch(string mapIdentifier);
 }
 
@@ -55,6 +57,7 @@ internal static class MapEditorEditingHooks {
     static HarmonyScope? harmony;
     static IMapEditorEvents? attached;
     static object? attachedMapEditor, attachedManager;
+    static bool leaving;
     internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
     internal static IMapEditorEvents? Attached => attached;
 
@@ -67,7 +70,12 @@ internal static class MapEditorEditingHooks {
                 patcher.Patch(targets.IsDirty, postfix: Method(nameof(AfterIsDirty)));
                 patcher.Patch(targets.Undo, prefix: Method(nameof(BeforeUndo)), finalizer: Method(nameof(HistoryFinalizer)));
                 patcher.Patch(targets.Redo, prefix: Method(nameof(BeforeRedo)), finalizer: Method(nameof(HistoryFinalizer)));
-                patcher.Patch(targets.ConfirmExit, prefix: Method(nameof(BeforeConfirmExit)));
+                patcher.Patch(targets.ConfirmExit, prefix: Method(nameof(BeforeExitEditor)));
+                var leave = MapEditorAccess.LeaveHookTargets();
+                patcher.Patch(leave.PauseQuit, prefix: Method(nameof(BeforeDeliberateLeave)));
+                patcher.Patch(leave.JoinPrompt, prefix: Method(nameof(BeforeDeliberateLeave)));
+                patcher.Patch(leave.EditorExit, prefix: Method(nameof(BeforeExitEditor)));
+                patcher.Patch(leave.LoadSave, prefix: Method(nameof(BeforeLoadSave)));
             });
             Installation = HookInstall.Installed;
         } catch (Exception e) {
@@ -76,7 +84,7 @@ internal static class MapEditorEditingHooks {
     }
 
     internal static void Remove() {
-        attached = null; attachedMapEditor = null; attachedManager = null;
+        attached = null; attachedMapEditor = null; attachedManager = null; leaving = false;
         harmony?.Dispose();
         harmony = null;
         Installation = Installation.Removed();
@@ -129,9 +137,29 @@ internal static class MapEditorEditingHooks {
         return __exception;
     }
 
-    static bool BeforeConfirmExit() {
+    static bool BeforeExitEditor() => AllowLeave(MapEditorAccess.ExitEditor);
+
+    static bool BeforeDeliberateLeave(object __instance, object[] __args, MethodBase __originalMethod) {
+        var args = (object[])__args.Clone();
+        return AllowLeave(() => __originalMethod.Invoke(__instance, args));
+    }
+
+    static bool BeforeLoadSave(GameManager __instance, string railroadPath, string saveSlug, ref GameManager.LoadSaveRefusal __result) {
+        if (AllowLeave(() => {
+            var refusal = __instance.TryLoadSave(railroadPath, saveSlug);
+            if (refusal != GameManager.LoadSaveRefusal.None)
+                PatcherLog.Warning("The game didn't load the requested save: " + refusal + ".");
+        })) return true;
+        __result = GameManager.LoadSaveRefusal.Busy;
+        return false;
+    }
+
+    static bool AllowLeave(Action leave) {
         var events = attached;
-        return events == null || events.AllowExitConfirmation();
+        return leaving || events == null || events.AllowLeave(() => {
+            leaving = true;
+            try { leave(); } finally { leaving = false; }
+        });
     }
 }
 

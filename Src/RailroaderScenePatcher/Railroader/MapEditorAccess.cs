@@ -12,8 +12,11 @@ using Game.MapEditor;
 using Game.State;
 using Game;
 using HarmonyLib;
+using UI.Common;
 using UI.Gizmos;
 using UnityEngine;
+using EditorMode = UI.CarEditor.DefinitionEditorModeController;
+using GameManager = UI.Menu.GlobalGameManager;
 
 namespace RailroaderScenePatcher.Railroader;
 
@@ -23,6 +26,8 @@ internal static class MapEditorAccess {
     static readonly bool hasUndoStacks = MemberCheck.Field<UndoManager>("_undoStack", typeof(IEnumerable))
         && MemberCheck.Field<UndoManager>("_redoStack", typeof(IEnumerable))
         && MemberCheck.Property(typeof(UndoManager).GetNestedType("UndoGroup", BindingFlags.Public | BindingFlags.NonPublic), "Actions", typeof(IEnumerable<Action>));
+    static readonly bool hasSessionAlerts = MemberCheck.Field<ModalAlertController>("_sessionAlerts", typeof(List<ModalAlert>))
+        && MemberCheck.Method<ModalAlert>("Dismiss", typeof(void));
     static readonly bool hasMapEditorDirtyFields = MemberCheck.Field<MapEditor>("_cleanChangeCount", typeof(int))
         && MemberCheck.Field<MapEditor>("_upgradedOnLoad", typeof(bool));
     static readonly bool hasControllerPicker = MemberCheck.Method(MemberCheck.FieldType<MapEditorController>("_picker"), "PickBest", null, typeof(Vector2))
@@ -185,6 +190,30 @@ internal static class MapEditorAccess {
             throw new MissingMethodException("Native map editor Save, history or exit functions unavailable");
         return (save, dirty, undo, redo, exit);
     }
+
+    internal static (MethodInfo PauseQuit, MethodInfo EditorExit, MethodInfo JoinPrompt, MethodInfo LoadSave) LeaveHookTargets() {
+        var quit = HarmonyHost.FindMethod(typeof(PauseMenu), "_Quit", typeof(bool));
+        var exit = HarmonyHost.FindMethod(typeof(EditorMode), nameof(EditorMode.ExitEditorMode));
+        var join = HarmonyHost.FindMethod(typeof(GameManager), "ConfirmLeaveToJoin", typeof(global::Network.JoinLink));
+        var load = HarmonyHost.FindMethod(typeof(GameManager), nameof(GameManager.TryLoadSave), typeof(string), typeof(string));
+        if (quit == null || exit == null || join == null || load == null)
+            throw new MissingMethodException("Native pause menu quit, editor exit, railroad join or save load functions unavailable");
+        return (quit, exit, join, load);
+    }
+
+    internal static Action AskToExit(string message, Action<bool> answer) {
+        var buttons = new[] { (0, "Cancel"), (1, "Exit") };
+        ModalAlertController.PresentForSession("Exit Map Editor", message, buttons, (int choice) => answer(choice == 1));
+        if (!hasSessionAlerts) return () => { };
+        var alert = LastSessionAlert();
+        if (alert == null) return () => { };
+        return () => { if (alert != null) DismissAlert(alert); };
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static ModalAlert? LastSessionAlert() => ModalAlertController.Shared._sessionAlerts.LastOrDefault();
+    [MethodImpl(MethodImplOptions.NoInlining)] static void DismissAlert(ModalAlert alert) => alert.Dismiss();
+
+    internal static void ExitEditor() { if (EditorMode.IsEditing) EditorMode.ExitEditorMode(); }
 
     internal static (MethodInfo Method, Func<object?, MapEditor?> ReadMapEditor) FindSaveClickTarget() {
         var save = HarmonyHost.FindMethod(typeof(MapEditor), nameof(MapEditor.Save))

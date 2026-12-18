@@ -18,6 +18,7 @@ internal static class PreferencesModsTab {
     const string TabId = "ashenmare.mods";
     static Action<UIPanelBuilder>? section;
     static DebugOption? option;
+    static readonly SettingsSession gameSession = new SettingsSession();
     static readonly UIState<bool> expanded = new UIState<bool>(true);
     internal const string Title = "Scene Patcher";
     internal const string DebugLabel = "Debug logging";
@@ -39,7 +40,7 @@ internal static class PreferencesModsTab {
             section = null;
             PatcherLog.Warning("The patcher couldn't add the Scene Patcher section to Preferences > Mods. " + PatcherLog.ReportToAuthor, e);
         }
-        var settings = new ModSettings(new SettingsFile(path));
+        var settings = new ModSettings(new SettingsFile(path), gameSession);
         option = new DebugOption(settings, available);
         return settings;
     }
