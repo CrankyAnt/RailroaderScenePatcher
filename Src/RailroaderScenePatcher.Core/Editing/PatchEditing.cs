@@ -232,7 +232,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     readonly PatchImportCoordinator imports;
     readonly EmptyFileCleanupCoordinator cleanup;
     bool historyExecuting, alignNativeCleanPending;
-    readonly ConditionalWeakTable<Action, object> patchActions = new ConditionalWeakTable<Action, object>();
+    readonly ConditionalWeakTable<Action, Action<StepEffect>> patchActions = new ConditionalWeakTable<Action, Action<StepEffect>>();
     long savedNativeIdentity;
     ScenePatchFile? scenePatchFile;
     readonly List<string> written = new List<string>();
@@ -251,18 +251,30 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     internal Action<string, StatusTone>? HistoryNotice { get; set; }
     public Action? OutstandingMayHaveChanged { get; set; }
 
-    void RegisterPatchAction(Action action, string name) {
+    sealed class StepEffect {
+        internal readonly HashSet<string> Removed = new HashSet<string>(StringComparer.Ordinal);
+        internal readonly Dictionary<string, JObject> Written = new Dictionary<string, JObject>(StringComparer.Ordinal);
+    }
+
+    void RegisterPatchAction(Action action, string name, Action<StepEffect> effect) {
+        patchActions.Add(action, effect);
         if (cleanup.TryCaptureAction(action)) return;
-        patchActions.Add(action, new object());
         history.Register(action, name);
     }
 
-    void RecordStep(string name, string key, Action<int, int> replay) {
+    void RegisterPatchBatch(Action action, string name, IReadOnlyList<Action> parts) => RegisterPatchAction(action, name, step => {
+        foreach (var part in parts)
+            if (patchActions.TryGetValue(part, out var effect)) effect(step);
+    });
+
+    void RecordStep(string name, string key, Action<int, int> replay, Action<StepEffect, int, int> effect) {
         var generation = versionRecovery.VersionGeneration;
         var keyGeneration = imports.KeyGeneration(key);
         imports.RecordStepKey(key);
-        RegisterPatchAction(() => replay(generation, keyGeneration), name);
+        RegisterPatchAction(() => replay(generation, keyGeneration), name, step => effect(step, generation, keyGeneration));
     }
+
+    bool StepIsCurrent(string key, int generation, int keyGeneration) => generation == versionRecovery.VersionGeneration && keyGeneration == imports.KeyGeneration(key);
 
     void AdoptSavedText(string? text) { diskText = text; saved = text == null ? null : PreservingJson.Parse(text).Root; comparedVersion = -1; }
     void NotifyModObjectsChanged() => Notify("mod object change", () => ModObjectsChanged?.Invoke());
@@ -310,11 +322,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     /// <summary>Applies the file version; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
-    public Outcome UseFileVersion(string? shownVersion) =>
-        versionRecovery.UseFileVersion(shownVersion, scenePatchFile, CheckFileVersion, key => NotAppliedOf(key) != null,
-            (target, resolved, key, item) => Commit(target, resolved, null, key, item, null),
+    public Outcome UseFileVersion(string? shownVersion) {
+        var replaced = new HashSet<string>(scenePatchFile?.Modifications.Properties().Select(p => p.Name) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+        return versionRecovery.UseFileVersion(shownVersion, scenePatchFile, CheckFileVersion, key => NotAppliedOf(key) != null,
+            (target, resolved, key, item) => Commit(target, resolved, null, key, item, null, removedTogether: replaced),
             (loaded, text) => { scenePatchFile = loaded; AdoptSavedText(text); imports.ResetStartState(loaded); imports.ClearStepKeys(); imports.CancelImport(); ResetApplied(loaded.Modifications); },
             original => scenePatchFile = original);
+    }
 
     bool HasMapEdits(bool nativeDirty) => nativeDirty || identity.Current != savedIdentity || unrecovered != null || uncertain;
 
@@ -372,7 +386,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (choice is not { } chosen) return Remove(target, inspected);
         if (chosen == EmptyFileChoice.Cancel) return new Outcome();
         if (CleanupForRemoval(target) == null) return new Outcome { Error = CleanupReviewChanged };
-        return cleanup.ApplyRemoval(chosen, "Remove scene modification", () => Remove(target, inspected), () => versionRecovery.VersionGeneration, RegisterPatchAction);
+        return cleanup.ApplyRemoval(chosen, "Remove scene modification", () => Remove(target, inspected), () => versionRecovery.VersionGeneration, RegisterPatchBatch);
     }
 
     public Outcome RemoveTogether(IReadOnlyList<TargetIdentity> targets, InspectedTarget? inspected, EmptyFileChoice? choice = null) {
@@ -389,9 +403,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var priorSteps = imports.SnapshotStepKeys();
         if (choice.HasValue) {
             if (CleanupForRemoval(targets) == null) return new Outcome { Error = CleanupReviewChanged };
-            return cleanup.ApplyRemoval(choice.Value, "Remove scene modification", RemoveEach, () => versionRecovery.VersionGeneration, RegisterPatchAction, () => imports.RestoreStepKeys(priorSteps));
+            return cleanup.ApplyRemoval(choice.Value, "Remove scene modification", RemoveEach, () => versionRecovery.VersionGeneration, RegisterPatchBatch, () => imports.RestoreStepKeys(priorSteps));
         }
-        return cleanup.RunBatch("Remove scene modification", RemoveEach, RegisterPatchAction, () => imports.RestoreStepKeys(priorSteps));
+        return cleanup.RunBatch("Remove scene modification", RemoveEach, RegisterPatchBatch, () => imports.RestoreStepKeys(priorSteps));
     }
 
     /// <summary>Records the empty-file choice; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
@@ -399,7 +413,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (choice == EmptyFileChoice.Cancel) return new Outcome { Applied = true, Unchanged = true };
         if (ChangedSinceShown(shownVersion) || !CanOfferEmptyFileCleanup) return new Outcome { Error = CleanupReviewChanged };
         if (choice == EmptyFileChoice.Keep) return new Outcome { Applied = true, Unchanged = true };
-        return cleanup.ApplyRemoval(choice, "Remove empty scene patch file on Save", () => new Outcome { Applied = true }, () => versionRecovery.VersionGeneration, RegisterPatchAction);
+        return cleanup.ApplyRemoval(choice, "Remove empty scene patch file on Save", () => new Outcome { Applied = true }, () => versionRecovery.VersionGeneration, RegisterPatchBatch);
     }
 
     /// <summary>Removes every modification; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
@@ -407,7 +421,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (choice == EmptyFileChoice.Cancel) return new Outcome();
         if (ChangedSinceShown(shownVersion) || !CanChooseCleanup || ModificationCount == 0) return new Outcome { Error = CleanupReviewChanged };
         var priorSteps = imports.SnapshotStepKeys();
-        return cleanup.ApplyRemoval(choice, RemoveAllName, RemoveAllEntries, () => versionRecovery.VersionGeneration, RegisterPatchAction, () => imports.RestoreStepKeys(priorSteps));
+        return cleanup.ApplyRemoval(choice, RemoveAllName, RemoveAllEntries, () => versionRecovery.VersionGeneration, RegisterPatchBatch, () => imports.RestoreStepKeys(priorSteps));
     }
 
     Outcome RemoveAllEntries() {
@@ -430,13 +444,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 var resolved = Resolve(target);
                 if (CleanupUnverified(target, resolved)) throw CleanupUnverifiedRefusal();
                 if (value[ModObjects.SourceMember] != null) {
-                    var withdrawn = WithdrawModObject(key, target);
-                    RecordStep(RemoveAllName, key, (g, kg) => ReplayModObject(RemoveAllName, key, target, withdrawn, g, kg));
+                    var withdrawn = WithdrawModObject(key, target, null);
+                    RecordStep(RemoveAllName, key, (g, kg) => ReplayModObject(RemoveAllName, key, target, withdrawn, NoParts, g, kg), (step, g, kg) => ModObjectEffect(step, key, withdrawn, NoParts, g, kg));
                 } else {
                     if (resolved == null) throw new InvalidOperationException("The patcher couldn't find the object for modification " + key + ".");
                     scene.Preflight(resolved);
                     var priorDependents = Commit(target, resolved, null, key, value, null);
-                    RecordStep(RemoveAllName, key, (g, kg) => Replay(RemoveAllName, key, target, value, priorDependents, g, kg));
+                    RecordStep(RemoveAllName, key, (g, kg) => Replay(RemoveAllName, key, target, value, priorDependents, g, kg), (step, g, kg) => ReplayEffect(step, key, value, priorDependents, g, kg));
                 }
             }
             outcome.Applied = true;
@@ -453,13 +467,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     void ReplayUnappliedRemoval(string key, JObject? value, string reason, int generation, int keyGeneration) {
         var current = value;
-        if (generation == versionRecovery.VersionGeneration && keyGeneration == imports.KeyGeneration(key)) {
+        if (StepIsCurrent(key, generation, keyGeneration)) {
             var file = Editable;
             current = file.Modifications[key] as JObject;
             file.Replace(key, value);
             if (value != null) Refuse(key, value, reason);
         }
-        RegisterPatchAction(() => ReplayUnappliedRemoval(key, current, reason, generation, keyGeneration), RemoveAllName);
+        RegisterPatchAction(() => ReplayUnappliedRemoval(key, current, reason, generation, keyGeneration), RemoveAllName, step => {
+            if (current == null && StepIsCurrent(key, generation, keyGeneration) && scenePatchFile?.Modifications[key] != null) step.Removed.Add(key);
+        });
     }
 
     public bool IsModObject(TargetIdentity? target) => ModObjectOperations.ModObjectKey(scenePatchFile, target) != null;
@@ -473,7 +489,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var (key, identity, value) = ModObjectOperations.PreparePlacement(Editable, engine, scenePatchFileKey, inspectedObject, placement, inspected, group, next, mastController, NewId, () => FileMarkerIds());
             outcome.Target = identity;
             outcome.ResolvedTarget = EstablishModObject(key, identity, value);
-            RecordStep(name, key, (g, kg) => ReplayModObject(name, key, identity, null, g, kg));
+            RecordStep(name, key, (g, kg) => ReplayModObject(name, key, identity, null, NoParts, g, kg), (step, g, kg) => ModObjectEffect(step, key, null, NoParts, g, kg));
             outcome.Applied = true;
         } catch (Exception e) { Fail(outcome, e); }
         if (outcome.Applied || outcome.Failure == FailureKind.IncompleteCleanup) NotifyModObjectsChanged();
@@ -511,18 +527,25 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var identity = PatchEngine.Parse(Entry(Editable, key), scenePatchFileKey, key).Identity;
             var resolved = Resolve(identity);
             if (resolved != null) inspected?.Validate(scene, target, resolved);
-            var entries = WithdrawModObject(key, identity);
-            RecordStep(name, key, (g, kg) => ReplayModObject(name, key, identity, entries, g, kg));
+            var entries = WithdrawModObject(key, identity, null);
+            RecordStep(name, key, (g, kg) => ReplayModObject(name, key, identity, entries, NoParts, g, kg), (step, g, kg) => ModObjectEffect(step, key, entries, NoParts, g, kg));
             outcome.Applied = true;
             NotifyModObjectsChanged();
         } catch (Exception e) { Fail(outcome, e); }
         return outcome;
     }
 
-    List<KeyValuePair<string, JObject>> WithdrawModObject(string key, TargetIdentity identity) {
+    static readonly IReadOnlyList<(string Key, int Generation)> NoParts = Array.Empty<(string Key, int Generation)>();
+
+    List<string> OwnedParts(IReadOnlyList<(string Key, int Generation)> owned) =>
+        owned.Where(part => part.Generation == imports.KeyGeneration(part.Key) && scenePatchFile?.Modifications[part.Key] != null).Select(part => part.Key).ToList();
+
+    List<KeyValuePair<string, JObject>> WithdrawModObject(string key, TargetIdentity identity, IReadOnlyList<(string Key, int Generation)>? owned) {
         var file = Editable;
         var inside = ModObjectOperations.ModObjectChildKeys(file, key, identity.Path);
-        CheckDependentsBeforeRemoval(key, inside);
+        if (owned != null) inside = inside.Intersect(OwnedParts(owned), StringComparer.Ordinal).ToList();
+        var dependents = RemainingDependents(key, inside);
+        if (dependents.Count != 0) throw new InvalidOperationException(DependentRefusal(key, dependents));
         var resolved = Resolve(identity);
         if (resolved != null) engine.RemoveModObject(scenePatchFileKey, key, resolved);
         var entries = new List<KeyValuePair<string, JObject>>();
@@ -549,19 +572,29 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
     }
 
-    void ReplayModObject(string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>>? entries, int generation, int keyGeneration) {
-        if (generation != versionRecovery.VersionGeneration || keyGeneration != imports.KeyGeneration(key)) {
-            RegisterPatchAction(() => ReplayModObject(name, key, identity, entries, generation, keyGeneration), name);
+    void ModObjectEffect(StepEffect step, string key, List<KeyValuePair<string, JObject>>? entries, IReadOnlyList<(string Key, int Generation)> owned, int generation, int keyGeneration) {
+        if (entries != null || !StepIsCurrent(key, generation, keyGeneration) || scenePatchFile?.Modifications[key] == null) return;
+        step.Removed.Add(key);
+        step.Removed.UnionWith(OwnedParts(owned));
+    }
+
+    void ReplayModObject(string name, string key, TargetIdentity identity, List<KeyValuePair<string, JObject>>? entries, IReadOnlyList<(string Key, int Generation)> owned, int generation, int keyGeneration) {
+        if (!StepIsCurrent(key, generation, keyGeneration)) {
+            RegisterPatchAction(() => ReplayModObject(name, key, identity, entries, owned, generation, keyGeneration), name, step => ModObjectEffect(step, key, entries, owned, generation, keyGeneration));
             NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
             return;
         }
         List<KeyValuePair<string, JObject>>? inverse;
+        var inverseOwned = NoParts;
         try {
-            if (entries == null) inverse = WithdrawModObject(key, identity);
-            else { ReinstateModObject(key, identity, entries); inverse = null; }
+            if (entries == null) inverse = WithdrawModObject(key, identity, owned);
+            else {
+                ReinstateModObject(key, identity, entries); inverse = null;
+                inverseOwned = entries.Skip(1).Select(entry => (entry.Key, imports.KeyGeneration(entry.Key))).ToList();
+            }
             NotifyModObjectsChanged();
         } catch (Exception e) {
-            inverse = entries;
+            inverse = entries; inverseOwned = owned;
             uncertain = true;
             IncompleteOperation = name + " couldn't be reversed or reapplied: " + PatcherLog.Reason(e) + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
             if (e is AttemptFailure attempt && attempt.Kind == FailureKind.IncompleteCleanup) {
@@ -569,7 +602,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 NotifyModObjectsChanged();
             }
         }
-        RegisterPatchAction(() => ReplayModObject(name, key, identity, inverse, generation, keyGeneration), name);
+        RegisterPatchAction(() => ReplayModObject(name, key, identity, inverse, inverseOwned, generation, keyGeneration), name, step => ModObjectEffect(step, key, inverse, inverseOwned, generation, keyGeneration));
     }
 
     internal FileVersionSnapshot FileVersionSnapshot => new FileVersionSnapshot(this, VersionState, VersionMessage, LastBackup, ScenePatchFileDiagnostics.Count != 0);
@@ -1454,10 +1487,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             value = WithMarkerGroupDependency(value, resolved, existing);
             if (value != null && ineffective is { Reason: { } reason } blocked)
                 throw new InvalidOperationException("Modification " + blocked.Key + " is not effective because " + reason + ". Correct that first. Nothing was changed");
-            if (value == null && existing != null) {
-                var key = ScenePatchFile.Key(existing);
-                CheckDependentsBeforeRemoval(key, MarkerGroupDependents(target, resolved, key, existing, null).Select(entry => entry.Key));
-            }
             if (value != null && existing != null) {
                 if (value.Parent != null) value = (JObject)value.DeepClone();
                 PreservingJson.KeepStoredPrecision(existing, value);
@@ -1469,7 +1498,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 PreservingJson.KeepLiterals(existing, value);
             }
             var priorDependents = Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation);
-            RecordStep(name, slot, (g, kg) => Replay(name, slot, target, existing, priorDependents, g, kg));
+            RecordStep(name, slot, (g, kg) => Replay(name, slot, target, existing, priorDependents, g, kg), (step, g, kg) => ReplayEffect(step, slot, existing, priorDependents, g, kg));
             outcome.Applied = true;
         } catch (Exception e) { Fail(outcome, e); }
         return outcome;
@@ -1549,12 +1578,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return changed;
     }
 
-    IEnumerable<(string Key, JObject Value)> DependentsToWrite(TargetIdentity identity, object target, string key, JObject? current, JObject? value, IReadOnlyList<RecordedEntry>? recorded) {
-        var computed = MarkerGroupDependents(identity, target, key, current, value);
-        if (recorded == null) return computed;
+    IEnumerable<(string Key, JObject Value)> DependentsToWrite(TargetIdentity identity, object target, string key, JObject? current, JObject? value, IReadOnlyList<RecordedEntry>? recorded) =>
+        recorded == null ? MarkerGroupDependents(identity, target, key, current, value)
+            : RecordedDependentsToWrite(key, value, recorded, () => MarkerGroupDependents(identity, target, key, current, value));
+
+    IEnumerable<(string Key, JObject Value)> RecordedDependentsToWrite(string key, JObject? value, IReadOnlyList<RecordedEntry> recorded, Func<IEnumerable<(string Key, JObject Value)>> markerGroupDependents) {
         var superseded = new HashSet<string>(recorded.Where(entry => entry.Generation != imports.KeyGeneration(entry.Key)).Select(entry => entry.Key), StringComparer.Ordinal);
         var exact = recorded.Where(entry => !superseded.Contains(entry.Key)).Select(entry => (entry.Key, entry.Value));
-        if (value != null) return exact.Concat(computed.Where(entry => superseded.Contains(entry.Key)));
+        if (superseded.Count == 0) return exact;
+        if (value != null) return exact.Concat(markerGroupDependents().Where(entry => superseded.Contains(entry.Key)));
         var released = new List<(string Key, JObject Value)>();
         foreach (var entry in recorded) {
             if (!superseded.Contains(entry.Key) || Editable.Modifications[entry.Key] is not JObject imported) continue;
@@ -1666,9 +1698,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         internal int Generation => generation;
     }
 
+    void ReplayEffect(StepEffect step, string slot, JObject? value, IReadOnlyList<RecordedEntry> dependents, int generation, int keyGeneration) {
+        if (value != null || !StepIsCurrent(slot, generation, keyGeneration) || scenePatchFile?.Modifications[slot] == null) return;
+        step.Removed.Add(slot);
+        foreach (var (key, written) in RecordedDependentsToWrite(slot, null, dependents, Enumerable.Empty<(string Key, JObject Value)>)) step.Written[key] = written;
+    }
+
     void Replay(string name, string slot, TargetIdentity target, JObject? value, IReadOnlyList<RecordedEntry> dependents, int generation, int keyGeneration) {
-        if (generation != versionRecovery.VersionGeneration || keyGeneration != imports.KeyGeneration(slot)) {
-            RegisterPatchAction(() => Replay(name, slot, target, value, dependents, generation, keyGeneration), name);
+        if (!StepIsCurrent(slot, generation, keyGeneration)) {
+            RegisterPatchAction(() => Replay(name, slot, target, value, dependents, generation, keyGeneration), name, step => ReplayEffect(step, slot, value, dependents, generation, keyGeneration));
             NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
             return;
         }
@@ -1693,7 +1731,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             uncertain = true;
             IncompleteOperation = name + " couldn't be reversed or reapplied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "") + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
         }
-        RegisterPatchAction(() => Replay(name, slot, target, current, priorDependents, generation, keyGeneration), name);
+        RegisterPatchAction(() => Replay(name, slot, target, current, priorDependents, generation, keyGeneration), name, step => ReplayEffect(step, slot, current, priorDependents, generation, keyGeneration));
     }
 
     NotAppliedModification? contentRefusal;
@@ -1775,7 +1813,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     List<RecordedEntry> Commit(TargetIdentity identity, object target, InspectedTarget? inspected, string key, JObject? current, JObject? value,
-        Action? validateBeforeMutation = null, IReadOnlyList<RecordedEntry>? dependents = null) {
+        Action? validateBeforeMutation = null, IReadOnlyList<RecordedEntry>? dependents = null, ICollection<string>? removedTogether = null) {
         CheckMarkerIdDeclarations(current, value);
         var mapContext = scene.MapIds.ToArray();
         var prior = scene.Read(target);
@@ -1785,6 +1823,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         foreach (var dependent in DependentsToWrite(identity, target, key, current, value, dependents)) {
             if (!(file.Modifications[dependent.Key] is JObject before)) continue;
             markerDependents.Add(dependent); priorDependents.Add(new RecordedEntry(dependent.Key, before, imports.KeyGeneration(dependent.Key)));
+        }
+        if (current != null && value == null) {
+            var remaining = RemainingDependents(key, removedTogether ?? Array.Empty<string>(), markerDependents.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal));
+            if (remaining.Count != 0) throw new InvalidOperationException(DependentRefusal(key, remaining));
         }
         file.Replace(key, value);
         var mutating = false; var contentChecked = false; object? snapshot = null;
@@ -1861,15 +1903,37 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
-    List<string> Dependents(string key) =>
-        Editable.Modifications.Properties()
-            .Where(p => p.Name != key && (p.Value as JObject)?["dependsOn"] is JArray dependencies && dependencies.Any(d => d.Type == JTokenType.String && (string?)d == key))
-            .Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+    static bool Names(JObject? entry, string key) => entry?["dependsOn"] is JArray dependencies && dependencies.Any(d => d.Type == JTokenType.String && (string?)d == key);
 
-    void CheckDependentsBeforeRemoval(string key, IEnumerable<string>? exempt = null) {
-        var dependents = exempt == null ? Dependents(key) : Dependents(key).Except(exempt, StringComparer.Ordinal).ToList();
-        if (dependents.Count != 0)
-            throw new InvalidOperationException("Modification " + key + " can't be removed because " + String.Join(", ", dependents) + (dependents.Count == 1 ? " names" : " name") + " it in dependsOn. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst) + " Nothing was changed");
+    List<string> Dependents(string key) =>
+        Editable.Modifications.Properties().Where(p => p.Name != key && Names(p.Value as JObject, key)).Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+    static string DependentRefusal(string key, List<(string Key, bool Names)> dependents) {
+        var naming = dependents.Where(d => d.Names).Select(d => d.Key).ToList();
+        var targeting = dependents.Where(d => !d.Names).Select(d => d.Key).ToList();
+        var reasons = new List<string>();
+        if (naming.Count != 0) reasons.Add(String.Join(", ", naming) + (naming.Count == 1 ? " names" : " name") + " it in dependsOn");
+        if (targeting.Count != 0) reasons.Add(String.Join(", ", targeting) + (targeting.Count == 1 ? " still targets a part of it" : " still target parts of it"));
+        return "Modification " + key + " can't be removed because " + String.Join(" and ", reasons) + ". " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst) + " Nothing was changed";
+    }
+
+    List<(string Key, bool Names)> RemainingDependents(string key, ICollection<string> removed, Dictionary<string, JObject>? written = null) {
+        var file = Editable;
+        var below = file.Modifications[key] is JObject entry && entry[ModObjects.SourceMember] != null && entry["target"] is JObject target && target["path"] is JValue { Value: string path }
+            ? ModObjectOperations.ModObjectChildKeys(file, key, path) : new List<string>();
+        return file.Modifications.Properties()
+            .Where(p => p.Name != key && !removed.Contains(p.Name))
+            .Select(p => (Key: p.Name, Names: Names(written != null && written.TryGetValue(p.Name, out var next) ? next : p.Value as JObject, key)))
+            .Where(d => d.Names || below.Contains(d.Key))
+            .OrderBy(d => d.Key, StringComparer.Ordinal).ToList();
+    }
+
+    string? RemovalRefusal(HashSet<string> removed, Dictionary<string, JObject> written) {
+        foreach (var key in removed.OrderBy(k => k, StringComparer.Ordinal)) {
+            var dependents = RemainingDependents(key, removed, written);
+            if (dependents.Count != 0) return DependentRefusal(key, dependents);
+        }
+        return null;
     }
 
     public string? SeveralModificationsBlock(TargetIdentity target) => scenePatchFile != null && Blocked == null &&
@@ -1904,6 +1968,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public long HistoryState => identity.Current;
     public HistoryStep StepOf(long state) => identity.StepOf(state);
+    /// <summary>Returns why the native Undo or Redo step made of <paramref name="actions"/> must not run, or null when it may. A step that would remove a modification another modification still names in dependsOn is refused before any change; the refusal is also posted as a history notice.</summary>
+    public string? RefuseHistoryStep(IReadOnlyList<Action> actions) {
+        if (scenePatchFile == null) return null;
+        var step = new StepEffect();
+        foreach (var action in actions)
+            if (patchActions.TryGetValue(action, out var effect)) effect(step);
+        if (step.Removed.Count == 0 || !(RemovalRefusal(step.Removed, step.Written) is { } refusal)) return null;
+        refusal = "Undo or Redo is refused. " + refusal + ".";
+        NotifyHistory(refusal, StatusTone.Bad);
+        return refusal;
+    }
     public void BeginHistoryExecution() { historyExecuting = true; identity.Begin(); nativeIdentity?.Begin(); }
 
     public void EndHistoryExecution(Exception? error) {

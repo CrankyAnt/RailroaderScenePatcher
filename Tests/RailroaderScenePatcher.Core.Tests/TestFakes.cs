@@ -121,6 +121,7 @@ class NativeMapEditor : INativeHistory {
     PatchEditingSession? session;
     public int ChangeCount, CleanCount, MaxLevels = 50, NativeValue, NativeWrites, TerrainWrites, Alerts;
     public bool FailNative, ThrowInNativeAction;
+    public string? Refusal { get; private set; }
     public PatchEditingSession Session { get => session ?? throw new MissingValueException(); set => session = value; }
     public Action? HistoryStarted { get; set; }
     public Action? HistoryFinished { get; set; }
@@ -148,6 +149,8 @@ class NativeMapEditor : INativeHistory {
     }
     void Execute(List<Group> source, ref bool flag, int delta) {
         if (source.Count == 0) return;
+        Refusal = Session.RefuseHistoryStep(source[source.Count - 1].Actions);
+        if (Refusal != null) return;
         Session.BeginHistoryExecution(); HistoryStarted?.Invoke();
         Exception? error = null; flag = true;
         try {

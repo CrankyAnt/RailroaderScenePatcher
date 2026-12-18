@@ -56,6 +56,8 @@ To discard the conflict choices and return to **Version choice**, click **Cancel
 
 Import adds no native history step. After an import without conflicts, **Undo** reverses your last action before the import. Undo or Redo of an earlier action keeps imported values. If an import change fails, Scene Patcher restores the previous state and reports the reason.
 
+If an import adds a modification that names one of your earlier edits in `dependsOn`, Undo or Redo can't remove that edit. Scene Patcher refuses the step before it changes anything, names the modification that depends on the edit, and leaves the step in its place in the history. To continue, remove that `dependsOn` entry in the file, import the file, and click **Undo** or **Redo** again. If Undo or Redo would remove the mod object that contains the part, remove the part edit itself from the file before you import it again. See [Edit or remove a mod object](duplicating-scene-objects.md#edit-or-remove-a-mod-object).
+
 While **Import** is open, **Save** refuses to write. Complete the import or click **Cancel** first. After import, the scene patch status is **Saved** if its content equals the file on disk and **Unsaved** if it differs. Repair an invalid file before importing it.
 
 ### Repair the scene patch file

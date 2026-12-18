@@ -82,6 +82,8 @@ To remove a mod object and the edits to its parts, inspect the object and click 
 
 Placement adds one native history step. **Undo** removes the mod object. **Redo** places it again. A mast reconnects to its recorded controller on Redo and reload.
 
+Undo and Redo remove only the part edits that belong to the history step. **Remove modification** takes every part edit that is in the file when you click it, including part edits that an earlier import added. **Undo** puts them back and **Redo** removes them again. A part edit that an import adds or changes later doesn't belong to the step. This includes an import that changes a part edit after **Undo** put it back. While such a part edit is in the file, Undo or Redo can't remove the mod object. Scene Patcher refuses the step before it changes anything and names the part edit that still targets a part of the mod object. To continue, remove that part edit from the scene patch file, import the file, and click **Undo** or **Redo** again. Removing the mod object's ID from the part edit's `dependsOn` isn't enough.
+
 Click **Save** to write the modification. Its `source` names the original scene object. See [Mod objects](scene-patch-file-v1.md#mod-objects) for the saved format and how Scene Patcher rebuilds mod objects when the map loads.
 
 ## If something goes wrong

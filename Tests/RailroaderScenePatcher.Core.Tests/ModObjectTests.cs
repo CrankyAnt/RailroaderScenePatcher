@@ -85,6 +85,7 @@ static class ModObjectTests {
         TheElaBridgeIsDuplicated();
         ARoadBridgeIsDuplicated();
         RemoveTakesTheModObjectAndItsLaterEdits();
+        HistoryRefusesToRemoveACopyThatAnImportedPartEditNeeds();
         AMovedStationKeepsItsKeyAndTarget();
         PlacedModObjectsKeepTheirNumbers();
         CanonicalSaveOrdersAModObject();
@@ -496,6 +497,63 @@ static class ModObjectTests {
         Assert(((Box)scene.Objects["Depot"][0]).Position[0] == 1 && ((Box)scene.Objects["Depot/Clock"][0]).Position[1] == 5, "Source stays unchanged");
         editor.Undo(); Assert(Modifications(session).Count == 3 && scene.Objects.ContainsKey(NotNull(made)) && ((Box)scene.Objects[made + "/Clock"][0]).Position[1] == 6 && session.IncompleteOperation == null, "Undo restores mod object and child edit");
         editor.Redo(); Assert(Modifications(session).Count == 1 && !scene.Objects.ContainsKey(NotNull(made)), "Redo removes them again");
+    }
+
+    static void HistoryRefusesToRemoveACopyThatAnImportedPartEditNeeds() {
+        const string Bench = "bench-off";
+        static TargetIdentity At(string path) => new TargetIdentity("s", path, "c");
+        static void Parts(PlainScene scene) {
+            scene.Objects["Depot"] = new List<object> { new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } } };
+            scene.Objects["Depot/Clock"] = new List<object> { new Box { Position = new[] { 1.0, 5, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } } };
+            scene.Objects["Depot/Bench"] = new List<object> { new Box { Position = new[] { 2.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } } };
+        }
+        foreach (var (line, redo, replaceClock) in new (string Line, bool Redo, bool ReplaceClock)[] {
+            ("Undo of the placement", false, false),
+            ("Redo of the removal with its recorded part edit", true, false),
+            ("Redo after Import replaced a recorded part edit under the same key", true, true) }) {
+            var scene = new PlainScene { Maps = new[] { "map" } }; Parts(scene);
+            var store = new Store(); var history = new NativeMapEditor();
+            var session = new PatchEditingSession(new PatchEngine(scene), history, store, LoadedMod.PatcherId, "author/pack"); history.Session = session;
+            var made = NotNull(session.PlaceModObject(At("Depot"), new Placement(new[] { 400.0, 2, 3 }, new[] { 0.0, 0, 0, 1 })).Target).Path;
+            if (redo) {
+                Assert(session.Edit(At(made + "/Clock"), new Placement(new[] { 401.0, 6, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied && session.Remove(At(made)).Applied, line + ": part edit and removal");
+                history.Undo();
+                Assert(Modifications(session).Count == 2, line + ": Undo restores the copy and its part edit");
+            }
+            Assert(history.Save() == null, line + ": the copy is saved");
+            var blocker = replaceClock ? Modifications(session).Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == made + "/Clock").Name : Bench;
+            var part = made + (replaceClock ? "/Clock" : "/Bench");
+            bool PartChanged(PlainScene world) => replaceClock ? ((Box)world.Objects[part][0]).Position[1] == 7 : !((Box)world.Objects[part][0]).Active;
+            void ImportPart(string what, bool present) {
+                var outside = JObject.Parse(NotNull(store.Patch));
+                var entries = NotNull((JObject?)outside["modifications"]);
+                if (!present) entries.Remove(blocker);
+                else if (replaceClock) NotNull(NotNull(NotNull((JObject?)entries[blocker])["placement"])["position"])[1] = 7.0;
+                else entries[Bench] = new JObject { ["target"] = new JObject { ["scene"] = "s", ["path"] = part, ["component"] = "c" }, ["active"] = false, ["dependsOn"] = new JArray(DepotKeyOnly.Cast<object>().ToArray()) };
+                store.Patch = outside.ToString(); session.CheckFileVersion();
+                Assert(session.OpenImport().Applied, line + ": " + what + " opens");
+                var conflicts = NotNull(session.Import).Conflicts;
+                Assert(conflicts.Count == (replaceClock && present ? 1 : 0), line + ": " + what + " conflicts only where the part edit has history steps");
+                foreach (var conflict in conflicts) session.ChooseImportVersion(conflict.Number, useFile: true);
+                Assert(session.ApplyImport().Applied, line + ": " + what);
+            }
+            void Step() { if (redo) history.Redo(); else history.Undo(); }
+            ImportPart(replaceClock ? "Import replaces the recorded part edit with the file version" : "Import adds an edit to a part of the copy", present: true);
+            Assert(PartChanged(scene), line + ": the imported part edit applies");
+            var text = session.ScenePatchFileText; var undoSteps = history.UndoGroups.Count; var redoSteps = history.RedoGroups.Count;
+            Step();
+            Assert(history.Refusal != null && history.Refusal.Contains(blocker) && history.UndoGroups.Count == undoSteps && history.RedoGroups.Count == redoSteps,
+                line + ": the step is refused, names the imported part edit and stays in place");
+            Assert(ScenePatchFile.SameContent(session.ScenePatchFileText, text) && session.IncompleteOperation == null && scene.Objects.ContainsKey(made) && PartChanged(scene),
+                line + ": the refused step changes neither the file nor the world");
+            Assert(history.Save() == null && ScenePatchFile.SameContent(store.Patch, text), line + ": Save after the refusal keeps the part edit");
+            var reload = new PlainScene { Maps = new[] { "map" } }; Parts(reload);
+            Assert(new PatchEngine(reload).Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && PartChanged(reload), line + ": the saved file applies on reload with the imported part edit");
+            ImportPart("Import removes the part edit", present: false);
+            Step();
+            Assert(history.Refusal == null && Modifications(session).Count == 0 && !scene.Objects.ContainsKey(made) && session.IncompleteOperation == null,
+                line + ": the step removes the copy once nothing below it remains");
+        }
     }
 
     static void AMovedStationKeepsItsKeyAndTarget() {

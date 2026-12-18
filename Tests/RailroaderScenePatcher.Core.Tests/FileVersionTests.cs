@@ -34,7 +34,23 @@ static class FileVersionTests {
         RepairBackupsKeepTheBytesOfEveryWriter(); VersionChoiceAndBackupLifecycle();
         UseFileAppliesValidEntryBesideMissing(); CorrectedFailedEntryRetries();
         FailedReadWithThrowingReserveCancelsCleanupAndImport(); FilePanelActionsRefuseAFileChangedSinceShown();
-        AReviewAfterThePatchersOwnSaveIsAccepted();
+        AReviewAfterThePatchersOwnSaveIsAccepted(); UseFileIgnoresTheOrderOfDependentEntries();
+    }
+    static void UseFileIgnoresTheOrderOfDependentEntries() {
+        const string Alpha = "\"alpha\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[]}";
+        const string Beta = "\"beta\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},\"active\":false,\"dependsOn\":[\"alpha\"]}";
+        foreach (var (line, current) in new[] { ("dependency first", Doc(Alpha, Beta)), ("dependent first", Doc(Beta, Alpha)) }) {
+            var scene = new Scene(); var p = new Box { Rotation = new[] { 0.0, 0, 0, 1 } }; var q = new Box { Rotation = new[] { 0.0, 0, 0, 1 } };
+            scene.Objects["p"] = new List<object> { p }; scene.Objects["q"] = new List<object> { q };
+            var engine = new PatchEngine(scene);
+            Assert(engine.Apply(current, "author/pack").Outcomes.Values.All(o => o.Applied) && !p.Active && !q.Active, line + ": both entries apply");
+            var store = new Store { Patch = current }; var history = new ActionMapEditor();
+            var session = new PatchEditingSession(engine, history, store, LoadedMod.PatcherId, "author/pack"); history.Session = session;
+            store.Patch = Doc(); session.CheckFileVersion();
+            var used = session.UseFileVersion(session.ObservedVersion);
+            Assert(used.Applied && session.ModificationCount == 0 && ScenePatchFile.SameContent(session.ScenePatchFileText, Doc()), line + ": the empty file version is adopted: " + used.Error);
+            Assert(p.Active && q.Active && !history.CanUndo && !history.CanRedo && session.IncompleteOperation == null, line + ": both objects return to their own state and no step is added");
+        }
     }
     static void FilePanelActionsRefuseAFileChangedSinceShown() {
         var shownFile = DocWith("", "\"shown\":true,"); var laterFile = DocWith("", "\"later\":true,");

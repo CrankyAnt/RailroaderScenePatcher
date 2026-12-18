@@ -267,9 +267,47 @@ empty-file question    | remove";
         }
     }
 
+    static void HistoryRefusesToRemoveTheGroupAnImportedMarkerNames() {
+        const string Imported = "yard-limit-off";
+        static JObject Modifications(string? text) => NotNull((JObject?)JObject.Parse(NotNull(text))["modifications"]);
+        foreach (var (line, redo) in new (string Line, bool Redo)[] { ("Undo of the group edit", false), ("Redo of the group removal", true) }) {
+            var f = new Fixture(); var session = f.Session(out var store, out var history);
+            Assert(session.Edit(GroupId(), new Placement(Shifted, Quarter), null).Applied && history.Save() == null, line + ": the group edit is saved");
+            var groupKey = Modifications(store.Patch).Properties().Single().Name;
+            if (redo) { Assert(session.Remove(GroupId()).Applied, line + ": the group modification is removed"); history.Undo(); }
+            void Step() { if (redo) history.Redo(); else history.Undo(); }
+            void ImportMarker(string what, params string[] dependsOn) {
+                var outside = JObject.Parse(NotNull(store.Patch));
+                NotNull((JObject?)outside["modifications"])[Imported] = new JObject {
+                    ["target"] = new JObject { ["scene"] = SceneName, ["path"] = YardPath, ["component"] = "Track.TrackMarker", ["structure"] = TrackMarkerScene.Structure },
+                    ["active"] = false, ["dependsOn"] = new JArray(dependsOn.Cast<object>().ToArray()) };
+                store.Patch = outside.ToString(); session.CheckFileVersion();
+                Assert(session.OpenImport().Applied && NotNull(session.Import).Conflicts.Count == 0 && session.ApplyImport().Applied && !f.Yard.Active, line + ": " + what);
+            }
+            bool EveryEntryAppliesOnReload() {
+                using var reloaded = new Fixture();
+                return reloaded.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.All(o => o.Applied) && !reloaded.Yard.Active;
+            }
+            ImportMarker("Import adds a marker that names the group in dependsOn", groupKey);
+            var text = session.ScenePatchFileText; var undoSteps = history.UndoGroups.Count; var redoSteps = history.RedoGroups.Count;
+            Step();
+            Assert(history.Refusal != null && history.Refusal.Contains(Imported) && history.UndoGroups.Count == undoSteps && history.RedoGroups.Count == redoSteps,
+                line + ": the step is refused, names the dependent marker and stays in place");
+            Assert(ScenePatchFile.SameContent(session.ScenePatchFileText, text) && session.IncompleteOperation == null && Near(f.Root(), Shifted) && !f.Yard.Active,
+                line + ": the refused step changes neither the file nor the world");
+            Assert(history.Save() == null && ScenePatchFile.SameContent(store.Patch, text) && EveryEntryAppliesOnReload(), line + ": Save after the refusal writes a file whose entries all apply on reload");
+            ImportMarker("Import removes the group dependency");
+            Step();
+            Assert(history.Refusal == null && Modifications(session.ScenePatchFileText).Property(groupKey) == null && Modifications(session.ScenePatchFileText).Property(Imported) != null
+                && Near(f.Root(), Home) && !f.Yard.Active, line + ": the step removes the group modification once nothing names it");
+            Assert(history.Save() == null && ScenePatchFile.SameContent(store.Patch, session.ScenePatchFileText) && EveryEntryAppliesOnReload(), line + ": Save after the step writes a file whose entries all apply on reload");
+        }
+    }
+
     internal static void Run() {
         UndoRestoresTheMarkerDependenciesOfTheFile();
         UndoKeepsAMarkerImportedAfterTheGroupEdit();
+        HistoryRefusesToRemoveTheGroupAnImportedMarkerNames();
         TurningAboutTheGroupMiddleKeepsBindings();
         SpeedSignGroupsAreGroupsOfTheFamily();
         MovingTheGroupMovesItsMarkersAndPartsTogether();

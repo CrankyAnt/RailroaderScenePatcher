@@ -38,7 +38,7 @@ static class CanonicalSaveTests {
     public static void Run() {
         ReadWithoutEditIsSaved(); NumberLiteralsSurviveSave(); EditAndInverseAreSavedAndAnEditIsOutstanding();
         WithoutScenePatchFileSavedWhileEmpty(); CanonicalOrderRoundTrips();
-        EngineOrderIsIndependentOfTextOrder(); RecheckRestoresTheDependencyOrderOfOneTarget(); ExternalChangeGuard(); RemoveLastWithCleanup(); RemoveAllAndKeepEmptyFile();
+        EngineOrderIsIndependentOfTextOrder(); RecheckRestoresTheDependencyOrderOfOneTarget(); ExternalChangeGuard(); RemoveLastWithCleanup(); RemoveAllAndKeepEmptyFile(); RedoOfRemoveAllBesideAMalformedEntryRefusesBeforeAnyChange();
         EmptyFileCleanupNamesUnknownContent(); OutsideChangesProtectEachFile(); CleanupChecksDocumentAgainOnSave();
         CleanupReportsPartialSaveAndCanRetry(); DependenciesCompareAsSortedLists(); EqualContentOfTexts(); SurrogatePairsSortByTheirCodeUnits();
         Console.WriteLine("PASS: Saved rule, canonical Save byte for byte, order-independent application and the external-change guard");
@@ -64,6 +64,43 @@ static class CanonicalSaveTests {
         Assert(w.MapEditor.Save() == null && NotNull((JObject?)JObject.Parse(NotNull(w.Store.Patch))["modifications"]).Count == 0 && w.Store.Info == info, "Keep writes empty file and keeps dependency");
         w.MapEditor.Undo(); Assert(w.Session.ModificationCount == 2 && w.Box.X == 12 && w.Other.X == 60 && !w.MapEditor.CanUndo, "One Undo restores all");
         w.MapEditor.Redo(); Assert(w.Session.ModificationCount == 0 && w.Box.X == -93 && w.Other.X == -50, "One Redo removes all");
+    }
+    static void RedoOfRemoveAllBesideAMalformedEntryRefusesBeforeAnyChange() {
+        const string Needs = "needs-z";
+        foreach (var (shape, malformed) in new[] {
+            ("target is a string", "{\"source\":{},\"target\":\"bad\",\"dependsOn\":[]}"),
+            ("target is an array", "{\"source\":{},\"target\":[1],\"dependsOn\":[]}"),
+            ("target path is a number", "{\"source\":{},\"target\":{\"scene\":\"s\",\"path\":5,\"component\":\"c\"},\"dependsOn\":[]}"),
+            ("dependsOn is a string", "{\"source\":{},\"target\":\"bad\",\"dependsOn\":\"z\"}"),
+            ("dependsOn holds a number", "{\"source\":{},\"target\":\"bad\",\"dependsOn\":[1]}") }) {
+            var scene = new Scene(); var box = new Box { Position = new[] { -93.0, 8.0, 9.0 }, Rotation = new[] { 0.0, 0, 0, 1 } }; var other = new Box { Position = new[] { -50.0, 0, 0 }, Rotation = new[] { 0.0, 0, 0, 1 } };
+            scene.Objects["p"] = new List<object> { box }; scene.Objects["q"] = new List<object> { other };
+            var text0 = Doc("\"a\":" + malformed, Mod("z", "p", "[112,2,3]"));
+            var engine = new PatchEngine(scene); var applied = engine.Apply(text0, "author/pack");
+            var store = new Store { Patch = text0 }; var history = new NativeMapEditor();
+            var session = new PatchEditingSession(engine, history, store, LoadedMod.PatcherId, "author/pack"); history.Session = session;
+            Assert(applied.Outcomes["z"].Applied && box.X == 12 && session.ModificationCount == 2, shape + ": the malformed entry stays in the file and z applies");
+            var removed = session.RemoveAll(EmptyFileChoice.Keep, ShownFile.Version(session));
+            Assert(removed.Applied && session.ModificationCount == 0 && box.X == -93, shape + ": Remove all removes both entries: " + removed.Error);
+            history.Undo(); Assert(session.ModificationCount == 2 && box.X == 12, shape + ": Undo restores both entries");
+            void Import(string what, string dependsOn) {
+                var outside = JObject.Parse(NotNull(store.Patch));
+                NotNull((JObject?)outside["modifications"])[Needs] = NotNull(JObject.Parse("{" + Mod(Needs, "q", "[160,2,3]", dependsOn) + "}")[Needs]);
+                store.Patch = outside.ToString(); session.CheckFileVersion();
+                Assert(session.OpenImport().Applied && NotNull(session.Import).Conflicts.Count == 0 && session.ApplyImport().Applied && other.X == 60, shape + ": " + what);
+            }
+            Import("Import adds a modification that names z", "[\"z\"]");
+            var text = session.ScenePatchFileText; var undoSteps = history.UndoGroups.Count; var redoSteps = history.RedoGroups.Count;
+            history.Redo();
+            Assert(history.Refusal != null && history.Refusal.Contains(Needs) && history.UndoGroups.Count == undoSteps && history.RedoGroups.Count == redoSteps,
+                shape + ": Redo is refused, names the dependent and stays in place");
+            Assert(ScenePatchFile.SameContent(session.ScenePatchFileText, text) && session.ModificationCount == 3 && box.X == 12 && session.IncompleteOperation == null,
+                shape + ": the refused Redo changes neither the file nor the world");
+            Import("Import drops the dependency", "[]");
+            history.Redo();
+            Assert(history.Refusal == null && session.ModificationCount == 1 && box.X == -93 && other.X == 60 && session.IncompleteOperation == null,
+                shape + ": Redo removes both entries once nothing names z");
+        }
     }
     static void EmptyFileCleanupNamesUnknownContent() {
         var text = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\",\"futureMap\":true},\"modifications\":{},\"futureRoot\":7}";

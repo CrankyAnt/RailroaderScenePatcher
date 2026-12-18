@@ -61,7 +61,7 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
             .ToArray();
     }
 
-    internal Outcome RunBatch(string name, Func<Outcome> remove, Action<Action, string> registerPatchAction, Action rollbackSteps) {
+    internal Outcome RunBatch(string name, Func<Outcome> remove, Action<Action, string, IReadOnlyList<Action>> registerPatchAction, Action rollbackSteps) {
         var actions = new List<Action>();
         removalActions = actions;
         Outcome removed;
@@ -72,16 +72,16 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
             rollbackSteps();
             return removed;
         }
-        if (actions.Count > 0) registerPatchAction(() => ReplayBatch(name, actions, registerPatchAction), name);
+        if (actions.Count > 0) registerPatchAction(() => ReplayBatch(name, actions, registerPatchAction), name, actions);
         return removed;
     }
 
-    void ReplayBatch(string name, List<Action> actions, Action<Action, string> registerPatchAction) {
+    void ReplayBatch(string name, List<Action> actions, Action<Action, string, IReadOnlyList<Action>> registerPatchAction) {
         var inverse = RunRemovalActions(actions);
-        registerPatchAction(() => ReplayBatch(name, inverse, registerPatchAction), name);
+        registerPatchAction(() => ReplayBatch(name, inverse, registerPatchAction), name, inverse);
     }
 
-    internal Outcome ApplyRemoval(EmptyFileChoice choice, string name, Func<Outcome> remove, Func<int> versionGeneration, Action<Action, string> registerPatchAction, Action? rollbackSteps = null) {
+    internal Outcome ApplyRemoval(EmptyFileChoice choice, string name, Func<Outcome> remove, Func<int> versionGeneration, Action<Action, string, IReadOnlyList<Action>> registerPatchAction, Action? rollbackSteps = null) {
         var prior = emptyFileRemoval;
         var actions = new List<Action>();
         removalActions = actions;
@@ -95,7 +95,7 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
         }
         emptyFileRemoval = new EmptyFileRemoval { Choice = choice };
         var generation = versionGeneration();
-        registerPatchAction(() => ReplayRemoval(name, actions, prior, generation, versionGeneration, registerPatchAction), name);
+        registerPatchAction(() => ReplayRemoval(name, actions, prior, generation, versionGeneration, registerPatchAction), name, actions);
         return outcome;
     }
 
@@ -108,14 +108,14 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
         return inverse;
     }
 
-    void ReplayRemoval(string name, List<Action> actions, EmptyFileRemoval? prior, int generation, Func<int> versionGeneration, Action<Action, string> registerPatchAction) {
+    void ReplayRemoval(string name, List<Action> actions, EmptyFileRemoval? prior, int generation, Func<int> versionGeneration, Action<Action, string, IReadOnlyList<Action>> registerPatchAction) {
         var inverse = RunRemovalActions(actions);
         var current = emptyFileRemoval;
         if (versionGeneration() == generation) {
             emptyFileRemoval = prior;
             if (prior != null && !deletedForCleanup) prior.Completed = false;
         }
-        registerPatchAction(() => ReplayRemoval(name, inverse, current, generation, versionGeneration, registerPatchAction), name);
+        registerPatchAction(() => ReplayRemoval(name, inverse, current, generation, versionGeneration, registerPatchAction), name, inverse);
     }
 
     internal void CancelIfFileChanged(int modificationCount, string? text, Func<string?, bool> changedOutside) {

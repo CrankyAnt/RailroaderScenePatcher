@@ -92,7 +92,7 @@ Use `scene-object-v1`, `child-object-v1`, and `location-sign-v1` in place of `ba
 
 The patcher runs each modification after those named in its `dependsOn`. Where `dependsOn` specifies no order, the patcher runs modifications in ordinal key order. It counts a repeated dependency once. If a dependency fails, the patcher skips the modifications that depend on it. File order has no effect.
 
-In the native map editor, an edit cannot remove a modification while another modification names it in `dependsOn`. The refusal names those modifications. You also cannot edit a modification that does not take effect because a dependency is missing, fails, or forms a cycle. The refusal gives the reason.
+In the native map editor, an edit, Undo, or Redo cannot remove a modification while another modification names it in `dependsOn`. The refusal names those modifications. You also cannot edit a modification that does not take effect because a dependency is missing, fails, or forms a cycle. The refusal gives the reason.
 
 A modification sets the desired state of one object. Include at least one of `markerId`, `placement`, `active`, `relationships`, `starterPlacement`, or `padLength`. For any member you omit, this mod leaves that part of the object's state as it is. The patcher applies an explicit `active` value every time it applies the file. If the game later activates an object that the file disables, the next application disables it again. Patcher 0.1.0 rejects a modification that contains `active`. The dependency minimum below prevents that combination.
 

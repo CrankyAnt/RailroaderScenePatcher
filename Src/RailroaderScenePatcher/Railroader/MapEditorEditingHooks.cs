@@ -14,7 +14,7 @@ internal interface IMapEditorEvents {
     void AfterSave();
     Exception SaveFailed(Exception error);
     bool IsDirty();
-    void BeforeHistory();
+    bool BeforeHistory(bool undo);
     void AfterHistory(Exception? error);
     bool AllowExitConfirmation();
     bool AllowRelaunch(string mapIdentifier);
@@ -65,8 +65,8 @@ internal static class MapEditorEditingHooks {
                 var targets = MapEditorAccess.EditingHookTargets();
                 patcher.Patch(targets.Save, prefix: Method(nameof(BeforeSave)), postfix: Method(nameof(AfterSave)), finalizer: Method(nameof(SaveFinalizer)));
                 patcher.Patch(targets.IsDirty, postfix: Method(nameof(AfterIsDirty)));
-                patcher.Patch(targets.Undo, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
-                patcher.Patch(targets.Redo, prefix: Method(nameof(BeforeHistory)), finalizer: Method(nameof(HistoryFinalizer)));
+                patcher.Patch(targets.Undo, prefix: Method(nameof(BeforeUndo)), finalizer: Method(nameof(HistoryFinalizer)));
+                patcher.Patch(targets.Redo, prefix: Method(nameof(BeforeRedo)), finalizer: Method(nameof(HistoryFinalizer)));
                 patcher.Patch(targets.ConfirmExit, prefix: Method(nameof(BeforeConfirmExit)));
             });
             Installation = HookInstall.Installed;
@@ -112,10 +112,20 @@ internal static class MapEditorEditingHooks {
         if (events != null) __result = events.IsDirty();
     }
 
-    static void BeforeHistory(object __instance) => ForManager(__instance)?.BeforeHistory();
+    static bool BeforeUndo(object __instance, out bool __state) => BeforeHistory(__instance, true, out __state);
 
-    static Exception? HistoryFinalizer(object __instance, Exception? __exception) {
-        ForManager(__instance)?.AfterHistory(__exception);
+    static bool BeforeRedo(object __instance, out bool __state) => BeforeHistory(__instance, false, out __state);
+
+    static bool BeforeHistory(object manager, bool undo, out bool started) {
+        var events = ForManager(manager);
+        started = events != null;
+        if (events == null || events.BeforeHistory(undo)) return true;
+        started = false;
+        return false;
+    }
+
+    static Exception? HistoryFinalizer(object __instance, Exception? __exception, bool __state) {
+        if (__state) ForManager(__instance)?.AfterHistory(__exception);
         return __exception;
     }
 

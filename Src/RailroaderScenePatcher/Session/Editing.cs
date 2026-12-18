@@ -42,6 +42,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
     internal string Outstanding() { var list = Session.Outstanding(NativeDirty); return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem)); }
     readonly Action handler;
     readonly NativeDirtyTracker nativeDirty;
+    readonly NativeHistory history;
     int ChangeCount => Manager.ChangeCount;
     internal MapEditorAttachment(PatchEngine engine, MapEditor mapEditor) {
         MapEditor = mapEditor ?? throw new ArgumentNullException(nameof(mapEditor));
@@ -50,7 +51,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
         var cleanCount = MapEditorAccess.CleanChangeCount(MapEditor);
         var upgraded = MapEditorAccess.UpgradedOnLoad(MapEditor);
         var storage = ModScenePatchFiles.ActiveStorage(); PatchPath = storage.PatchPath;
-        var history = new NativeHistory(Manager);
+        history = new NativeHistory(Manager);
         Session = new PatchEditingSession(engine, history, storage, ModScenePatchFiles.PatcherId, ModScenePatchFiles.EditedModId());
         nativeDirty = new NativeDirtyTracker(history, ChangeCount, ChangeCount != cleanCount, cleanCount);
         Session.OutstandingMayHaveChanged = RefreshChrome;
@@ -105,7 +106,17 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
         try { return Session.IsDirty(NativeDirty); }
         catch (Exception e) { Fault.Fail(EditingFailure.OutstandingUnknown, PatcherLog.Reason(e, useBaseException: true) ?? "", FileLabel); return true; }
     }
-    void IMapEditorEvents.BeforeHistory() { nativeDirty.BeginHistoryExecution(); Session.BeginHistoryExecution(); }
+    bool IMapEditorEvents.BeforeHistory(bool undo) {
+        if (RefusesHistoryStep(undo)) return false;
+        nativeDirty.BeginHistoryExecution(); Session.BeginHistoryExecution();
+        return true;
+    }
+    bool RefusesHistoryStep(bool undo) {
+        try {
+            var groups = undo ? history.UndoGroups : history.RedoGroups;
+            return groups.Count != 0 && Session.RefuseHistoryStep(history.GroupActions(groups[groups.Count - 1])) != null;
+        } catch (Exception e) { Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? "", FileLabel); return false; }
+    }
     void IMapEditorEvents.AfterHistory(Exception? error) {
         try { Session.EndHistoryExecution(error); } finally { nativeDirty.EndHistoryExecution(); }
         RefreshChrome();
