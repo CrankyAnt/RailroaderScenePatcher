@@ -61,11 +61,14 @@ public sealed class CaptionMeasure {
     /// <param name="paddingY">The caption's top and bottom padding together, which shows no text.</param>
     /// <param name="ellipsisWidth">The width of the ellipsis, which a place's text box needs to show anything readable.</param>
     /// <param name="lineHeight">The height the text needs to draw one line of the caption, which a place's text box needs as well.</param>
+    /// <param name="minimumTextWidth">The width of the caption's longest word, capped at the label width limit, which a place's
+    /// text box needs so that no word breaks inside.</param>
     public CaptionMeasure(double width, double naturalWidth, Func<double, double> heightAt, double paddingX = 0, double paddingY = 0,
-        double ellipsisWidth = 0, double lineHeight = 0) {
+        double ellipsisWidth = 0, double lineHeight = 0, double minimumTextWidth = 0) {
         Width = width; NaturalWidth = Math.Max(width, naturalWidth);
         HeightAt = heightAt ?? throw new ArgumentNullException(nameof(heightAt));
         PaddingX = paddingX; PaddingY = paddingY; EllipsisWidth = ellipsisWidth; LineHeight = lineHeight;
+        MinimumTextWidth = minimumTextWidth;
     }
     public double Width { get; }
     public double NaturalWidth { get; }
@@ -74,6 +77,7 @@ public sealed class CaptionMeasure {
     public double PaddingY { get; }
     public double EllipsisWidth { get; }
     public double LineHeight { get; }
+    public double MinimumTextWidth { get; }
 }
 
 /// <summary>Where a row's full caption goes: always inside one uncovered area, and clipped when no area holds all of it.</summary>
@@ -181,11 +185,12 @@ public static class WorldPick {
     /// <summary>
     /// Places a row's full caption in a free place beside the list: an uncovered area, or a largest rectangle across adjacent
     /// uncovered areas that only windows bound, or the part of such an area under, over, left or right of the list. Only a
-    /// readable place counts: its text box inside the padding holds the ellipsis and one line of the caption. Among them, a
-    /// caption that fits whole at the label width limit comes first: under the list, else over it, else in the nearest place,
-    /// each wrapped at the place's width. Next comes a caption widened past the limit that fits whole, in the widest place.
-    /// Else the caption is clipped in the place that shows the most text inside the padding. The result never covers the list
-    /// or a window; it is empty when no place is readable.
+    /// readable place counts: its text box inside the padding holds the ellipsis, the caption's longest word and one line of
+    /// the caption. Among them, a caption that fits whole at the label width limit comes first: under the list, else over it,
+    /// else in the nearest place, each wrapped at the place's width. Next comes a caption widened past the limit that fits
+    /// whole, in the widest place. Else the caption is clipped in the place that shows the most text inside the padding. When
+    /// no place holds the longest word, the widest place whose text box holds the ellipsis and one line takes the caption.
+    /// The result never covers the list or a window; it is empty when no place shows one line.
     /// </summary>
     public static CaptionPlacement CaptionArea(ScreenRect list, ScreenRect row, CaptionMeasure caption, ScreenRect room,
         IEnumerable<ScreenRect> available, double gap) {
@@ -207,13 +212,16 @@ public static class WorldPick {
                 Math.Max(0, width - caption.PaddingX) * Math.Max(0, shown - caption.PaddingY),
                 width > caption.PaddingX && width - caption.PaddingX >= caption.EllipsisWidth
                     && shown - caption.PaddingY >= caption.LineHeight,
-                Math.Abs(rect.X - row.X) + Math.Abs(rect.Y - list.Bottom));
+                width - caption.PaddingX >= caption.MinimumTextWidth, Math.Abs(rect.X - row.X) + Math.Abs(rect.Y - list.Bottom));
         })).Where(candidate => candidate.Readable && candidate.Rect.Width > 0 && candidate.Rect.Height > 0).ToArray();
-        var chosen = readable.Where(candidate => candidate.Whole && candidate.AtLimit)
+        var words = readable.Where(candidate => candidate.HoldsWords).ToArray();
+        var chosen = words.Where(candidate => candidate.Whole && candidate.AtLimit)
                 .OrderBy(candidate => candidate.Preference).ThenBy(candidate => candidate.Distance).FirstOrDefault()
-            ?? readable.Where(candidate => candidate.Whole)
+            ?? words.Where(candidate => candidate.Whole)
                 .OrderByDescending(candidate => candidate.Rect.Width).ThenBy(candidate => candidate.Distance).FirstOrDefault()
-            ?? readable.OrderByDescending(candidate => candidate.Text).ThenBy(candidate => candidate.Distance).FirstOrDefault();
+            ?? words.OrderByDescending(candidate => candidate.Text).ThenBy(candidate => candidate.Distance).FirstOrDefault()
+            ?? readable.OrderByDescending(candidate => candidate.Rect.Width).ThenByDescending(candidate => candidate.Whole)
+                .ThenByDescending(candidate => candidate.Text).ThenBy(candidate => candidate.Distance).FirstOrDefault();
         if (chosen != null) return new CaptionPlacement(chosen.Rect, !chosen.Whole);
         var x = Clamp(row.X, room.X, room.Right);
         return new CaptionPlacement(ScreenRect.FromEdges((float)x, (float)room.Y, (float)x, (float)room.Y), true);
@@ -222,13 +230,14 @@ public static class WorldPick {
     enum PlaceSide { Elsewhere, Below, Above, Beside }
 
     sealed class CaptionCandidate(ScreenRect rect, bool whole, bool atLimit, PlaceSide side, double text, bool readable,
-        double distance) {
+        bool holdsWords, double distance) {
         internal ScreenRect Rect { get; } = rect;
         internal bool Whole { get; } = whole;
         internal bool AtLimit { get; } = atLimit;
         internal int Preference { get; } = side == PlaceSide.Below ? 0 : side == PlaceSide.Above ? 1 : 2;
         internal double Text { get; } = text;
         internal bool Readable { get; } = readable;
+        internal bool HoldsWords { get; } = holdsWords;
         internal double Distance { get; } = distance;
     }
 

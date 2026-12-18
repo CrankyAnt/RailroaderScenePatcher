@@ -34,6 +34,7 @@ internal sealed class OverlayChoiceList {
     float scroll, maxScroll, grab, heldAt, rowHeight, fontSize, scale;
     bool dragging;
     string? tipShown;
+    (string? Text, float Size, float Width) longestWord;
     (string Text, double Requested, float Size, long X, long Y, long Width, long Height)? tipLogged;
 
     internal Rect Bounds { get; private set; }
@@ -190,8 +191,17 @@ internal sealed class OverlayChoiceList {
         var natural = Mathf.Max(1f, Mathf.Ceil(LaidOut(text, Unbounded).Width + 2 * TipPadX));
         var ellipsis = LaidOut(Ellipsis, Unbounded).Width;
         var line = Mathf.Ceil(LaidOut(text, Unbounded).LineHeight);
+        var word = Mathf.Min(LongestWord(text), Mathf.Max(0, limit - 2 * TipPadX));
         return new CaptionMeasure(Mathf.Min(limit, natural), natural, wrapped => CaptionHeight(text, (float)wrapped), 2 * TipPadX,
-            2 * TipPadY, ellipsis, line);
+            2 * TipPadY, ellipsis, line, word);
+    }
+
+    float LongestWord(string text) {
+        if (longestWord.Text == text && longestWord.Size == fontSize) return longestWord.Width;
+        var widest = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => LaidOut(word, Unbounded).Width).DefaultIfEmpty(0).Max();
+        longestWord = (text, fontSize, widest);
+        return widest;
     }
 
     const float Unbounded = 32767;
@@ -271,7 +281,7 @@ internal sealed class OverlayChoiceList {
         }
         PatcherLog.Debug("World choice list caption: requested width " + Tenths(caption.Width) + " (natural " + Tenths(caption.NaturalWidth)
             + "), chosen " + Tenths(place.Width) + " x " + Tenths(place.Height) + " at " + Tenths(place.X) + ", " + Tenths(place.Y)
-            + ", measured height " + Tenths(measured)
+            + ", measured height " + Tenths(measured) + ", longest word " + Tenths(caption.MinimumTextWidth)
             + " (" + lines + " lines), drawn " + drawn + " lines, truncated " + (truncated ? "yes" : "no")
             + ", clipped by placement " + (placement.Clipped ? "yes" : "no") + ".");
     }
