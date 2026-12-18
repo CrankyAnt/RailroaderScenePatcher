@@ -165,20 +165,26 @@ internal sealed class EditFeedback {
         if (blocked != null) { Refuse(place, action, blocked); return false; }
         if (inventory == null || selected == null) { Refuse(place, action, "Click Refresh, then inspect an object."); return false; }
         Outcome? guarded = null;
-        try { guarded = guard?.Invoke(); } catch (Exception e) { Refuse(place, action, e); return false; }
-        if (guarded != null && !guarded.Applied) { ReportFailure(place, action, selected, guarded); return false; }
+        try { guarded = guard?.Invoke(); } catch (Exception e) { ReportFailure(place, action, e); return false; }
+        if (guarded != null && !guarded.Applied) { ReportFailure(place, action, guarded); return false; }
         Outcome? outcome;
         try { outcome = change(pin != null ? pin(selected) : inventory.PinForEdit(selected)); }
-        catch (Exception e) { Refuse(place, action, e); return false; }
+        catch (Exception e) { ReportFailure(place, action, e); return false; }
         if (outcome == null) { Refuse(place, action, "Scene Patcher couldn't determine the result of the edit"); return false; }
-        if (!outcome.Applied) { ReportFailure(place, action, selected, outcome); return false; }
+        if (!outcome.Applied) { ReportFailure(place, action, outcome); return false; }
         Report(place, EditResult(action, outcome.Unchanged, outcome.Reverted, completed),
             outcome.Unchanged ? StatusTone.Plain : !outcome.Reverted && completed != null ? completedTone : StatusTone.Good);
         if (outcome.Notice != null) Follow(place, outcome.Notice, StatusTone.Plain);
         return true;
     }
 
-    void ReportFailure(FeedbackPlace place, string action, SceneObservation selected, Outcome outcome) {
+    void ReportFailure(FeedbackPlace place, string action, Exception exception) {
+        var outcome = new Outcome { RefusalCode = Refusal.CodeOf(exception) };
+        PatchEditingSession.Fail(outcome, exception);
+        ReportFailure(place, action, outcome);
+    }
+
+    void ReportFailure(FeedbackPlace place, string action, Outcome outcome) {
         if (RecoveryGuidance.For(outcome) is not { } recovery) return;
         var isRefusal = outcome.Failure == FailureKind.None || outcome.Failure == FailureKind.Refused;
         var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
