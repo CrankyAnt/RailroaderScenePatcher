@@ -167,6 +167,10 @@ static class SelectionTests {
                 Areas: new[] { Rect(0, 0, 420, 32), Rect(500, 0, 520, 400), Rect(600, 0, 666, 34) }, Natural: 1000.0,
                 Width: 66.0, Height: 34.0, Clipped: true, Expected: new[] { Rect(600, 0, 666, 34) },
                 Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
+            (Rule: "nowhere, with no box, when no place's text box can show one line",
+                List: Rect(2, 2, 418, 30), Room: Rect(0, 0, 420, 32), Areas: new[] { Rect(0, 0, 420, 32), Rect(0, 100, 1000, 122) },
+                Natural: 1000.0, Width: 0.0, Height: 0.0, Clipped: true, Expected: new[] { Rect(0, 0, 420, 32) },
+                Side: (Func<ScreenRect, ScreenRect, bool>)Apart),
         };
         foreach (var row in placements) {
             var hovered = Rect((float)row.List.X, (float)row.List.Y, (float)row.List.Right, (float)row.List.Y + 28);

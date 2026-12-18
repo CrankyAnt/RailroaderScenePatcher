@@ -60,12 +60,12 @@ public sealed class CaptionMeasure {
     /// <param name="paddingX">The caption's left and right padding together, which shows no text.</param>
     /// <param name="paddingY">The caption's top and bottom padding together, which shows no text.</param>
     /// <param name="ellipsisWidth">The width of the ellipsis, which a place's text box needs to show anything readable.</param>
-    /// <param name="ellipsisHeight">The height of the ellipsis, one line of text, which a place's text box needs as well.</param>
+    /// <param name="lineHeight">The height the text needs to draw one line of the caption, which a place's text box needs as well.</param>
     public CaptionMeasure(double width, double naturalWidth, Func<double, double> heightAt, double paddingX = 0, double paddingY = 0,
-        double ellipsisWidth = 0, double ellipsisHeight = 0) {
+        double ellipsisWidth = 0, double lineHeight = 0) {
         Width = width; NaturalWidth = Math.Max(width, naturalWidth);
         HeightAt = heightAt ?? throw new ArgumentNullException(nameof(heightAt));
-        PaddingX = paddingX; PaddingY = paddingY; EllipsisWidth = ellipsisWidth; EllipsisHeight = ellipsisHeight;
+        PaddingX = paddingX; PaddingY = paddingY; EllipsisWidth = ellipsisWidth; LineHeight = lineHeight;
     }
     public double Width { get; }
     public double NaturalWidth { get; }
@@ -73,7 +73,7 @@ public sealed class CaptionMeasure {
     public double PaddingX { get; }
     public double PaddingY { get; }
     public double EllipsisWidth { get; }
-    public double EllipsisHeight { get; }
+    public double LineHeight { get; }
 }
 
 /// <summary>Where a row's full caption goes: always inside one uncovered area, and clipped when no area holds all of it.</summary>
@@ -180,11 +180,11 @@ public static class WorldPick {
 
     /// <summary>
     /// Places a row's full caption in a free place beside the list: a whole uncovered area, or the part of the list's own area
-    /// under, over, left or right of the list. A readable place, whose text box inside the padding holds the ellipsis, comes
-    /// before every place that is not. Among them, a caption that fits whole at the label width limit comes first: under the
+    /// under, over, left or right of the list. Only a readable place counts: its text box inside the padding holds the ellipsis
+    /// and one line of the caption. Among them, a caption that fits whole at the label width limit comes first: under the
     /// list, else over it, else in the nearest place, each wrapped at the place's width. Next comes a caption widened past the
     /// limit that fits whole, in the widest place. Else the caption is clipped in the place that shows the most text inside the
-    /// padding. The result never covers the list and always lies inside one available area; it is empty when no place has room.
+    /// padding. The result never covers the list and always lies inside one available area; it is empty when no place is readable.
     /// </summary>
     public static CaptionPlacement CaptionArea(ScreenRect list, ScreenRect row, CaptionMeasure caption, ScreenRect room,
         IEnumerable<ScreenRect> available, double gap) {
@@ -205,7 +205,7 @@ public static class WorldPick {
                 Rect = ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + shown)),
                 Whole = height <= place.Slot.Height, AtLimit = wanted == caption.Width, place.Side, Text = text,
                 Readable = width > caption.PaddingX && width - caption.PaddingX >= caption.EllipsisWidth
-                    && shown - caption.PaddingY >= caption.EllipsisHeight,
+                    && shown - caption.PaddingY >= caption.LineHeight,
             };
         })).Where(candidate => candidate.Rect.Width > 0 && candidate.Rect.Height > 0).ToArray();
         var chosen = places
@@ -218,7 +218,7 @@ public static class WorldPick {
             .ThenByDescending(candidate => candidate.Whole ? 0 : candidate.Text)
             .ThenBy(candidate => Math.Abs(candidate.Rect.X - row.X) + Math.Abs(candidate.Rect.Y - list.Bottom))
             .FirstOrDefault();
-        if (chosen != null) return new CaptionPlacement(chosen.Rect, !chosen.Whole);
+        if (chosen is { Readable: true }) return new CaptionPlacement(chosen.Rect, !chosen.Whole);
         var x = Clamp(row.X, room.X, room.Right);
         return new CaptionPlacement(ScreenRect.FromEdges((float)x, (float)room.Y, (float)x, (float)room.Y), true);
     }

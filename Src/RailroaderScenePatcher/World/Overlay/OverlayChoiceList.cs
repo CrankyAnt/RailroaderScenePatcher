@@ -180,9 +180,10 @@ internal sealed class OverlayChoiceList {
 
     CaptionMeasure Caption(string text, float limit) {
         var natural = Mathf.Max(1f, Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font).x + 2 * TipPadX + TipSlack));
-        var ellipsis = canvas.TextSize(Ellipsis, fontSize, 0, style.Font);
+        var ellipsis = canvas.TextSize(Ellipsis, fontSize, 0, style.Font).x;
+        var line = Mathf.Ceil(canvas.TextSize(text, fontSize, 0, style.Font).y);
         return new CaptionMeasure(Mathf.Min(limit, natural), natural, wrapped => CaptionHeight(text, (float)wrapped), 2 * TipPadX,
-            2 * TipPadY, ellipsis.x, ellipsis.y);
+            2 * TipPadY, ellipsis, line);
     }
 
     float CaptionHeight(string text, float width) =>
