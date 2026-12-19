@@ -46,6 +46,7 @@ Railroader 0.6.3 behavior the patcher depends on.
 - `ObjectPicker` claims the primary press during gizmo hover or drag; `MapEditorController` claims only presses it handles.
 - Wheel zoom checks screen bounds, then `WindowManager.HitTest` outside photo mode.
 - A Map Editor relaunch destroys windows parented to the old `WindowManager`.
+- A `UIPanel` rebuild keeps the old children in the container, before the new ones, until the end of the frame.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
 - Mod logger `Debug` lines need the game flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect` rows.

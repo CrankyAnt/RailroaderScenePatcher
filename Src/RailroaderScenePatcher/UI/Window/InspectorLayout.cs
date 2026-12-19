@@ -252,31 +252,34 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         } else DrawStateRows(builder);
 
         if (filePanel.Locked) filePanel.Draw(builder);
-        else if (guidedPanel.Enabled) guidedPanel.Draw(builder);
         else {
-            builder.AddTabbedPanels(inspectorTab, tabs => {
+            if (guidedPanel.Enabled) guidedPanel.Draw(builder);
+            else builder.AddTabbedPanels(inspectorTab, tabs => {
                 tabs.AddTab("Object", ScenePatcherUi.TabId(InspectorTab.Object), body => DrawTab(body, InspectorTab.Object, DrawObject));
                 tabs.AddTab("Placement", ScenePatcherUi.TabId(InspectorTab.Placement), body => DrawTab(body, InspectorTab.Placement, DrawPlacement));
                 tabs.AddTab("Connections", ScenePatcherUi.TabId(InspectorTab.Connections), body => DrawTab(body, InspectorTab.Connections, DrawConnections));
                 tabs.AddTab("Changes", ScenePatcherUi.TabId(InspectorTab.Changes), body => DrawTab(body, InspectorTab.Changes, DrawChanges));
             });
-        }
-        var tabView = headingRow.parent.GetComponentInChildren<global::UI.TabView.TabView>(true);
-        if (tabView != null) {
-            var tabsLayout = tabView.Ensure<LayoutElement>();
-            tabsLayout.minHeight = tabsLayout.preferredHeight = ScenePatcherUi.TabStripHeight + ScenePatcherUi.TabBodyMinimumHeight + ScenePatcherUi.RowHeight;
-            tabsLayout.flexibleHeight = 10000;
-            foreach (var toggle in tabView.GetComponentsInChildren<Toggle>(true)) {
-                var strip = toggle.transform.parent as RectTransform;
-                if (strip != null && strip.parent == tabView.transform) strip.Height(ScenePatcherUi.TabStripHeight);
-                if (guidedPanel.Enabled) toggle.enabled = false;
-                var title = toggle.GetComponentInChildren<TMP_Text>(true);
-                if (title == null) continue;
-                title.overflowMode = TextOverflowModes.Ellipsis; title.textWrappingMode = TextWrappingModes.NoWrap;
-                title.margin = new Vector4(8, title.margin.y, 8, title.margin.w);
-            }
+            var section = headingRow.parent;
+            FitTabStrip(section.GetChild(section.childCount - 1).GetComponent<global::UI.TabView.TabView>());
         }
         DrawFooter(builder);
+    }
+
+    void FitTabStrip(global::UI.TabView.TabView tabView) {
+        var tabsLayout = tabView.Ensure<LayoutElement>();
+        tabsLayout.minHeight = tabsLayout.preferredHeight = ScenePatcherUi.TabStripHeight + ScenePatcherUi.TabBodyMinimumHeight + ScenePatcherUi.RowHeight;
+        tabsLayout.flexibleHeight = 10000;
+        foreach (var toggle in tabView.GetComponentsInChildren<Toggle>(true)) {
+            var strip = toggle.transform.parent as RectTransform;
+            if (strip == null || strip.parent != tabView.transform) continue;
+            strip.Height(ScenePatcherUi.TabStripHeight);
+            if (guidedPanel.Enabled) toggle.enabled = false;
+            var title = toggle.GetComponentInChildren<TMP_Text>(true);
+            if (title == null) continue;
+            title.overflowMode = TextOverflowModes.Ellipsis; title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.margin = new Vector4(8, title.margin.y, 8, title.margin.w);
+        }
     }
 
     void DrawStateRows(UIPanelBuilder builder) {
