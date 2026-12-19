@@ -209,6 +209,37 @@ function Invoke-CSharpLineScan([string[]]$lines) {
     return ,$results
 }
 
+# Joins the Code or Raw text of scanned lines with newlines, so that a pattern can match code that spans lines. Preprocessor
+# lines are blank in the joined Code, because they can sit inside a statement. Starts holds the offset of each line.
+function Join-ScannedLines($scanned, [ValidateSet('Code', 'Raw')][string]$source) {
+    $builder = [Text.StringBuilder]::new()
+    $starts = [Collections.Generic.List[int]]::new()
+    foreach ($entry in $scanned) {
+        $starts.Add($builder.Length)
+        $isDirective = $entry.Code.TrimStart().StartsWith('#', [StringComparison]::Ordinal)
+        if ($source -ceq 'Raw' -or -not $isDirective) { [void]$builder.Append($entry[$source]) }
+        [void]$builder.Append("`n")
+    }
+    return @{ Text = $builder.ToString(); Starts = $starts }
+}
+
+# Returns each match with the line where it starts and the trimmed source lines that it covers.
+function Find-ScannedMatches($scanned, [regex]$pattern, [string]$source = 'Code') {
+    $joined = Join-ScannedLines $scanned $source
+    $found = [Collections.Generic.List[hashtable]]::new()
+    foreach ($match in $pattern.Matches($joined.Text)) {
+        $first, $last = foreach ($offset in @($match.Index, ($match.Index + $match.Length - 1))) {
+            $line = $joined.Starts.BinarySearch($offset)
+            if ($line -lt 0) { (-bnot $line) - 1 } else { $line }
+        }
+        $found.Add(@{
+            LineNumber = $scanned[$first].LineNumber
+            Text       = @($scanned[$first..$last] | ForEach-Object { $_.Raw.Trim() }) -join ' '
+        })
+    }
+    return ,$found
+}
+
 $spdxHeaderRegex = [regex]::new('^//\s*SPDX-(FileCopyrightText|License-Identifier):', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 
 function Get-DisallowedCommentLines($scanned, [object[]]$fileAllowedComments, [Collections.Generic.HashSet[int]]$usedAllowIndices) {
@@ -285,6 +316,19 @@ $directWrite = [regex]::new(
     '\bDebug\s*\.\s*Log\w*\s*\(|\.Log\s*\.\s*(Info|Warning|Error|Debug)\s*\(|\bMessageLog\s*\.|\bIModLogger\b|\bConsole\s*\.\s*(Write|Error|Out)|\bTrace\s*\.\s*Write|\bFileLog\b|logMessageReceived',
     [Text.RegularExpressions.RegexOptions]::CultureInvariant
 )
+foreach ($sample in @(
+    @('Debug.Log("x");'),
+    @('Debug', '    .LogWarning(message);'),
+    @('context', '    .Log', '    .Info(message);'),
+    @('Console', '    .WriteLine(message);')
+)) {
+    if ((Find-ScannedMatches (Invoke-CSharpLineScan $sample) $directWrite).Count -ne 1) {
+        Fail "The log-write check failed its positive self-test on: $($sample -join ' ')"
+    }
+}
+if ((Find-ScannedMatches (Invoke-CSharpLineScan @('PatcherLog', '    .Info("Debug.Log(");', 'var log = settings.Log;', 'Info(log);')) $directWrite).Count -ne 0) {
+    Fail 'The log-write check failed its negative self-test'
+}
 $foundLogOutputs = $false
 foreach ($file in $srcFiles) {
     $relative = Get-RelativePath $file.FullName
@@ -292,10 +336,8 @@ foreach ($file in $srcFiles) {
         $foundLogOutputs = $true
         continue
     }
-    foreach ($entry in $scannedByRel[$relative]) {
-        if ($directWrite.IsMatch($entry.Code)) {
-            Fail "${relative}:$($entry.LineNumber): direct log write bypasses PatcherLog. Route logging through RailroaderScenePatcher.Core.Runtime.PatcherLog: $($entry.Raw.Trim())"
-        }
+    foreach ($hit in (Find-ScannedMatches $scannedByRel[$relative] $directWrite)) {
+        Fail "${relative}:$($hit.LineNumber): direct log write bypasses PatcherLog. Route logging through RailroaderScenePatcher.Core.Runtime.PatcherLog: $($hit.Text)"
     }
 }
 if ($srcFiles.Count -le 50 -or -not $foundLogOutputs) {
@@ -339,19 +381,28 @@ $switchedOffText = [regex]::new(
     '(TMP_Text|\b\w*(label|text|Label|Text)\b)[^;]*\.gameObject\s*\.\s*SetActive\s*\(\s*false\s*\)',
     [Text.RegularExpressions.RegexOptions]::CultureInvariant
 )
-if (-not $switchedOffText.IsMatch('foreach (var label in segment.GetComponentsInChildren<TMP_Text>(true)) label.gameObject.SetActive(false);')) {
-    Fail 'The native-button text check failed its positive self-test'
+foreach ($sample in @(
+    @('foreach (var label in segment.GetComponentsInChildren<TMP_Text>(true)) label.gameObject.SetActive(false);'),
+    @('foreach (var part in segment.GetComponentsInChildren<TMP_Text>(true))', '{', '    part.gameObject.SetActive(false);', '}'),
+    @('segment', '    .GetComponentInChildren<TMP_Text>(true)', '    .gameObject', '    .SetActive(', '        false', '    );')
+)) {
+    if ((Find-ScannedMatches (Invoke-CSharpLineScan $sample) $switchedOffText).Count -ne 1) {
+        Fail "The native-button text check failed its positive self-test on: $($sample -join ' ')"
+    }
 }
-if ($switchedOffText.IsMatch('if (entry != null) { entry.SetActive(false); UnityEngine.Object.Destroy(entry); }')) {
-    Fail 'The native-button text check failed its negative self-test'
+foreach ($sample in @(
+    @('if (entry != null) { entry.SetActive(false); UnityEngine.Object.Destroy(entry); }'),
+    @('label.text = "";', 'row.gameObject.SetActive(false);')
+)) {
+    if ((Find-ScannedMatches (Invoke-CSharpLineScan $sample) $switchedOffText).Count -ne 0) {
+        Fail "The native-button text check failed its negative self-test on: $($sample -join ' ')"
+    }
 }
 
 foreach ($file in $modFiles) {
     $relative = Get-RelativePath $file.FullName
-    foreach ($entry in $scannedByRel[$relative]) {
-        if ($switchedOffText.IsMatch($entry.Code)) {
-            Fail "${relative}:$($entry.LineNumber): switches off a text object inside a native control (breaks RailroaderButton.Awake). Clear label.text or toggle the parent control instead: $($entry.Raw.Trim())"
-        }
+    foreach ($hit in (Find-ScannedMatches $scannedByRel[$relative] $switchedOffText)) {
+        Fail "${relative}:$($hit.LineNumber): switches off a text object inside a native control (breaks RailroaderButton.Awake). Clear label.text or toggle the parent control instead: $($hit.Text)"
     }
 }
 
@@ -382,20 +433,29 @@ foreach ($file in $testFiles) {
 # 5. Reflection and Harmony boundary: forbidden in Src/RailroaderScenePatcher.Core/ and in Src/RailroaderScenePatcher/
 #    outside Src/RailroaderScenePatcher/Railroader/. Unwrapping System.Reflection.TargetInvocationException reads no game internals.
 $reflectionOrHarmony = [regex]::new(
-    '\b(BindingFlags|GetField|GetFields|GetProperty|GetProperties|GetMethod|GetMethods|GetCustomAttributes?|FieldInfo|PropertyInfo|MethodInfo|MemberInfo|AccessTools|HarmonyLib|HarmonyHost|HarmonyMethod)\b|\bSystem\s*\.\s*Reflection\b|\bnew\s+Harmony\s*\(',
+    '\b(BindingFlags|GetField|GetFields|GetProperty|GetProperties|GetMethod|GetMethods|GetCustomAttributes?|FieldInfo|PropertyInfo|MethodInfo|MemberInfo|AccessTools|HarmonyLib|HarmonyHost|HarmonyMethod)\b|\bSystem\s*\.\s*Reflection\b(?!\s*\.\s*TargetInvocationException\b)|\bnew\s+Harmony\s*\(',
     [Text.RegularExpressions.RegexOptions]::CultureInvariant
 )
-$allowedReflection = [regex]::new('\bSystem\.Reflection\.TargetInvocationException\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-function Test-ReflectionOrHarmony([string]$line) { return $reflectionOrHarmony.IsMatch($allowedReflection.Replace($line, 'Exception')) }
-if (-not (Test-ReflectionOrHarmony 'var f = typeof(Foo).GetField("x", BindingFlags.NonPublic);') -or
-    -not (Test-ReflectionOrHarmony 'var h = new Harmony("id");') -or
-    -not (Test-ReflectionOrHarmony 'readonly System.Reflection.FieldInfo field;') -or
-    -not (Test-ReflectionOrHarmony 'using System.Reflection;')) {
-    Fail 'The reflection/Harmony boundary check failed its positive self-test'
+foreach ($sample in @(
+    @('var f = typeof(Foo).GetField("x", BindingFlags.NonPublic);'),
+    @('var h = new Harmony("id");'),
+    @('var h = new', '    Harmony("id");'),
+    @('readonly System.Reflection.FieldInfo field;'),
+    @('var flags = System', '    .Reflection', '    .CallingConventions.Any;'),
+    @('using System.Reflection;')
+)) {
+    if ((Find-ScannedMatches (Invoke-CSharpLineScan $sample) $reflectionOrHarmony).Count -eq 0) {
+        Fail "The reflection/Harmony boundary check failed its positive self-test on: $($sample -join ' ')"
+    }
 }
-if ((Test-ReflectionOrHarmony 'var x = list.GetValueOrDefault("k");') -or
-    (Test-ReflectionOrHarmony 'if (!(cause is System.Reflection.TargetInvocationException)) break;')) {
-    Fail 'The reflection/Harmony boundary check failed its negative self-test'
+foreach ($sample in @(
+    @('var x = list.GetValueOrDefault("k");'),
+    @('if (!(cause is System.Reflection.TargetInvocationException)) break;'),
+    @('if (!(cause is System', '    .Reflection', '    .TargetInvocationException)) break;')
+)) {
+    if ((Find-ScannedMatches (Invoke-CSharpLineScan $sample) $reflectionOrHarmony).Count -ne 0) {
+        Fail "The reflection/Harmony boundary check failed its negative self-test on: $($sample -join ' ')"
+    }
 }
 
 if ($coreFiles.Count -le 20) {
@@ -408,10 +468,8 @@ foreach ($file in @($modFiles) + @($coreFiles)) {
         $foundRailroaderFolder = $true
         continue
     }
-    foreach ($entry in $scannedByRel[$relative]) {
-        if (Test-ReflectionOrHarmony $entry.Code) {
-            Fail "${relative}:$($entry.LineNumber): reflection or Harmony usage outside Src/RailroaderScenePatcher/Railroader/. Move game-internal access into a capability-checked adapter under Src/RailroaderScenePatcher/Railroader/: $($entry.Raw.Trim())"
-        }
+    foreach ($hit in (Find-ScannedMatches $scannedByRel[$relative] $reflectionOrHarmony)) {
+        Fail "${relative}:$($hit.LineNumber): reflection or Harmony usage outside Src/RailroaderScenePatcher/Railroader/. Move game-internal access into a capability-checked adapter under Src/RailroaderScenePatcher/Railroader/: $($hit.Text)"
     }
 }
 if (-not $foundRailroaderFolder) {
@@ -419,19 +477,22 @@ if (-not $foundRailroaderFolder) {
 }
 
 # 6. No handwritten partial types in Src/ or Tests/.
-$partialType = [regex]::new('\bpartial\s+(class|struct|interface|record)\s+', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-if (-not $partialType.IsMatch('internal sealed partial class PatcherBehaviour : MonoBehaviour {')) {
-    Fail 'The partial-type check failed its positive self-test'
+$partialType = [regex]::new('\bpartial\s+(class|struct|interface|record)\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+foreach ($sample in @(
+    @('internal sealed partial class PatcherBehaviour : MonoBehaviour {'),
+    @('internal sealed partial', '    class', '    PatcherBehaviour', '{')
+)) {
+    if ((Find-ScannedMatches (Invoke-CSharpLineScan $sample) $partialType).Count -ne 1) {
+        Fail "The partial-type check failed its positive self-test on: $($sample -join ' ')"
+    }
 }
-if ($partialType.IsMatch((Invoke-CSharpLineScan @('const string PartialSave = "partial class";'))[0].Code)) {
+if ((Find-ScannedMatches (Invoke-CSharpLineScan @('const string PartialSave = "partial class";')) $partialType).Count -ne 0) {
     Fail 'The partial-type check failed its negative self-test'
 }
 foreach ($file in @($srcFiles) + @($testFiles)) {
     $relative = Get-RelativePath $file.FullName
-    foreach ($entry in $scannedByRel[$relative]) {
-        if ($partialType.IsMatch($entry.Code)) {
-            Fail "${relative}:$($entry.LineNumber): handwritten partial type is forbidden in Src/ and Tests/. Extract a cohesive deep module with a narrow capability interface instead of splitting a type with partial or host-locator helpers: $($entry.Raw.Trim())"
-        }
+    foreach ($hit in (Find-ScannedMatches $scannedByRel[$relative] $partialType)) {
+        Fail "${relative}:$($hit.LineNumber): handwritten partial type is forbidden in Src/ and Tests/. Extract a cohesive deep module with a narrow capability interface instead of splitting a type with partial or host-locator helpers: $($hit.Text)"
     }
 }
 
@@ -443,9 +504,9 @@ $allowedDirectives = Read-JsonArray $allowedDirectivesPath 'Tests/CodeChecks/all
 $allowedComments = Read-JsonArray $allowedCommentsPath 'Tests/CodeChecks/allowed-comments.json'
 
 # 7. No suppression or analyzer/nullable bypass directives in Src/ or Tests/ (outside allowed-directives.json).
-$pragmaDisableRegex = [regex]::new('^\s*#\s*pragma\s+warning\s+disable\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-$suppressAttrRegex = [regex]::new('\[\s*(?:assembly\s*:\s*)?(?:global::)?(?:System\.Diagnostics\.CodeAnalysis\.)?SuppressMessage(?:Attribute)?\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-$nullableDirectiveRegex = [regex]::new('^\s*#\s*nullable\s+(disable|restore|warnings|annotations)\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$pragmaDisableRegex = [regex]::new('^[ \t]*#[ \t]*pragma[ \t]+warning[ \t]+disable\b', [Text.RegularExpressions.RegexOptions]::Multiline -bor [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$suppressAttrRegex = [regex]::new('\[\s*(?:assembly\s*:\s*)?(?:global\s*::\s*)?(?:System\s*\.\s*Diagnostics\s*\.\s*CodeAnalysis\s*\.\s*)?SuppressMessage(?:Attribute)?\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$nullableDirectiveRegex = [regex]::new('^[ \t]*#[ \t]*nullable[ \t]+(disable|restore|warnings|annotations)\b', [Text.RegularExpressions.RegexOptions]::Multiline -bor [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 $autoGeneratedRegex = [regex]::new('(?://|/\*)\s*<\s*auto-generated\b', [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 $resharperDisableRegex = [regex]::new('//\s*ReSharper\s+disable\b', [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 
@@ -457,39 +518,41 @@ $suppressionKinds['resharper-disable'] = 'ReSharper disable'
 $suppressionKinds['suppress-message'] = '[SuppressMessage]'
 $suppressionKinds['null-forgiving'] = 'null-forgiving operator'
 
-function Find-DirectiveViolations($entry) {
-    $kinds = [Collections.Generic.List[string]]::new()
+function Find-DirectiveViolations($scanned) {
+    $violations = [Collections.Generic.List[hashtable]]::new()
     foreach ($rule in @(
-        @{ Kind = 'pragma-warning-disable'; Regex = $pragmaDisableRegex; Text = $entry.Raw },
-        @{ Kind = 'nullable-directive'; Regex = $nullableDirectiveRegex; Text = $entry.Raw },
-        @{ Kind = 'auto-generated'; Regex = $autoGeneratedRegex; Text = $entry.Raw },
-        @{ Kind = 'resharper-disable'; Regex = $resharperDisableRegex; Text = $entry.Raw },
-        @{ Kind = 'suppress-message'; Regex = $suppressAttrRegex; Text = $entry.Code }
+        @{ Kind = 'pragma-warning-disable'; Regex = $pragmaDisableRegex; Source = 'Raw' },
+        @{ Kind = 'nullable-directive'; Regex = $nullableDirectiveRegex; Source = 'Raw' },
+        @{ Kind = 'auto-generated'; Regex = $autoGeneratedRegex; Source = 'Raw' },
+        @{ Kind = 'resharper-disable'; Regex = $resharperDisableRegex; Source = 'Raw' },
+        @{ Kind = 'suppress-message'; Regex = $suppressAttrRegex; Source = 'Code' }
     )) {
-        foreach ($match in $rule.Regex.Matches($rule.Text)) { $kinds.Add($rule.Kind) }
+        foreach ($hit in (Find-ScannedMatches $scanned $rule.Regex $rule.Source)) {
+            $violations.Add(@{ Kind = $rule.Kind; LineNumber = $hit.LineNumber; Text = $hit.Text })
+        }
     }
-    return ,$kinds
+    return ,$violations
 }
 
 # Self-tests for Check 7
 foreach ($sample in @(
-    '#pragma warning disable CA1822',
-    '#nullable disable',
-    '// <auto-generated/>',
-    '// ReSharper disable All',
-    '[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051")]'
+    @('#pragma warning disable CA1822'),
+    @('#nullable disable'),
+    @('// <auto-generated/>'),
+    @('/*', '   <auto-generated/>', '*/'),
+    @('// ReSharper disable All'),
+    @('[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1051")]'),
+    @('[assembly:', '    System.Diagnostics.CodeAnalysis', '        .SuppressMessage(', '        "Design",', '        "CA1051"', '    )]')
 )) {
-    $s = (Invoke-CSharpLineScan @($sample))[0]
-    if ((Find-DirectiveViolations $s).Count -eq 0) {
-        Fail "The directive check failed its positive self-test on: $sample"
+    if ((Find-DirectiveViolations (Invoke-CSharpLineScan $sample)).Count -ne 1) {
+        Fail "The directive check failed its positive self-test on: $($sample -join ' ')"
     }
 }
 foreach ($sample in @(
     'const string text = "[SuppressMessage]";',
     'var note = "auto-generated";'
 )) {
-    $s = (Invoke-CSharpLineScan @($sample))[0]
-    if ((Find-DirectiveViolations $s).Count -ne 0) {
+    if ((Find-DirectiveViolations (Invoke-CSharpLineScan @($sample))).Count -ne 0) {
         Fail "The directive check failed its negative self-test on: $sample"
     }
 }
@@ -497,16 +560,14 @@ foreach ($sample in @(
 $suppressions = [Collections.Generic.List[hashtable]]::new()
 foreach ($file in @($srcFiles) + @($testFiles)) {
     $relative = Get-RelativePath $file.FullName
-    foreach ($entry in $scannedByRel[$relative]) {
-        foreach ($kind in (Find-DirectiveViolations $entry)) {
-            $suppressions.Add(@{
-                File     = $relative
-                Kind     = $kind
-                Text     = $entry.Raw.Trim()
-                Approved = $false
-                Message  = "${relative}:$($entry.LineNumber): forbidden suppression or bypass ($($suppressionKinds[$kind])). Fix the underlying code instead of suppressing warnings or nullable analysis; only genuine analyzer defects may be added to Tests/CodeChecks/allowed-directives.json with explicit owner approval: $($entry.Raw.Trim())"
-            })
-        }
+    foreach ($violation in (Find-DirectiveViolations $scannedByRel[$relative])) {
+        $suppressions.Add(@{
+            File     = $relative
+            Kind     = $violation.Kind
+            Text     = $violation.Text
+            Approved = $false
+            Message  = "${relative}:$($violation.LineNumber): forbidden suppression or bypass ($($suppressionKinds[$violation.Kind])). Fix the underlying code instead of suppressing warnings or nullable analysis; only genuine analyzer defects may be added to Tests/CodeChecks/allowed-directives.json with explicit owner approval: $($violation.Text)"
+        })
     }
 }
 
@@ -712,7 +773,7 @@ foreach ($file in @($srcFiles) + @($testFiles) + @($toolFiles)) {
 }
 
 # Each allowed-directives.json entry approves exactly one violation: the first unapproved one in its file and of its kind
-# whose text contains its match (the trimmed source line for a directive, the operand with its ! for a null-forgiving
+# whose text contains its match (the trimmed source lines for a directive, the operand with its ! for a null-forgiving
 # operator). Every match is its own violation, so two directives on one line need two entries. An entry that approves
 # nothing is stale.
 for ($idx = 0; $idx -lt $allowedDirectives.Count; $idx++) {
@@ -811,52 +872,52 @@ for ($idx = 0; $idx -lt $allowedComments.Count; $idx++) {
 
 # 9. No God-locator couplings to PatcherBehaviour or PatchEditingSession in Src/.
 $godLocatorParamOrField = [regex]::new('\b(PatcherBehaviour|PatchEditingSession)\??\s+[A-Za-z_@]\w*', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-$godLocatorGeneric = [regex]::new('<\s*[^<>]*\b(PatcherBehaviour|PatchEditingSession)\b[^<>]*>', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$godLocatorGeneric = [regex]::new('<[^<>;{}]*\b(PatcherBehaviour|PatchEditingSession)\b[^<>;{}]*>', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 $godLocatorExempt = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($p in @(
     'Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs',
     'Src/RailroaderScenePatcher/Session/MapEditorAttachment.cs'
 )) { [void]$godLocatorExempt.Add($p) }
 
-function Count-GodLocatorRefs($scanned) {
-    $hits = [Collections.Generic.List[hashtable]]::new()
-    foreach ($entry in $scanned) {
-        $code = $entry.Code
-        if ($code.Length -eq 0) { continue }
-        # Skip the class declaration header itself (class PatcherBehaviour : ... / class PatchEditingSession ...)
-        if ($code -match '\bclass\s+(PatcherBehaviour|PatchEditingSession)\b') { continue }
-        $m1 = $godLocatorParamOrField.Matches($code).Count
-        $m2 = $godLocatorGeneric.Matches($code).Count
-        $total = $m1 + $m2
-        if ($total -gt 0) {
-            for ($c = 0; $c -lt $total; $c++) {
-                $hits.Add(@{ LineNumber = $entry.LineNumber; Text = $entry.Raw.Trim() })
-            }
-        }
-    }
-    return ,$hits
+function Find-GodLocatorRefs($scanned) {
+    return ,@(
+        foreach ($pattern in @($godLocatorParamOrField, $godLocatorGeneric)) { (Find-ScannedMatches $scanned $pattern).ToArray() }
+    )
 }
 
-$selfGodPos = Count-GodLocatorRefs (Invoke-CSharpLineScan @(
+$selfGodPos = Find-GodLocatorRefs (Invoke-CSharpLineScan @(
     'internal sealed class Foo {',
     '    readonly PatcherBehaviour host;',
     '    internal Foo(PatcherBehaviour host) { this.host = host; }',
     '    internal void Run(PatchEditingSession session) { }',
+    '    PatcherBehaviour?',
+    '        splitHost;',
+    '    readonly Dictionary<',
+    '        string,',
+    '        PatchEditingSession',
+    '    > sessions = new();',
     '}'
 ))
-$selfGodNeg = Count-GodLocatorRefs (Invoke-CSharpLineScan @(
+$selfGodNeg = Find-GodLocatorRefs (Invoke-CSharpLineScan @(
     'var v = PatcherBehaviour.Version;',
     'var s = PatchEditingSession.SamePosition(a, b);',
-    'public sealed class PatchEditingSession { }'
+    'for (var i = 0; i < count; i++)',
+    '{',
+    '    Use(PatcherBehaviour.Version);',
+    '}',
+    'var more = count > 0;',
+    'public sealed class PatchEditingSession { }',
+    'public sealed class PatcherBehaviour',
+    '    : MonoBehaviour { }'
 ))
-if ($selfGodPos.Count -ne 3 -or $selfGodNeg.Count -ne 0) {
-    Fail "The God-locator check failed its self-test (pos=$($selfGodPos.Count), neg=$($selfGodNeg.Count))"
+if (($selfGodPos.LineNumber -join ',') -cne '2,3,4,5,7' -or $selfGodNeg.Count -ne 0) {
+    Fail "The God-locator check failed its self-test (pos lines=$($selfGodPos.LineNumber -join ','), neg=$($selfGodNeg.Count))"
 }
 
 foreach ($file in $srcFiles) {
     $relative = Get-RelativePath $file.FullName
     if ($godLocatorExempt.Contains($relative)) { continue }
-    $hits = Count-GodLocatorRefs $scannedByRel[$relative]
+    $hits = Find-GodLocatorRefs $scannedByRel[$relative]
     if ($hits.Count -gt 0) {
         $sample = $hits[0]
         Fail "${relative}:$($sample.LineNumber): has $($hits.Count) PatcherBehaviour/PatchEditingSession God-locator coupling(s) (first: $($sample.Text)). Pass narrow capability interfaces or immutable data snapshots instead of PatcherBehaviour, PatchEditingSession, or a broad IHost mirror interface."
@@ -887,30 +948,22 @@ $layerRules = @(
     }
 )
 
+$projectNamespace = [regex]::new('\bnamespace\s+RailroaderScenePatcher\b', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$namespaceDeclaration = [regex]::new('\bnamespace\s+[\w@.\s]+', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+
+# A namespace declaration names the file's own layer, so it is no reference. After the first project namespace declaration,
+# a using directive also reaches a layer by its short name.
 function Find-ForbiddenLayerRefs($scanned, [string[]]$forbiddenPrefixes) {
     $found = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $insideProjectNamespace = $false
-    foreach ($entry in $scanned) {
-        $code = $entry.Code
-        if ($code.Length -eq 0) { continue }
-        if ($code -match '^\s*namespace\s+RailroaderScenePatcher\b') {
-            $insideProjectNamespace = $true
-            continue
-        }
-        if ($code -match '^\s*namespace\s+') { continue }
-        foreach ($prefix in $forbiddenPrefixes) {
-            $escaped = [regex]::Escape($prefix)
-            if ($code -match "\b$escaped(?:\.|\b)") {
-                [void]$found.Add($prefix)
-                continue
-            }
-            if ($insideProjectNamespace -and $prefix.StartsWith('RailroaderScenePatcher.', [StringComparison]::Ordinal)) {
-                $shortLayer = $prefix.Substring('RailroaderScenePatcher.'.Length)
-                $escapedShort = [regex]::Escape($shortLayer)
-                if ($code -match "^\s*using\s+(?:static\s+)?(?:[A-Za-z_@]\w*\s*=\s*)?(?!global::)$escapedShort(?:\.[\w.]+)?\s*;") {
-                    [void]$found.Add($prefix)
-                }
-            }
+    $code = (Join-ScannedLines $scanned 'Code').Text
+    $inProject = $projectNamespace.Match($code)
+    $projectCode = if ($inProject.Success) { $code.Substring($inProject.Index) } else { '' }
+    $references = $namespaceDeclaration.Replace($code, 'namespace')
+    foreach ($prefix in $forbiddenPrefixes) {
+        $names = @($prefix.Split('.') | ForEach-Object { [regex]::Escape($_) })
+        if ($references -match "\b$($names -join '\s*\.\s*')\b" -or
+            $projectCode -match "\busing\s+(?:static\s+)?(?:[A-Za-z_@]\w*\s*=\s*)?$($names[-1])(?:\s*\.\s*\w+)*\s*;") {
+            [void]$found.Add($prefix)
         }
     }
     $sorted = Sort-Ordinal @($found)
@@ -927,16 +980,26 @@ $selfLayerRelativePos = Find-ForbiddenLayerRefs (Invoke-CSharpLineScan @(
     'using static Railroader.NativeHelper;',
     'using W = UI.Window;'
 )) @('RailroaderScenePatcher.Railroader', 'RailroaderScenePatcher.UI')
+$selfLayerSplitPos = Find-ForbiddenLayerRefs (Invoke-CSharpLineScan @(
+    'namespace',
+    '    RailroaderScenePatcher.World;',
+    'using Placement =',
+    '    UI.Window.Placement;',
+    'var x = RailroaderScenePatcher',
+    '    .Railroader',
+    '    .NativeHelper.Foo();'
+)) @('RailroaderScenePatcher.Railroader', 'RailroaderScenePatcher.UI')
 $selfLayerNeg = Find-ForbiddenLayerRefs (Invoke-CSharpLineScan @(
     'using UI.Map;',
     'using Railroader.Modding;',
-    'namespace RailroaderScenePatcher.World;',
+    'namespace RailroaderScenePatcher',
+    '    .UI;',
     'using RailroaderScenePatcher.Core.Runtime;',
     'using global::UI;',
     'var s = "RailroaderScenePatcher.Railroader";'
 )) @('RailroaderScenePatcher.Railroader', 'RailroaderScenePatcher.UI')
-if ($selfLayerPos.Count -ne 2 -or $selfLayerRelativePos.Count -ne 2 -or $selfLayerNeg.Count -ne 0) {
-    Fail "The layer-dependency check failed its self-test (pos=$($selfLayerPos.Count), relPos=$($selfLayerRelativePos.Count), neg=$($selfLayerNeg.Count))"
+if ($selfLayerPos.Count -ne 2 -or $selfLayerRelativePos.Count -ne 2 -or $selfLayerSplitPos.Count -ne 2 -or $selfLayerNeg.Count -ne 0) {
+    Fail "The layer-dependency check failed its self-test (pos=$($selfLayerPos.Count), relPos=$($selfLayerRelativePos.Count), splitPos=$($selfLayerSplitPos.Count), neg=$($selfLayerNeg.Count))"
 }
 
 foreach ($file in $modFiles) {
