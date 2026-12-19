@@ -41,7 +41,7 @@ internal static class FilePanelState {
     internal static string? Heading(Kind kind) => kind == Kind.VersionChoice ? "Version choice" : kind == Kind.Repair ? "Repair" : kind == Kind.Import ? "Import" : null;
     internal static string Reason(Kind kind) => kind switch {
         Kind.VersionChoice => "Choose a version in the Version choice panel.",
-        Kind.Repair => "Open the Repair panel to fix the scene patch file.",
+        Kind.Repair => "Correct the scene patch file outside Scene Patcher, or click Keep editor version in the Repair panel.",
         Kind.Import => "Complete or cancel Import first.",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An unlocked file panel has no lock reason"),
     };
@@ -61,46 +61,29 @@ internal static class FilePanelState {
     internal static string KindLabel(ImportChangeKind kind) => kind == ImportChangeKind.New ? "New" : kind == ImportChangeKind.Removed ? "Removed" : "Changed";
     internal static string ChoiceLabel(bool useFile) => useFile ? "File version" : "Editor version";
 
-    internal static (string Text, StatusTone Tone) FileVersionApplied(ScenePatchFileResult? result) {
-        if (result == null) return (FileVersionApplied(null, 0, Array.Empty<KeyValuePair<string, (FailureKind, string?)>>()), StatusTone.Plain);
-        var failed = (result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied).Select(o =>
-            new KeyValuePair<string, (FailureKind, string?)>(o.Key, (o.Value.Failure, o.Value.Error))).ToArray();
-        return (FileVersionApplied(result.Error, result.Outcomes?.Count(o => o.Value.Applied) ?? 0, failed), result.Error != null || failed.Length != 0 ? StatusTone.Bad : StatusTone.Plain);
+    internal static (string Text, StatusTone Tone) FileVersionApplied(ScenePatchFileResult? result) => FileApplied("Scene Patcher now uses the file version. ", result);
+    internal static (string Text, StatusTone Tone) RereadCompleted(ScenePatchFileResult? result) => FileApplied("The patcher read the file again. ", result);
+
+    static (string Text, StatusTone Tone) FileApplied(string read, ScenePatchFileResult? result) {
+        if (result?.Error != null) return (read + "The modifications weren't applied. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
+        if (result?.Outcomes is not { Count: > 0 } outcomes) return (read + "The file has no modifications.", StatusTone.Good);
+        var notApplied = outcomes.Where(o => !o.Value.Applied).Select(o => new KeyValuePair<string, string?>(o.Key, o.Value.Error)).ToArray();
+        return (read + AppliedCount(outcomes.Count - notApplied.Length, "modification") + "." + NotAppliedList(notApplied), notApplied.Length == 0 ? StatusTone.Good : StatusTone.Bad);
     }
 
-    internal static (string Text, StatusTone Tone) RereadCompleted(ScenePatchFileResult? result) {
-        if (result?.Error != null)
-            return ("The patcher read the file again. The modifications were not applied. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
-        var total = result?.Outcomes?.Count ?? 0;
-        var failed = result?.Outcomes?.Where(o => !o.Value.Applied).Select(o => o.Key).ToArray() ?? Array.Empty<string>();
-        var applied = total - failed.Length;
-        var count = total == 0 ? "It has no modifications." : applied == 0 ? "No modifications applied."
-            : total == 1 ? "1 modification applied." : applied + " of " + total + " modifications applied.";
-        return ("The patcher read the file again. " + count
-            + (failed.Length == 0 ? "" : " Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons."), failed.Length == 0 ? StatusTone.Good : StatusTone.Bad);
-    }
-
-    internal static string FileVersionApplied(string? fileError, int applied, IReadOnlyList<KeyValuePair<string, (FailureKind Kind, string? Reason)>> failed) {
-        string Plain(string? text) => (text ?? "").Trim().TrimEnd('.').TrimEnd();
-        if (fileError != null) return "Scene Patcher now uses the file version, but its modifications weren't applied. " + Plain(fileError) + ".";
-        if (failed == null || failed.Count == 0) return "File version applied.";
-        string Count(int n) => n == 0 ? "No modifications" : n == 1 ? "1 modification" : n + " modifications";
-        string Lower(string label) => Char.ToLowerInvariant(label[0]) + label.Substring(1);
-        var groups = failed.GroupBy(f => f.Value.Kind).OrderBy(g => (int)g.Key).ToArray();
-        var counts = new[] { Count(applied) + " applied" }.Concat(groups.Select(g => Count(g.Count()) + " " + Lower(FailureLabels.Of(g.Key))));
-        var lists = groups.Select(g => (g.Key == FailureKind.Refused ? "Kept in the scene patch file but not applied" : FailureLabels.Of(g.Key)) + ": "
-            + String.Join("; ", g.Select(f => f.Key + " (" + Plain(f.Value.Reason) + ")")) + ".");
-        return "File version applied. " + String.Join(", ", counts) + ". " + String.Join(" ", lists);
-    }
+    static string AppliedCount(int count, string noun) => (count == 0 ? "No " : count + " ") + noun + (count == 1 ? "" : "s") + " applied";
+    static string NotAppliedList(IReadOnlyCollection<KeyValuePair<string, string?>> notApplied) => notApplied.Count == 0 ? ""
+        : " Kept in the scene patch file but not applied: "
+            + String.Join("; ", notApplied.Select(item => item.Key + " (" + ScenePatchFile.WithoutFinalPeriod(EditReasons.Sentence(item.Value)) + ")")) + ".";
 
     internal static (string Text, StatusTone Tone) Completed(ImportResult result, bool unsaved) {
         var applied = result.Changes + result.FileChoices;
         var parts = new[] {
-            applied == 0 ? "No changes applied" : applied == 1 ? "1 change applied" : applied + " changes applied",
+            AppliedCount(applied, "change"),
             result.EditorChoices == 0 ? null : result.EditorChoices == 1 ? "1 conflict resolved with the editor version" : result.EditorChoices + " conflicts resolved with the editor version"
         }.Where(p => p != null).ToArray();
         return ("Import completed. " + String.Join(", ", parts) + "."
-            + (result.NotApplied.Count == 0 ? "" : " Kept in the scene patch file but not applied: " + String.Join("; ", result.NotApplied) + ".")
+            + NotAppliedList(result.NotApplied)
             + (unsaved ? " Click Save in the Map Editor to write the scene patch file." : " Your scene patch edits match the file on disk."), result.NotApplied.Count == 0 ? StatusTone.Good : StatusTone.Bad);
     }
 

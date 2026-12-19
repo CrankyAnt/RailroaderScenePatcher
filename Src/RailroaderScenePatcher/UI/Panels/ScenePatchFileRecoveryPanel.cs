@@ -46,7 +46,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
             editor.Fault.Clear();
             if (useFile) { session.ReplaceDiagnostics(current.LastVersionApplication); session.Inspect(); }
             session.ReadPlacement();
-            if (useFile) { var (applied, tone) = FilePanelState.FileVersionApplied(current.LastVersionApplication); feedback.Report(RecoveryPlace, applied, tone); }
+            if (useFile) feedback.Report(RecoveryPlace, FilePanelState.FileVersionApplied(current.LastVersionApplication));
             else feedback.Report(RecoveryPlace, "Kept the editor version.", StatusTone.Plain);
         }
         session.VersionChanged();
@@ -125,16 +125,17 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
 
     void Recover(MapEditorAttachment editor, string action, Outcome outcome) {
         recoveryStep = RecoveryStep.None;
-        if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Notice); return; }
         var current = editor.Session;
+        feedback.ObserveFileVersion(current.FileVersionSnapshot, RecoveryPlace);
+        if (!outcome.Applied) { feedback.Refuse(RecoveryPlace, action, outcome.Notice); return; }
         session.EditingReady(editor);
         if (current.FreshStartPending) {
             freshStartMessage = feedback.Report(RecoveryPlace, "Start fresh completed. The backup is at " + current.LastBackup + ". Save replaces the original with an empty scene patch file.", StatusTone.Good);
         } else {
-            var (reread, tone) = FilePanelState.RereadCompleted(current.LastReread);
-            feedback.Report(RecoveryPlace, reread, tone);
             session.ReplaceDiagnostics(current.LastReread);
             session.Inspect();
+            session.ReadPlacement();
+            feedback.Report(RecoveryPlace, FilePanelState.RereadCompleted(current.LastReread));
         }
         try { attachment()?.RefreshChrome(); } catch { }
     }

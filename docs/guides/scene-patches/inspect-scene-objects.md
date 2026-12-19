@@ -14,7 +14,7 @@ Hold the pointer over a title-bar icon to see its name.
 
 - **?** opens help for the whole window.
 - **Reset layout** restores the default position and outliner width, and moves help and **Session details** beside the window. From the compact window, it returns to the full window and resets the compact position and height for next time.
-- **Session details** shows the edited mod's scene patch file, supplied definitions, diagnostics, and any world choice candidates. You can move and resize this separate window. It closes with **Scene Patcher** and keeps its position.
+- **Session details** shows the edited mod's scene patch file, the scene patch file check, diagnostics, and any world choice candidates. You can move and resize this separate window. It closes with **Scene Patcher** and keeps its position.
 - **Compact window** switches to the compact window. Click **Full window** to switch back.
 
 ### Use the compact window
@@ -124,7 +124,7 @@ A shared path needs a key to identify one object. Under **Identity**, check **Ta
 
 On a rail bridge, the **Connections** tab shows construction segment IDs and flags segments that no longer exist. The problem belongs to the construction, while its parts show the reference. See [repair the construction segments of a rail bridge](repairing-construction-segments.md). A binding can still name an existing but unintended segment. Compare the displayed IDs and placement with the world.
 
-Under **Supplied definitions** in **Session details**, you can read definitions with missing or ambiguous targets, missing modification dependencies, or an unreadable scene patch file. Check the referring definition for the reason. A missing or ambiguous target can't be selected for an edit.
+Under **Scene patch file check** in **Session details**, you can read definitions with missing or ambiguous targets, missing modification dependencies, or an unreadable scene patch file. Check the referring definition for the reason. A missing or ambiguous target can't be selected for an edit.
 
 ## Starter placement markers
 

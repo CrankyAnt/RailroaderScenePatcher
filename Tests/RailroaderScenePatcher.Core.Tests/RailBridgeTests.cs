@@ -290,7 +290,7 @@ static class RailBridgeTests {
         var other = new[] { 3510.0, 540, 4400 };
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, other)), "First import");
         Assert(session.NotApplied(GroupId(Bryson)) == null && Near(f.At(f.Bridge1), other), "Applied entry clears its failure");
-        Assert(NotNull(session.LastImport).NotApplied.Any(line => line.StartsWith("move-gone", StringComparison.Ordinal)), "Unresolved entry is kept but not applied");
+        Assert(NotNull(session.LastImport).NotApplied.Any(entry => entry.Key == "move-gone"), "Unresolved entry is kept but not applied");
         Import(Doc(GroupMod("move-bryson", Bryson, other), GroupMod("move-gone", Gone, BridgeTarget)), "Second import");
         Assert(session.NotApplied(GroupId(Gone))?.Kind == FailureKind.Refused, "Back at loaded entry, unresolved modification shows load refusal again");
     }

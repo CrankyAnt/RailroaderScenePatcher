@@ -504,7 +504,7 @@ public sealed class SceneInventory {
             var deps = item["dependsOn"] as JArray;
             if (deps == null || deps.Any(d => d.Type != JTokenType.String || String.IsNullOrWhiteSpace((string?)d))) problems.Add("Invalid modification dependencies");
             var dependencies = deps == null ? Array.Empty<string>() : deps.Where(d => d.Type == JTokenType.String).Select(d => (string?)d).OfType<string>().ToArray();
-            foreach (var dependency in dependencies) if (!entries.ContainsKey(dependency)) problems.Add("Missing dependency " + dependency);
+            foreach (var dependency in dependencies) if (!entries.ContainsKey(dependency)) problems.Add("Dependency " + dependency + " is missing from the scene patch file");
             var target = item["target"] as JObject;
             if (target == null || TargetKeys.Any(k => target[k]?.Type != JTokenType.String || String.IsNullOrWhiteSpace((string?)target[k])) ||
                 (target["structure"] is { } structure && structure.Type != JTokenType.String)) problems.Add("Invalid target identity");
@@ -513,7 +513,7 @@ public sealed class SceneInventory {
                     : Entries.Count(e => TargetIdentity.SameObject(target, e.Identity) && (target["structure"] == null || e.Identity.Structure == (string?)target["structure"]));
                 if (matches != 1) problems.Add(matches == 0 ? "The target is missing or the patcher can't inspect it" : "More than one object matches the target");
             }
-            results.Add(new DefinitionInspection(id, matches, dependencies, problems));
+            results.Add(new DefinitionInspection(id, matches, dependencies.Where(entries.ContainsKey), problems));
         }
         return results.AsReadOnly();
     }

@@ -52,8 +52,9 @@ internal sealed class LastReadScenePatchFiles {
     static void AddLines(List<string> lines, SceneInventory inventory, string mod, string? json, string? error) {
         if (error != null) { lines.Add(mod + ": " + error); return; }
         foreach (var item in inventory.InspectScenePatchFile(json)) {
-            var summary = mod + "/" + (item.Id ?? "scene patch file") + ": matches " + item.MatchCount + (item.MatchCount == 1 ? " object" : " objects");
-            var dependencies = item.Dependencies.Count == 0 ? null : "dependsOn=" + String.Join(", ", item.Dependencies);
+            if (item.Id == null) { lines.Add(mod + ": " + String.Join("; ", item.Problems)); continue; }
+            var summary = mod + "/" + item.Id + ": matches " + item.MatchCount + (item.MatchCount == 1 ? " object" : " objects");
+            var dependencies = item.Dependencies.Count == 0 ? null : "depends on " + String.Join(", ", item.Dependencies);
             lines.Add(String.Join("; ", new[] { summary, dependencies }.Concat(item.Problems).Where(f => !String.IsNullOrEmpty(f))));
         }
     }

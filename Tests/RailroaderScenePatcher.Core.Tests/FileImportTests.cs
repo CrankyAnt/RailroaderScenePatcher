@@ -74,7 +74,7 @@ static class FileImportTests {
             w.Outside(Doc(Item("a", "p", 117) + "," + added));
             Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied && w.X("p") == 117 && w.Boxes["r"].X == 0, name + ": the other change applies");
             var result = NotNull(w.Session.LastImport);
-            Assert(result.Changes == 1 && result.NotApplied.Single().StartsWith("left: ", StringComparison.Ordinal) && NotNull(w.Session.ScenePatchFileText).Contains("\"left\""),
+            Assert(result.Changes == 1 && result.NotApplied.Single().Key == "left" && NotNull(w.Session.ScenePatchFileText).Contains("\"left\""),
                 name + ": the modification is kept, reported and not counted as applied");
         }
     }
@@ -83,7 +83,7 @@ static class FileImportTests {
         Assert(w.X("r") == 140, "Fixture dependent applies");
         w.Outside(Doc(Item("dependent", "r", 140).Replace("\"dependsOn\":[]", "\"dependsOn\":[\"base\"]")));
         Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied && w.Boxes["r"].X == 0
-            && NotNull(w.Session.LastImport).NotApplied.Single().StartsWith("dependent: ", StringComparison.Ordinal), "Dependent whose prerequisite left stops applying and is reported");
+            && NotNull(w.Session.LastImport).NotApplied.Single().Key == "dependent", "Dependent whose prerequisite left stops applying and is reported");
     }
     static void OutdatedOverviewCloses() {
         var w = new World(Doc(Item("a", "p", 110)), "p");

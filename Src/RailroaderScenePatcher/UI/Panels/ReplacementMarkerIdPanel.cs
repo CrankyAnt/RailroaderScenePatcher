@@ -81,7 +81,8 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
         ui.ActionRow(builder, new[] {
             ScenePatcherUi.Typed(
                 ScenePatcherUi.Slot(ReplacementMarkerIdState.SetMarkerId, "Register this marker with the ID in the field. Other markers or objects keep the old ID.", null, () => Apply(identity)),
-                () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)),
+                () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)) }, null);
+        ui.ActionRow(builder, new[] {
             ScenePatcherUi.Slot(ReplacementMarkerIdState.ClearMarkerId, "Clear this mod's replacement ID to restore the marker's previous ID.", clear,
                 () => edit(MarkerIdPlace, "Clearing the marker ID value", SessionEdits.SetMarkerId(identity, null))) }, null);
         if (reading.Underlying != null && reading.Sharers.Count != 0) {

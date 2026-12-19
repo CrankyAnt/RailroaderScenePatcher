@@ -18,7 +18,11 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - Wait for `Terrain updated` on **Changes**; only built tiles sample.
 - **VisualPartsViewer** (`Ctrl+F7`, Map Editor) lists renderers below a path, bounds in map coordinates.
 - **PerformanceProbe** measures frame, latency, geometry, audio and UI metrics via `Request-*.ps1`.
-  - A probe build fails unless every patcher target resolves to one method.
 - **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
 - **CameraHelper** sets repeatable camera positions and timed `route` flights via `Request-Camera.ps1`.
   - `input` writes in `LateUpdate`; the game resets movement input each `Update`.
+
+## Shared support
+
+- **GameTestRuns** finds the `Runs` folder for every `Request-*.ps1` from `-RunsRoot` or `GAMETEST_DATAROOT`.
+- **ProbeTargetCheck** fails a PerformanceProbe build unless every patcher target resolves to one method.

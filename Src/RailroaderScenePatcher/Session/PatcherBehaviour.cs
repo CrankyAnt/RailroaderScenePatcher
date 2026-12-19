@@ -211,7 +211,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var duplicate = new DuplicatePanel(ui, () => Selected, () => inventory, () => attachment, feedback, outliner, emptyFileCleanup, markerIds.Random.Next,
             (InspectOn: InspectOn, EditingBlock: EditingBlock, Pending: () => Requests.Pending, Busy: () => Requests.Busy, FileLocked: () => FilePanel.Locked,
                 EndEdits: () => { CancelGizmo(); Interaction.ClearSnap(); CrossingConnections.CloseForm(); EndWorldEditAction(); }, TrackTerrain: TrackEditTerrain,
-                ModObjectsChanged: ModObjectsChanged, WorldClick: () => inputRouter?.WorldClick));
+                WorldClick: () => inputRouter?.WorldClick));
         var padBinding = new PadBindingController(interaction, () => attachment, () => prepared?.Capabilities, () => Selected, binding, feedback, transform,
             (ConnectionsOpen: () => Inspector.ActiveTab == InspectorTab.Connections, EditBlock: EditBlock, Guided: () => Guided.Enabled, Busy: () => Requests.Busy,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0, ChangeStamp: ChangeStamp, FieldEdited: () => Inspector.FieldEdited),
@@ -600,6 +600,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     void ModObjectsChanged() {
+        feedback.Refreshed();
         OwnChange();
         fullRefresh = true; refreshTarget = null; refreshFrame = Time.frameCount + 2;
         inventory?.CancelFreshnessCheck();
@@ -740,7 +741,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                     if (updated != null) { KeepSelection(current, edited, updated); ReobserveMarkerIdHolders(edited, updated); }
                 }
                 fullRefresh = false;
-                if (updated == null) Inspect(preserveFeedback: Requests.Refreshing);
+                if (updated == null) Inspect(preserveFeedback: true);
                 ReportPartMembership(place, edited, updated ?? Selected);
                 Duplicate.InspectPlaced();
                 ReadPlacement();

@@ -24,7 +24,7 @@ namespace RailroaderScenePatcher.UI.Panels;
 internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
     EditFeedback feedback, OutlinerPanel outliner, EmptyFileCleanupPanel cleanup, Func<int, int> nextRandom,
     (Action<SceneObservation, InspectorTab> InspectOn, Func<string?> EditingBlock, Func<bool> Pending, Func<bool> Busy, Func<bool> FileLocked, Action EndEdits,
-        Func<Func<Outcome>, Outcome> TrackTerrain, Action ModObjectsChanged, Func<Vector2?> WorldClick) session) {
+        Func<Func<Outcome>, Outcome> TrackTerrain, Func<Vector2?> WorldClick) session) {
     const InspectorTab TabWithoutFirstClickEdits = InspectorTab.Placement;
     static readonly FeedbackPlace DuplicatePlace = new("Duplicate");
     const string NoEditing = "editing is unavailable";
@@ -129,7 +129,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         }
         catch (Exception e) { refused = PatcherLog.Reason(e); }
         if (refused != null) feedback.Report(DuplicatePlace, "Couldn't remove the crossing. " + refused.TrimEnd('.') + ".", tone);
-        else { outliner.ClearCrossingNode(); feedback.Report(DuplicatePlace, DuplicateState.Removed, StatusTone.Plain); session.ModObjectsChanged(); }
+        else { outliner.ClearCrossingNode(); feedback.Report(DuplicatePlace, DuplicateState.Removed, StatusTone.Plain); }
         ui.Presentation?.RequestRefresh();
     }
 
@@ -276,7 +276,6 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         if (placed != null) {
             placedModObject = placed;
             feedback.Report(DuplicatePlace, DuplicateState.Placed, StatusTone.Plain);
-            session.ModObjectsChanged();
         }
         if (!Placing) ui.Presentation?.RequestRefresh();
     }

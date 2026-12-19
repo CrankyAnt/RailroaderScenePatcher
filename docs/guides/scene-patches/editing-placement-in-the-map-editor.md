@@ -32,7 +32,7 @@ Choose which changes to keep.
 
 After **Use file version**, the discarded steps keep their original names in native Undo and Redo, but do nothing. Earlier scene patch steps can no longer change the scene patch file through Undo or Redo. Scene Patcher shows **Saved** if the current content equals the file on disk and **Unsaved** if it differs.
 
-The footer counts applied and refused modifications after **Use file version**. A refusal names the modification and the reason, such as an attempt to detach construction segments. The modification stays in the file. The **Changes** tab gives the reason, as it does for refusals during world load.
+After **Use file version**, the message area shows how many modifications were applied. It names each modification that was not applied and gives the reason, such as an attempt to detach construction segments. The modification stays in the file. The **Changes** tab gives the reason, as it does for refusals during world load.
 
 For a refused modification, the outliner shows `×` and the state line shows `× REFUSED`. Look in the game's log for the refusal. **Problems** lists defects of the object itself, so a file refusal alone doesn't put the object there. If you remove a refused modification, native **Undo** puts it back in the file without applying it.
 

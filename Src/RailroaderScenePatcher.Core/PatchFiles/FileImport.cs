@@ -44,8 +44,8 @@ public sealed class ImportOverview {
     public string? ApplyRefusal => Ready ? null : "Choose the editor version or the file version for each conflict before importing.";
 }
 
-public sealed class ImportResult(int changes, int fileChoices, int editorChoices, IReadOnlyList<string>? notApplied = null) {
-    public IReadOnlyList<string> NotApplied { get; } = notApplied ?? Array.Empty<string>();
+public sealed class ImportResult(int changes, int fileChoices, int editorChoices, IReadOnlyList<KeyValuePair<string, string?>> notApplied) {
+    public IReadOnlyList<KeyValuePair<string, string?>> NotApplied => notApplied;
     public int Changes => changes;
     public int FileChoices => fileChoices;
     public int EditorChoices => editorChoices;
@@ -299,7 +299,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
             versionRecovery.ClearAfterImport(); Import = null;
             LastImport = new ImportResult(overview.Changes.Count(c => c.OutsideModifications || !notApplied.ContainsKey(c.Key)),
                 fileChoices.Count(c => !c.Keys.Any(notApplied.ContainsKey)), overview.Conflicts.Count - fileChoices.Count,
-                notApplied.Select(entry => entry.Key + ": " + entry.Value).ToArray());
+                notApplied.Select(entry => new KeyValuePair<string, string?>(entry.Key, entry.Value)).ToArray());
             foreach (var key in changed) if (!notApplied.ContainsKey(key)) markReapplied(key);
             outcome.Applied = true;
         } catch (Exception e) {

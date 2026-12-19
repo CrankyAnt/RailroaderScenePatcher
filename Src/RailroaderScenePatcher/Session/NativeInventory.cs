@@ -563,7 +563,6 @@ internal sealed class NativeInventory : IInspectionScene {
                 var at = StoredLocation(location);
                 connectionReferences.Add(ObservedReference.ForLocation(endpoint, at, ReferenceReadout.Membership(at.Segment, discovery.SegmentIds), isBinding: true));
             }
-            dependencies.Add("Track graph span registration and occupancy consumers.");
         });
         void CheckSpanEnd(SerializableLocation location, string role) {
             var segment = location.segmentId ?? "";
