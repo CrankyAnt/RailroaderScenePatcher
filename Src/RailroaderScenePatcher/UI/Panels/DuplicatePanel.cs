@@ -211,7 +211,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
 
     internal void Draw(UIPanelBuilder builder) {
         if (duplicate.Source is not { } source) return;
-        ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(source)), DuplicatePlace.Name, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
+        ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(SourceName(source))), DuplicatePlace.Name, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
         ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(InventoryPresentationState.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
         ScenePatcherUi.Heading(builder, "Object", null, null).Height(30);
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {

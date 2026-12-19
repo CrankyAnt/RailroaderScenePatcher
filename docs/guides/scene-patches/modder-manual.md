@@ -26,7 +26,7 @@ A logical binding identifies what the game uses. [Rebinding a crossing pad](rebi
 
 | What you want to change | Where to start |
 | --- | --- |
-| Fix a marker registration or a duplicate marker ID | [Track bindings](repairing-track-bindings.md), [replacement marker IDs](repairing-duplicate-marker-ids.md), and [mileposts](repositioning-mileposts.md) |
+| Fix a marker registration or a duplicate marker ID | [Track bindings](repairing-track-bindings.md), [replacement IDs](repairing-duplicate-marker-ids.md), and [mileposts](repositioning-mileposts.md) |
 | Place starting cars or set whether they start derailed | [Starter placement](placing-starter-markers.md) and [guided tasks](completing-guided-tasks.md) |
 | Move a location sign, a bridge, or a group with its colliders, culling, or terrain mask | [Location signs](moving-location-signs.md), [the Ela bridge](placing-bridges.md), and [Groups and parts](moving-scene-objects.md) |
 | Move a station's map icon or a player spawn point | [Station map icons](moving-station-map-icons.md) and [spawn points](moving-spawn-points.md) |

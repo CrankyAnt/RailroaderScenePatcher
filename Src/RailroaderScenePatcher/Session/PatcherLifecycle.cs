@@ -42,11 +42,7 @@ internal sealed class PatcherLifecycle {
     }
 
     LocalWorldBinding<PatcherBehaviour> Binding() => world ?? (world = new LocalWorldBinding<PatcherBehaviour>(CreateHost, DestroyHost,
-        h => h.BeginAttempt(), () => {
-            var state = world?.State;
-            if (state != null) state.FlushVerdicts();
-            LoadAttempt.Begin(LoadedMap());
-        }));
+        h => h.BeginAttempt(), () => LoadAttempt.Begin(LoadedMap())));
     static string? LoadedMap() { try { return ModScenePatchFiles.MapIds().FirstOrDefault(); } catch { return null; } }
 
     internal void WorldLoad() {

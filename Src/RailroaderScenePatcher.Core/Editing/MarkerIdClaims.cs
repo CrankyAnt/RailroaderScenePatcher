@@ -62,7 +62,7 @@ internal static class ReplacementMarkerIdState {
     internal const string GenerateId = "Generate";
     internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";
     internal const string SetIdOnConnectionsTip =
-        "Open the Connections tab. In its Replacement marker ID section, enter a replacement ID and click Set replacement ID.";
+        "Open the Connections tab. In its Replacement ID section, enter a replacement ID and click Set replacement ID.";
     internal const string ReplacementIdInstruction = "Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. "
         + "The prefixes passengerStop: and flare: are reserved.";
     internal const string ReplacementIdTip = "The game registers this marker's track location under this ID. A replacement ID repairs a duplicate "

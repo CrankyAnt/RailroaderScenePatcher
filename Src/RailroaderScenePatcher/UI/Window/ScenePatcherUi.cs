@@ -242,7 +242,12 @@ internal sealed class ScenePatcherUi {
             if (binding.Caption != null) Field(builder, binding.Caption, Breakable(binding.Text)); else PlainLabel(builder, Breakable(binding.Text));
             return;
         }
-        foreach (var value in binding.Values) Field(builder, binding.FieldCaption(value), Breakable(EnteredEditValues.Shown(value.Kind, value.Value)));
+        foreach (var value in binding.Values) {
+            var shown = Breakable(EnteredEditValues.Shown(value.Kind, value.Value));
+            if (value.Kind != FieldKind.GameField) { Field(builder, binding.FieldCaption(value), shown); continue; }
+            builder.AddLabel("<style=FieldLabel>" + Literal(binding.Group) + "</style> " + Literal(value.Key));
+            builder.AddLabel(Literal(shown));
+        }
     }
 
     internal void ReferenceField(UIPanelBuilder builder, ObservedReference reference) =>

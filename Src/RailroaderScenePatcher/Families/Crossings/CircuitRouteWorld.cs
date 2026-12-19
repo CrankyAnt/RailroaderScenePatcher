@@ -30,33 +30,12 @@ internal static class CircuitRouteWorld {
         if (route == null || ranges == null || controller == null) return Array.Empty<string>();
         var gate = controller.GetComponent<GradeCrossingController>();
         var lights = gate != null ? gate.lightsEtaThreshold : (float?)null;
-        IReadOnlyList<CircuitWarning> warnings;
-        IReadOnlyList<ApproachCheck> approaches;
-        if (poses == null) warnings = CircuitWarnings.Check(route, ranges, null, null, lights, out approaches);
-        else {
-            var crossing = SceneCoordinates.ToMap(controller.transform.position);
-            warnings = CircuitWarnings.Check(route, ranges, Read("crossing pads", () => Pads(route, poses, crossing)),
-                Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z)), lights, out approaches);
-        }
-        if (PatcherLog.DebugEnabled) LogApproaches(approaches, lights);
-        return Texts(warnings);
+        if (poses == null) return Texts(CircuitWarnings.Check(route, ranges, null, null, lights));
+        var crossing = SceneCoordinates.ToMap(controller.transform.position);
+        return Texts(CircuitWarnings.Check(route, ranges, Read("crossing pads", () => Pads(route, poses, crossing)),
+            Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z)), lights));
     }
     static string[] Texts(IReadOnlyList<CircuitWarning> warnings) => warnings.Select(warning => warning.Text).ToArray();
-
-    static void LogApproaches(IReadOnlyList<ApproachCheck> checks, double? lights) {
-        if (checks.Count == 0) PatcherLog.Debug("Detection route preview approach checks: none (lights warning time " +
-            (lights is double time ? Number(time) + " s" : "unknown") + ", or no approach span lies on the route)");
-        foreach (var check in checks) PatcherLog.Debug("Detection route preview " + Describe(check));
-    }
-
-    static string Describe(ApproachCheck check) =>
-        CircuitCoverage.RoleCaption(CircuitCoverage.Roles[check.Role]) + " check: " + Number(check.Length) + " m long, needs " +
-        Number(check.Needed) + " m at " + check.LineSpeed + " mph for " + Number(check.WarningTime) + " s (" +
-        (check.OwnLimit ? "lowest own speed limit" : "default " + CircuitWarnings.DefaultLineSpeed + " mph for a segment without one") +
-        "), " + (check.Warns ? "warns" : "no warning") + ". Segments: " + String.Join(", ", check.SpeedLimits.Select(limit =>
-            limit.Segment + " " + (limit.SpeedLimit > 0 ? limit.SpeedLimit + " mph" : "no own limit")));
-
-    static string Number(double value) => ShownNumber.Text(Math.Round(value, 3));
     static IReadOnlyList<T> Read<T>(string what, Func<IReadOnlyList<T>> read) {
         try { return read(); }
         catch (Exception e) {

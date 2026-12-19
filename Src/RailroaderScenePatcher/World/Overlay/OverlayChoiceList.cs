@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using System.Linq;
-using System.Globalization;
 using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
@@ -18,7 +17,7 @@ namespace RailroaderScenePatcher.World.Overlay;
 internal sealed class OverlayChoiceList {
     const string Ellipsis = "\u2026";
     const float StripeWidth = 3, StripeInset = 4, MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2;
-    const int MeasuredLimit = 256, FragmentLength = 12;
+    const int MeasuredLimit = 256;
     readonly OverlayCanvas canvas;
     readonly OverlayLayer layer;
     readonly OverlayChoiceStyle style;
@@ -29,13 +28,11 @@ internal sealed class OverlayChoiceList {
     readonly OverlayPool<Row> rows;
     Rect[] visible = Array.Empty<Rect>();
     double[] heights = Array.Empty<double>();
-    Rect rowsView, bar, room;
+    Rect rowsView, bar;
     ScreenRect[] uncovered = Array.Empty<ScreenRect>();
     float scroll, maxScroll, grab, heldAt, rowHeight, fontSize, scale;
     bool dragging;
     string? tipShown;
-    (string? Text, float Size, float Word, float Fragment) captionWords;
-    (string Text, double Requested, float Size, long X, long Y, long Width, long Height)? tipLogged;
 
     internal Rect Bounds { get; private set; }
 
@@ -65,13 +62,13 @@ internal sealed class OverlayChoiceList {
 
     internal void Reset() {
         scroll = maxScroll = 0;
-        Bounds = rowsView = bar = room = default;
+        Bounds = rowsView = bar = default;
         dragging = false;
         for (var i = 0; i < visible.Length; i++) visible[i] = default;
     }
 
     internal void Hide() {
-        Bounds = rowsView = bar = room = default;
+        Bounds = rowsView = bar = default;
         dragging = false;
         for (var i = 0; i < visible.Length; i++) visible[i] = default;
     }
@@ -134,8 +131,7 @@ internal sealed class OverlayChoiceList {
         var rowTextMinimum = insets + canvas.TextSize(Ellipsis, fontSize, 0, style.Font, style.Weight).x;
         var area = inner.Length == 0 ? default : WorldPick.ChoiceListArea(anchor.x, anchor.y, width, heights, inner,
             captioned == null ? null : Caption(captioned, maximumWidth), TipGap + border, rowTextMinimum, style.BarWidth * scale);
-        if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = room = default; return false; }
-        room = Rect.MinMaxRect((float)area.X - border, (float)area.Y - border, (float)area.Right + border, (float)area.Bottom + border);
+        if (count == 0 || area.Width <= 0 || area.Height <= 0) { Bounds = rowsView = bar = default; return false; }
         var rowWidth = Mathf.Min(width, (float)area.Width);
         var layout = WorldPick.ListBeside(anchor.x, anchor.y, rowWidth, heights, area, scroll);
         var barWidth = 0f;
@@ -169,7 +165,7 @@ internal sealed class OverlayChoiceList {
         var scrolls = maxScroll > 0 && barWidth > 0;
         Activate(track, scrolls); Activate(handle, scrolls);
         if (scrolls) { OverlayCanvas.Place(track, bar); OverlayCanvas.Place(handle, HandleRect()); }
-        if (tipRow >= 0) PlaceTip(texts[tipRow], visible[tipRow], maximumWidth);
+        if (tipRow >= 0) PlaceTip(texts[tipRow], maximumWidth);
         else Activate(tip, false);
         return true;
     }
@@ -188,31 +184,17 @@ internal sealed class OverlayChoiceList {
     static void Activate(RectTransform part, bool on) { if (part.gameObject.activeSelf != on) part.gameObject.SetActive(on); }
 
     CaptionMeasure Caption(string text, float limit) {
-        var natural = Mathf.Max(1f, Mathf.Ceil(LaidOut(text, Unbounded).Width + 2 * TipPadX));
-        var ellipsis = LaidOut(Ellipsis, Unbounded).Width;
-        var line = Mathf.Ceil(LaidOut(text, Unbounded).LineHeight);
-        var (longest, fragment) = Words(text);
-        var word = Mathf.Min(longest, Mathf.Max(0, limit - 2 * TipPadX));
-        return new CaptionMeasure(Mathf.Min(limit, natural), natural, wrapped => CaptionHeight(text, (float)wrapped), 2 * TipPadX,
-            2 * TipPadY, ellipsis, line, word, fragment);
-    }
-
-    (float Longest, float Fragment) Words(string text) {
-        if (captionWords.Text == text && captionWords.Size == fontSize) return (captionWords.Word, captionWords.Fragment);
-        var widest = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => LaidOut(word, Unbounded).Width).DefaultIfEmpty(0).Max();
-        var fragment = LaidOut(text.Substring(0, Math.Min(FragmentLength, text.Length)), Unbounded).Width;
-        captionWords = (text, fontSize, widest, fragment);
-        return (widest, fragment);
+        var line = LaidOut(text, Unbounded);
+        return new CaptionMeasure(Mathf.Min(limit, Mathf.Ceil(line.Width + 2 * TipPadX)), wrapped => CaptionHeight(text, (float)wrapped),
+            LaidOut(Ellipsis, Unbounded).Width + 2 * TipPadX, Mathf.Ceil(line.LineHeight + 2 * TipPadY));
     }
 
     const float Unbounded = 32767;
 
     float CaptionHeight(string text, float width) => Mathf.Ceil(LaidOut(text, Mathf.Max(1, width - 2 * TipPadX)).Height + 2 * TipPadY);
 
-    readonly struct Layout(float height, int lines, float width, float lineHeight) {
+    readonly struct Layout(float height, float width, float lineHeight) {
         internal float Height { get; } = height;
-        internal int Lines { get; } = lines;
         internal float Width { get; } = width;
         internal float LineHeight { get; } = lineHeight;
     }
@@ -228,7 +210,7 @@ internal sealed class OverlayChoiceList {
         var height = lines == 0 ? 0 : info.lineInfo[0].ascender - info.lineInfo[lines - 1].descender;
         var line = lines == 0 ? 0 : info.lineInfo[0].ascender - info.lineInfo[0].descender;
         var wide = tipMeasure.GetPreferredValues(text, width, Unbounded).x;
-        return laidOut[key] = new Layout(height, lines, wide, line);
+        return laidOut[key] = new Layout(height, wide, line);
     }
 
     void MatchTip() {
@@ -247,46 +229,14 @@ internal sealed class OverlayChoiceList {
         if (!to.fontFeatures.SequenceEqual(from.fontFeatures)) to.fontFeatures = new List<OTL_FeatureTag>(from.fontFeatures);
     }
 
-    void PlaceTip(string text, Rect row, float maximumWidth) {
+    void PlaceTip(string text, float maximumWidth) {
         var list = ScreenRect.FromEdges(Bounds.xMin, Bounds.yMin, Bounds.xMax, Bounds.yMax);
-        var shown = ScreenRect.FromEdges(room.xMin, room.yMin, room.xMax, room.yMax);
-        var hovered = ScreenRect.FromEdges(row.xMin, row.yMin, row.xMax, row.yMax);
-        var caption = Caption(text, maximumWidth);
-        var placement = WorldPick.CaptionArea(list, hovered, caption, shown, uncovered, TipGap);
-        var place = placement.Area;
-        Activate(tip, place.Width > 0 && place.Height > 0);
+        var place = WorldPick.CaptionArea(list, rowsView.x, Caption(text, maximumWidth), uncovered, TipGap);
+        Activate(tip, place.Width > 0);
         OverlayCanvas.Place(tip, new Rect((float)place.X, (float)place.Y, (float)place.Width, (float)place.Height));
-        if (tipShown != text) {
-            tipShown = text;
-            tipText.text = text;
-        }
-        if (PatcherLog.DebugEnabled) LogTip(text, caption, placement);
-    }
-
-    static long Pixel(double value) => (long)Math.Round(value);
-
-    static string Tenths(double value) => Math.Round(value, 1).ToString("0.0", CultureInfo.InvariantCulture);
-
-    void LogTip(string text, CaptionMeasure caption, CaptionPlacement placement) {
-        var place = placement.Area;
-        var key = (text, caption.Width, fontSize, Pixel(place.X), Pixel(place.Y), Pixel(place.Width), Pixel(place.Height));
-        if (tipLogged == key) return;
-        tipLogged = key;
-        var measured = place.Width > 0 ? caption.HeightAt(place.Width) : 0;
-        var lines = place.Width > 0 ? LaidOut(text, Mathf.Max(1, (float)place.Width - 2 * TipPadX)).Lines : 0;
-        var drawn = 0;
-        var truncated = false;
-        if (place.Width > 0 && place.Height > 0) {
-            tipText.ForceMeshUpdate();
-            drawn = tipText.textInfo.lineCount;
-            truncated = tipText.isTextTruncated;
-        }
-        PatcherLog.Debug("World choice list caption: requested width " + Tenths(caption.Width) + " (natural " + Tenths(caption.NaturalWidth)
-            + "), chosen " + Tenths(place.Width) + " x " + Tenths(place.Height) + " at " + Tenths(place.X) + ", " + Tenths(place.Y)
-            + ", measured height " + Tenths(measured) + ", longest word " + Tenths(caption.MinimumTextWidth)
-            + ", fragment " + Tenths(caption.FragmentWidth)
-            + " (" + lines + " lines), drawn " + drawn + " lines, truncated " + (truncated ? "yes" : "no")
-            + ", clipped by placement " + (placement.Clipped ? "yes" : "no") + ".");
+        if (tipShown == text) return;
+        tipShown = text;
+        tipText.text = text;
     }
 
     sealed class Row : IOverlayView {

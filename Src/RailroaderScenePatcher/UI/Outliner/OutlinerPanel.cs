@@ -234,7 +234,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
                 var text = item.Active ? ScenePatcherUi.Literal(label) : "<i>" + ScenePatcherUi.Literal(label) + "</i>";
                 if (dimmed) text = "<alpha=#99>" + text + "<alpha=#FF>";
                 var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
-                return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerGrouping.Tooltip(built, item, changed, failure) };
+                return new UIOutlineItem(key, markup, item) { Tooltip = OutlinerGrouping.Tooltip(built, item, label, changed, failure) };
             }
             void Nest(OutlinerGrouping.Result built, UIOutlineItem? holder, OutlineNode node, string[] above, IReadOnlyDictionary<OutlineNode, string> distinct) {
                 UIOutlineItem made; string key;

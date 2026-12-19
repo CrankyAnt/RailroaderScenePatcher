@@ -74,16 +74,16 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
         var reading = ReadSharers();
         var block = MarkerIdBlock();
         var current = CurrentMarkerId();
-        ScenePatcherUi.Section(builder, "Replacement marker ID");
+        ScenePatcherUi.Section(builder, "Replacement ID");
         DrawRow(builder, markerIdFields, block, identity);
         if (block == null) ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
         var clear = ReplacementMarkerIdState.ClearMarkerIdReason(IsStarter ? blocks.Starter() : blocks.Edit() ?? (attachment()?.Session.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null), HasMarkerIdValue(identity));
         ui.ActionRow(builder, new[] {
             ScenePatcherUi.Typed(
-                ScenePatcherUi.Slot(ReplacementMarkerIdState.SetMarkerId, "Register this marker with the ID in the field. Other markers or objects keep the old ID.", null, () => Apply(identity), "Set replacement marker ID"),
+                ScenePatcherUi.Slot(ReplacementMarkerIdState.SetMarkerId, "Register this marker with the ID in the field. Other markers or objects keep the old ID.", null, () => Apply(identity)),
                 () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)),
             ScenePatcherUi.Slot(ReplacementMarkerIdState.ClearMarkerId, "Clear this mod's replacement ID to return the marker to its underlying ID.", clear,
-                () => edit(MarkerIdPlace, "Clearing the marker ID value", SessionEdits.SetMarkerId(identity, null)), "Clear replacement marker ID") }, null);
+                () => edit(MarkerIdPlace, "Clearing the marker ID value", SessionEdits.SetMarkerId(identity, null))) }, null);
         if (reading.Underlying != null && reading.Sharers.Count != 0) {
             ScenePatcherUi.FieldLabel(builder, ReplacementMarkerIdState.SharersCaption(reading.Underlying, current));
             DrawSharers(builder, reading.Underlying, reading.Sharers);

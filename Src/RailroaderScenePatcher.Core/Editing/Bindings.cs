@@ -89,7 +89,7 @@ public sealed class MarkerIdHolders {
         return Prose.Join(Ordered(self).Select(h => h.Name + " (" + Activity(h) + ")"));
     }
     public string Refusal(object self) => "Duplicate marker ID " + Id + " is used by " + Holders.Count + " scene markers, " + Names(self) + ". " + Reason;
-    const string Reason = "The game registers these markers under the same ID. Changing one can unregister them all. Set a replacement marker ID before changing whether the marker is enabled, what it binds to, or what it follows.";
+    const string Reason = "The game registers these markers under the same ID. Changing one can unregister them all. Set a replacement ID before changing whether the marker is enabled, what it binds to, or what it follows.";
     public string DependencySummary(bool offer = false) => ReferenceReadout.Id(ReferenceKind.Marker, Id, ReferenceStatus.Ambiguous)
         + " is used by " + Holders.Count + " scene markers. " + Reason + (offer ? " " + ReplacementMarkerIds.Offer : "");
     public string? Problem(object self, bool repairable, bool? enabled = null) {

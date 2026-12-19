@@ -683,9 +683,9 @@ internal static class OutlinerGrouping {
     static double[]? Mean(List<double[]> points) => points.Count == 0 ? null : new[] { points.Average(p => p[0]), points.Average(p => p[1]) };
     static string Describe(Unit u) => u.Node.Label + " [" + (u.Row?.Family ?? "no row") + "] " + (u.Row?.Identity.Path ?? u.Key.Replace("\n", " "));
 
-    internal static string Tooltip(Result result, SceneObservation item, bool changed, FailureKind? failure) {
+    internal static string Tooltip(Result result, SceneObservation item, string label, bool changed, FailureKind? failure) {
         ShownGrouping? shown = result.Shown.TryGetValue(item, out var found) ? found : null;
-        var lines = new List<string?> { OwnName(item), item.Identity.Path };
+        var lines = new List<string?> { label, item.Identity.Path };
         var groupPath = MemberGroupOf(result.Signs, item);
         if (groupPath != null) lines.Add(InventoryPresentationState.PartOf(item, groupPath));
         else if (item.FamilyId == FamilyId.SceneObject) {

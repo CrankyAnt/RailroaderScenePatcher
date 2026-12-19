@@ -159,10 +159,12 @@ public sealed class CircuitRoute {
         if (from > to) inside.Reverse();
         return inside;
     }
-    internal IReadOnlyList<(string Segment, int SpeedLimit)> SpeedLimits(double from, double to) {
-        var limits = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var leg in legs) if (!limits.ContainsKey(leg.Segment.Segment)) limits.Add(leg.Segment.Segment, leg.Segment.SpeedLimit);
-        return Between(from, to, out _).Select(segment => (segment, limits[segment])).ToArray();
+    internal int LowestSpeedLimit(double from, double to, int defaultLimit, out bool ownLimit) {
+        var inside = new HashSet<string>(Between(from, to, out _), StringComparer.Ordinal);
+        var segments = legs.Where(leg => inside.Contains(leg.Segment.Segment)).Select(leg => leg.Segment.SpeedLimit).ToArray();
+        var lowest = segments.Length == 0 ? defaultLimit : segments.Select(limit => limit > 0 ? limit : defaultLimit).Min();
+        ownLimit = segments.Any(limit => limit > 0 && limit == lowest);
+        return lowest;
     }
 }
 public enum CircuitFaultKind {

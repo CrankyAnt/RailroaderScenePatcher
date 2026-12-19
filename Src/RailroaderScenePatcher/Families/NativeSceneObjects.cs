@@ -504,76 +504,30 @@ internal static class NativeSceneObjects {
         var removed = categoryHashes.Keys.Count(key => !categoryHashesNow.ContainsKey(key));
         PatcherLog.Debug("Checking again which scene objects the outliner lists. Objects added, removed or moved below these World children: " + (changed.Length == 0 ? "none" : String.Join(", ", changed)) + "." + (removed == 0 ? "" : " World children that no longer exist: " + removed + "."));
     }
-    internal static IReadOnlyList<ReportFact> CaptureReport(Func<string, string, bool> dissolved) {
-        var roots = new Dictionary<GameObject, bool>();
+    internal static IEnumerable<KeyValuePair<string, string>> Report(Func<string, string, bool> dissolved) {
         bool DissolvedRoot(GameObject part) {
             var root = MembershipRoot(part);
-            if (root == null) return false;
-            if (!roots.TryGetValue(root, out var found))
-                roots[root] = found = dissolved(root.scene.name, SceneHierarchy.PathOf(root.transform));
-            return found;
+            return root != null && dissolved(root.scene.name, SceneHierarchy.PathOf(root.transform));
         }
-        var facts = new List<ReportFact>();
-        foreach (var pair in Verdicts()) {
-            if (pair.Key == null) continue;
-            var scene = pair.Key.scene.name;
-            var verdict = pair.Value;
-            facts.Add(new GroupFact(scene + "/" + verdict.Path, verdict,
-                verdict.Disposition == GroupDisposition.Group && dissolved(scene, verdict.Path),
-                verdict.Disposition == GroupDisposition.ExistingFamily ? Families(pair.Key) : ""));
-        }
-        foreach (var pair in partVerdicts) {
-            if (pair.Key == null) continue;
-            var verdict = pair.Value;
-            var listed = verdict.Disposition != PartDisposition.NotListed;
-            facts.Add(new PartFact(pair.Key.scene.name + "/" + verdict.Path, verdict, listed && DissolvedRoot(pair.Key),
-                listed && verdict.Disposition != PartDisposition.Part ? Families(pair.Key) : ""));
-        }
-        return facts;
-    }
-    internal static KeyValuePair<string, string> Describe(ReportFact fact) => new KeyValuePair<string, string>(fact.Path, fact.Text());
-    internal abstract class ReportFact {
-        private protected ReportFact(string path, bool dissolved, string families) {
-            Path = path; Dissolved = dissolved; Families = families;
-        }
-        internal string Path { get; }
-        internal bool Dissolved { get; }
-        internal string Families { get; }
-        internal abstract string Text();
-    }
-    sealed class GroupFact(string path, SceneObjectVerdict verdict, bool dissolved, string families)
-        : ReportFact(path, dissolved, families) {
-        internal override string Text() {
-            var shown = verdict.Disposition switch {
-                GroupDisposition.Group => Dissolved ? DissolvedGroupReport : "Listed as a group",
-                GroupDisposition.InspectionOnly => "Listed for inspection only",
-                GroupDisposition.ExistingFamily => ExistingFamilyReport(Families),
-                _ => "No group row in the outliner. The patcher offers no group edits for this object",
-            };
-            return shown + Reason(verdict.Reason)
-                + (verdict.Category == null ? "" : ". Category: " + verdict.Category + (verdict.Kind == null ? "" : " / " + verdict.Kind));
-        }
-    }
-    sealed class PartFact(string path, PartVerdict verdict, bool dissolved, string families) : ReportFact(path, dissolved, families) {
-        internal override string Text() {
-            var text = verdict.Disposition == PartDisposition.NotListed ? "Not listed as a part"
-                : Dissolved ? (verdict.Disposition == PartDisposition.ExistingFamily
-                    ? ExistingFamilyReport(Families, false, true) : DissolvedPartReport)
-                : verdict.Disposition == PartDisposition.Part ? "Listed as a part" : ExistingFamilyReport(Families, true);
-            return text + Reason(verdict.Reason);
-        }
+        return Verdicts().Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
+            (p.Value.Disposition == GroupDisposition.Group && dissolved(p.Key.scene.name, p.Value.Path) ? DissolvedGroupReport
+            : p.Value.Disposition == GroupDisposition.Group ? "Listed as a group" : p.Value.Disposition == GroupDisposition.InspectionOnly ? "Listed for inspection only" : p.Value.Disposition == GroupDisposition.ExistingFamily ? ExistingFamilyReport(p.Key) : "No group row in the outliner. The patcher offers no group edits for this object") +
+            Reason(p.Value.Reason) + (p.Value.Category == null ? "" : ". Category: " + p.Value.Category + (p.Value.Kind == null ? "" : " / " + p.Value.Kind))))
+            .Concat(partVerdicts.Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
+                (p.Value.Disposition == PartDisposition.NotListed ? "Not listed as a part"
+                : DissolvedRoot(p.Key) ? (p.Value.Disposition == PartDisposition.ExistingFamily ? ExistingFamilyReport(p.Key, false, true) : DissolvedPartReport)
+                : p.Value.Disposition == PartDisposition.Part ? "Listed as a part" : ExistingFamilyReport(p.Key, true)) +
+                Reason(p.Value.Reason))));
     }
     const string DissolvedGroupReport = "The outliner gives this group's parts their own rows because the group has one part in range and no geometry of its own";
     const string DissolvedPartReport = "This part has its own outliner row because its group has one part in range and no geometry of its own. It still moves with the object above it";
     internal static IEnumerable<UnlistedRule?> Checks() =>
         Verdicts().Values.Select(v => v.Unlisted).Concat(partVerdicts.Where(p => p.Key != null).Select(p => p.Value.Unlisted)).ToArray();
-    static string Families(GameObject go) => String.Join(", ", go.GetComponents<Component>().Where(c => c != null && !(c is Transform))
-        .Select(FamilyOf).OfType<string>().Distinct().OrderBy(f => f, StringComparer.Ordinal));
-    static string ExistingFamilyReport(string families, bool inGroup = false, bool dissolvedGroup = false) =>
+    static string ExistingFamilyReport(GameObject go, bool inGroup = false, bool dissolvedGroup = false) =>
         (dissolvedGroup ? "This object is listed under its own family because its group has one part in range and no geometry of its own. It still moves with the object above it. Object family: " :
         inGroup ? "Moves with its group. Listed for inspection and supported edits through its own object family instead of as a part. Gets its own outliner row, except for native track spans, which have no row. Object family: " :
-            "Listed for inspection and supported edits through its existing object family instead of as a group. Gets its own "
-            + "outliner row, except for native track spans, which have no row. Object family: ") + families;
+            "Listed for inspection and supported edits through its existing object family instead of as a group. Gets its own outliner row, except for native track spans, which have no row. Object family: ") + String.Join(", ",
+        go.GetComponents<Component>().Where(c => c != null && !(c is Transform)).Select(FamilyOf).OfType<string>().Distinct().OrderBy(f => f, StringComparer.Ordinal));
     static string Reason(string? reason) => reason == null ? "" : ". Reason: " + reason.TrimEnd('.');
     internal static SceneObjectVerdict? VerdictOf(GameObject? go) => go != null && Verdicts().TryGetValue(go, out var verdict) ? verdict : null;
     static string? TransformGroupFamily(GameObject go) {

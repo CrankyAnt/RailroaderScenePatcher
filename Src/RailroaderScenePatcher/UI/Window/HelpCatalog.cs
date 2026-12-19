@@ -49,7 +49,7 @@ internal static class HelpCatalog {
                 new[] { "Crossing coverage",
                     "Pick the start and the end of a circuit route. Click Preview to check it, then click Apply." },
                 new[] { "Approach & island spans", "Approach spans warn of an approaching train. A and B work the same way. The island span keeps the crossing active while a car is on it." },
-                new[] { "Marker IDs & segments", "Set a replacement marker ID to fix a duplicate. Update construction segments after rebuilding track." } },
+                new[] { "Marker IDs & segments", "Set a replacement ID to fix a duplicate. Update construction segments after rebuilding track." } },
             GuideLabel = "Connections guide", GuideTopic = GuideLinks.Connections },
         [HelpRegion.CircuitEditor] = new HelpText { Title = "Circuit editor", Intro = "Set the tracks on which this circuit detects trains.",
             Terms = new[] {

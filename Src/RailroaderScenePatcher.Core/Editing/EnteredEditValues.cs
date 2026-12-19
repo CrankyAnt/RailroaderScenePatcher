@@ -9,8 +9,11 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-/// <summary>How a field shows its value and how wide it is.</summary>
-public enum FieldKind { Plain, Number, Segment, TrackEnd, Distance }
+/// <summary>
+/// How a field shows its value and how wide it is. GameField keeps the game's own field name as its caption and shows an empty
+/// value as "none".
+/// </summary>
+public enum FieldKind { Plain, Number, Segment, TrackEnd, Distance, GameField }
 
 internal readonly struct ValueColumn(string label, FieldKind kind = FieldKind.Plain) {
     internal string Label => label;
@@ -80,6 +83,7 @@ public static class EnteredEditValues {
 
     internal static string? Shown(FieldKind kind, string? value) =>
         kind == FieldKind.TrackEnd ? (value ?? "").ToLowerInvariant() :
+        kind == FieldKind.GameField && String.IsNullOrEmpty(value) ? "none" :
         (kind == FieldKind.Number || kind == FieldKind.Distance) && TryParseNumber(value, out var number) ? ShownNumber.Text(number) : value;
 
     internal static bool SameFields(IReadOnlyList<string>? entered, IReadOnlyList<string>? current, params int[]? exact) {

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System;
-using Game.Events;
 using Newtonsoft.Json.Linq;
 using Railroader.Modding;
 using RailroaderScenePatcher.Core.Editing;
@@ -709,7 +708,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     void Update() {
         rows?.Flush();
         ClickedTooltips.Tick();
-        report.Tick(Time.frameCount);
         if (!Initialized || prepared == null) return;
         GroupWorld.Tick();
         GroupWorld.ReportCulling();
@@ -990,7 +988,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     internal void EndAttempt() {
-        FlushVerdicts();
         presentation?.Dispose(); presentation = null; attachedMapEditor = null; refusedMapEditor = null; presentationSnapshot = null;
         Detach(); Choice.Selection?.Cancel();
         Requests.Cancel("you left the Map Editor before the request ran"); refreshFrame = 0; replayFrame = 0; refreshTarget = null; placementFeedbackPlace = null;
@@ -1039,8 +1036,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     internal void Release() { if (released) return; released = true; ReleaseParts(); }
     void ReleaseParts() {
-        FlushVerdicts();
-        verdictUnloadWatch?.Dispose(); verdictUnloadWatch = null;
         worldOverlay?.Release(); worldOverlay = null;
         presentation?.Dispose(); presentation = null; attachedMapEditor = null;
         Detach(); inputBlocker?.Release(); inputBlocker = null; collaborators?.Choice.Release();
@@ -1496,18 +1491,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(e));
     }
 
-    readonly SceneObjectReport report = new SceneObjectReport();
-    IDisposable? verdictUnloadWatch;
-
     void LogGroupVerdicts() {
         if (loggedVerdicts == loadId) return;
         loggedVerdicts = loadId;
-        if (!PatcherLog.DebugEnabled) { report.Flush(); return; }
-        verdictUnloadWatch ??= EventBus.Subscribe<MapWillUnloadEvent>(_ => report.Flush());
-        report.Start(inventory?.Entries, LoadAttempt.Label + ": ", Time.frameCount);
+        if (!PatcherLog.DebugEnabled) return;
+        var entries = inventory?.Entries;
+        try { foreach (var line in SceneObjectChecks.Summary(NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path)))) PatcherLog.Debug(LoadAttempt.Label + ": " + line); }
+        catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + PatcherLog.Reason(e, useBaseException: true)); }
     }
-
-    internal void FlushVerdicts() => report.Flush();
 
     void BeginInspectRefresh(bool preserveFeedback = false, Action? after = null, bool initial = false) {
         if (!preserveFeedback) feedback.Refreshed();

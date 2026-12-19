@@ -574,13 +574,14 @@ internal sealed class NativeInventory : IInspectionScene {
         }
 
         void ReadTrackRelative(TrackRelativePosition relative) => Read(() => {
-            bindings.Add(ObservedBinding.Of("Track-relative", ("targetTransform", Describe(TrackMarkerAccess.TargetTransform(relative)))));
-            bindings.Add(ObservedBinding.Of("Track-relative", ("targetOffset", Describe(TrackMarkerAccess.TargetOffset(relative)))));
-            bindings.Add(ObservedBinding.Of("Track-relative", ("targetAngle", Describe(TrackMarkerAccess.TargetAngle(relative)))));
-            bindings.Add(ObservedBinding.Of("Track-relative", ("snapToTerrain", Describe(TrackMarkerAccess.SnapToTerrain(relative)))));
+            void Field(string name, object? value) => bindings.Add(ObservedBinding.Of("Track-relative", (name, Describe(value), FieldKind.GameField)));
+            Field("targetTransform", TrackMarkerAccess.TargetTransform(relative));
+            Field("targetOffset", TrackMarkerAccess.TargetOffset(relative));
+            Field("targetAngle", TrackMarkerAccess.TargetAngle(relative));
+            Field("snapToTerrain", TrackMarkerAccess.SnapToTerrain(relative));
             followsTrackGroup = TrackMarkerAccess.FollowsTrackGroup(relative);
-            bindings.Add(ObservedBinding.Of("Track-relative", ("targetActiveFollowsTrackGroup", Describe(followsTrackGroup))));
-            bindings.Add(ObservedBinding.Of("Track-relative", ("_observedGroupId", Describe(TrackMarkerAccess.ObservedGroupId(relative)))));
+            Field("targetActiveFollowsTrackGroup", followsTrackGroup);
+            Field("_observedGroupId", TrackMarkerAccess.ObservedGroupId(relative));
             dependencies.Add("Track-relative placement and track-group subscription.");
         });
 
