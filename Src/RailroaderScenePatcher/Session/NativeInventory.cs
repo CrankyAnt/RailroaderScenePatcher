@@ -622,9 +622,9 @@ internal sealed class NativeInventory : IInspectionScene {
             if (own && ModObjectWorld.IsModObject(go) && sets.Count == 0) problems.Add(CircuitSpanProblems.NoDetectionProblem());
             foreach (var set in sets) {
                 CircuitKey? key = null;
-                if (own) try {
+                try {
                     var island = set == null ? null : set.island;
-                    key = set == null || island == null ? null : CircuitKey.Of(island.id, CrossingCoverageWorld.AdditionOf(set));
+                    key = set == null ? null : CircuitKey.Of(island == null ? null : island.id, CrossingCoverageWorld.AdditionOf(set));
                 } catch (Exception e) { NoteUnavailable(e); }
                 var spans = new DetectionSpan?[CircuitCoverage.Roles.Count];
                 foreach (CircuitRole circuitRole in Enum.GetValues(typeof(CircuitRole))) {
@@ -636,10 +636,10 @@ internal sealed class NativeInventory : IInspectionScene {
                         _ => set.approachB,
                     };
                     connectionReferences.Add(ObservedReference.ForCircuitSpan(index, circuitRole, span == null ? null : IdentityOf(span)));
-                    if (!own) { if (span == null) problems.Add(new InspectionProblem("Missing span for circuit " + index + ": " + CircuitCoverage.RoleCaption(roleName), InspectionProblemKind.CrossingDetection)); continue; }
+                    if (!own) { if (span == null) problems.Add(new InspectionProblem(CircuitSpanProblems.MissingSpan(key, index, roleName), InspectionProblemKind.CrossingDetection)); continue; }
                     if (span == null) continue;
                     try { spans[role] = new DetectionSpan(span.id, StoredLocation(TrackMarkerAccess.SpanLower(span)), StoredLocation(TrackMarkerAccess.SpanUpper(span))); }
-                    catch (Exception e) { spans[role] = DetectionSpan.Unreadable(null, PatcherLog.Reason(e, useBaseException: true)); }
+                    catch (Exception e) { spans[role] = DetectionSpan.Unreadable(span.id, PatcherLog.Reason(e, useBaseException: true)); }
                 }
                 if (own) detection.Add(new DetectionCircuit(index, key, spans));
                 index++;

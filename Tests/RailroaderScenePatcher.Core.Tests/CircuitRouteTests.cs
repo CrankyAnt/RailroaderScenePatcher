@@ -80,6 +80,8 @@ static class CircuitRouteTests {
         AddDetectionStartsEmptyAndBuildsFromTwoPickedEnds();
         IslandSpanThatMissesThePadOrTheRoadWarns();
         ShortApproachSpanWarnsWithItsShortfallAtLineSpeed();
+        ANewEndKeepsWhatWasTypedForTheIslandSpan();
+        ChecksThatCouldNotBeMadeAreNamed();
         Console.WriteLine("PASS: a circuit is built from the circuit route between two picked ends");
     }
     static TrackLocation At(string segment, double distance, string end = "a") => new TrackLocation(segment, end, distance);
@@ -89,7 +91,7 @@ static class CircuitRouteTests {
     static CircuitDraft Picked(TrackLocation start, TrackLocation end, ICircuitTrack routes, IslandSpan? island = null) {
         var draft = new CircuitDraft(); draft.Open(null, routes);
         draft.Pick(true, start, routes, null);
-        draft.Pick(false, end, routes, _ => island);
+        draft.Pick(false, end, routes, _ => new ProposedIsland(island));
         return draft;
     }
     static CircuitRoute? WholeLine(TrackNet net) => Picked(LineStart, LineEnd, net).Route;
@@ -222,8 +224,14 @@ static class CircuitRouteTests {
         Assert(opened.Coverage(false, net, out var fault) == null
             && fault?.Kind == CircuitFaultKind.SearchDetour && fault.Role == CircuitCoverage.Roles[2] && String.Join(",", fault.Segments) == "S1,S2,S3" && String.Join(",", fault.Expected) == "S1,S6,S3", "The shorter track is named: " + fault?.Kind);
         var cases = new (string Name, double From, double To)[] {
-            ("island before the route starts", 0, 10), ("island past the end of the route", 325, 330), ("island with no length", 100, 100), ("island turned round", 120, 110), ("no number", Double.NaN, 5),
+            ("island before the route starts", 0, 10), ("island past the end of the route", 325, 330), ("no number", Double.NaN, 5),
         };
+        foreach (var (from, to) in new[] { (100.0, 100.0), (120, 110), (0, -5) })
+            Assert(Picked(LineStart, LineEnd, net, new IslandSpan(from, to, IslandBasis.Entered)).Coverage(false, net, out fault) == null && fault?.Kind == CircuitFaultKind.IslandNoLength,
+                "An island span from " + from + " to " + to + " needs a length: " + fault?.Kind);
+        var tight = Picked(At("S2", 20), At("S2", 22.5), net);
+        Assert(tight.Coverage(false, net, out fault) == null && fault?.Kind == CircuitFaultKind.RouteTooShort && tight.Place(At("S2", 21))?.Kind == CircuitFaultKind.RouteTooShort,
+            "A route too short for an island span is named, also after a click on it: " + fault?.Kind);
         foreach (var c in cases)
             Assert(Picked(LineStart, LineEnd, net, new IslandSpan(c.From, c.To, IslandBasis.Entered)).Coverage(false, net, out fault) == null && fault?.Kind == CircuitFaultKind.IslandOffRoute, c.Name + ": " + fault?.Kind);
         var cut = new LooseSegments(new Dictionary<string, double> { ["S1"] = 80, ["S2"] = 100, ["S3"] = 60, ["S4"] = 120 });
@@ -300,10 +308,18 @@ static class CircuitRouteTests {
         var odd = new CircuitDraft(); odd.Open(CircuitCoverage.Tracks(folded[0], folded[1], folded[2]), net);
         Assert(odd.Route == null && odd.RouteFault?.Kind == CircuitFaultKind.NotAlongOneRoute && !odd.Changed && NotNull(odd.Coverage(false, net, out var oddProblem)).TrackRanges().Select(Text).SequenceEqual(folded.Select(Text)) && oddProblem == null,
             "A circuit whose spans don't lie along one route opens unchanged and asks for a route");
+        foreach (var (routes1, kind, role) in new (ICircuitTrack?, CircuitFaultKind, string?)[] {
+            (null, CircuitFaultKind.TrackUnavailable, null),
+            (new LooseSegments(new Dictionary<string, double> { ["S2"] = 100 }), CircuitFaultKind.NoSearchRoute, CircuitCoverage.Roles[0]),
+        }) {
+            var unread = new CircuitDraft(); unread.Open(CircuitCoverage.Tracks(Existing[0], Existing[1], Existing[2]), routes1);
+            Assert(unread.Route == null && unread.RouteFault?.Kind == kind && unread.RouteFault.Role == role && !unread.Changed,
+                "Stored spans without a route to look up are not called spans off one route: " + unread.RouteFault?.Kind);
+        }
         odd.Pick(true, LineStart, net, null);
         Assert(odd.Coverage(false, net, out oddProblem) == null && oddProblem?.Kind == CircuitFaultKind.PickEnd,
             "With its start picked it asks for the end: " + oddProblem?.Kind);
-        odd.Pick(false, LineEnd, net, route => IslandProposal.Fit(route, 120, 10, IslandBasis.Click));
+        odd.Pick(false, LineEnd, net, route => new ProposedIsland(IslandProposal.Fit(route, 120, 10, IslandBasis.Click)));
         Assert(NotNull(odd.Coverage(false, net, out oddProblem)).TrackRanges().Select(Text).SequenceEqual(WholeLineSpans), "Two picked ends rebuild it: " + oddProblem?.Kind);
 
         var routes = new LooseSegments(new Dictionary<string, double> { ["Sother"] = 400, ["Sold"] = 600, ["Snew"] = 600 });
@@ -346,7 +362,7 @@ static class CircuitRouteTests {
             "Two ends with no route between them block Preview with what to do: " + problem?.Kind);
 
         CircuitRoute? proposedFor = null;
-        draft.Pick(true, LineStart, net, route => { proposedFor = route; return null; });
+        draft.Pick(true, LineStart, net, route => { proposedFor = route; return default; });
         Assert(draft.Route != null && ReferenceEquals(proposedFor, draft.Route) && draft.RouteFault == null && draft.Island == null
             && String.Join(",", draft.Route.Segments) == "S1,S2,S3,S4",
             "The second end gives the route and asks for an island span proposal");
@@ -363,15 +379,51 @@ static class CircuitRouteTests {
         draft.Pick(true, At("S2", 90), net, _ => throw new InvalidOperationException("the island span stays where it was"));
         Assert(draft.Island?.Center == 40 && draft.Island.Length == 9, "A start picked closer in keeps the island span at its place on "
             + "the track");
-        draft.Pick(false, At("S2", 95), net, route => IslandProposal.Fit(route, 2, 3, IslandBasis.Click));
+        draft.Pick(false, At("S2", 95), net, route => new ProposedIsland(IslandProposal.Fit(route, 2, 3, IslandBasis.Click)));
         Assert(draft.Route?.Length == 5 && draft.Island?.Center == 2.5 && draft.Island.Basis == IslandBasis.Click,
             "An end picked before the island span proposes the island span again");
 
         var proposed = new CircuitDraft(); proposed.Open(null, net);
         proposed.Pick(true, LineStart, net, null);
-        proposed.Pick(false, LineEnd, net, route => IslandProposal.Propose(route, new[] { new RoutePad(At("S2", 50), 7, 2) }, null, null));
+        proposed.Pick(false, LineEnd, net, route => new ProposedIsland(IslandProposal.Propose(route, new[] { new RoutePad(At("S2", 50), 7, 2) }, null, null)));
         Assert(proposed.Island?.Basis == IslandBasis.Pad && NotNull(proposed.Coverage(true, net, out problem)).TrackRanges().Select(Text).SequenceEqual(WholeLineSpans),
             "With a crossing pad on the route the proposal needs no further click: " + problem?.Kind);
+    }
+
+    static void ANewEndKeepsWhatWasTypedForTheIslandSpan() {
+        var net = new TrackNet();
+        CircuitDraft Typed(string center, string length) {
+            var draft = Picked(LineStart, LineEnd, net, new IslandSpan(115, 125, IslandBasis.Pad));
+            if (center.Length != 0) draft.IslandFields[0] = center;
+            if (length.Length != 0) draft.IslandFields[1] = length;
+            return draft;
+        }
+        TrackLocation sameStart = LineStart, laterStart = At("S2", 10), otherEnd = At("S5", 60);
+        var cases = new (string Name, string Center, string Length, TrackLocation Start, string[] Fields, IslandBasis Basis, CircuitFaultKind? Fault)[] {
+            ("nothing typed", "", "", laterStart, new[] { "40", "10" }, IslandBasis.Pad, null),
+            ("both typed, new end", "100", "20", sameStart, new[] { "100", "20" }, IslandBasis.Kept, null),
+            ("both typed, new start", "100", "20", laterStart, new[] { "20", "20" }, IslandBasis.Kept, null),
+            ("length typed", "", "20", laterStart, new[] { "40", "20" }, IslandBasis.Kept, null),
+            ("length below the proposal's minimum", "", "0.5", laterStart, new[] { "40", "0.5" }, IslandBasis.Kept, null),
+            ("length that no longer fits there", "85", "30", laterStart, new[] { "16", "30" }, IslandBasis.Kept, null),
+            ("length that isn't a number", "100", "2o", laterStart, new[] { "20", "2o" }, IslandBasis.Kept, CircuitFaultKind.IslandNotNumbers),
+            ("length of zero", "", "0", laterStart, new[] { "40", "0" }, IslandBasis.Kept, CircuitFaultKind.IslandNoLength),
+            ("center off the route", "500", "", sameStart, new[] { "500", "10" }, IslandBasis.Kept, CircuitFaultKind.IslandOffRoute),
+            ("empty center", " ", "20", laterStart, new[] { " ", "20" }, IslandBasis.Kept, CircuitFaultKind.IslandNotNumbers),
+        };
+        foreach (var c in cases) {
+            var draft = Typed(c.Center, c.Length);
+            if (ReferenceEquals(c.Start, sameStart)) draft.Pick(false, otherEnd, net, _ => throw new InvalidOperationException("the island span stays where it was"));
+            else draft.Pick(true, c.Start, net, _ => throw new InvalidOperationException("the island span stays where it was"));
+            draft.Coverage(false, net, out var problem);
+            Assert(draft.IslandFields.SequenceEqual(c.Fields) && draft.Island?.Basis == c.Basis && problem?.Kind == c.Fault,
+                c.Name + ": " + String.Join(" / ", draft.IslandFields) + " " + draft.Island?.Basis + " " + problem?.Kind);
+        }
+        var faulted = Typed("100", "2o");
+        faulted.Pick(true, At("T1", 30), net, _ => throw new InvalidOperationException("no proposal without a route"));
+        faulted.Pick(true, laterStart, net, _ => throw new InvalidOperationException("the island span comes back where it was"));
+        faulted.Pick(false, otherEnd, net, _ => throw new InvalidOperationException("the island span stays where it was"));
+        Assert(faulted.IslandFields.SequenceEqual(new[] { "20", "2o" }), "Typed values come back after a pick without a route: " + String.Join(" / ", faulted.IslandFields));
     }
 
     static IReadOnlyList<SpanRange> Circuit(TrackNet net, double from = 115, double to = 125) =>
@@ -392,7 +444,7 @@ static class CircuitRouteTests {
             ("short of the pad by less than rounding", new[] { Pad(120, 10.1) }, null, 115, 125, null),
         };
         foreach (var c in cases) {
-            var warnings = CircuitWarnings.Check(route, Circuit(net, c.From, c.To), c.Pads, c.Roads, null);
+            var warnings = CircuitWarnings.Check(route, Circuit(net, c.From, c.To), c.Pads ?? Array.Empty<RoutePad>(), c.Roads ?? Array.Empty<RoadCrossing>(), 0);
             if (c.Warning == null) { Assert(warnings.Count == 0, c.Name + " gives no warning: " + String.Join(" | ", warnings.Select(w => w.Kind))); continue; }
             Assert(warnings.Count == 1 && warnings[0].Kind == CircuitWarningKind.IslandMisses && Missed(warnings[0]) == c.Warning, c.Name + " names what the island span misses: " + (warnings.Count == 1 ? Missed(warnings[0]) : String.Join(" | ", warnings.Select(w => w.Kind))));
         }
@@ -411,16 +463,34 @@ static class CircuitRouteTests {
             ("the lowest track speed limit along it", new Dictionary<string, int> { ["S1"] = 15, ["S2"] = 30 }, 20, new[] { "approachA 115 19.1 15", "approachB 205 63.2 30" }),
             ("a limit off the approach span doesn't count", new Dictionary<string, int> { ["S5"] = 5, ["T1"] = 5 }, 6, new[] { "approachA 115 5.7 45" }),
             ("a track without a limit counts as 45 mph beside a faster one", new Dictionary<string, int> { ["S1"] = 60, ["S2"] = 60, ["S3"] = 60 }, 9, new[] { "approachA 115 126.4 60" }),
-            ("no lights warning time to go by", null, null, Array.Empty<string>()),
+            ("a crossing that gives no warning time needs no length", null, 0, Array.Empty<string>()),
         };
         foreach (var c in cases) {
             var net = new TrackNet(c.Limits);
-            var warnings = CircuitWarnings.Check(NotNull(WholeLine(net)), Circuit(net), null, null, c.Time).Select(Short).ToArray();
+            var warnings = CircuitWarnings.Check(NotNull(WholeLine(net)), Circuit(net), Array.Empty<RoutePad>(), Array.Empty<RoadCrossing>(), c.Time).Select(Short).ToArray();
             Assert(warnings.SequenceEqual(c.Warnings), c.Name + ": " + String.Join(" | ", warnings));
         }
         var draft = new CircuitDraft(); draft.Open(CircuitCoverage.Native(NativeSpanIds, Existing), new TrackNet());
-        var stored = CircuitWarnings.Check(NotNull(draft.Route), NotNull(draft.Coverage(false, new TrackNet(), out _)).TrackRanges(), null, null, 11).Select(Short).ToArray();
+        var stored = CircuitWarnings.Check(NotNull(draft.Route), NotNull(draft.Coverage(false, new TrackNet(), out _)).TrackRanges(), Array.Empty<RoutePad>(), Array.Empty<RoadCrossing>(), 11).Select(Short).ToArray();
         Assert(stored.SequenceEqual(StoredShortApproaches), "An existing circuit that falls short warns on its stored spans: " + String.Join(" | ", stored));
+    }
+
+    static void ChecksThatCouldNotBeMadeAreNamed() {
+        var net = new TrackNet(); var route = NotNull(WholeLine(net));
+        var noPads = Array.Empty<RoutePad>(); var noRoads = Array.Empty<RoadCrossing>(); var missedRoad = new[] { new RoadCrossing(140, 7, 10) };
+        var offRoute = Circuit(net).ToArray(); offRoute[1] = Span(At("T1", 5), At("T1", 15));
+        var cases = new (string Name, IReadOnlyList<SpanRange> Ranges, RoutePad[]? Pads, RoadCrossing[]? Roads, double? Time, CircuitWarningKind[] Kinds)[] {
+            ("everything read", Circuit(net), noPads, noRoads, 5, Array.Empty<CircuitWarningKind>()),
+            ("pads unread", Circuit(net), null, noRoads, 5, new[] { CircuitWarningKind.NotChecked }),
+            ("roads unread", Circuit(net), noPads, null, 5, new[] { CircuitWarningKind.NotChecked }),
+            ("pads unread beside a road that the island span misses", Circuit(net), null, missedRoad, 5, new[] { CircuitWarningKind.NotChecked, CircuitWarningKind.IslandMisses }),
+            ("lights warning time unread", Circuit(net), noPads, noRoads, null, new[] { CircuitWarningKind.NotChecked }),
+            ("island span off the route", offRoute, noPads, noRoads, 5, new[] { CircuitWarningKind.NotChecked }),
+        };
+        foreach (var c in cases) {
+            var kinds = CircuitWarnings.Check(route, c.Ranges, c.Pads, c.Roads, c.Time).Select(warning => warning.Kind).ToArray();
+            Assert(kinds.SequenceEqual(c.Kinds), c.Name + ": " + String.Join(", ", kinds));
+        }
     }
     static string Short(CircuitWarning warning) => warning.Kind != CircuitWarningKind.ApproachShort ? warning.Kind.ToString()
         : String.Join(" ", warning.Role, Number(warning.Length), Number(warning.Needed - warning.Length), warning.LineSpeed);

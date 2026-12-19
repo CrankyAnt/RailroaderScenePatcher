@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System;
 
@@ -43,6 +45,9 @@ internal static class MemberCheck {
         var field = typeof(T).GetField(name, Flags);
         return field != null && field.IsLiteral && field.GetRawConstantValue() is string value && value.Length != 0 ? value : null;
     }
+
+    internal static IReadOnlyList<string> Missing(params (Type Type, string Name, bool Available)[] members) =>
+        members.Where(member => !member.Available).Select(member => member.Type.FullName + "." + member.Name).ToArray();
 
     internal static void Require(bool available, Type type, string member) {
         if (!available) throw new MissingMemberException(type.FullName, member);

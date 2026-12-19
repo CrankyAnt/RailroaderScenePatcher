@@ -18,36 +18,38 @@ namespace RailroaderScenePatcher.Families.Crossings;
 internal static class CircuitRouteWorld {
     const double Step = 2;
 
-    internal static IslandSpan? Propose(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses, TrackLocation? click = null) {
-        if (route == null || controller == null || poses == null) return IslandProposal.Propose(route, null, null, click);
-        var crossing = SceneCoordinates.ToMap(controller.transform.position);
-        var atPad = IslandProposal.Propose(route, Read("crossing pads", () => Pads(route, poses, crossing)), null, null);
-        if (atPad != null) return atPad;
-        var roads = Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z));
-        return IslandProposal.Propose(route, null, roads, click);
+    internal static ProposedIsland Propose(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses) {
+        var pads = ReadPads(route, controller, poses);
+        var atPad = IslandProposal.Propose(route, pads, null, null);
+        if (atPad != null) return new ProposedIsland(atPad);
+        var roads = ReadRoads(route, controller, poses);
+        return new ProposedIsland(IslandProposal.Propose(route, null, roads, null),
+            (pads == null ? CrossingSurfaces.Pads : CrossingSurfaces.None) | (roads == null ? CrossingSurfaces.Roads : CrossingSurfaces.None));
     }
-    internal static IReadOnlyList<string> Warnings(CircuitRoute? route, IReadOnlyList<SpanRange> ranges, GameObject? controller, NativeTrackPoses? poses) {
-        if (route == null || ranges == null || controller == null) return Array.Empty<string>();
-        var gate = controller.GetComponent<GradeCrossingController>();
+    internal static IReadOnlyList<CircuitWarning> Warnings(CircuitRoute route, IReadOnlyList<SpanRange> ranges, GameObject? controller, NativeTrackPoses? poses) {
+        var gate = controller == null ? null : controller.GetComponent<GradeCrossingController>();
         var lights = gate != null ? gate.lightsEtaThreshold : (float?)null;
-        if (poses == null) return Texts(CircuitWarnings.Check(route, ranges, null, null, lights));
-        var crossing = SceneCoordinates.ToMap(controller.transform.position);
-        return Texts(CircuitWarnings.Check(route, ranges, Read("crossing pads", () => Pads(route, poses, crossing)),
-            Read("roads", () => IslandProposal.Roads(Line(route, poses), Roads(), crossing.x, crossing.z)), lights));
+        return CircuitWarnings.Check(route, ranges, ReadPads(route, controller, poses), ReadRoads(route, controller, poses), lights);
     }
-    static string[] Texts(IReadOnlyList<CircuitWarning> warnings) => warnings.Select(warning => warning.Text).ToArray();
-    static IReadOnlyList<T> Read<T>(string what, Func<IReadOnlyList<T>> read) {
-        try { return read(); }
-        catch (Exception e) {
-            PatcherLog.Debug("The circuit editor skipped the " + what + ": " + PatcherLog.Reason(e, useBaseException: true));
-            return Array.Empty<T>();
+    static IReadOnlyList<RoutePad>? ReadPads(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses) =>
+        Read("crossing pads", controller, poses, (track, crossing) => Pads(route, track, crossing));
+    static IReadOnlyList<RoadCrossing>? ReadRoads(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses) =>
+        Read("roads", controller, poses, (track, crossing) => IslandProposal.Roads(Line(route, track), Roads(), crossing.x, crossing.z));
+    static IReadOnlyList<T>? Read<T>(string what, GameObject? controller, NativeTrackPoses? poses, Func<NativeTrackPoses, Vector3, IReadOnlyList<T>> read) {
+        try {
+            if (controller == null) throw new InvalidOperationException("the crossing controller no longer exists");
+            if (poses == null) throw new InvalidOperationException("the track graph is unavailable in this game build");
+            return read(poses, SceneCoordinates.ToMap(controller.transform.position));
+        } catch (Exception e) {
+            PatcherLog.Debug("The circuit editor couldn't read the " + what + ": " + PatcherLog.Reason(e, useBaseException: true));
+            return null;
         }
     }
     static List<RoutePad> Pads(CircuitRoute route, NativeTrackPoses poses, Vector3 crossing) {
         var found = new List<RoutePad>();
         foreach (var builder in Resources.FindObjectsOfTypeAll<TrackCurveMeshBuilder>().Where(b => b != null && SceneHierarchy.Loaded(b.gameObject))) {
             var marker = builder.GetComponent<TrackMarker>();
-            var location = marker == null || marker.type != TrackMarkerType.Crossing ? null : marker.Location;
+            var location = marker == null || !CrossingPadWorld.IsPadType(marker.type) ? null : marker.Location;
             if (location?.segment == null) continue;
             var at = new TrackLocation(location.Value.segment.id, location.Value.end == TrackSegment.End.A ? "a" : "b", location.Value.distance);
             if (route.Coordinate(at) == null) continue;

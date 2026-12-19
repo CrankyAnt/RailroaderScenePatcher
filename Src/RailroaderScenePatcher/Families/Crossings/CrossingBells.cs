@@ -145,7 +145,7 @@ internal sealed class CrossingBells {
         facts = Facts(source, destination, true, library);
         var problem = BellPattern.Problem(facts);
         if (problem == null && (identifier == Sources[0] || !FromModPack(StoreManager(library), identifier)))
-            problem = "the game supplies it";
+            problem = "you can only choose bell sounds from a mod pack";
         if (problem != null)
             throw new InvalidPatchDefinitionException("Bell definition " + identifier + " is unavailable because " + problem + ". Choose another bell sound.");
         return source;

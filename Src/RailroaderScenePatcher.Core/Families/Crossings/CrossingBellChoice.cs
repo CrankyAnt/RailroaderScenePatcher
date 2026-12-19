@@ -64,7 +64,8 @@ public static class BellPattern {
     }
     /// <summary>Checks that the clip indexes split the audio into non-empty sample segments, the first and last included.</summary>
     public static string? ClipProblem(int samples, int frequency, double[]? indexes) {
-        if (samples <= 0 || frequency <= 0) return "its loaded audio clip is empty";
+        if (samples <= 0) return "its loaded audio clip is empty";
+        if (frequency <= 0) return "its loaded audio clip has an invalid frequency of " + frequency.ToString(CultureInfo.InvariantCulture) + " Hz";
         var previous = 0;
         foreach (var index in indexes ?? Array.Empty<double>()) {
             var sample = (int)(index * frequency);

@@ -65,10 +65,11 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
     public override string ToString() => Owner == null ? Id : AdditionPrefix + Owner.Length.ToString(CultureInfo.InvariantCulture) + ":" + Owner + Id;
 }
 public static class CircuitSpanProblems {
-    internal static string Recovery(CircuitKey circuit) =>
-        !circuit.IsAddition ? RecoveryStart + "circuit " + ReferenceReadout.Id(ReferenceKind.Span, circuit.Id, ReferenceStatus.Observed, captionNamesKind: true) + " and select tracks for this circuit or detach it."
-            : RecoveryStart + "detection addition " + circuit.Id + " and select other tracks for this addition or delete it.";
-    const string RecoveryStart = "On the controller's Connections tab, click Edit ";
+    internal static string Recovery(CircuitKey? circuit) =>
+        circuit is { IsAddition: true } addition ? RecoveryStart + "detection addition " + addition.Id + ", then click Edit detection addition. Select other tracks for this addition or delete it."
+            : RecoveryStart + (circuit is { } native ? "circuit " + ReferenceReadout.Id(ReferenceKind.Span, native.Id, ReferenceStatus.Observed, captionNamesKind: true) : "the circuit named in this message")
+                + ", then click Edit circuit. Select tracks for this circuit or detach it.";
+    const string RecoveryStart = "On the controller's Connections tab, select ";
     public const string NoDetection = "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
     public static InspectionProblem NoDetectionProblem() => new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
     internal static string? UnresolvedFault(CircuitKey circuit, string role, string? span, string lower, string upper, ISet<string>? segments) {
@@ -79,10 +80,14 @@ public static class CircuitSpanProblems {
         return missing.Length == 0 ? null : name + " refers to track that no longer exists. "
             + String.Join(", ", missing.Select(id => ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing))) + ".";
     }
-    internal static string SpanName(CircuitKey circuit, string role, string? span) {
-        return ReferenceReadout.Circuit(circuit, ReferenceStatus.Observed) + " " + CircuitCoverage.RoleCaption(role) + " "
-            + ReferenceReadout.Id(ReferenceKind.Span, span, ReferenceStatus.Observed);
-    }
+    /// <summary>Names the circuit and the role of a span that a circuit lacks; a circuit without a key goes by its place in the controller's list.</summary>
+    public static string MissingSpan(CircuitKey? circuit, int index, string role) => RoleName(circuit, index, role) + " has no detection span.";
+    internal static string SpanName(CircuitKey circuit, string role, string? span) => SpanName(circuit, 0, role, span);
+    internal static string SpanName(CircuitKey? circuit, int index, string role, string? span) =>
+        RoleName(circuit, index, role) + " " + ReferenceReadout.Id(ReferenceKind.Span, span, ReferenceStatus.Observed);
+    static string RoleName(CircuitKey? circuit, int index, string role) =>
+        (circuit is { } key ? ReferenceReadout.Circuit(key, ReferenceStatus.Observed) : "Circuit " + (index + 1).ToString(CultureInfo.InvariantCulture))
+            + " " + CircuitCoverage.RoleCaption(role);
     public static string Unknown(string? graphError) => "The patcher couldn't check whether the circuit spans are valid because it couldn't read the track: " + graphError;
 }
 /// <summary>The spans of a crossing circuit; each value is the slot of the role in <see cref="CircuitCoverage.Roles"/> and in a circuit's three ranges.</summary>
@@ -180,14 +185,14 @@ public sealed class CrossingCoverage {
             if (CircuitCoverage.Same(now, next)) { lines.Add(name + ": retained, " + Proposed(next) + "."); continue; }
             if (next.Kind == CircuitKind.Added) {
                 lines.Add(name + ": " + (now == null ? "new, " + Proposed(next) + ". The patcher adds three detection spans for the new circuit. The map's own circuits stay in place."
-                    : Before(now) + " -> " + Proposed(next) + ". The spans the patcher owns for its previous tracks are removed."));
+                    : Before(now) + " -> " + Proposed(next) + ". When you click Apply, the patcher removes only the owned spans the new setting no longer uses."));
                 continue;
             }
             var line = name + ": " + Before(now) + " -> " + Proposed(next) + ".";
             if (now?.Kind == CircuitKind.Native && now.SpanIds is { } spanIds) line += " The map's own detection spans "
                 + String.Join(", ", spanIds.Select(id => ReferenceReadout.Id(ReferenceKind.Span, id, ReferenceStatus.Unverified)))
                 + " stay registered, but stop triggering this crossing.";
-            if (now?.Kind == CircuitKind.Tracks) line += " The spans the patcher owns for its previous tracks are removed.";
+            if (now?.Kind == CircuitKind.Tracks) line += " When you click Apply, the patcher removes only the owned spans the new setting no longer uses.";
             lines.Add(line);
         }
         foreach (var circuit in current.circuits.Where(c => c.Value.Kind == CircuitKind.Added && desired[c.Key] == null))
@@ -298,9 +303,11 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         if (problem != null) throw new InvalidOperationException(problem);
         var baseline = new Baseline();
         foreach (var set in world.Circuits(target) ?? Array.Empty<object>()) {
-            var read = set == null ? null : world.Spans(set) ?? Array.Empty<object?>();
-            var spans = (read ?? Array.Empty<object?>()).OfType<object>().ToArray();
-            if (set == null || read == null || read.Count != 3 || spans.Length != 3) throw new InvalidOperationException("A circuit of this crossing lacks one of its three spans");
+            var read = set == null ? Array.Empty<object?>() : world.Spans(set) ?? Array.Empty<object?>();
+            var spans = read.OfType<object>().ToArray();
+            if (set == null || read.Count != 3) throw new InvalidOperationException("Detection span count for this circuit: " + read.Count.ToString(CultureInfo.InvariantCulture)
+                + ". A circuit needs three: approach A, the island span, and approach B");
+            if (spans.Length != 3) throw new InvalidOperationException("A circuit at this crossing is missing a detection span");
             var addition = world.AdditionKey(set);
             if (addition is { } added) {
                 if (!added.IsAddition || baseline.Added.Any(c => c.Key == added)) throw new RefusalKindException(RefusalKind.ReloadRequired, "The patcher can't identify an added circuit on this crossing. " + WindowGuidance.ReloadBeforeEditing);
@@ -328,7 +335,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         foreach (var span in baseline.Owned.ToList()) {
             try { Retire(baseline, span); } catch (Exception e) { problem = problem ?? PatcherLog.Reason(e); }
         }
-        if (baseline.Owned.Count > 0) throw new InvalidOperationException("owned span " + String.Join(", ", baseline.Owned.Select(world.SpanId)) + " remains registered" + (problem == null ? "" : ": " + problem));
+        if (baseline.Owned.Count > 0) throw new InvalidOperationException("Owned span IDs still registered: " + String.Join(", ", baseline.Owned.Select(world.SpanId)) + (problem == null ? "" : ". " + problem));
         bellChoice?.SetBellDefinition(target, null);
         baselines.Remove(target);
     }
@@ -543,7 +550,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         if (members.Any(m => !baseline.Circuits.Concat(baseline.Added).Any(c => ReferenceEquals(c.Set, m)))) return "the crossing evaluates a circuit the patcher doesn't recognize";
         if (members.Distinct(ByIdentity.Instance).Count() != members.Count) return "the crossing evaluates the same circuit twice";
         var order = baseline.Circuits.Concat(baseline.Added.OrderBy(c => c.Key.ToString(), StringComparer.Ordinal)).Where(c => members.Any(m => ReferenceEquals(m, c.Set))).Select(SetOf);
-        if (!order.SequenceEqual(members, ByIdentity.Instance)) return "the crossing's circuits aren't in their native order";
+        if (!order.SequenceEqual(members, ByIdentity.Instance)) return "the circuits are out of order. Native circuits must come first, followed by detection additions in sorted order";
         var inUse = new List<object>();
         foreach (var circuit in baseline.Circuits.Concat(baseline.Added)) {
             var member = members.Any(m => ReferenceEquals(m, circuit.Set));

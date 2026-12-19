@@ -31,7 +31,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         if (missingMembers != null) throw new RefusalException(RefusalCode.Members, "Existing crossing equipment is unavailable: " + missingMembers);
         this.bells = bells; this.reconfigureBell = reconfigureBell;
         if (bells && reconfigureBell == null)
-            bellEnableRefusal = new Refusal(RefusalCode.GameBuild, "The patcher can't restore the bell sound when you enable the bell in this game build: " + (reconfigureUnavailable ?? "crossing bells are unavailable"));
+            bellEnableRefusal = new Refusal(RefusalCode.GameBuild, "You can't enable or disable this bell. The patcher can't restore its sound in this game build: " + (reconfigureUnavailable ?? "crossing bells are unavailable"));
     }
     static bool Loaded(GameObject? g) => SceneHierarchy.Loaded(g);
     static T[] All<T>(GameObject root) where T : Component => root.GetComponentsInChildren<T>(true).Where(c => c != null).ToArray();
@@ -126,7 +126,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
             if (holder == null || !go.transform.IsChildOf(holder.transform)) continue;
             lines.Add("Own culling sphere at " + SceneHierarchy.PathOf(holder.transform) + ": " + (region.Centre == null ? "awaiting registration" : "center " + String.Join(", ", region.Centre.Select(ShownNumber.Text)) + "; radius " + ShownNumber.Text(region.Radius)) + "; shows object: " + region.Shows);
         }
-        if (lines.Count == 0) lines.Add("Culling membership: no game culler enables or disables this object or an object above it");
+        if (lines.Count == 0) lines.Add("Culling membership: no culler found for this object or any object between it and its crossing controller");
         return lines;
     }
     static Dictionary<Component, GameObject>? controllersBySpan;
@@ -216,7 +216,7 @@ internal sealed class CrossingEquipmentFamily : ModFamily {
 
     public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
         var go = target.gameObject;
-        Refusal? refusal = new(RefusalCode.State, "You can't edit existing crossing equipment");
+        Refusal? refusal = new(RefusalCode.State, "Existing crossing equipment editing is unavailable");
         context.Read(() => refusal = bells ? CrossingDeviceWorld.BellRefusal(go) : CrossingDeviceWorld.MastRefusal(go));
         if (!bells && refusal == null && target.GetType() != typeof(KeyValueLampMaterialController))
             refusal = new Refusal(RefusalCode.Structure, "this gate isn't attached to a crossing light, so it isn't part of a mast");

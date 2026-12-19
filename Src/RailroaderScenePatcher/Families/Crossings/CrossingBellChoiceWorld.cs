@@ -16,7 +16,7 @@ internal sealed class CrossingBellChoiceWorld : ICrossingBellChoiceWorld {
     internal CrossingBellChoiceWorld() {
         try { bells = new CrossingBells(); }
         catch (Exception e) {
-            bellsUnavailable = "crossing bells are unavailable on this game build";
+            bellsUnavailable = "crossing bells are unavailable";
             PatcherLog.Debug(() => "The patcher couldn't verify support for crossing bells: " + e);
         }
     }

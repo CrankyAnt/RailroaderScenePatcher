@@ -44,7 +44,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
     }
     public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
         var go = target.gameObject;
-        Refusal? coverageRefusal = new Refusal(RefusalCode.State, "You can't edit crossing coverage");
+        Refusal? coverageRefusal = new Refusal(RefusalCode.State, "Crossing coverage editing is unavailable");
         context.Read(() => coverageRefusal = ProblemRefusal(go));
         details.Refusal = coverageRefusal;
         details.Structure = coverageRefusal == null ? Structure : null;

@@ -468,6 +468,14 @@ internal sealed class ScenePatcherUi {
         if (ToneColor(tone) is { } color) builder.AddLabel(Tint(color, text));
         else PlainLabel(builder, text);
     }
+    internal void LiveToneLabel(UIPanelBuilder builder, Func<(string Text, StatusTone Tone)> read) {
+        string Markup() {
+            var (text, tone) = read();
+            return ToneColor(tone) is { } color ? Tint(color, text) : Literal(text);
+        }
+        var label = builder.AddLabel(Markup()).GetComponentInChildren<TMP_Text>(true);
+        AddTyped(() => { if (label != null) label.text = Markup(); });
+    }
     internal static string BadgeMarkup(InventoryPresentationState.Badge badge) => "<color=" + ToneColor(badge.Tone) + "><b><size=90%>" + badge.Text + "</size></b></color>";
 
     internal static RectTransform AddLampDot(RectTransform lamp, string color) {

@@ -24,6 +24,7 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
     public const string Structure = "crossing-object-v1", ComponentType = "UnityEngine.Transform", RequiredVersion = "0.5.0";
     public const string Family = "Crossing without signals";
     public const string NoEdits = "You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.";
+    public const string NoRelationships = "A crossing without signals doesn't support relationships. Edit the track bindings of its crossing pads separately.";
     public const string NoActivity = "Disabling this crossing would take its pads off the track. Enable or disable its crossbucks separately.";
     readonly ICrossingObjectWorld world;
     static readonly object Unmoved = new object();
@@ -66,7 +67,7 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
     Placement Placed(object target) => new Placement(world.Position(target), world.Rotation(target));
     public override void CheckRelationships(object target, ObjectState state) {
         if (state == null) return;
-        if (state.Marker != null || state.Coverage != null || state.Starter != null || state.Segments != null || state.MarkerId != null) throw new InvalidPatchDefinitionException(NoEdits);
+        if (state.Marker != null || state.Coverage != null || state.Starter != null || state.Segments != null || state.MarkerId != null) throw new InvalidPatchDefinitionException(NoRelationships);
         if (crossing == null) {
             if (state.Active != null) throw new InvalidPatchDefinitionException(NoEdits);
             if (state.Follows || state.Placement != null && !Placements.Same(state.Placement, Placed(target))) throw new InvalidPatchDefinitionException(NoEdits);

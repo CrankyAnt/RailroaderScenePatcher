@@ -40,7 +40,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
     readonly bool prepared;
-    internal const string EditingUnavailable = "You can't edit crossing pads";
+    internal const string EditingUnavailable = "Crossing pad editing is unavailable";
 
     public override FamilyId FamilyId => FamilyId.CrossingPad;
     public override bool RegisterEarly => false;
@@ -78,16 +78,17 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
     protected override bool Belongs(GameObject g) => g.GetComponent<TrackCurveMeshBuilder>() != null;
     public override string? PatternProblem(object target) => PadProblem(target as GameObject, CurrentReferrers(), SetupHolders());
     public override string? PlacementProblem(object target) => PadProblem(target as GameObject, null, null, true);
+    internal static bool IsPadType(TrackMarkerType type) => type is TrackMarkerType.Crossing or TrackMarkerType.Generic;
     internal static Refusal? PadRefusal(GameObject? go, ReferenceScan? references, HolderIndex? setups, bool placementOnly = false) {
         if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
         var markers = go.GetComponents<TrackMarker>();
         if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The object has no track marker" : "The object has several track markers");
-        if (SceneHierarchy.MissingScript(go)) return new Refusal(RefusalCode.Structure, "The pad object is missing a script");
+        if (SceneHierarchy.MissingScript(go)) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
         var builders = go.GetComponents<TrackCurveMeshBuilder>();
         if (builders.Length != 1) return new Refusal(RefusalCode.Structure, builders.Length == 0 ? "The object has no crossing-pad builder" : "The object has several crossing-pad builders");
         if (go.GetComponent<MilePost>() != null) return new Refusal(RefusalCode.OnMilepost, "Edit this object as a milepost");
         var m = markers[0];
-        if (m.type != TrackMarkerType.Crossing && m.type != TrackMarkerType.Generic) return new Refusal(RefusalCode.Structure, "The patcher can edit pad markers of type Crossing or Generic. This marker is " + m.type);
+        if (!IsPadType(m.type)) return new Refusal(RefusalCode.Structure, "The patcher can edit pad markers of type Crossing or Generic. This marker is " + m.type);
         if (CrossingAccess.MeshContainer(builders[0]) == null || CrossingAccess.MeshProfile(builders[0]) == null)
             return new Refusal(RefusalCode.Structure, "The game can't build the crossing pad without its mesh container and mesh profile");
         return ConsumersRefusal(go, m, references, setups, (owner, field) => owner is Component c && c.gameObject == go &&
@@ -213,7 +214,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
     string Compute(Renderer[] generated) {
         var text = new StringBuilder();
         foreach (var renderer in generated) {
-            if (renderer == null) throw new InvalidOperationException("A generated pad renderer was destroyed outside generation");
+            if (renderer == null) throw new InvalidOperationException("A generated pad renderer is missing");
             var mesh = MeshOf(renderer);
             if (mesh == null) throw new InvalidOperationException("A generated pad renderer has no mesh");
             if (!mesh.isReadable) throw new InvalidOperationException("The patcher can't verify the pad's geometry because it can't read the generated mesh");

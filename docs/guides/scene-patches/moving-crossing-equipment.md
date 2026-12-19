@@ -131,7 +131,7 @@ A bell matches `existing-crossing-bell-v1` when it is the bell player created by
 A supported mast or bell can still have an unavailable edit. Hover over the disabled control for the reason.
 
 - If the game's culler switches the equipment itself by camera distance, **Enable** and **Disable** are unavailable because the culler would override the edit. At Bryson Everett on the base-game map in Railroader 0.6.3, the culler lists each mast's parent, so you can change the mast's activity. **Runtime state** on the **Object** tab shows what the culler lists for the selected mast.
-- If the game build lacks what Scene Patcher needs to restore a bell's sound when you enable it again, the controls are unavailable. Check the tooltip for what the build lacks.
+- If the game build lacks what Scene Patcher needs to restore a bell's sound, **Disable** and **Enable** are unavailable, because a disabled bell couldn't be turned back on. Check the tooltip for what the build lacks.
 - If a progression controller or map feature switches a mast or bell, **Disable** is unavailable when Scene Patcher can't keep it off. This can happen when the patcher can't share control of its activity on the current load or the game's functions for that switch are unavailable. The tooltip explains the cause. The patcher refuses a modification that disables such equipment before changing anything and applies other modifications from that file. No base-game crossing has such a mast or bell in Railroader 0.6.3.
 
 ## Multiplayer, later joins and reconnects

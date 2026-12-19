@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System;
 using RailroaderScenePatcher.Core.Editing;
@@ -68,11 +67,10 @@ public static class CircuitSpanChecks {
         if (structure != CrossingCoverageScene.Structure) refusal = coverageRefusal ?? sharedPath ?? NoCoverageEditRefusal;
         return true;
     }
-    public const string NoCoverageEdit = "The patcher has no crossing coverage edit for this controller";
+    public const string NoCoverageEdit = "The reason is unknown";
     static readonly Refusal NoCoverageEditRefusal = new Refusal(RefusalCode.Other, NoCoverageEdit);
 
     public static DetectionFindings Findings(int index, CircuitKey? circuit, IReadOnlyList<DetectionSpan?> spans, ISet<string>? segments, IDetectionTrack? track, Refusal? refusal) {
-        var missing = new List<string>();
         var existing = new List<string>();
         var faults = new List<string>();
         var notes = new List<string>();
@@ -80,9 +78,12 @@ public static class CircuitSpanChecks {
         for (var i = 0; i < spans.Count && i < CircuitCoverage.Roles.Count; i++) {
             var span = spans[i];
             var role = CircuitCoverage.Roles[i];
-            if (span == null) { missing.Add("Missing circuit " + index.ToString(CultureInfo.InvariantCulture) + " " + role); continue; }
+            if (span == null) { existing.Add(CircuitSpanProblems.MissingSpan(named, index, role)); continue; }
+            if (span.Error != null || span.Lower is not { } lower || span.Upper is not { } upper) {
+                notes.Add("Inspection unavailable: " + CircuitSpanProblems.SpanName(named, index, role, span.Id) + " couldn't be read: " + span.Error);
+                continue;
+            }
             if (named is not { } name) continue;
-            if (span.Error != null || span.Lower is not { } lower || span.Upper is not { } upper) { notes.Add("Inspection unavailable: " + span.Error); continue; }
             var unresolved = CircuitSpanProblems.UnresolvedFault(name, role, span.Id, lower.Segment, upper.Segment, segments);
             if (unresolved != null) existing.Add(unresolved);
             if (segments == null || track == null) continue;
@@ -90,12 +91,11 @@ public static class CircuitSpanChecks {
             catch (Exception e) { notes.Add(Unavailable(CircuitSpanProblems.SpanName(name, role, span.Id), e)); }
         }
         if (refusal != null) {
-            var reason = " The patcher can't fix this because it can't edit this controller's crossing coverage: " + refusal.ToString().TrimEnd('.') + ".";
-            return new DetectionFindings(Enumerable.Empty<InspectionProblem>(), missing.Select(m => m + ".").Concat(existing).Concat(faults).Select(f => f + reason), notes);
+            var reason = " The patcher can't edit this controller's crossing coverage. " + refusal.ToString().TrimEnd('.') + ".";
+            return new DetectionFindings(Enumerable.Empty<InspectionProblem>(), existing.Concat(faults).Select(f => f + reason), notes);
         }
-        var recovery = named is { } recovered ? " " + CircuitSpanProblems.Recovery(recovered) : "";
-        var problems = missing.Concat(existing.Concat(faults).Select(f => f + recovery))
-            .Select(text => new InspectionProblem(text, InspectionProblemKind.CrossingDetection));
+        var problems = existing.Concat(faults)
+            .Select(fault => new InspectionProblem(fault + " " + CircuitSpanProblems.Recovery(named), InspectionProblemKind.CrossingDetection));
         return new DetectionFindings(problems, Enumerable.Empty<string>(), notes);
     }
     static List<string> SpanFaults(CircuitKey circuit, string role, string? id, TrackLocation lower, TrackLocation upper, ISet<string> segments, IDetectionTrack track) {

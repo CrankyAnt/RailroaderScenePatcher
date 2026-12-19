@@ -86,7 +86,7 @@ public static class ExistingEquipmentPattern {
         if (b == null) throw new ArgumentNullException(nameof(b));
         if (b.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, b.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
         if (b.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
-        if (!b.ControllersOwn) return new Refusal(RefusalCode.Structure, "the crossing controller doesn't drive this bell player because it didn't create it");
+        if (!b.ControllersOwn) return new Refusal(RefusalCode.Structure, "this isn't the bell player the crossing controller uses");
         if (!b.ControllerActive) return new Refusal(RefusalCode.ControllerDisabled, "its crossing controller is disabled, so its bell cannot work");
         return null;
     }

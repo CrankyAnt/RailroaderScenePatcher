@@ -27,8 +27,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     (EditSubmit Edit, QueueRun Queue, Func<string?> ChangeStamp, Func<string?> EditBlock, Func<bool> FileLocked, Func<bool> Guided) session,
     (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<string?> ChoiceBlock, Func<string?> PickBlock, Action<UIPanelBuilder> DrawBell) inspector,
     WorldChoice worldChoice, (Action<CoveragePick> BeginPick, Action CancelSelection) world,
-    (Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark, Func<CircuitRoute, GameObject?, IslandSpan?> Propose,
-        Func<CircuitRoute?, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<string>> Warnings) track) {
+    (Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark, Func<CircuitRoute, GameObject?, ProposedIsland> Propose,
+        Func<CircuitRoute, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<CircuitWarning>> Warnings) track) {
     static readonly FeedbackPlace CoveragePlace = PatcherBehaviour.CoveragePlace;
 
     sealed class CrossingConnectionsState {
@@ -38,14 +38,14 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     }
 
     sealed class PreparedCoverage(CircuitKey? edited, CircuitKey target, CircuitCoverage? value, CoveragePreview preview, CoverageRoutes? routes,
-        IReadOnlyList<string> warnings, string? stamp, string draft) {
+        IReadOnlyList<CircuitWarning> warnings, string? stamp, string draft) {
         internal readonly CircuitKey? Edited = edited;
         internal readonly CircuitKey Target = target;
         internal readonly string? Stamp = stamp;
         internal readonly CircuitCoverage? Value = value;
         internal readonly CoveragePreview Preview = preview;
         internal readonly CoverageRoutes? Routes = routes;
-        internal readonly IReadOnlyList<string> Warnings = warnings;
+        internal readonly IReadOnlyList<CircuitWarning> Warnings = warnings;
         internal bool Matches(string draftStamp) => draft == draftStamp && (Routes == null || Routes.Current);
     }
 
@@ -72,9 +72,9 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     internal string PreviewSnapshot => draft.Revision + (preparedCoverage == null ? "" : String.Join("\n", preparedCoverage.Preview.Lines) + preparedCoverage.Preview.Error);
 
     bool DraftDirty => editorOpen && (!String.IsNullOrEmpty(newAddition) || draft.Changed);
-    bool DetachPrepared => preparedCoverage is { } prepared && prepared.Edited == coverageCircuit && prepared.Value?.Kind == CircuitKind.Detached &&
-        prepared.Preview.Error == null && !prepared.Preview.Unchanged && prepared.Matches(draft.Stamp) &&
-        prepared.Stamp == session.ChangeStamp();
+    PreparedCoverage? ReadyPreview => preparedCoverage is { } prepared && prepared.Edited == coverageCircuit && prepared.Preview.Error == null &&
+        prepared.Matches(draft.Stamp) && prepared.Stamp == session.ChangeStamp() ? prepared : null;
+    bool DetachPrepared => ReadyPreview is { Value.Kind: CircuitKind.Detached, Preview.Unchanged: false };
 
     internal void ClearCircuitSelection() { editorOpen = false; coverageCircuit = null; }
     internal void ResetPreview() { choosing = null; preparedCoverage = null; appliedRoutes = null; }
@@ -208,7 +208,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             var colors = nativeButton.colors;
             if (state.Circuit == key) { colors.normalColor = colors.pressedColor; nativeButton.colors = colors; }
         });
-        var status = detached ? "Detached" : value.Kind == CircuitKind.Native ? "Map spans" : "Selected tracks";
+        var status = detachPrepared ? "Still attached until you click Apply" : detached ? "Detached" : value.Kind == CircuitKind.Native ? "Map spans" : "Selected tracks";
         if (key.Owner is { Length: > 0 } owner)
             status += " · Added by " + owner + (OwnDetection(key) ? "" : ". Read only.");
         var spans = SpansSummary(value.CurrentRanges ?? value.SpanRanges);
@@ -289,14 +289,15 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         var key = current == null ? null : state.Circuit;
         var addition = key?.IsAddition == true;
         var block = inspector.ChoiceBlock() ?? session.EditBlock() ?? reason;
-        var editBlock = block ?? (key is not { } edited ? (current?.Circuits.Count > 1 ? "Select a circuit above, then click Edit circuit." : "There is no circuit to edit.")
+        var editBlock = block ?? (key is not { } edited ? (current?.Circuits.Count > 1 ? "Select a circuit above, then click Edit circuit or Edit detection addition." : "There is no circuit to edit.")
             : addition && !OwnDetection(edited) ? "Only the mod that added this circuit can edit it." : null);
         ui.ActionRow(builder, new[] {
             ScenePatcherUi.Slot(!addition ? "Edit circuit" : "Edit detection addition",
-                "Change where the selected circuit detects trains. The editor opens with its current circuit route and island span.", editBlock,
+                "Change where this circuit detects trains. The editor shows the current circuit route and island span. If the spans don't share a circuit route, the editor reports the problem and shows no island span.", editBlock,
                 () => { if (key is { } opened) OpenEditor(crossing, opened, current?[opened]); }),
             ScenePatcherUi.Slot("Add detection", current?.Circuits.Count == 0 ? "Set up detection for this crossing's first track."
-                : "Add detection for an extra track. To move existing detection, use Edit circuit.", block, () => OpenEditor(crossing, null, null)),
+                : addition ? "Add detection for an extra track. To change where the selected addition detects trains, click Edit detection addition."
+                : "Add detection for an extra track. To move existing detection, click Edit circuit.", block, () => OpenEditor(crossing, null, null)),
         }, null);
     }
 
@@ -408,9 +409,11 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     }
 
     void ReadForm(CircuitCoverage? value) {
-        ICircuitTrack? routes = null;
-        try { routes = CrossingDetectionTrack.Routes(); } catch (Exception) { }
-        draft.Open(value, routes);
+        try { draft.Open(value, CrossingDetectionTrack.Routes()); }
+        catch (Exception e) {
+            PatcherLog.Debug("The circuit editor couldn't look up the circuit route: " + PatcherLog.Reason(e, useBaseException: true));
+            draft.Open(value, null);
+        }
         draftRoutes = null; draftRoutesStamp = null;
         editorDetached = value?.Kind == CircuitKind.Detached;
     }
@@ -423,7 +426,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             "Click the track where the circuit ends, past the crossing, then click Confirm. The start stays where it is.",
             inspector.PickBlock(), () => BeginPick(CoveragePick.End), "Pick the end of the circuit route"),
         ScenePatcherUi.Slot("Place island",
-            "Click the circuit route where the road crosses it, then click Confirm. The island span centers on that point.",
+            "Click the circuit route where the road crosses it, then click Confirm. Your click sets the center of the island span. Near either end of the circuit route, the span shifts as needed to leave room for both approach spans.",
             inspector.PickBlock() ?? draft.RouteProblem?.Text, () => BeginPick(CoveragePick.Island), "Place the island span"),
     };
 
@@ -435,11 +438,15 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 default: return ("Click the circuit route where the road crosses it, then click Confirm.", StatusTone.Plain);
             }
         }
+        var ready = ReadyPreview;
+        if (ready is { Preview.Unchanged: false }) return ("The preview is ready. Check it, then click Apply.", StatusTone.Plain);
         if (draft.RouteFault != null) return (draft.RouteFault.Text, StatusTone.Bad);
         if (draft.Start == null) return ("Step 1 of 3: " + CircuitDraft.PickStart, StatusTone.Plain);
         if (draft.End == null) return ("Step 2 of 3: " + CircuitDraft.PickEnd, StatusTone.Plain);
         if (draft.RouteProblem is { } problem) return (problem.Text, StatusTone.Plain);
-        if (draft.Island == null) return (CircuitDraft.PlaceIsland, StatusTone.Plain);
+        if (draft.IslandProblem is { } unplaced) return (unplaced.Text, unplaced.Tone);
+        if (draft.Changed && ready != null)
+            return ("The preview matches the current coverage. There's nothing to apply. To change the circuit, pick a new start or end point, move the island span, or change its length.", StatusTone.Plain);
         if (draft.Changed) return ("Step 3 of 3: Check the island span, then click Preview.", StatusTone.Plain);
         return ("The circuit keeps its spans until you pick a new start or end point, move the island span, or change its length.", StatusTone.Plain);
     }
@@ -449,12 +456,17 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         return $"{caption} ({mark} bar on the track): {ReferenceReadout.Location(at, ReferenceStatus.Observed)}";
     }
 
-    static string IslandNote(IslandBasis basis) {
-        switch (basis) {
-            case IslandBasis.Pad: return "Proposed at the crossing pad on the circuit route.";
-            case IslandBasis.Road: return "Proposed where the road crosses the circuit route.";
-            case IslandBasis.Click: return "Placed where you clicked.";
-            default: return "Current island span.";
+    string IslandNote() {
+        var unused = draft.EnteredUnused ? CircuitDraft.EnteredOffRoute : "";
+        switch (draft.FieldsBasis) {
+            case IslandBasis.Pad: return unused + "Proposed at the crossing pad on the circuit route.";
+            case IslandBasis.Road:
+                return unused + "Proposed where the road crosses the circuit route."
+                    + ((draft.Unread & CrossingSurfaces.Pads) == 0 ? "" : " The patcher couldn't read the crossing pads. Check that the island span covers the pad.");
+            case IslandBasis.Click: return "Your click set the center of the island span. Near either end of the circuit route, the patcher may have shifted the span to leave room for both approach spans.";
+            case IslandBasis.Entered: return "The patcher doesn't check or use the values you enter until you click Preview.";
+            case IslandBasis.Kept: return "The patcher kept the previous island span. If it didn't fit the new circuit route, the patcher moved or shortened it.";
+            default: return "This is the island span shown under Detection spans.";
         }
     }
 
@@ -468,13 +480,12 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         }
         if (circuitKey is { } shown) ScenePatcherUi.PlainLabel(builder, CoverageName(crossing, shown, current));
         if (editorDetached)
-            ScenePatcherUi.PlainLabel(builder, "These are the map's own spans. Click Preview, then Apply to use them as selected tracks. Click Clear circuit to restore the coverage without this mod's setting.");
+            ScenePatcherUi.PlainLabel(builder, "These are the map's own spans. To use them as selected tracks, click Preview, then click Apply. To see the coverage without this mod's setting, click Clear circuit. Click Apply to restore that coverage.");
         var block = session.EditBlock();
         if (creating) DrawNewDetectionId(builder, crossing, current, inspector.ChoiceBlock() ?? block);
 
         ScenePatcherUi.Section(builder, "Circuit route");
-        var step = NextStep();
-        ScenePatcherUi.ToneLabel(builder, step.Text, step.Tone);
+        ui.LiveToneLabel(builder, NextStep);
         ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("Start", "white", draft.Start)));
         ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("End", "pink", draft.End)));
         if (draft.Route != null) {
@@ -486,11 +497,11 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         }
         ui.ActionRow(builder, PickActs(), null);
 
-        if (draft.Route != null && draft.Island is { } island) {
+        if (draft.Route != null && draft.Island != null) {
             ui.ValueRow(builder, "Island span", "m", CircuitDraft.IslandColumns, draft.IslandFields, 0, block,
                 "Center is the distance in meters from the start of the circuit route to the center of the island span. Length is how much track the island span "
                     + "covers. Each approach span starts at one end of the island span.", _ => true);
-            ScenePatcherUi.PlainLabel(builder, IslandNote(island.Basis));
+            ui.LiveToneLabel(builder, () => (IslandNote(), StatusTone.Plain));
         }
 
         ScenePatcherUi.Section(builder, "Detection spans");
@@ -505,7 +516,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 RefStatus(crossing, ReferenceKind.Segment, range.From.Segment), range.To, RefStatus(crossing, ReferenceKind.Segment, range.To.Segment))));
         }
         if (prepared != null && prepared.Preview.Error == null)
-            foreach (var warning in prepared.Warnings) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, "Warning: " + warning));
+            foreach (var warning in prepared.Warnings) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, "Warning: " + warning.Text));
     }
 
     internal const string CircuitParts = "When a train on an approach span is about to reach the crossing, the approach span turns on the lights and rings the bell. It then lowers the gates. "
@@ -514,7 +525,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     void DrawNewDetectionId(UIPanelBuilder builder, SceneObservation crossing, CrossingCoverage? current, string? block) {
         const string generate = "Generate detection addition ID";
         ui.IdRow(builder, "Detection addition ID", newAddition, value => { newAddition = value; DraftChanged(); }, block,
-            "Use an ID that is unique in this mod's scene patch file.", generate,
+            "For a new detection addition, enter an ID that's unique in this mod's scene patch file. To open an existing addition from this mod, enter its ID and click Open existing addition.", generate,
             "Fill the field with an unused detection addition ID. You can edit the ID.", () => {
                 if (attachment() is { } editor) return editor.Session.NewDetectionId();
                 feedback.Refuse(CoveragePlace, generate, "editing is unavailable");
@@ -616,15 +627,15 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         if (existing.IsAddition)
             return new[] { preview, apply, ScenePatcherUi.Slot("Delete", "Preview the removal. Click Apply to delete this detection addition.",
                 block ?? reason ?? (current?[existing] == null ? "This addition isn't in the scene patch file yet."
-                    : last ? "Deleting this addition would leave the crossing without detection. Restore a native circuit's coverage first." : null),
+                    : last ? "Deleting this addition would leave the crossing without detection. Set up detection on another circuit first." : null),
                 () => Prepare(editor, crossing, existing, null)), close };
         return new[] { preview, apply,
             ScenePatcherUi.Slot("Detach", "Preview what happens if you detach this circuit. Click Apply to stop detection on this circuit and keep its map spans.",
                 block ?? reason ?? (last ? "This is the last circuit with coverage. Detaching it would leave the crossing without detection."
                     : DetachPrepared ? "The detach preview is ready." : null),
-                () => Prepare(editor, crossing, existing, CircuitCoverage.Detached)),
+                () => ConfirmDiscard(() => Prepare(editor, crossing, existing, CircuitCoverage.Detached))),
             ScenePatcherUi.Slot(CircuitDraft.ClearCircuit, "Preview this circuit's coverage without this mod's setting. Click Apply to remove the setting and restore that coverage.", block ?? reason,
-                () => Prepare(editor, crossing, existing, null)),
+                () => ConfirmDiscard(() => Prepare(editor, crossing, existing, null))),
             close };
     }
 
@@ -665,7 +676,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 var ranges = preview.Ranges;
                 ReadForm(preview.Unchanged ? current?[target] : ranges != null && ranges.Count == 3 ? CircuitCoverage.Tracks(ranges[0], ranges[1], ranges[2]) : null);
             }
-            var warnings = preview.Error != null || value?.Ranges == null ? Array.Empty<string>() : Warnings(preview.Ranges ?? value.Ranges);
+            var warnings = preview.Error != null || value?.Ranges == null ? Array.Empty<CircuitWarning>() : Warnings(preview.Ranges ?? value.Ranges);
             preparedCoverage = new PreparedCoverage(edited, target, value, preview, routes, warnings, session.ChangeStamp(), draft.Stamp);
             if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error);
             else feedback.Report(CoveragePlace, CircuitDraft.PreviewMessage(name, preview.Unchanged, target.IsAddition ? target.Id : null, value?.Kind, routes != null,
@@ -674,11 +685,13 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         });
     }
 
-    IReadOnlyList<string> Warnings(IReadOnlyList<SpanRange> ranges) {
-        try { return track.Warnings(draft.Route, ranges, selected()?.Handle as GameObject); }
+    IReadOnlyList<CircuitWarning> Warnings(IReadOnlyList<SpanRange> ranges) {
+        if (draft.Route is not { } route) return new[] { CircuitWarnings.CheckFailed(draft.RouteProblem?.Text ?? CircuitRoute.Incomplete) };
+        try { return track.Warnings(route, ranges, selected()?.Handle as GameObject); }
         catch (Exception e) {
-            PatcherLog.Debug("Couldn't check for circuit warnings during Preview: " + PatcherLog.Reason(e, useBaseException: true));
-            return Array.Empty<string>();
+            var reason = PatcherLog.Reason(e, useBaseException: true);
+            PatcherLog.Debug("Couldn't check for circuit warnings during Preview: " + reason);
+            return new[] { CircuitWarnings.CheckFailed(reason) };
         }
     }
 
@@ -697,7 +710,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         var deleting = key.IsAddition && prepared.Value == null;
         session.Edit(CoveragePlace, key.IsAddition ? RecoveryGuidance.DetectionAddition : "Crossing coverage", (edit, inspection) => {
             if (!editorOpen || coverageCircuit != prepared.Edited || newAddition != draftId || !prepared.Matches(draft.Stamp) || prepared.Stamp != session.ChangeStamp())
-                throw new EditRefusalException("The track, the circuit route or the island span changed. Click Preview again before you apply.");
+                throw new EditRefusalException("The preview is out of date. The track, circuit route, or island span may have changed. You may also have made another edit or selected another circuit. Click Preview again before you click Apply.");
             if (!key.IsAddition) return edit.Cover(identity, key.Id, prepared.Value, inspection);
             return deleting ? edit.DeleteDetection(identity, key.Id, inspection)
                 : edit.AddDetection(identity, key.Id, prepared.Value, inspection);

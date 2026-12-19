@@ -28,7 +28,7 @@ public sealed class CircuitRoute {
     public IReadOnlyList<string> Segments => legs.Select(leg => leg.Segment.Segment).ToArray();
 
     public const string Incomplete = "Pick the start and the end of the circuit route first.";
-    const string Again = " Click Pick start or Pick end, then click the track again.";
+    const string Again = " Click Pick start or Pick end, click the track again, then click Confirm.";
     public const string NoRoute = "The game couldn't find a route between the start and the end. Both points must be on one line of track that a train can follow "
         + "without reversing. Don't pick points on the two branches of one switch or on separate tracks. "
         + "Make sure the points aren't too far apart." + Again;
@@ -55,16 +55,25 @@ public sealed class CircuitRoute {
         return null;
     }
     public const string NotAlongOneRoute = "This circuit's spans don't share a circuit route. Pick a start and an end to rebuild them.";
+    internal const string TrackUnavailable = "The patcher couldn't find the circuit route because it couldn't read the track. Close the circuit editor and reopen it.";
     const string PickTrunk = " Click Pick start or Pick end, then click the track that leads into that switch instead of one of its "
-        + "branches.";
+        + "branches. Click Confirm.";
     const string Rebuild = " Pick a start and an end to rebuild them.";
     internal static CircuitRoute? Current(IReadOnlyList<SpanRange>? stored, ICircuitTrack? routes, out IslandSpan? island,
         out CircuitFault? fault) {
         island = null;
+        if (routes == null) {
+            fault = new CircuitFault(CircuitFaultKind.TrackUnavailable, TrackUnavailable);
+            return null;
+        }
         fault = new CircuitFault(CircuitFaultKind.NotAlongOneRoute, NotAlongOneRoute);
-        if (stored == null || stored.Count != 3 || stored.Any(range => range == null) || routes == null) return null;
+        if (stored == null || stored.Count != 3 || stored.Any(range => range == null)) return null;
         var found = stored.Select(range => routes.Route(range.From, range.To)).ToArray();
-        if (found.Any(route => route == null || route.Count == 0 || route.Any(segment => segment == null))) return null;
+        var unconnected = Array.FindIndex(found, route => route == null || route.Count == 0 || route.Any(segment => segment == null));
+        if (unconnected >= 0) {
+            fault = CircuitSpans.NotConnected(CircuitCoverage.Roles[unconnected]);
+            return null;
+        }
         foreach (var middle in new[] { found[1], found[1].Reverse().ToArray() }) {
             var chain = found[0].Reverse().ToList();
             Join(chain, middle); Join(chain, found[2]);
@@ -169,7 +178,8 @@ public sealed class CircuitRoute {
 }
 public enum CircuitFaultKind {
     Incomplete, NoRoute, TurnsBack, SamePoint, NotAlongOneRoute, IslandOffRoute, NoSearchRoute, SearchDetour,
-    PickStart, PickEnd, PlaceIsland, IslandNotNumbers, OffRoute, MissingAdditionId, AdditionExists, PreviewFailed
+    PickStart, PickEnd, PlaceIsland, IslandNotNumbers, OffRoute, MissingAdditionId, AdditionExists, PreviewFailed,
+    TrackUnavailable, RouteTooShort, IslandNoLength
 }
 public sealed class CircuitFault {
     internal CircuitFault(CircuitFaultKind kind, string text, params string[] segments) { Kind = kind; Text = text; Segments = segments ?? Array.Empty<string>(); }
@@ -179,12 +189,20 @@ public sealed class CircuitFault {
     public IReadOnlyList<string> Expected { get; internal set; } = Array.Empty<string>();
     public string? Role { get; internal set; }
     internal StatusTone Tone => Kind switch {
-        CircuitFaultKind.IslandNotNumbers or CircuitFaultKind.MissingAdditionId => StatusTone.Warning,
+        CircuitFaultKind.IslandNotNumbers or CircuitFaultKind.IslandNoLength or CircuitFaultKind.MissingAdditionId => StatusTone.Warning,
         CircuitFaultKind.PreviewFailed => StatusTone.Bad,
         _ => StatusTone.Plain,
     };
 }
-public enum IslandBasis { Current, Pad, Road, Click, Entered }
+public enum IslandBasis { Current, Pad, Road, Click, Entered, Kept }
+/// <summary>What an island span proposal goes by: the crossing pads and the roads.</summary>
+[Flags]
+public enum CrossingSurfaces { None = 0, Pads = 1, Roads = 2 }
+/// <summary>The proposed island span, or null without one, and the surfaces that couldn't be read for it.</summary>
+public readonly struct ProposedIsland(IslandSpan? span, CrossingSurfaces unread = CrossingSurfaces.None) {
+    public IslandSpan? Span { get; } = span;
+    public CrossingSurfaces Unread { get; } = unread;
+}
 public sealed class IslandSpan {
     public IslandSpan(double from, double to, IslandBasis basis) { From = from; To = to; Basis = basis; }
     public double From { get; }
@@ -223,6 +241,7 @@ public sealed class RoadCrossing {
 /// </summary>
 public static class IslandProposal {
     public const double PadMargin = 3, RoadMargin = 4, ClickLength = 11, ApproachRoom = 1, MinimumLength = 1;
+    internal const double ShortestRoute = 2 * ApproachRoom + MinimumLength;
     const double SmallestSine = 0.17;
 
     public static IslandSpan? Propose(CircuitRoute? route, IEnumerable<RoutePad>? pads, IEnumerable<RoadCrossing>? roads, TrackLocation? click) {
@@ -234,10 +253,10 @@ public static class IslandProposal {
         var clicked = click == null ? null : route.Coordinate(click);
         return clicked == null ? null : Fit(route, clicked.Value, ClickLength, IslandBasis.Click);
     }
-    public static IslandSpan? Fit(CircuitRoute route, double center, double length, IslandBasis basis) {
+    public static IslandSpan? Fit(CircuitRoute route, double center, double length, IslandBasis basis, double minimum = MinimumLength) {
+        if (route.Length < ShortestRoute) return null;
         var room = route.Length - 2 * ApproachRoom;
-        if (room < MinimumLength) return null;
-        length = Math.Max(MinimumLength, Math.Min(room, length));
+        length = Math.Max(minimum, Math.Min(room, length));
         var from = Math.Max(ApproachRoom, Math.Min(route.Length - ApproachRoom - length, center - length / 2));
         return new IslandSpan(from, from + length, basis);
     }
@@ -268,6 +287,7 @@ public static class IslandProposal {
     }
 }
 public static class CircuitSpans {
+    internal const double ShortestSpan = 0.001;
     public static double? Length(SpanRange? span, ICircuitRoutes? routes) {
         if (span?.From == null || span.To == null || routes == null) return null;
         var found = routes.Route(span.From, span.To);
@@ -284,11 +304,15 @@ public static class CircuitSpans {
     }
     public const string IslandOffRoute = "The island span must lie on the circuit route, with track left for both approach spans. "
         + "Move or shorten the island span, or pick the start or the end farther from the crossing.";
+    internal const string IslandNoLength = "The island span needs a length greater than 0 m. In Length, enter how much track the island span covers.";
+    internal static CircuitFault NotConnected(string role) => new(CircuitFaultKind.NoSearchRoute, "The game couldn't find connected track for "
+        + CircuitCoverage.RoleCaption(role) + ". Check that the track is connected, then pick the start and the end again.") { Role = role };
     internal static bool TryDerive(CircuitRoute? route, IslandSpan? island, bool addition, IReadOnlyList<SpanRange>? stored, ICircuitRoutes routes,
         [NotNullWhen(true)] out CircuitCoverage? coverage, [NotNullWhen(false)] out CircuitFault? fault) {
         coverage = null; fault = null;
         if (route == null) { fault = new CircuitFault(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete); return false; }
-        if (island == null || !(island.From > 0.001) || !(island.To < route.Length - 0.001) || !(island.Length > 0.001)) { fault = new CircuitFault(CircuitFaultKind.IslandOffRoute, IslandOffRoute); return false; }
+        if (island?.Length <= ShortestSpan) { fault = new CircuitFault(CircuitFaultKind.IslandNoLength, IslandNoLength); return false; }
+        if (island == null || !(island.From > ShortestSpan) || !(island.To < route.Length - ShortestSpan)) { fault = new CircuitFault(CircuitFaultKind.IslandOffRoute, IslandOffRoute); return false; }
         var ends = new[] { new[] { island.From, 0 }, new[] { island.From, island.To }, new[] { island.To, route.Length } };
         var picked = new[] {
             new SpanRange(route.At(island.From, towardStart: true), route.At(0)),
@@ -303,10 +327,7 @@ public static class CircuitSpans {
             var searched = (routes.Route(range.From, range.To) ?? Array.Empty<RouteSegment>()).Where(s => s != null).Select(s => s.Segment).ToList();
             var name = CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]);
             if (searched.Count == 0) {
-                fault = new CircuitFault(CircuitFaultKind.NoSearchRoute, "The game couldn't find connected track for " + name
-                    + ". Check that the track is connected, then pick the start and the end again.") {
-                    Role = CircuitCoverage.Roles[role],
-                };
+                fault = NotConnected(CircuitCoverage.Roles[role]);
                 break;
             }
             var expected = route.Between(ends[role][0], ends[role][1], out var touching);
@@ -316,7 +337,7 @@ public static class CircuitSpans {
             if (!searched.SequenceEqual(expected, StringComparer.Ordinal))
                 fault = new CircuitFault(CircuitFaultKind.SearchDetour, "The game takes a different path for " + name + ". It uses " + String.Join(", ", searched) + " instead of "
                     + String.Join(", ", expected) + ". The game chooses the shortest path between the ends of a span. Pick the "
-                        + "start or end again, either on that path or before the other track joins it.", searched.ToArray()) {
+                        + "start or end again. Choose a point on the path the game uses or before the other track joins it.", searched.ToArray()) {
                     Role = CircuitCoverage.Roles[role], Expected = expected.ToArray(),
                 };
         }
@@ -329,22 +350,28 @@ public sealed class CircuitDraft {
     internal static readonly ValueColumn[] IslandColumns = EnteredEditValues.Columns("Center", "Length");
     internal const string ClearCircuit = "Clear circuit", CloseEditor = "Close editor";
     internal const string PickStart = "Click Pick start, then click the track where the circuit starts. "
-        + "Choose the far end of one approach, away from the crossing.";
+        + "That's the far end of one approach, away from the crossing. Click Confirm.";
     internal const string PickEnd = "Click Pick end, then click the track where the circuit ends. "
-        + "Choose the far end of the other approach, past the crossing.";
-    internal const string PlaceIsland = "There's no crossing pad or road on this circuit route to center the island span on. Click Place island, then click where the road crosses the route.";
+        + "That's the far end of the other approach, past the crossing. Click Confirm.";
+    internal const string EnteredOffRoute = "The island span you entered doesn't lie on this circuit route, so the patcher didn't use it. ";
+    const string PlaceByHand = " Click Place island, then click where the road crosses the route. Click Confirm.";
+    internal const string PlaceIsland = "There's no crossing pad or road on this circuit route to use as the center of the island span." + PlaceByHand;
+    const string PadsUnread = "There's no road on this circuit route, and the patcher couldn't read the crossing pads." + PlaceByHand;
+    const string RoadsUnread = "There's no crossing pad on this circuit route, and the patcher couldn't read the roads." + PlaceByHand;
+    const string SurfacesUnread = "The patcher couldn't read the crossing pads and roads, so it can't propose an island span." + PlaceByHand;
+    static readonly string RouteTooShort = "This circuit route is too short. The island span and both approach spans need at least "
+        + ShownNumber.Text(IslandProposal.ShortestRoute) + " m in total. Click Pick start or Pick end, click the track farther from the crossing, then click Confirm.";
     internal const string IslandNotNumbers = "Enter numbers such as 45 or 45.5 in Center and Length before you click Preview. Both values are in meters.";
     internal const string OffRoute = "Select a track segment on the circuit route.";
     static readonly CircuitFault StartMissing = new(CircuitFaultKind.PickStart, PickStart), EndMissing = new(CircuitFaultKind.PickEnd, PickEnd),
-        RouteMissing = new(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete), IslandMissing = new(CircuitFaultKind.PlaceIsland, PlaceIsland),
-        IslandNotEntered = new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers), ClickOffRoute = new(CircuitFaultKind.OffRoute, OffRoute),
-        IslandOutside = new(CircuitFaultKind.IslandOffRoute, CircuitSpans.IslandOffRoute);
+        RouteMissing = new(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete), NoRoomForIsland = new(CircuitFaultKind.RouteTooShort, RouteTooShort),
+        IslandNotEntered = new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers), ClickOffRoute = new(CircuitFaultKind.OffRoute, OffRoute);
     internal static readonly CircuitFault MissingAdditionId = new(CircuitFaultKind.MissingAdditionId, "Enter a detection addition ID before you click Preview."),
         AdditionExists = new(CircuitFaultKind.AdditionExists, "This detection addition already exists. Click Open existing addition.");
     internal static CircuitFault PreviewFailed(string reason) => new(CircuitFaultKind.PreviewFailed, reason);
     string[] shown = { "", "" };
-    bool moved;
-    (TrackLocation At, IslandSpan Span)? kept;
+    bool moved, entered;
+    (TrackLocation At, IslandSpan Span, string? Center, string? Length)? kept;
     public IReadOnlyList<SpanRange>? Stored { get; private set; }
     public TrackLocation? Start { get; private set; }
     public TrackLocation? End { get; private set; }
@@ -356,7 +383,19 @@ public sealed class CircuitDraft {
     internal int Revision => revision;
     internal string Stamp => revision + "|" + IslandFields[0] + "|" + IslandFields[1];
     internal IslandSpan? EnteredIsland => Entered(out var island) == null ? island : null;
-    public bool Changed => moved || IslandFields[0] != shown[0] || IslandFields[1] != shown[1];
+    bool IslandEdited => IslandFields[0] != shown[0] || IslandFields[1] != shown[1];
+    public bool Changed => moved || IslandEdited;
+    internal CrossingSurfaces Unread { get; private set; }
+    internal bool EnteredUnused { get; private set; }
+    internal IslandBasis? FieldsBasis => Island != null && IslandEdited ? IslandBasis.Entered : Island?.Basis;
+    internal CircuitFault? IslandProblem => Island != null ? null
+        : Route?.Length < IslandProposal.ShortestRoute ? NoRoomForIsland
+        : new CircuitFault(CircuitFaultKind.PlaceIsland, (EnteredUnused ? EnteredOffRoute : "") + Unread switch {
+            CrossingSurfaces.None => PlaceIsland,
+            CrossingSurfaces.Pads => PadsUnread,
+            CrossingSurfaces.Roads => RoadsUnread,
+            _ => SurfacesUnread,
+        });
     internal CircuitFault? RouteProblem {
         get {
             if (Route != null) return null;
@@ -367,9 +406,11 @@ public sealed class CircuitDraft {
     }
 
     public void Open(CircuitCoverage? value, ICircuitTrack? routes) {
-        moved = false;
+        moved = entered = false;
         revision++;
         RouteFault = null;
+        Unread = CrossingSurfaces.None;
+        EnteredUnused = false;
         kept = null;
         var ranges = value?.CurrentRanges ?? (value?.Kind == CircuitKind.Detached ? value.SpanRanges : null);
         Stored = ranges?.ToArray();
@@ -384,9 +425,11 @@ public sealed class CircuitDraft {
         shown = island == null ? new[] { "", "" } : new[] { ShownNumber.Text(Math.Round(island.Center, 2)), ShownNumber.Text(Math.Round(island.Length, 2)) };
         IslandFields[0] = shown[0]; IslandFields[1] = shown[1];
     }
-    public void Pick(bool start, TrackLocation? at, ICircuitTrack routes, Func<CircuitRoute, IslandSpan?>? propose) {
+    public void Pick(bool start, TrackLocation? at, ICircuitTrack routes, Func<CircuitRoute, ProposedIsland>? propose) {
         if (at == null) return;
-        if (Route != null && Island != null) kept = (Route.At(Island.Center), Island);
+        entered |= IslandEdited;
+        if (Route != null && Island != null) kept = Held(Route, Island);
+        EnteredUnused = false;
         if (start) Start = at;
         else End = at;
         moved = true;
@@ -398,17 +441,44 @@ public sealed class CircuitDraft {
         Route = CircuitRoute.Between(Start, End, routes, out var fault);
         RouteFault = fault;
         if (Route == null) return;
-        Show(kept is { } held && Route.Coordinate(held.At) is double along
-            ? IslandProposal.Fit(Route, along, held.Span.Length, held.Span.Basis) : propose?.Invoke(Route));
+        if (kept is { } held && Route.Coordinate(held.At) is double along) {
+            Show(Keep(Route, along, held.Span));
+            if (Island == null) return;
+            IslandFields[0] = held.Center ?? IslandFields[0];
+            IslandFields[1] = held.Length ?? IslandFields[1];
+            return;
+        }
+        var proposed = propose?.Invoke(Route) ?? default;
+        Unread = proposed.Unread;
+        EnteredUnused = entered;
+        Show(proposed.Span);
+        if (Island != null) entered = false;
+    }
+    (TrackLocation At, IslandSpan Span, string? Center, string? Length) Held(CircuitRoute route, IslandSpan island) {
+        if (!IslandEdited) return (route.At(island.Center), island, null, null);
+        double center = Typed(IslandFields[0], island.Center), length = Typed(IslandFields[1], island.Length);
+        var onRoute = center >= 0 && center <= route.Length;
+        var usable = length > CircuitSpans.ShortestSpan && !Double.IsInfinity(length);
+        if (!onRoute) center = island.Center;
+        var half = (usable ? length : IslandProposal.MinimumLength) / 2;
+        return (route.At(center), new IslandSpan(center - half, center + half, IslandBasis.Entered), onRoute ? null : IslandFields[0], usable ? null : IslandFields[1]);
+    }
+    static double Typed(string text, double own) => EnteredEditValues.Entered(text, own, out var value, Math.Round(own, 2)) ? value : Double.NaN;
+    static IslandSpan? Keep(CircuitRoute route, double along, IslandSpan held) {
+        const double placeTolerance = 0.005;
+        var fitted = IslandProposal.Fit(route, along, held.Length, held.Basis, Math.Min(held.Length, IslandProposal.MinimumLength));
+        if (fitted == null) return null;
+        var inPlace = Math.Abs(fitted.Center - along) < placeTolerance && Math.Abs(fitted.Length - held.Length) < placeTolerance;
+        return inPlace && held.Basis is IslandBasis.Pad or IslandBasis.Road or IslandBasis.Click ? fitted : new IslandSpan(fitted.From, fitted.To, IslandBasis.Kept);
     }
     public CircuitFault? Place(TrackLocation? click) {
         if (Route == null) return RouteProblem;
         var along = Route.Coordinate(click);
         if (along == null) return ClickOffRoute;
-        var length = Entered(out var entered) == null && entered != null ? entered.Length : IslandProposal.ClickLength;
+        var length = Entered(out var typed) == null && typed != null ? typed.Length : IslandProposal.ClickLength;
         var placed = IslandProposal.Fit(Route, along.Value, length, IslandBasis.Click);
-        if (placed == null) return IslandOutside;
-        Show(placed); moved = true; revision++;
+        if (placed == null) return NoRoomForIsland;
+        Show(placed); entered = EnteredUnused = false; moved = true; revision++;
         return null;
     }
     internal static string? ApplyBlock(bool previewed, bool unchanged) =>
@@ -429,8 +499,8 @@ public sealed class CircuitDraft {
     }
     CircuitFault? Entered(out IslandSpan? island) {
         island = Island;
-        if (Island == null) return IslandMissing;
-        if (IslandFields[0] == shown[0] && IslandFields[1] == shown[1]) return null;
+        if (Island == null) return IslandProblem;
+        if (!IslandEdited) return null;
         if (!EnteredEditValues.Entered(IslandFields[0], Island.Center, out var center, Math.Round(Island.Center, 2)) || !EnteredEditValues.Entered(IslandFields[1], Island.Length, out var length, Math.Round(Island.Length, 2))
             || Double.IsNaN(center + length) || Double.IsInfinity(center + length)) {
             island = null;

@@ -22,15 +22,17 @@ internal static class CrossingAccess {
     static readonly string? keyLights = MemberCheck.StringLiteral<GradeCrossingController>("KeyLights");
     static readonly string? keyGates = MemberCheck.StringLiteral<GradeCrossingController>("KeyGates");
 
-    static readonly bool hasPadMembers = MemberCheck.Method<TrackCurveMeshBuilder>("GetCurves", typeof(List<BezierCurve>))
-        && MemberCheck.Field<TrackCurveMeshBuilder>("width", typeof(float))
-        && MemberCheck.Field<TrackCurveMeshBuilder>("_marker", typeof(TrackMarker))
-        && MemberCheck.Field<CurveMeshBuilderBase>("_renderers", typeof(Renderer[]))
-        && MemberCheck.Field<CurveMeshBuilderBase>("_cullingToken", typeof(CullingManager.Token))
-        && MemberCheck.Field<CurveMeshBuilderBase>("_boundsCenterLocal", typeof(Vector3))
-        && MemberCheck.Field<CurveMeshBuilderBase>("_boundsRadius", typeof(float))
-        && MemberCheck.Field<CurveMeshBuilderBase>("meshContainer", typeof(Transform))
-        && MemberCheck.Field<CurveMeshBuilderBase>("meshProfile", typeof(CurveMeshProfile));
+    static readonly IReadOnlyList<string> missingPadMembers = MemberCheck.Missing(
+        (typeof(TrackCurveMeshBuilder), "GetCurves", MemberCheck.Method<TrackCurveMeshBuilder>("GetCurves", typeof(List<BezierCurve>))),
+        (typeof(TrackCurveMeshBuilder), "width", MemberCheck.Field<TrackCurveMeshBuilder>("width", typeof(float))),
+        (typeof(TrackCurveMeshBuilder), "_marker", MemberCheck.Field<TrackCurveMeshBuilder>("_marker", typeof(TrackMarker))),
+        (typeof(CurveMeshBuilderBase), "_renderers", MemberCheck.Field<CurveMeshBuilderBase>("_renderers", typeof(Renderer[]))),
+        (typeof(CurveMeshBuilderBase), "_cullingToken", MemberCheck.Field<CurveMeshBuilderBase>("_cullingToken", typeof(CullingManager.Token))),
+        (typeof(CurveMeshBuilderBase), "_boundsCenterLocal", MemberCheck.Field<CurveMeshBuilderBase>("_boundsCenterLocal", typeof(Vector3))),
+        (typeof(CurveMeshBuilderBase), "_boundsRadius", MemberCheck.Field<CurveMeshBuilderBase>("_boundsRadius", typeof(float))),
+        (typeof(CurveMeshBuilderBase), "meshContainer", MemberCheck.Field<CurveMeshBuilderBase>("meshContainer", typeof(Transform))),
+        (typeof(CurveMeshBuilderBase), "meshProfile", MemberCheck.Field<CurveMeshBuilderBase>("meshProfile", typeof(CurveMeshProfile))));
+    static readonly bool hasPadMembers = missingPadMembers.Count == 0;
     static readonly bool hasPadPreviewMembers = MemberCheck.Method<TrackCurveMeshBuilder>("GetCurvesFromLocation", typeof(List<BezierCurve>), typeof(Location), typeof(float))
         && MemberCheck.Method<CurveMeshBuilderBase>("Generate", null, typeof(List<BezierCurve>));
 
@@ -64,7 +66,8 @@ internal static class CrossingAccess {
         return HarmonyHost.Method(type, nameof(IAudioSource.Stop));
     }
 
-    internal static void RequirePadBuilderMembers() => MemberCheck.Require(hasPadMembers, typeof(TrackCurveMeshBuilder), "crossing-pad builder members");
+    internal static void RequirePadBuilderMembers() => MemberCheck.Require(hasPadMembers,
+        "The following crossing pad builder members are missing or have a different type in this game build: " + String.Join(", ", missingPadMembers));
 
     internal static void RequirePadPreviewMembers() {
         if (!hasPadPreviewMembers) throw new InvalidOperationException("This game build can't preview a crossing pad.");

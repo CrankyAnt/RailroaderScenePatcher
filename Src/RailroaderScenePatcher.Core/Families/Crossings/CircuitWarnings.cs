@@ -8,11 +8,11 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.Families.Crossings;
 
 /// <summary>
-/// The circuit faults that Preview names as warnings: the game runs such a circuit, so none of them blocks Apply.
+/// The circuit faults that Preview names as warnings, and the checks it couldn't make: the game runs such a circuit, so none of them blocks Apply.
 /// The controller holds the gates down only while a car overlaps the island span, and an approach span warns from the
 /// moment its nearest car is within the lights warning time of the crossing (GradeCrossingController.UpdateCircuit).
 /// </summary>
-public enum CircuitWarningKind { IslandMisses, ApproachShort }
+public enum CircuitWarningKind { IslandMisses, ApproachShort, NotChecked }
 /// <summary>One warning: what it is about, its numbers and the sentence Preview shows.</summary>
 public sealed class CircuitWarning {
     internal CircuitWarning(CircuitWarningKind kind, string text) { Kind = kind; Text = text; }
@@ -36,14 +36,17 @@ public static class CircuitWarnings {
 
     /// <summary>
     /// Checks the ranges of approach A, the island span and approach B. The crossing pad and the road nearest the crossing
-    /// controller count, as for the island span proposal. A span that doesn't lie on the route and a missing lights warning
-    /// time skip the checks that need them.
+    /// controller count, as for the island span proposal. Pads, roads or a lights warning time of null couldn't be read; they and
+    /// a span that doesn't lie on the route give a NotChecked warning for the checks that need them.
     /// </summary>
     public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads, IEnumerable<RoadCrossing>? roads, double? lightsWarningTime) {
         var found = new List<CircuitWarning>();
-        if (route == null || ranges == null || ranges.Count != 3 || ranges.Any(range => range == null)) return found;
         var island = Stretch(route, ranges[1]);
-        if (island != null) {
+        if (island == null) found.Add(Unchecked("The island span doesn't lie on the circuit route, so the patcher didn't check whether it covers the crossing pad and the road."));
+        else {
+            if (pads == null || roads == null)
+                found.Add(Unchecked("The patcher couldn't read the " + (roads != null ? "crossing pads" : pads != null ? "roads" : "crossing pads and roads")
+                    + ", so it didn't check whether the island span covers them."));
             var missed = new List<string>();
             (double From, double To)? missedPad = null, missedRoad = null;
             var pad = (pads ?? Enumerable.Empty<RoutePad>()).Select(p => new { Pad = p, Along = route.Coordinate(p.At) }).Where(p => p.Along != null).OrderBy(p => p.Pad.Away).FirstOrDefault();
@@ -62,25 +65,32 @@ public static class CircuitWarnings {
                     MissedPad = missedPad, MissedRoad = missedRoad,
                 });
         }
-        if (lightsWarningTime is double time && time > 0) {
+        if (lightsWarningTime is not double time)
+            found.Add(Unchecked("The patcher couldn't read the crossing's lights warning time, so it didn't check whether the approach spans are long enough."));
+        else if (time > 0) {
             foreach (var role in new[] { 0, 2 }) {
                 var approach = Stretch(route, ranges[role]);
-                if (approach == null) continue;
+                if (approach == null) {
+                    found.Add(Unchecked(CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " doesn't lie on the circuit route, so the patcher didn't check whether it's long enough."));
+                    continue;
+                }
                 var length = approach.Value.To - approach.Value.From;
                 var speed = route.LowestSpeedLimit(approach.Value.From, approach.Value.To, DefaultLineSpeed, out var ownLimit);
                 var needed = speed * MetresPerSecondPerMph * time;
                 if (length >= needed - Tolerance) continue;
-                found.Add(new CircuitWarning(CircuitWarningKind.ApproachShort, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is " + Meters(length) + " long, " + Meters(needed - length) + " shorter than the " + Meters(needed)
-                    + " a train covers in the lights warning time of " + ShownNumber.Text(Math.Round(time, 1)) + " s at a line speed of " + speed + " mph ("
-                    + (ownLimit ? "the lowest speed limit on the span" : "a track on the span has no speed limit")
-                    + "). The crossing warns late for a train at line speed. To extend this approach span, click "
-                    + (role == 0 ? "Pick start" : "Pick end") + " and click the track farther from the crossing.") {
+                found.Add(new CircuitWarning(CircuitWarningKind.ApproachShort, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is " + Meters(length) + " long. It needs another " + Meters(needed - length) + ". A train at line speed travels " + Meters(needed)
+                    + " during the lights warning time of " + ShownNumber.Text(Math.Round(time, 1)) + " s. The check uses " + speed + " mph "
+                    + (ownLimit ? "because it's the lowest speed limit on the span." : "as the default for track without a speed limit of its own.")
+                    + " At that speed, the crossing warns too late. To extend this approach span, click "
+                    + (role == 0 ? "Pick start" : "Pick end") + ", click the track farther from the crossing, then click Confirm.") {
                     Role = CircuitCoverage.Roles[role], Length = length, Needed = needed, LineSpeed = speed,
                 });
             }
         }
         return found;
     }
+    internal static CircuitWarning CheckFailed(string reason) => Unchecked("The patcher couldn't check this circuit for warnings: " + reason);
+    static CircuitWarning Unchecked(string text) => new CircuitWarning(CircuitWarningKind.NotChecked, text);
     static (double From, double To)? Stretch(CircuitRoute route, SpanRange range) {
         var from = route.Coordinate(range.From); var to = route.Coordinate(range.To);
         if (from == null || to == null) return null;
