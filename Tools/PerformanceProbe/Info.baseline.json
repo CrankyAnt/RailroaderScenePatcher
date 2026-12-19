@@ -1,0 +1,10 @@
+{
+  "identifier": "crankyant/gametest-performance-probe",
+  "name": "GameTest performance probe, baseline (test only)",
+  "author": "CrankyAnt",
+  "version": "1.0.0",
+  "assemblies": ["PerformanceProbe.dll"],
+  "dependencies": {
+    "required": ["rr/game >=0.6.2"]
+  }
+}

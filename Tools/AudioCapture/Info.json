@@ -1,0 +1,10 @@
+{
+  "identifier": "crankyant/gametest-audio-capture",
+  "name": "GameTest audio capture (test only)",
+  "author": "CrankyAnt",
+  "version": "1.0.0",
+  "assemblies": ["AudioCapture.dll"],
+  "dependencies": {
+    "required": ["rr/game >=0.6.2"]
+  }
+}

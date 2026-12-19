@@ -1,0 +1,8 @@
+{
+  "identifier": "crankyant/visual-parts-viewer",
+  "name": "Visual Parts Viewer",
+  "author": "CrankyAnt",
+  "version": "0.1.0",
+  "assemblies": ["VisualPartsViewer.dll"],
+  "dependencies": { "required": ["rr/game >=0.6.2"] }
+}
