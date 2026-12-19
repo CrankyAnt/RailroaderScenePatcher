@@ -165,7 +165,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 BeginNumericEdit: BeginNumericWorldEdit));
         var outliner = new OutlinerPanel(ui, () => Selected, () => inventory, feedback,
             () => UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared),
-            (FileLock: () => new WindowLock(FilePanel.Kind, false).Reason, LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
+            (FileLock: () => new WindowLock(FilePanel.Kind, duplicate: false),
+                LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
                 AskBeforeSelecting: (target, name, select) => Duplicate.AskBeforeOutlinerSelection(target, name, select), GuidedSelect: observation => Guided.Select(observation),
                 ClearInspection: ClearInspection, Select: observation => {
                     CancelGizmo(); Interaction.ClearSnap();

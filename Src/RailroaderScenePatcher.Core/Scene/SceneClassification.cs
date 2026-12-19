@@ -10,10 +10,13 @@ using RailroaderScenePatcher.Core.Families;
 namespace RailroaderScenePatcher.Core.Scene;
 
 public sealed class SceneClass {
-    internal SceneClass(string category, string? kind, bool recognised = true) { Category = category; Kind = kind; Recognised = recognised; }
+    internal SceneClass(string category, string? kind, bool recognised = true, BridgeKind bridge = BridgeKind.None) {
+        Category = category; Kind = kind; Recognised = recognised; Bridge = bridge;
+    }
     public string Category { get; }
     public string? Kind { get; }
     public bool Recognised { get; }
+    internal BridgeKind Bridge { get; }
     public override string ToString() => Kind == null ? Category : Category + " / " + Kind;
 }
 

@@ -35,24 +35,28 @@ internal sealed class OutlineSelectionAfterLayout : MonoBehaviour {
     }
 }
 
-internal sealed class OutlineTooltipDelay : MonoBehaviour {
+internal abstract class OutlineRowSetup : MonoBehaviour {
+    int preparedRows;
+
+    protected abstract void Prepare(OutlineRowClickHandler row, global::UI.Tooltips.UITooltipProvider tooltip);
+
+    protected void LateUpdate() {
+        for (; preparedRows < transform.childCount; preparedRows++) {
+            var row = transform.GetChild(preparedRows).GetComponent<OutlineRowClickHandler>();
+            if (row != null) Prepare(row, row.Ensure<global::UI.Tooltips.UITooltipProvider>());
+        }
+    }
+}
+
+internal sealed class OutlineTooltipDelay : OutlineRowSetup {
     const float Wait = 0.45f, Gap = 0.25f;
     static global::UI.Tooltips.UITooltipProvider? current;
     static string? currentTitle;
     static float since, lastAsked;
-    readonly HashSet<global::UI.Tooltips.UITooltipProvider> wrapped = new HashSet<global::UI.Tooltips.UITooltipProvider>();
-    float nextScan;
     internal Func<bool> ShowsAtOnce = () => false;
 
-    void LateUpdate() {
-        if (Time.unscaledTime < nextScan) return;
-        nextScan = Time.unscaledTime + 0.2f;
-        foreach (var provider in GetComponentsInChildren<global::UI.Tooltips.UITooltipProvider>(true)) {
-            if (provider == null || !wrapped.Add(provider)) continue;
-            var row = provider;
-            row.DynamicTooltipInfo = () => Ask(row, ShowsAtOnce);
-        }
-    }
+    protected override void Prepare(OutlineRowClickHandler row, global::UI.Tooltips.UITooltipProvider tooltip) =>
+        tooltip.DynamicTooltipInfo = () => Ask(tooltip, ShowsAtOnce);
 
     static bool Reads(Func<bool> showsAtOnce) {
         try { return showsAtOnce(); }
@@ -75,26 +79,25 @@ internal sealed class OutlineTooltipDelay : MonoBehaviour {
     }
 }
 
-internal sealed class OutlineRowLock : MonoBehaviour {
-    internal string Reason = "";
+internal sealed class OutlineRowLock : OutlineRowSetup {
+    internal string? Reason;
 
-    void LateUpdate() {
-        foreach (var row in GetComponentsInChildren<OutlineRowClickHandler>()) {
-            row.enabled = false;
-            foreach (var text in row.GetComponentsInChildren<TMP_Text>()) text.alpha = InactiveStyle.Alpha;
-            foreach (var disclosure in row.GetComponentsInChildren<Button>()) {
-                disclosure.interactable = false;
-                disclosure.gameObject.layer = LayerMask.NameToLayer("UI");
-            }
-            var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-            if (provider != null && provider.DynamicTooltipInfo == null)
-                provider.DynamicTooltipInfo = () => new TooltipInfo(OutlineTooltipDelay.Shown(provider.Title ?? "").Title, EditReasons.Tooltip(null, Reason));
+    void Awake() => this.Ensure<CanvasGroup>().alpha = InactiveStyle.Alpha;
+
+    protected override void Prepare(OutlineRowClickHandler row, global::UI.Tooltips.UITooltipProvider tooltip) {
+        row.enabled = false;
+        foreach (var disclosure in row.GetComponentsInChildren<Button>(true)) {
+            disclosure.enabled = false;
+            disclosure.gameObject.layer = LayerMask.NameToLayer("UI");
         }
+        tooltip.DynamicTooltipInfo = () =>
+            new TooltipInfo(OutlineTooltipDelay.Shown(tooltip.Title ?? "").Title, EditReasons.Tooltip(null, Reason));
     }
 }
 
 internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, EditFeedback feedback, Func<bool> tooltipShowsAtOnce,
-    (Func<string?> FileLock, Action<Action> LeaveCircuitEditor, Func<object, string, Action, bool> AskBeforeSelecting, Func<SceneObservation, bool> GuidedSelect,
+    (Func<WindowLock> FileLock, Action<Action> LeaveCircuitEditor, Func<object, string, Action, bool> AskBeforeSelecting,
+        Func<SceneObservation, bool> GuidedSelect,
         Action ClearInspection, Action<SceneObservation> Select, Action ReadPlacement, Func<SceneObservation, double[][]?> TrackPoints) session,
     (Action<UIPanelBuilder> DrawLeftBand, Func<SceneObservation, bool> IsChanged, Func<SceneObservation, bool> IsAdded, Func<SceneObservation, FailureKind?> FailureOf,
         Func<string?> EditedModId) inspector) {
@@ -299,7 +302,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             var outlineSelection = new UIState<string?>(next.ScrollToSelection ? selectedKey : null);
             var outline = items.AddOutlineView(rows, state, outlineSelection, key => {
                 clickedSelection = null; clickedCrossingNodeKey = null;
-                if (session.FileLock() != null) { RebuildRows(); return; }
+                if (session.FileLock().Locked) { RebuildRows(); return; }
                 if (!byKey.TryGetValue(key, out var observation)) {
                     if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node)) {
                         ui.LivePresentation.Action(() => { if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
@@ -326,8 +329,9 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
                 };
                 outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, afterReveal);
             }
-            if (session.FileLock() is { } lockReason) outline.Ensure<OutlineRowLock>().Reason = lockReason;
-            else outline.Ensure<OutlineTooltipDelay>().ShowsAtOnce = tooltipShowsAtOnce;
+            var fileLock = session.FileLock();
+            if (fileLock.Locked) scrollRect.content.Ensure<OutlineRowLock>().Reason = fileLock.Reason;
+            else scrollRect.content.Ensure<OutlineTooltipDelay>().ShowsAtOnce = tooltipShowsAtOnce;
             var listLayout = outline.GetComponent<LayoutElement>();
             listLayout.minHeight = OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
             ui.LivePresentation.OutlinerView = scrollRect;

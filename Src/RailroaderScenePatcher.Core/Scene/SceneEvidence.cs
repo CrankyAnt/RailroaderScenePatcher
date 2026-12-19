@@ -245,7 +245,7 @@ public static class TraitRules {
         if (t.Nearest(PassengerKinds) <= PassengerReach) return (SceneClassification.Class(SceneObjectCategories.Stations, Depots), "passenger stop span");
         if (t.Nearest(RepairKinds) <= RepairReach) return (SceneClassification.Class(SceneObjectCategories.TracksideProps, null), "repair track span");
         if (loading) return (SceneClassification.Class(SceneObjectCategories.IndustryProps, null), "loading span");
-        if (t.CarriedTrack >= CarriedLength) return (SceneClassification.Class(SceneObjectCategories.Bridge, SceneObjectCategories.RailBridges), "carries track");
+        if (t.CarriedTrack >= CarriedLength) return (SceneObjectRules.BridgeClass(BridgeKind.Rail), "carries track");
         if (t.Track <= TrackReach) return (SceneClassification.Class(SceneObjectCategories.TracksideProps, null), "beside the track");
         return (SceneClassification.Class(SceneObjectCategories.OtherProps, null), "away from the track");
     }

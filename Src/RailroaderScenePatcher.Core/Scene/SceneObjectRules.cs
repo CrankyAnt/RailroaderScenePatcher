@@ -248,15 +248,15 @@ public static class SceneObjectRules {
                 verdict.Category = found.Category;
                 verdict.Kind = found.Kind;
             }
-            if (found.Category == SceneObjectCategories.Bridge && found.Kind == SceneObjectCategories.RailBridges) verdict.Bridge = BridgeKind.Rail;
+            if (verdict.Bridge == BridgeKind.None) verdict.Bridge = found.Bridge;
         }
         return verdicts;
     }
     public static SceneClass ClassOf(IHierarchyNode? node, ISceneEvidence? evidence = null) => ClassOf(node, Family, false, evidence);
 
-    static SceneClass? BridgeClass(BridgeKind bridge) => bridge switch {
-        BridgeKind.Rail => SceneClassification.Class(SceneObjectCategories.Bridge, SceneObjectCategories.RailBridges),
-        BridgeKind.Road => SceneClassification.Class(SceneObjectCategories.Bridge, SceneObjectCategories.RoadBridges),
+    internal static SceneClass? BridgeClass(BridgeKind bridge) => bridge switch {
+        BridgeKind.Rail => new SceneClass(SceneObjectCategories.Bridge, SceneObjectCategories.RailBridges, bridge: bridge),
+        BridgeKind.Road => new SceneClass(SceneObjectCategories.Bridge, SceneObjectCategories.RoadBridges, bridge: bridge),
         _ => null,
     };
 
