@@ -377,7 +377,7 @@ A scene object that the game shows as a mile marker, with a prefix, a mile value
 The storage piles or log pond whose fill shows one industry's storage.
 
 **Scene ground mask**:
-A mask component that the game holds on a scene object and that registers a shape in the game's terrain system where the object stands, shaping the ground and the vegetation there. A native mask, which the native map editor edits, is a different thing.
+A mask component that the game holds on a scene object and that registers a shape in the game's terrain system where the object stands, shaping the ground and the vegetation there. The window calls it a ground mask. A native mask, which the native map editor edits, is a different thing.
 _Avoid_: Scene mask, scene terrain mask
 
 **Lake surface**:
@@ -410,6 +410,9 @@ A scene object, such as a track marker, that the game registers under a marker I
 
 **Marker ID**:
 The identifier under which the game registers a scene marker. The scene markers that hold the same marker ID are its holders.
+
+**Pad marker ID**:
+The marker ID of a crossing's pad, which tells crossbucks that share one hierarchy path apart.
 
 **Duplicate marker ID**:
 A marker ID that more than one scene marker holds.
@@ -444,7 +447,7 @@ The track location under which the game registers an enabled, active scene marke
 _Avoid_: Listed track location
 
 **Binding slot**:
-The place on a scene marker, a crossing pad included, where the marker's track binding is held and edited on the Connections tab. Crossing coverage and construction segments are not binding slots.
+The place on a scene marker, a crossing pad included, where the marker's track binding is held and edited on the Connections tab. The window names it after what it holds: the track binding, or the crossing pad binding on a crossing pad. Crossing coverage and construction segments are not binding slots.
 
 **Crossing pad**:
 A scene object that forms the road surface along a length of track at a crossing. Its track binding sets its position and the curve it follows, so it takes no fixed or following placement of its own.
@@ -465,7 +468,7 @@ A road crossing without a crossing controller, whose top scene object holds one 
 The X-shaped road sign beside an unprotected crossing.
 
 **Bell definition**:
-A definition in the game's content library of the kind Bell, which holds a bell's audio and is named by its identifier.
+A definition in the game's content library of the kind Bell, which holds a bell's audio and is named by its identifier. The window calls the one that a crossing uses its bell sound.
 
 ### Editor terminology
 

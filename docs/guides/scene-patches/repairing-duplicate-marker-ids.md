@@ -24,10 +24,10 @@ Each repair sets one ID on one marker. To edit a holder that keeps the shared ID
 1. Open **Scene Patcher**, click **Refresh** in the command band, and select the row of the marker you want to change in the outliner.
 1. Open **Replacement ID** on the **Connections** tab. From the **Object** tab, you can click **Set replacement ID on the Connections tab** below **Detected problems** to get there. **Also using** shows the underlying ID and the other holders. To repair another holder, click **Select** beside its name. Scene Patcher opens that marker's **Connections** tab and closes any open coverage or equipment form.
 1. Enter an unused **Replacement ID** or click **Generate** to fill it with a random unused ID, such as `SP_Mk3x9qa`. You can edit the generated ID. The prefix before the underscore is `SP` by default and the rest follows the style of the game's marker IDs. See [Use your own ID prefix](#use-your-own-id-prefix). **Generate** checks scene markers, game registrations, map objects, and applicable loaded scene patch files, including unsaved edits in the active file. Enter at least one character, with no spaces at either end or a reserved prefix such as `passengerStop:` or `flare:`.
-1. Click **Set replacement ID**. The result appears in the footer's message area under **Marker ID**.
+1. Click **Set replacement ID**. The result appears in the footer's message area under **Replacement ID**.
 1. To edit activity, click **Enable** or **Disable** on the **Object** tab. To edit the track location, enter it on the **Connections** tab and click **Set**. The other holders keep their registrations.
 
-If **Generate** can't find an unused ID, it leaves the field as it was. Check **Marker ID** in the footer for the reason. For example, the game may still be loading the map objects. When you can't edit the field, the **Generate** tooltip explains why generation is also unavailable.
+If **Generate** can't find an unused ID, it leaves the field as it was. Check **Replacement ID** in the footer for the reason. For example, the game may still be loading the map objects. When you can't edit the field, the **Generate** tooltip explains why generation is also unavailable.
 
 If **Set replacement ID** is unavailable, check its tooltip. Enter a different ID with at least one non-space character, no leading or trailing spaces, and no reserved prefix.
 
@@ -45,7 +45,7 @@ IDs from **Generate** and marker IDs from **Duplicate** start with `SP_` until y
 1. In the **Replacement ID** field, replace the part before the underscore with your own prefix, and keep the underscore. For example, change `SP_Mk3x9qa` to `CA_Mk3x9qa`.
 1. Click **Set replacement ID**.
 
-After the edit, **Marker ID** in the footer confirms the prefix, for example `Scene Patcher will generate IDs starting with CA_.` Scene Patcher remembers the last prefix you set and uses it for later IDs after a game restart. To return to the default, set `SP` in a generated ID the same way.
+After the edit, **Replacement ID** in the footer confirms the prefix, for example `Scene Patcher will generate IDs starting with CA_.` Scene Patcher remembers the last prefix you set and uses it for later IDs after a game restart. To return to the default, set `SP` in a generated ID the same way.
 
 Use unaccented letters (A-Z and a-z) and digits (0-9) in a prefix you want to keep. A prefix with another character, such as a hyphen, space, or `É`, can go in the replacement ID. The footer explains why Scene Patcher didn't remember it. Editing the part after the underscore keeps the remembered prefix.
 
@@ -62,7 +62,7 @@ Use this route to have every step of the change checked in a single guided task.
    After a repair, **Repair duplicate marker ID** stays visible but unavailable. Its tooltip names the replacement ID when it can. To change or clear the new ID, click **Set replacement ID on the Connections tab**. If **Replacement ID** is unavailable, check the button's tooltip for the reason.
 1. In **Target**, select **Set replacement ID** in the task list.
 1. In **Values**, click **Generate** or enter an unused ID in the **Replacement ID** field. The field shows the same instruction as on the **Connections** tab and uses the same checks as **Set replacement ID**.
-1. Click **Next**. In **Review**, check the proposed **Marker ID**. Review checks scene markers and map objects, as **Apply** does. If an ID is in use, it names the marker or map object that uses it. It also shows that this task leaves placement, activity, track binding, and the other holders' registrations as they are.
+1. Click **Next**. In **Review**, check the proposed **Replacement ID**. Review checks scene markers and map objects, as **Apply** does. If an ID is in use, it names the marker or map object that uses it. It also shows that this task leaves placement, activity, track binding, and the other holders' registrations as they are.
 1. Click **Apply** in the footer. Then click **Back to inspector**, or **Another guided task** to repair the next holder.
 
 To enable or rebind the marker after repairing the ID, use a separate task or the inspector.
