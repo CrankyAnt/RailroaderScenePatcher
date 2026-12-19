@@ -2,20 +2,20 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Railroader game behavior
 
-Railroader 0.6.3 behavior the patcher depends on.
+Applies to Railroader 0.6.3.
 
 ## Lifecycle and saving
 
-- `ApplyNewGameSetup` sets a new game's spawn before `OnWorldLoad`.
+- `ApplyNewGameSetup` sets the spawn before `OnWorldLoad`.
 - `TrackConstructionScenery` resolves `segmentIds` once, in `OnEnableWithProperties` before `OnWorldLoad`.
 - `JumpTo` snaps to `_targetHeight` above ground; a miss keeps the requested height.
 - `IsEditTarget` is true only after `RelaunchEditorWithMap`, never from the main menu.
-- Map Editor **Save** writes terrain first; a terrain failure skips the map.
+- Map Editor **Save** writes terrain first; terrain failure skips the map.
 - `MapEditorController` refreshes title and **Save** on `UndoManager.DidChange`, Undo and Redo included.
 - A throwing undo action blocks `UndoManager` until `RemoveAllActions`.
-- Pause-menu **Quit** and the editor menu leave the Map Editor through `GlobalGameManager.ReturnToMainMenu`, skipping `ConfirmExitEditor` and `MapEditor.IsDirty`.
-- Joining another railroad (`LeaveAndJoin`) and `TryLoadSave` call the private `_ReturnToMainMenu` directly; error returns and client disconnects call `ReturnToMainMenu` without user intent.
-- A mod pack reload calls `OnModUnload` and `OnModLoad` again on the same loaded assembly, so its static fields survive.
+- Pause-menu **Quit** and the editor menu leave through `ReturnToMainMenu`, skipping `ConfirmExitEditor` and `MapEditor.IsDirty`.
+- `LeaveAndJoin` and `TryLoadSave` call private `_ReturnToMainMenu`; errors and client disconnects call `ReturnToMainMenu` without user intent.
+- A mod pack reload calls `OnModUnload` and `OnModLoad` on the same assembly; static fields survive.
 
 ## Track and crossings
 
@@ -29,25 +29,28 @@ Railroader 0.6.3 behavior the patcher depends on.
 - `IntegerLoopingPlayer.OnDisable` destroys its owned split clips.
 - `GradeCrossingController` configures its bell after async audio load, overwriting an earlier `Configure`.
 - A copied `globalObjectId` takes the source's state record; disabling the copy unregisters it.
+- `MilePost` caches an arbitrary `origin` post per prefix.
+- `GetCarsOnSpan` walks from `lower` away from `lower.end`; approach ETA runs to `lower`.
 
 ## Scenery and terrain
 
-- A culled `SimpleCuller` deactivates its own object, so its `Update` stops following moves.
+- A culled `SimpleCuller` deactivates its object, so `Update` stops following moves.
 - `RendererCuller.Awake` disables only enabled renderers, hiding them from nested cullers.
-- Touching `CullingManager` after `MapWillUnloadEvent` recreates the destroyed managers.
-- `RendererCuller` and `CircleMapMask` keep their enable-time position and ignore moves.
-- `PropInstance` loads its model within band 2 or while occupied, its root `DontSave`.
-- `Pile.RebuildCollider` destroys the old collider object, never its generated mesh.
-- `NightLightController.Awake` records the current light intensity as full brightness.
+- Touching `CullingManager` after `MapWillUnloadEvent` recreates destroyed managers.
+- `RendererCuller` and `CircleMapMask` ignore moves after enabling.
+- `PropInstance` loads its model within band 2 or while occupied, root `DontSave`.
+- `Pile.RebuildCollider` destroys the old collider object, not its mesh.
+- Within band 1, `Pile` and `LogPond` draw without renderers; only `Pile` adds a collider.
+- `NightLightController.Awake` records the current intensity as full brightness.
 - `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.
 
 ## Input, UI, and logging
 
 - `ObjectPicker` claims the primary press during gizmo hover or drag; `MapEditorController` claims only presses it handles.
 - Wheel zoom checks screen bounds, then `WindowManager.HitTest` outside photo mode.
-- A Map Editor relaunch destroys windows parented to the old `WindowManager`.
-- A `UIPanel` rebuild keeps the old children in the container, before the new ones, until the end of the frame.
-- `LazyScrollList` creates ten rows up front and more only when its pool is empty. It never removes or reorders them, and reuse rewrites a row's text, title, and colors.
+- A Map Editor relaunch destroys windows under the old `WindowManager`.
+- A `UIPanel` rebuild keeps old children, before the new ones, until the frame ends.
+- `LazyScrollList` starts with ten rows, grows only when its pool is empty, never removes or reorders rows; reuse rewrites text, title, and colors.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
-- Mod logger `Debug` lines need the game flag `-logLevelDebug`.
-- `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect` rows.
+- Mod logger `Debug` lines need the flag `-logLevelDebug`.
+- `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.

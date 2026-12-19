@@ -4,7 +4,6 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>Time-budgets first-time world reads per pass so slow unrelated work never starves caching. The limit and the clock are in milliseconds.</summary>
 public sealed class ReadBudget {
     readonly double limit;
     readonly Func<double> clock;

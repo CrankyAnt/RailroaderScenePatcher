@@ -94,7 +94,6 @@ public sealed class Refusal {
     public override string ToString() => LabeledDetail ?? ShortText ?? "";
 }
 
-/// <summary>What a refusal asks of the modder before the next attempt; it selects the recovery guidance for a refused edit.</summary>
 public enum RefusalKind { Other, OutdatedTarget, AmbiguousTarget, MissingTarget, ProtectedFile, ReloadRequired, InvalidId }
 
 public sealed class RefusalKindException : InvalidOperationException {

@@ -38,7 +38,6 @@ public sealed class StarterSetups {
         this.placements = (placements ?? Enumerable.Empty<StarterCarPlacement>()).Where(p => p != null && p.Marker != null).ToArray();
     }
     public static StarterSetups Unreadable(string? error) => new StarterSetups(null) { Readable = false, Error = String.IsNullOrEmpty(error) ? "unknown error" : error };
-    /// <summary>Whether the new-game setups could be read; when they couldn't, <see cref="Error"/> says why.</summary>
     [MemberNotNullWhen(false, nameof(Error))]
     public bool Readable { get; private set; } = true;
     public string? Error { get; private set; }
@@ -103,7 +102,6 @@ public sealed class StarterCut {
 public static class StarterCutRule {
     public const double Step = 1.5, CarRadius = 0.75, CarHalfWidth = 1.0, MaxVerticalSeparation = 4.0, BodyStep = 0.5;
 
-    /// <summary>The track points a cut covers, sampled in the 1.5 m steps of the game's TrainController.CanPlaceAt.</summary>
     public static IReadOnlyList<TrackLocation> SampledTrackLocations(IStarterPlacementWorld track, TrackLocation front, double length) {
         var found = new List<TrackLocation>();
         var at = front;
@@ -197,7 +195,6 @@ public sealed class StarterReading {
     public StarterReading(BindingNeed need, IReadOnlyList<SetupReader>? readers, string? note) { Need = need; Readers = readers ?? Array.Empty<SetupReader>(); Note = note; }
 }
 
-/// <summary>A car placement of an active new-game setup that reads a marker, as it was observed.</summary>
 public sealed class SetupReader {
     public SetupReader(string setup, int index, int count, IEnumerable<string>? cars, bool wreck) {
         Setup = setup; Index = index; Count = count; Cars = (cars ?? Enumerable.Empty<string>()).ToArray(); Wreck = wreck;
@@ -207,10 +204,8 @@ public sealed class SetupReader {
     public int Count { get; }
     public IReadOnlyList<string> Cars { get; }
     public bool Wreck { get; }
-    /// <summary>The setup, car placement, cars and wreck setting of the reader.</summary>
     public string Description => "setup " + Setup + ", car placement " + (Index + 1) + " of " + Count + ": cars "
         + (Cars.Count == 0 ? "none" : String.Join(", ", Cars)) + "; wreck: " + (Wreck ? "yes" : "no");
-    /// <summary>The binding line that lists the reader on the inspected marker.</summary>
     public string Line => "Read by " + Description;
     internal static bool Same(SetupReader a, SetupReader b) =>
         a.Setup == b.Setup && a.Index == b.Index && a.Count == b.Count && a.Wreck == b.Wreck && a.Cars.SequenceEqual(b.Cars, StringComparer.Ordinal);
@@ -258,7 +253,6 @@ public interface IStarterPlacementWorld : ITrackMarkerWorld {
     void SetWreck(StarterCarPlacement placement, bool wreck);
 }
 
-/// <summary>Starter placement markers; a new-game setup reads only the marker's track location (Game.State/CompanyModeSetup.cs), so placement and activity are the modder's choice.</summary>
 public sealed class StarterPlacementScene : MarkerTargetHandler {
     public const string Structure = "starter-placement-v1", RequiredVersion = "0.5.0";
     readonly IStarterPlacementWorld starterWorld;

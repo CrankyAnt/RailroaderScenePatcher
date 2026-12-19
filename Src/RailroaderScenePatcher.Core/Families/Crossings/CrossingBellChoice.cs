@@ -31,7 +31,6 @@ public sealed class CrossingBellOption {
 public interface ICrossingBellChoiceWorld {
     string? BellDefinition(object target);
     void CheckBellDefinition(object target, string identifier);
-    /// <summary>Selects the bell <paramref name="identifier"/> for <paramref name="target"/>; null returns it to the default bell.</summary>
     void SetBellDefinition(object target, string? identifier);
     IReadOnlyList<CrossingBellOption> BellOptions(object target);
 }
@@ -62,7 +61,6 @@ public static class BellPattern {
             if (Double.IsNaN(indexes[i]) || Double.IsInfinity(indexes[i]) || indexes[i] <= 0 || (i > 0 && indexes[i] <= indexes[i - 1])) return "audio indexes must be finite times greater than zero, with each index later than the previous one";
         return null;
     }
-    /// <summary>Checks that the clip indexes split the audio into non-empty sample segments, the first and last included.</summary>
     public static string? ClipProblem(int samples, int frequency, double[]? indexes) {
         if (samples <= 0) return "its loaded audio clip is empty";
         if (frequency <= 0) return "its loaded audio clip has an invalid frequency of " + frequency.ToString(CultureInfo.InvariantCulture) + " Hz";

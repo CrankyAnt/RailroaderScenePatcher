@@ -300,9 +300,6 @@ internal sealed class MarkerStateEditor {
     internal static bool Near(IReadOnlyList<double>? a, IReadOnlyList<double> b) => PlacementMath.Near(a, b);
 }
 
-/// <summary>
-/// Shared lifecycle, preflight, verification, and marker-ID handler base for track-marker families.
-/// </summary>
 public abstract class MarkerTargetHandler : SceneTargetHandler {
     internal readonly MarkerStateEditor StateEditor;
 
@@ -332,7 +329,6 @@ public abstract class MarkerTargetHandler : SceneTargetHandler {
     public override bool RewritesRegistration(object target, ObjectState state) => StateEditor.RewritesRegistration(target, state);
     public override string? MarkerIdRefusal(object target, string id) => StateEditor.MarkerIdRefusal(target, id);
     public override string? NewMarkerIdRefusal(object source, string id) => StateEditor.NewMarkerIdRefusal(source, id);
-    /// <summary>Whether the family edits only single generic track markers; its preflight refuses any other marker shape before the shared marker checks.</summary>
     protected virtual bool GenericMarker => false;
 
     void CheckShape(object target) {

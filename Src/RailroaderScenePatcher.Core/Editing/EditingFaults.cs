@@ -25,7 +25,6 @@ public enum EditingFailure {
     HistoryCheck,
 }
 
-/// <summary>Logs each failure message once as a player error; refusals stay in the window footer and the debug log only.</summary>
 public sealed class EditingFault {
     readonly LogOnce written = new LogOnce();
     public string? Text { get; private set; }
@@ -62,7 +61,6 @@ public sealed class EditingFault {
     public void Clear() { Text = null; }
 }
 
-/// <summary>Stops an edit before it changes anything; <see cref="Check{T}"/> turns any exception of a check step into a refusal.</summary>
 public sealed class EditRefusalException : Exception {
     public EditRefusalException(string? message, Exception? cause = null) : base(message, cause) { }
     public static T Check<T>(Func<T> check) {

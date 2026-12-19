@@ -16,7 +16,6 @@ public sealed class PadGeometry {
     public bool Generated => Signature != null;
     public TrackLocation? Source { get; }
     public IReadOnlyList<double>? Origin { get; }
-    /// <summary>False when the registered culling sphere fails to enclose the generated pad bounds.</summary>
     public bool CullingAligned { get; }
     public string? Curves { get; }
     public string? CurveToken { get; }
@@ -29,10 +28,8 @@ public interface ICrossingPadWorld : ITrackMarkerWorld {
     void CheckPadLength(TrackLocation location, double length);
     void Generate(object pad);
     string? SourceCurves(object pad);
-    /// <summary>A cheap token of the surrounding raw curves; matching tokens avoid invoking the curve builder.</summary>
     string? CurveToken(object pad);
 }
-/// <summary>Crossing pads; pad geometry follows the track location rather than the object placement, so detaching is refused.</summary>
 public sealed class CrossingPadScene : MarkerTargetHandler {
     public const string Structure = "crossing-pad-v1", RequiredVersion = "0.5.0";
     internal const string LengthMember = "padLength";
@@ -56,7 +53,6 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
     public override bool SupportsPadLength => true;
     internal override bool IsCrossingPad(object target) => true;
     public override TrackLocation StoredBinding(object target, TrackLocation location) => StoredLocation(location);
-    /// <summary>Runs the shared marker checks first, so duplicate marker ID refusals report before pad-specific errors.</summary>
     public override void CheckRelationships(object target, ObjectState state) {
         base.CheckRelationships(target, state);
         if (state.Marker != null && state.Marker.IsDetached)
@@ -68,7 +64,6 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
             padWorld.CheckPadLength(location, length);
         }
     }
-    /// <summary>Normalizes an end b location to end a, because the game's pad builder measures from end a.</summary>
     public TrackLocation StoredLocation(TrackLocation location) {
         if (location.End != "b") return location;
         var lengths = padWorld.SegmentLengths(location.Segment) ?? Array.Empty<double>();
@@ -90,7 +85,6 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
             throw new InvalidOperationException("The rebuilt pad's length didn't match the new setting.");
     });
     public override void ApplyFollowUpdate(object target, ObjectState state) => Apply(target, state, true);
-    /// <summary>Debounces curve-changed reports across two checks, so live track drags regenerate once the curves settle.</summary>
     public override string? DerivedProblem(object target, ObjectState desired) {
         var problem = base.DerivedProblem(target, desired);
         if (problem != GeneratedGeometry.CurvesChanged) { unsettled.Remove(target); return problem; }

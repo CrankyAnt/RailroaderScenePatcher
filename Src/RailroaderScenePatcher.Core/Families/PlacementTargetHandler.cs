@@ -9,11 +9,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>
-/// Shared lifecycle base for placement-and-activity families backed by <see cref="ITargetWorld{TObservation}"/>.
-/// Resolves targets by component and structure, enforces disable refusals, applies placement and activity
-/// with ground-mask tracking, verifies post-mutation invariants, and restores captured snapshots.
-/// </summary>
 public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler where TObservation : class {
     protected PlacementTargetHandler(ITargetWorld<TObservation> world, Capability capability = Capability.Unchecked, GroundMasks? masks = null) : base(masks) {
         World = world ?? throw new ArgumentNullException(nameof(world));
@@ -67,10 +62,6 @@ public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler 
 
     protected virtual void BeforeApply(object target) { }
 
-    /// <summary>
-    /// Writes activity and placement. Enabling comes first and disabling last so active-only side effects, such as map
-    /// registration or culling, never register at a stale placement.
-    /// </summary>
     protected virtual void Write(object target, TObservation before, Placement? placement, bool active) {
         var wasActive = RootOf(before).Active;
         if (active && wasActive != true) World.SetActive(target, true);
@@ -92,9 +83,7 @@ public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler 
         return null;
     }
 
-    /// <summary>Verifies family-specific invariants after apply or restore; returns a mismatch reason or null.</summary>
     protected virtual string? VerifyExtra(object target, TObservation before, TObservation after, bool restoring) => null;
-    /// <summary>Checks whether <paramref name="current"/> can still be safely restored to <paramref name="captured"/>.</summary>
     protected virtual bool CanRestore(TObservation current, TObservation captured) => true;
 
     public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Restored(target, (TObservation)snapshot));

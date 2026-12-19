@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>Scene spawn points under World/POIs; native Map.json spawns are edited in the Map Editor.</summary>
 public static class SpawnPoints {
     public const string Family = "Spawn point", Component = "Character.SpawnPoint", Structure = "spawn-point-v1", RequiredVersion = VersionRequirement.Delivery;
     public const string Operations = "Move, rotate, enable, or disable this spawn point. Edit native spawns in the map data under Spawns in the Map Editor.";
@@ -73,9 +72,7 @@ public static class SpawnPoints {
     }
 }
 
-/// <summary>Spawn point priorities; duplicated spawn points take priority below all map spawns so they never override the New Game start or the /tp order.</summary>
 public interface ISpawnPointPriorities {
-    /// <summary>The priorities of the map spawn points in <paramref name="scene"/>, excluding mod objects.</summary>
     IReadOnlyList<int> MapPriorities(string scene);
     int Priority(object spawnPoint);
     void SetPriority(object spawnPoint, int priority);
@@ -100,7 +97,6 @@ public sealed class SpawnRank {
     public int UnreadPriority { get; }
 }
 
-/// <summary>Spawn point handler; the game reads the spawn transform on demand, so no collider or culling updates are needed.</summary>
 public sealed class SpawnPointScene : PlacementTargetHandler<ObjectState> {
     public SpawnPointScene(ITargetWorld<ObjectState> world, Capability capability, GroundMasks? masks = null)
         : base(world, capability, masks) { }

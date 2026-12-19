@@ -7,43 +7,27 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>What a helper marker's icon shows; the order is the cell order in the icon sheet.</summary>
 public enum HelperIcon { Generic, SpawnPoint, CrossingBell, LightOnly }
 
-/// <summary>
-/// The patcher's line-drawn helper marker icons: which icon an invisible object gets, the drawings, and where an icon shows.
-/// Like the station map icon, each icon is a sheet cell of its own width, shown at a fixed screen height centred on the
-/// object's position. The object's square marker sits in the empty middle of every drawing.
-/// </summary>
 public static class HelperIcons {
-    /// <summary>The screen height of every icon; the square marker and its margin fit in the empty middle.</summary>
     public const double Height = 56;
     const double Units = Height;
     const double Clear = ObjectMarkingGeometry.MarkerSize / 2 + ObjectMarkingGeometry.MarkerMargin;
     const double Line = 1.4, Halo = 1.3, HaloAlpha = .8;
 
-    /// <summary>The icon an invisible object shows. Spawn points and crossing bells go by family; a light-only object has a light and no collider that frames it.</summary>
     public static HelperIcon For(string family, bool light, bool framedColliders) =>
         family == SpawnPoints.Family ? HelperIcon.SpawnPoint
         : family == ExistingEquipmentScene.BellFamily ? HelperIcon.CrossingBell
         : light && !framedColliders ? HelperIcon.LightOnly
         : HelperIcon.Generic;
 
-    /// <summary>The icon a family always shows without reading the object, for objects too far away to measure.</summary>
     public static HelperIcon? ForFamily(string family) =>
         family == SpawnPoints.Family ? HelperIcon.SpawnPoint : family == ExistingEquipmentScene.BellFamily ? HelperIcon.CrossingBell : (HelperIcon?)null;
 
-    /// <summary>The width over the height of an icon's drawing.</summary>
     public static double Aspect(HelperIcon icon) => Art(icon).Width / Units;
 
-    /// <summary>The screen rectangle of an icon centred on (x, y), placed like the station map icon.</summary>
     public static ScreenRect Place(HelperIcon icon, double x, double y) => StationMapIconRules.Centered(x, y, Height, Aspect(icon));
 
-    /// <summary>
-    /// Draws an RGBA32 sheet of every icon side by side, bottom row first as Unity textures expect, in white lines with a dark halo.
-    /// <paramref name="scale"/> is texture pixels per screen pixel at <see cref="Height"/>; <paramref name="cells"/> receives each
-    /// icon's u range in the sheet, in <see cref="HelperIcon"/> order.
-    /// </summary>
     public static byte[] Sheet(int scale, out int width, out int height, out double[] cells) {
         if (scale < 1) throw new ArgumentOutOfRangeException(nameof(scale));
         const int Pad = 4;

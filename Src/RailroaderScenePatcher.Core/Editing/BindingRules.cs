@@ -8,16 +8,12 @@ using RailroaderScenePatcher.Core.Scene;
 namespace RailroaderScenePatcher.Core.Editing;
 
 public enum BindingNeed {
-    /// <summary>The game generates the binding at runtime, as for a flare marker.</summary>
     Never,
-    /// <summary>An empty binding is valid; a stored segment that is missing is not.</summary>
     Optional,
     Required,
-    /// <summary>The game reads the binding whether or not the object is active, as for the starter marker of an active new-game setup.</summary>
     ReadAnyway
 }
 
-/// <summary>Binding rules per object kind. A disabled object reports no problems unless the game reads its binding anyway.</summary>
 public static class BindingRules {
     public static BindingNeed Need(string markerType, bool crossingPad, bool referencedByActiveSetup) =>
         referencedByActiveSetup ? BindingNeed.ReadAnyway
@@ -25,11 +21,9 @@ public static class BindingRules {
         : markerType == "Flare" ? BindingNeed.Never
         : BindingNeed.Optional;
 
-    /// <summary>A mod-placed marker binds by position, so an optional binding becomes required while the marker is enabled.</summary>
     public static BindingNeed OfModObject(BindingNeed need) => need == BindingNeed.Optional ? BindingNeed.Required : need;
     public static BindingNeed NeedAt(BindingNeed need, string path) => ModObjects.Within(path) ? OfModObject(need) : need;
 
-    /// <summary>Lists every marker except signals, the native map objects that the game's map editor owns, and the non-play builder photo.</summary>
     public static bool Listed(string? markerType, bool nativeMapObject, bool builderPhoto) => markerType != "Signal" && !nativeMapObject && !builderPhoto;
 
     public static IReadOnlyList<string> Problems(bool enabled, IEnumerable<string> all, IEnumerable<string> readAnyway) =>
@@ -65,7 +59,6 @@ public static class BindingRules {
 }
 
 public sealed class BindingProposal {
-    /// <summary>The lookup radius of the game's native map editor.</summary>
     public const float LookupRadius = 25f;
     const double TieDistance = 0.1;
     public IReadOnlyList<TrackLocation> Candidates { get; }

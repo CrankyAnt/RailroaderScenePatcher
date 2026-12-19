@@ -19,13 +19,10 @@ public interface IInspectionScene {
     SceneObservation? Observe(object handle, TargetIdentity identity);
     IEnumerable<SceneObservation?>? ObserveRelated(object handle, TargetIdentity identity);
     bool Present(object handle);
-    /// <summary>One entry per scene object the inspection checked: the rule that keeps it out of the list, or null when it is listed.</summary>
     IEnumerable<UnlistedRule?> CheckedObjects();
     object? HolderOf(object handle);
-    /// <summary>The families of the objects below <paramref name="handle"/>, or null when the handle is no scene object.</summary>
     IReadOnlyList<string>? FamiliesBelow(object handle);
 }
-/// <summary>Converts between scene and map positions. Objects that do not move with the floating origin keep their scene position as their map position.</summary>
 public static class MapOrigin {
     public static double ConvertCoordinate(double coordinate, double offset, bool toScene) =>
         toScene ? coordinate + offset : coordinate - offset;
@@ -43,7 +40,6 @@ public static class MapOrigin {
         return mapPosition.Select((value, index) => ConvertCoordinate(value, originOffset[index], toScene: true)).ToArray();
     }
 }
-/// <summary>The point the camera focuses on. Starter placements focus on their resolved track location because their transforms can sit at the origin.</summary>
 public static class FocusTarget {
     public static double[]? Point(string family, IReadOnlyList<double>? mapPosition, IReadOnlyList<double[]>? trackPositions, out string? refusal) {
         refusal = null;
@@ -82,7 +78,6 @@ public static class DiscoveryWalk {
         foreach (var candidate in candidates) if (loaded(candidate.Key)) yield return observe(candidate.Key, candidate.Value);
     }
 }
-/// <summary>The crossing equipment a crossing mast carries.</summary>
 [Flags]
 public enum MastParts { None = 0, Lights = 1, Gate = 2 }
 
@@ -179,7 +174,6 @@ public sealed class SceneObservation {
     public string? Operations { get; }
     public Refusal? Refusal { get; }
     public IReadOnlyList<string> RuntimeState { get; }
-    /// <summary>The serialized activeSelf. It stays out of the staleness fingerprint because culler-listed objects toggle with camera distance.</summary>
     public bool Enabled { get; }
     public IReadOnlyList<string> Notes { get; }
     public IReadOnlyList<string> Information { get; }
@@ -190,7 +184,6 @@ public sealed class SceneObservation {
     public string? GroupPath { get; }
     public bool SeparatePart { get; }
     public string? SeparateFrom { get; }
-    /// <summary>The group a duplicate of this object stands beside: the group it belongs to, or the group a separate part was split from.</summary>
     public string? HomeGroup => GroupPath ?? SeparateFrom;
     public string? Category { get; }
     public string? Kind { get; }
@@ -201,15 +194,10 @@ public sealed class SceneObservation {
     public bool Crossbuck { get; }
     public bool FollowsTrackGroup { get; }
     public MastParts MastParts { get; }
-    /// <summary>The storage name. It stays out of the fingerprint because industry and load names resolve after ops data loads.</summary>
     public string? Storage { get; }
     public IReadOnlyList<double>? GamePosition { get; }
     public static ObservedBinding MarkerIdBinding(string? id, string? type) => ObservedBinding.Of("Marker", ("ID", id ?? ""), ("type", type ?? ""));
     public string? MarkerId { get; }
-    /// <summary>
-    /// The pad marker ID that ties a crossbuck or crossing pad to its pad in an unprotected crossing: the pad marker ID of its target,
-    /// else the pad marker ID it had before a replacement ID, else its own marker ID.
-    /// </summary>
     public string? CrossingPadMarkerId => Identity.PadMarkerId ?? OriginalPadMarkerId ?? MarkerId;
     public SceneObservation(
         object handle,
@@ -290,7 +278,6 @@ public sealed class SceneObservation {
         Refusal = d.Refusal;
         RuntimeState = Array.AsReadOnly((d.RuntimeState ?? Array.Empty<string>()).ToArray());
     }
-    /// <summary>Position drift two observations of one object may show: the floating origin stores positions in single precision.</summary>
     public const double PositionTolerance = 0.02;
     bool SamePosition(SceneObservation other) {
         if (Position.Count != other.Position.Count) return false;
@@ -404,10 +391,6 @@ public sealed class SceneInventory {
     string[] maps = Array.Empty<string>();
     public IReadOnlyList<SceneObservation> Entries { get; private set; } = Array.Empty<SceneObservation>();
 
-    /// <summary>
-    /// The targets whose modifications removing this entry's modification removes: the entry, and the group it is the only listed
-    /// part of, because that group is not listed on its own.
-    /// </summary>
     public IReadOnlyList<TargetIdentity> RemovalTargets(SceneObservation entry) =>
         OutlinerGrouping.DissolvedGroupOf(Entries, entry) is { } group ? new[] { entry.Identity, group.Identity } : new[] { entry.Identity };
     public bool IsStale { get; private set; } = true;

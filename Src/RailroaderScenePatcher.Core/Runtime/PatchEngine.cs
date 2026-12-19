@@ -127,7 +127,6 @@ public sealed class Placement {
     public Placement(double[] position, double[] rotation) { Position = position; Rotation = rotation; }
     public double[] Position { get; internal set; }
     public double[] Rotation { get; internal set; }
-    /// <summary>The following placement this placement was evaluated from, or null for a fixed placement.</summary>
     public FollowingPlacement? Following { get; internal set; }
     public Placement? Frame { get; internal set; }
     internal bool? SeparatePart { get; set; }
@@ -150,13 +149,9 @@ public sealed class ObjectState {
         Placement = placement; Active = active; Marker = marker; Coverage = coverage; Starter = starter; CrossingBell = crossingBell;
     }
     ObjectState With(Action<ObjectState> set) { var copy = (ObjectState)MemberwiseClone(); set(copy); return copy; }
-    /// <summary>The map placement: a fixed placement, or one evaluated from a following placement. Null when the state sets none or sets an unevaluated <see cref="Following"/>.</summary>
     public Placement? Placement { get; private set; }
-    /// <summary>A following placement that is not evaluated yet. A state carries either this or <see cref="Placement"/>.</summary>
     public FollowingPlacement? Following { get; private set; }
-    /// <summary>Whether the state sets a placement, fixed or following.</summary>
     public bool HasPlacement => Placement != null || Following != null;
-    /// <summary>Whether the placement follows a track, evaluated or not.</summary>
     public bool Follows => Following != null || Placement?.Following != null;
     public bool? Active { get; }
     public MarkerBinding? Marker { get; private set; }
@@ -215,7 +210,6 @@ public sealed class Outcome {
     public FailureKind Failure { get; internal set; }
     public RefusalCode RefusalCode { get; internal set; }
     public RefusalKind RefusalKind { get; internal set; }
-    /// <summary>The bare reason of a failed mutation or cleanup, without the sentence that names the failure, or null when <see cref="Error"/> is the reason.</summary>
     public string? Reason { get; internal set; }
     internal bool WasGuarded { get; set; }
     internal bool ExternalMarkerIdConflict { get; set; }

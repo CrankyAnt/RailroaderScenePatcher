@@ -21,7 +21,6 @@ public static class PadDistance {
         return lengths.Count == 1 ? lengths[0] : null;
     }
 
-    /// <summary>The length of <paramref name="segment"/>. Without exactly one match, the exception says whether the segment is missing or ambiguous.</summary>
     public static double RequiredLength(ISegmentGeometry geometry, string segment) =>
         Length(geometry, segment) ?? throw new InvalidOperationException(Missing(geometry, segment));
 

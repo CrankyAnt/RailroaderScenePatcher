@@ -24,14 +24,12 @@ public sealed class SpanRange {
     static string Number(double value) => DisplayText.Number(value);
 }
 public enum CircuitKind { Native, Tracks, Detached, Added }
-/// <summary>Identifies a circuit of a crossing: a native circuit by its island span ID, a detection addition by its supplying scene patch file and addition ID.</summary>
 public readonly struct CircuitKey : IEquatable<CircuitKey> {
     const string AdditionPrefix = "addition:";
     readonly string? id;
     CircuitKey(string? owner, string id) { Owner = owner; this.id = id ?? throw new ArgumentNullException(nameof(id)); }
     public static CircuitKey Native(string islandSpanId) => new CircuitKey(null, islandSpanId);
     public static CircuitKey Addition(string owner, string id) => new CircuitKey(owner ?? throw new ArgumentNullException(nameof(owner)), id);
-    /// <summary>The key of an observed circuit: its addition key, the native key that an owned island span was created for, or the native island span ID; null without a usable island span ID.</summary>
     public static CircuitKey? Of(string? islandSpanId, CircuitKey? addition) {
         if (addition != null) return addition;
         if (islandSpanId is not { } island || String.IsNullOrWhiteSpace(island)) return null;
@@ -42,7 +40,6 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
         const string role = ".island";
         return Native(key.EndsWith(role, StringComparison.Ordinal) ? key.Substring(0, key.Length - role.Length) : key);
     }
-    /// <summary>The island span ID of a native circuit, the addition ID of a detection addition, or empty for the default key, which names no circuit.</summary>
     public string Id => id ?? "";
     internal static bool ReadsAsAddition(string text) {
         if (!text.StartsWith(AdditionPrefix, StringComparison.Ordinal)) return false;
@@ -50,7 +47,6 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
         return colon >= 0 && Int32.TryParse(text.Substring(AdditionPrefix.Length, colon - AdditionPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var length)
             && (length > Int32.MaxValue - colon - 1 || text.Length - colon - 1 > length);
     }
-    /// <summary>The scene patch file key that supplies a detection addition, or null for a native circuit.</summary>
     public string? Owner { get; }
     [MemberNotNullWhen(true, nameof(Owner))]
     public bool IsAddition => Owner != null;
@@ -61,7 +57,6 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
     public override int GetHashCode() => (Owner == null ? 0 : StringComparer.Ordinal.GetHashCode(Owner) * 397) ^ StringComparer.Ordinal.GetHashCode(Id);
     public static bool operator ==(CircuitKey left, CircuitKey right) => left.Equals(right);
     public static bool operator !=(CircuitKey left, CircuitKey right) => !left.Equals(right);
-    /// <summary>The island span ID of a native circuit; the length-prefixed text of an addition scopes it to its supplying file without collisions.</summary>
     public override string ToString() => Owner == null ? Id : AdditionPrefix + Owner.Length.ToString(CultureInfo.InvariantCulture) + ":" + Owner + Id;
 }
 public static class CircuitSpanProblems {
@@ -81,7 +76,6 @@ public static class CircuitSpanProblems {
         return missing.Length == 0 ? null : name + " refers to track that no longer exists. "
             + String.Join(", ", missing.Select(id => ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing))) + ".";
     }
-    /// <summary>Names the circuit and the role of a span that a circuit lacks; a circuit without a key goes by its place in the controller's list.</summary>
     public static string MissingSpan(CircuitKey? circuit, int index, string role) => RoleName(circuit, index, role) + " has no detection span.";
     internal static string SpanName(CircuitKey circuit, string role, string? span) => SpanName(circuit, 0, role, span);
     internal static string SpanName(CircuitKey? circuit, int index, string role, string? span) =>
@@ -91,12 +85,9 @@ public static class CircuitSpanProblems {
             + " " + CircuitCoverage.RoleCaption(role);
     public static string Unknown(string? graphError) => "The patcher couldn't check whether the circuit spans are valid because it couldn't read the track: " + graphError;
 }
-/// <summary>The spans of a crossing circuit; each value is the slot of the role in <see cref="CircuitCoverage.Roles"/> and in a circuit's three ranges.</summary>
 public enum CircuitRole { ApproachA = 0, Island = 1, ApproachB = 2 }
 public sealed class CircuitCoverage {
-    /// <summary>The scene patch file key of each <see cref="CircuitRole"/>, indexed by the role.</summary>
     public static readonly IReadOnlyList<string> Roles = Array.AsReadOnly(((CircuitRole[])Enum.GetValues(typeof(CircuitRole))).Select(Key).ToArray());
-    /// <summary>The scene patch file key of <paramref name="role"/>.</summary>
     public static string Key(CircuitRole role) => role switch {
         CircuitRole.ApproachA => "approachA",
         CircuitRole.Island => "island",
@@ -121,11 +112,8 @@ public sealed class CircuitCoverage {
     internal static CircuitCoverage DetachedFrom(IReadOnlyList<SpanRange>? spanRanges) =>
         spanRanges == null ? Detached : new CircuitCoverage(CircuitKind.Detached, null, null) { nativeRanges = spanRanges.ToArray() };
     SpanRange[]? nativeRanges;
-    /// <summary>The selected or added track ranges, or null for a native or detached circuit.</summary>
     public IReadOnlyList<SpanRange>? Ranges => ranges;
-    /// <summary>The native span IDs, or null unless the circuit is native.</summary>
     public IReadOnlyList<string>? SpanIds => spans;
-    /// <summary>The native span ranges for display and form fill only, or null when they couldn't be read; excluded from equality.</summary>
     public IReadOnlyList<SpanRange>? SpanRanges => nativeRanges;
     public IReadOnlyList<SpanRange>? CurrentRanges => Kind == CircuitKind.Detached ? null : ranges ?? nativeRanges;
     internal static bool CoversNativeTrack(CircuitCoverage? selected, CircuitCoverage? native) =>
@@ -144,7 +132,6 @@ public sealed class CircuitCoverage {
         return "detached and can't trigger the crossing";
     }
 }
-/// <summary>Crossing coverage; a mod's coverage lists only its overridden circuits and additions, while an observed coverage lists all circuits in native order, then the additions.</summary>
 public sealed class CrossingCoverage {
     readonly List<KeyValuePair<CircuitKey, CircuitCoverage>> circuits;
     public CrossingCoverage(IEnumerable<KeyValuePair<CircuitKey, CircuitCoverage>> circuits) : this(circuits, null) { }
@@ -159,9 +146,7 @@ public sealed class CrossingCoverage {
     internal bool Complete { get; private set; }
     internal CrossingCoverage AsComplete() { Complete = true; return this; }
     public IReadOnlyList<KeyValuePair<CircuitKey, CircuitCoverage>> Circuits => circuits;
-    /// <summary>Unreferenced owned spans that an incomplete cleanup left behind; the next apply clears them.</summary>
     public IReadOnlyList<string> Residue { get; }
-    /// <summary>The attached circuits of an observed coverage with a span that covers no track now, for example after its segment was deleted; excluded from equality.</summary>
     public IReadOnlyList<CircuitKey> LostTrack { get; }
     public CircuitCoverage? this[CircuitKey circuit] => circuits.FirstOrDefault(c => c.Key == circuit).Value;
     internal static CrossingCoverage? Overlay(CrossingCoverage? observed, CrossingCoverage? modCoverage) {
@@ -171,7 +156,6 @@ public sealed class CrossingCoverage {
         result.AddRange(modCoverage.circuits.Where(c => observed[c.Key] == null));
         return new CrossingCoverage(result) { Complete = observed.Complete };
     }
-    /// <summary>Whether <paramref name="circuit"/> is the only attached circuit or the only one that detects trains, which can't be detached or deleted so a crossing never silently loses all detection.</summary>
     public static bool LastDetecting(CrossingCoverage? coverage, CircuitKey? circuit) =>
         coverage != null && circuit is { } key && coverage.Attached(key) && (!coverage.circuits.Any(c => c.Key != key && coverage.Attached(c.Key)) || coverage.OthersLostTrack(key));
     bool Attached(CircuitKey circuit) => this[circuit] is { Kind: not CircuitKind.Detached };
@@ -217,17 +201,13 @@ public interface ICrossingCoverageWorld {
     string? PatternProblem(object controller);
     bool Unsettled(object controller);
     IReadOnlyList<object> Circuits(object controller);
-    /// <summary>The approach A, island and approach B spans of <paramref name="circuit"/>; a span the circuit lacks is null.</summary>
     IReadOnlyList<object?> Spans(object circuit);
     string SpanId(object span);
     SpanRange Range(object span);
-    /// <summary>The full native route between the span's ends, intermediate segments included; empty when the span covers no track.</summary>
     IReadOnlyList<string> SegmentIds(object span);
     bool Registered(object span);
     bool IdRegistered(string id);
-    /// <summary>Whether both ends of the span lie on track as it is now and the game finds a route between them.</summary>
     bool Covers(object span);
-    /// <summary>Whether the game finds a route between the ends of <paramref name="range"/>, which both lie on existing segments.</summary>
     bool Connected(SpanRange range);
     IReadOnlyList<double> SegmentLengths(string segment);
     object CreateSpan(object controller, string id, SpanRange range);
@@ -241,7 +221,6 @@ public interface ICrossingCoverageWorld {
     bool Active(object controller);
     bool IsModObject(object controller);
 }
-/// <summary>Patches crossing coverage with owned spans and circuits while leaving the native spans registered for other consumers.</summary>
 public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
     public const string Structure = "crossing-coverage-v1", RequiredVersion = VersionRequirement.Delivery, ComponentType = "Track.Crossings.GradeCrossingController";
     internal const string OwnedPrefix = "CrankyAnt.ScenePatcher.";
@@ -341,7 +320,6 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         baselines.Add(target, baseline);
         return baseline;
     }
-    /// <summary>Releases the owned spans on identity loss while keeping the native circuits and spans intact; a later release retries spans that stay registered.</summary>
     public override void Release(object target) {
         if (!baselines.TryGetValue(target, out var baseline)) return;
         string? problem = null;
@@ -353,7 +331,6 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         baselines.Remove(target);
     }
     public override bool Unsettled(object target) => world.Unsettled(target);
-    /// <summary>Restores the native circuits and retires the owned spans, best effort and without throwing, so mod reloads observe a clean native state.</summary>
     public void Dispose() {
         foreach (var entry in baselines.ToArray()) {
             var target = entry.Key; var baseline = entry.Value;
@@ -368,7 +345,6 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         }
         baselines.Clear();
     }
-    /// <summary>Refuses edits when the live circuits diverged from their native or patched coverage.</summary>
     public override void Preflight(object target) {
         var problem = world.PatternProblem(target);
         if (problem != null) throw new InvalidOperationException(problem);

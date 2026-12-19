@@ -28,7 +28,6 @@ public static class SceneFamilies {
     public static readonly IReadOnlyList<string> Crossing = Array.AsReadOnly(new[] { CrossingController, CrossingMast, CrossingBell, CrossingPad, TrackSpan });
     public static string? Name(FamilyId family) => family.ToFamilyName();
     public static FamilyId Parse(string family) => FamilyDescriptors.ByName(family)?.Id ?? FamilyId.None;
-    /// <summary>Returns the family of a marker, or null for a marker type outside the families; an unreadable marker (null type) stays a generic track marker so the inventory shows why it can't be edited.</summary>
     public static string? OfMarker(string? markerType, bool crossingPad) =>
         crossingPad ? CrossingPad : markerType == null || markerType == "Generic" ? TrackMarker : null;
 }

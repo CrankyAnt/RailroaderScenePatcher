@@ -21,7 +21,6 @@ public sealed class GroupObject {
         TargetsAbove = targetsAbove == null ? Array.Empty<IReadOnlyList<object>>() : targetsAbove.Select(a => (IReadOnlyList<object>)(a == null ? Array.Empty<object>() : a.ToArray())).ToArray();
         Crossing = crossing;
     }
-    /// <summary>The crossing anchor of a crossbuck or pad without a controller (its shared parents include the pad marker ID), or null.</summary>
     public object? Crossing { get; }
     public object Node { get; }
     public IEnumerable<object> Above { get; }
@@ -29,10 +28,8 @@ public sealed class GroupObject {
     public bool ChildObject { get; }
     public bool ConstructionController { get; }
     public IReadOnlyList<object> Targets { get; }
-    /// <summary>The ancestors per target, nearest first; a target outside the inventory binds to its nearest inventory ancestor, such as bridge steel or abutments.</summary>
     public IReadOnlyList<IReadOnlyList<object>> TargetsAbove { get; }
     public bool CrossingController { get; }
-    /// <summary>A track marker that isn't a pad; under a crossing controller it is a whistle sign, which has no game component of its own.</summary>
     public bool TrackMarker { get; }
 }
 
@@ -41,12 +38,10 @@ public sealed class Complex {
     public ComplexKind Kind { get; }
     public object Anchor { get; }
     public IReadOnlyList<int> Members { get; }
-    /// <summary>The top scene object with parts, or -1; it stands for the group beyond <see cref="Complexes.GroupDistance"/> and hides among the parts closer in.</summary>
     public int Root { get; }
 }
 
 public static class Complexes {
-    /// <summary>Groups objects; the outermost group wins, bridge constructions take their switched targets, crossings drop whistle signs, and synchronizers don't group piles.</summary>
     public static IReadOnlyList<Complex> Of(IReadOnlyList<GroupObject?> objects) {
         if (objects == null) throw new ArgumentNullException(nameof(objects));
         var populated = objects.OfType<GroupObject>().ToList();
@@ -104,15 +99,11 @@ public static class Complexes {
     }
     public static string SkippedLine(string? root, string reason) => "The patcher couldn't finish preparing a group of scene objects at " + (root ?? "an unknown path") + ": " + (reason ?? "no reason given");
 
-    /// <summary>The distance in metres from the camera to the group bounds beyond which a group shows one marker and frame instead of its objects.</summary>
     public const double GroupDistance = 125;
     public static GroupShows Shows(double distance) =>
         !(distance > GroupDistance) ? GroupShows.Objects : distance <= ObjectMarkingGeometry.FrameDistance ? GroupShows.MarkerAndFrame : GroupShows.MarkerOnly;
-    /// <summary>Whether an object shows on its own; a group root shows only as a candidate or the inspected object, so its parts take over within <see cref="GroupDistance"/>.</summary>
     public static bool ShowsOwn(GroupShows group, bool candidate, bool inspected, bool root = false) => (!root && group == GroupShows.Objects) || candidate || inspected;
-    /// <summary>Whether the root stands for the group: only when the choice also offers at least one part.</summary>
     public static bool RootStands(int root, IReadOnlyList<int> members) => root >= 0 && members != null && members.Contains(root) && members.Any(m => m != root);
-    /// <summary>The frame distance of a group member; members use the group bounds distance while the group frame shows, so their frames still render inside it.</summary>
     public static double OwnFrameDistance(GroupShows group) =>
         group == GroupShows.MarkerAndFrame ? Double.PositiveInfinity : ObjectMarkingGeometry.FrameDistance;
 }
@@ -125,7 +116,6 @@ public sealed class GroupSkips {
         var line = Complexes.SkippedLine(root, reason);
         if (logged.Add(line)) log(line);
     }
-    /// <summary>Reads a group and logs a skip when the read fails; the root path is built only on a failure, so normal frames don't pay for it.</summary>
     public T? Read<T>(Func<string> root, Func<T?> read) where T : class {
         if (root == null) throw new ArgumentNullException(nameof(root));
         if (read == null) throw new ArgumentNullException(nameof(read));

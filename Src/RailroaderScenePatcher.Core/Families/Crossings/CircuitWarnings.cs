@@ -7,38 +7,23 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings;
 
-/// <summary>
-/// The circuit faults that Preview names as warnings, and the checks it couldn't make: the game runs such a circuit, so none of them blocks Apply.
-/// The controller holds the gates down only while a car overlaps the island span, and an approach span warns from the
-/// moment its nearest car is within the lights warning time of the crossing (GradeCrossingController.UpdateCircuit).
-/// </summary>
 public enum CircuitWarningKind { IslandMisses, ApproachShort, NotChecked }
-/// <summary>One warning: what it is about, its numbers and the sentence Preview shows.</summary>
 public sealed class CircuitWarning {
     internal CircuitWarning(CircuitWarningKind kind, string text) { Kind = kind; Text = text; }
     public CircuitWarningKind Kind { get; }
     internal string Text { get; }
-    /// <summary>For IslandMisses: the stretch of the crossing pad, in route coordinates, that the island span misses.</summary>
     public (double From, double To)? MissedPad { get; internal set; }
-    /// <summary>For IslandMisses: the stretch of the road, in route coordinates, that the island span misses.</summary>
     public (double From, double To)? MissedRoad { get; internal set; }
-    /// <summary>For ApproachShort: the approach's role as <see cref="CircuitCoverage.Roles"/> names it.</summary>
     public string? Role { get; internal set; }
     public double Length { get; internal set; }
     public double Needed { get; internal set; }
     public int LineSpeed { get; internal set; }
 }
 public static class CircuitWarnings {
-    /// <summary>The game's TrackSegment.DefaultRailroadSpeedLimitMph: the speed limit of a track that sets none of its own.</summary>
     public const int DefaultLineSpeed = 45;
     const double MetresPerSecondPerMph = 0.44704;
     const double Tolerance = 0.1;
 
-    /// <summary>
-    /// Checks the ranges of approach A, the island span and approach B. The crossing pad and the road nearest the crossing
-    /// controller count, as for the island span proposal. Pads, roads or a lights warning time of null couldn't be read; they and
-    /// a span that doesn't lie on the route give a NotChecked warning for the checks that need them.
-    /// </summary>
     public static IReadOnlyList<CircuitWarning> Check(CircuitRoute route, IReadOnlyList<SpanRange> ranges, IEnumerable<RoutePad>? pads, IEnumerable<RoadCrossing>? roads, double? lightsWarningTime) {
         var found = new List<CircuitWarning>();
         var island = Stretch(route, ranges[1]);

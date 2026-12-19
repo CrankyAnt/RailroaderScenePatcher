@@ -9,7 +9,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>Moves groups that aren't scene objects, such as crossings, while keeping their staying objects fixed in map coordinates and sharing the part holds' culling.</summary>
 public sealed class WholeMove {
     readonly IGroupWorld world;
     readonly PartHolds holds;

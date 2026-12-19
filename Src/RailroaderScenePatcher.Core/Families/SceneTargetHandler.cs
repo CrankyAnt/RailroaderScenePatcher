@@ -10,11 +10,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>
-/// Base contract for scene target handlers and the composite capability router.
-/// Subclasses implement the required target lifecycle and override only
-/// the optional capability hooks supported by their family.
-/// </summary>
 public abstract class SceneTargetHandler {
     protected SceneTargetHandler(GroundMasks? masks = null) {
         Masks = new GroundMaskUpdates(masks);
@@ -22,7 +17,6 @@ public abstract class SceneTargetHandler {
 
     internal GroundMaskUpdates Masks { get; }
 
-    /// <summary>Attaches ground-mask tracking so edits move and verify terrain masks under the target.</summary>
     public void UseMasks(GroundMasks value) => Masks.Use(value);
 
     public abstract IEnumerable<string> MapIds { get; }
@@ -30,7 +24,6 @@ public abstract class SceneTargetHandler {
     public abstract IReadOnlyList<object> Resolve(TargetIdentity identity);
     public abstract void Preflight(object target);
     public abstract object Capture(object target);
-    /// <summary>Reads the target's complete state in map coordinates, independent of the current origin.</summary>
     public abstract ObjectState Read(object target);
     public abstract void Apply(object target, ObjectState state);
     public abstract bool Restore(object target, object snapshot);
@@ -42,25 +35,17 @@ public abstract class SceneTargetHandler {
     public virtual bool IsLive(object target, TargetIdentity identity) => false;
     public virtual bool SupportsTargetKeys => false;
     public virtual TargetKey? KeyOf(object target) => null;
-    /// <summary>
-    /// Objects that match the identity, its marker ID or map position included: a keyed identity singles out one of
-    /// the objects that share its path. Keyed targets match strictly, never nearest.
-    /// </summary>
     public IReadOnlyList<object> Matching(TargetIdentity identity) {
         if (!identity.Keyed) return Resolve(identity) ?? Array.Empty<object>();
         if (!SupportsTargetKeys) return Array.Empty<object>();
         return (Resolve(identity.Unkeyed()) ?? Array.Empty<object>()).Where(o => o != null && TargetKeys.Matches(identity, KeyOf(o))).ToArray();
     }
 
-    /// <summary>Returns asynchronous dependent-output state (such as terrain mask regeneration) for <paramref name="target"/>.</summary>
     public virtual DependentOutput Output(object target) => Masks.Output(target);
-    /// <summary>Retries stalled dependent output regeneration for <paramref name="target"/>.</summary>
     public virtual void RetryOutput(object target) => Masks.RetryOutput(target);
 
-    /// <summary>Stable family identifier when this handler serves one family, or <see cref="FamilyId.None"/>.</summary>
     public virtual FamilyId FamilyId => FamilyId.None;
 
-    /// <summary>Returns the minimum patcher version required to apply <paramref name="target"/>, or null when unrestricted.</summary>
     public virtual string? MinimumPatcherVersion(TargetIdentity target) => FamilyDescriptors.MinimumVersionFor(FamilyId, target);
 
     public virtual bool StillIdentifies(object target, TargetIdentity identity) => false;
@@ -74,7 +59,6 @@ public abstract class SceneTargetHandler {
     public virtual Placement InMap(object target, Placement recorded) => recorded;
 
     public virtual bool Unsettled(object target) => false;
-    /// <summary>Releases patcher-owned runtime state held for <paramref name="target"/> during world reconciliation or unload.</summary>
     public virtual void Release(object target) { }
 
     internal virtual bool UsesPlannedState => false;
@@ -128,7 +112,6 @@ public abstract class SceneTargetHandler {
         CheckRelationships(target, state);
     }
 
-    /// <summary>Validates family-specific relationship fields before any target mutation occurs.</summary>
     public virtual void CheckRelationships(object target, ObjectState state) {
         if (state.Marker != null) throw new InvalidOperationException("This object doesn't support a track-marker relationship");
         if (state.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");

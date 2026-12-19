@@ -33,20 +33,17 @@ public interface IConstructionSegmentWorld {
     void SetConstructionSegments(object target, IReadOnlyList<string> ids);
 }
 
-/// <summary>How a construction controller entry compares the track construction state of its segments; <see cref="Other"/> stands for a condition the patcher doesn't know.</summary>
 public enum ConstructionCondition { Other, Equal, NoOverlap }
 
 public static class ConstructionSegmentRule {
     public const string RequiredVersion = "0.5.0";
     public const string NoDetach = "A rail bridge needs construction segments. Select segments on its track, or clear this mod's value to restore the underlying segments.";
     public const string NoRelationship = "The patcher can't edit construction segments on this object.";
-    /// <summary>Whether the game shows construction parts when all track is complete, for a condition and state pair.</summary>
     public static bool ShownWhenComplete(ConstructionCondition condition, int state) =>
         condition == ConstructionCondition.NoOverlap || (condition == ConstructionCondition.Equal && state == 0);
     internal static string Missing(string id) => "Construction segment " + id + " is missing on the loaded track. No other segment is used.";
     internal static string Ambiguous(string id) => "Construction segment " + id + " matches more than one segment on the loaded track. No other segment is used.";
 
-    /// <summary>Checks a desired segment set; accepts native segment sets without graph checks so broken native maps can still be inspected and reverted.</summary>
     public static void Check(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired) {
         if (desired == null) return;
         if (world?.ConstructionSegments(target) == null) throw new InvalidPatchDefinitionException(NoRelationship);
@@ -72,7 +69,6 @@ public static class ConstructionSegmentRule {
         world.SetConstructionSegments(target, desired.Sorted);
     }
 
-    /// <summary>Whether the controller holds the desired segments; when it doesn't, <paramref name="problem"/> says what it holds instead.</summary>
     public static bool Verified(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired, out string problem) {
         problem = "";
         if (desired == null || world == null) return true;
@@ -121,7 +117,6 @@ public sealed class ConstructionSceneryScene : SceneTargetHandler {
     public override object Capture(object target) => Read(target);
     public override ObjectState Read(object target) => world.Observe(target).WithSegments(ConstructionSegmentRule.Read(segments, target));
 
-    /// <summary>Applies placement and segments, then verifies the segments, because the controller updates construction visibility immediately.</summary>
     public override void Apply(object target, ObjectState state) {
         var placement = state?.Placement;
         if (placement != null) {

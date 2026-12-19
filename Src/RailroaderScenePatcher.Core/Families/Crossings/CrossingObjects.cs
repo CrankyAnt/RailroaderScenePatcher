@@ -12,14 +12,12 @@ namespace RailroaderScenePatcher.Core.Families.Crossings;
 
 public interface ICrossingObjectWorld {
     IEnumerable<string> MapIds { get; }
-    /// <summary>The crossing objects at a path; several unprotected crossings can share one hierarchy path, such as Old River Rd.</summary>
     IReadOnlyList<object> Find(string scene, string path);
     IReadOnlyList<string> PadMarkerIds(object crossing);
     double[] Position(object crossing);
     double[] Rotation(object crossing);
     bool Active(object crossing);
 }
-/// <summary>An unprotected crossing object: a whole move moves its crossbucks together while its pads stay bound to the track.</summary>
 public sealed class CrossingObjectScene : SceneTargetHandler {
     public const string Structure = "crossing-object-v1", ComponentType = "UnityEngine.Transform", RequiredVersion = "0.5.0";
     public const string Family = "Crossing without signals";
@@ -34,7 +32,6 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
     public override DependentOutput Output(object target) => crossing?.Output(target) ?? DependentOutput.None;
     public override void RetryOutput(object target) => crossing?.RetryOutput(target);
     public static TargetIdentity Identity(string scene, string path, string? padMarkerId = null) => new TargetIdentity(scene, path, ComponentType, Structure, String.IsNullOrEmpty(padMarkerId) ? null : padMarkerId);
-    /// <summary>Counts the crossing objects a target names by grouping its directly contained pads through <paramref name="holderOf"/>, or as one non-empty mod object without pads.</summary>
     public static int CountObserved(IEnumerable<SceneObservation> entries, TargetIdentity target, Func<object, object?>? holderOf = null) {
         if (entries == null || target == null || target.Component != ComponentType || target.Structure != Structure) return 0;
         var below = ModObjects.Canonical(target.Path) + "/";
@@ -54,7 +51,6 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
     public override IEnumerable<string> MapIds => world.MapIds;
     public override Capability Capability { get; }
     public override bool AcceptsPadMarkerId => true;
-    /// <summary>Resolves only identities with an explicit structure, because the Transform component alone matches every scene object.</summary>
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != ComponentType || identity.Structure != Structure) return Array.Empty<object>();
         var found = world.Find(identity.Scene, identity.Path) ?? Array.Empty<object>();

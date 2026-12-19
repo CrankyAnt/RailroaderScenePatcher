@@ -13,7 +13,6 @@ public static class StationMapIconRules {
     public const string Operations = "Move, rotate, enable, or disable this station map icon. Edit the station's track span, house, and station agent in the Map Editor.";
     public const string Dependency = "The Map window shows the icon at its position when you enable it.";
 
-    /// <summary>The height of the presentation-only world icon of a selected or placed map icon; the icon never alters activity or map registration.</summary>
     public const double WorldIconHeight = 40;
     public static bool ShowsMapIcon(SceneObservation observation) => observation != null && observation.Family == Family;
     public static ScreenRect? WorldIcon(ClipPoint place, ScreenRect view, double aspect) {
@@ -23,7 +22,6 @@ public static class StationMapIconRules {
         return Centered(x, y, WorldIconHeight, aspect);
     }
 
-    /// <summary>A world icon's screen rectangle: centred on its object's screen point at a fixed height, as wide as its picture's aspect.</summary>
     public static ScreenRect Centered(double x, double y, double height, double aspect) {
         double halfHeight = height / 2, halfWidth = halfHeight * aspect;
         return ScreenRect.FromEdges((float)(x - halfWidth), (float)(y - halfHeight), (float)(x + halfWidth), (float)(y + halfHeight));

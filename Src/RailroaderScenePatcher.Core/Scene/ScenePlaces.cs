@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>Place sources in naming-trust order; <see cref="ScenePlaces.PositionOrder"/> gives their point precedence.</summary>
 public enum PlaceSourceKind { MapDataArea, MapDataPassengerStop, StationMapIcon, SceneFolder, RoadsFolder, MapLabel, LocBoard }
 
 public sealed class PlaceSource {
@@ -44,21 +43,13 @@ public sealed class ScenePlace {
     }
 }
 
-/// <summary>
-/// Merges place aliases across trust tiers when one token set contains the other, never within one tier (Alarka and Alarka Jct
-/// stay apart). Callers pass map positions in the unpatched state for movable sources, so edits never shift place origins.
-/// </summary>
 public sealed class ScenePlaces {
-    /// <summary>Beyond this distance in metres from its placement in the unpatched state, an object uses its current nearest place.</summary>
     public const double Moved = 500;
     public static readonly IReadOnlyList<PlaceSourceKind> PositionOrder = Array.AsReadOnly(new[] {
         PlaceSourceKind.MapLabel, PlaceSourceKind.MapDataArea, PlaceSourceKind.MapDataPassengerStop, PlaceSourceKind.LocBoard,
         PlaceSourceKind.StationMapIcon, PlaceSourceKind.SceneFolder, PlaceSourceKind.RoadsFolder });
-    /// <summary>The naming tier of a source; map data areas and passenger stops share tier 0 as one naming source.</summary>
     public static int NameTier(PlaceSourceKind kind) => kind <= PlaceSourceKind.MapDataPassengerStop ? 0 : (int)kind - 1;
-    /// <summary>A path place name further than this many metres from that place is ignored, such as Whittier Haywood Road Bridge at Nantahala.</summary>
     public const double NameReach = 3000;
-    /// <summary>Within this many metres, the most specific path place name wins over other path names.</summary>
     public const double Close = 1500;
     const string Scenery = "World/Large Scenery/", Roads = "World/Roads ", MapLabels = "World/Map Labels/", StationIcons = "World/Map Labels/Station Icons/";
     static readonly Regex Word = new Regex(@"[A-Za-z0-9]+"), StationSuffix = new Regex(@"\s+(Station(\s+Icon)?|Depot)\s*\z", RegexOptions.IgnoreCase), Whitespace = new Regex(@"\s+");
@@ -66,7 +57,6 @@ public sealed class ScenePlaces {
     readonly List<ScenePlace> places = new List<ScenePlace>();
     public IReadOnlyList<ScenePlace> All => places;
 
-    /// <summary>Splits a name into lowercase tokens without apostrophes, so "Barker's" and "Barkers" give the same token.</summary>
     public static string[] Tokens(string? text) =>
         text == null ? Array.Empty<string>() : Word.Matches(text.Replace("'", "").Replace("’", "")).Cast<Match>().Select(m => m.Value.ToLowerInvariant()).ToArray();
     static bool Finite(double[]? at) => at != null && at.Length >= 2 && !Double.IsNaN(at[0]) && !Double.IsNaN(at[1]) && !Double.IsInfinity(at[0]) && !Double.IsInfinity(at[1]);
@@ -136,7 +126,6 @@ public sealed class ScenePlaces {
         foreach (var place in places) { var d = Distance(place, point); if (d < distance) { distance = d; best = place; } }
         return best;
     }
-    /// <summary>Returns the places named along a path, from the most specific (the object name) upward.</summary>
     public IReadOnlyList<ScenePlace> NamedInPath(string? path) {
         var found = new List<ScenePlace>();
         if (path == null) return found;
@@ -152,7 +141,6 @@ public sealed class ScenePlaces {
         return near ?? Nearest(at) ?? (named.Count == 0 ? null : named[0]);
     }
 
-    /// <summary>Returns the place sources a path gives; a folder that is itself a listed object (in <paramref name="tops"/>) is a structure, not a place.</summary>
     public static IEnumerable<PlaceSource> SourcesOf(string? path, double[]? at, ISet<string>? tops = null) {
         if (path == null || ModObjects.Within(path)) yield break;
         var name = path.Substring(path.LastIndexOf('/') + 1);

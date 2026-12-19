@@ -5,19 +5,12 @@ namespace RailroaderScenePatcher.Core.PatchFiles;
 
 public enum FailureKind {
     None,
-    /// <summary>Refused before mutation; the scene and the file stay unchanged.</summary>
     Refused,
-    /// <summary>Skipped because a prerequisite modification failed.</summary>
     DependencyFailed,
-    /// <summary>The mutation failed; the captured state was restored and verified.</summary>
     Restored,
-    /// <summary>Waiting for terrain regeneration, not an incomplete cleanup; needs no Recheck.</summary>
     AwaitingOutput,
-    /// <summary>The restoration couldn't be verified; the target stays blocked until Recheck or a reload.</summary>
     IncompleteCleanup,
-    /// <summary>Refused because of an earlier unverified cleanup on this target.</summary>
     Blocked,
-    /// <summary>Failed earlier in this load attempt; skipped until the next load.</summary>
     AlreadyFailed
 }
 public static class FailureLabels {

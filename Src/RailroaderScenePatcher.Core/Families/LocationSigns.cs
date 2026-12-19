@@ -47,12 +47,10 @@ public sealed class BoardObservation {
     public BoardRegistration Registration { get; }
 }
 
-/// <summary>Location sign handler that tracks the culling sphere, the circle map mask and asynchronous terrain regeneration.</summary>
 public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, IDisposable {
     public const string Structure = "location-sign-v1";
     public const string CullerType = CullerTypes.RendererCuller;
     public const string SylvaScene = "BushnellWhittier-MapManager", SylvaPath = "World/Signs/Loc: Sylva Int";
-    /// <summary>The version that pattern-based boards require; the original Sylva target keeps legacy support.</summary>
     public const string PatternVersion = "0.5.0";
     const double RegistrationTolerance = 0.1;
 
@@ -91,10 +89,6 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
             throw new InvalidOperationException("A coordinate is too large for the game");
     }
 
-    /// <summary>
-    /// Enables first so the mask and culler register at the old position, then moves, then disables last so the game's
-    /// lifecycle cleans them up.
-    /// </summary>
     protected override void Write(object target, BoardObservation before, Placement? placement, bool active) {
         var wasActive = before.Root.Active == true;
         var currentPosition = before.Root.Placement?.Position ?? throw new InvalidOperationException(MapCoordinatesUnavailable);
@@ -164,7 +158,6 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
     }
 
     public override string? MinimumPatcherVersion(TargetIdentity target) => RequiredVersion(target);
-    /// <summary>The version a location sign target requires, which applies even when the capability is unavailable in this build.</summary>
     public static string? RequiredVersion(TargetIdentity? target) =>
         target != null && target.Component == CullerType && (target.Structure == null || target.Structure == Structure) && (target.Scene != SylvaScene || target.Path != SylvaPath) ? PatternVersion : null;
 

@@ -13,7 +13,6 @@ public sealed class MastFacts {
     public List<LampFacts> Lamps { get; set; } = new List<LampFacts>();
     public List<GateFacts> Gates { get; set; } = new List<GateFacts>();
     public int LampsBelow { get; set; }
-    /// <summary>Gates on a parent beside the light object that isn't the controller, which a move would leave behind.</summary>
     public int GatesBeside { get; set; }
     public bool MissingScript { get; set; }
     public int Controllers { get; set; }
@@ -44,7 +43,6 @@ public sealed class GateFacts {
 }
 
 public static class ExistingEquipmentPattern {
-    /// <summary>The display label: the suffix after "Grade Crossing - ", or the nearest ancestor that isn't generic, without "Roads " or mod marks.</summary>
     public static string? CrossingPlace(string? crossing, IReadOnlyList<string> ancestors) {
         const string Lead = "Grade Crossing - ";
         crossing = crossing == null ? null : ModObjects.Plain(crossing);
@@ -57,7 +55,6 @@ public static class ExistingEquipmentPattern {
         return crossing;
     }
 
-    /// <summary>Refuses masts with gates beside the light object, nested lights or controllers, or keys that the controller doesn't publish.</summary>
     public static Refusal? MastRefusal(MastFacts m, IReadOnlyList<string> keys) {
         if (m == null) throw new ArgumentNullException(nameof(m));
         if (keys == null || keys.Count == 0) throw new ArgumentException("The controller's keys are required", nameof(keys));
@@ -92,7 +89,6 @@ public static class ExistingEquipmentPattern {
     }
 }
 
-/// <summary>Moves and toggles masts and controller-owned bells as parts under the crossing controller's culling group.</summary>
 public sealed class ExistingEquipmentScene : PartTargetHandler {
     public const string MastStructure = "existing-crossing-mast-v1", BellStructure = "existing-crossing-bell-v1";
     public const string MastComponent = "Track.KeyValueLampMaterialController", BellComponent = "Audio.IntegerLoopingPlayer", GateComponent = "RollingStock.Controls.KeyValueBoolAnimator";
@@ -109,7 +105,6 @@ public sealed class ExistingEquipmentScene : PartTargetHandler {
         structure = descriptor.Structure;
         this.noun = noun;
     }
-    /// <summary>The mast handler; masts and bells share their part holds so one crossing maintains a single culling plan.</summary>
     public static ExistingEquipmentScene Masts(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) =>
         new ExistingEquipmentScene(world, holds, FamilyId.CrossingMast, "mast", capability);
     public static ExistingEquipmentScene Bells(IGroupWorld world, PartHolds holds, Capability capability = Capability.Unchecked) =>
@@ -118,7 +113,6 @@ public sealed class ExistingEquipmentScene : PartTargetHandler {
     protected override string PartNoun => noun;
     protected override string GroupNoun => "crossing controller";
     internal override bool HandlesMasts => structure == MastStructure && Capability != Capability.Incompatible;
-    /// <summary>Separately placed masts have no serialized offset under the controller and require their own culling.</summary>
     protected override bool HasSerializedLocation(object target) => !(HandlesMasts && ReferenceEquals(World.ModObjectOf(target), target));
     internal override Placement RecordForController(object controller, Placement placement) => Holds.Recorded(World, controller, placement);
     internal override Placement MapForController(object controller, Placement placement) => Holds.InMap(World, controller, placement);
@@ -126,7 +120,6 @@ public sealed class ExistingEquipmentScene : PartTargetHandler {
         if (identity.Component != component || (identity.Structure != null && identity.Structure != structure)) return Array.Empty<object>();
         return World.FindParts(identity.Scene, identity.Path) ?? Array.Empty<object>();
     }
-    /// <summary>Refuses relationships, because the equipment stays driven by its controller.</summary>
     public override void CheckRelationships(object target, ObjectState state) {
         OwnPlacement.CheckMembership(World, target, state.Placement);
         if (state.Marker != null) throw new InvalidOperationException("An existing crossing " + noun + " does not support a track-marker relationship");

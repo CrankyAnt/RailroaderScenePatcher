@@ -11,10 +11,6 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>
-/// The static metadata of one scene-object family. Per-target rules, such as the legacy Sylva board version exception or
-/// node-driven classification, live with their domain rules.
-/// </summary>
 public sealed class FamilyDescriptor {
     internal FamilyDescriptor(
         FamilyId id,
@@ -219,7 +215,6 @@ public static class FamilyDescriptors {
         return index;
     }
 
-    /// <summary>Returns the descriptor of a supported family; throws for <see cref="FamilyId.None"/> or an unknown ID.</summary>
     public static FamilyDescriptor Of(FamilyId id) => ById(id) ?? throw new ArgumentOutOfRangeException(nameof(id));
 
     public static FamilyDescriptor? ById(FamilyId id) {

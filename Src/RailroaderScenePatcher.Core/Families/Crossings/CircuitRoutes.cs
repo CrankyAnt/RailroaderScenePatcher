@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.Families.Crossings;
 
 public interface ICircuitTrack : ICircuitRoutes {
-    /// <summary>The segment that leads into the switch at <paramref name="node"/> (the game's DecodeSwitchAt "enter"); null where the node is no switch.</summary>
     string? SwitchStem(string? node);
 }
 public sealed class CircuitRoute {
@@ -195,10 +194,8 @@ public sealed class CircuitFault {
     };
 }
 public enum IslandBasis { Current, Pad, Road, Click, Entered, Kept }
-/// <summary>What an island span proposal goes by: the crossing pads and the roads.</summary>
 [Flags]
 public enum CrossingSurfaces { None = 0, Pads = 1, Roads = 2 }
-/// <summary>The proposed island span, or null without one, and the surfaces that couldn't be read for it.</summary>
 public readonly struct ProposedIsland(IslandSpan? span, CrossingSurfaces unread = CrossingSurfaces.None) {
     public IslandSpan? Span { get; } = span;
     public CrossingSurfaces Unread { get; } = unread;
@@ -239,10 +236,6 @@ public sealed class RoadCrossing {
     public double Footprint { get; }
     public double Away { get; }
 }
-/// <summary>
-/// Proposes an island span that covers the road with a margin. The base-game islands are centred on their crossing pad within
-/// 0.3 m and are 1.3 to 5.1 m longer than it, so the margins below are a convention, not a game rule.
-/// </summary>
 public static class IslandProposal {
     public const double PadMargin = 3, RoadMargin = 4, ClickLength = 11, ApproachRoom = 1, MinimumLength = 1;
     internal const double ShortestRoute = 2 * ApproachRoom + MinimumLength;

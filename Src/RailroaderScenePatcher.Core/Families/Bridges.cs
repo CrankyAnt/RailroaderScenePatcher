@@ -26,7 +26,6 @@ static class ObservedNumbers {
     }
 }
 
-/// <summary>The physics shape of a collider: its type, trigger, layer and contact offset, and the dimensions its type has.</summary>
 public sealed class ColliderShape {
     public ColliderShape(string type, bool trigger, int layer, double contactOffset, IEnumerable<double>? center = null, IEnumerable<double>? size = null,
         double? radius = null, double? height = null, int? direction = null, int? mesh = null, int? vertices = null, bool? convex = null, int? cooking = null) {
@@ -62,7 +61,6 @@ public sealed class ColliderState {
     public string Id { get; }
     public ColliderShape Shape { get; }
     public bool Enabled { get; }
-    /// <summary>True when every object from the collider up to, but excluding, the bridge root is active.</summary>
     public bool ChainActive { get; }
     public bool ActiveInHierarchy { get; }
     public IReadOnlyList<double> RootPosition { get; }
@@ -70,7 +68,6 @@ public sealed class ColliderState {
     public bool BoundsFollow { get; }
 }
 
-/// <summary>An observed track trestle; its points are positions followed by rotations, and its beams are counted and hashed.</summary>
 public sealed class TrestleState {
     public TrestleState(int id, string path, int parent, IEnumerable<double> localPosition, IEnumerable<double> localRotation, IEnumerable<double> localScale,
         bool activeSelf, bool activeInHierarchy, bool enabled, bool generated, IEnumerable<IReadOnlyList<double>?>? controlPoints, int beams, string beamHash) {
@@ -100,7 +97,6 @@ public sealed class TrestleState {
     }
 }
 
-/// <summary>An observed entry of a construction controller: its state and condition, and the instance IDs of its targets, null for a missing target.</summary>
 public sealed class ConstructionEntryState {
     public ConstructionEntryState(int state, ConstructionCondition condition, IEnumerable<int?> targets) {
         State = state; Condition = condition; Targets = targets.ToArray();
@@ -112,7 +108,6 @@ public sealed class ConstructionEntryState {
         a.State == b.State && a.Condition == b.Condition && a.Targets.SequenceEqual(b.Targets);
 }
 
-/// <summary>An observed construction controller that switches parts of a bridge.</summary>
 public sealed class ConstructionSceneryState {
     public ConstructionSceneryState(int id, string path, IEnumerable<double> localPosition, IEnumerable<double> localRotation, bool active, bool enabled,
         IEnumerable<string>? segments, IEnumerable<ConstructionEntryState> entries) {
@@ -133,7 +128,6 @@ public sealed class ConstructionSceneryState {
         && ObservedNumbers.Same(a.Entries, b.Entries, ConstructionEntryState.Same);
 }
 
-/// <summary>The track-owned scenery beside a bridge: its trestles, null for a destroyed one, and the construction controllers that switch its parts.</summary>
 public sealed class SeparateScenery {
     public static readonly SeparateScenery None = new SeparateScenery(null, null);
     public SeparateScenery(IEnumerable<TrestleState?>? trestles, IEnumerable<ConstructionSceneryState>? construction) {
@@ -158,7 +152,6 @@ public sealed class BridgeObservation {
     public SeparateScenery SeparateScenery { get; }
 }
 
-/// <summary>Moves and toggles a bridge root and its colliders while verifying that separate track-owned scenery, such as trestles, stays untouched.</summary>
 public sealed class BridgeScene : PlacementTargetHandler<BridgeObservation> {
     public const string Structure = "bridge-colliders-v1";
     readonly Dictionary<object, BridgeObservation> firstObserved = new Dictionary<object, BridgeObservation>();

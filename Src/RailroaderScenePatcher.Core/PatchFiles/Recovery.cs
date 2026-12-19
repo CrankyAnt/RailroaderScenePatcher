@@ -28,7 +28,6 @@ internal sealed class AttemptFailure : InvalidOperationException {
     internal string? Reason { get; }
 }
 public static class RemainingState {
-    /// <summary>Lists the per-setting differences, or an uncertainty note when a state couldn't be read or an internal check failed.</summary>
     public static IReadOnlyList<string> Describe(ObjectState? before, Func<ObjectState> readNow, string? reason = null) {
         if (!String.IsNullOrEmpty(reason)) PatcherLog.Debug(() => "Checking related changes after restoration: " + reason);
         ObjectState now;

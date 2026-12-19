@@ -6,10 +6,6 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>
-/// Reuses marking geometry while the camera numbers stay within <see cref="Tolerance"/>, the inputs match by reference and the
-/// age stays below its limit. An incomplete pass keeps a shorter age so deferred reads continue on later frames.
-/// </summary>
 public sealed class MarkingReuse {
     readonly int maxAge, incompleteAge;
     double[] view = Array.Empty<double>();
@@ -41,10 +37,6 @@ public sealed class MarkingReuse {
     public void Forget() { kept = false; }
 }
 
-/// <summary>
-/// Triggers frame diagnostics once per stationary camera rest and focus set, keeping them off moving frames. The focus set
-/// matches item by item by reference, so a caller may refill the same list each frame.
-/// </summary>
 public sealed class ObservationPace {
     double[] last = Array.Empty<double>();
     double[]? observed;
@@ -76,7 +68,6 @@ public sealed class ObservationPace {
     }
 }
 
-/// <summary>A geometry cache key: the object handle, the part and uncut references, and the family.</summary>
 public readonly struct MarkingKey : IEquatable<MarkingKey> {
     readonly object handle; readonly IReadOnlyList<object>? parts, uncut; readonly string family;
     public MarkingKey(object handle, IReadOnlyList<object>? parts, IReadOnlyList<object>? uncut, string family) {
@@ -104,7 +95,6 @@ public readonly struct MarkingKey : IEquatable<MarkingKey> {
     }
 }
 
-/// <summary>A bounded geometry cache; it clears completely past its limit so its entries never grow without bound.</summary>
 public sealed class KeptGeometry<T> {
     readonly Dictionary<MarkingKey, T> kept = new Dictionary<MarkingKey, T>();
     readonly int limit;

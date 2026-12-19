@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Runtime;
 namespace RailroaderScenePatcher.Core.Editing;
 
 public interface IModObjectScene {
-    /// <summary>Builds a mod object that leaves nothing behind when it fails. A marker copy receives its marker ID before it starts.</summary>
     object Build(TargetIdentity identity, object source, Placement placement, string? markerId);
     void Remove(object modObject);
 }
@@ -110,12 +109,10 @@ public static class ModObjects {
     public const string PartMarkerIdsOnlyModObject = "Invalid modification: only a mod object can have partMarkerIds.";
     public static string PartMarkerIdCount(int pads, int ids) =>
         "Invalid mod object: partMarkerIds must contain a marker ID for each crossing pad of the source. The source has " + pads + " pads, and partMarkerIds has " + ids + " IDs.";
-    /// <summary>Appends the mod object's mark to the source's ID, so that the game's save and multiplayer key-value objects do not collide with the source's.</summary>
     public static string? OwnGlobalId(string? sourceId, string path) {
         var mark = MarkOf(path);
         return String.IsNullOrEmpty(sourceId) || mark == null ? sourceId : sourceId + " " + mark;
     }
-    /// <summary>Fields a copy does not take from its source. Helpers.MilePost.origin is cleared, so that the game's FindObjectsByType order cannot make a copy the origin of the milepost prefix.</summary>
     public static readonly IReadOnlyList<KeyValuePair<string, string>> NotCopied = new[] { new KeyValuePair<string, string>("Helpers.MilePost", "origin") };
     public static bool StandsBesideHolder(string? structure) => structure == CrossingPadScene.Structure;
     public static bool IsSceneMarker(string? structure) => structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure || structure == CrossingPadScene.Structure;
@@ -144,7 +141,6 @@ public static class ModObjects {
         var name = NameOf(root);
         return name.Substring(name.LastIndexOf(Open, StringComparison.Ordinal) + 1);
     }
-    /// <summary>Orders mod object paths by mod, then by the numeric suffix of the key, so that -2 comes before -10.</summary>
     public static readonly IComparer<string> PlacementOrder = Comparer<string>.Create((a, b) => {
         var x = PlacementKey(a); var y = PlacementKey(b);
         var order = StringComparer.Ordinal.Compare(x.Mod, y.Mod);
@@ -165,7 +161,6 @@ public static class ModObjects {
             return Int64.Parse(key.Substring(dash + 1), System.Globalization.CultureInfo.InvariantCulture);
         return 1;
     }
-    /// <summary>Returns a key past the highest sequence in use, so that a removal never frees an earlier number.</summary>
     public static string NextKey(string stem, ICollection<string> used) {
         var held = used.Where(key => key.StartsWith(KeyPrefix, StringComparison.Ordinal)).ToArray();
         if (held.Length == 0 && !used.Contains(stem)) return stem;
@@ -173,7 +168,6 @@ public static class ModObjects {
         while (used.Contains(stem + "-" + n)) n++;
         return stem + "-" + n;
     }
-    /// <summary>Reduces a mod object path to its mark and the path below its root, so that a mod object built from an identical fallback instance still matches.</summary>
     public static string Canonical(string path) {
         var root = RootOf(path);
         return root == null ? path : MarkOf(root) + path.Substring(root.Length);
@@ -197,7 +191,6 @@ public static class ModObjects {
         var parent = group == null ? null : ParentOf(Plain(group));
         return group == null ? source : parent == null ? NameOf(source) : parent + "/" + NameOf(source);
     }
-    /// <summary>The parent for a mod object built from an identical fallback instance, keeping the depth between the written target and its source.</summary>
     public static string? StandsIn(string target, string source, string builtFrom) {
         string? written = ParentOf(target), above = ParentOf(source), parent = ParentOf(builtFrom);
         if (written == null || above == null || !(above + "/").StartsWith(written + "/", StringComparison.Ordinal)) return parent;

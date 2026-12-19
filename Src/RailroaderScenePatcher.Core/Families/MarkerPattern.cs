@@ -4,22 +4,15 @@ using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>The components of a track marker object that decide whether the patcher edits it as a generic track marker.</summary>
 public sealed class MarkerShape {
     public MarkerShape(int markers, bool missingScript, bool milepost, bool padBuilder, bool generic, string? typeName) {
         Markers = markers; MissingScript = missingScript; Milepost = milepost; PadBuilder = padBuilder; Generic = generic; TypeName = typeName;
     }
-    /// <summary>The number of track marker components on the object.</summary>
     public int Markers { get; }
-    /// <summary>Whether a component of the object has a missing script.</summary>
     public bool MissingScript { get; }
-    /// <summary>Whether the object is a milepost.</summary>
     public bool Milepost { get; }
-    /// <summary>Whether the object builds a crossing pad.</summary>
     public bool PadBuilder { get; }
-    /// <summary>Whether the object's single track marker has the game's Generic marker type.</summary>
     public bool Generic { get; }
-    /// <summary>The game's name of the single track marker's type, for display only, or null without exactly one.</summary>
     public string? TypeName { get; }
 }
 internal static class MarkerPattern {

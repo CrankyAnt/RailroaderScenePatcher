@@ -9,10 +9,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-/// <summary>
-/// How a field shows its value and how wide it is. GameField keeps the game's own field name as its caption and shows an empty
-/// value as "none".
-/// </summary>
 public enum FieldKind { Plain, Number, Segment, TrackEnd, Distance, GameField }
 
 internal readonly struct ValueColumn(string label, FieldKind kind = FieldKind.Plain) {

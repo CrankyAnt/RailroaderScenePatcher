@@ -5,10 +5,6 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>
-/// Builds an upright minimum-area bounding box across frame-budgeted point reads. It keeps the object axes when the object
-/// is tilted, or when the turned upright box is larger than <see cref="ObjectMarkingGeometry.FitShare"/> of the axis box.
-/// </summary>
 public sealed class BoxAlongBuilder {
     readonly WorldPoint[] axes;
     readonly bool stands;

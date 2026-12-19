@@ -8,10 +8,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>
-/// Shared lifecycle, own-placement, culling refresh, and verification base for part handlers
-/// (child objects of a group and existing crossing masts or bells).
-/// </summary>
 public abstract class PartTargetHandler : SceneTargetHandler {
     readonly GroundMasks? masks;
 

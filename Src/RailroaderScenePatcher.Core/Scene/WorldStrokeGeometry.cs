@@ -16,10 +16,6 @@ public readonly struct ScreenRect {
     public ScreenRect(float x, float y, float width, float height)
         : this(new ScreenPoint(x, y), new ScreenPoint(x + width, y + height)) { }
     ScreenRect(ScreenPoint min, ScreenPoint max) { X = min.X; Y = min.Y; Right = max.X; Bottom = max.Y; }
-    /// <summary>
-    /// Takes native screen edges, which are floats, and keeps their exact values while clipping in doubles, so converting the
-    /// submitted vertices back to floats can't round across a clipping edge.
-    /// </summary>
     public static ScreenRect FromEdges(float left, float top, float right, float bottom) =>
         new ScreenRect(new ScreenPoint(left, top), new ScreenPoint(right, bottom));
     public double X { get; }
@@ -37,7 +33,6 @@ public readonly struct ScreenTriangle {
     public ScreenPoint C { get; }
 }
 
-/// <summary>Produces the final screen-space float triangles for GL; the visible zones never change the hit geometry.</summary>
 public static class WorldStrokeGeometry {
     public static IReadOnlyList<ScreenTriangle> Triangulate(ScreenPoint a, ScreenPoint b, double radius,
         bool extend, IEnumerable<ScreenRect> visibleZones) {
@@ -130,7 +125,6 @@ public static class WorldStrokeGeometry {
         return result;
     }
 
-    /// <summary>Flattens overlapping ribbon triangles into 1 px spans, so translucent draws keep a uniform tint.</summary>
     public static IReadOnlyList<ScreenRect> Coverage(IEnumerable<ScreenTriangle> triangles) {
         var rows = new SortedDictionary<int, List<double[]>>();
         foreach (var t in triangles ?? Enumerable.Empty<ScreenTriangle>()) {

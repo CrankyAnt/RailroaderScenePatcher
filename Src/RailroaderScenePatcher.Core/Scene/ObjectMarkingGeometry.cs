@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>What a renderer box shows; only <see cref="Mesh"/> boxes count for an object's frame.</summary>
 public enum ObjectMarkingBoxKind { Mesh, Effect, ShadowsOnly, LowerLod }
 
 public sealed class ObjectMarkingBox {
@@ -16,7 +15,6 @@ public sealed class ObjectMarkingBox {
         ObjectMarkingBoxKind kind = ObjectMarkingBoxKind.Mesh, Func<double, double, double?>? ground = null) {
         Center = center; Extents = extents; Oriented = oriented; Kind = kind; Ground = ground;
     }
-    /// <summary>World ground or ballast height at (x, z), or null where unknown.</summary>
     public Func<double, double, double?>? Ground { get; }
     public WorldPoint Center { get; }
     public WorldPoint Extents { get; }
@@ -24,7 +22,6 @@ public sealed class ObjectMarkingBox {
     public ObjectMarkingBoxKind Kind { get; }
 }
 
-/// <summary>Why framing used or left out one box, as the frame check log shows it.</summary>
 public readonly struct BoxDecision {
     public BoxDecision(ObjectMarkingBox box, string text) { Box = box; Text = text; }
     public ObjectMarkingBox Box { get; }
@@ -55,14 +52,11 @@ public sealed class GroupMarking {
         Distance = distance; Center = center; Frame = frame; Outline = outline; Shows = Complexes.Shows(distance); Marker = marker ?? center; Spread = spread;
     }
     public bool Spread { get; }
-    /// <summary>Center of the uncut box, so the group marker stays anchored as the camera zooms and turns.</summary>
     public WorldPoint Marker { get; }
     public double Distance { get; }
     public GroupShows Shows { get; }
     public WorldPoint Center { get; }
-    /// <summary>Null unless the group shows its marker and frame and its box is in view.</summary>
     public ScreenRect? Frame { get; }
-    /// <summary>Null exactly when <see cref="Frame"/> is null.</summary>
     public IReadOnlyList<ScreenPoint>? Outline { get; }
 }
 
@@ -71,18 +65,14 @@ public sealed class ObjectMarkingFrame {
         IReadOnlyList<ObjectMarkingBox>? piece = null, WorldPoint? marker = null, IReadOnlyList<WorldPoint>? box = null, int boxes = 0) {
         Frame = frame; Distance = distance; Outline = outline; Bounds = bounds; Lent = piece; Marker = marker; Box = box; Boxes = boxes;
     }
-    /// <summary>Uncut box of the framed boxes, for debug output.</summary>
     public IReadOnlyList<WorldPoint>? Box { get; }
-    /// <summary>Number of boxes the frame combines, for debug output.</summary>
     public int Boxes { get; }
-    /// <summary>Anchor on the object's 3D box, uncut beyond the frame distance, so the marker never wanders with screen clipping.</summary>
     public WorldPoint? Marker { get; }
     internal IReadOnlyList<ObjectMarkingBox>? Lent { get; }
     internal IEnumerable<IReadOnlyList<WorldPoint>> PieceBoxes() =>
         Lent?.Select(ObjectMarkingGeometry.CornersOf) ?? Enumerable.Empty<IReadOnlyList<WorldPoint>>();
     public WorldBox? Bounds { get; }
     public ScreenRect? Frame { get; }
-    /// <summary>Null exactly when <see cref="Frame"/> is null.</summary>
     public IReadOnlyList<ScreenPoint>? Outline { get; }
     public double Distance { get; }
 }
@@ -101,7 +91,6 @@ public sealed class ObjectMarkingPiece {
     internal bool Spread { get; }
     internal WorldBasis Axes { get; }
     internal WorldBox? Reach { get; }
-    /// <summary>World-aligned bounds of the framed boxes; null exactly when the piece holds no boxes.</summary>
     public WorldBox? Bounds { get; }
     bool uncutKnown; WorldPoint? uncut;
     internal WorldPoint? Uncut() {
@@ -125,7 +114,6 @@ public sealed class ObjectMarkingGroupPiece {
     public ObjectMarkingGroupPiece InWorld(Func<WorldPoint, WorldPoint> toWorld) =>
         new ObjectMarkingGroupPiece(Box?.Select(toWorld).ToArray(), toWorld(Center), Spread, sources, orientation, listed);
     readonly object[]? sources; readonly WorldBasis? orientation; readonly bool[]? listed;
-    /// <summary>Whether the kept member boxes, boxless anchors, anchor orientation, and listed flags still match.</summary>
     public bool Holds(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame?>? frames, WorldBasis? currentOrientation, IReadOnlyList<bool>? currentListed) {
         if (sources == null || anchors == null || anchors.Count != sources.Length || !SameBasis(orientation, currentOrientation)) return false;
         if (listed == null ? currentListed != null : currentListed == null || !listed.SequenceEqual(currentListed)) return false;
@@ -142,22 +130,15 @@ public sealed class ObjectMarkingGroupPiece {
 }
 
 public static class ObjectMarkingGeometry {
-    /// <summary>Matches the native map editor's default gizmo distance: its 550 m limit minus one 50 m step.</summary>
     public const double FrameDistance = 500;
-    /// <summary>A box larger than the marker's box by this factor and margin is an oversized proxy or culling volume and is left out.</summary>
     public const double ExtentFactor = 4, ExtentMargin = 10;
-    /// <summary>Boxes within this fraction of the seed box's size, and at least this many metres, join the framed piece.</summary>
     public const double JoinFraction = .25, MinimumJoin = 1;
     public const double Margin = 4;
-    /// <summary>Boxes split along their own axes into at most <see cref="GroundPieces"/> cells of this size to sample sloped ground.</summary>
     public const double GroundPiece = 10;
     public const int GroundPieces = 5;
-    /// <summary>Track within this height above terrain is ballast; higher track, such as on a bridge, is not ground.</summary>
     public const double BallastDepth = 1;
     public enum SurfaceHit { None, Terrain, Ballast }
-    /// <summary>Colliders of inventory objects on the terrain layer, such as coal heaps, are no ground: they would raise the frame floor to the object's top.</summary>
     public static SurfaceHit HitKind(bool terrainLayer, bool inventoryObject) => inventoryObject ? SurfaceHit.None : terrainLayer ? SurfaceHit.Terrain : SurfaceHit.Ballast;
-    /// <summary>Ground height from terrain raised to ballast within <see cref="BallastDepth"/>; carried track and track without terrain do not cut frames.</summary>
     public static double? Surface(double? terrain, IEnumerable<double>? track) {
         if (!terrain.HasValue || !Finite(terrain.Value)) return null;
         var surface = terrain.Value;
@@ -166,10 +147,6 @@ public static class ObjectMarkingGeometry {
         return surface;
     }
 
-    /// <summary>
-    /// Outlines follow serialized visibility and ignore runtime distance culling. Static-batched renderers lose their mesh when
-    /// culled, so their last-shown local bounds are moved to the current world space.
-    /// </summary>
     public static IReadOnlyList<WorldPoint>? RendererBox(bool shows, IReadOnlyList<WorldPoint>? visible, IReadOnlyList<WorldPoint>? own, IReadOnlyList<WorldPoint>? kept,
         Func<WorldPoint, WorldPoint>? toWorld) {
         if (shows) return visible;
@@ -177,10 +154,8 @@ public static class ObjectMarkingGeometry {
         if (kept == null || toWorld == null) return null;
         return kept.Select(toWorld).ToArray();
     }
-    /// <summary>Whether a renderer outlines; <paramref name="chain"/> runs from the renderer's object up to the scene root.</summary>
     public static bool Outlines(bool rendererEnabled, bool heldByCuller, IEnumerable<MarkingLink>? chain) =>
         (rendererEnabled || heldByCuller) && (chain == null || chain.All(link => link.ActiveSelf || link.OffThroughCuller));
-    /// <summary>Effects such as particles, VFX, lines, trails, billboards, and volumetric light beams extend past the object and are left out.</summary>
     public static ObjectMarkingBoxKind KindOf(bool effect, bool shadowsOnly, int lodLevel) =>
         effect ? ObjectMarkingBoxKind.Effect
         : shadowsOnly ? ObjectMarkingBoxKind.ShadowsOnly
@@ -189,10 +164,6 @@ public static class ObjectMarkingGeometry {
     public static ObjectMarkingFrame Frame(WorldPoint anchor, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> boxes,
         Func<WorldPoint, ClipPoint> project, ScreenRect view, List<BoxDecision>? decisions) =>
         Frame(anchor, camera, boxes, project, view, decisions, FrameDistance, null);
-    /// <summary>
-    /// Groups pass an infinite <paramref name="frameDistance"/> within group distance; <paramref name="whole"/> frames all boxes,
-    /// such as a root with child lamps.
-    /// </summary>
     public static ObjectMarkingFrame Frame(WorldPoint anchor, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> boxes,
         Func<WorldPoint, ClipPoint> project, ScreenRect view, List<BoxDecision>? decisions, double frameDistance, WorldBasis? orientation = null, bool whole = false) {
         if (boxes == null) throw new ArgumentNullException(nameof(boxes));
@@ -200,11 +171,6 @@ public static class ObjectMarkingGeometry {
         return Frame(PieceOf(anchor, boxes, orientation, whole), camera, project, view, decisions, frameDistance);
     }
     const string LargerReason = "its box is much larger than the marker's box", ApartReason = "its box is too far from the marker";
-    /// <summary>
-    /// The camera-independent framed piece around the anchor: the seed box under the anchor, else the box with the nearest surface,
-    /// nearest center, and smallest size, grows by joining nearby boxes. A whole object whose sets of boxes lie more than
-    /// <see cref="SpreadGap"/> apart gets no single frame, so clicks don't hit the empty terrain between them.
-    /// </summary>
     public static ObjectMarkingPiece PieceOf(WorldPoint anchor, IReadOnlyList<ObjectMarkingBox> boxes, WorldBasis? orientation = null, bool whole = false) {
         if (boxes == null) throw new ArgumentNullException(nameof(boxes));
         var kindNotes = new List<KeyValuePair<ObjectMarkingBox, string>>();
@@ -265,10 +231,6 @@ public static class ObjectMarkingGeometry {
         WorldRibbonGeometry.OutsideBox(box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z, project);
     static bool OutsideCorners(IReadOnlyList<WorldPoint> corners, Func<WorldPoint, ClipPoint> project) =>
         corners.All(Valid) && BoundsOf(corners) is { } bounds && OutsideView(bounds, project);
-    /// <summary>
-    /// Frames a kept piece for one camera. Without <paramref name="decisions"/>, a piece outside the view skips ground reads and
-    /// projection. Objects wholly below a surface, such as in tunnels, stay uncut; otherwise boxes buried under the surface are dropped.
-    /// </summary>
     public static ObjectMarkingFrame Frame(ObjectMarkingPiece kept, WorldPoint camera, Func<WorldPoint, ClipPoint> project, ScreenRect view, List<BoxDecision>? decisions,
         double frameDistance = FrameDistance) {
         if (kept == null) throw new ArgumentNullException(nameof(kept));
@@ -343,7 +305,6 @@ public static class ObjectMarkingGeometry {
     }
     static WorldPoint[] AxesOf(IReadOnlyList<WorldPoint> corners) => new[] { EdgeOf(corners, 1), EdgeOf(corners, 2), EdgeOf(corners, 4) };
     static double Length(WorldPoint v) => Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
-    /// <summary>The box along <paramref name="basis"/> around the valid points; corner index bits 0, 1, and 2 step along basis X, Y, and Z.</summary>
     public static WorldPoint[]? Enclose(IEnumerable<WorldPoint> points, WorldBasis basis) {
         var axes = Unit(basis);
         var min = new[] { Double.PositiveInfinity, Double.PositiveInfinity, Double.PositiveInfinity };
@@ -372,11 +333,6 @@ public static class ObjectMarkingGeometry {
         }
         return corners;
     }
-    /// <summary>
-    /// The box along the pieces' axes, turned upright to the least ground area when the axes stand. Scattered parts, such as clocks
-    /// and signs on an unmeshed building, keep the world-aligned box unless the turned box is at most <see cref="ScatterShare"/>
-    /// of its size or the pieces cover at least <see cref="CoherentShare"/> of its footprint.
-    /// </summary>
     public static WorldPoint[]? BoxAlongPieces(IEnumerable<IReadOnlyList<WorldPoint>?>? pieces, WorldBasis axes) {
         var list = pieces?.OfType<IReadOnlyList<WorldPoint>>().ToList() ?? new List<IReadOnlyList<WorldPoint>>();
         var builder = new BoxAlongBuilder(axes);
@@ -388,7 +344,6 @@ public static class ObjectMarkingGeometry {
         var covered = list.Sum(piece => piece.Count == 8 ? Footprint(piece) : 0);
         return ground > 0 && covered >= CoherentShare * ground ? alongBox : axisBox;
     }
-    /// <summary>Whether the pieces fall apart into clusters more than <see cref="SpreadGap"/> apart, such as scattered signs.</summary>
     public static bool Spread(IEnumerable<IReadOnlyList<WorldPoint>?>? pieces) {
         var boxes = new List<WorldBox>();
         foreach (var piece in pieces ?? Enumerable.Empty<IReadOnlyList<WorldPoint>?>())
@@ -418,7 +373,6 @@ public static class ObjectMarkingGeometry {
         for (int i = 0; i < 8; i++) if (a[i].X != b[i].X || a[i].Y != b[i].Y || a[i].Z != b[i].Z) return false;
         return true;
     }
-    /// <summary>Whether the axes stand upright within <see cref="StandsAngle"/> degrees; tilted objects keep their own axes.</summary>
     public static bool Stands(WorldBasis axes) {
         var up = Unit(axes)[1];
         return up.Y >= Math.Cos(StandsAngle * Math.PI / 180);
@@ -432,10 +386,6 @@ public static class ObjectMarkingGeometry {
     }
     public static string Yaw(IReadOnlyList<WorldPoint>? box) => box == null || box.Count != 8 ? "none" : Yaw(EdgeOf(box, 1), EdgeOf(box, 4));
     internal static WorldPoint EdgeOf(IReadOnlyList<WorldPoint> box, int bit) => new WorldPoint(box[bit].X - box[0].X, box[bit].Y - box[0].Y, box[bit].Z - box[0].Z);
-    /// <summary>
-    /// A turned upright box replaces the axis box when its size is at most <see cref="FitShare"/> of it: a pad 1.4 degrees off axis
-    /// turns, while a box 1 degree off axis or a round tank stays aligned. <see cref="FitSlack"/> metres keep thin boxes comparable.
-    /// </summary>
     public const double FitShare = .95, FitSlack = .1;
     internal static double Measure(IReadOnlyList<WorldPoint> box) =>
         (Length(EdgeOf(box, 1)) + FitSlack) * (Length(EdgeOf(box, 2)) + FitSlack) * (Length(EdgeOf(box, 4)) + FitSlack);
@@ -456,10 +406,6 @@ public static class ObjectMarkingGeometry {
         if (project == null) throw new ArgumentNullException(nameof(project));
         return GroupFrame(GroupPieceOf(anchors, frames, orientation, listed), camera, ground, project, view);
     }
-    /// <summary>
-    /// The group's box over its members' framed boxes. A member's anchor counts only when it has no boxes, so an offset group pivot
-    /// does not stretch the box; members whose <paramref name="listed"/> flag is false, such as invisible detection spans, are left out.
-    /// </summary>
     public static ObjectMarkingGroupPiece GroupPieceOf(IReadOnlyList<WorldPoint> anchors, IReadOnlyList<ObjectMarkingFrame?>? frames, WorldBasis? orientation,
         IReadOnlyList<bool>? listed = null) {
         if (anchors == null) throw new ArgumentNullException(nameof(anchors));
@@ -472,7 +418,6 @@ public static class ObjectMarkingGeometry {
         }
         return GroupPiece(held, orientation, Sources(anchors, frames), listed?.ToArray());
     }
-    /// <summary>The box over the moving parts; their bounds and positions are given in the group's own frame, so the box turns with it.</summary>
     public static ObjectMarkingGroupPiece MovingGroupPiece(IEnumerable<(WorldPoint Position, IReadOnlyList<WorldPoint>? Bounds, bool Moves)> parts) {
         var held = parts.Where(part => part.Moves).Select(part => part.Bounds is { Count: > 0 } bounds ? bounds : new[] { part.Position }).ToArray();
         return GroupPiece(held.Length == 0 ? new[] { new[] { default(WorldPoint) } } : held, null, null, null);
@@ -482,11 +427,6 @@ public static class ObjectMarkingGeometry {
         var spread = sources != null && box != null && held.Count > 1 && Spread(held);
         return new ObjectMarkingGroupPiece(box, CenterOf(box) ?? default, spread, sources, orientation, listed);
     }
-    /// <summary>
-    /// A grade crossing's frame: one upright box that holds every part the outliner lists for the crossing. <paramref name="along"/>
-    /// is the direction of a crossing pad, which lies along its track, so the box lies along the crossing whatever way its controller
-    /// or its holder is turned. Without a pad the box fits the parts.
-    /// </summary>
     public static ObjectMarkingGroupPiece CrossingPiece(IEnumerable<IReadOnlyList<WorldPoint>?>? parts, WorldPoint? along) {
         var held = parts?.OfType<IReadOnlyList<WorldPoint>>().Where(part => part.Any(Valid)).ToList() ?? new List<IReadOnlyList<WorldPoint>>();
         WorldPoint[]? box = null;
@@ -506,10 +446,6 @@ public static class ObjectMarkingGeometry {
         }
         return sources;
     }
-    /// <summary>
-    /// Frames a kept group piece for one camera. The distance comes from the uncut box, so the mode switch and the marker agree;
-    /// beyond the frame distance a group shows only its marker at the uncut box center.
-    /// </summary>
     public static GroupMarking GroupFrame(ObjectMarkingGroupPiece kept, WorldPoint camera, Func<double, double, double?>? ground, Func<WorldPoint, ClipPoint> project,
         ScreenRect view, bool showDetails = false) {
         if (kept == null) throw new ArgumentNullException(nameof(kept));
@@ -538,7 +474,6 @@ public static class ObjectMarkingGeometry {
         }
         return WorldRibbonGeometry.Hull(grown);
     }
-    /// <summary>Grows an outline to the least visible size, so tiny or distant objects aren't hidden behind their own marker.</summary>
     public static IReadOnlyList<ScreenPoint> VisibleOutline(IReadOnlyList<ScreenPoint> outline) {
         if (outline.Count == 0) return outline;
         double left = outline.Min(q => q.X), right = outline.Max(q => q.X), top = outline.Min(q => q.Y), bottom = outline.Max(q => q.Y);
@@ -549,28 +484,19 @@ public static class ObjectMarkingGeometry {
         return WorldRibbonGeometry.Hull(all);
     }
     public const string ControllerFamily = "Grade crossing controller";
-    /// <summary>Whether a family's roots, such as scene-object groups, crossing controllers, and controllerless crossings, frame all descendant renderers.</summary>
     public static bool FramesWhole(string family) => FamilyDescriptors.ByName(family)?.FramesWhole == true;
-    /// <summary>Crossing controllers and crossing objects leave track markers (whistle signs) and track spans (invisible spans) out of whole framing.</summary>
     public static bool BelongsInWholeFrame(string family, IEnumerable<string>? families) {
         var id = SceneFamilies.Parse(family);
         return (id != FamilyId.CrossingController && id != FamilyId.CrossingObject) || families == null
             || !families.Any(f => { var member = SceneFamilies.Parse(f); return member == FamilyId.TrackMarker || member == FamilyId.TrackSpan; });
     }
-    /// <summary>A world anchor in front of the camera projects directly, so a large clipped frame doesn't drag the marker.</summary>
     public static ScreenPoint MarkerScreen(bool inFront, double x, double y, ScreenRect rect) =>
         inFront ? new ScreenPoint(x, y) : new ScreenPoint(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
-    /// <summary>Boxless objects still show a padded marker frame within <see cref="FrameDistance"/>.</summary>
     public static bool FramesMarker(double distance) => distance <= FrameDistance;
     public static IReadOnlyList<ScreenPoint> MarkerOutline(double x, double y) {
         var half = MarkerSize / 2 + MarkerMargin;
         return new[] { new ScreenPoint(x - half, y - half), new ScreenPoint(x + half, y - half), new ScreenPoint(x + half, y + half), new ScreenPoint(x - half, y + half) };
     }
-    /// <summary>
-    /// The frame of a hovered mark: its own outline when that encloses <paramref name="clear"/>, the box around its marker that
-    /// the frame's inward stroke and a gap need, else the convex hull of both. The frame is then never narrower than the mark,
-    /// and nothing of it lies between the box and the marker.
-    /// </summary>
     public static IReadOnlyList<ScreenPoint> HoverFrame(IReadOnlyList<ScreenPoint>? outline, ScreenRect clear) {
         var corners = new[] {
             new ScreenPoint(clear.X, clear.Y), new ScreenPoint(clear.Right, clear.Y),
@@ -579,7 +505,6 @@ public static class ObjectMarkingGeometry {
         if (outline is { Count: >= 3 } && corners.All(corner => Contains(outline, corner.X, corner.Y))) return outline;
         return WorldRibbonGeometry.Hull((outline ?? Array.Empty<ScreenPoint>()).Concat(corners).ToList());
     }
-    /// <summary>Whether a screen point lies inside a convex outline.</summary>
     public static bool Contains(IReadOnlyList<ScreenPoint>? outline, double x, double y) {
         if (outline == null || outline.Count < 3) return false;
         var sign = 0;
@@ -592,7 +517,6 @@ public static class ObjectMarkingGeometry {
         }
         return true;
     }
-    /// <summary>Inward-facing edge strips of <paramref name="weight"/> pixels around the outline.</summary>
     public static IReadOnlyList<ScreenTriangle> OutlineStroke(IReadOnlyList<ScreenPoint>? outline, double weight) {
         var triangles = new List<ScreenTriangle>();
         if (outline == null || outline.Count < 3) return triangles;
@@ -727,11 +651,9 @@ public static class ObjectMarkingGeometry {
     static double Square(WorldPoint a, WorldPoint b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z);
     static double Size(ObjectMarkingBox box) => 2 * Math.Max(box.Extents.X, Math.Max(box.Extents.Y, box.Extents.Z));
     public const double MarkerSize = 24, MarkerMargin = 4;
-    /// <summary>A hollow square marks a group and a plus marks an object.</summary>
     public static IReadOnlyList<ScreenRect> MarkerSymbol(bool group) => group ? GroupSymbol : PlusSymbol;
     static readonly IReadOnlyList<ScreenRect> GroupSymbol = Array.AsReadOnly(new[] { new ScreenRect(-5, -5, 10, 2), new ScreenRect(-5, 3, 10, 2), new ScreenRect(-5, -5, 2, 10), new ScreenRect(3, -5, 2, 10) }),
         PlusSymbol = Array.AsReadOnly(new[] { new ScreenRect(-5, -1, 10, 2), new ScreenRect(-1, -5, 2, 10) });
-    /// <summary>Grows a frame to the least visible size, so tiny or distant objects aren't hidden behind their own marker.</summary>
     public static ScreenRect VisibleFrame(ScreenRect frame) {
         var least = MarkerSize + 2 * MarkerMargin;
         double width = Math.Max(frame.Width, least), height = Math.Max(frame.Height, least);
@@ -741,11 +663,6 @@ public static class ObjectMarkingGeometry {
     public const double LabelGap = 4, LabelStack = 2;
     public static ScreenRect LabelUnder(ScreenRect marker, double width, double height, ScreenRect screen, IReadOnlyList<ScreenRect>? placed) =>
         LabelUnder(marker, width, height, screen, placed, null);
-    /// <summary>
-    /// Stacks a label centered below its marker, flipping above when the screen bottom clips it. <paramref name="blocked"/> holds
-    /// native panels and other markers; candidate places beside them come only from blockers found in earlier rounds, so many
-    /// markers don't cost a check against every pair, and the search stops once a round finds no new blocker.
-    /// </summary>
     public static ScreenRect LabelUnder(ScreenRect marker, double width, double height, ScreenRect screen, IReadOnlyList<ScreenRect>? placed, IReadOnlyList<ScreenRect>? blocked) {
         bool Overlaps(ScreenRect a, ScreenRect b) => a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
         ScreenRect Box(double left, double top) => ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height));

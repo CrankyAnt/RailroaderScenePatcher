@@ -6,10 +6,6 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>
-/// Numbers shared-path objects west to east along <see cref="MainLine"/>, or along <see cref="AlarkaBranch"/> when every point is
-/// closer to it. When the chain has fewer than two places, it orders by map X, then Z.
-/// </summary>
 public static class SharedPathSequence {
     public static readonly IReadOnlyList<string> MainLine = new[] {
         "Andrews", "Rhodo", "Topton", "Nantahala", "Hewitt", "Wesser", "Almond", "McClain", "Alarka Jct", "Hemingway", "Bryson", "Ela", "Whittier", "Wilmot", "Barker's Creek", "Dillsboro", "Sylva" };

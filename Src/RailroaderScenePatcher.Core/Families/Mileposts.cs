@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>The milepost values an edit must preserve: prefix, origin flag, mileage, display text, model and prefix origin cache.</summary>
 public sealed class MilepostState {
     public const string NotCached = "not cached";
     public static string CachedAs(string? origin) => "cached as " + (origin ?? "no origin milepost");

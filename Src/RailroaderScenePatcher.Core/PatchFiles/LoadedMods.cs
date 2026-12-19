@@ -18,10 +18,8 @@ public sealed class LoadedMod {
         Dependencies = (dependencies ?? Enumerable.Empty<string?>()).OfType<string>().Where(d => !String.IsNullOrWhiteSpace(d)).Distinct(StringComparer.Ordinal).ToArray();
     }
     public PatchSource Source { get; }
-    /// <summary>The scene patch file text, or null when it couldn't be read; <see cref="Error"/> is then set.</summary>
     public string? Json { get; }
     public IReadOnlyList<string> Dependencies { get; }
-    /// <summary>The Map Editor's edit target, which loads before Save adds the patcher dependency.</summary>
     public bool EditTarget { get; }
     public string? Error { get; }
     public bool DeclaresPatcher => Dependencies.Contains(PatcherId, StringComparer.Ordinal);
@@ -47,7 +45,6 @@ public sealed class LoadedScenePatchFile {
     public ScenePatchFileResult? Result { get; internal set; }
     public string? Skipped { get; internal set; }
     public string? PresentationError { get; internal set; }
-    /// <summary>The file's map ID, or null when the file is unreadable or declares another format version.</summary>
     public string? MapId {
         get {
             try { return Mod.Json == null || ScenePatchFile.FormatProblem(Mod.Json) != null ? null : (string?)JObject.Parse(Mod.Json)["sourceMap"]?["mapId"]; }
@@ -63,7 +60,6 @@ public sealed class LoadedScenePatchFile {
         var map = MapId;
         return map != null && maps.Count != 0 && !maps.Contains(map, StringComparer.Ordinal);
     }
-    /// <summary>The player-mode log warning, or null when the Log window already shows the failure or the file targets another map.</summary>
     public string? Warning(IReadOnlyList<string>? mapIds) {
         var maps = mapIds ?? Array.Empty<string>();
         var name = (Mod.Source.Name ?? Mod.Source.Identifier) + " [" + Mod.Source.Identifier + "]";
@@ -103,7 +99,6 @@ public sealed class LoadedScenePatchFile {
     }
 }
 public interface IOverlapNotices { void Notice(OverlapNotice notice); }
-/// <summary>An informational overlap warning; it never fails or stops load-order application.</summary>
 public sealed class OverlapNotice {
     internal OverlapNotice(string key, TargetIdentity target, IReadOnlyList<LoadedMod> mods) {
         Key = key; Target = target; Mods = mods.Select(p => p.Source).ToArray();

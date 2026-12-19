@@ -12,19 +12,11 @@ namespace RailroaderScenePatcher.Core.Editing;
 public enum CullerKind { Simple, Renderer, GameObject }
 
 public static class CullingActivity {
-    /// <summary>Whether a culled object is active.</summary>
-    /// <param name="desired">Whether the object should be enabled at all.</param>
-    /// <param name="always">True when no simple culler sits at or above the object.</param>
-    /// <param name="need">The visibility of the spheres the object follows.</param>
-    /// <param name="gate">The visibility of the sphere that took the object over from a GameObject culler.</param>
-    /// <param name="below">The visibility of the own spheres of moved parts underneath the object.</param>
     public static bool Active(bool desired, bool always, IEnumerable<bool> need, bool gate = true, IEnumerable<bool>? below = null) =>
         desired && ((gate && (always || (need != null && need.Any(visible => visible)))) || (below != null && below.Any(visible => visible)));
     public static bool Desired(bool activeSelf, bool? controlled) => controlled ?? activeSelf;
-    /// <summary>Whether a culler, rather than the serialized state, has switched the object off, so that an object with an own desired state or one a culler shows counts as enabled.</summary>
     public static bool OffThroughCuller(bool? ownDesired, bool simpleSwitches, bool simpleShows, IEnumerable<(bool Listed, bool Visible)> listing) =>
         ownDesired ?? ((simpleSwitches && !simpleShows) || (listing != null && listing.Any(culler => culler.Listed && !culler.Visible)));
-    /// <summary>Whether a culler shows its objects. The game's simple cullers ignore distance bands, and its GameObject cullers in distance-band mode ignore visibility.</summary>
     public static bool Shows(CullerKind kind, bool distanceBandMode, bool visible, int band, int visibleBand) =>
         kind == CullerKind.Simple ? visible : kind == CullerKind.GameObject && distanceBandMode ? band <= visibleBand : visible && band <= visibleBand;
 }
@@ -93,7 +85,6 @@ public sealed class PlannedHandOver {
     public IReadOnlyList<KeyValuePair<object, string?>> Follows { get; }
 }
 public sealed class CullingPlan {
-    /// <summary>The largest distance outside a sphere's radius at which a point still counts as enclosed.</summary>
     public const double Tolerance = 0.01;
     readonly List<PlannedRegion> regions = new List<PlannedRegion>();
     readonly List<PlannedNode> nodes = new List<PlannedNode>();
@@ -125,12 +116,6 @@ public sealed class CullingPlan {
         }
         return true;
     }
-    /// <summary>Plans the spheres, hand-overs and hooks that keep moved parts culled like their group.</summary>
-    /// <param name="group">The group root.</param>
-    /// <param name="observed">The observed group.</param>
-    /// <param name="moved">The edited parts.</param>
-    /// <param name="presence">Returns the world bounds corners of an object, without the listed sub-branches.</param>
-    /// <param name="anchor">Returns a fallback point for an object without bounds.</param>
     public static CullingPlan Compute(object group, GroupObservation observed, IEnumerable<object> moved, Func<object, IReadOnlyList<object>, IReadOnlyList<IReadOnlyList<double>>> presence, Func<object, IReadOnlyList<double>?>? anchor = null) {
         if (observed == null) throw new ArgumentNullException(nameof(observed));
         var plan = new CullingPlan();
@@ -308,9 +293,7 @@ public interface ICullingHost {
     bool Alive(object target);
     bool Started(object culler);
     bool Visible(object simpleCuller);
-    /// <summary>Hooks a simple culler. When <paramref name="changed"/> returns false, the game's own handler takes over again.</summary>
     object Hook(object simpleCuller, bool replace, Func<bool> changed);
-    /// <summary>Removes a hook; false when another handler replaced it, so that the hook stays installed and passes through to the game.</summary>
     bool Unhook(object simpleCuller, object hook);
     object? Register(object culler, CullerKind kind, object owner, IReadOnlyList<double> centre, double radius, Action<bool> changed);
     bool Live(object registration);

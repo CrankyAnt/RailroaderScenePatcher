@@ -99,7 +99,6 @@ public sealed class MarkerIdHolders {
         return ReferenceReadout.Id(ReferenceKind.Marker, Id, ReferenceStatus.Ambiguous) + " is shared with "
             + (others == 1 ? "1 other scene marker" : others + " other scene markers") + ". " + ReplacementMarkerIds.Offer;
     }
-    /// <summary>Describes a state mismatch without reload advice, because reloading registers the duplicate IDs the same way again.</summary>
     public string Mismatch(object self, string difference) => "The marker's state does not match its location and activity (" + difference + "). " + Refusal(self);
     public IReadOnlyList<string> Dependencies(object self, bool offer = false) {
         if (!Duplicate) return Array.Empty<string>();
@@ -125,11 +124,9 @@ public sealed class ReferenceField {
     public string Name { get; }
     public bool Relevant { get; }
     internal object? ReadValue(object owner) => readOwner(owner);
-    /// <summary>Whether Unity serializes the field, so that it holds the scene state the map ships with rather than runtime state.</summary>
     public bool Serialized { get; }
 }
 public sealed class ReferenceScan {
-    /// <summary>Unity serializes a writable instance field that is not marked NonSerialized and is public or marked SerializeField.</summary>
     public static bool IsSerialized(bool writableInstance, bool notSerialized, bool isPublic, bool serializeField) =>
         writableInstance && !notSerialized && (isPublic || serializeField);
     readonly Dictionary<object, List<KeyValuePair<object, string>>> holders = new Dictionary<object, List<KeyValuePair<object, string>>>(ByIdentity.Instance);
@@ -225,7 +222,6 @@ public sealed class ReferenceScan {
     }
     public string? Refusal(object target, Func<object, string, bool> allowed, Func<object, string> label) => RefusalDetail(target, allowed, label)?.Detail;
 }
-/// <summary>Walks the holders once, on the first query. Objects found before the walk's first error are held; a query for any other object rethrows that error.</summary>
 public sealed class HolderIndex {
     readonly Func<IEnumerable<object>> walk;
     HashSet<object>? held;
@@ -243,7 +239,6 @@ public sealed class HolderIndex {
         return false;
     }
 }
-/// <summary>The track-group activity of a marker: the game's TrackRelativePosition subscribes to track-group events, and an explicit disable replaces that activation with a hold.</summary>
 public sealed class GroupActivity {
     public GroupActivity(bool held, bool observing, string? observedGroup, int subscriptions, bool locationResolves, string? locationGroup, bool groupEnabled) {
         Held = held; Observing = observing; ObservedGroup = observedGroup; Subscriptions = subscriptions;
@@ -260,7 +255,6 @@ public sealed class GroupActivity {
 public interface ITrackMarkerWorld : IDisableRefusal {
     IEnumerable<string> MapIds { get; }
     IReadOnlyList<object> Resolve(TargetIdentity identity);
-    /// <summary>The components that decide whether the patcher edits the object as a generic track marker.</summary>
     MarkerShape Shape(object marker);
     string? PatternProblem(object marker);
     TrackLocation? Location(object marker);
@@ -268,7 +262,6 @@ public interface ITrackMarkerWorld : IDisableRefusal {
     IReadOnlyList<MarkerRegistration> Registrations(object marker);
     MarkerIdHolders IdHolders(object marker);
     bool Registers(object marker);
-    /// <summary>Writes the serialized location and its dependent caches without changing the graph registration.</summary>
     void SetLocation(object marker, TrackLocation? location);
     void RefreshDependents(object marker);
     string? DependentProblem(object marker);
@@ -329,11 +322,6 @@ public static class ReplacementMarkerIds {
     internal static string? CheckNewUse(SceneTargetHandler scene, object source, string id) =>
         scene == null || !scene.SupportsMarkerId ? NotSupported : scene.NewMarkerIdRefusal(source, id);
 
-    /// <summary>
-    /// The start of a generated ID: the ID prefix and its separator. A code in the style of the base-game map's own marker IDs follows,
-    /// which the game draws (Core.IdGenerator.TrackMarkers) as M and three random lowercase letters and digits, such as M0gi.
-    /// The code draws six characters instead, for 36^6 combinations, because every mod's generated IDs share the default prefix.
-    /// </summary>
     public static string GeneratedPrefix => IdPrefix.Current + IdPrefix.Separator;
     public const string GeneratedCodeLetter = "M", GeneratedCharacters = "abcdefghijklmnopqrstuvwxyz0123456789";
     public const int GeneratedDraws = 6, GenerationAttempts = 64;

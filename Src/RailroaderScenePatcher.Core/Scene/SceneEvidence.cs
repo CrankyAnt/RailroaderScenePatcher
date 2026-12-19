@@ -7,15 +7,10 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>Game data the name-free rules read besides the hierarchy, in map coordinates, read before any patch moves an object.</summary>
 public interface ISceneEvidence {
-    /// <summary>The axis-aligned box of the node's own serialized renderers and colliders, or null.</summary>
     SceneBox? BoxOf(IHierarchyNode node);
-    /// <summary>The catalogue tags of the node's PropInstance, or null.</summary>
     IReadOnlyList<string>? PropTags(IHierarchyNode node);
-    /// <summary>Ops spans as the game's own span points, typed by the industry component or passenger stop that lists them.</summary>
     IReadOnlyList<SpanEvidence> Spans { get; }
-    /// <summary>Every track segment curve as sampled points.</summary>
     IReadOnlyList<TrackEvidence> Track { get; }
 }
 public sealed class SceneBox {
@@ -36,7 +31,6 @@ public sealed class SceneBox {
 public sealed class SpanEvidence {
     const double Step = 1;
     readonly double x0 = Double.PositiveInfinity, x1 = Double.NegativeInfinity, z0 = Double.PositiveInfinity, z1 = Double.NegativeInfinity;
-    /// <summary>Takes the points along the span's own extent and fills them in to at most 1 m apart, so a box between two points still measures.</summary>
     public SpanEvidence(string kind, IReadOnlyList<double[]> points) {
         Kind = kind;
         var filled = new List<double[]>();
@@ -62,7 +56,6 @@ public sealed class SpanEvidence {
     internal double Z0 => z0;
     internal double Z1 => z1;
 }
-/// <summary>One track segment as sampled points, with its extent, so a box far from the segment skips its points.</summary>
 public sealed class TrackEvidence {
     readonly double x0 = Double.PositiveInfinity, x1 = Double.NegativeInfinity, z0 = Double.PositiveInfinity, z1 = Double.NegativeInfinity;
     public TrackEvidence(IReadOnlyList<double[]> points) {
@@ -145,7 +138,6 @@ sealed class EvidenceGrid {
     }
 }
 
-/// <summary>The name-free traits of a scene object's serialized subtree.</summary>
 public sealed class SceneTraits {
     public SceneBox? Box { get; set; }
     public int Renderers { get; set; }
@@ -158,13 +150,9 @@ public sealed class SceneTraits {
     IHierarchyNode? source;
     bool signKindRead;
     string? signKind;
-    /// <summary>The sign kind the boards' shown text or names give, or null; worked out on first read.</summary>
     public string? SignKind { get { if (!signKindRead) { signKind = source == null ? null : SceneObjectRules.WordKind(source); signKindRead = true; } return signKind; } }
-    /// <summary>The nearest distance from the box to a span of each kind, for spans within 30 m.</summary>
     public Dictionary<string, double> Near { get; } = new Dictionary<string, double>(StringComparer.Ordinal);
-    /// <summary>The carried rail length over the box, for rails within 30 m.</summary>
     public double CarriedTrack { get; set; }
-    /// <summary>The nearest distance from the box to any rail, for rails within 30 m.</summary>
     public double Track { get; set; } = Double.PositiveInfinity;
 
     const double SpanReach = 30, TrackStep = 2;
@@ -218,10 +206,6 @@ public sealed class SceneTraits {
 public static class TraitRules {
     public const double LampFoot = 3, PlatformHeight = 3, PlatformFoot = 4, BoardFoot = 1, BoardLow = 1.5, BoardHigh = 3.5, PassengerReach = 6, RepairReach = 10, LoadingReach = 15, DockReach = 3, TrackReach = 10, CarriedLength = 4;
     public const string FlagStops = "Flag stops", Depots = "Depots", LampPosts = "Lamp posts", Spotlights = "Spotlights";
-    /// <summary>
-    /// Span kinds where a placed car is loaded or unloaded and then collected, team tracks included (Model.Ops.TeamTrack is an
-    /// IndustryComponent that loads or unloads like the others); not interchanges or construction deliveries.
-    /// </summary>
     public static readonly IReadOnlyList<string> LoadingKinds = Array.AsReadOnly(new[] { "IndustryLoader", "IndustryUnloader", "InterchangedIndustryLoader", "FormulaicIndustryComponent", "TeleportLoadingIndustry", "IndustrySeller", "TeamTrack" });
     static readonly string[] PassengerKinds = { "PassengerStop" }, RepairKinds = { "RepairTrack" };
 
@@ -229,7 +213,6 @@ public static class TraitRules {
     public static SceneClass? Station(SceneTraits t) => t.StationProp || t.Clock || t.NameBoard
         ? SceneClassification.Class(SceneObjectCategories.Stations, t.StationProp && t.SmallProp ? FlagStops : Depots) : null;
 
-    /// <summary>Returns the class and the rule that decided it, or nulls when no rule decides.</summary>
     public static (SceneClass? Class, string? Rule) Decide(SceneTraits t) {
         var box = t.Box;
         if (t.StationProp) return (Station(t), "prop tag station");

@@ -28,5 +28,5 @@ Repository-specific C# and Unity rules for `RailroaderScenePatcher`. Follow thes
 
 ## Comment enforcement
 
-- `Test-CodeHygiene.ps1` permits only SPDX headers and `///` XML docs on `public` contracts (and `protected`, not `private protected`, members of `public` classes); `///` on `internal`/`private` members or inside method bodies fails CI.
+- `Test-CodeHygiene.ps1` permits only SPDX headers and approved `Tests/CodeChecks/allowed-comments.json` entries in `Src/` and `Tests/`; `///` XML docs fail CI like any other comment.
 - Record genuine non-obvious Railroader, Unity, or Harmony constraints that code cannot express in `docs/development/` or via an approved entry in `Tests/CodeChecks/allowed-comments.json` instead of leaving unapproved inline comments or silently discarding the constraint.

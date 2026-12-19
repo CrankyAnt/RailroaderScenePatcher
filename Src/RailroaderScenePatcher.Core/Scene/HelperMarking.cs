@@ -6,15 +6,12 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>A presentation-only marker at the pivot, and a collider frame, for an invisible object; never saved to the scene or a scene patch file.</summary>
 public sealed class HelperMarking {
     internal HelperMarking(WorldPoint pivot, ScreenPoint? marker, ScreenRect? frame, IReadOnlyList<ScreenPoint>? outline, double distance, bool colliderFrame) {
         Pivot = pivot; Marker = marker; Frame = frame; Outline = outline; Distance = distance; ColliderFrame = colliderFrame;
     }
     public WorldPoint Pivot { get; }
-    /// <summary>The marker's pixel centre from the top left; null behind the camera or when not finite.</summary>
     public ScreenPoint? Marker { get; }
-    /// <summary>Null beyond the frame distance, or when neither the colliders nor the marker are in view.</summary>
     public ScreenRect? Frame { get; }
     public IReadOnlyList<ScreenPoint>? Outline { get; }
     public bool ColliderFrame { get; }
@@ -32,11 +29,9 @@ public readonly struct HelperCollider {
 }
 
 public static class HelperMarkers {
-    /// <summary>Shows the helper marker only once renderer kinds are read and no unseen static-batched renderer could appear.</summary>
     public static bool Shows(ObjectMarkingFrame renderers, bool waits, int unseen) =>
         !waits && unseen == 0 && (renderers == null || !renderers.Bounds.HasValue);
 
-    /// <summary>Picks the framing colliders: never terrain colliders, and triggers only without a solid collider, because trigger zones extend past the object.</summary>
     public static IReadOnlyList<int> Framing(IReadOnlyList<HelperCollider> colliders) {
         var counted = new List<int>();
         if (colliders == null) return counted;
@@ -46,7 +41,6 @@ public static class HelperMarkers {
         return solid.Count != 0 ? solid : counted;
     }
 
-    /// <summary>Boxes the framing colliders and skips a collider whose corners can't be read instead of failing the whole object.</summary>
     public static IReadOnlyList<ObjectMarkingBox> ColliderBoxes(IReadOnlyList<int> framing, Func<int, IReadOnlyList<WorldPoint>?> corners) {
         if (corners == null) throw new ArgumentNullException(nameof(corners));
         var boxes = new List<ObjectMarkingBox>();
@@ -61,7 +55,6 @@ public static class HelperMarkers {
         return boxes;
     }
 
-    /// <summary>Marks an invisible object without a ground cut, so the helper frame shows the exact collider bounds.</summary>
     public static HelperMarking Mark(WorldPoint pivot, WorldPoint camera, IReadOnlyList<ObjectMarkingBox> colliders, Func<WorldPoint, ClipPoint> project,
         ScreenRect view, double frameDistance = ObjectMarkingGeometry.FrameDistance, WorldBasis? orientation = null) {
         if (project == null) throw new ArgumentNullException(nameof(project));

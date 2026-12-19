@@ -17,39 +17,27 @@ public interface IHierarchyNode {
     IHierarchyNode? Parent { get; }
     IReadOnlyList<string> Components { get; }
     bool Physical { get; }
-    /// <summary>False for runtime-created objects not serialized in the scene.</summary>
     bool Serialized { get; }
     bool HasFamily { get; }
     bool LodLevel { get; }
-    /// <summary>Animated transforms, such as clock hands and gauge needles, move every frame.</summary>
     bool Animated { get; }
     bool DirectionalLight { get; }
     bool Collider { get; }
     bool PatcherOwned { get; }
-    /// <summary>The scene object a mod object was duplicated from; null for every other object.</summary>
     IHierarchyNode? Source { get; }
     IReadOnlyList<IHierarchyNode> ConstructionTargets { get; }
-    /// <summary>Read only for crossing pads of an unprotected crossing.</summary>
     string? MarkerId { get; }
     string? MarkerType { get; }
     string? SynchronizedText { get; }
-    /// <summary>Text the node's own text renderer shows, or null.</summary>
     string? ShownText { get; }
     int? Layer { get; }
     IReadOnlyList<IHierarchyNode> Children { get; }
 }
 public enum PartDisposition { Part, ExistingFamily, NotListed }
-/// <summary>Why the inspection checked a scene object but gives it no row of its own.</summary>
 public enum UnlistedRule {
-    /// <summary>Any rule other than <see cref="RuntimeObject"/>.</summary>
     Other,
-    /// <summary>The game creates the object while the map runs; see <see cref="SceneObjectRules.RuntimeObject"/>.</summary>
     RuntimeObject,
 }
-/// <summary>
-/// The rule that decides a part verdict. Ambiguous, Animated and CrossbuckModel also hold for the whole
-/// subtree below the object; CullerOnly parts resolve to a refusal.
-/// </summary>
 public enum PartRule { None, Scope, RuntimeObject, Animated, Ambiguous, LodLevel, CullerOnly, NoPresence, CrossbuckModel }
 public sealed class PartVerdict {
     readonly SceneObjectRules.ScopeRule scope;
@@ -62,7 +50,6 @@ public sealed class PartVerdict {
     public string? GroupPath { get; }
     public PartDisposition Disposition { get; }
     public PartRule Rule { get; }
-    /// <summary>The sentence that names <see cref="Rule"/> for display; null for a listed part or an existing family.</summary>
     public string? Reason => Rule switch {
         PartRule.Scope => SceneObjectRules.ScopeText(scope),
         PartRule.RuntimeObject => SceneObjectRules.RuntimeObject,
@@ -74,19 +61,16 @@ public sealed class PartVerdict {
         PartRule.CrossbuckModel => SceneObjectRules.CrossbuckModels,
         _ => null,
     };
-    /// <summary>The rule that keeps the part out of the list; null for a listed part or an existing family.</summary>
     public UnlistedRule? Unlisted => Disposition != PartDisposition.NotListed ? null
         : Rule == PartRule.RuntimeObject || (Rule == PartRule.Scope && scope == SceneObjectRules.ScopeRule.RuntimeObject) ? UnlistedRule.RuntimeObject
         : UnlistedRule.Other;
     public bool Separate => Disposition != PartDisposition.NotListed && GroupPath == null;
     internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scope);
 }
-/// <summary>A renderer the game draws from a combined static-batch mesh, with the component type names of its object.</summary>
 public readonly struct StaticBatchedRenderer(string name, IEnumerable<string> components) {
     public string Name { get; } = name;
     public bool LakeSurface { get; } = components.Contains(SceneObjectRules.LakeSurface);
 }
-/// <summary>Rail and road bridges can follow track; only rail bridges can hold a construction controller.</summary>
 public enum BridgeKind { None, Rail, Road }
 public enum GroupDisposition { Group, InspectionOnly, ExistingFamily, NotListed, GroupHolder }
 public sealed class SceneObjectVerdict {
@@ -95,25 +79,19 @@ public sealed class SceneObjectVerdict {
         bool runtimeObject = false) {
         Node = node; Path = path; Disposition = disposition; Reason = reason; RefusalCode = refusalCode; this.runtimeObject = runtimeObject;
     }
-    /// <summary>The rule that keeps the object out of the list; null when it is listed as a group, for inspection, or through its own family.</summary>
     public UnlistedRule? Unlisted => Disposition is GroupDisposition.Group or GroupDisposition.InspectionOnly or GroupDisposition.ExistingFamily ? null
         : runtimeObject ? UnlistedRule.RuntimeObject : UnlistedRule.Other;
-    /// <summary>True when <see cref="Reason"/> is a full sentence explaining why the group is inspection-only.</summary>
     public bool ReasonIsSentence => Disposition == GroupDisposition.InspectionOnly;
     public RefusalCode RefusalCode { get; }
     public IHierarchyNode Node { get; }
     public string Path { get; }
     public GroupDisposition Disposition { get; }
     public string? Reason { get; }
-    /// <summary>Null for an unrecognised inspection-only group or a non-group; listed unrecognised groups use Unclassified.</summary>
     public string? Category { get; internal set; }
     public string? Kind { get; internal set; }
-    /// <summary>The bridge kind, read from the unpatched state by structure or by the track the object carries; edit rules read only this kind, never the category.</summary>
     public BridgeKind Bridge { get; internal set; }
-    /// <summary>Unprotected-crossing crossbuck: its own group under Grade crossing whose LOD models are not parts.</summary>
     public bool Crossbuck { get; internal set; }
     public string? PadMarkerId { get; internal set; }
-    /// <summary>The group moves as a whole, but enabling or disabling it is refused to keep track marker registrations intact.</summary>
     public bool HoldsTrackMarkers { get; internal set; }
 }
 public static class SceneObjectCategories {
@@ -131,11 +109,8 @@ public static class SceneObjectRules {
     public const string NoPhysicalPresence = "Objects without physical presence", RuntimeObject = "Objects the game creates while running",
         NativeMapData = "Native track spans, passenger stops, industries, native spawns, turntables, and other native map data", MapLabel = "Map labels",
         BuilderPhotoRig = "Builder photo rig", NoFunction = "Objects without a model or function in the game";
-    /// <summary>Visual effects, such as particles and VFX Graph fireflies, draw non-physical geometry and do not grant presence.</summary>
     public static readonly IReadOnlyList<string> EffectRenderers = Array.AsReadOnly(new[] { "UnityEngine.ParticleSystemRenderer", "UnityEngine.VFX.VFXRenderer" });
-    /// <summary>Colliders, lights, or non-effect renderers give an object physical presence.</summary>
     public static bool GivesPresence(string type, bool renderer, bool collider, bool light) => collider || light || (renderer && !EffectRenderers.Contains(type));
-    /// <summary>Game-spawned objects from Map.json, edited by the native map editor.</summary>
     public const string MapObject = "Game.MapObjectActivation";
     public const string WorldTransformer = "Helpers.WorldTransformer";
     public const string SetupDescriptor = "Game.Progression.SetupDescriptor";
@@ -169,7 +144,6 @@ public static class SceneObjectRules {
     };
     static SceneObjectVerdict OutOfScope(IHierarchyNode node, string path, ScopeRule scope) =>
         new SceneObjectVerdict(node, path, GroupDisposition.NotListed, ScopeText(scope), runtimeObject: scope == ScopeRule.RuntimeObject);
-    /// <summary>True when the mod may list the node: no scope rule excludes it. A starter placement keeps its setup descriptor in scope.</summary>
     public static bool InScope(IHierarchyNode node, bool starterPlacement = false) => ScopeOf(node, starterPlacement) == ScopeRule.None;
     internal static ScopeRule ScopeOf(IHierarchyNode node, bool starterPlacement = false) {
         var found = ScopeRule.None;
@@ -211,10 +185,6 @@ public static class SceneObjectRules {
     static bool ContainsCollider(IHierarchyNode node) =>
         node.Serialized && (node.Collider || node.Children.Any(ContainsCollider));
 
-    /// <summary>
-    /// The bridge a separate construction controller drives: the controller references parts under an external
-    /// RendererCuller with colliders. Self-contained groups, such as Almond Bridge, keep group edits and return null.
-    /// </summary>
     public static IHierarchyNode? ControlledBridge(IHierarchyNode controller) {
         if (!controller.Components.Contains(ConstructionController) || ScopeOf(controller) != ScopeRule.None) return null;
         var targets = controller.ConstructionTargets;
@@ -260,7 +230,6 @@ public static class SceneObjectRules {
         _ => null,
     };
 
-    /// <summary>A classified row keeps the class its verdict holds; the trait rules need evidence only Classify has.</summary>
     public static SceneClass ClassOf(SceneObservation row, IHierarchyNode? node, ISceneEvidence? evidence = null) => row.Category != null ? SceneClassification.Class(row.Category, row.Kind)
         : BridgeClass(row.Bridge) ?? ClassOf(node, row.Family, row.HolderPath != null || row.PatcherOwnedSpan, evidence);
 
@@ -337,17 +306,8 @@ public static class SceneObjectRules {
         return descriptor.SceneCategory == null ? null : SceneClassification.Class(descriptor.SceneCategory, descriptor.SceneKind);
     }
 
-    /// <summary>
-    /// A separate child object keeps its complex's category: on its own characteristics a piece of a building or bridge is
-    /// rarely what its complex is. It keeps its own kind only where its own class has that same category, as a yard limit
-    /// board split from a mixed sign group; otherwise it takes the complex's kind. Without a complex it keeps its own class.
-    /// </summary>
     public static SceneClass? SeparatePartClass(SceneClass? complex, SceneClass? own) => complex == null || own?.Category == complex.Category ? own : complex;
 
-    /// <summary>
-    /// Category and kind come from the unpatched state, so no edit changes them and a mod object has its source's.
-    /// A grade crossing's kind is whether a crossing controller drives it: every object of a crossing shares its kind.
-    /// </summary>
     public static SceneClass ClassOf(IHierarchyNode? node, string family, bool crossingSpan, ISceneEvidence? evidence = null) {
         var unpatched = node == null ? null : UnpatchedState.Of(node);
         var found = OwnOrFallbackClass(unpatched, family, crossingSpan, evidence);
@@ -398,13 +358,8 @@ public static class SceneObjectRules {
     public static string CrossingKind(string family) =>
         family == SceneFamilies.CrossingController ? SceneClassification.ProtectedCrossings : SceneClassification.UnprotectedCrossings;
 
-    /// <summary>Runtime ops-data spans are not serialized and stay out of the inventory; serialized and patcher-added crossing spans enter it.</summary>
     public static bool SpanListed(bool serialized, bool patcherOwned, bool crossingHeld) => serialized || patcherOwned || crossingHeld;
     public const string CrossingCoverageRoot = "CrankyAnt Scene Patcher crossing coverage";
-    /// <summary>
-    /// Track spans stay in the inventory for crossing coverage, but get no outliner row, marker or world selection candidate:
-    /// the modder reaches a detection span only through its controller's circuits.
-    /// </summary>
     public static bool SpanWithoutRow(SceneObservation? row) => row?.Family == SceneFamilies.TrackSpan;
     static IEnumerable<(IHierarchyNode, string)> Roots(IHierarchyNode category, string categoryPath) {
         if (!category.Children.Any(child => child.Components.Contains(AreaProgression))) {
@@ -419,11 +374,9 @@ public static class SceneObjectRules {
     static bool GroupItself(IHierarchyNode town) =>
         (Present(town) || town.Components.Any(type => Cullers.Contains(type) || type == ConstructionController)) && !town.HasFamily;
     const string TransformType = "UnityEngine.Transform";
-    /// <summary>A wrapper of multiple self-culled prefabs with only a Transform; single-prefab wrappers remain editable groups.</summary>
     public static bool GroupHolder(IHierarchyNode? node) =>
         node != null && !node.HasFamily && node.Children.Count > 1 && node.Components.All(type => type == TransformType)
         && node.Children.All(child => !child.HasFamily && child.Components.Contains(RendererCuller));
-    /// <summary>A component anywhere in a group's serialized hierarchy that makes the group inspection-only.</summary>
     public sealed class Exclusion {
         internal Exclusion(string component, string reason, RefusalCode refusalCode) { Component = component; Reason = reason; RefusalCode = refusalCode; }
         public string Reason { get; }
@@ -441,16 +394,11 @@ public static class SceneObjectRules {
     public const string StationAgentReason = "This group can't be moved as a whole because it contains a station click spot. Edit station click spots in the Map Editor.";
     public const string CrossingPadReason = "A track binding places this group's crossing pad, so the group can't move as a whole. Edit the crossing pad marker separately.";
     public const string SpawnPointReason = "This group contains spawn points and can't move as a whole. Edit its spawn points separately.";
-    /// <summary>Disabling a group with track markers would deactivate the markers and drop their track registrations.</summary>
     public const string MarkerActivityRefusal = "This object contains track markers, so you can't enable or disable it. Disabling it would take its markers off the track.";
     public static bool HoldsTrackMarker(IHierarchyNode? node) => node != null && SerializedTypes(node).Contains(Marker);
     public const string ConstructionController = "Game.Mow.TrackConstructionScenery";
     public const string ConstructionOutsideBridge = "This group can't be moved as a whole because it contains a construction controller and isn't a supported rail bridge.";
     static readonly string[] MarkerComponents = { "Track.TrackMarker", "Track.TrackRelativePosition" };
-    /// <summary>
-    /// The refusal for a rail bridge holding a track-owned component, which cannot move with the bridge, or null.
-    /// TrackMarker and TrackRelativePosition move with the bridge and keep their bindings.
-    /// </summary>
     public static string? TrackOwnedRefusal(IEnumerable<string>? types) {
         var owned = (types ?? Enumerable.Empty<string>()).FirstOrDefault(type => type != null && !MarkerComponents.Contains(type) && (type.StartsWith("Track.", StringComparison.Ordinal) || type.StartsWith("AutoTrestle.", StringComparison.Ordinal)));
         return owned == null ? null : "This rail bridge contains " + owned + ", which belongs to the track. The bridge can't be moved, enabled, or disabled.";
@@ -459,7 +407,6 @@ public static class SceneObjectRules {
         RendererCuller = CullerTypes.RendererCuller;
     const string GroupHolderRule = "Objects that only hold other scene objects";
     public const string CrossbuckModels = "A crossbuck's models belong to its entry.";
-    /// <summary>Disambiguates crossbucks by crossing name, place (when crossing names collide), and pad marker ID.</summary>
     public static string CrossbuckName(string path, string? padMarkerId = null, ISet<string>? sharedCrossingNames = null) {
         var last = path.LastIndexOf('/');
         if (last <= 0) return path;
@@ -475,7 +422,6 @@ public static class SceneObjectRules {
         return new HashSet<string>(crossings.GroupBy(crossing => crossing.Substring(crossing.LastIndexOf('/') + 1), StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key), StringComparer.Ordinal);
     }
     public const string PadMarkerUnshared = "This crossbuck's path identifies it uniquely, so its target doesn't accept padMarkerId. " + WindowGuidance.RemovePadMarkerId;
-    /// <summary>Refuses padMarkerId on a crossbuck whose path is unique, so its identity never carries two identifiers.</summary>
     public static string? PadMarkerRefusal(int crossbucksAtPath) =>
         crossbucksAtPath == 0 ? TargetIdentity.PadMarkerNotAccepted : crossbucksAtPath == 1 ? PadMarkerUnshared : null;
     static bool Protected(IHierarchyNode node) => node.Components.Contains(CrossingController);
@@ -536,20 +482,14 @@ public static class SceneObjectRules {
     static bool Physical(IHierarchyNode node) => node.Serialized && (Present(node) || node.Children.Any(Physical));
     static bool HasNativeDescendant(IHierarchyNode node) =>
         node.Children.Any(child => child.Components.Any(NativeComponents.Contains) || HasNativeDescendant(child));
-    /// <summary>StoragePile renders instanced logs and builds colliders only near the camera.</summary>
     public const string StoragePile = "Scenery.Pile";
     public static string BulkKind(string type) => type == LogPond ? "log pond" : "storage pile";
     public static string BulkMembersRefusal(bool piles, bool ponds) =>
         piles && ponds ? "The patcher can't check storage piles and log ponds in this game build. You can't move, enable, or disable this group or those parts."
         : ponds ? "The patcher can't check log ponds in this game build. You can't move, enable, or disable this group or its log pond."
         : "The patcher can't check storage piles in this game build. You can't move, enable, or disable this group or its piles.";
-    /// <summary>LogPond.ComputeLayout places logs at water height 0; capsule extents span X = width, Z = length + width, Y = +-radius.</summary>
     public static Tuple<double[], double[]> LogPondBox(double width, double length, double radius) =>
         Tuple.Create(new[] { 0.0, 0, 0 }, new[] { width / 2, radius, (Math.Max(length, 0) + width) / 2 });
-    /// <summary>
-    /// Refuses a move or rotation of an object with a static-batched renderer on or below it: the game draws that
-    /// renderer from a combined scene mesh, so it would stay drawn at its old position. A lake surface comes first.
-    /// </summary>
     public static Refusal? StaticBatchRefusal(IEnumerable<StaticBatchedRenderer> batched) {
         var renderers = batched.ToArray();
         if (renderers.Length == 0) return null;
@@ -559,23 +499,12 @@ public static class SceneObjectRules {
             : new Refusal(RefusalCode.StaticBatch, "This object can't be moved or rotated. The game draws " + renderers[0].Name
                 + " together with other scenery and would still draw it at its old position.");
     }
-    /// <summary>LogPond renders instanced logs without a serialized renderer or collider.</summary>
     public const string LogPond = "Scenery.LogPond";
     public const string LakeSurface = "LakePolygon";
-    /// <summary>
-    /// Whether the object itself has physical presence. StoragePile and LogPond count as present despite no serialized
-    /// renderer or collider. Colliders the game builds at runtime, such as StoragePile's near the camera, are ignored,
-    /// so camera distance never changes what is listed or why a group is inspection-only.
-    /// </summary>
     public static bool Present(IHierarchyNode node) => node.Physical || node.Components.Contains(StoragePile) || node.Components.Contains(LogPond);
     public const string AmbiguousParts = "Child objects with the same name and parent share a path", LodLevels = "LOD levels belong to the object with the LOD group";
-    /// <summary>Animated transforms move at runtime and would falsely mark the inventory stale if listed as parts.</summary>
     public const string AnimatedParts = "Child objects the game moves while running";
     public const string CullerOnlyChildren = "Child objects that only carry a simple culler";
-    /// <summary>
-    /// Only SimpleCuller makes a child culler-only, which hides culler-only wrappers inside a group while top-level
-    /// SimpleCuller roots, such as Sylva Culled, stay groups. RendererCuller marks editable prefab roots: lamps, crossbucks, signs.
-    /// </summary>
     public const string SimpleCuller = CullerTypes.SimpleCuller, GameObjectCuller = CullerTypes.GameObjectCuller;
     public static readonly IReadOnlyList<string> Cullers = Array.AsReadOnly(new[] { SimpleCuller, RendererCuller, GameObjectCuller });
     static bool CullerOnlyChild(IHierarchyNode node) => !Present(node) && node.Children.Count != 0 && node.Components.Contains(SimpleCuller);
@@ -588,7 +517,6 @@ public static class SceneObjectRules {
     public static Refusal? PartRefusalDetail(PartVerdict? verdict, SceneObjectVerdict? group) =>
         group?.Disposition == GroupDisposition.Group ? new Refusal(RefusalCode.WholeGroup, TopObjectRefusal) : PartRefusalDetail(verdict);
     public static bool Resolves(PartVerdict? verdict, SceneObjectVerdict? group) => verdict?.Disposition == PartDisposition.Part || PartRefusalDetail(verdict, group) != null;
-    /// <summary>The part verdicts of every listed group; with mapPosition, parts outside the group's range become separate parts.</summary>
     public static IReadOnlyList<PartVerdict> Parts(IEnumerable<SceneObjectVerdict> verdicts, Func<IHierarchyNode, IReadOnlyList<double>?>? mapPosition = null) {
         if (verdicts == null) throw new ArgumentNullException(nameof(verdicts));
         var found = new List<PartVerdict>();
@@ -608,16 +536,11 @@ public static class SceneObjectRules {
             if (at.Components.Contains(PadBuilder) || at.Components.Contains("Track.TrackSpan")) return true;
         return false;
     }
-    /// <summary>
-    /// Two map positions are within group range when at most 373 m apart: the diagonal of a 1920 x 1080 view looking
-    /// straight down from the 250 m strategy camera orbit distance.
-    /// </summary>
     public static bool WithinGroupRange(IReadOnlyList<double>? a, IReadOnlyList<double>? b) {
         if (a == null || b == null) return false;
         var x = a[0] - b[0]; var y = a[1] - b[1]; var z = a[2] - b[2];
         return x * x + y * y + z * z <= 373.0 * 373.0;
     }
-    /// <summary>The largest set of located parts that are all within group range of each other; the first maximum in hierarchy order wins ties.</summary>
     public static ISet<IHierarchyNode> GroupMembers(IReadOnlyList<IHierarchyNode> parts, Func<IHierarchyNode, IReadOnlyList<double>?> mapPosition) {
         var positions = parts.Select(mapPosition).ToArray();
         var located = Enumerable.Range(0, parts.Count).Where(i => positions[i] != null).ToArray();
@@ -678,10 +601,8 @@ public static class SceneObjectRules {
     }
     static bool HoldsForSubtree(PartRule rule) =>
         rule == PartRule.Animated || rule == PartRule.Ambiguous || rule == PartRule.CrossbuckModel;
-    /// <summary>KeyValueBoolAnimator animates at runtime (Railroader 0.6.3); matches GroupWorld.AddDriven.</summary>
     public static readonly IReadOnlyList<string> Animators = Array.AsReadOnly(new[] { "RollingStock.Controls.KeyValueBoolAnimator" });
     public static bool Animates(IEnumerable<string>? components) => components != null && components.Any(type => type != null && Animators.Contains(type));
-    /// <summary>A component field referencing a transform driven every frame (Railroader 0.6.3); matches GroupWorld.AddDriven.</summary>
     public sealed class DrivenField {
         internal DrivenField(string component, string field) { Component = component; Field = field; }
         public string Component { get; }
@@ -689,7 +610,6 @@ public static class SceneObjectRules {
     }
     public static readonly IReadOnlyList<DrivenField> DrivenFields = Array.AsReadOnly(new[] {
         new DrivenField("RollingStock.GaugeNeedle", "needle"), new DrivenField("Effects.LanternController", "filamentRenderer") });
-    /// <summary>The top scene object name followed by the part path relative to it.</summary>
     public static string PartName(string? groupPath, string path) {
         if (groupPath == null || !path.StartsWith(groupPath + "/", StringComparison.Ordinal)) return path.Substring(path.LastIndexOf('/') + 1);
         return groupPath.Substring(groupPath.LastIndexOf('/') + 1) + " / " + path.Substring(groupPath.Length + 1).Replace("/", " / ");
@@ -700,10 +620,6 @@ public static class SceneObjectRules {
     public static string CullingUpdateFailure(string? group) =>
         "The patcher couldn't update visibility for " + (String.IsNullOrEmpty(group) ? "moved parts" : "moved parts of " + group) + ". " + PatcherLog.ReportToAuthor;
     public static string LeftoverWrapper(string culler) => "Released visibility rules for game culler " + culler + ". Another component had already replaced the game's visibility handler, so that handler stays in use.";
-    /// <summary>
-    /// The namespace of terrain and vegetation shaping masks. Ground masks have no renderer, collider or light, but still
-    /// shape terrain when moved, so they make an object a part.
-    /// </summary>
     public const string GroundMasks = "Map.Runtime.MaskComponents.";
     public static bool HoldsGroundMask(IEnumerable<string>? components) => components != null && components.Any(type => type != null && type.StartsWith(GroundMasks, StringComparison.Ordinal));
     static Exclusion? FirstExclusion(IHierarchyNode node, string? allowedOnRoot) {
@@ -725,7 +641,6 @@ public static class SceneObjectRules {
 
 public static class SceneObjectChecks {
     const int ListLimit = 30;
-    /// <summary>Collapses verdicts exceeding listLimit to counts so debug logs stay readable.</summary>
     public static IEnumerable<string> Summary(IEnumerable<KeyValuePair<string, string>>? checks, int listLimit = ListLimit) {
         var all = (checks ?? Enumerable.Empty<KeyValuePair<string, string>>()).ToArray();
         yield return "Checked " + all.Length + " candidate scene objects. Counts by result:";

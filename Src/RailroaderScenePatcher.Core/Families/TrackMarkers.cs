@@ -7,7 +7,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-/// <summary>Edits a track marker's binding and registration independently of its object's physical placement.</summary>
 public sealed class TrackMarkerScene : MarkerTargetHandler {
     public const string Structure = "track-marker-v1", RequiredVersion = "0.5.0";
     static readonly Placement Origin = new Placement(new double[3], new double[] { 0, 0, 0, 1 });
@@ -29,7 +28,6 @@ public sealed class TrackMarkerScene : MarkerTargetHandler {
     public override FamilyId FamilyId => FamilyId.TrackMarker;
     protected override bool GenericMarker => true;
 
-    /// <summary>Wires the groups that markers can belong to; groups are wired at world load, after early marker checks may run.</summary>
     public void UseGroups(IGroupWorld world, PartHolds partHolds) => grouping = new Grouping(world, partHolds);
 
     internal object? GroupOf(object target) => grouping?.World.MarkerGroup(target);

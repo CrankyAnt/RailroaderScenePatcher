@@ -6,11 +6,6 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>
-/// The unpatched state of a scene object, read in memory from the live hierarchy: a mod object stands for its source, and the
-/// mod objects that scene patches added below an object are left out. Placement and activity aren't characteristics, so
-/// moving, rotating, track-following or disabling leaves this view unchanged.
-/// </summary>
 public static class UnpatchedState {
     const int SourceDepth = 16;
 
@@ -21,7 +16,6 @@ public static class UnpatchedState {
         return new View(node);
     }
 
-    /// <summary>The live node a view stands for, or the node itself when it isn't a view.</summary>
     public static IHierarchyNode Live(IHierarchyNode node) => node is View view ? view.live : node;
 
     sealed class View : IHierarchyNode {

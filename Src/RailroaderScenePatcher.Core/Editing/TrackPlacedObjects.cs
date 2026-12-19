@@ -7,7 +7,6 @@ using RailroaderScenePatcher.Core.Families;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-/// <summary>Tracks the markers with a following placement, so that a group move restores them to their track-driven poses.</summary>
 public sealed class TrackPlacedObjects {
     readonly Dictionary<object, ITrackMarkerWorld> held = new Dictionary<object, ITrackMarkerWorld>(ByIdentity.Instance);
     public bool Contains(object target) => target != null && held.ContainsKey(target);

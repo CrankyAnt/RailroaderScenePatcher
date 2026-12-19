@@ -7,10 +7,6 @@ using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings;
 
-/// <summary>
-/// One segment of the game's route between two span ends, with the IDs of the nodes at its ends A and B and its own
-/// speed limit in mph (TrackSegment.speedLimit; 0 where the segment sets none).
-/// </summary>
 public sealed class RouteSegment {
     public RouteSegment(string segment, double length, string? nodeA, string? nodeB, int speedLimit = 0) { Segment = segment; Length = length; NodeA = nodeA; NodeB = nodeB; SpeedLimit = speedLimit; }
     public string Segment { get; }
@@ -21,17 +17,10 @@ public sealed class RouteSegment {
     internal string? Node(string end) => end == "a" ? NodeA : NodeB;
     internal bool Contains(string? node) => node != null && (node == NodeA || node == NodeB);
 }
-/// <summary>The segments of the game's route search between two span ends, in travel order (TrackSpan's FindPoints); empty when it finds none.</summary>
 public interface ICircuitRoutes {
     IReadOnlyList<RouteSegment> Route(TrackLocation origin, TrackLocation destination);
 }
-/// <summary>
-/// Writes picked detection spans in the form TrackSpan.OrientInward gives them. GetCarsOnSpan walks the first segment
-/// from lower away from lower.end and the controller measures an approach's ETA to lower, so each approach span
-/// starts at the island span and its lower end is the end behind the span.
-/// </summary>
 public static class InwardSpans {
-    /// <summary>Orients the picked ranges; a range equal to the circuit's stored range keeps its stored form, and a range without a route is left for Preview to name.</summary>
     public static CircuitCoverage Orient(CircuitCoverage picked, IReadOnlyList<SpanRange>? stored, ICircuitRoutes routes) {
         if (picked.Ranges is not { } pickedRanges || routes == null || (picked.Kind != CircuitKind.Tracks && picked.Kind != CircuitKind.Added)) return picked;
         var ranges = pickedRanges.ToArray();

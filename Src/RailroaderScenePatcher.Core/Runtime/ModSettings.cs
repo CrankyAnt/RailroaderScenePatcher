@@ -46,17 +46,12 @@ public sealed class ModSettings {
     }
 }
 
-/// <summary>
-/// What the settings file of one game session could not hold: values whose save failed, and the warnings already logged.
-/// It outlives each mod load, so keep one instance for the whole game session.
-/// </summary>
 public sealed class SettingsSession {
     internal readonly Dictionary<string, JToken?> Unsaved = new(StringComparer.Ordinal);
     internal readonly HashSet<string> Warned = new(StringComparer.Ordinal);
 }
 
 public interface ISettingsStore {
-    /// <summary>Returns the settings file text, or null while the file does not exist.</summary>
     string? Read();
     void Write(string text);
 }

@@ -17,14 +17,11 @@ public sealed class GroupPart {
         ActiveSelf = activeSelf; CullerSwitched = cullerSwitched; Handle = handle; Parent = parent; Animated = animated; Separate = separate;
     }
     public bool Separate { get; }
-    /// <summary>Animated parts are excluded from the layout's placement checks.</summary>
     public bool Animated { get; }
     public string Id { get; }
     public IReadOnlyList<double> RootPosition { get; }
     public IReadOnlyList<double> RootRotation { get; }
-    /// <summary>Logical activity from the patcher's own culling, not the camera-driven state.</summary>
     public bool ActiveSelf { get; }
-    /// <summary>Culler-switched parts are excluded from the layout's activity checks.</summary>
     public bool CullerSwitched { get; }
     public object? Handle { get; }
     public object? Parent { get; }
@@ -36,7 +33,6 @@ public sealed class GroupCuller {
         Handle = handle; Listed = (listed ?? Enumerable.Empty<object>()).ToArray(); Kind = kind; Culler = culler; Regions = (regions ?? Enumerable.Empty<ObservedRegion>()).ToArray();
     }
     public object? Handle { get; }
-    /// <summary>The objects the culler lists now and the ones the patcher's own culling took out of its list.</summary>
     public IReadOnlyList<object> Listed { get; }
     public CullerKind Kind { get; }
     public object? Culler { get; }
@@ -44,7 +40,6 @@ public sealed class GroupCuller {
     public string Id { get; }
     public IReadOnlyList<double>? Registered { get; }
     public IReadOnlyList<double> Expected { get; }
-    /// <summary>The live sphere radius; an edit must keep it at the <see cref="Serialized"/> radius.</summary>
     public double? Radius { get; }
     public double? Serialized { get; }
 }
@@ -54,10 +49,8 @@ public sealed class GroupObservation {
         Colliders = (colliders ?? Enumerable.Empty<ColliderState>()).ToArray(); SeparateScenery = separateScenery; SelectiveActivity = selectiveActivity;
     }
     internal bool SelectiveActivity { get; }
-    /// <summary>The track-owned scenery beside a rail bridge, such as its trestles; an edit must leave it unchanged.</summary>
     public SeparateScenery? SeparateScenery { get; }
     public IReadOnlyList<ColliderState> Colliders { get; }
-    /// <summary>Whether the group's own simple culler switches it by camera distance; the culler pauses while the group is disabled.</summary>
     public bool? RootCulling { get; }
     public ObjectState Root { get; }
     public IReadOnlyList<GroupPart> Parts { get; }
@@ -85,18 +78,12 @@ public interface IGroupWorld : IDisableRefusal {
     void SetPlacement(object group, Placement placement);
     IReadOnlyList<object> FindParts(string scene, string path);
     Refusal? PartRefusal(object part);
-    /// <summary>Refuses activity where a game object culler sets the active state by camera distance.</summary>
     Refusal? ActivityRefusal(object part);
-    /// <summary>Refuses placement when a static-batched renderer on or below the target would stay drawn at its old position.</summary>
     Refusal? PlacementRefusal(object target);
     PartObservation ObservePart(object part);
     void SetPartActive(object part, bool active);
     void SetPartPlacement(object part, Placement placement);
     void RefreshCulling(object group, CullingPlan plan);
-    /// <summary>
-    /// The bounds corners of the part's renderers, colliders, lights and piles. An empty result marks a moved part with
-    /// none of them, and the patcher's own culling places its sphere at <see cref="Anchor"/>.
-    /// </summary>
     IReadOnlyList<IReadOnlyList<double>> Presence(object part, IReadOnlyList<object> without);
     IReadOnlyList<double> Anchor(object part);
     bool Below(object part, object above);
@@ -116,10 +103,6 @@ public interface IGroupWorld : IDisableRefusal {
     IReadOnlyList<object> Stays(object group);
     void SetPlacementKeeping(object group, Placement placement, IReadOnlyList<object> kept);
 }
-/// <summary>
-/// Held-part state shared by the group families: a held part records its placement relative to the initial pose of
-/// its frame, so a move of the frame carries it.
-/// </summary>
 public sealed class PartHolds {
     readonly Dictionary<object, Placement> held = new(ByIdentity.Instance);
     readonly Dictionary<object, object> groups = new(ByIdentity.Instance);
@@ -363,10 +346,6 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
     public void Dispose() => (world as IDisposable)?.Dispose();
     public override IEnumerable<string> MapIds => world.MapIds;
     public override Capability Capability { get; }
-    /// <summary>
-    /// Resolves a target by its path, or by its pad marker ID among the crossbucks that share the path. An existing
-    /// target keeps its original mapping even when a replacement ID reuses a released ID.
-    /// </summary>
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
         if (identity.PadMarkerId == null) return world.Find(identity.Scene, identity.Path);
@@ -380,7 +359,6 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return TargetIdentity.PadMarkerNotAccepted;
         return SceneObjectRules.PadMarkerRefusal(world.CrossbucksAt(identity.Scene, identity.Path).Count);
     }
-    /// <summary>Refuses a target the group world refuses; a group holder fails as an invalid definition.</summary>
     public override void Preflight(object target) {
         if (world.Refusal(target) is { HasValue: true } refusal) {
             if (refusal.Code == RefusalCode.Groups) throw new InvalidPatchDefinitionException(refusal.ToString(), refusalCode: refusal.Code);
@@ -388,7 +366,6 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         }
         if (!GroupChecks.Finite(world.Observe(target).Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
     }
-    /// <summary>Checks membership, construction segments and the group's activity, placement and disable refusals before any change.</summary>
     public override void CheckRelationships(object target, ObjectState state) {
         OwnPlacement.CheckMembership(world, target, state?.Placement);
         ConstructionSegmentRule.Check(Segments, target, state?.Segments);
@@ -412,10 +389,6 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         holds.Remember(world, target);
         return new Snapshot(world.Observe(target), ConstructionSegmentRule.Read(Segments, target), holds.Of(target), holds.SerializedOf(target), world.PartMembership(target));
     }
-    /// <summary>
-    /// Reads the group in map coordinates. A group in a frame reads relative to the frame while held, and in map
-    /// coordinates tagged with the frame while unheld, so removing the edit restores it.
-    /// </summary>
     public override ObjectState Read(object target) {
         holds.Remember(world, target);
         var root = world.Observe(target).Root;
@@ -461,10 +434,6 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         world.RefreshCulling(target, plan);
         return plan;
     }
-    /// <summary>
-    /// Applies construction segments first, so the controller switches the parts before the layout check observes
-    /// them; separate parts and track followers keep their map placement while the rest moves with the group.
-    /// </summary>
     public override void Apply(object target, ObjectState state) {
         if (state.Placement != null) PlacementMath.Check(state.Placement);
         holds.Remember(world, target);
@@ -486,7 +455,6 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);
         masks?.UpdateAfterChange(target, target, masked);
     }
-    /// <summary>Restores construction segments and membership first, then verifies the layout, colliders, culling and root culler.</summary>
     public override bool Restore(object target, object snapshot) {
         var taken = (Snapshot)snapshot; var captured = taken.Observed;
         try {
@@ -521,13 +489,11 @@ public sealed class ChildObjects : PartTargetHandler {
     protected override string GroupNoun => "group";
     protected override bool VerifyColliders => true;
     protected override bool CanRefreshOnRelease(object group) => World.Refusal(group)?.HasValue != true;
-    /// <summary>Resolves parts; a target without a structure that names a group stays with <see cref="SceneObjects"/>.</summary>
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
         var found = World.FindParts(identity.Scene, identity.Path);
         return identity.Structure != null ? found : found.Where(part => World.PartRefusal(part)?.Code != RefusalCode.WholeGroup).ToArray();
     }
-    /// <summary>Checks membership, unsupported relationships and the part's activity, placement and disable refusals before any change.</summary>
     public override void CheckRelationships(object target, ObjectState state) {
         if (state?.Marker != null) throw new InvalidOperationException("Parts do not support track-marker relationships");
         OwnPlacement.CheckMembership(World, target, state?.Placement);

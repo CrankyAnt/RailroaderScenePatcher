@@ -24,7 +24,6 @@ public sealed class GroundMaskState {
     public bool Flattens { get; }
     public IReadOnlyList<double> Centre { get; }
     public IReadOnlyList<double>? Axis { get; }
-    /// <summary>The centre the game should register, or null when it is unreadable. A curved mask centres at its bounds rather than at its transform.</summary>
     public IReadOnlyList<double>? Expected { get; }
     public int Modifiers { get; }
     public IReadOnlyList<GroundMaskRegistration> Registrations { get; }
@@ -34,7 +33,6 @@ public interface IGroundMaskWorld : ITerrainWorld {
     IReadOnlyList<GroundMaskState> Masks(object target);
     void Rebuild(object target, string id);
 }
-/// <summary>Rebuilds the game's Map.Runtime.MaskComponents after a placement or activity change, so that terrain and vegetation regenerate (Railroader 0.6.3).</summary>
 public sealed class GroundMasks : IDisposable {
     const double CentreTolerance = 0.1, AxisToleranceDegrees = 0.1;
     readonly IGroundMaskWorld world;
@@ -44,7 +42,6 @@ public sealed class GroundMasks : IDisposable {
         return types != null && types.Contains(LocationSigns.CullerType) && types.Contains(CircleMask) && !types.Any(type => type.StartsWith("Track.", StringComparison.Ordinal));
     }
     const string CircleMask = "Map.Runtime.MaskComponents.CircleMapMask";
-    /// <summary>False when the edited target holds the mask on a location sign board, because the board family rebuilds that mask itself.</summary>
     public static bool MovedByEdit(bool heldByTarget, IEnumerable<string> holderComponents) => !(heldByTarget && HeldByBoard(holderComponents));
     public GroundMasks(IGroundMaskWorld world) { this.world = world ?? throw new ArgumentNullException(nameof(world)); output = new TerrainOutput(world); }
     internal IReadOnlyList<GroundMaskState> Observe(object scope) => world.Masks(scope) ?? Array.Empty<GroundMaskState>();

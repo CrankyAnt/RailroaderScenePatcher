@@ -11,7 +11,6 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>How a change line names the recorded position: as the object's position, or as the pivot of a group whose center is shown.</summary>
 public enum PositionName { Position, Pivot }
 
 public interface IModificationReadout {

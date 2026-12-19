@@ -314,14 +314,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
     }
 
-    /// <summary>Keeps the editor version; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
     public Outcome KeepEditorVersion(string? shownVersion) {
         var outcome = versionRecovery.KeepEditorVersion(shownVersion, CheckFileVersion);
         if (outcome.Applied) imports.CancelImport();
         return outcome;
     }
 
-    /// <summary>Applies the file version; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
     public Outcome UseFileVersion(string? shownVersion) {
         var replaced = new HashSet<string>(scenePatchFile?.Modifications.Properties().Select(p => p.Name) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
         return versionRecovery.UseFileVersion(shownVersion, scenePatchFile, CheckFileVersion, key => NotAppliedOf(key) != null,
@@ -410,7 +408,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return cleanup.RunBatch("Remove scene modification", RemoveEach, RegisterPatchBatch, () => imports.RestoreStepKeys(priorSteps));
     }
 
-    /// <summary>Records the empty-file choice; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
     public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice, string? shownVersion) {
         if (choice == EmptyFileChoice.Cancel) return new Outcome { Applied = true, Unchanged = true };
         if (ChangedSinceShown(shownVersion) || !CanOfferEmptyFileCleanup) return new Outcome { Error = CleanupReviewChanged };
@@ -418,7 +415,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return cleanup.ApplyRemoval(choice, "Remove empty scene patch file on Save", () => new Outcome { Applied = true }, () => versionRecovery.VersionGeneration, RegisterPatchBatch);
     }
 
-    /// <summary>Removes every modification; refused without change when the file is no longer <paramref name="shownVersion"/>, the <see cref="ObservedVersion"/> the window showed.</summary>
     public Outcome RemoveAll(EmptyFileChoice choice, string? shownVersion) {
         if (choice == EmptyFileChoice.Cancel) return new Outcome();
         if (ChangedSinceShown(shownVersion) || !CanChooseCleanup || ModificationCount == 0) return new Outcome { Error = CleanupReviewChanged };
@@ -692,10 +688,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     string? blockedState;
-    /// <summary>Why editing is blocked, with the correction guidance for a protected scene patch file.</summary>
     public string? Blocked => blockedState != null && blockedKind == RefusalKind.ProtectedFile
         ? blockedState + PatchFileVersionAndRecovery.ProtectedGuidance : blockedState;
-    /// <summary>Why editing is blocked, without the correction guidance that the scene patch file recovery shows.</summary>
     public string? BlockedState => blockedState;
     RefusalKind blockedKind;
     RefusalKindException BlockedRefusal() => new RefusalKindException(blockedKind, Blocked ?? "Editing is unavailable");
@@ -1996,7 +1990,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public long HistoryState => identity.Current;
     public HistoryStep StepOf(long state) => identity.StepOf(state);
-    /// <summary>Returns why the native Undo or Redo step made of <paramref name="actions"/> must not run, or null when it may. A step that would remove a modification another modification still names in dependsOn is refused before any change; the refusal is also posted as a history notice.</summary>
     public string? RefuseHistoryStep(IReadOnlyList<Action> actions) {
         if (scenePatchFile == null) return null;
         var step = new StepEffect();

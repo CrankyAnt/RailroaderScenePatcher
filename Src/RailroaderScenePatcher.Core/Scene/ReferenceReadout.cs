@@ -14,7 +14,6 @@ namespace RailroaderScenePatcher.Core.Scene;
 
 public enum ReferenceStatus {
     Unverified, Observed, Missing, Ambiguous,
-    /// <summary>A value the scene patch file holds, named without a check; the tab that edits it shows the check.</summary>
     Stored
 }
 public enum ReferenceKind { Node, Segment, Span, Marker }
@@ -57,11 +56,9 @@ public static class ReferenceReadout {
         return Location(from, fromStatus) + " to " + Location(to, toStatus);
     }
 
-    /// <summary>The object with its component type, as the scene patch file identifies it.</summary>
     public static string Target(TargetIdentity? target, ReferenceStatus status, string? field = null) =>
         target == null ? "Unknown" : Keyed(target, Component(target.Scene + "/" + target.Path, target.Component, field), status);
 
-    /// <summary>The object without its component type, for captions and messages.</summary>
     public static string SceneObject(TargetIdentity? target, ReferenceStatus status) =>
         target == null ? "Unknown" : Keyed(target, target.Scene + "/" + target.Path, status);
 
@@ -143,7 +140,6 @@ public static class ReferenceReadout {
     }
 }
 
-/// <summary>What a hierarchy reference names; the order is the order in which references to one component are listed.</summary>
 public enum HierarchyReferenceKind {
     ComponentDisabled, ComponentEnabled, ReferrerAbove, Component, ConstructionTarget, GeneratedPadObject, RuntimeReferrer, Referrer, RuntimeComponent, RuntimeObject
 }
@@ -159,11 +155,8 @@ public sealed class HierarchyReference {
     public TargetIdentity Target { get; }
     public HierarchyReferenceKind Kind { get; }
     public string? Field { get; }
-    /// <summary>The track construction state flags of a construction target's entry, or null for any other reference.</summary>
     public int? ConstructionState { get; }
-    /// <summary>The game's name of <see cref="ConstructionState"/>, for display only.</summary>
     public string? ConstructionStateName { get; }
-    /// <summary>The condition of a construction target's entry, or null for any other reference.</summary>
     public ConstructionCondition? ConstructionCondition { get; }
     internal JArray Fingerprint => new JArray(Target.Text, (int)Kind, ReferenceReadout.FingerprintItem(Field),
         ReferenceReadout.FingerprintItem(ConstructionState), ReferenceReadout.FingerprintItem(ConstructionCondition is { } condition ? (int)condition : null));
@@ -228,12 +221,10 @@ public sealed class HierarchyReference {
     }
 }
 
-/// <summary>The part an observed reference plays for the inspected object; it names the row.</summary>
 public enum ReferenceRole {
     SpanId, TrackSegment, LowerEndpoint, UpperEndpoint, Controller, CircuitSpan, ActiveMarkerIdHolder, InactiveMarkerIdHolder,
     ConstructionSegment, TrackBinding, RegisteredLocation, RegistrationBucket, RegistrationOwner
 }
-/// <summary>Why an observed reference names nothing.</summary>
 public enum ReferenceAbsence { None, Unknown, Detached }
 
 public sealed class ObservedReference {
@@ -264,7 +255,6 @@ public sealed class ObservedReference {
     public ReferenceAbsence Absence { get; }
     public bool IsBinding { get; private set; }
     public int? Circuit { get; private set; }
-    /// <summary>The span role of a circuit span reference, or null for any other reference.</summary>
     public CircuitRole? SpanRole { get; private set; }
 
     public static ObservedReference ForId(ReferenceRole role, ReferenceKind kind, string id, ReferenceStatus status, bool isBinding = false) =>

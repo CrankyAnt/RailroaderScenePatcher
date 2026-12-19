@@ -5,7 +5,6 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-/// <summary>The technical scene-object families the patcher supports; each maps to one display and serialized name from GLOSSARY.md.</summary>
 public enum FamilyId {
     None = 0,
     SceneObject,

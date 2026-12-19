@@ -17,20 +17,14 @@ public sealed class DetectionSpan {
     DetectionSpan(string? id, string error) { Id = id; Error = error; }
     public static DetectionSpan Unreadable(string? id, string? error) => new DetectionSpan(id, error ?? "the span could not be read");
     public string? Id { get; }
-    /// <summary>The lower end, or null when the span couldn't be read.</summary>
     public TrackLocation? Lower { get; }
-    /// <summary>The upper end, or null when the span couldn't be read.</summary>
     public TrackLocation? Upper { get; }
-    /// <summary>Why the span couldn't be read, or null when it could.</summary>
     public string? Error { get; }
 }
-/// <summary>Segment lengths and routes read from the live track, never from cached span routes that the native Move Node leaves stale.</summary>
 public interface IDetectionTrack {
     double? SegmentLength(string segment);
-    /// <summary>Whether the game's endpoint-to-segment snapping finds a route between the ends; without a route the game gives the span length zero.</summary>
     bool HasRoute(TrackLocation lower, TrackLocation upper);
 }
-/// <summary>A route cache that discovery and track node changes clear, so the native Move Node triggers fresh route checks.</summary>
 public sealed class DetectionRouteCache : IDetectionTrack {
     readonly IDetectionTrack track;
     readonly Dictionary<string, bool> routes = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -53,14 +47,9 @@ public sealed class DetectionFindings {
     public IReadOnlyList<string> Information { get; }
     public IReadOnlyList<string> Notes { get; }
 }
-/// <summary>Mirrors the native TrackSpan.IsValid and route checks without mutating scene state.</summary>
 public static class CircuitSpanChecks {
     const float EndTolerance = 0.0001f;
 
-    /// <summary>
-    /// Whether the detection of a controller is checked: only the controller itself is. When the patcher can't edit its
-    /// coverage, <paramref name="refusal"/> says why, and its findings become information.
-    /// </summary>
     public static bool Judges(bool controllerItself, string? structure, Refusal? coverageRefusal, Refusal? sharedPath, out Refusal? refusal) {
         refusal = null;
         if (!controllerItself) return false;
@@ -70,10 +59,6 @@ public static class CircuitSpanChecks {
     public const string NoCoverageEdit = "The reason is unknown";
     static readonly Refusal NoCoverageEditRefusal = new Refusal(RefusalCode.Other, NoCoverageEdit);
 
-    /// <summary>
-    /// Checks the spans of one circuit. <paramref name="lastDetecting"/> says that the crossing has no other circuit that detects trains,
-    /// so the findings don't advise detaching or deleting it.
-    /// </summary>
     public static DetectionFindings Findings(int index, CircuitKey? circuit, IReadOnlyList<DetectionSpan?> spans, ISet<string>? segments, IDetectionTrack? track, Refusal? refusal,
         bool lastDetecting) {
         var existing = new List<string>();

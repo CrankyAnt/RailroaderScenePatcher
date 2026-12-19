@@ -55,7 +55,6 @@ public static class WorldRibbonGeometry {
         return new ProjectedWorldRibbon(ribbon, centerline);
     }
 
-    /// <summary>Projects a screen-space stroke, capped at the sampled path ends.</summary>
     public static IReadOnlyList<ScreenTriangle> ProjectPathStroke(IReadOnlyList<WorldPoint> points,
         Func<WorldPoint, ClipPoint> project, ScreenRect viewport, double radius) {
         if (points == null) throw new ArgumentNullException(nameof(points));
@@ -73,7 +72,6 @@ public static class WorldRibbonGeometry {
         return triangles;
     }
 
-    /// <summary>Projects a path ribbon; each straight segment is a degenerate cubic, so it reuses the curve ribbon projection.</summary>
     public static ProjectedWorldRibbon ProjectPath(IReadOnlyList<WorldPoint> points, double worldRadius,
         Func<WorldPoint, ClipPoint> project, ScreenRect viewport, double minimumRadius = 10) {
         if (points == null) throw new ArgumentNullException(nameof(points));

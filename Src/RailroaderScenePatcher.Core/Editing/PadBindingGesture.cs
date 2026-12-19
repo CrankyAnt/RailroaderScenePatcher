@@ -31,7 +31,6 @@ public sealed class PadBindingGesture {
         shown = pending;
     }
 
-    /// <summary>Ends the gesture and returns the last point it moved to, even when the release arrived before that point was previewed; null when it never moved.</summary>
     public TrackLocation? Complete() {
         Cancel();
         return pending;

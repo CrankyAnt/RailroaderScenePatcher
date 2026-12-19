@@ -228,13 +228,11 @@ internal sealed class PreservingJson {
         else token.WriteTo(writer);
     }
 }
-/// <summary>The result of reading a scene patch file text: a <see cref="ScenePatchFile"/>, or an <see cref="UnreadableScenePatchFile"/> that scene patch editing keeps protected.</summary>
 public abstract class ScenePatchFileReading {
     private protected ScenePatchFileReading() { }
     public abstract IReadOnlyList<ScenePatchFileDiagnostic> Diagnostics { get; }
     internal abstract bool IsRead([NotNullWhen(true)] out ScenePatchFile? file, [NotNullWhen(false)] out UnreadableScenePatchFile? unreadable);
 }
-/// <summary>A scene patch file text whose content this patcher can't read, with the one problem that stops it.</summary>
 public sealed class UnreadableScenePatchFile : ScenePatchFileReading {
     internal UnreadableScenePatchFile(string error, ScenePatchFileDiagnostic diagnostic) { Error = error; Diagnostic = diagnostic; }
     public string Error { get; }
@@ -370,7 +368,6 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
         else version.Problem = "Unrecognized format version. The formatVersion must be the number " + CurrentFormat + ". The patcher didn't read the rest of the file";
         return version;
     }
-    /// <summary>Compares JSON content and ignores whitespace, key order, comments and numeric literal formatting.</summary>
     public static bool SameContent(string? first, string? second) {
         if (first == null || second == null) return first == null && second == null;
         if (String.Equals(first, second, StringComparison.Ordinal)) return true;
@@ -396,7 +393,6 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
         edited = true; serialized = null; Version++;
     }
     internal string Serialize() { return serialized ?? (serialized = source.WriteCanonical()); }
-    /// <summary>Returns the file text; an unedited file returns its original text unchanged.</summary>
     public string Write() => edited ? Serialize() : original;
 }
 

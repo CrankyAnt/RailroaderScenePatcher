@@ -30,7 +30,6 @@ public sealed class WorldPickResult {
     }
     public IReadOnlyList<int> Objects { get; }
     public IReadOnlyList<int> Groups { get; }
-    /// <summary>The hovered objects; same-spot offers can include targets outside the pointer's own hit area.</summary>
     public IReadOnlyList<int> HoveredObjects { get; }
     public bool IsCrossingSetup { get; }
 }
@@ -52,12 +51,7 @@ public sealed class ChoiceListLayout {
     }
 }
 
-/// <summary>A row's full caption, measured with the drawing font.</summary>
 public sealed class CaptionMeasure {
-    /// <param name="width">The caption's width on one line, capped at the label width limit.</param>
-    /// <param name="heightAt">The caption's height when wrapped at a given width.</param>
-    /// <param name="minimumWidth">The width a place needs to show the ellipsis inside the caption's padding.</param>
-    /// <param name="minimumHeight">The height a place needs to show one line inside the caption's padding.</param>
     public CaptionMeasure(double width, Func<double, double> heightAt, double minimumWidth, double minimumHeight) {
         Width = width; HeightAt = heightAt ?? throw new ArgumentNullException(nameof(heightAt));
         MinimumWidth = minimumWidth; MinimumHeight = minimumHeight;
@@ -69,11 +63,9 @@ public sealed class CaptionMeasure {
 }
 
 public static class WorldPick {
-    /// <summary>Half a marker in screen pixels; closer markers overlap their crosses and can't be aimed apart.</summary>
     public const double SameSpot = ObjectMarkingGeometry.MarkerSize / 2;
     static bool OnMarker(PickTarget target, double x, double y) => target.Marked &&
         Math.Abs(target.X - x) <= SameSpot && Math.Abs(target.Y - y) <= SameSpot;
-    /// <summary>Resolves a click: shown markers beat frame and ribbon areas, and every shown marker within <see cref="SameSpot"/> joins by screen distance.</summary>
     public static IReadOnlyList<int> Resolve(double x, double y, IReadOnlyList<PickTarget> targets) {
         if (targets == null || targets.Count == 0) return Array.Empty<int>();
         double Distance(int i) { double dx = targets[i].X - x, dy = targets[i].Y - y; return dx * dx + dy * dy; }
@@ -96,7 +88,6 @@ public static class WorldPick {
         spot.CopyTo(result, 1);
         return result;
     }
-    /// <summary>Resolves a click with complexes: groups replace their members outside Own, and a picked group expands to its choice root, then its listed members.</summary>
     public static WorldPickResult Resolve(double x, double y, IReadOnlyList<PickTarget> targets, IReadOnlyList<PickGroup> groups) {
         targets = targets ?? Array.Empty<PickTarget>(); groups = groups ?? Array.Empty<PickGroup>();
         var hidden = new HashSet<int>();
@@ -124,15 +115,6 @@ public static class WorldPick {
             objects.All(i => Listed(onlyGroup, i));
         return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
     }
-    /// <summary>
-    /// Picks the available area that shows the most of the list, nearest the click on a tie. An area whose rows leave less text
-    /// width than <paramref name="rowTextMinimum"/> comes after every area that leaves enough. Among the rest, when a row needs a
-    /// full caption, an area that holds the whole list and, under or over it, that caption wrapped at the area's width comes first.
-    /// </summary>
-    /// <param name="caption">The full caption a shortened row needs; null when no row is shortened.</param>
-    /// <param name="captionSpace">Extra height the caption needs between it and the list.</param>
-    /// <param name="rowTextMinimum">The row width the text insets and an ellipsis need.</param>
-    /// <param name="scrollbarWidth">The scrollbar's width, which a list that scrolls takes from its rows, up to half of them.</param>
     public static ScreenRect ChoiceListArea(double x, double y, double width, IReadOnlyList<double> heights,
         IEnumerable<ScreenRect> available, CaptionMeasure? caption = null, double captionSpace = 0, double rowTextMinimum = 0,
         double scrollbarWidth = 0) {
@@ -151,10 +133,6 @@ public static class WorldPick {
             .Select(item => item.Area).FirstOrDefault();
     }
 
-    /// <summary>
-    /// The width a choice list's rows keep in an area, and its scrollbar's: a list that scrolls widens into spare room for its
-    /// scrollbar, which takes at most half of the rows.
-    /// </summary>
     public static (double Rows, double Bar) ChoiceListRowWidth(double width, double areaWidth, bool scrolls, double scrollbarWidth) {
         var rows = Math.Min(width, areaWidth);
         if (!scrolls) return (rows, 0);
@@ -162,15 +140,6 @@ public static class WorldPick {
         return (Math.Min(rows + bar, areaWidth) - bar, bar);
     }
 
-    /// <summary>
-    /// Places a row's full caption in a free rectangle that only the screen edge, the covered areas and the list bound, wrapped
-    /// at the label width limit or the rectangle's width, whichever is smaller. A rectangle that holds the caption whole comes
-    /// first: one at least as wide as the list, else the widest. Without one, the caption is cut off in the rectangle that shows
-    /// the most of it. The place nearest the spot under the list wins a tie. The result is empty only when no free rectangle can
-    /// show one line.
-    /// </summary>
-    /// <param name="covered">The screen areas that windows cover.</param>
-    /// <param name="gap">The space between the list and the caption, given up when only that shows the caption, or shows it whole.</param>
     public static ScreenRect CaptionArea(ScreenRect list, double rowX, CaptionMeasure caption, ScreenRect screen,
         IEnumerable<ScreenRect> covered, double gap) {
         if (caption == null) throw new ArgumentNullException(nameof(caption));
@@ -227,7 +196,6 @@ public static class WorldPick {
         return ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height));
     }
 
-    /// <summary>Lays out a bounded list beside the click; rows move with the scroll, but only their visible parts take clicks.</summary>
     public static ChoiceListLayout ListBeside(double x, double y, double width, IReadOnlyList<double> heights,
         ScreenRect area, double scroll = 0) {
         var total = ListHeight(heights);
