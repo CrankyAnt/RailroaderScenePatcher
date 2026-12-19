@@ -18,7 +18,7 @@ internal sealed class BindingEnds(string segment, double[] a, double[] b, int re
     internal int Read { get; } = read;
 }
 
-internal sealed class PadBindingController(WorldChoice world, Func<MapEditorAttachment?> attachment, Func<SceneCapabilities?> capabilities,
+internal sealed class PadBindingController(WorldInteraction world, Func<MapEditorAttachment?> attachment, Func<SceneCapabilities?> capabilities,
     Func<SceneObservation?> selected, string[] fields, EditFeedback feedback, Transform parent,
     (Func<bool> ConnectionsOpen, Func<string?> EditBlock, Func<bool> Guided, Func<bool> Busy, Func<bool> Refreshing, Func<string?> ChangeStamp, Func<bool> FieldEdited) reads,
     (Action ApplyBinding, Action FieldsShown, Action RequestRefresh, Action<Exception> GizmoUnavailable) acts) {

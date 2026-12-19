@@ -20,13 +20,13 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings;
 
-internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
+internal sealed class CrossingEquipmentWorld : GroupWorldAdapter {
     static readonly string[]? keys = CrossingAccess.EquipmentKeys;
     static readonly string? missingMembers = CrossingAccess.EquipmentUnavailable();
     readonly bool bells;
     readonly Action<GameObject?>? reconfigureBell;
     readonly Refusal? bellEnableRefusal;
-    internal CrossingDeviceWorld(GroupWorld groups, bool bells, Action<GameObject?>? reconfigureBell = null, string? reconfigureUnavailable = null)
+    internal CrossingEquipmentWorld(GroupWorld groups, bool bells, Action<GameObject?>? reconfigureBell = null, string? reconfigureUnavailable = null)
         : base(groups) {
         if (missingMembers != null) throw new RefusalException(RefusalCode.Members, "Existing crossing equipment is unavailable: " + missingMembers);
         this.bells = bells; this.reconfigureBell = reconfigureBell;
@@ -45,12 +45,12 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         for (var t = at; t != null && t.GetComponent<GradeCrossingController>() == null; t = t.parent) if (t.GetComponent<KeyValueLampMaterialController>() != null) return true;
         return false;
     }
-    static GameObject Device(object target, string noun) {
-        var device = target as GameObject;
-        if (device == null) throw new InvalidOperationException("The " + noun + " no longer exists");
-        return device;
+    static GameObject RequireObject(object target, string noun) {
+        var found = target as GameObject;
+        if (found == null) throw new InvalidOperationException("The " + noun + " no longer exists");
+        return found;
     }
-    string DeviceNoun => bells ? "bell" : "mast";
+    string EquipmentNoun => bells ? "bell" : "mast";
 
     static MastFacts Facts(GameObject go) {
         var owner = ControllerOf(go);
@@ -151,10 +151,10 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
         return controllersBySpan.TryGetValue(heldSpan, out var holder) && holder != null ? holder : null;
     }
 
-    protected override GameObject RequireGroup(object group) => Device(group, "crossing controller");
+    protected override GameObject RequireGroup(object group) => RequireObject(group, "crossing controller");
     public override void SetActive(object group, bool active) => throw new InvalidOperationException("A crossing controller cannot be enabled or disabled");
     public override void SetPlacement(object group, Placement placement) => Groups.SetPlacement(RequireGroup(group), placement);
-    public override IReadOnlyList<object> Stays(object group) => GroupPlacement.StayingTrackObjects(RequireGroup(group), includeSpans: true);
+    public override IReadOnlyList<object> Stays(object group) => GroupMarkingGeometry.StayingTrackObjects(RequireGroup(group), includeSpans: true);
     internal static bool AnimatedPart(Transform part, Transform root) {
         for (var t = part; t != null && t != root; t = t.parent) if (t.GetComponent<Animator>() != null) return true;
         return false;
@@ -168,7 +168,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
     public override Refusal? PartRefusal(object part) {
         var go = part as GameObject;
         var problem = go == null ? new Refusal(RefusalCode.State, "it no longer exists") : bells ? BellRefusal(go) : MastRefusal(go);
-        return problem?.Detail is string detail ? new Refusal(problem.Code, "This " + DeviceNoun + " cannot be edited: " + detail) : null;
+        return problem?.Detail is string detail ? new Refusal(problem.Code, "This " + EquipmentNoun + " cannot be edited: " + detail) : null;
     }
     public override Refusal? ActivityRefusal(object part) {
         var go = part as GameObject;
@@ -177,64 +177,21 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
     }
     public override Refusal? PlacementRefusal(object target) => null;
     public override PartObservation ObservePart(object target) {
-        var part = Device(target, DeviceNoun);
+        var part = RequireObject(target, EquipmentNoun);
         var root = ControllerOf(part);
-        if (root == null) throw new InvalidOperationException("This " + DeviceNoun + "'s crossing controller no longer exists");
+        if (root == null) throw new InvalidOperationException("This " + EquipmentNoun + "'s crossing controller no longer exists");
         var parent = part.transform.parent;
         var parentPlacement = new Placement(SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(parent)), SceneHierarchy.Coordinates(parent.rotation));
-        return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.Serialized(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
+        return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.EnabledApartFromCulling(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
     }
     public override void SetPartActive(object target, bool active) {
-        var part = Device(target, DeviceNoun);
+        var part = RequireObject(target, EquipmentNoun);
         if (bells && active && !part.activeSelf) {
             if (reconfigureBell == null) throw new RefusalException(bellEnableRefusal ?? new Refusal(RefusalCode.GameBuild, "Existing crossing bells are unavailable"));
             reconfigureBell(ControllerOf(part));
         }
         Groups.SetPartActive(part, active);
     }
-    public override void SetPartPlacement(object target, Placement placement) => Groups.SetPartPlacement(Device(target, DeviceNoun), placement);
+    public override void SetPartPlacement(object target, Placement placement) => Groups.SetPartPlacement(RequireObject(target, EquipmentNoun), placement);
     public override object? FrameAbove(object handle) => null;
-}
-
-internal sealed class CrossingEquipmentFamily : ModFamily {
-    readonly bool bells;
-    CrossingEquipmentFamily(bool bells) { this.bells = bells; }
-    internal static CrossingEquipmentFamily Mast() => new(false);
-    internal static CrossingEquipmentFamily Bell() => new(true);
-    public override FamilyId FamilyId => bells ? FamilyId.CrossingBell : FamilyId.CrossingMast;
-    protected override string UnavailableLogKey => "existing crossing equipment";
-    public override bool MovesGroundMasks => false;
-    public override bool UsesCulledActivity => true;
-
-    public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
-        var mastWorld = context.RequireMastWorld();
-        if (!bells) return ExistingEquipmentScene.Masts(mastWorld, context.CrossingHolds);
-        var groups = context.GroupWorld ?? throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
-        return ExistingEquipmentScene.Bells(new CrossingDeviceWorld(groups, true, context.BellChoiceWorld?.ReconfigureBell,
-            context.BellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : context.BellChoiceWorld.BellsUnavailable), context.CrossingHolds);
-    }
-
-    public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
-        var go = target.gameObject;
-        Refusal? refusal = new(RefusalCode.State, "Existing crossing equipment editing is unavailable");
-        context.Read(() => refusal = bells ? CrossingDeviceWorld.BellRefusal(go) : CrossingDeviceWorld.MastRefusal(go));
-        if (!bells && refusal == null && target.GetType() != typeof(KeyValueLampMaterialController))
-            refusal = new Refusal(RefusalCode.Structure, "this gate isn't attached to a crossing light, so it isn't part of a mast");
-        if (!bells) context.Read(() => CrossingDeviceWorld.DescribeMast(go, details));
-        context.Read(() => details.RuntimeNotes.AddRange(CrossingDeviceWorld.CullingState(go)));
-        for (var t = go.transform.parent; t != null; t = t.parent)
-            if (context.Incoming.TryGetValue(t.gameObject, out var above))
-                details.RuntimeReferences.AddRange(above.Select(line => new HierarchyReference(line.Target, HierarchyReferenceKind.ReferrerAbove, line.Field)));
-        details.Refusal = refusal;
-        details.Structure = refusal == null ? Structure : null;
-        details.Operations = refusal == null ? (bells ? ObjectOperations.BellOperations : ObjectOperations.MastOperations) : ObjectOperations.NotEditable(refusal.Detail);
-        if (context.Controller != null)
-            context.Read(() => details.DisplayName = go.name + " at " + ExistingEquipmentPattern.CrossingPlace(context.Controller.gameObject.name, Ancestors(context.Controller.transform)));
-    }
-
-    static List<string> Ancestors(Transform t) {
-        var names = new List<string>();
-        for (var p = t.parent; p != null; p = p.parent) names.Add(p.name);
-        return names;
-    }
 }

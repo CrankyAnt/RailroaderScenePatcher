@@ -17,10 +17,10 @@ namespace RailroaderScenePatcher.Core.Families;
 /// </summary>
 public abstract class SceneTargetHandler {
     protected SceneTargetHandler(GroundMasks? masks = null) {
-        Masks = new MaskFollowing(masks);
+        Masks = new GroundMaskUpdates(masks);
     }
 
-    internal MaskFollowing Masks { get; }
+    internal GroundMaskUpdates Masks { get; }
 
     /// <summary>Attaches ground-mask tracking so edits move and verify terrain masks under the target.</summary>
     public void UseMasks(GroundMasks value) => Masks.Use(value);

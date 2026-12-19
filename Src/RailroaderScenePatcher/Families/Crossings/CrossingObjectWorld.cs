@@ -73,5 +73,5 @@ internal sealed class CrossingObjectGroupWorld : GroupWorldAdapter {
     }
     public override GroupObservation Observe(object group) { var root = RequireGroup(group); return GroupWorld.Observe(root, root, null); }
     public override void SetActive(object group, bool active) => throw new InvalidOperationException(CrossingObjectScene.NoActivity);
-    public override IReadOnlyList<object> Stays(object group) => GroupPlacement.StayingTrackObjects(RequireGroup(group), includeSpans: false);
+    public override IReadOnlyList<object> Stays(object group) => GroupMarkingGeometry.StayingTrackObjects(RequireGroup(group), includeSpans: false);
 }

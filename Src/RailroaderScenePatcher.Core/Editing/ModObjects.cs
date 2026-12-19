@@ -124,7 +124,7 @@ public static class ModObjects {
     public static string Path(string sourcePath, string modId, string key) => Plain(sourcePath) + " " + Mark(modId, key);
     public static string Mark(string modId, string key) => Open.Substring(1) + Safe(modId) + " " + Safe(key) + Close;
     static bool IsName(string name) => name.EndsWith(Close, StringComparison.Ordinal) && name.IndexOf(Open, StringComparison.Ordinal) > 0;
-    public static bool IsPath([NotNullWhen(true)] string? path) => path != null && IsName(path.Substring(path.LastIndexOf('/') + 1));
+    public static bool IsRootPath([NotNullWhen(true)] string? path) => path != null && IsName(path.Substring(path.LastIndexOf('/') + 1));
     public static string? RootOf(string? path) {
         if (path == null) return null;
         string? root = null;

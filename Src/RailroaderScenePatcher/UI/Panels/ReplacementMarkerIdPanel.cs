@@ -95,7 +95,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
             var entry = SharerEntry(name, id);
             var shown = entry != null ? ReferenceReadout.Target(entry.Identity, ReferenceStatus.Observed)
                 : name == ReplacementMarkerIds.ForeignOwner ? name
-                : ReferenceReadout.TargetPath(name, TrackMarkerWorld.MarkerType, ReferenceStatus.Unverified);
+                : ReferenceReadout.TargetPath(name, TrackMarkerFamily.MarkerType, ReferenceStatus.Unverified);
             ScenePatcherUi.HRow(builder, row => {
                 ScenePatcherUi.Line(row, ScenePatcherUi.Literal(shown), "Scene marker", shown, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0);
                 var select = ui.Button(row, "Select", () => SelectSharer(entry));

@@ -24,7 +24,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
+internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld {
     readonly NativeMarkerWarnings warningHistory = new NativeMarkerWarnings();
     readonly NativeCurrentWarnings currentWarnings = new NativeCurrentWarnings();
     internal const string MarkerType = "Track.TrackMarker", Milepost = "Helpers.MilePost";
@@ -42,22 +42,22 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
     public override bool RegisterEarly => true;
     public override bool MovesGroundMasks => true;
 
-    internal TrackMarkerWorld() : this(checkPrerequisites: true) { }
+    internal TrackMarkerFamily() : this(checkPrerequisites: true) { }
 
-    protected TrackMarkerWorld(bool checkPrerequisites) {
+    protected TrackMarkerFamily(bool checkPrerequisites) {
         if (!checkPrerequisites) return;
         if (!SceneCoordinates.Available) throw new InvalidOperationException("The patcher couldn't prepare track marker editing");
         TrackMarkerAccess.RequireTrackMarkerMembers();
         TrackGraphAccess.RequireTrackMarkerMembers();
-        SceneCoordinates.CheckHooks();
+        SceneCoordinates.RequireSharedMember();
         CullingAccess.RequireRendererCuller();
         UiAccess.RequireMapLabels();
     }
 
-    internal static TrackMarkerWorld Descriptor() => new TrackMarkerWorld(checkPrerequisites: false);
+    internal static TrackMarkerFamily Descriptor() => new TrackMarkerFamily(checkPrerequisites: false);
 
     public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
-        var world = new TrackMarkerWorld { KnownReferrers = context.KnownReferrers };
+        var world = new TrackMarkerFamily { KnownReferrers = context.KnownReferrers };
         var handler = new TrackMarkerScene(world, Capability.Unchecked, context.GroundMasks, context.TrackPlaced);
         context.MarkerWorld = world;
         context.MarkerScene = handler;
@@ -304,7 +304,7 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
 
     public bool Registers(object target) {
         var m = MarkerOf(target);
-        return m.isActiveAndEnabled && (enablingTarget == null || NativeRepairHooks.HasChecked(m) ||
+        return m.isActiveAndEnabled && (enablingTarget == null || TrackMarkerRepairHooks.HasChecked(m) ||
             Registrations(target).Any(entry => entry.HoldsMarker));
     }
 
@@ -332,7 +332,7 @@ internal class TrackMarkerWorld : ModFamily, ITrackMarkerWorld {
                         emitted.Add(NativeCurrentWarnings.Snapshot(message));
                 };
                 collector.OnMessageAdded += observe; collector.OnMessageUpdated += observe;
-                try { NativeRepairHooks.CheckRestoredBinding(m, () => TrackMarkerAccess.InvokeOnEnable(m)); }
+                try { TrackMarkerRepairHooks.CheckRestoredBinding(m, () => TrackMarkerAccess.InvokeOnEnable(m)); }
                 finally { collector.OnMessageAdded -= observe; collector.OnMessageUpdated -= observe; }
                 return emitted.Count == 1 ? emitted[0] : null;
             });

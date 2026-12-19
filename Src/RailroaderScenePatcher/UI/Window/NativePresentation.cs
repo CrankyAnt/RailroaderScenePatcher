@@ -65,7 +65,7 @@ internal sealed class NativePresentation : IDisposable {
     static readonly Color TitleGlyph = new Color32(0xC0, 0xAE, 0x89, 0xFF), TitleGlyphOpen = new Color32(0xFF, 0xF2, 0xD6, 0xFF);
 
     readonly ScenePatchWindow window;
-    readonly CompactRailController compact;
+    readonly CompactWindowController compact;
     readonly NativeUiAccess access;
     GameObject entry;
     UIPanel? entryPanel;
@@ -448,7 +448,7 @@ internal sealed class NativePresentation : IDisposable {
 
     internal NativePresentation(Action<UIPanelBuilder> build, Action onClosed, NativeUiAccess nativeUi) {
         content = build; closed = onClosed; access = nativeUi;
-        compact = new CompactRailController(this);
+        compact = new CompactWindowController(this);
         var manager = WindowManager.Shared;
         if (manager == null || manager.windowPrefab == null || manager.builderAssets == null ||
             manager.builderAssets.buttonCompact == null || manager.builderAssets.buttonSelected == null ||
@@ -638,7 +638,7 @@ internal sealed class NativePresentation : IDisposable {
         compact.ResetSecondaryWindows();
         try { Game.GlobalPreferences.SetString("window." + ScenePatchWindow.WindowIdentifier, ""); } catch { }
         hadSavedBounds = false; panelPlaced = false; nextLayout = 0;
-        CompactSwitched?.Invoke(compact.State() + "; reason=reset layout; dragged rail=" + (compact.HasDraggedRail ? "kept" : "forgotten"));
+        CompactSwitched?.Invoke(compact.State() + "; reason=reset layout; dragged rail=" + (compact.HasDraggedPlacement ? "kept" : "forgotten"));
     });
 
     internal RectTransform Scroll(UIPanelBuilder builder, float minimumHeight, Action<UIPanelBuilder> body, bool keepPosition = true) {
@@ -838,7 +838,7 @@ internal sealed class NativePresentation : IDisposable {
     Transform? pointerTooltip;
     void CollectNonWindowGraphics(Transform node, Canvas rootCanvas, List<Rect> bounds, bool includeOwned) {
         if (!node.gameObject.activeSelf || node == pointerTooltip) return;
-        if (node.GetComponent<global::UI.Windows.Window>() != null || node.GetComponent<InspectionInputBlocker>() != null) return;
+        if (node.GetComponent<global::UI.Windows.Window>() != null || node.GetComponent<PointerInputRouter>() != null) return;
         if (!includeOwned && Owns(node.gameObject)) return;
         var graphic = node.GetComponent<Graphic>();
         if (graphic != null && graphic.enabled && graphic.raycastTarget) {

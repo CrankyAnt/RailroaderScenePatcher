@@ -759,7 +759,7 @@ public sealed class PatchEngine {
     internal AttemptFailure? CleanupFailedModObject(string file, string id, object built, Exception failure) {
         try { RemoveModObject(file, id, built); return null; }
         catch (Exception cleanup) {
-            var left = (cleanup as AttemptFailure)?.Remaining ?? new[] { "The mod object may still be in the scene. " + ScenePatchFile.Sentence(PatcherLog.Reason(cleanup) ?? "") };
+            var left = (cleanup as AttemptFailure)?.Remaining ?? new[] { "The mod object may still be in the scene. " + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(cleanup) ?? "") };
             if (BuiltFor(file).TryGetValue(id, out var remaining) && ReferenceEquals(remaining, built)) {
                 Record(built).AwaitingRemoval = true;
                 SetUnsafe(built, true, left);
@@ -1032,7 +1032,7 @@ public sealed class PatchEngine {
                 if (loop >= 0) return "its dependencies form the cycle " + String.Join(" -> ", chain.Skip(loop).Concat(new[] { dependency }));
                 if (!entries.ContainsKey(dependency)) return "dependency " + dependency + " is missing from the scene patch file";
                 try { ValidateEntry(dependency, entries, shared, owner); }
-                catch (InvalidOperationException e) { return "dependency " + dependency + " didn't apply (" + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "") + ")"; }
+                catch (InvalidOperationException e) { return "dependency " + dependency + " didn't apply (" + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "") + ")"; }
                 if (DependencyProblem(dependency, entries, shared, owner, chain) is string deeper) return deeper;
             }
             return null;
@@ -1124,7 +1124,7 @@ public sealed class PatchEngine {
             }
             source = ParseTarget(written);
             if (identity.Keyed || identity.PadMarkerId != null || (destinationController == null && identity.Scene != source.Scene)
-                || identity.Component != source.Component || identity.Structure != ModObjects.StructureOf(source.Structure) || !ModObjects.IsPath(identity.Path))
+                || identity.Component != source.Component || identity.Structure != ModObjects.StructureOf(source.Structure) || !ModObjects.IsRootPath(identity.Path))
                 throw Invalid(ModObjects.TargetShape);
             if (identity.Structure == ExistingEquipmentScene.MastStructure && destinationController == null) throw Invalid(ModObjects.MastDestinationRequired, problem: PatchDefinitionProblem.MastDestinationRequired);
             if (owner != null && ModObjects.MarkOf(identity.Path) != ModObjects.Mark(owner, id ?? "")) throw Invalid(ModObjects.TargetShape, problem: PatchDefinitionProblem.ModObjectOwnerMismatch);

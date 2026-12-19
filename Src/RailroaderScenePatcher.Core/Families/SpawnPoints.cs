@@ -23,7 +23,7 @@ public static class SpawnPoints {
     static IEnumerable<string> Values(IEnumerable<ObservedBinding> bindings, string group, string key) =>
         bindings.Where(binding => binding.Group == group).SelectMany(binding => binding.Values).Where(value => value.Key == key).Select(value => value.Value);
     public static string? TeleportName(SceneObservation entry) {
-        if (entry == null || entry.Family != Family || !ModObjects.IsPath(entry.Identity.Path)) return null;
+        if (entry == null || entry.Family != Family || !ModObjects.IsRootPath(entry.Identity.Path)) return null;
         var name = Values(entry.OtherBindings, Group, NameKey).FirstOrDefault();
         return String.IsNullOrEmpty(name) || name == ModObjects.NameOf(entry.Identity.Path) ? null : name;
     }

@@ -13,7 +13,7 @@ internal static class SceneCoordinates {
 
     internal static bool Available => hasShared;
 
-    internal static void CheckHooks() {
+    internal static void RequireSharedMember() {
         if (!hasShared) throw new MissingMemberException(typeof(WorldTransformer).FullName, "Shared");
     }
 

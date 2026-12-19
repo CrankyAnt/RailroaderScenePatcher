@@ -39,7 +39,7 @@ internal sealed class SnapshotLabel {
 internal sealed class Observation : MonoBehaviour {
     const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     const string Home = @"C:\TMP\RailroaderMapResearch\RuntimeHome";
-    const string Mod = Home + @"\Mods\Issue39Observation";
+    const string Mod = Home + @"\Mods\NativeObservation";
     const string FixtureMap = "crankyant/fixed-placement-fixture-map";
     const string FixtureScene = "BushnellWhittier-MapManager";
     const string BoardPath = "World/Signs/Loc: Sylva Int";

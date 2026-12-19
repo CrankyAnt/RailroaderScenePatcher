@@ -13,9 +13,9 @@ namespace RailroaderScenePatcher.Core.Families;
 public sealed class WholeMove {
     readonly IGroupWorld world;
     readonly PartHolds holds;
-    readonly MaskFollowing masks;
+    readonly GroundMaskUpdates masks;
     public WholeMove(IGroupWorld world, PartHolds holds, GroundMasks? masks = null) {
-        this.world = world ?? throw new ArgumentNullException(nameof(world)); this.holds = holds ?? throw new ArgumentNullException(nameof(holds)); this.masks = new MaskFollowing(masks);
+        this.world = world ?? throw new ArgumentNullException(nameof(world)); this.holds = holds ?? throw new ArgumentNullException(nameof(holds)); this.masks = new GroundMaskUpdates(masks);
     }
     internal DependentOutput Output(object group) => masks.Output(group);
     internal void RetryOutput(object group) => masks.RetryOutput(group);

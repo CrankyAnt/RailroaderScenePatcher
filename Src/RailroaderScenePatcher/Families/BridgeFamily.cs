@@ -35,7 +35,7 @@ internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
 
     public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
         if (!SceneCoordinates.Available) throw new InvalidOperationException("Bridge prerequisites unavailable");
-        SceneCoordinates.CheckHooks();
+        SceneCoordinates.RequireSharedMember();
         SceneryAccess.RequireTrestleMembers();
         return new BridgeScene(new BridgeFamily(), Capability.Unchecked, context.GroundMasks);
     }

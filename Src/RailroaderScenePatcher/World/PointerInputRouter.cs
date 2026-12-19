@@ -14,7 +14,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.World;
 
 [DefaultExecutionOrder(-20000)]
-public sealed class InspectionInputBlocker : MonoBehaviour {
+public sealed class PointerInputRouter : MonoBehaviour {
     GameObject? canvasRoot;
     Window? nativeWindow;
     RectTransform? nativeWindowBounds;

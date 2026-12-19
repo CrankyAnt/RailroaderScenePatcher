@@ -8,7 +8,7 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-internal sealed class SuppliedDefinitions {
+internal sealed class LastReadScenePatchFiles {
     Dictionary<string, KeyValuePair<string?, string?>>? baseline;
     internal bool Stale { get; private set; } = true;
     internal bool ShownOutdated { get; private set; }

@@ -20,7 +20,7 @@ internal static class ModFamilyRegistry {
         new StationMapIconFamily(),
         new BridgeConstructionFamily(),
         new SpawnPointFamily(),
-        TrackMarkerWorld.Descriptor(),
+        TrackMarkerFamily.Descriptor(),
         MilepostFamily.Descriptor(),
         StarterPlacementFamily.Descriptor(),
         SceneObjectFamily.Top(),

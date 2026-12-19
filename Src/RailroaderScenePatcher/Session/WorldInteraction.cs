@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Session;
 
-internal sealed class WorldChoice(Func<NativeTrackPoses?> poses, Action snapCleared,
+internal sealed class WorldInteraction(Func<NativeTrackPoses?> poses, Action snapCleared,
     (Func<object?> Target, Func<string> Key, Func<bool> Pending, Func<bool> Busy) gizmoReads) {
     int gizmoEnded = -10;
     string? gizmoArmKey;

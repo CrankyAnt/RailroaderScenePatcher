@@ -71,7 +71,7 @@ internal static class NativeSceneObjects {
     static HashSet<Transform> starterHolders = new HashSet<Transform>();
     internal static StarterSetups Starters => starters;
     internal static void ReadStarters() {
-        try { starters = TrackMarkerWorld.StarterSetups(); }
+        try { starters = TrackMarkerFamily.StarterSetups(); }
         catch (Exception e) { starters = StarterSetups.Unreadable(PatcherLog.Reason(e, useBaseException: true)); }
         starterHolders = new HashSet<Transform>(starters.Markers.OfType<Component>()
             .Where(marker => marker != null && marker.transform.parent != null).Select(marker => marker.transform.parent));
@@ -106,7 +106,7 @@ internal static class NativeSceneObjects {
             Candidate.SpawnPoint => SpawnPoints.Family,
             Candidate.Marker => MarkerFamily(c, go),
             Candidate.Span => SceneObjectRules.SpanListed(!Transient(c.transform, null), CrossingCoverageWorld.Owns(c),
-                CrossingDeviceWorld.HolderOf(c) != null) ? SceneFamilies.TrackSpan : null,
+                CrossingEquipmentWorld.HolderOf(c) != null) ? SceneFamilies.TrackSpan : null,
             Candidate.Crossing => SceneFamilies.CrossingController,
             Candidate.Mast or Candidate.Gate or Candidate.Bell => CrossingEquipmentFamily(c, candidate),
             Candidate.RendererCuller => IsBridge(go) ? SceneFamilies.Bridge : SceneObjectRules.LocationSign(Facts(go)) ? SceneFamilies.LocationSign : null,
@@ -123,7 +123,7 @@ internal static class NativeSceneObjects {
     static string? CrossingEquipmentFamily(Component equipment, Candidate candidate) {
         if (NativeInventory.Parent(equipment, Crossing) == null) return null;
         if (candidate == Candidate.Bell) return BellFamily;
-        return candidate == Candidate.Gate && CrossingDeviceWorld.OnLightObject(equipment.transform) ? null : MastFamily;
+        return candidate == Candidate.Gate && CrossingEquipmentWorld.OnLightObject(equipment.transform) ? null : MastFamily;
     }
     internal static StarterReading StarterReading(Component marker, string kind, bool pad) => starters.Reading(marker, kind, pad);
 
@@ -363,7 +363,7 @@ internal static class NativeSceneObjects {
         driven.RemoveWhere(held => held == null);
         SceneObjectFamily.InvalidateStorage();
         SpawnPointFamily.InvalidateSetups();
-        CrossingDeviceWorld.InvalidateHolders();
+        CrossingEquipmentWorld.InvalidateHolders();
     }
     internal static void WorldUnloaded() {
         Invalidate();
@@ -450,7 +450,7 @@ internal static class NativeSceneObjects {
     internal static PartVerdict? PartVerdictOf(GameObject? go) { if (go == null) return null; Verdicts(); return partVerdicts.TryGetValue(go, out var verdict) ? verdict : null; }
     internal static bool IsPart(GameObject go) => PartVerdictOf(go)?.Disposition == PartDisposition.Part;
     static GameObject[] Parts() { Verdicts(); return partVerdicts.Where(pair => pair.Key != null && pair.Value.Disposition == PartDisposition.Part).Select(pair => pair.Key).ToArray(); }
-    internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go)) || PartVerdictOf(go)?.FormerBridgeGroup == true;
+    internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go)) || PartVerdictOf(go)?.BridgeDeckPart == true;
     internal static bool ResolvesPart(GameObject go) => SceneObjectRules.Resolves(PartVerdictOf(go), VerdictOf(go));
 
     internal static GameObject? CrossingOfCrossbuck(GameObject? go) {

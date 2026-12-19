@@ -217,7 +217,7 @@ static class ModObjectCrossingTests {
         var placed = Place(world, session);
         Assert(placed.Applied, "The crossing is duplicated: " + placed.Error);
         var copy = world.Copy(NotNull(placed.Target));
-        Assert(copy != null && !ReferenceEquals(copy, world.Source) && NotNull(placed.Target).Structure == CrossingCoverageScene.Structure && ModObjects.IsPath(NotNull(placed.Target).Path), "Duplicate is own crossing");
+        Assert(copy != null && !ReferenceEquals(copy, world.Source) && NotNull(placed.Target).Structure == CrossingCoverageScene.Structure && ModObjects.IsRootPath(NotNull(placed.Target).Path), "Duplicate is own crossing");
         Assert(NotNull(copy).Position.SequenceEqual(AtNewSiding) && NotNull(copy).Circuits.Count == 0 && session.Coverage(NotNull(placed.Target)).Circuits.Count == 0, "Copy stands at placement with empty detection");
         Assert(world.Source.Circuits.Count == 2 && world.Source.Circuits.SelectMany(c => c.Spans).SequenceEqual(world.NativeSpans)
             && world.NativeSpans.All(s => world.Crossings.Registered(s)) && world.Crossings.Graph.Count == 6, "Original keeps circuits and spans");
@@ -436,7 +436,7 @@ static class ModObjectCrossingTests {
         var world = new World();
         var session = world.Session(out var store, out var editor);
         var placed = session.PlaceModObject(CrossingObjectScene.Identity(Scene, AlarkaPath), new Placement(AtNewSiding, Upright), null, null, Draws());
-        Assert(placed.Applied && NotNull(placed.Target).Structure == CrossingObjectScene.Structure && ModObjects.IsPath(NotNull(placed.Target).Path) && ModObjects.ParentOf(NotNull(placed.Target).Path) == ModObjects.ParentOf(AlarkaPath), "Crossing duplicated beside original");
+        Assert(placed.Applied && NotNull(placed.Target).Structure == CrossingObjectScene.Structure && ModObjects.IsRootPath(NotNull(placed.Target).Path) && ModObjects.ParentOf(NotNull(placed.Target).Path) == ModObjects.ParentOf(AlarkaPath), "Crossing duplicated beside original");
         var copy = world.Group(NotNull(placed.Target));
         var item = Item(session, NotNull(placed.Target));
         var ids = (item[ModObjects.PartMarkerIdsMember] as JArray)?.Select(t => (string?)t).ToArray();

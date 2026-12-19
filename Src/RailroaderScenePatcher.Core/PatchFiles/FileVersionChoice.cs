@@ -145,7 +145,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             var refusal = text == null ? "The file no longer exists" : Accepts(ScenePatchFile.Load(text), text, out _, out var problem) ? null : problem;
             VersionState = refusal == null ? FileVersionState.Changed : FileVersionState.Repair;
             VersionMessage = refusal == null ? (previous == FileVersionState.Repair ? "The file is readable again. " : "") + "The scene patch file changed outside scene patch editing. Save won't overwrite it until you choose a version."
-                : "File needs repair: " + ScenePatchFile.Sentence(refusal) + ".";
+                : "File needs repair: " + ScenePatchFile.WithoutFinalPeriod(refusal) + ".";
             if (VersionState == FileVersionState.Repair && backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
             return (VersionState == FileVersionState.Repair ? FileVersionCheckOutcome.Repair : FileVersionCheckOutcome.Changed, true, text);
         } catch (Exception e) {
@@ -154,7 +154,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 : ScenePatchFileDiagnostic.Create(null, "", e is FileRefusal ? e.Message : "Check that the scene patch file is readable. " + WindowGuidance.ClickRefresh,
                     "A readable scene patch file", technicalDetail: PatcherLog.Reason(e));
             ScenePatchFileDiagnostics = new[] { diagnosis };
-            VersionMessage = "File needs repair: " + ScenePatchFile.Sentence(diagnosis.Message) + ".";
+            VersionMessage = "File needs repair: " + ScenePatchFile.WithoutFinalPeriod(diagnosis.Message) + ".";
             return (FileVersionCheckOutcome.Failed, false, null);
         }
     }
@@ -311,7 +311,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 throw new InvalidOperationException(InvalidUtf8Message + " The scene patch file stays protected.");
             }
             if (text == null) throw new FileRefusal("The scene patch file no longer exists. Restore the file and read it again, or reopen the Map Editor to start a new one.");
-            if (!Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal)) { scenePatchFileProblem = true; throw new InvalidOperationException(ScenePatchFile.Sentence(refusal) + ". The scene patch file stays protected."); }
+            if (!Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal)) { scenePatchFileProblem = true; throw new InvalidOperationException(ScenePatchFile.WithoutFinalPeriod(refusal) + ". The scene patch file stays protected."); }
             string? metadata;
             try { metadata = storage.ReadModInfo(); }
             catch (Exception e) { scenePatchFileProblem = false; PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e)); throw new FileRefusal("Correct Info.json and click Read again."); }

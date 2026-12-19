@@ -73,7 +73,7 @@ internal static class SceneryAccess {
     [MethodImpl(MethodImplOptions.NoInlining)] static List<GameObject>? ReadActiveList(ProgressionEntityObjectController controller) => controller.activeOnProgressionEnabled;
     [MethodImpl(MethodImplOptions.NoInlining)] static List<GameObject>? ReadInactiveList(ProgressionEntityObjectController controller) => controller.inactiveOnProgressionEnabled;
 
-    internal static bool NamedInAnyListField(IEnumerable<Component> components, GameObject target) {
+    internal static bool HeldInAnyListField(IEnumerable<Component> components, GameObject target) {
         foreach (var component in components)
             foreach (var field in component.GetType().GetFields(Flags)) {
                 if (field.FieldType == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(field.FieldType)) continue;

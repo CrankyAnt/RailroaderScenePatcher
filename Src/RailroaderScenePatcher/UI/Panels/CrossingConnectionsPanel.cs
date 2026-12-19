@@ -26,7 +26,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     Func<CrossingCoverageScene?> coverageScene, EditFeedback feedback,
     (EditSubmit Edit, QueueRun Queue, Func<string?> ChangeStamp, Func<string?> EditBlock, Func<bool> FileLocked, Func<bool> Guided) session,
     (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<string?> ChoiceBlock, Func<string?> PickBlock, Action<UIPanelBuilder> DrawBell) inspector,
-    WorldChoice worldChoice, (Action<CoveragePick> BeginPick, Action CancelSelection) world,
+    WorldInteraction worldInteraction, (Action<CoveragePick> BeginPick, Action CancelSelection) world,
     (Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark, Func<CircuitRoute, GameObject?, ProposedIsland> Propose,
         Func<CircuitRoute, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<CircuitWarning>> Warnings) track) {
     static readonly FeedbackPlace CoveragePlace = PatcherBehaviour.CoveragePlace;
@@ -269,8 +269,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     void DrawMapEquipment(UIPanelBuilder builder, SceneObservation crossing, CrossingConnectionsState state) {
         var equipment = inventory()?.Entries.Where(entry => (entry.Family == SceneFamilies.CrossingMast || entry.Family == SceneFamilies.CrossingBell) &&
-            entry.Handle is GameObject part && ReferenceEquals(CrossingDeviceWorld.ControllerOf(part), crossing.Handle)).ToArray() ?? Array.Empty<SceneObservation>();
-        var title = ModObjects.IsPath(crossing.Identity.Path) ? "Crossing equipment" : "Map equipment";
+            entry.Handle is GameObject part && ReferenceEquals(CrossingEquipmentWorld.ControllerOf(part), crossing.Handle)).ToArray() ?? Array.Empty<SceneObservation>();
+        var title = ModObjects.IsRootPath(crossing.Identity.Path) ? "Crossing equipment" : "Map equipment";
         ui.DisclosureSection(builder, title + " (" + equipment.Length + ")", state.EquipmentOpen, () => state.EquipmentOpen = !state.EquipmentOpen);
         if (!state.EquipmentOpen) return;
         foreach (var entry in equipment) {
@@ -316,7 +316,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     internal void CloseForm() {
         ClearPick();
-        if (choosing.HasValue && worldChoice.Selection is { Pending: not null } selection) selection.Cancel();
+        if (choosing.HasValue && worldInteraction.Selection is { Pending: not null } selection) selection.Cancel();
         editorOpen = false;
         coverageCircuit = null;
         editorOwner = null;
@@ -327,7 +327,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     }
 
     void ClearPick() {
-        if (coveragePick != null && worldChoice.Selection is { } selection && ReferenceEquals(coveragePick, selection.Confirmed)) selection.Consume();
+        if (coveragePick != null && worldInteraction.Selection is { } selection && ReferenceEquals(coveragePick, selection.Confirmed)) selection.Consume();
         coveragePick = null;
     }
 
@@ -342,7 +342,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     internal void LeaveCircuitEditor(Action next) => ConfirmDiscard(() => {
         if (editorOpen) {
-            if (choosing.HasValue && worldChoice.Selection?.Pending != null) world.CancelSelection();
+            if (choosing.HasValue && worldInteraction.Selection?.Pending != null) world.CancelSelection();
             CloseForm();
             ui.LivePresentation.ResetTabScroll();
         }
@@ -350,7 +350,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     });
 
     void BeginPick(CoveragePick pick) {
-        if (worldChoice.Selection is not { } selection || selection.Pending != null) return;
+        if (worldInteraction.Selection is not { } selection || selection.Pending != null) return;
         ClearPick();
         feedback.ClearPlace(CoveragePlace);
         world.BeginPick(pick);
@@ -385,10 +385,10 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     TrackLocation? ClickedLocation(SpatialCandidate candidate, ConfirmedSelection picked) {
         const string action = "Track location from the click";
-        if (!worldChoice.TrackGraph) { feedback.Refuse(CoveragePlace, action, "the track graph is unavailable in this game build, so the patcher can't locate the click on the track"); return null; }
+        if (!worldInteraction.TrackGraph) { feedback.Refuse(CoveragePlace, action, "the track graph is unavailable in this game build, so the patcher can't locate the click on the track"); return null; }
         if (picked.Identity.Identifier is not { } segment) { feedback.Refuse(CoveragePlace, action, "the clicked track has no segment ID. Click the track again."); return null; }
         try {
-            var (at, found) = worldChoice.Locate(candidate, segment);
+            var (at, found) = worldInteraction.Locate(candidate, segment);
             if (!found) throw new InvalidOperationException("the patcher couldn't find the clicked point on the segment's curve");
             if (at == null || at.Segment != segment) throw new InvalidOperationException("the patcher couldn't measure the distance along segment " + segment);
             return at;
@@ -431,7 +431,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     };
 
     internal (string Text, StatusTone Tone) NextStep() {
-        if (choosing is CoveragePick pick && worldChoice.Selection?.Pending != null) {
+        if (choosing is CoveragePick pick && worldInteraction.Selection?.Pending != null) {
             switch (pick) {
                 case CoveragePick.Start: return ("Click the track where the circuit starts, then click Confirm.", StatusTone.Plain);
                 case CoveragePick.End: return ("Click the track where the circuit ends, then click Confirm.", StatusTone.Plain);

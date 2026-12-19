@@ -89,7 +89,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
     }
 
     internal sealed class InspectedState(SceneObservation? selected, SceneInventory? inventory, MapEditorAttachment? attachment, SceneCapabilities? capabilities,
-        (bool DefinitionsStale, bool Editable, bool HoldsSegments, bool MovesCrossingSetup, bool MovesCrossing) facts, string? severalModifications,
+        (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments, bool MovesCrossingSetup, bool MovesCrossing) facts, string? severalModifications,
         (Func<string?> FocusUnavailable, Func<double[]?> TrackPoint, Func<IReadOnlyList<string>> Segments, Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece) reads) {
         readonly MapEditorAttachment? attachment = attachment;
         readonly SceneCapabilities? capabilities = capabilities;
@@ -110,7 +110,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
         Deferred<bool> hasPadLength, hasActivityValue, hasStarterTrack, hasConstructionSegments, hasTrackBinding, cleanupNeedsReload;
         internal readonly SceneObservation? Selected = selected;
         internal readonly SceneInventory? Inventory = inventory;
-        internal readonly bool DefinitionsStale = facts.DefinitionsStale, Editable = facts.Editable, HoldsConstructionSegments = facts.HoldsSegments,
+        internal readonly bool ScenePatchFilesStale = facts.ScenePatchFilesStale, Editable = facts.Editable, HoldsConstructionSegments = facts.HoldsSegments,
             MovesCrossingSetup = facts.MovesCrossingSetup, MovesCrossing = facts.MovesCrossing;
         internal readonly string? SeveralModificationsText = severalModifications;
         internal string? FocusUnavailable => focus.Get(this, static s => s.focusUnavailable());

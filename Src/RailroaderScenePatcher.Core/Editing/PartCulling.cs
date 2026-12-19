@@ -22,8 +22,8 @@ public static class CullingActivity {
         desired && ((gate && (always || (need != null && need.Any(visible => visible)))) || (below != null && below.Any(visible => visible)));
     public static bool Desired(bool activeSelf, bool? controlled) => controlled ?? activeSelf;
     /// <summary>Whether a culler, rather than the serialized state, has switched the object off, so that an object with an own desired state or one a culler shows counts as enabled.</summary>
-    public static bool OffThroughCuller(bool? ownDesired, bool simpleSwitches, bool simpleShows, IEnumerable<KeyValuePair<bool, bool>> listing) =>
-        ownDesired ?? ((simpleSwitches && !simpleShows) || (listing != null && listing.Any(culler => culler.Key && !culler.Value)));
+    public static bool OffThroughCuller(bool? ownDesired, bool simpleSwitches, bool simpleShows, IEnumerable<(bool Listed, bool Visible)> listing) =>
+        ownDesired ?? ((simpleSwitches && !simpleShows) || (listing != null && listing.Any(culler => culler.Listed && !culler.Visible)));
     /// <summary>Whether a culler shows its objects. The game's simple cullers ignore distance bands, and its GameObject cullers in distance-band mode ignore visibility.</summary>
     public static bool Shows(CullerKind kind, bool distanceBandMode, bool visible, int band, int visibleBand) =>
         kind == CullerKind.Simple ? visible : kind == CullerKind.GameObject && distanceBandMode ? band <= visibleBand : visible && band <= visibleBand;

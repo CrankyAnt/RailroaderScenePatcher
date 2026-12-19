@@ -61,7 +61,7 @@ internal static class OutlinerGrouping {
     }
     internal sealed class Result {
         internal IReadOnlyList<OutlineNode> Tops = Array.Empty<OutlineNode>();
-        internal SignGroups? Signs;
+        internal GroupIndex? GroupIndex;
         internal int Listed, Unplaced;
         internal readonly List<HiddenRow> Hidden = new();
         internal readonly List<string> CatchAll = new();
@@ -71,10 +71,10 @@ internal static class OutlinerGrouping {
         internal readonly Dictionary<string, GroupNode> GroupNodes = new(StringComparer.Ordinal);
         internal readonly Dictionary<SceneObservation, ShownGrouping> Shown = new();
     }
-    sealed class BuildContext(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> entries, SignGroups signs, string search,
+    sealed class BuildContext(IReadOnlyList<SceneObservation> rows, IReadOnlyList<SceneObservation> entries, GroupIndex groupIndex, string search,
         Func<SceneObservation, double[]?>? trackPoint, bool diagnostics) {
         internal readonly IReadOnlyList<SceneObservation> Rows = rows, Entries = entries;
-        internal readonly SignGroups Signs = signs;
+        internal readonly GroupIndex GroupIndex = groupIndex;
         internal readonly string Search = search;
         internal readonly bool Diagnostics = diagnostics;
         internal readonly Func<SceneObservation, double[]?>? TrackPoint = trackPoint;
@@ -85,7 +85,7 @@ internal static class OutlinerGrouping {
         internal readonly HashSet<SceneObservation> Hidden = new();
         internal Unit Make(SceneObservation? row, ScenePath at, bool context) {
             var label = row == null ? ModObjects.NameOf(at.Path) : OwnName(row);
-            var kind = row == null ? SceneClassification.Class(SceneObjectCategories.Unclassified, null) : ClassOf(Signs, row);
+            var kind = row == null ? SceneClassification.Class(SceneObjectCategories.Unclassified, null) : ClassOf(GroupIndex, row);
             var padSuffix = row?.Identity.PadMarkerId == null ? "" : "\n" + row.Identity.PadMarkerId;
             var unit = new Unit(at + padSuffix, label, row, context, kind.Category, kind.Kind);
             Units.Add(unit);
@@ -101,8 +101,8 @@ internal static class OutlinerGrouping {
     static Dictionary<string, string> crossingNames = new(StringComparer.Ordinal);
 
     static bool NamedAsPart(SceneObservation row) =>
-        row.GroupPath != null && !signs.DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.GroupPath));
-    internal static string RowName(SceneObservation row) => NamedAsPart(row) && !ModObjects.IsPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
+        row.GroupPath != null && !groupIndex.DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.GroupPath));
+    internal static string RowName(SceneObservation row) => NamedAsPart(row) && !ModObjects.IsRootPath(row.Identity.Path) ? InventoryPresentationState.PartLabel(row) : OwnName(row);
 
     static string OwnName(SceneObservation row) => modObjectNames.TryGetValue(row, out var modName) ? modName
         : NamedAsPart(row) || row.GroupPath == null && row.PatcherOwnedSpan ? InventoryPresentationState.Name(row)
@@ -111,17 +111,17 @@ internal static class OutlinerGrouping {
     static Dictionary<SceneObservation, string> modObjectNames = new();
     internal static string InspectorName(SceneObservation entry, SceneInventory? inventory, Func<SceneObservation, double[]?>? trackPoint) {
         var path = entry.Identity.Path;
-        if (ModObjects.IsPath(path)) {
+        if (ModObjects.IsRootPath(path)) {
             Prepare(inventory?.Entries, trackPoint);
             if (modObjectNames.TryGetValue(entry, out var name)) return name;
         }
-        if (SceneObjectRules.IsCrossbuck(entry) && ModObjects.IsPath(ModObjects.ParentOf(path))) return ModObjects.NameOf(path);
+        if (SceneObjectRules.IsCrossbuck(entry) && ModObjects.IsRootPath(ModObjects.ParentOf(path))) return ModObjects.NameOf(path);
         return entry.DisplayName;
     }
     internal static string InspectorPath(SceneObservation entry, SceneInventory? inventory, Func<SceneObservation, double[]?>? trackPoint) {
         var path = entry.Identity.Path;
         var parent = ModObjects.ParentOf(path);
-        if (!SceneObjectRules.IsCrossbuck(entry) || !ModObjects.IsPath(parent)) return path;
+        if (!SceneObjectRules.IsCrossbuck(entry) || !ModObjects.IsRootPath(parent)) return path;
         if (inventory != null) {
             Prepare(inventory.Entries, trackPoint);
             PrepareWhole(inventory.Entries, trackPoint);
@@ -137,18 +137,18 @@ internal static class OutlinerGrouping {
     }
     static void NameModObjects(IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]?>? trackPoint) {
         var names = new Dictionary<SceneObservation, string>();
-        if (entries.Any(e => ModObjects.IsPath(e.Identity.Path))) {
-            var hidden = SignGroupsFor(entries).Hidden;
+        if (entries.Any(e => ModObjects.IsRootPath(e.Identity.Path))) {
+            var hidden = GroupIndexFor(entries).Hidden;
             var groups = entries.Where(e => !hidden.Contains(e) && !SceneObjectRules.SpanWithoutRow(e))
                 .GroupBy(e => {
                     var kind = ClassOf(e);
                     return (kind.Category, Kind: kind.Category == SceneObjectCategories.GradeCrossing ? e.Family : kind.Kind ?? e.Family);
                 })
-                .Where(kind => kind.Any(e => ModObjects.IsPath(e.Identity.Path)))
+                .Where(kind => kind.Any(e => ModObjects.IsRootPath(e.Identity.Path)))
                 .SelectMany(kind => kind.GroupBy(e => PlaceOf(e, trackPoint)));
             foreach (var group in groups) {
                 var number = group.Count(e => !ModObjects.Within(e.Identity.Path));
-                foreach (var entry in group.Where(e => ModObjects.IsPath(e.Identity.Path))
+                foreach (var entry in group.Where(e => ModObjects.IsRootPath(e.Identity.Path))
                     .OrderBy(e => e.Identity.Scene, StringComparer.Ordinal).ThenBy(e => e.Identity.Path, ModObjects.PlacementOrder)) {
                     var teleport = SpawnPoints.TeleportName(entry);
                     if (teleport != null) { names[entry] = teleport; continue; }
@@ -173,7 +173,7 @@ internal static class OutlinerGrouping {
     static readonly double[] MapOrigin = { 0.0, 0.0 };
     static string Round(double v) => Math.Round(v).ToString(CultureInfo.InvariantCulture);
 
-    internal sealed class SignGroups {
+    internal sealed class GroupIndex {
         internal readonly HashSet<SceneObservation> Hidden = new();
         internal readonly HashSet<ScenePath> Movable = new();
         internal readonly HashSet<SceneObservation> Dissolved = new();
@@ -181,11 +181,11 @@ internal static class OutlinerGrouping {
         internal readonly Dictionary<ScenePath, SceneObservation> Tops = new();
         internal readonly Dictionary<ScenePath, SceneObservation?> Parts = new();
     }
-    static IReadOnlyList<SceneObservation>? signsFrom;
-    static SignGroups signs = new();
-    static SignGroups SignGroupsFor(IReadOnlyList<SceneObservation> entries) {
-        if (ReferenceEquals(signsFrom, entries)) return signs;
-        var groups = new SignGroups();
+    static IReadOnlyList<SceneObservation>? groupIndexFrom;
+    static GroupIndex groupIndex = new();
+    static GroupIndex GroupIndexFor(IReadOnlyList<SceneObservation> entries) {
+        if (ReferenceEquals(groupIndexFrom, entries)) return groupIndex;
+        var groups = new GroupIndex();
         var markers = new List<SceneObservation>();
         var groupsWithParts = new HashSet<ScenePath>();
         for (var i = 0; i < entries.Count; i++) {
@@ -218,11 +218,11 @@ internal static class OutlinerGrouping {
             groups.Parts[at] = groups.Parts.ContainsKey(at) ? null : e;
         }
         DissolveOnePartGroups(entries, groups);
-        signsFrom = entries;
-        signs = groups;
+        groupIndexFrom = entries;
+        groupIndex = groups;
         return groups;
     }
-    static void DissolveOnePartGroups(IReadOnlyList<SceneObservation> entries, SignGroups groups) {
+    static void DissolveOnePartGroups(IReadOnlyList<SceneObservation> entries, GroupIndex groups) {
         var tops = groups.Tops;
         foreach (var e in entries)
             if (e.GroupPath == null && e.HolderPath == null && !e.SeparatePart && e.FamilyId == FamilyId.SceneObject) {
@@ -262,34 +262,34 @@ internal static class OutlinerGrouping {
         return GeometryBelowUnlisted(top, at.Path);
     }
     internal static string? GroupPathOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
-        entries == null || row == null ? row?.GroupPath : MemberGroupOf(SignGroupsFor(entries), row);
+        entries == null || row == null ? row?.GroupPath : MemberGroupOf(GroupIndexFor(entries), row);
     internal static string? GameGroupPathOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
-        entries == null || row == null ? row?.GroupPath : GroupPathOf(SignGroupsFor(entries), row);
+        entries == null || row == null ? row?.GroupPath : GroupPathOf(GroupIndexFor(entries), row);
     internal static bool ShowsSeparateGroup(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) {
         if (entries == null || row?.SeparateFrom == null) return false;
-        var groups = SignGroupsFor(entries); var at = new ScenePath(row.Identity.Scene, row.SeparateFrom);
+        var groups = GroupIndexFor(entries); var at = new ScenePath(row.Identity.Scene, row.SeparateFrom);
         return groups.Tops.ContainsKey(at) && !groups.DissolvedAt.ContainsKey(at);
     }
     internal static bool SplitFromDissolved(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
-        entries != null && row?.SeparateFrom != null && SignGroupsFor(entries).DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.SeparateFrom));
+        entries != null && row?.SeparateFrom != null && GroupIndexFor(entries).DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, row.SeparateFrom));
     internal static bool StandsAlone(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
         row != null && (row.SeparatePart ? SplitFromDissolved(entries, row) : DissolvedGroupOf(entries, row) != null);
     internal static bool IsDissolvedPath(IReadOnlyList<SceneObservation>? entries, string scene, string path) =>
-        entries != null && SignGroupsFor(entries).DissolvedAt.ContainsKey(new ScenePath(scene, path));
+        entries != null && GroupIndexFor(entries).DissolvedAt.ContainsKey(new ScenePath(scene, path));
     internal static bool IsDissolved(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) =>
-        entries != null && row != null && SignGroupsFor(entries).Dissolved.Contains(row);
+        entries != null && row != null && GroupIndexFor(entries).Dissolved.Contains(row);
     internal static SceneObservation? DissolvedGroupOf(IReadOnlyList<SceneObservation>? entries, SceneObservation? row) {
         if (entries == null || row == null || row.SeparatePart) return null;
-        var groups = SignGroupsFor(entries);
+        var groups = GroupIndexFor(entries);
         var path = GroupPathOf(groups, row);
         return path != null && groups.DissolvedAt.TryGetValue(new ScenePath(row.Identity.Scene, path), out var group) ? group : null;
     }
-    static string? MemberGroupOf(SignGroups? groups, SceneObservation row) {
+    static string? MemberGroupOf(GroupIndex? groups, SceneObservation row) {
         if (groups == null) return row.GroupPath;
         var path = GroupPathOf(groups, row);
         return path != null && groups.DissolvedAt.ContainsKey(new ScenePath(row.Identity.Scene, path)) ? null : path;
     }
-    static string? GroupPathOf(SignGroups groups, SceneObservation row) {
+    static string? GroupPathOf(GroupIndex groups, SceneObservation row) {
         if (row.FamilyId != FamilyId.TrackMarker || row.GroupPath != null || row.SeparatePart) return row.GroupPath;
         for (var path = ModObjects.ParentOf(row.Identity.Path); path != null; path = ModObjects.ParentOf(path))
             if (groups.Movable.Contains(new ScenePath(row.Identity.Scene, path))) return path;
@@ -297,7 +297,7 @@ internal static class OutlinerGrouping {
     }
     internal static int HiddenCount(IReadOnlyList<SceneObservation>? entries) {
         if (entries == null) return 0;
-        var groups = SignGroupsFor(entries);
+        var groups = GroupIndexFor(entries);
         return groups.Hidden.Count + groups.Dissolved.Count(e => !groups.Hidden.Contains(e)) + entries.Count(SceneObjectRules.SpanWithoutRow);
     }
     internal static string Summary(Result result, IReadOnlyList<SceneObservation>? entries) =>
@@ -317,7 +317,7 @@ internal static class OutlinerGrouping {
     internal static void InvalidatePlaces() {
         cachedWorldKey = null; placesBuilt = false; placesBuiltWithEntries = false; preparedEntries = null; places = NoPlaces();
         placeCache = new(); measured = new(); placed = new(); classCache = new(); searchTags = new();
-        wholeFrom = null; wholeContext = null; wholeDiagnostics = false; signsFrom = null; signs = new SignGroups();
+        wholeFrom = null; wholeContext = null; wholeDiagnostics = false; groupIndexFrom = null; groupIndex = new GroupIndex();
     }
     static bool HasPosition(SceneObservation e) => e.Position != null && e.Position.Count >= 3;
     static bool Finite(double x, double z) => !Double.IsNaN(x) && !Double.IsNaN(z) && !Double.IsInfinity(x) && !Double.IsInfinity(z);
@@ -362,8 +362,8 @@ internal static class OutlinerGrouping {
         return classCache[e] = ReadFacts(e, node => SceneObjectRules.ClassOf(e, node, Scene?.Evidence));
     }
     internal static SceneClass ListedClass(IReadOnlyList<SceneObservation>? entries, SceneObservation row) =>
-        ClassOf(SignGroupsFor(entries ?? Array.Empty<SceneObservation>()), row);
-    static SceneClass ClassOf(SignGroups groups, SceneObservation e) {
+        ClassOf(GroupIndexFor(entries ?? Array.Empty<SceneObservation>()), row);
+    static SceneClass ClassOf(GroupIndex groups, SceneObservation e) {
         var own = ClassOf(e);
         if (e.HolderPath != null) return own;
         SceneObservation? complex;
@@ -386,8 +386,8 @@ internal static class OutlinerGrouping {
         return complex == null ? own : PartClass(ClassOf(complex), own);
     }
     static SceneClass PartClass(SceneClass group, SceneClass own) => SceneObjectRules.SeparatePartClass(group, own) ?? own;
-    static SceneObservation? SourcePart(SignGroups groups, SceneObservation copy) {
-        if (groups.Parts.Count == 0 || !ModObjects.IsPath(copy.Identity.Path)) return null;
+    static SceneObservation? SourcePart(GroupIndex groups, SceneObservation copy) {
+        if (groups.Parts.Count == 0 || !ModObjects.IsRootPath(copy.Identity.Path)) return null;
         var path = ReadFacts<string?>(copy, node => {
             if (node?.Source == null) return null;
             var names = new List<string>();
@@ -444,7 +444,7 @@ internal static class OutlinerGrouping {
     static string GroupingSearchText(SceneObservation e, IReadOnlyList<SceneObservation> entries, Func<SceneObservation, double[]?>? trackPoint) {
         if (searchTags.TryGetValue(e, out var cached)) return cached;
         var top = e.GroupPath == null && e.HolderPath == null;
-        var found = top ? ClassOf(SignGroupsFor(entries), e) : null;
+        var found = top ? ClassOf(GroupIndexFor(entries), e) : null;
         var place = top ? PlaceOf(e, trackPoint) : null;
         var crossing = CanJoinCrossing(e) ? ModObjects.NameOf(ModObjects.ParentOf(e.Identity.Path) ?? "") : null;
         var text = String.Join(" ", new[] { found?.Category, found?.Kind, crossing }.Concat(place?.Names ?? Array.Empty<string>()).Where(s => !String.IsNullOrEmpty(s)));
@@ -467,9 +467,9 @@ internal static class OutlinerGrouping {
         if (ReferenceEquals(wholeFrom, entries) && wholeContext != null && (!LogPending || wholeDiagnostics)) return;
         wholeTrackPoint = trackPoint; wholeCrossings = null; wholeListed = null;
         var diagnostics = LogPending;
-        var whole = Shape(new BuildContext(entries, entries, SignGroupsFor(entries), "", trackPoint, diagnostics));
+        var whole = Shape(new BuildContext(entries, entries, GroupIndexFor(entries), "", trackPoint, diagnostics));
         kindCategories = OutlineTree.KindCategories(whole.Units.Select(Entry));
-        crossingNames = whole.Units.Where(u => u.Crossing is { } crossing && ModObjects.IsPath(crossing.Path)).ToDictionary(u => u.Key, u => u.Node.Label, StringComparer.Ordinal);
+        crossingNames = whole.Units.Where(u => u.Crossing is { } crossing && ModObjects.IsRootPath(crossing.Path)).ToDictionary(u => u.Key, u => u.Node.Label, StringComparer.Ordinal);
         wholeContext = whole;
         wholeDiagnostics = diagnostics;
         wholeFrom = entries;
@@ -551,7 +551,7 @@ internal static class OutlinerGrouping {
         lastTops = null;
         var entries = inventory ?? rows ?? Array.Empty<SceneObservation>();
         Prepare(entries, trackPoint);
-        var signGroups = SignGroupsFor(entries);
+        var groupIndex = GroupIndexFor(entries);
         PrepareWhole(entries, trackPoint);
         var diagnostics = LogPending;
         var placeView = ByPlace;
@@ -567,7 +567,7 @@ internal static class OutlinerGrouping {
                 result.InspectionOnlyRows.AddRange(whole.Result.InspectionOnlyRows);
             }
         } else {
-            var shaped = Shape(new BuildContext(rows ?? Array.Empty<SceneObservation>(), entries, signGroups, search, trackPoint, diagnostics), crossingNames);
+            var shaped = Shape(new BuildContext(rows ?? Array.Empty<SceneObservation>(), entries, groupIndex, search, trackPoint, diagnostics), crossingNames);
             units = shaped.Units;
             result = shaped.Result;
         }
@@ -578,7 +578,7 @@ internal static class OutlinerGrouping {
             if (u.Row == null && GroupNodeOf(u) is { } node) result.GroupNodes[u.Key] = node;
         }
         result.Tops = lastTops = tops;
-        result.Signs = signGroups;
+        result.GroupIndex = groupIndex;
         result.Listed = tops.Sum(t => t.Count);
         result.Unplaced = tops.Where(t => t.Placeless || (t.Level == OutlineLevel.Category && t.Label == SceneObjectCategories.Unclassified)).Sum(t => t.Count);
         if (diagnostics) {
@@ -620,11 +620,11 @@ internal static class OutlinerGrouping {
     }
 
     static void HideContainersAndSpans(BuildContext b) {
-        var signContainers = b.Signs.Hidden;
-        var dissolved = b.Signs.Dissolved;
-        foreach (var r in b.Rows.Where(r => signContainers.Contains(r) || dissolved.Contains(r) || SceneObjectRules.SpanWithoutRow(r))) {
+        var hiddenGroups = b.GroupIndex.Hidden;
+        var dissolved = b.GroupIndex.Dissolved;
+        foreach (var r in b.Rows.Where(r => hiddenGroups.Contains(r) || dissolved.Contains(r) || SceneObjectRules.SpanWithoutRow(r))) {
             b.Hidden.Add(r);
-            if (b.Diagnostics) b.Result.Hidden.Add(new HiddenRow(signContainers.Contains(r) ? HiddenReason.SignHolder : dissolved.Contains(r) ? HiddenReason.OnePartGroup : HiddenReason.TrackSpan, r.Identity.Path));
+            if (b.Diagnostics) b.Result.Hidden.Add(new HiddenRow(hiddenGroups.Contains(r) ? HiddenReason.SignHolder : dissolved.Contains(r) ? HiddenReason.OnePartGroup : HiddenReason.TrackSpan, r.Identity.Path));
         }
         foreach (var e in b.Entries) {
             var at = new ScenePath(e.Identity.Scene, e.Identity.Path);
@@ -634,7 +634,7 @@ internal static class OutlinerGrouping {
     static void BuildUnits(BuildContext b) {
         var parts = new List<(SceneObservation Row, string Holder)>();
         foreach (var row in b.Rows.Where(r => !b.Hidden.Contains(r))) {
-            var holder = MemberGroupOf(b.Signs, row) ?? row.HolderPath;
+            var holder = MemberGroupOf(b.GroupIndex, row) ?? row.HolderPath;
             if (holder == null) b.Make(row, new ScenePath(row.Identity.Scene, row.Identity.Path), false).Node.Count = 1;
             else parts.Add((row, holder));
         }
@@ -668,7 +668,7 @@ internal static class OutlinerGrouping {
         if (numberedCrossings != null) return;
         foreach (var group in copiedCrossings.GroupBy(pair => pair.Key.Place ?? "")) {
             var number = group.Count(pair => !ModObjects.Within(pair.Value.Crossing.Path));
-            foreach (var pair in group.Where(pair => ModObjects.IsPath(pair.Value.Crossing.Path))
+            foreach (var pair in group.Where(pair => ModObjects.IsRootPath(pair.Value.Crossing.Path))
                 .OrderBy(pair => pair.Value.Crossing.Scene, StringComparer.Ordinal).ThenBy(pair => pair.Value.Crossing.Path, ModObjects.PlacementOrder))
                 pair.Key.Node.Label = InventoryPresentationState.Numbered(places.NameAt(ModObjects.NameOf(ModObjects.Plain(pair.Value.Crossing.Path)), pair.Value.Place), ++number);
         }
@@ -686,7 +686,7 @@ internal static class OutlinerGrouping {
     internal static string Tooltip(Result result, SceneObservation item, string label, bool changed, FailureKind? failure) {
         ShownGrouping? shown = result.Shown.TryGetValue(item, out var found) ? found : null;
         var lines = new List<string?> { label, item.Identity.Path };
-        var groupPath = MemberGroupOf(result.Signs, item);
+        var groupPath = MemberGroupOf(result.GroupIndex, item);
         if (groupPath != null) lines.Add(InventoryPresentationState.PartOf(item, groupPath));
         else if (item.FamilyId == FamilyId.SceneObject) {
             var railBridge = item.Bridge == BridgeKind.Rail || (shown?.Kind ?? item.Kind) == SceneObjectCategories.RailBridges;
@@ -746,7 +746,7 @@ internal static class OutlinerGrouping {
     static int CrossingChildRank(SceneObservation? row) =>
         row == null ? 99 : SceneObjectRules.IsCrossbuck(row) ? 0 : FamilyDescriptors.ById(row.FamilyId)?.CrossingRank ?? 5;
     static string CrossingMemberLabel(SceneObservation? row, string label) =>
-        row != null && !ModObjects.IsPath(row.Identity.Path) && (row.FamilyId == FamilyId.CrossingMast || row.FamilyId == FamilyId.CrossingBell || SceneObjectRules.IsCrossbuck(row)) ? ModObjects.NameOf(row.Identity.Path) : label;
+        row != null && !ModObjects.IsRootPath(row.Identity.Path) && (row.FamilyId == FamilyId.CrossingMast || row.FamilyId == FamilyId.CrossingBell || SceneObjectRules.IsCrossbuck(row)) ? ModObjects.NameOf(row.Identity.Path) : label;
     static int CompareCrossingChildren(OutlineNode a, OutlineNode b) {
         var byKind = CrossingChildRank(a.Row).CompareTo(CrossingChildRank(b.Row));
         if (byKind != 0) return byKind;

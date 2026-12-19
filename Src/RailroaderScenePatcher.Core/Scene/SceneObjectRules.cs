@@ -80,8 +80,8 @@ public sealed class PartVerdict {
         : Rule == PartRule.RuntimeObject || (Rule == PartRule.Scope && scope == SceneObjectRules.ScopeRule.RuntimeObject) ? UnlistedRule.RuntimeObject
         : UnlistedRule.Other;
     public bool Separate => Disposition != PartDisposition.NotListed && GroupPath == null;
-    public bool FormerBridgeGroup { get; internal set; }
-    internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scope) { FormerBridgeGroup = FormerBridgeGroup };
+    public bool BridgeDeckPart { get; internal set; }
+    internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scope) { BridgeDeckPart = BridgeDeckPart };
 }
 /// <summary>A renderer the game draws from a combined static-batch mesh, with the component type names of its object.</summary>
 public readonly struct StaticBatchedRenderer(string name, IEnumerable<string> components) {
@@ -597,7 +597,7 @@ public static class SceneObjectRules {
     };
     public const string GroupHolderRefusal = "This object only holds other groups. Edit the groups inside it.";
     public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? new Refusal(RefusalCode.Groups, GroupHolderRefusal) : null;
-    public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict, PartVerdict? part) => part?.FormerBridgeGroup == true ? new Refusal(RefusalCode.BridgePart, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
+    public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict, PartVerdict? part) => part?.BridgeDeckPart == true ? new Refusal(RefusalCode.BridgePart, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
     public static bool ResolvesGroup(SceneObjectVerdict? verdict) => verdict?.Disposition == GroupDisposition.Group || GroupRefusalDetail(verdict) != null;
     public const string TopObjectRefusal = "This path names a group, not a part. Edit it as a group.";
     public static Refusal? PartRefusalDetail(PartVerdict? verdict, SceneObjectVerdict? group) =>
@@ -625,7 +625,7 @@ public static class SceneObjectRules {
             var path = deck.Path + "/" + child.Name;
             var rule = shared.Contains(child.Name) ? PartRule.Ambiguous : PartRule.BridgeModel;
             parts.Add(rule == PartRule.Ambiguous ? new PartVerdict(child, path, deck.Path, PartDisposition.NotListed, rule)
-                : new PartVerdict(child, path, deck.Path, PartDisposition.Part) { FormerBridgeGroup = true });
+                : new PartVerdict(child, path, deck.Path, PartDisposition.Part) { BridgeDeckPart = true });
             Walk(child, path, deck.Path, rule, parts);
         }
     }

@@ -54,13 +54,13 @@ public sealed class MilepostScene : MarkerTargetHandler {
     internal override void PreflightMarkerId(object target, string id) => Preflight(target, id);
 
     void Preflight(object target, string? id) {
-        Relationship.Preflight(target, id);
+        StateEditor.Preflight(target, id);
         if (World.IsModObject(target) && readMilepost(target).Origin)
             throw new InvalidOperationException(ModObjectOrigin);
     }
 
-    public override void Apply(object target, ObjectState state) => Checked(target, () => Relationship.Apply(target, state));
-    public override void ApplyFollowUpdate(object target, ObjectState state) => Checked(target, () => Relationship.Apply(target, state, true));
+    public override void Apply(object target, ObjectState state) => Checked(target, () => StateEditor.Apply(target, state));
+    public override void ApplyFollowUpdate(object target, ObjectState state) => Checked(target, () => StateEditor.Apply(target, state, true));
 
     void Checked(object target, Action write) {
         var before = readMilepost(target);

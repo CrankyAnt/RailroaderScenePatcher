@@ -73,14 +73,14 @@ internal sealed class FamilyRegistrationContext {
     internal Action<string, string>? Report { get; set; }
     internal Action<string>? SetStatus { get; set; }
     internal LocationSigns? LocationSigns { get; set; }
-    internal TrackMarkerWorld? MarkerWorld { get; set; }
+    internal TrackMarkerFamily? MarkerWorld { get; set; }
     internal TrackMarkerScene? MarkerScene { get; set; }
     internal GroupWorld? GroupWorld { get; set; }
     internal PartHolds? GroupHolds { get; set; }
     internal SceneObjects? SceneObjects { get; set; }
     internal CrossingBellChoiceWorld? BellChoiceWorld { get; set; }
     internal PartHolds CrossingHolds { get; } = new PartHolds();
-    internal CrossingDeviceWorld? MastWorld { get; set; }
+    internal CrossingEquipmentWorld? MastWorld { get; set; }
     internal CrossingCoverageScene? CrossingCoverageScene { get; set; }
     internal CrossingObjectScene? CrossingObjectScene { get; set; }
 
@@ -101,10 +101,10 @@ internal sealed class FamilyRegistrationContext {
         catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)); }
         try {
             if (GroupWorld == null) throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
-            MastWorld = new CrossingDeviceWorld(GroupWorld, false);
+            MastWorld = new CrossingEquipmentWorld(GroupWorld, false);
         } catch (Exception e) { crossingEquipmentError = PatcherLog.Reason(e, useBaseException: true); }
     }
-    internal CrossingDeviceWorld RequireMastWorld() {
+    internal CrossingEquipmentWorld RequireMastWorld() {
         EnsureCrossingEquipment();
         return MastWorld ?? throw new InvalidOperationException(crossingEquipmentError ?? "crossing equipment is unavailable");
     }

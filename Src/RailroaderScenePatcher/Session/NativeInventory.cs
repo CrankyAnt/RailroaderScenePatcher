@@ -54,7 +54,7 @@ internal sealed class NativeInventory : IInspectionScene {
         var target = handle as GameObject;
         var discovery = lastDiscovery;
         if (target == null || discovery == null) return null;
-        CrossingDeviceWorld.InvalidateHolders();
+        CrossingEquipmentWorld.InvalidateHolders();
         var membershipRoot = NativeSceneObjects.MembershipRoot(target);
         var root = membershipRoot != null ? membershipRoot : target;
         var roots = new List<GameObject> { root };
@@ -89,11 +89,11 @@ internal sealed class NativeInventory : IInspectionScene {
     static IEnumerable<SceneObservation?> Steps(Func<bool>? locationSignAvailable, bool whole) {
         if (whole) NativeSceneObjects.Invalidate();
         if (whole) CrossingDetectionTrack.Invalidate();
-        CrossingDeviceWorld.InvalidateHolders();
+        CrossingEquipmentWorld.InvalidateHolders();
         SceneObjectFamily.InvalidateStorage();
         SpawnPointFamily.InvalidateSetups();
         var discovery = new Discovery(locationSignAvailable);
-        var walk = TrackMarkerWorld.ReferrerWalk(discovery.Record);
+        var walk = TrackMarkerFamily.ReferrerWalk(discovery.Record);
         NativeSceneObjects.RefreshPhotoMarkers();
         NativeSceneObjects.RefreshSeparateConstruction();
         var lookups = new WalkLookups();
@@ -240,7 +240,7 @@ internal sealed class NativeInventory : IInspectionScene {
             foreach (var item in GroupWorld.HandedOver()) { Culled[item.Listed] = Label(item.Culler); if (!item.Visible) Hidden.Add(item.Listed); }
         }
         internal void PrepareMarkerReads() {
-            Setups = TrackMarkerWorld.SetupHolders();
+            Setups = TrackMarkerFamily.SetupHolders();
             MarkerIds = new MarkerIdIndex();
         }
         internal void ReadSegments() {
@@ -255,9 +255,9 @@ internal sealed class NativeInventory : IInspectionScene {
     sealed class MarkerIdIndex {
         Dictionary<string, List<Component>>? ids; InvalidOperationException? failure; int readAt = -1;
         internal Dictionary<string, List<Component>> Current() {
-            if (ids != null && readAt == TrackMarkerWorld.IdWrites) return ids;
+            if (ids != null && readAt == TrackMarkerFamily.IdWrites) return ids;
             if (failure == null) {
-                try { readAt = TrackMarkerWorld.IdWrites; return ids = TrackMarkerWorld.MarkerIds(); }
+                try { readAt = TrackMarkerFamily.IdWrites; return ids = TrackMarkerFamily.MarkerIds(); }
                 catch (Exception e) {
                     failure = new InvalidOperationException("The patcher couldn't read the scene's marker IDs: " + PatcherLog.Reason(e, useBaseException: true));
                     PatcherLog.Warning(failure.Message + ". " + PatcherLog.ReportToAuthor);
@@ -372,7 +372,7 @@ internal sealed class NativeInventory : IInspectionScene {
             this.target = target; this.family = family; this.discovery = discovery; this.walk = walk;
             go = target.gameObject; goTransform = go.transform; goScene = go.scene.name; goPath = SceneHierarchy.PathOf(goTransform);
             modFamily = ModFamilyRegistry.TryGet(SceneFamilies.Parse(family), out var registered) ? registered : null;
-            enabled = SerializedActivity.Enabled(GroupWorld.OwnActivity(go), discovery.Culled.ContainsKey(go), !discovery.Hidden.Contains(go));
+            enabled = ActivityApartFromCulling.Enabled(GroupWorld.OwnActivity(go), discovery.Culled.ContainsKey(go), !discovery.Hidden.Contains(go));
             components = go.GetComponentsInChildren<Component>(true);
         }
 
@@ -525,11 +525,11 @@ internal sealed class NativeInventory : IInspectionScene {
             markerLocation = StoredLocation(storedLocation);
             markerSegmentLength = ReadMarkerLocation(storedLocation, need, follows, isPad);
             setupReaders.AddRange(reading.Readers);
-            var registered = TrackMarkerWorld.RegistrationsOf(marker);
+            var registered = TrackMarkerFamily.RegistrationsOf(marker);
             registrations = registered;
             if (discovery.MarkerIds != null) {
                 discovery.MarkerIds.Current().TryGetValue(id, out var holders);
-                markerHolders = TrackMarkerWorld.HoldersOf(id, (holders ?? new List<Component>()).Where(SceneHierarchy.Loaded)).With(registered);
+                markerHolders = TrackMarkerFamily.HoldersOf(id, (holders ?? new List<Component>()).Where(SceneHierarchy.Loaded)).With(registered);
             }
         });
         double? ReadMarkerLocation(SerializableLocation location, BindingNeed need, bool followsGroup, bool pad) {
@@ -680,14 +680,14 @@ internal sealed class NativeInventory : IInspectionScene {
             var active = go.activeInHierarchy;
             if (modFamily?.UsesGroupEnabled == true) enabled = GroupWorld.Enabled(go);
             if (modFamily?.UsesCulledActivity != true) return active;
-            var chain = new List<KeyValuePair<bool, bool>>();
+            var chain = new List<(bool Enabled, bool Culled)>();
             for (var t = goTransform; t != null; t = t.parent) {
                 var switched = discovery.Culled.TryGetValue(t.gameObject, out var by);
                 if (!switched && GroupWorld.SwitchesItself(t.gameObject)) { switched = true; by = GroupWorld.SimpleCullerType; }
-                chain.Add(new KeyValuePair<bool, bool>(GroupWorld.OwnActivity(t.gameObject), switched));
+                chain.Add((GroupWorld.OwnActivity(t.gameObject), switched));
                 if (switched) runtime.Add("Culled by " + by + ": " + SceneHierarchy.PathOf(t) + " active=" + t.gameObject.activeSelf);
             }
-            return SerializedActivity.Of(chain);
+            return ActivityApartFromCulling.InHierarchy(chain);
         }
 
         double[] ReadPosition() {

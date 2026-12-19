@@ -305,7 +305,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
             foreach (var property in modifications.Properties()) {
                 try { PatchEngine.Parse((JObject)property.Value, null, property.Name); }
                 catch (InvalidOperationException e) {
-                    loaded.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, property.Path, "Modification " + property.Name + " won't apply. " + Sentence(e.Message),
+                    loaded.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, property.Path, "Modification " + property.Name + " won't apply. " + WithoutFinalPeriod(e.Message),
                         "Check target, placement, active, relationships, and dependsOn in the format reference. Correct invalid values outside scene patch editing. Keep any content that needs a newer patcher", property.Value));
                 }
             }
@@ -359,7 +359,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
         while (first > start && Part(json[first - 1])) first--;
         return end < first ? null : json.Substring(first, end - first + 1);
     }
-    internal static string Sentence(string? message) {
+    internal static string WithoutFinalPeriod(string? message) {
         var text = (message ?? "").Trim();
         while (text.EndsWith(".", StringComparison.Ordinal)) text = text.Substring(0, text.Length - 1).TrimEnd();
         return text;

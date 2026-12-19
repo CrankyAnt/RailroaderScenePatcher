@@ -22,7 +22,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         Action<SceneObservation?> Reselect) session,
     (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<FeedbackView> FeedbackView, Func<string?> ChoiceBlock, Func<string, string?> Unavailable, Func<string> BindingUnavailable,
         Func<string[], double[]?, SceneObservation?, Placement?> EnteredPlacement) inspector,
-    WorldChoice worldChoice, (SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Action CancelGizmo) world,
+    WorldInteraction worldInteraction, (SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Action CancelGizmo) world,
     (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
     internal static readonly FeedbackPlace GuidedPlace = new("Guided task");
     const string GuidedRecovery = "Click Target to discard the draft and start again.";
@@ -73,20 +73,20 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
 
     void KeepInspectorReturn() {
         guidedInspectorTab = inspector.ActiveTab();
-        choiceBeforeGuided = worldChoice.Selection?.Confirmed;
+        choiceBeforeGuided = worldInteraction.Selection?.Confirmed;
     }
 
     void EndInspectorWork() {
-        world.CancelGizmo(); worldChoice.ClearSnap();
-        if (worldChoice.Selection?.Pending != null) world.CancelSelection();
+        world.CancelGizmo(); worldInteraction.ClearSnap();
+        if (worldInteraction.Selection?.Pending != null) world.CancelSelection();
         session.CancelRequest("you switched to Guided before the action could run");
     }
 
     internal void Cancel() {
         if (guidedInspectorTab is { } before) {
-            if (!ReferenceEquals(worldChoice.Selection?.Confirmed, choiceBeforeGuided)) ReleaseChoice();
-            else if (worldChoice.Selection?.Pending != null) world.CancelSelection();
-            else worldChoice.ClearSnap();
+            if (!ReferenceEquals(worldInteraction.Selection?.Confirmed, choiceBeforeGuided)) ReleaseChoice();
+            else if (worldInteraction.Selection?.Pending != null) world.CancelSelection();
+            else worldInteraction.ClearSnap();
             inspector.ShowTab(before);
             feedback.View(inspector.FeedbackView(), preserve: true);
         }
@@ -103,10 +103,10 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     }
 
     void ReleaseChoice() {
-        if (worldChoice.Selection?.Pending != null) world.CancelSelection();
-        worldChoice.Selection?.Consume();
-        worldChoice.ClearSnap();
-        worldChoice.ClearPickedTrack();
+        if (worldInteraction.Selection?.Pending != null) world.CancelSelection();
+        worldInteraction.Selection?.Consume();
+        worldInteraction.ClearSnap();
+        worldInteraction.ClearPickedTrack();
     }
 
     internal static string Name(GuidedTaskKind kind) {
@@ -128,7 +128,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         if (block != null) return block;
         switch (kind) {
             case GuidedTaskKind.Placement: return inspector.Unavailable(SupportedEdits.Move);
-            case GuidedTaskKind.Snap: return inspector.Unavailable(SupportedEdits.Move) ?? (worldChoice.Snap == null ? SnapUnavailable : null);
+            case GuidedTaskKind.Snap: return inspector.Unavailable(SupportedEdits.Move) ?? (worldInteraction.Snap == null ? SnapUnavailable : null);
             case GuidedTaskKind.Activity: return inspector.Unavailable(SupportedEdits.Activity);
             case GuidedTaskKind.StarterPlacement: return IsStarter ? null : "This object is not a starter placement marker.";
             case GuidedTaskKind.Wreck: return StarterPlacements.WreckTaskReason(IsStarter, NativeSceneObjects.Starters, current.SetupReaders.ToArray());
@@ -220,7 +220,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                     ui.ValueRow(builder, EnteredEditValues.PlacementGroups[group], EnteredEditValues.PlacementUnits[group], EnteredEditValues.AxisColumns, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
                 break;
             case GuidedTaskKind.Snap:
-                var prepared = worldChoice.PreparedSnap;
+                var prepared = worldInteraction.PreparedSnap;
                 ScenePatcherUi.Field(builder, "Snap target", prepared == null ? "Select a track or endpoint in the world and click Confirm."
                     : ScenePatcherUi.Breakable(ReferenceReadout.Selection(prepared.Identity, ReferenceStatus.Observed)));
                 if (prepared != null) ScenePatcherUi.Field(builder, "Position", String.Join(", ", prepared.Placement.Position.Select(ShownNumber.Text)));
@@ -253,19 +253,19 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
 
     void UsePicked() {
         if (PickedTarget() == null) return;
-        EnteredEditValues.FillTrackLocation(guidedFields, worldChoice.PickedTrackLocation);
+        EnteredEditValues.FillTrackLocation(guidedFields, worldInteraction.PickedTrackLocation);
     }
 
     ConfirmedSelection? PickedTarget() {
-        var choice = worldChoice.Selection?.Confirmed;
-        var picked = (At: worldChoice.PickedTrackLocation, Choice: worldChoice.PickedTrackSelection);
+        var choice = worldInteraction.Selection?.Confirmed;
+        var picked = (At: worldInteraction.PickedTrackLocation, Choice: worldInteraction.PickedTrackSelection);
         return choice?.Identity.Kind == SelectionKind.TrackSegment && ReferenceEquals(choice, picked.Choice) && picked.At != null && choice.Source != null && guided.Target != null &&
             choice.Source.Equals(SelectionIdentity.SceneObject(guided.TaskTarget.Identity)) ? choice : null;
     }
 
     string? ValuesBlock() {
         if (guided.Kind == GuidedTaskKind.Snap) {
-            var request = guided.Step == GuidedTaskStep.Review ? guidedSnap : worldChoice.PreparedSnap;
+            var request = guided.Step == GuidedTaskStep.Review ? guidedSnap : worldInteraction.PreparedSnap;
             return request == null ? ChooseSnapTarget : null;
         }
         if (guided.Kind == GuidedTaskKind.Placement) return inspector.EnteredPlacement(guidedFields, guidedPlacement, guided.Target) == null ? "One or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement
@@ -321,13 +321,13 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             if (intended && guided.Kind == GuidedTaskKind.Snap) ScenePatcherUi.Field(builder, "Snap target", ScenePatcherUi.Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));
             return;
         }
-        ScenePatcherUi.Field(builder, "Track location", ScenePatcherUi.Breakable(intended ? CompactRail.LocationText(values, ReferenceStatus.Unverified, "Detached") : ui.StoredBindingReadout()));
+        ScenePatcherUi.Field(builder, "Track location", ScenePatcherUi.Breakable(intended ? CompactWindowLayout.LocationText(values, ReferenceStatus.Unverified, "Detached") : ui.StoredBindingReadout()));
     }
 
     void Review() {
         var block = ValuesBlock();
         if (block != null) { feedback.Refuse(GuidedPlace, "Review", block); return; }
-        guided.SetValues(guidedFields); guidedSnap = worldChoice.PreparedSnap;
+        guided.SetValues(guidedFields); guidedSnap = worldInteraction.PreparedSnap;
         guided.Review();
         feedback.View(FeedbackView());
         session.Queue(GuidedPlace, "Review", pin => {
@@ -368,7 +368,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             return new[] { back }.Concat(WorldActs(wait, () => inspector.ShowTab(InspectorTab.Connections))).Concat(new[] { next }).ToArray();
         }
         return new[] {
-            ScenePatcherUi.Slot("Back", "Return to Values and keep the draft.", wait, () => { guided.Back(); feedback.View(FeedbackView()); guidedFields = guided.Draft; if (guided.Kind == GuidedTaskKind.Snap) worldChoice.RestoreSnap(guidedSnap); }),
+            ScenePatcherUi.Slot("Back", "Return to Values and keep the draft.", wait, () => { guided.Back(); feedback.View(FeedbackView()); guidedFields = guided.Draft; if (guided.Kind == GuidedTaskKind.Snap) worldInteraction.RestoreSnap(guidedSnap); }),
             ScenePatcherUi.Typed(ScenePatcherUi.Slot("Apply", "Apply the reviewed changes.", wait, Apply), () => Wait() ?? guided.ApplyBlock ?? ValuesBlock()),
             ScenePatcherUi.Slot("Target", "Discard the entered values and return to Target.", wait, ResetTarget) };
     }
@@ -391,7 +391,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     SessionEdit Operation() {
         var identity = guided.TaskTarget.Identity;
         switch (guided.Kind) {
-            case GuidedTaskKind.Snap: return (_, _) => (worldChoice.Snap ?? throw new InvalidOperationException(SnapUnavailable)).Apply(guidedSnap);
+            case GuidedTaskKind.Snap: return (_, _) => (worldInteraction.Snap ?? throw new InvalidOperationException(SnapUnavailable)).Apply(guidedSnap);
             case GuidedTaskKind.Activity: return SessionEdits.Edit(identity, null, guidedFlag);
             case GuidedTaskKind.DetachBinding: return SessionEdits.Bind(identity, MarkerBinding.Detached);
             case GuidedTaskKind.MarkerId: return SessionEdits.SetMarkerId(identity, guidedFields[0]);

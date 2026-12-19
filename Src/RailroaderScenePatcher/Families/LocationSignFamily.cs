@@ -38,7 +38,7 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
     public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
         _ = ModScenePatchFiles.MapIds();
         if (!SceneCoordinates.Available) throw new InvalidOperationException("Location sign prerequisites unavailable");
-        SceneCoordinates.CheckHooks();
+        SceneCoordinates.RequireSharedMember();
         CullingAccess.RequireRendererCuller();
         CullingAccess.RequireManagerSpheres();
         TerrainMaskAccess.RequireBoardTerrainMembers();

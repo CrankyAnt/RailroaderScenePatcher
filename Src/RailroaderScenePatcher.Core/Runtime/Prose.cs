@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System;
 
@@ -12,12 +11,5 @@ public static class Prose {
         var names = (items ?? Enumerable.Empty<string>()).ToArray();
         if (names.Length < 2) return String.Join("", names);
         return String.Join(", ", names.Take(names.Length - 1)) + (names.Length == 2 ? " and " : ", and ") + names[names.Length - 1];
-    }
-}
-
-public static class ShownNumber {
-    public static string Text(double value) {
-        var text = value.ToString("0.###", CultureInfo.InvariantCulture);
-        return text == "-0" ? "0" : text;
     }
 }

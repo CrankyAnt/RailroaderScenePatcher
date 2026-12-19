@@ -63,7 +63,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
             throw new InvalidPatchDefinitionException("This pad needs a track binding. To move it, bind it to another track location. To hide it, disable it");
         if (state.PadLength is double length) {
             var location = state.Marker?.Location ?? padWorld.Location(target);
-            if (location == null || (state.Marker == null && Relationship.Unresolved(location) != null))
+            if (location == null || (state.Marker == null && StateEditor.Unresolved(location) != null))
                 throw new InvalidPatchDefinitionException(NeedsTrack);
             padWorld.CheckPadLength(location, length);
         }
@@ -80,12 +80,12 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
         internal double Length { get; }
         internal object Marker { get; }
     }
-    public override object Capture(object target) => new Snapshot(padWorld.PadLength(target), Relationship.Capture(target));
-    public override ObjectState Read(object target) => Relationship.Read(target).WithPadLength(padWorld.PadLength(target));
+    public override object Capture(object target) => new Snapshot(padWorld.PadLength(target), StateEditor.Capture(target));
+    public override ObjectState Read(object target) => StateEditor.Read(target).WithPadLength(padWorld.PadLength(target));
     public override void Apply(object target, ObjectState state) => Apply(target, state, false);
     void Apply(object target, ObjectState state, bool followUpdate) => Masks.Write(target, () => {
         if (state.PadLength is double length && padWorld.PadLength(target) != length) padWorld.SetPadLength(target, length);
-        Relationship.Apply(target, state, followUpdate);
+        StateEditor.Apply(target, state, followUpdate);
         if (state.PadLength is double expected && padWorld.PadLength(target) != expected)
             throw new InvalidOperationException("The rebuilt pad's length didn't match the new setting.");
     });
@@ -103,7 +103,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
     public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => {
         var captured = (Snapshot)snapshot;
         if (padWorld.PadLength(target) != captured.Length) padWorld.SetPadLength(target, captured.Length);
-        return Relationship.Restore(target, captured.Marker) && padWorld.PadLength(target) == captured.Length;
+        return StateEditor.Restore(target, captured.Marker) && padWorld.PadLength(target) == captured.Length;
     });
     sealed class GeneratedGeometry : MarkerConsumer {
         internal const string CurvesChanged = "the track curves the pad follows have changed since its geometry was generated";
@@ -117,7 +117,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
             var location = world.Location(target);
             if (!geometry.Generated) return "the patcher couldn't find a pad mesh at " + location;
             if (!TrackLocation.Same(geometry.Source, location)) return "the pad geometry was generated from " + (geometry.Source?.ToString() ?? "an unknown location") + " instead of " + location;
-            if (!MarkerRelationship.Near(geometry.Origin, world.Position(target))) return "the game built the pad at a different position";
+            if (!MarkerStateEditor.Near(geometry.Origin, world.Position(target))) return "the game built the pad at a different position";
             if (geometry.Length != world.PadLength(target)) return "the game built the pad with a different length";
             if (!geometry.CullingAligned) return "the pad's culling sphere does not follow its generated geometry";
             var checkCurves = following || (checkRecordedCurves && geometry.Curves != null);

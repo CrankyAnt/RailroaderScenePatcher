@@ -163,7 +163,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
 
     internal void DrawLeftBand(UIPanelBuilder builder, float? overrideWidth = null) {
         var fit = LeftBandWidth <= (overrideWidth ?? currentBandWidth) + 0.5f;
-        var stale = Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.DefinitionsStale;
+        var stale = Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.ScenePatchFilesStale;
         var (unsaved, saveText) = Save.Unsaved;
         var saveAvailable = Save.SaveAvailable;
         builder.HStack(row => {
@@ -173,7 +173,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (filePanel.Locked) ScenePatcherUi.AllowDuringRepair(refresh.RectTransform);
             refresh.Tooltip("Refresh", "Read the scene and the scene patch files of the enabled mods again, without applying changes.");
             DrawLamp(row, fit, filePanel.Locked ? "Paused" : stale ? "Stale" : "Current", !filePanel.Locked && !stale, InventoryWord,
-                filePanel.Locked ? FilePanelState.Reason(filePanel.Kind) : InventoryPresentationState.Notice(Inspected.Inventory, Inspected.DefinitionsStale));
+                filePanel.Locked ? FilePanelState.Reason(filePanel.Kind) : InventoryPresentationState.Notice(Inspected.Inventory, Inspected.ScenePatchFilesStale));
             DrawLamp(row, fit, unsaved ? "Unsaved" : saveAvailable ? "Saved" : "Blocked", saveAvailable && !unsaved, SaveWord, saveText);
             row.Spacer();
         }).Height(ScenePatcherUi.RowHeight);
@@ -445,7 +445,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }
         if (selected.LabeledInspectionOnly is { } inspectionOnly) { ScenePatcherUi.Section(builder, "Inspection only"); ScenePatcherUi.PlainLabel(builder, inspectionOnly); }
         ScenePatcherUi.Section(builder, "Detected problems");
-        if (Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.DefinitionsStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
+        if (Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.ScenePatchFilesStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
         if (selected.Problems.Count == 0 && ReplacementMarkerIdState.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId))
             ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.NoDetectedProblems(true));
         else if (selected.Problems.Count == 0) ScenePatcherUi.Line(builder, ReplacementMarkerIdState.NoDetectedProblems(false), null, null);
@@ -1239,7 +1239,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }
     }
 
-    internal void DrawSession(UIPanelBuilder builder, (string Inventory, string? Signs, string? Reload, string Definitions, IReadOnlyList<string> Diagnostics) status) {
+    internal void DrawSession(UIPanelBuilder builder, (string Inventory, string? Signs, string? Reload, string ScenePatchFileInspection, IReadOnlyList<string> Diagnostics) status) {
         Fresh();
         if (Save.Repair) {
             ScenePatcherUi.Section(builder, "Scene patch file", divider: false);
@@ -1266,8 +1266,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }
         recoveryPanel.Draw(builder);
         ScenePatcherUi.Section(builder, "Supplied definitions");
-        if (String.IsNullOrEmpty(status.Definitions)) ScenePatcherUi.Line(builder, Inspected.DefinitionsStale ? "Not read yet. " + WindowGuidance.ClickRefresh : "None", null, null);
-        else ScenePatcherUi.PlainLabel(builder, status.Definitions);
+        if (String.IsNullOrEmpty(status.ScenePatchFileInspection)) ScenePatcherUi.Line(builder, Inspected.ScenePatchFilesStale ? "Not read yet. " + WindowGuidance.ClickRefresh : "None", null, null);
+        else ScenePatcherUi.PlainLabel(builder, status.ScenePatchFileInspection);
         ScenePatcherUi.Section(builder, "Diagnostics");
         if (status.Diagnostics.Count == 0 && ui.LivePresentation.EntryProblem == null) ScenePatcherUi.Line(builder, "None", null, null);
         if (ui.LivePresentation.EntryProblem != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, ui.LivePresentation.EntryProblem));

@@ -20,7 +20,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal static class GroupPlacement {
+internal static class GroupMarkingGeometry {
     internal static IReadOnlyList<GameObject> StayingTrackObjects(GameObject root, bool includeSpans) {
         var found = new List<GameObject>();
         foreach (var marker in root.GetComponentsInChildren<TrackMarker>(true))
@@ -56,7 +56,7 @@ internal static class GroupPlacement {
         var toLocal = Quaternion.Inverse(frame.rotation);
         var origin = frame.position;
         WorldPoint Local(Vector3 point) => Point(toLocal * (point - origin));
-        bool Animated(Transform part) => NativeSceneObjects.Animated(part, frame) || crossing && CrossingDeviceWorld.AnimatedPart(part, frame);
+        bool Animated(Transform part) => NativeSceneObjects.Animated(part, frame) || crossing && CrossingEquipmentWorld.AnimatedPart(part, frame);
 
         var parts = new List<(WorldPoint Position, IReadOnlyList<WorldPoint>? Bounds, bool Moves)>();
         var hasBounds = new HashSet<Transform>();

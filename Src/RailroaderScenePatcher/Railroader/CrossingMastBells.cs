@@ -136,7 +136,7 @@ internal static class CrossingMastBells {
 
         internal Location(GameObject mast, GradeCrossingController controller) { Mast = mast; Controller = controller; }
         internal bool IsFar => Mast != null && Controller != null && Controller.isActiveAndEnabled
-            && CrossingMastBell.HasLocation((Mast.transform.position - Controller.transform.position).sqrMagnitude);
+            && CrossingMastBell.IsFarFromController((Mast.transform.position - Controller.transform.position).sqrMagnitude);
 
         internal void Refresh() {
             if (Audio.Count == 0) return;

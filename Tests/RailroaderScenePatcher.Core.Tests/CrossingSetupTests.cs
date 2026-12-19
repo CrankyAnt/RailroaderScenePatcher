@@ -266,7 +266,7 @@ static class CrossingSetupTests {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
         var built = new[] { 5200.0, 14, 5900 }; var moved = new[] { 5230.0, 14, 5910 };
         var placed = session.PlaceModObject(ControllerId(), new Placement(built, Identity));
-        Assert(placed.Applied && ModObjects.IsPath(NotNull(placed.Target).Path), "Crossing duplicated");
+        Assert(placed.Applied && ModObjects.IsRootPath(NotNull(placed.Target).Path), "Crossing duplicated");
         var copy = f.Copy(NotNull(placed.Target)); Assert(copy != null && f.Together(built, 0, copy) && f.Kept(built, copy), "Duplicate placed at target");
         Assert(session.Edit(NotNull(placed.Target), new Placement(moved, Identity), null).Applied && Near(f.Root(copy), moved) && f.Together(moved, 0, copy) && f.Kept(built, copy), "Duplicate moves while pads stay");
         Assert(session.Edit(NotNull(placed.Target), new Placement(moved, Quarter), null).Applied && f.Together(moved, 90, copy) && f.Kept(built, copy)

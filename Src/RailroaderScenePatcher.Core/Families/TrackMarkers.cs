@@ -57,7 +57,7 @@ public sealed class TrackMarkerScene : MarkerTargetHandler {
     }
 
     internal override void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) =>
-        Relationship.CheckRelationships(target, state, priorRenames);
+        StateEditor.CheckRelationships(target, state, priorRenames);
 
     sealed class Taken {
         internal Taken(object inner, bool placed, object? group, Placement? held, Placement? serialized, bool? membership) {
@@ -71,11 +71,11 @@ public sealed class TrackMarkerScene : MarkerTargetHandler {
         internal bool? Membership { get; }
     }
 
-    public override object Capture(object target) => new Taken(Relationship.Capture(target), placed?.Contains(target) == true,
+    public override object Capture(object target) => new Taken(StateEditor.Capture(target), placed?.Contains(target) == true,
         grouping?.Holds.GroupOf(target), grouping?.Holds.Of(target), grouping?.Holds.SerializedOf(target), grouping?.World.PartMembership(target));
 
     public override ObjectState Read(object target) {
-        var state = Relationship.Read(target);
+        var state = StateEditor.Read(target);
         var wired = grouping;
         var group = GroupOf(target);
         if (placed?.Contains(target) == true) return state;
@@ -96,7 +96,7 @@ public sealed class TrackMarkerScene : MarkerTargetHandler {
             serialized = wired.Holds.SerializedOf(target) ?? GroupChecks.Carried(parent, Origin, wired.World.PlacementOf(target));
             if (!separate) state = state.At(OwnPlacement.InMap(wired.World, wired.Holds, group, desired));
         }
-        Masks.Write(target, () => Relationship.Apply(target, state));
+        Masks.Write(target, () => StateEditor.Apply(target, state));
         if (desired == null) return;
         wired?.Holds.Set(target, serialized == null ? null : desired, group, serialized, separatePart: separate);
         placed?.Set(target, World, desired.Following != null);
@@ -111,7 +111,7 @@ public sealed class TrackMarkerScene : MarkerTargetHandler {
         var taken = (Taken)snapshot;
         var wired = grouping;
         wired?.World.SetPartMembership(target, taken.Membership);
-        var restored = Masks.Restore(target, () => Relationship.Restore(target, taken.Inner));
+        var restored = Masks.Restore(target, () => StateEditor.Restore(target, taken.Inner));
         if (wired != null) wired.Holds.Set(target, taken.Held, taken.Group, taken.Serialized, separatePart: wired.World.IsSeparatePart(target));
         placed?.Set(target, World, taken.Placed);
         return restored;

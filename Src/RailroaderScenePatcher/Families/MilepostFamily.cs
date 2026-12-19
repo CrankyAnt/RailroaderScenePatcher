@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal sealed class MilepostFamily : TrackMarkerWorld {
+internal sealed class MilepostFamily : TrackMarkerFamily {
     public override FamilyId FamilyId => FamilyId.Milepost;
     public override bool RegisterEarly => true;
     public override bool MovesGroundMasks => true;

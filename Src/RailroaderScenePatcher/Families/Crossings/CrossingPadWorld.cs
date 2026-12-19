@@ -21,7 +21,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings;
 
-internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
+internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld {
     sealed class Record {
         internal Record(string signature, TrackLocation? source, double[] origin, double length) {
             Signature = signature; Source = source; Origin = origin; Length = length;

@@ -108,7 +108,7 @@ public sealed class GizmoController : SceneGizmoBase {
         var recorded = bound.Scene.Read(at).Placement;
         if (recorded == null) return null;
         var root = bound.Scene.InMap(at, recorded);
-        groupPiece = GroupPlacement.Read(at as GameObject, RequiredIdentity, bound.TrackPlaced);
+        groupPiece = GroupMarkingGeometry.Read(at as GameObject, RequiredIdentity, bound.TrackPlaced);
         return DisplayPlacement(root);
     }
     Placement DisplayPlacement(Placement root) => groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);

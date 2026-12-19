@@ -99,7 +99,7 @@ public abstract class PartTargetHandler : SceneTargetHandler {
         }
         if (!switched && !active && before.Part.Active != false) World.SetPartActive(target, false);
         Verify(target, before, inMap ?? before.Part.Placement, switched ? (bool?)null : active, Refresh(before.Group));
-        masks?.Follow(target, before.Group, masked);
+        masks?.UpdateAfterChange(target, before.Group, masked);
     }
 
     void Verify(object target, PartObservation before, Placement? placement, bool? active, CullingPlan plan) {
@@ -129,7 +129,7 @@ public abstract class PartTargetHandler : SceneTargetHandler {
             if (part.Placement != null) Place(target, captured.Observed, part.Placement, captured.Held, captured.Scene);
             if (!switched && part.Active == false) World.SetPartActive(target, false);
             Verify(target, captured.Observed, part.Placement, switched ? (bool?)null : part.Active != false, Refresh(captured.Observed.Group));
-            masks?.Follow(target, captured.Observed.Group, masked);
+            masks?.UpdateAfterChange(target, captured.Observed.Group, masked);
             return true;
         } catch { return false; }
     }

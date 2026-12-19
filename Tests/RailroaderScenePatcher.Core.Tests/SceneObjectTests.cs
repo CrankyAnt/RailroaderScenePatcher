@@ -89,7 +89,7 @@ static class SceneObjectTests {
         Assert(twinVerdicts.Single(v => ReferenceEquals(v.Node, twin)).Bridge == BridgeKind.Rail
             && twinParts.Where(p => p.Node.Name == "Panel").All(p => p.Disposition == PartDisposition.NotListed && p.Rule == PartRule.Ambiguous)
             && twinParts.Count(p => p.Disposition == PartDisposition.Part) == 5, "Same-named deck pieces are not listed");
-        var oldTarget = bridgeParts.First(p => p.FormerBridgeGroup);
+        var oldTarget = bridgeParts.First(p => p.BridgeDeckPart);
         var (worldWithBridge, oldPart, scene) = Setup();
         worldWithBridge.Objects[oldTarget.Path] = new List<object> { oldPart };
         worldWithBridge.Refused = SceneObjectRules.GroupRefusalDetail(null, oldTarget);

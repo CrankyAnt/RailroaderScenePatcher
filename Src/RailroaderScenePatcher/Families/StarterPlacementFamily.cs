@@ -16,7 +16,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal sealed class StarterPlacementFamily : TrackMarkerWorld, IStarterPlacementWorld {
+internal sealed class StarterPlacementFamily : TrackMarkerFamily, IStarterPlacementWorld {
     StarterSetups? setups;
     int setupsFrame = -1;
 

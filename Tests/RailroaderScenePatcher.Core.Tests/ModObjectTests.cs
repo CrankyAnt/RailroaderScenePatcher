@@ -96,7 +96,7 @@ static class ModObjectTests {
 
     static void PathsOfModObjects() {
         Assert(Made == Station + " [mod object author:pack " + Key + "]", "Path names source, mod and key");
-        Assert(ModObjects.IsPath(Made) && !ModObjects.IsPath(Station) && !ModObjects.IsPath(Made + "/Mask"), "Only root mod object path is marked");
+        Assert(ModObjects.IsRootPath(Made) && !ModObjects.IsRootPath(Station) && !ModObjects.IsRootPath(Made + "/Mask"), "Only root mod object path is marked");
         Assert(ModObjects.RootOf(Made + "/Sign/Text") == Made && ModObjects.RootOf(Station + "/Mask") == null && ModObjects.Within(Made), "Descendants resolve to root mod object");
         Assert(ModObjects.Plain(Made + "/Mask") == Station + "/Mask", "Plain strips mod object mark");
         Assert(ModObjects.Path(Made, "author/pack", "second") == Station + " [mod object author:pack second]", "Mod object path never carries two marks");

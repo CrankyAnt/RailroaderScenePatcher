@@ -11,7 +11,7 @@ public sealed class ObservationEntry : IModEntryPoint, IWorldLifecycle {
     Observation? probe;
 
     public void OnModLoad(IModContext context) {
-        var created = new GameObject("Issue39 observation");
+        var created = new GameObject("Native observation");
         host = created;
         UnityEngine.Object.DontDestroyOnLoad(created);
         var added = created.AddComponent<Observation>();

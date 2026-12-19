@@ -21,10 +21,10 @@ internal sealed class ModLogOutput : ILogOutput {
     }
 }
 
-internal sealed class NativeRowOutput : INativeRowOutput {
+internal sealed class LogWindowOutput : ILogWindowOutput {
     internal const string Source = "Railroader Scene Patcher";
     readonly Func<string> loadId;
-    internal NativeRowOutput(Func<string> loadId) { this.loadId = loadId; }
+    internal LogWindowOutput(Func<string> loadId) { this.loadId = loadId; }
     public bool Ready => Game.Diagnostics.MessageCollector.Shared != null;
     public void Warning(string originator, string message, string key) => Game.Diagnostics.MessageLog.Warning(originator, message, Source, loadId() + key);
     public void Notice(string originator, string message, string key) => Game.Diagnostics.MessageLog.Info(originator, message, Source, loadId() + key);

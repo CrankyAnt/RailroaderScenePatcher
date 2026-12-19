@@ -23,7 +23,7 @@ using MarkingPoint = RailroaderScenePatcher.Core.Scene.ScreenPoint;
 
 namespace RailroaderScenePatcher.World;
 
-internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>?>? entries, Func<SceneObservation, ObjectMarkingGroupPiece?>? groupPlacementPiece) {
+internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>?>? entries, Func<SceneObservation, ObjectMarkingGroupPiece?>? groupMarkingPiece) {
     const float MarkerSize = (float)ObjectMarkingGeometry.MarkerSize;
     const float TrackMinimumRadius = 10f;
     abstract class Shape {
@@ -268,7 +268,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     Renderer[] ListRenderers(GameObject go) {
         var own = go.GetComponentsInChildren<Renderer>(true);
         var whole = FamiliesOf(go)?.FirstOrDefault(ObjectMarkingGeometry.FramesWhole);
-        if (whole != null) own = own.Where(renderer => renderer != null && ObjectMarkingGeometry.WholeCounts(whole, FamiliesBetween(renderer, go))).ToArray();
+        if (whole != null) own = own.Where(renderer => renderer != null && ObjectMarkingGeometry.BelongsInWholeFrame(whole, FamiliesBetween(renderer, go))).ToArray();
         if (!controlled.TryGetValue(go, out var targets)) {
             var found = new List<GameObject>();
             try {
@@ -322,7 +322,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         return false;
     }
     internal void ClearSurface() { grounds.Clear(); listed.Clear(); colliders.Clear(); controlled.Clear(); piles.Clear(); groupedFrom = null; ForgetGeometry(); }
-    void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); groupPlacementPieces.Clear(); groupPlacementSnapshot = null; waitingGroupPieces.Clear(); reuse.Forget(); keptPass = null; }
+    void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); groupMarkingPieces.Clear(); groupMarkingSnapshot = null; waitingGroupPieces.Clear(); reuse.Forget(); keptPass = null; }
     static void PruneNullKeys<TKey, TVal>(Dictionary<TKey, TVal> map) where TKey : UnityEngine.Object {
         foreach (var gone in map.Keys.Where(key => key == null).ToArray()) map.Remove(gone);
     }
@@ -469,27 +469,27 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         internal readonly bool[] Absent = new bool[candidates];
         internal readonly List<int> OwnAtGroupDistance = new List<int>();
     }
-    object? groupPlacementSnapshot;
-    readonly Dictionary<SceneObservation, GroupPlacement.KeptPiece> groupPlacementPieces = new Dictionary<SceneObservation, GroupPlacement.KeptPiece>();
+    object? groupMarkingSnapshot;
+    readonly Dictionary<SceneObservation, GroupMarkingGeometry.KeptPiece> groupMarkingPieces = new Dictionary<SceneObservation, GroupMarkingGeometry.KeptPiece>();
     internal void ForgetGroupPiece(object handle) {
-        foreach (var key in groupPlacementPieces.Keys.Where(key => ReferenceEquals(key.Handle, handle)).ToArray()) groupPlacementPieces.Remove(key);
+        foreach (var key in groupMarkingPieces.Keys.Where(key => ReferenceEquals(key.Handle, handle)).ToArray()) groupMarkingPieces.Remove(key);
         reuse.Forget();
     }
-    bool TryPlacementPieceOf(SceneObservation? observation, bool budgeted, out ObjectMarkingGroupPiece? piece) {
+    bool TryGroupPieceOf(SceneObservation? observation, bool budgeted, out ObjectMarkingGroupPiece? piece) {
         piece = null;
-        if (observation == null || !GroupPlacement.Supports(observation.Identity)) return true;
+        if (observation == null || !GroupMarkingGeometry.Supports(observation.Identity)) return true;
         var live = GizmoController.GroupPieceFor(observation);
         if (live != null) { piece = live; return true; }
         var snapshot = entries?.Invoke();
-        if (!ReferenceEquals(snapshot, groupPlacementSnapshot)) { groupPlacementSnapshot = snapshot; groupPlacementPieces.Clear(); }
-        if (groupPlacementPieces.TryGetValue(observation, out var kept)) {
+        if (!ReferenceEquals(snapshot, groupMarkingSnapshot)) { groupMarkingSnapshot = snapshot; groupMarkingPieces.Clear(); }
+        if (groupMarkingPieces.TryGetValue(observation, out var kept)) {
             piece = kept.Piece;
             if (kept.Current) return true;
         }
         if (budgeted && BudgetExhausted) return false;
-        GroupPlacement.KeptPiece Read() => new GroupPlacement.KeptPiece(observation.Handle as GameObject, () => groupPlacementPiece?.Invoke(observation));
+        GroupMarkingGeometry.KeptPiece Read() => new GroupMarkingGeometry.KeptPiece(observation.Handle as GameObject, () => groupMarkingPiece?.Invoke(observation));
         var read = budgeted ? budget.Read(Read) : Read();
-        groupPlacementPieces[observation] = read;
+        groupMarkingPieces[observation] = read;
         piece = read.Piece;
         return true;
     }
@@ -676,7 +676,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             var crossing = groups[g].Kind == ComplexKind.GradeCrossingSetup ? CrossingPieceOf(g, origin, false, passBudgeted) : null;
             ObjectMarkingGroupPiece? fixedPiece = null;
             if (crossing == null && groups[g].PlacementTarget is { } target && root != null) {
-                if (!TryPlacementPieceOf(target, passBudgeted, out fixedPiece)) {
+                if (!TryGroupPieceOf(target, passBudgeted, out fixedPiece)) {
                     passIncomplete = true;
                     if (passBudgeted) { waitingGroupPieces.Add(target); continue; }
                 }
@@ -684,7 +684,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             ObjectMarkingGroupPiece piece;
             if (crossing != null) piece = crossing;
             else if (fixedPiece != null && root != null) {
-                piece = GroupPlacement.InScene(fixedPiece, root.transform, origin);
+                piece = GroupMarkingGeometry.InScene(fixedPiece, root.transform, origin);
             } else {
                 if (passBudgeted && BudgetExhausted && (groupPieces.Length != groups.Length || groupPieces[g] == null)) {
                     passIncomplete = true;
@@ -901,7 +901,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (waitingGroupPieces.Count != 0) {
                 for (var w = waitingGroupPieces.Count - 1; w >= 0; w--) {
                     if (BudgetExhausted) break;
-                    if (TryPlacementPieceOf(waitingGroupPieces[w], true, out _)) waitingGroupPieces.RemoveAt(w);
+                    if (TryGroupPieceOf(waitingGroupPieces[w], true, out _)) waitingGroupPieces.RemoveAt(w);
                 }
             }
             if (hadWaiting && waiting.Count == 0 && waitingGroupPieces.Count == 0) { deferredGroupPieces = false; reuse.Forget(); }
@@ -1137,10 +1137,10 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     }
     internal Vector3? FrameMiddle(SpatialCandidate candidate, Vector3 origin) {
         if (candidate?.Observation is not { } observation || candidate.Points.Length == 0 || !(candidate.Choice.Handle is GameObject go) || go == null) return null;
-        if (!TryPlacementPieceOf(observation, false, out var groupPiece)) return null;
+        if (!TryGroupPieceOf(observation, false, out var groupPiece)) return null;
         if (groupPiece != null) {
             var whole = crossingOf.TryGetValue(go, out var crossing) ? CrossingPieceOf(crossing, origin, true, false) : null;
-            var world = whole ?? GroupPlacement.InScene(groupPiece, go.transform, origin);
+            var world = whole ?? GroupMarkingGeometry.InScene(groupPiece, go.transform, origin);
             return world?.Box == null ? (Vector3?)null : Vector(world.Center);
         }
         Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
@@ -1165,7 +1165,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             if (anchor.x < -64f || anchor.x > Screen.width + 64f || anchor.y < -64f || anchor.y > Screen.height + 64f) return null;
         }
         if (candidate.Choice.Handle is GameObject root && root != null) {
-            if (!TryPlacementPieceOf(candidate.Observation, allowBudget, out var groupPiece)) {
+            if (!TryGroupPieceOf(candidate.Observation, allowBudget, out var groupPiece)) {
                 passIncomplete = true;
                 lastWaits = true;
                 return InFront(camera, anchor) ? ObjectAt(anchor) : null;
@@ -1174,7 +1174,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 if (far && !InFront(camera, anchor)) return null;
                 var details = fresh || Double.IsPositiveInfinity(frameDistance);
                 var whole = crossingOf.TryGetValue(root, out var crossing) ? CrossingPieceOf(crossing, origin, details, allowBudget) : null;
-                var world = whole ?? GroupPlacement.InScene(groupPiece, root.transform, origin);
+                var world = whole ?? GroupMarkingGeometry.InScene(groupPiece, root.transform, origin);
                 var marking = ObjectMarkingGeometry.GroupFrame(world, passEye, whole != null ? null : (Func<double, double, double?>)GroundAt, pass.Project, pass.View, details);
                 return ProjectGroup(marking, camera, details);
             }

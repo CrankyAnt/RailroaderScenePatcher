@@ -203,10 +203,10 @@ internal sealed class SpatialSelection {
     internal ConfirmedSelection? Confirmed => withdrawn ? null : session.Confirmed;
 
     internal SpatialSelection(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>?>? entries = null,
-        Func<SceneObservation, ObjectMarkingGroupPiece?>? groupPlacement = null) {
+        Func<SceneObservation, ObjectMarkingGroupPiece?>? groupMarkingPiece = null) {
         scene = new SpatialSelectionScene(inventory, entries);
         session = new SelectionSession(scene);
-        overlay = new WorldSelectionOverlay(entries, groupPlacement);
+        overlay = new WorldSelectionOverlay(entries, groupMarkingPiece);
     }
 
     SpatialCandidate[] Offered(SelectionKind kind, bool inspectOnly) {

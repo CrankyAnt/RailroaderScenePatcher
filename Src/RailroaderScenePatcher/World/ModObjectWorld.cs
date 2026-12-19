@@ -115,7 +115,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
         var controller = destination as GameObject;
         if (controller == null || controller.GetComponents<GradeCrossingController>().Length != 1)
             throw new InvalidOperationException("The recorded crossing controller is unavailable.");
-        var problem = CrossingDeviceWorld.MastProblem(from);
+        var problem = CrossingEquipmentWorld.MastProblem(from);
         if (problem != null) throw new InvalidOperationException(problem);
         if (from == null) throw new InvalidOperationException("The source of this mod object is not a scene object.");
         if (SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Count != 0) throw new InvalidOperationException(ModObjects.Taken);
@@ -133,9 +133,9 @@ internal sealed class ModObjectWorld : ModObjectHost {
             made.transform.SetParent(controller.transform, true);
             made.transform.SetPositionAndRotation(at, CopyRotation(placement));
             if (made.scene.name != identity.Scene || SceneHierarchy.PathOf(made.transform) != identity.Path
-                || CrossingDeviceWorld.ControllerOf(made) != controller)
+                || CrossingEquipmentWorld.ControllerOf(made) != controller)
                 throw new InvalidOperationException("The mod object didn't join the recorded crossing controller.");
-            problem = CrossingDeviceWorld.MastProblem(made);
+            problem = CrossingEquipmentWorld.MastProblem(made);
             if (problem != null) throw new InvalidOperationException(problem);
             made.SetActive(GroupWorld.RegisterCrossingMast(controller, made));
             Physics.SyncTransforms();
@@ -344,7 +344,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
         if (root.GetComponent<GradeCrossingController>() == null && pads.Length == 0) return left;
         foreach (var marker in markers) if (marker.gameObject != root && !IsPad(marker)) left.Add(marker.gameObject);
         foreach (var node in root.GetComponentsInChildren<Transform>(true))
-            if (node != root.transform && ModObjects.IsPath(node.name)) left.Add(node.gameObject);
+            if (node != root.transform && ModObjects.IsRootPath(node.name)) left.Add(node.gameObject);
         if (includePadMeshes) return left;
         foreach (var pad in pads) {
             var builder = pad.GetComponent<TrackCurveMeshBuilder>();

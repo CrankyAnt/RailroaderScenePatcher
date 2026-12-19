@@ -8,7 +8,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-static class ShapeTests {
+static class ScenePatchFileFormatTests {
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c"), Q = new TargetIdentity("s", "q", "c");
     static readonly double[] At130 = { 130.0, 2.0, 3.0 }, At170 = { 170.0, 2.0, 3.0 }, Identity = { 0.0, 0.0, 0.0, 1.0 };
     const string Head = "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":";

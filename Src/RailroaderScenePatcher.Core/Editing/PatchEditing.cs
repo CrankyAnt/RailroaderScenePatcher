@@ -686,7 +686,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         if (refused != null) {
             scenePatchFile = null; versionRecovery.ScenePatchFileProblem = true;
-            blockedState = ScenePatchFile.Sentence(refused) + PatchFileVersionAndRecovery.ProtectedState;
+            blockedState = ScenePatchFile.WithoutFinalPeriod(refused) + PatchFileVersionAndRecovery.ProtectedState;
             blockedKind = RefusalKind.ProtectedFile;
         }
     }
@@ -862,7 +862,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var own = Own(resolved);
             if (own.Count != 1) return Array.Empty<string>();
             var failure = NotAppliedOf(ScenePatchFile.Key(own[0]));
-            if (failure != null) return new[] { FailureLabels.Of(failure.Kind) + ". " + ScenePatchFile.Sentence(failure.Reason) + "." };
+            if (failure != null) return new[] { FailureLabels.Of(failure.Kind) + ". " + ScenePatchFile.WithoutFinalPeriod(failure.Reason) + "." };
             var state = engine.RecordedState(resolved, PatchEngine.Parse(own[0]).State);
             var createsObject = own[0][ModObjects.SourceMember] != null;
             var added = createsObject || ModObjects.MadeBy(target.Path, ModId);
@@ -1744,11 +1744,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             file.Replace(slot, value);
             Refuse(slot, value, contentRefusal);
             NotifyReplayed(target);
-            NotifyHistory("Modification " + slot + " is back in the scene patch file but is not applied: " + ScenePatchFile.Sentence(contentRefusal.Reason) + ".", StatusTone.Bad);
+            NotifyHistory("Modification " + slot + " is back in the scene patch file but is not applied: " + ScenePatchFile.WithoutFinalPeriod(contentRefusal.Reason) + ".", StatusTone.Bad);
         } catch (Exception e) {
             value = current;
             uncertain = true;
-            IncompleteOperation = name + " couldn't be reversed or reapplied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "") + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
+            IncompleteOperation = name + " couldn't be reversed or reapplied: " + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "") + ". The scene patch file keeps the state shown. " + WindowGuidance.SaveStillAvailable;
         }
         RegisterPatchAction(() => Replay(name, slot, target, current, priorDependents, generation, keyGeneration), name, step => ReplayEffect(step, slot, current, priorDependents, generation, keyGeneration));
     }

@@ -484,7 +484,7 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         if (!GroupChecks.SamePlacement(after.Root.Placement, placement ?? before.Root.Placement) || after.Root.Active != active) throw new InvalidOperationException("The group's placement or activity didn't match the edit");
         var difference = GroupChecks.Layout(before, after, Fixed(kept), groupMove: true) ?? GroupChecks.Colliders(before, after) ?? GroupChecks.Culling(after, active, plan) ?? GroupChecks.RootCuller(after, active) ?? TrackPlacedObjects.Moved(kept);
         if (difference != null) throw new InvalidOperationException("The group did not move as one: " + difference);
-        masks?.Follow(target, target, masked);
+        masks?.UpdateAfterChange(target, target, masked);
     }
     /// <summary>Restores construction segments and membership first, then verifies the layout, colliders, culling and root culler.</summary>
     public override bool Restore(object target, object snapshot) {
@@ -503,7 +503,7 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
             if (root.Active == false) world.SetActive(target, false);
             var plan = Refresh(target);
             var current = world.Observe(target);
-            masks?.Follow(target, target, masked);
+            masks?.UpdateAfterChange(target, target, masked);
             return !TrackPlacedObjects.AnyMoved(kept) && GroupChecks.SamePlacement(current.Root.Placement, root.Placement) && current.Root.Active == root.Active && GroupChecks.Layout(captured, current, Fixed(kept), groupMove: true) == null
                 && GroupChecks.Colliders(captured, current) == null && GroupChecks.Culling(current, root.Active != false, plan) == null && current.RootCulling == captured.RootCulling;
         } catch { return false; }

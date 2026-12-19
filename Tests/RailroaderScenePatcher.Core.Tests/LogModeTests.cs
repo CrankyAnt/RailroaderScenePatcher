@@ -51,26 +51,26 @@ static class LogModeTests {
         Assert(other[5] == @"The mod's Info.json doesn't list it; object World/Signs/Loc: Sylva Int's sign stays.", "Apostrophe prose preserved");
     }
 
-    sealed class Window : INativeRowOutput {
+    sealed class Window : ILogWindowOutput {
         internal bool Ready = true, Fail;
         internal readonly List<string> Rows = new List<string>();
-        bool INativeRowOutput.Ready => Ready;
+        bool ILogWindowOutput.Ready => Ready;
         public void Warning(string originator, string message, string key) { if (Fail) throw new InvalidOperationException("collector gone"); Rows.Add("Warning " + originator + ": " + message); }
         public void Notice(string originator, string message, string key) { if (Fail) throw new InvalidOperationException("collector gone"); Rows.Add("Notice " + originator + ": " + message); }
     }
 
     static void UndeliveredRows() {
-        var window = new Window(); var rows = new NativeRows(window);
+        var window = new Window(); var rows = new LogWindowMessages(window);
         var delivered = RecordingLog.Capture(true, () => { rows.Warning("w1", "mod/a", "First problem."); rows.Notice("n1", "World/Depot", "Possible incompatibility."); rows.Warning("w1", "mod/a", "First problem."); });
         Assert(window.Rows.SequenceEqual(DeduplicatedDeliveredRows) && !delivered.PlayerLines.Any(), "Delivered rows deduplicate without player lines");
 
         foreach (var _ in new[] { 0, 1 }) {
-            window = new Window { Ready = false }; rows = new NativeRows(window);
+            window = new Window { Ready = false }; rows = new LogWindowMessages(window);
             var w = RecordingLog.Capture(false, () => { rows.Warning("w", "mod/b", "Held problem."); rows.Notice("n", "World/Depot", "Held notice."); rows.Abandon(); rows.Abandon(); window.Ready = true; rows.Flush(); }).At(LogLevel.Warning).ToArray();
             Assert(w.Length == 2 && w[0].Contains("mod/b") && w[0].Contains("Held problem.") && w[1].Contains("World/Depot") && w[1].Contains("Held notice.") && window.Rows.Count == 0, "Undelivered rows fall back once");
         }
 
-        window = new Window(); rows = new NativeRows(window);
+        window = new Window(); rows = new LogWindowMessages(window);
         var fWarnings = RecordingLog.Capture(false, () => { window.Fail = true; rows.Warning("w1", "mod/c", "One."); rows.Warning("w2", "mod/c", "Two."); rows.Abandon(); }).At(LogLevel.Warning).ToArray();
         Assert(fWarnings.Length == 2 && fWarnings[0].Contains("One.") && fWarnings[1].Contains("Two.") && window.Rows.Count == 0, "Failing window falls back once");
     }

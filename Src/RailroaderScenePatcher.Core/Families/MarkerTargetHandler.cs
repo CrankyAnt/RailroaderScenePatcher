@@ -18,7 +18,7 @@ internal abstract class MarkerConsumer {
     public abstract string? Restored(object target, object captured);
 }
 
-internal sealed class MarkerRelationship {
+internal sealed class MarkerStateEditor {
     sealed class Snapshot {
         internal Snapshot(TrackLocation? location, double[] position, double[] rotation, bool active, bool held, object? consumer, string id) {
             Location = location; Position = position; Rotation = rotation; Active = active; Held = held; Consumer = consumer; Id = id;
@@ -35,7 +35,7 @@ internal sealed class MarkerRelationship {
     readonly string structure;
     readonly MarkerConsumer? consumer;
 
-    internal MarkerRelationship(ITrackMarkerWorld world, string structure, MarkerConsumer? consumer) {
+    internal MarkerStateEditor(ITrackMarkerWorld world, string structure, MarkerConsumer? consumer) {
         this.world = world ?? throw new ArgumentNullException(nameof(world));
         this.structure = structure;
         this.consumer = consumer;
@@ -304,12 +304,12 @@ internal sealed class MarkerRelationship {
 /// Shared lifecycle, preflight, verification, and marker-ID handler base for track-marker families.
 /// </summary>
 public abstract class MarkerTargetHandler : SceneTargetHandler {
-    internal readonly MarkerRelationship Relationship;
+    internal readonly MarkerStateEditor StateEditor;
 
     internal MarkerTargetHandler(ITrackMarkerWorld world, string structure, MarkerConsumer? consumer, Capability capability, GroundMasks? masks = null)
         : base(masks) {
         World = world ?? throw new ArgumentNullException(nameof(world));
-        Relationship = new MarkerRelationship(world, structure, consumer);
+        StateEditor = new MarkerStateEditor(world, structure, consumer);
         Capability = capability;
     }
 
@@ -325,13 +325,13 @@ public abstract class MarkerTargetHandler : SceneTargetHandler {
 
     public override bool SupportsMarkerId => true;
     public override bool HasPlacementPreflight => true;
-    public override IEnumerable<string> MapIds => Relationship.MapIds;
+    public override IEnumerable<string> MapIds => StateEditor.MapIds;
     public override Capability Capability { get; }
 
-    public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => Relationship.IdUsers(target, id);
-    public override bool RewritesRegistration(object target, ObjectState state) => Relationship.RewritesRegistration(target, state);
-    public override string? MarkerIdRefusal(object target, string id) => Relationship.MarkerIdRefusal(target, id);
-    public override string? NewMarkerIdRefusal(object source, string id) => Relationship.NewMarkerIdRefusal(source, id);
+    public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => StateEditor.IdUsers(target, id);
+    public override bool RewritesRegistration(object target, ObjectState state) => StateEditor.RewritesRegistration(target, state);
+    public override string? MarkerIdRefusal(object target, string id) => StateEditor.MarkerIdRefusal(target, id);
+    public override string? NewMarkerIdRefusal(object source, string id) => StateEditor.NewMarkerIdRefusal(source, id);
     /// <summary>Whether the family edits only single generic track markers; its preflight refuses any other marker shape before the shared marker checks.</summary>
     protected virtual bool GenericMarker => false;
 
@@ -339,20 +339,20 @@ public abstract class MarkerTargetHandler : SceneTargetHandler {
         if (GenericMarker && MarkerPattern.RefusalDetail(World.Shape(target)) is { } refusal) throw new RefusalException(refusal);
     }
 
-    internal override void PreflightMarkerId(object target, string id) { CheckShape(target); Relationship.Preflight(target, id); }
+    internal override void PreflightMarkerId(object target, string id) { CheckShape(target); StateEditor.Preflight(target, id); }
 
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) =>
-        ComponentType != null && identity.Component != ComponentType ? Array.Empty<object>() : Relationship.Resolve(identity);
+        ComponentType != null && identity.Component != ComponentType ? Array.Empty<object>() : StateEditor.Resolve(identity);
     public override bool StillIdentifies(object target, TargetIdentity identity) =>
-        (ComponentType == null || identity.Component == ComponentType) && Relationship.StillIdentifies(target, identity);
+        (ComponentType == null || identity.Component == ComponentType) && StateEditor.StillIdentifies(target, identity);
 
-    public override void Preflight(object target) { CheckShape(target); Relationship.Preflight(target); }
-    public override void PreflightPlacement(object target) { CheckShape(target); Relationship.PreflightPlacement(target); }
-    public override void CheckRelationships(object target, ObjectState state) => Relationship.CheckRelationships(target, state);
-    public override object Capture(object target) => Relationship.Capture(target);
-    public override ObjectState Read(object target) => Relationship.Read(target);
-    public override void Apply(object target, ObjectState state) => Masks.Write(target, () => Relationship.Apply(target, state));
-    public override void ApplyFollowUpdate(object target, ObjectState state) => Masks.Write(target, () => Relationship.Apply(target, state, true));
-    public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Relationship.Restore(target, snapshot));
-    public override string? DerivedProblem(object target, ObjectState desired) => Relationship.DerivedProblem(target, desired);
+    public override void Preflight(object target) { CheckShape(target); StateEditor.Preflight(target); }
+    public override void PreflightPlacement(object target) { CheckShape(target); StateEditor.PreflightPlacement(target); }
+    public override void CheckRelationships(object target, ObjectState state) => StateEditor.CheckRelationships(target, state);
+    public override object Capture(object target) => StateEditor.Capture(target);
+    public override ObjectState Read(object target) => StateEditor.Read(target);
+    public override void Apply(object target, ObjectState state) => Masks.Write(target, () => StateEditor.Apply(target, state));
+    public override void ApplyFollowUpdate(object target, ObjectState state) => Masks.Write(target, () => StateEditor.Apply(target, state, true));
+    public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => StateEditor.Restore(target, snapshot));
+    public override string? DerivedProblem(object target, ObjectState desired) => StateEditor.DerivedProblem(target, desired);
 }

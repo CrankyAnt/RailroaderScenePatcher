@@ -68,7 +68,7 @@ public sealed class StarterSetups {
         if (readers.Count == 1) { refusal = Refusal.None; return readers[0]; }
         refusal = readers.Count == 0
             ? new Refusal(RefusalCode.NoReader, StarterPlacements.NoReader)
-            : new Refusal(RefusalCode.SeveralReaders, StarterPlacements.SeveralReaders(readers.Select(StarterPlacements.Place).ToArray()));
+            : new Refusal(RefusalCode.SeveralReaders, StarterPlacements.SeveralReaders(readers.Select(StarterPlacements.CarPlacementLabel).ToArray()));
         return null;
     }
     public StarterCarPlacement? Reader(object? marker, out string? refusal) {
@@ -104,7 +104,7 @@ public static class StarterCutRule {
     public const double Step = 1.5, CarRadius = 0.75, CarHalfWidth = 1.0, MaxVerticalSeparation = 4.0, BodyStep = 0.5;
 
     /// <summary>The track points a cut covers, sampled in the 1.5 m steps of the game's TrainController.CanPlaceAt.</summary>
-    public static IReadOnlyList<TrackLocation> Checked(IStarterPlacementWorld track, TrackLocation front, double length) {
+    public static IReadOnlyList<TrackLocation> SampledTrackLocations(IStarterPlacementWorld track, TrackLocation front, double length) {
         var found = new List<TrackLocation>();
         var at = front;
         var distance = (float)length;
@@ -157,12 +157,12 @@ public static class StarterCutRule {
         blocker = null;
         if (cut.Front is not { } front) return "the marker's track location does not resolve to a track point.";
         try {
-            foreach (var at in Checked(track, front, cut.Length)) {
+            foreach (var at in SampledTrackLocations(track, front, cut.Length)) {
                 var unplaceable = track.Unplaceable(at);
                 if (unplaceable != null) return unplaceable;
                 var point = track.Position(at);
                 foreach (var other in placed)
-                    if (Blocks(other.Value, point)) { blocker = other.Key; return "Blocked by the cut of " + StarterPlacements.Place(other.Key.Placement) + "."; }
+                    if (Blocks(other.Value, point)) { blocker = other.Key; return "Blocked by the cut of " + StarterPlacements.CarPlacementLabel(other.Key.Placement) + "."; }
             }
         } catch (StarterTrackException e) { return PatcherLog.Reason(e); }
         return null;
@@ -179,7 +179,7 @@ public static class StarterCutRule {
             }
             var ownCut = ReferenceEquals(cut.Placement.Marker, marker);
             if (!ownCut && (blocker == null || !ReferenceEquals(blocker.Placement.Marker, marker))) continue;
-            var carCut = StarterPlacements.Place(cut.Placement) + " (" + Cars(cut) + ")";
+            var carCut = StarterPlacements.CarPlacementLabel(cut.Placement) + " (" + Cars(cut) + ")";
             var prefix = ownCut ? "The car cut of " + carCut + " does not fit with its front at "
                 : "This car cut blocks the cut of " + carCut + ", which the setup places after it with its front at ";
             return prefix + cut.Front?.Display + ": " + failure;
@@ -238,10 +238,10 @@ public static class StarterPlacements {
     public const string NothingSet = "Invalid starter placement: starterPlacement contains neither track nor wreck. Set track, wreck or both in starterPlacement.";
     public const string NoDetach = "The new-game setup needs this marker's track location to place the cars. Without it, the whole setup stops";
     public const string MarkerCapabilityRefusal = "A new-game setup uses this marker. Set its track location on the Connections tab";
-    public static string Place(StarterCarPlacement placement) => "setup " + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count;
+    public static string CarPlacementLabel(StarterCarPlacement placement) => "setup " + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count;
     public const string NoReader = "No new-game car placement in an active setup reads this marker, so it is not a starter placement marker";
-    public static string SeveralReaders(IReadOnlyList<string> places) =>
-        places.Count + " new-game car placements read this marker (" + String.Join("; ", places) + "); a starter placement can change only one car placement, so it cannot be used for this marker";
+    public static string SeveralReaders(IReadOnlyList<string> carPlacements) =>
+        carPlacements.Count + " new-game car placements read this marker (" + String.Join("; ", carPlacements) + "); a starter placement can change only one car placement, so it cannot be used for this marker";
     public const string NotAStarter = "A new-game setup doesn't use this marker to place cars, so you can't set its starter placement";
     public static SetupReader Reader(StarterCarPlacement placement) =>
         new SetupReader(placement.Setup, placement.Index, placement.Count, placement.Cars, placement.Wreck);
@@ -286,8 +286,8 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
         planned = next;
     }
 
-    public override IReadOnlyList<object> Resolve(TargetIdentity identity) => identity.Structure == Structure ? Relationship.Resolve(identity) : Array.Empty<object>();
-    public override bool StillIdentifies(object target, TargetIdentity identity) => identity.Structure == Structure && Relationship.StillIdentifies(target, identity);
+    public override IReadOnlyList<object> Resolve(TargetIdentity identity) => identity.Structure == Structure ? StateEditor.Resolve(identity) : Array.Empty<object>();
+    public override bool StillIdentifies(object target, TargetIdentity identity) => identity.Structure == Structure && StateEditor.StillIdentifies(target, identity);
 
     sealed class Snapshot {
         internal Snapshot(object marker, bool? wreck) { Marker = marker; Wreck = wreck; }
@@ -298,7 +298,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
     public override object Capture(object target) {
         bool? wreck = null;
         try { wreck = starterWorld.Setups().Reader(starterWorld.Marker(target), out _)?.Wreck; } catch (Exception) { }
-        return new Snapshot(Relationship.Capture(target), wreck);
+        return new Snapshot(StateEditor.Capture(target), wreck);
     }
 
     public override bool Restore(object target, object snapshot) {
@@ -311,7 +311,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
                 wreck = starterWorld.Setups().Reader(starterWorld.Marker(target), out _)?.Wreck == captured.Wreck.Value;
             } catch (Exception) { wreck = false; }
         }
-        var marker = Relationship.Restore(target, captured.Marker);
+        var marker = StateEditor.Restore(target, captured.Marker);
         return wreck && marker;
     }
 
@@ -319,7 +319,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
         var setups = starterWorld.Setups();
         var reader = setups.Reader(starterWorld.Marker(target), out _);
         return new ObjectState(new Placement(starterWorld.Position(target), starterWorld.Rotation(target)), starterWorld.Active(target), null, null,
-            new StarterSetting(reader?.Setup, MarkerBinding.Of(starterWorld.Location(target)), reader?.Wreck)).WithMarkerId(Relationship.MarkerId(target));
+            new StarterSetting(reader?.Setup, MarkerBinding.Of(starterWorld.Location(target)), reader?.Wreck)).WithMarkerId(StateEditor.MarkerId(target));
     }
 
     public override void Apply(object target, ObjectState state) {
@@ -327,7 +327,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
         var track = starter?.Track;
         if (track != null && track.IsDetached) throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
         if (starter == null || track != null || state?.MarkerId != null || state?.Placement != null || state?.Active != null)
-            Relationship.Apply(target, Own(state, track));
+            StateEditor.Apply(target, Own(state, track));
         if (starter?.Wreck != null) {
             var reader = starterWorld.Setups().ReaderRefusal(starterWorld.Marker(target), out var refusal) ?? throw new InvalidPatchDefinitionException(refusal.Detail, refusalCode: refusal.Code);
             if (reader.Wreck != starter.Wreck.Value) starterWorld.SetWreck(reader, starter.Wreck.Value);
@@ -335,14 +335,14 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
     }
 
     static ObjectState Own(ObjectState? state, MarkerBinding? track) => new ObjectState(null, state?.Active, track).WithPlacementOf(state).WithMarkerId(state?.MarkerId);
-    public override void ApplyFollowUpdate(object target, ObjectState state) => Relationship.Apply(target, Own(state, null), true);
+    public override void ApplyFollowUpdate(object target, ObjectState state) => StateEditor.Apply(target, Own(state, null), true);
 
     public override void CheckRelationships(object target, ObjectState state) {
         if (state == null) return;
         if (state.Marker != null || state.Coverage != null) throw new InvalidPatchDefinitionException(StarterPlacements.OtherRelationships);
         var starter = state.Starter;
         if (starter == null) {
-            Relationship.CheckRelationships(target, Own(state, null));
+            StateEditor.CheckRelationships(target, Own(state, null));
             return;
         }
         var setups = starterWorld.Setups();
@@ -350,18 +350,18 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
         var reader = setups.ReaderRefusal(marker, out var refusal);
         if (reader == null) throw new InvalidPatchDefinitionException(refusal.Detail, refusalCode: refusal.Code);
         if (starter.Setup != reader.Setup)
-            throw new InvalidPatchDefinitionException("The starter placement names setup " + starter.Setup + ", but the car placement that reads this marker is " + StarterPlacements.Place(reader));
+            throw new InvalidPatchDefinitionException("The starter placement names setup " + starter.Setup + ", but the car placement that reads this marker is " + StarterPlacements.CarPlacementLabel(reader));
         var track = starter.Track;
         if (track == null) {
-            if (state.MarkerId != null || state.HasPlacement || state.Active != null) Relationship.CheckRelationships(target, Own(state, null));
+            if (state.MarkerId != null || state.HasPlacement || state.Active != null) StateEditor.CheckRelationships(target, Own(state, null));
             return;
         }
         var location = track.Location ?? throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-        var unresolved = Relationship.Unresolved(location);
+        var unresolved = StateEditor.Unresolved(location);
         if (unresolved != null) throw new InvalidPatchDefinitionException(unresolved);
         var problem = CutProblem(setups, reader, marker, location);
         if (problem != null) throw new InvalidPatchDefinitionException(problem);
-        Relationship.CheckRelationships(target, Own(state, track));
+        StateEditor.CheckRelationships(target, Own(state, track));
     }
 
     string? CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location) {
@@ -371,7 +371,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
             double length;
             try { length = starterWorld.CutLength(placement.Cars); }
             catch (Exception e) {
-                if (own) return "The patcher can't check whether the whole cut fits because it couldn't read the length of " + StarterPlacements.Place(placement) + " is unavailable: " + PatcherLog.Reason(e, useBaseException: true);
+                if (own) return "The patcher can't check whether the whole cut fits because it couldn't read the length of " + StarterPlacements.CarPlacementLabel(placement) + " is unavailable: " + PatcherLog.Reason(e, useBaseException: true);
                 continue;
             }
             TrackLocation? front;

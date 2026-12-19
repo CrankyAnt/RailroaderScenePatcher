@@ -35,7 +35,7 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
     public override void RetryOutput(object target) => crossing?.RetryOutput(target);
     public static TargetIdentity Identity(string scene, string path, string? padMarkerId = null) => new TargetIdentity(scene, path, ComponentType, Structure, String.IsNullOrEmpty(padMarkerId) ? null : padMarkerId);
     /// <summary>Counts the crossing objects a target names by grouping its directly contained pads through <paramref name="holderOf"/>, or as one non-empty mod object without pads.</summary>
-    public static int Observed(IEnumerable<SceneObservation> entries, TargetIdentity target, Func<object, object?>? holderOf = null) {
+    public static int CountObserved(IEnumerable<SceneObservation> entries, TargetIdentity target, Func<object, object?>? holderOf = null) {
         if (entries == null || target == null || target.Component != ComponentType || target.Structure != Structure) return 0;
         var below = ModObjects.Canonical(target.Path) + "/";
         var members = entries.Where(e => e.Identity.Scene == target.Scene && ModObjects.Canonical(e.Identity.Path) is string path
@@ -48,7 +48,7 @@ public sealed class CrossingObjectScene : SceneTargetHandler {
             var id = pad.OriginalPadMarkerId ?? pad.MarkerId;
             if (id is { Length: > 0 }) ids.Add(id);
         }
-        if (crossings.Count == 0 && ModObjects.IsPath(target.Path) && members.Length != 0) crossings[below] = new List<string>();
+        if (crossings.Count == 0 && ModObjects.IsRootPath(target.Path) && members.Length != 0) crossings[below] = new List<string>();
         return target.PadMarkerId == null ? crossings.Count : crossings.Values.Count(ids => ids.Contains(target.PadMarkerId, StringComparer.Ordinal));
     }
     public override IEnumerable<string> MapIds => world.MapIds;

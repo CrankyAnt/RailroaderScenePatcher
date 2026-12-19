@@ -208,14 +208,14 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
     static FakeCuller? SimpleOn(FakeGroup group, FakePart? part) => group.Cullers.FirstOrDefault(c => c.Kind == CullerKind.Simple && c.On == part);
     IReadOnlyList<object> Listed(FakeCuller culler) => ListedObjects.Union(culler.Lists, Culling.HandedOver(culler));
     bool ListedPart(FakePart part) => part.Group.Cullers.Any(c => c.Switcher && Listed(c).Contains(part));
-    bool Serialized(FakePart part) {
+    bool EnabledApartFromCulling(FakePart part) {
         var shared = Constructions.Effective(part);
         if (shared != null) return shared.Value;
         var own = SimpleOn(part.Group, part);
         var hidden = part.Group.Cullers.Any(c => c.Switcher && !c.Shows && Listed(c).Contains(part));
         return CullingActivity.Desired(part.Active || (part.Switched && !part.Shown) || (own != null && !own.Visible) || hidden, Culling.Desired(part));
     }
-    bool Serialized(FakeGroup group) {
+    bool EnabledApartFromCulling(FakeGroup group) {
         var own = SimpleOn(group, null);
         return CullingActivity.Desired(group.Active || (own != null && group.RootCulling == true && !own.Visible), Culling.Desired(group));
     }
@@ -223,8 +223,8 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
         var group = (FakeGroup)target;
         var regions = Culling.Regions(group);
         var selective = selectivelyDisabled.Contains(group);
-        return new GroupObservation(new ObjectState(new Placement(Map(group.Position), (double[])group.Rotation.Clone()), !selective && (Constructions.Enabled(group) ?? Serialized(group))),
-            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, Serialized(p), SimpleOn(group, p) != null || p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated, IsSeparatePart(p))),
+        return new GroupObservation(new ObjectState(new Placement(Map(group.Position), (double[])group.Rotation.Clone()), !selective && (Constructions.Enabled(group) ?? EnabledApartFromCulling(group))),
+            group.Parts.Select(p => new GroupPart(p.Id, p.Offset, p.Rotation, EnabledApartFromCulling(p), SimpleOn(group, p) != null || p.Culled || ListedPart(p) || p.Constructed, p, p.Parent, p.Animated, IsSeparatePart(p))),
             group.Cullers.Select(c => new GroupCuller(c.Id, c.Registered == null ? null : Map(c.Registered), Map(CullerAt(group, c)), c.Radius, c.Serialized, (object?)c.On ?? group, Listed(c), c.Kind, c, regions.Where(r => ReferenceEquals(r.Culler, c)))), group.Parent, group.RootCulling,
             group.Colliders.Select(c => new ColliderState(c.Id, c.Shape, c.Enabled, true, group.Active, new double[] { 0, 0, 0 }, new double[] { 0, 0, 0, 1 }, c.Follows)), group.Scenery, selective);
     }
@@ -307,7 +307,7 @@ class FakeGroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisposable {
     public PartObservation ObservePart(object target) {
         var part = (FakePart)target; var group = part.Group;
         var parent = part.Parent == null ? new Placement(Map(group.Position), (double[])group.Rotation.Clone()) : new Placement(Map(ScenePosition(part.Parent)), Turn.Multiply(group.Rotation, part.Parent.Rotation));
-        return new PartObservation(new ObjectState(new Placement(Map(ScenePosition(part)), Turn.Multiply(group.Rotation, part.Rotation)), Constructions.Enabled(part) ?? Serialized(part)), group, Observe(group), (object?)part.Parent ?? group, parent, IsSeparatePart(part));
+        return new PartObservation(new ObjectState(new Placement(Map(ScenePosition(part)), Turn.Multiply(group.Rotation, part.Rotation)), Constructions.Enabled(part) ?? EnabledApartFromCulling(part)), group, Observe(group), (object?)part.Parent ?? group, parent, IsSeparatePart(part));
     }
     public void SetPartActive(object target, bool active) {
         Mutations++; var part = (FakePart)target;

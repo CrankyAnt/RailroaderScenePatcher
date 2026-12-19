@@ -552,7 +552,7 @@ public static class ObjectMarkingGeometry {
     /// <summary>Whether a family's roots, such as scene-object groups, crossing controllers, and controllerless crossings, frame all descendant renderers.</summary>
     public static bool FramesWhole(string family) => FamilyDescriptors.ByName(family)?.FramesWhole == true;
     /// <summary>Crossing controllers and crossing objects leave track markers (whistle signs) and track spans (invisible spans) out of whole framing.</summary>
-    public static bool WholeCounts(string family, IEnumerable<string>? families) {
+    public static bool BelongsInWholeFrame(string family, IEnumerable<string>? families) {
         var id = SceneFamilies.Parse(family);
         return (id != FamilyId.CrossingController && id != FamilyId.CrossingObject) || families == null
             || !families.Any(f => { var member = SceneFamilies.Parse(f); return member == FamilyId.TrackMarker || member == FamilyId.TrackSpan; });

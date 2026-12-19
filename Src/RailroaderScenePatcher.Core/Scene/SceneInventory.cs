@@ -53,10 +53,10 @@ public static class FocusTarget {
         return Enumerable.Range(0, 3).Select(axis => found.Sum(p => p[axis]) / found.Length).ToArray();
     }
 }
-public static class SerializedActivity {
-    public static bool Of(IEnumerable<KeyValuePair<bool, bool>> chain) {
+public static class ActivityApartFromCulling {
+    public static bool InHierarchy(IEnumerable<(bool Enabled, bool Culled)> chain) {
         if (chain == null) throw new ArgumentNullException(nameof(chain));
-        return chain.All(link => link.Value || link.Key);
+        return chain.All(link => link.Culled || link.Enabled);
     }
     public static bool Enabled(bool activeSelf, bool listedByCuller, bool cullerShows) => activeSelf || (listedByCuller && !cullerShows);
 }
@@ -520,7 +520,7 @@ public sealed class SceneInventory {
     static readonly string[] OtherMap = { "This file is for a different map. The patcher skipped its targets" };
     static readonly string[] TargetKeys = { "scene", "path", "component" };
     int CrossingObjects(JObject target) {
-        try { return CrossingObjectScene.Observed(Entries, PatchEngine.ParseTarget(target), scene.HolderOf); } catch (InvalidOperationException) { return 0; }
+        try { return CrossingObjectScene.CountObserved(Entries, PatchEngine.ParseTarget(target), scene.HolderOf); } catch (InvalidOperationException) { return 0; }
     }
     public SceneObservation? Reobserve(SceneObservation? entry) {
         if (entry == null) return null;

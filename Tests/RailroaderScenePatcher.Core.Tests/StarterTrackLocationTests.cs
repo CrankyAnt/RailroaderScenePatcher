@@ -68,8 +68,8 @@ static class StarterTrackLocationTests {
 
     static void StarterCutsFollowTheGameRule() {
         var (world, _, _, _, _) = Setup();
-        Check(StarterCutRule.Checked(world, new TrackLocation("S1", "a", 50), 4).Select(l => world.Position(l)[0]).SequenceEqual(FourStepWalk)
-            && StarterCutRule.Checked(world, new TrackLocation("S1", "a", 50), 3).Select(l => world.Position(l)[0]).SequenceEqual(ThreeStepWalkChecksTheLastStepTwice)
+        Check(StarterCutRule.SampledTrackLocations(world, new TrackLocation("S1", "a", 50), 4).Select(l => world.Position(l)[0]).SequenceEqual(FourStepWalk)
+            && StarterCutRule.SampledTrackLocations(world, new TrackLocation("S1", "a", 50), 3).Select(l => world.Position(l)[0]).SequenceEqual(ThreeStepWalkChecksTheLastStepTwice)
             && StarterCutRule.Body(world, new TrackLocation("S1", "a", 50), 2).Select(p => p[0]).SequenceEqual(TwoStepBody),
             "Cut walk and body geometry match game rule");
     }

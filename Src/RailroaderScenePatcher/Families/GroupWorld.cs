@@ -109,20 +109,20 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             .Select(item => new HandedOverObject((GameObject)item.Item1, (Component)item.Item2, item.Item3)).ToArray();
     internal static IReadOnlyList<ObservedRegion> OwnSpheres(GameObject? root) => culling == null || root == null ? Array.Empty<ObservedRegion>() : culling.Regions(root);
     internal static bool OwnActivity(GameObject go) => SharedEnabled(go) ?? CullingActivity.Desired(go.activeSelf, culling?.Desired(go));
-    internal static bool Enabled(GameObject go) => !partialDisables.ContainsKey(go) && (SharedEnabled(go) ?? Serialized(go));
+    internal static bool Enabled(GameObject go) => !partialDisables.ContainsKey(go) && (SharedEnabled(go) ?? EnabledApartFromCulling(go));
     static bool? SharedEnabled(GameObject? go) =>
         go != null && switches != null && (RailBridgeRoot(go) || RailBridgeRoot(NativeSceneObjects.TopObjectOf(go))) ? switches.Enabled(go) : ProgressionEnabled(go);
     internal static bool? ProgressionEnabled(GameObject? go) => go == null ? null : switches?.ProgressionEnabled(go);
     internal static bool ReadActivity(GameObject go, bool follower) => switches?.ReadActivity(go, go.activeSelf, follower) ?? go.activeSelf;
     internal static bool SetActivity(GameObject? go, bool active, bool follower) => go != null && switches != null && switches.SetActivity(go, active, follower);
     internal static void HoldFollower(GameObject? go, bool hold) { if (go != null) switches?.HoldFollower(go, hold); }
-    internal static bool OffThroughProgression(GameObject go) => ProgressionEnabled(go) == true && !Serialized(go);
+    internal static bool OffThroughProgression(GameObject go) => ProgressionEnabled(go) == true && !EnabledApartFromCulling(go);
     internal static string? HoldWarning(GameObject? go, bool clearOnly = false) => go == null || switches == null ? null : GameSwitchActivity.HoldWarning(switches.HeldAgainst(go), clearOnly);
     public Refusal? DisableRefusal(object target) => DisableProblemRefusal(target as GameObject);
     internal static Refusal? DisableProblemRefusal(GameObject? go) {
         if (go == null) return null;
         if ((SwitchKinds(go) & GameSwitchActivity.Progressions) != 0 && switches == null) return GameSwitchActivity.UnsharedRefusalDetail;
-        if (!SceneryAccess.HasProgressionLists && SceneryAccess.NamedInAnyListField(LoadedOf<ProgressionEntityObjectController>(), go)) return GameSwitchActivity.ProgressionMembersRefusalDetail;
+        if (!SceneryAccess.HasProgressionLists && SceneryAccess.HeldInAnyListField(LoadedOf<ProgressionEntityObjectController>(), go)) return GameSwitchActivity.ProgressionMembersRefusalDetail;
         return null;
     }
     internal static GameObject? HeldThrough(UnityEngine.Object? standIn) => standIn is GameObject go && go != null ? switchHost?.HeldBy(go) : null;
@@ -333,27 +333,27 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             culler.gameObjects?.Remove(mast);
     }
     static SimpleCuller OwnSimple(GameObject root) => root.GetComponent<SimpleCuller>();
-    internal static bool Serialized(GameObject go, GameObject? listingRoot = null) {
+    internal static bool EnabledApartFromCulling(GameObject go, GameObject? listingRoot = null) {
         var shared = switches?.Effective(go);
         if (shared != null) return shared.Value;
         var desired = culling?.Desired(go);
         if (desired != null) return desired.Value;
         if (go.activeSelf) return true;
         var group = CullingAccess.Group(OwnSimple(go));
-        if (SerializedActivity.Enabled(false, group != null && group.enabled, group != null && group.enabled && group.IsVisible(0))) return true;
+        if (ActivityApartFromCulling.Enabled(false, group != null && group.enabled, group != null && group.enabled && group.IsVisible(0))) return true;
         var listingHolder = listingRoot != null ? listingRoot : NativeSceneObjects.TopObjectOf(go);
         var culler = ListingCuller(go, listingHolder != null ? listingHolder : go);
-        return culler != null && SerializedActivity.Enabled(false, true, CullingAccess.IsVisible(culler));
+        return culler != null && ActivityApartFromCulling.Enabled(false, true, CullingAccess.IsVisible(culler));
     }
     internal static bool OffThroughCuller(GameObject go) {
         var group = CullingAccess.Group(OwnSimple(go));
-        var listing = new List<KeyValuePair<bool, bool>>();
+        var listing = new List<(bool Listed, bool Visible)>();
         var cullers = new List<GameObjectCuller>();
         for (var t = go.transform; t != null; t = t.parent) cullers.AddRange(t.GetComponents<GameObjectCuller>());
         var root = NativeSceneObjects.TopObjectOf(go);
         if (root != null) cullers.AddRange(root.GetComponentsInChildren<GameObjectCuller>(true));
         foreach (var culler in cullers.Distinct())
-            if (culler != null) listing.Add(new KeyValuePair<bool, bool>(Switches(culler).Contains(go), CullingAccess.IsVisible(culler)));
+            if (culler != null) listing.Add((Switches(culler).Contains(go), CullingAccess.IsVisible(culler)));
         return CullingActivity.OffThroughCuller(culling?.Desired(go), group != null && group.enabled, group != null && group.enabled && group.IsVisible(0), listing);
     }
     static double[] Coordinates(Vector3 v) => SceneHierarchy.Coordinates(v);
@@ -411,7 +411,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             separateSet[part] = separate;
             var local = t.InverseTransformPoint(part.position); var turn = invRotation * part.rotation;
             var cullerOrSwitchControlled = hasSimpleCuller.Contains(part) || listed.Contains(part.gameObject) || GameSwitched(part.gameObject);
-            parts.Add(new GroupPart(rel + "#" + part.GetInstanceID(), Coordinates(local), Coordinates(turn), cullerOrSwitchControlled ? Serialized(part.gameObject, cullerOwner) : OwnActivity(part.gameObject), cullerOrSwitchControlled,
+            parts.Add(new GroupPart(rel + "#" + part.GetInstanceID(), Coordinates(local), Coordinates(turn), cullerOrSwitchControlled ? EnabledApartFromCulling(part.gameObject, cullerOwner) : OwnActivity(part.gameObject), cullerOrSwitchControlled,
                 part.gameObject, parent == t || parent == null ? null : parent.gameObject, NativeSceneObjects.Animated(part, t) || (movesAtRuntime != null && movesAtRuntime(part)), separate));
         }
         var cullers = new List<GroupCuller>(simpleCullers.Count + rendererCullers.Count + goCullers.Count);

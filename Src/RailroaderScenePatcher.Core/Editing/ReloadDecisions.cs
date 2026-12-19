@@ -66,7 +66,7 @@ internal static class ReloadAdvisor {
     internal static ExitCheck CheckExit(ReloadState state) {
         var unsaved = state.Outstanding.Count != 0;
         if (!unsaved && state.CanSaveForReload) return ExitCheck.Free;
-        var incomplete = unsaved && state.IncompleteOperation != null ? " " + ScenePatchFile.Sentence(state.IncompleteOperation) + "." : "";
+        var incomplete = unsaved && state.IncompleteOperation != null ? " " + ScenePatchFile.WithoutFinalPeriod(state.IncompleteOperation) + "." : "";
         var pending = state.VersionState == FileVersionState.Changed ? " You still need to choose a file version."
             : state.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair." : "";
         var consequence = unsaved ? " Exit discards unsaved changes to the " + PatchEditingSession.OutstandingWriteList(state.Outstanding) + "."

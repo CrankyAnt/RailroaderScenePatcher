@@ -259,7 +259,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
                     TargetIdentity identity; object resolved;
                     try { identity = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(identity); }
                     catch (InvalidOperationException e) {
-                        if (incoming && executable && changed.Contains(key)) notApplied.Add(key + ": " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? ""));
+                        if (incoming && executable && changed.Contains(key)) notApplied.Add(key + ": " + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? ""));
                         if (incoming) unapplied.Add(key);
                         continue;
                     }
@@ -286,7 +286,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
                     object owner;
                     try { owner = engine.ResolveUnique(PatchEngine.ParseTarget(item["target"] as JObject)); } catch (InvalidOperationException) { continue; }
                     try { engine.CheckRelationships(owner, state); }
-                    catch (InvalidOperationException e) { throw new InvalidOperationException("Modification " + key + " cannot be applied: " + ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "")); }
+                    catch (InvalidOperationException e) { throw new InvalidOperationException("Modification " + key + " cannot be applied: " + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "")); }
                 }
             } finally { engine.Unplan(); }
             setDocument(merged);
@@ -316,7 +316,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
                         incomplete.AddRange(left);
                 }
             }
-            var reason = ScenePatchFile.Sentence(PatcherLog.Reason(e) ?? "") + ".";
+            var reason = ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "") + ".";
             if (incomplete.Count > 0) {
                 outcome.Failure = FailureKind.IncompleteCleanup;
                 outcome.Remaining = incomplete;

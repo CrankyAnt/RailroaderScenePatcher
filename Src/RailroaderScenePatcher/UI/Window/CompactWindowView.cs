@@ -19,9 +19,9 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window;
 
-internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspector, OutlinerPanel outliner, GuidedTaskPanel guided, CrossingConnectionsPanel crossing,
+internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspector, OutlinerPanel outliner, GuidedTaskPanel guided, CrossingConnectionsPanel crossing,
     Func<string?> crossingNodeLabel, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
-    WorldChoice worldChoice, Func<string[]> bindingFields,
+    WorldInteraction worldInteraction, Func<string[]> bindingFields,
     (Func<string[]?> CurrentPlacement, Func<bool> HoldsConstructionSegments, Func<bool> GroupCenter, Func<double[]?> TrackPoint, Func<string?> FocusUnavailable,
         Func<bool> Pending, Func<string?> EditBlock) reads) {
     sealed class CompactView {
@@ -60,14 +60,14 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
         inspector.ResetLiveDragVisuals();
         builder.ConfigureLayout(4f);
         var view = CurrentView();
-        inspector.DrawLeftBand(builder, CompactRail.Width);
+        inspector.DrawLeftBand(builder, CompactWindowLayout.Width);
         inspector.DrawRightBand(builder);
         DrawHeading(builder, view);
         if (view.Fills) view.Context(builder);
         else DrawContextBlock(builder, view);
         DrawFooter(builder, view);
         DrawOutlinerSection(builder);
-        builder.Spacer(CompactRail.GripClearance);
+        builder.Spacer(CompactWindowLayout.GripClearance);
     }
 
     void DrawHeading(UIPanelBuilder builder, CompactView view) {
@@ -98,14 +98,14 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
             column.ConfigureLayout(4f);
             view.Context(column);
         });
-        var padding = CompactRail.ContextPadding(block.childCount, ScenePatcherUi.LineHeight, 4f);
+        var padding = CompactWindowLayout.ContextPadding(block.childCount, ScenePatcherUi.LineHeight, 4f);
         if (padding > 0) builder.Spacer(padding);
     }
 
     void PlacementContext(UIPanelBuilder builder) {
         var collapsed = !ui.LivePresentation.CompactOutlinerShown;
-        var body = ui.ScrollBody(builder, collapsed ? CompactRail.PlacementCollapsedBody : CompactRail.PlacementBody, inspector.DrawPlacement,
-            preferredHeight: CompactRail.PlacementBody, flexibleHeight: collapsed ? 10000 : 0);
+        var body = ui.ScrollBody(builder, collapsed ? CompactWindowLayout.PlacementCollapsedBody : CompactWindowLayout.PlacementBody, inspector.DrawPlacement,
+            preferredHeight: CompactWindowLayout.PlacementBody, flexibleHeight: collapsed ? 10000 : 0);
         CompactWrapLines(body);
     }
 
@@ -162,8 +162,8 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
 
     void BindingContext(UIPanelBuilder builder, SceneObservation selected) {
         BindingLine(builder);
-        if (worldChoice.HasPickedBinding) {
-            var pickedText = CompactRail.LocationText(bindingFields(), ReferenceStatus.Observed);
+        if (worldInteraction.HasPickedBinding) {
+            var pickedText = CompactWindowLayout.LocationText(bindingFields(), ReferenceStatus.Observed);
             ScenePatcherUi.Line(builder, "<style=FieldLabel>PICKED</style> " + ScenePatcherUi.Tint(ScenePatcherUi.Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", ScenePatcherUi.LineHeight);
         } else if (IsPad) EnabledLine(builder, selected);
         else PositionOnlyLine(builder);
@@ -192,10 +192,10 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
         ScenePatcherUi.Line(builder, "<b>" + ScenePatcherUi.Literal(summary) + "</b>", "Guided task", summary, ScenePatcherUi.LineHeight);
         if (selected() is { } current) HonestPlacement(builder, current);
         if (guided.SnapValues) {
-            var snapText = ReferenceReadout.Selection(worldChoice.PreparedSnap?.Identity, ReferenceStatus.Observed);
+            var snapText = ReferenceReadout.Selection(worldInteraction.PreparedSnap?.Identity, ReferenceStatus.Observed);
             ScenePatcherUi.Line(builder, "<style=FieldLabel>SNAP TARGET</style> " + ScenePatcherUi.Literal(snapText), "Snap target", snapText, ScenePatcherUi.LineHeight);
         } else if (guided.TrackValues) {
-            var draft = CompactRail.LocationText(guided.DraftFields, ReferenceStatus.Unverified);
+            var draft = CompactWindowLayout.LocationText(guided.DraftFields, ReferenceStatus.Unverified);
             ScenePatcherUi.Line(builder, "<style=FieldLabel>DRAFT LOCATION</style> " + ScenePatcherUi.Literal(draft), "Draft track location", draft, ScenePatcherUi.LineHeight);
         }
         ScenePatcherUi.Line(builder, "<style=Footnote>" + (guided.Kind == null ? "Choose a task in the full window." : "Switch to the full window to finish this guided task.") + "</style>", null, null, ScenePatcherUi.LineHeight);
@@ -241,8 +241,8 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
             : EnteredEditValues.RunningLine(EnteredEditValues.Axes, point.Select(ShownNumber.Text).ToArray(), EnteredEditValues.PlacementUnits[0]);
         ScenePatcherUi.Line(builder, "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText), "Track point",
             "Map coordinates where the start setup places the front of the car cut: " + pointText + ". Moving the marker object won't change this point.", ScenePatcherUi.LineHeight);
-        var picked = worldChoice.HasPickedBinding;
-        var locationText = picked ? CompactRail.LocationText(bindingFields(), ReferenceStatus.Observed) : ui.StoredBindingReadout();
+        var picked = worldInteraction.HasPickedBinding;
+        var locationText = picked ? CompactWindowLayout.LocationText(bindingFields(), ReferenceStatus.Observed) : ui.StoredBindingReadout();
         ScenePatcherUi.Line(builder, "<style=FieldLabel>" + (picked ? "PICKED LOCATION" : "TRACK LOCATION") + "</style> " + (picked ? ScenePatcherUi.Tint(ScenePatcherUi.Green, locationText) : ScenePatcherUi.Literal(locationText)),
             picked ? "Picked track location" : "Track location",
             (picked ? "Picked track location ready for Set: " : "Track binding: ") + locationText + ".", ScenePatcherUi.LineHeight);
@@ -254,9 +254,9 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
     }
 
     void DrawFooter(UIPanelBuilder builder, CompactView view) {
-        var area = inspector.DrawMessages(builder, CompactRail.MessageHeight);
+        var area = inspector.DrawMessages(builder, CompactWindowLayout.MessageHeight);
         area.flexibleHeight = ui.LivePresentation.CompactOutlinerShown || !view.Fills ? 10000 : 0;
-        var acts = worldChoice.Selection?.Pending != null || worldChoice.GizmoActive ? inspector.FooterActs() : view.Acts();
+        var acts = worldInteraction.Selection?.Pending != null || worldInteraction.GizmoActive ? inspector.FooterActs() : view.Acts();
         ui.ActionRow(builder, acts, null);
     }
 
@@ -283,7 +283,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
         var outlinerFilter = outliner.Filter;
         var filtered = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
         var filterParts = new List<string>();
-        if (outlinerFilter != OutlinerFilter.All) filterParts.Add(CompactRail.FilterName(outlinerFilter));
+        if (outlinerFilter != OutlinerFilter.All) filterParts.Add(CompactWindowLayout.FilterName(outlinerFilter));
         if (!String.IsNullOrEmpty(filter)) filterParts.Add("\"" + filter + "\"");
         Func<string, string> countMarkup = summary => filtered
             ? "<style=Footnote><color=" + ScenePatcherUi.Amber + ">" + ScenePatcherUi.Literal(summary) + "</color> (" + ScenePatcherUi.Literal(String.Join(", ", filterParts)) + ")</style>"
@@ -309,7 +309,7 @@ internal sealed class CompactRailView(ScenePatcherUi ui, InspectorLayout inspect
     }
 
     internal void LogSwitch(string state) {
-        var selection = worldChoice.Selection;
+        var selection = worldInteraction.Selection;
         var view = CurrentView();
         var contextName = guided.Enabled ? view.Title + " (" + (guided.Kind == null ? "Target" : GuidedTaskPanel.Name(guided.Kind.Value) + "/" + guided.Step) + ")" : view.Title;
         PatcherLog.Debug("Compact window: " + state + "; tab=" + contextName +

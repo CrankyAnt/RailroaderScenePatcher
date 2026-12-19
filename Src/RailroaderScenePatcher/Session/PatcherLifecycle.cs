@@ -33,9 +33,9 @@ internal sealed class PatcherLifecycle {
         IdPrefix.Install(settings);
         CrossingMastBells.Install(SceneHierarchy.PathOf);
         WorldInputHooks.Connect(() => GizmoController.InputState);
-        MapEditorEditingHooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); NativeRepairHooks.Install(BeforeMarkerCheck); DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf); NewGameStartHook.Install(BeforeNewGameStart); ClickedTooltips.Install();
+        MapEditorEditingHooks.Install(); NativeSaveClick.Install(); MapEditorReload.Install(); TrackMarkerRepairHooks.Install(BeforeMarkerCheck); DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf); NewGameStartHook.Install(BeforeNewGameStart); ClickedTooltips.Install();
         if (NativeSaveClick.Installation.HasFailed) PatcherLog.Warning(NativeSaveClick.Installation.Reason);
-        if (NativeRepairHooks.Installation.HasFailed) PatcherLog.Warning(NativeRepairHooks.Installation.Reason + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
+        if (TrackMarkerRepairHooks.Installation.HasFailed) PatcherLog.Warning(TrackMarkerRepairHooks.Installation.Reason + ". The game still checks track markers and shows warnings about them. " + PatcherLog.ReportToAuthor);
         if (DeferredRestores.Installation.HasFailed) PatcherLog.Warning(DeferredRestores.Installation.Reason + ". The game finishes restoring objects before scene patch files are applied. " + PatcherLog.ReportToAuthor);
         if (NewGameStartHook.Installation.HasFailed) PatcherLog.Warning(NewGameStartHook.Installation.Reason + ". A new game starts at the spawn point's position in the map, without this mod's change. " + PatcherLog.ReportToAuthor);
         if (ClickedTooltips.Installation.HasFailed) PatcherLog.Warning(ClickedTooltips.Installation.Reason + ". A tooltip can appear right after a click. " + PatcherLog.ReportToAuthor);
@@ -116,7 +116,7 @@ internal sealed class PatcherLifecycle {
         try {
             CrossingMastBells.Suspend();
             DeferredRestores.HandBack();
-            NativeRepairHooks.Reset();
+            TrackMarkerRepairHooks.Reset();
             world?.State?.EndAttempt();
             world?.EndAttempt();
             LoadAttempt.End();
@@ -129,10 +129,10 @@ internal sealed class PatcherLifecycle {
 
     internal void Unload() {
         CrossingMastBells.Remove();
-        NativeRepairHooks.Reset();
+        TrackMarkerRepairHooks.Reset();
         world?.Release();
         ReleaseReporter();
-        MapEditorReload.Remove(); NativeSaveClick.Remove(); MapEditorEditingHooks.Remove(); NativeRepairHooks.Remove(); DeferredRestores.Remove(); NewGameStartHook.Remove(); ClickedTooltips.Remove();
+        MapEditorReload.Remove(); NativeSaveClick.Remove(); MapEditorEditingHooks.Remove(); TrackMarkerRepairHooks.Remove(); DeferredRestores.Remove(); NewGameStartHook.Remove(); ClickedTooltips.Remove();
         PreferencesModsTab.Remove(); IdPrefix.Remove();
         PatcherLog.DebugEnabled = false; PatcherLog.Output = null; PatcherLog.HideRoot(null, null);
     }

@@ -9,16 +9,16 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window;
 
-internal sealed class CompactRailController {
+internal sealed class CompactWindowController {
     readonly NativePresentation host;
     internal bool Compact { get; private set; }
     internal bool OutlinerShown { get; private set; } = true;
-    internal int OutlinerRows { get; private set; } = CompactRail.OutlinerRows;
-    internal float OutlinerHeight => OutlinerRows * CompactRail.OutlinerRow;
+    internal int OutlinerRows { get; private set; } = CompactWindowLayout.OutlinerRows;
+    internal float OutlinerHeight => OutlinerRows * CompactWindowLayout.OutlinerRow;
     internal RectTransform? TitleIcon { get; private set; }
     internal Action<string>? Switched;
 
-    readonly RailPlacement railPlace = new RailPlacement();
+    readonly CompactWindowPlacement compactPlacement = new CompactWindowPlacement();
     float expandedHeight, collapsedHeight, compactScale;
     Sprite? compactSprite, fullSprite;
     Texture2D? compactTexture, fullTexture;
@@ -34,8 +34,8 @@ internal sealed class CompactRailController {
     Vector2 outlinerViewportBase;
     float outlinerSnappedOffset;
 
-    internal CompactRailController(NativePresentation host) { this.host = host; }
-    internal bool HasDraggedRail => railPlace.Dragged != null;
+    internal CompactWindowController(NativePresentation host) { this.host = host; }
+    internal bool HasDraggedPlacement => compactPlacement.Dragged != null;
 
     internal void AddIcon(WindowManager manager, Transform parent) {
         TitleIcon = host.TryAddTitleIcon(manager, parent, "Compact window", "CrankyAnt Scene Patcher compact window",
@@ -80,7 +80,7 @@ internal sealed class CompactRailController {
             ? (expandedHeight > 0 ? expandedHeight : DefaultHeight(true, frame.y))
             : (collapsedHeight > 0 ? collapsedHeight : DefaultHeight(false, frame.y));
         targetHeight = Mathf.Clamp(targetHeight, MinimumSize().y * host.Scale, Screen.height);
-        var width = current.width > 0 ? Mathf.Min(current.width, Screen.width) : Mathf.Min((CompactRail.Width + frame.x) * host.Scale, Screen.width);
+        var width = current.width > 0 ? Mathf.Min(current.width, Screen.width) : Mathf.Min((CompactWindowLayout.Width + frame.x) * host.Scale, Screen.width);
         var x = current.width > 0 ? Mathf.Clamp(current.x, 0, Mathf.Max(0, Screen.width - width)) : Mathf.Max(0, Screen.width - width);
         var anchorBottom = current.height <= 0 || current.yMax >= Screen.height * 0.5f;
         var y = Mathf.Clamp(anchorBottom ? current.yMax - targetHeight : current.y, 0, Mathf.Max(0, Screen.height - targetHeight));
@@ -91,7 +91,7 @@ internal sealed class CompactRailController {
 
     void Enter() {
         host.ClearFocus();
-        fullCanvas = CompactRail.ToCanvas(WindowGeometry.ToArea(host.PanelBounds), host.Scale);
+        fullCanvas = CompactWindowLayout.ToCanvas(WindowGeometry.ToArea(host.PanelBounds), host.Scale);
         string? record;
         try { record = Game.GlobalPreferences.GetString("window." + ScenePatchWindow.WindowIdentifier); } catch { record = null; }
         fullRecord.Keep(record);
@@ -108,7 +108,7 @@ internal sealed class CompactRailController {
 
     void NoticeDrag() {
         var bounds = host.PanelBounds;
-        if (!railPlace.Observe(WindowGeometry.ToArea(bounds), host.Scale, Input.GetMouseButton(0))) return;
+        if (!compactPlacement.Observe(WindowGeometry.ToArea(bounds), host.Scale, Input.GetMouseButton(0))) return;
         Remember(bounds.height);
     }
 
@@ -120,7 +120,7 @@ internal sealed class CompactRailController {
         Compact = false;
         if (resizer != null) { try { resizer.minSize = fullResizerMinimum; } catch { } resizer = null; }
         if (fullCanvas.Width > 0 && fullCanvas.Height > 0) {
-            var place = CompactRail.RestoredFull(fullCanvas, host.Scale, NativePresentation.MinimumWidth, NativePresentation.MinimumHeight, Screen.width, Screen.height);
+            var place = CompactWindowLayout.RestoredFull(fullCanvas, host.Scale, NativePresentation.MinimumWidth, NativePresentation.MinimumHeight, Screen.width, Screen.height);
             WindowGeometry.Place((RectTransform)host.MainWindow.transform, WindowGeometry.FromArea(place));
         }
         RestoreFullRecord();
@@ -131,7 +131,7 @@ internal sealed class CompactRailController {
     }
 
     internal void ForgetLayout() {
-        railPlace.Forget();
+        compactPlacement.Forget();
         expandedHeight = collapsedHeight = 0;
         OutlinerShown = true;
     }
@@ -141,7 +141,7 @@ internal sealed class CompactRailController {
             var ratio = compactScale > 0 ? host.Scale / compactScale : 1;
             expandedHeight *= ratio; collapsedHeight *= ratio;
             var least = MinimumSize() * host.Scale;
-            var kept = railPlace.AfterScaleChange(host.Scale, least.x, least.y, Screen.width, Screen.height);
+            var kept = compactPlacement.AfterScaleChange(host.Scale, least.x, least.y, Screen.width, Screen.height);
             if (kept is PanelPlacement.Area dragged) { compactScale = host.Scale; PlaceRect(WindowGeometry.FromArea(dragged)); }
             else PlaceDefaultOrDragged();
             Switched?.Invoke(State() + "; reason=ui scale");
@@ -184,7 +184,7 @@ internal sealed class CompactRailController {
     void FollowOutlinerRows() {
         var bounds = host.PanelBounds;
         if (!OutlinerShown || bounds.height <= 0) return;
-        var rows = CompactRail.OutlinerRowsFor(bounds.height, DefaultHeight(true, WindowGeometry.WindowFrame(host.MainWindow.NativeWindow).y), host.Scale);
+        var rows = CompactWindowLayout.OutlinerRowsFor(bounds.height, DefaultHeight(true, WindowGeometry.WindowFrame(host.MainWindow.NativeWindow).y), host.Scale);
         if (rows == OutlinerRows) return;
         OutlinerRows = rows;
         host.RequestRefresh();
@@ -201,24 +201,24 @@ internal sealed class CompactRailController {
             outlinerSnappedOffset = view.content == null ? 0 : view.content.anchoredPosition.y;
         }
         var available = ((RectTransform)view.transform).rect.height + outlinerViewportBase.y - outlinerViewportBase.x;
-        var whole = CompactRail.WholeRows(available);
+        var whole = CompactWindowLayout.WholeRows(available);
         var bottom = outlinerViewportBase.x + Mathf.Max(0, available - whole);
         if (Mathf.Abs(viewport.offsetMin.y - bottom) > 0.25f) viewport.offsetMin = new Vector2(viewport.offsetMin.x, bottom);
         var content = view.content;
         if (content == null) return;
         var y = content.anchoredPosition.y;
         if (Input.GetMouseButton(0) || view.velocity.sqrMagnitude > 1f) { outlinerSnappedOffset = y; return; }
-        var offset = CompactRail.SnappedOffset(y, outlinerSnappedOffset, content.rect.height, whole);
+        var offset = CompactWindowLayout.SnappedOffset(y, outlinerSnappedOffset, content.rect.height, whole);
         if (Mathf.Abs(offset - y) > 0.25f) content.anchoredPosition = new Vector2(content.anchoredPosition.x, offset);
         outlinerSnappedOffset = offset;
     }
 
-    Vector2 MinimumSize() => new Vector2(CompactRail.Width, OutlinerShown ? CompactRail.ExpandedLeastContent : CompactRail.CollapsedContent) + WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
-    float DefaultHeight(bool outlinerShown, float frameY) => Mathf.Min(Screen.height, ((outlinerShown ? CompactRail.ExpandedLeastContent : CompactRail.CollapsedContent) + frameY) * host.Scale);
+    Vector2 MinimumSize() => new Vector2(CompactWindowLayout.Width, OutlinerShown ? CompactWindowLayout.ExpandedLeastContent : CompactWindowLayout.CollapsedContent) + WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
+    float DefaultHeight(bool outlinerShown, float frameY) => Mathf.Min(Screen.height, ((outlinerShown ? CompactWindowLayout.ExpandedLeastContent : CompactWindowLayout.CollapsedContent) + frameY) * host.Scale);
 
     void PlaceDefaultOrDragged() {
         compactScale = host.Scale;
-        if (railPlace.Dragged is PanelPlacement.Area dragged) {
+        if (compactPlacement.Dragged is PanelPlacement.Area dragged) {
             var width = Mathf.Min(dragged.Width, Screen.width);
             var height = Mathf.Min(dragged.Height, Screen.height);
             var x = Mathf.Clamp(dragged.X, 0, Mathf.Max(0, Screen.width - width));
@@ -227,12 +227,12 @@ internal sealed class CompactRailController {
             return;
         }
         var frame = WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
-        var place = CompactRail.DefaultPlace((CompactRail.Width + frame.x) * host.Scale, DefaultHeight(OutlinerShown, frame.y), Screen.width, Screen.height);
+        var place = CompactWindowLayout.DefaultPlace((CompactWindowLayout.Width + frame.x) * host.Scale, DefaultHeight(OutlinerShown, frame.y), Screen.width, Screen.height);
         PlaceRect(WindowGeometry.FromArea(place));
     }
 
     void PlaceRect(Rect rect) {
-        railPlace.Placed(WindowGeometry.ToArea(rect), host.Scale);
+        compactPlacement.Placed(WindowGeometry.ToArea(rect), host.Scale);
         WindowGeometry.Place((RectTransform)host.MainWindow.transform, rect);
         host.InvalidateBounds();
     }

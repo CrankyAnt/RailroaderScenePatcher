@@ -13,7 +13,7 @@ internal static class TeleportNameField {
     internal const string OtherMod = "Only the mod that placed this spawn point can name it.";
     internal const string EmptyNote = "Without a teleport name, players must use the full object name with /tp.";
     internal static bool Shows(SceneObservation selected) =>
-        selected != null && selected.Family == SceneFamilies.SpawnPoint && ModObjects.IsPath(selected.Identity.Path);
+        selected != null && selected.Family == SceneFamilies.SpawnPoint && ModObjects.IsRootPath(selected.Identity.Path);
     internal static string Value(SceneObservation selected) => SpawnPoints.TeleportName(selected) ?? "";
     internal static string? Note(SceneObservation selected) => Shows(selected) && SpawnPoints.TeleportName(selected) == null ? EmptyNote : null;
     internal static string? Refusal(string? entered) => ModObjects.TeleportNameProblem(entered?.Trim());

@@ -48,7 +48,7 @@ public sealed class GroundMasks : IDisposable {
     public static bool MovedByEdit(bool heldByTarget, IEnumerable<string> holderComponents) => !(heldByTarget && HeldByBoard(holderComponents));
     public GroundMasks(IGroundMaskWorld world) { this.world = world ?? throw new ArgumentNullException(nameof(world)); output = new TerrainOutput(world); }
     internal IReadOnlyList<GroundMaskState> Observe(object scope) => world.Masks(scope) ?? Array.Empty<GroundMaskState>();
-    internal void Follow(object target, object scope, IReadOnlyList<GroundMaskState>? before) {
+    internal void UpdateAfterChange(object target, object scope, IReadOnlyList<GroundMaskState>? before) {
         var changed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var mask in Observe(scope)) {
             var was = before?.FirstOrDefault(b => b.Id == mask.Id);
@@ -100,15 +100,15 @@ public sealed class GroundMasks : IDisposable {
     public IEnumerable<KeyValuePair<object, DependentOutput>> Failures => output.Failures;
     public void Dispose() => output.Dispose();
 }
-internal sealed class MaskFollowing {
+internal sealed class GroundMaskUpdates {
     GroundMasks? masks;
-    internal MaskFollowing(GroundMasks? masks) { this.masks = masks; }
+    internal GroundMaskUpdates(GroundMasks? masks) { this.masks = masks; }
     internal void Use(GroundMasks value) { if (masks == null) masks = value; }
-    internal void Write(object target, Action change) { var before = masks?.Observe(target); change(); masks?.Follow(target, target, before); }
+    internal void Write(object target, Action change) { var before = masks?.Observe(target); change(); masks?.UpdateAfterChange(target, target, before); }
     internal bool Restore(object target, Func<bool> restore) {
         var before = masks?.Observe(target);
         if (!restore()) return false;
-        try { masks?.Follow(target, target, before); return true; } catch { return false; }
+        try { masks?.UpdateAfterChange(target, target, before); return true; } catch { return false; }
     }
     internal DependentOutput Output(object target) => masks?.Output(target) ?? DependentOutput.None;
     internal void RetryOutput(object target) => masks?.RetryOutput(target);

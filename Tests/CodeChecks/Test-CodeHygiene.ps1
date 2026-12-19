@@ -920,7 +920,7 @@ $godLocatorGeneric = [regex]::new('<\s*[^<>]*\b(PatcherBehaviour|PatchEditingSes
 $godLocatorExempt = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($p in @(
     'Src/RailroaderScenePatcher/Session/PatcherLifecycle.cs',
-    'Src/RailroaderScenePatcher/Session/Editing.cs'
+    'Src/RailroaderScenePatcher/Session/MapEditorAttachment.cs'
 )) { [void]$godLocatorExempt.Add($p) }
 
 function Count-GodLocatorRefs($scanned) {

@@ -180,13 +180,13 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
         set.approachA = a;
         set.island = mid;
         set.approachB = b;
-        CrossingDeviceWorld.InvalidateHolders();
+        CrossingEquipmentWorld.InvalidateHolders();
     }
     public void SetCircuits(object target, IReadOnlyList<object> circuits) {
         var sets = Sets(target);
         sets.Clear();
         foreach (var circuit in circuits) sets.Add((GradeCrossingController.CircuitSet)circuit);
-        CrossingDeviceWorld.InvalidateHolders();
+        CrossingEquipmentWorld.InvalidateHolders();
     }
     public double[] Position(object target) {
         SceneCoordinates.RequireShared();
@@ -194,23 +194,4 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
     }
     public double[] Rotation(object target) => SceneHierarchy.Coordinates(((GameObject)target).transform.rotation);
     public bool Active(object target) => ((GameObject)target).activeSelf;
-}
-
-internal sealed class TrackSpanFamily : ModFamily {
-    public override FamilyId FamilyId => FamilyId.TrackSpan;
-    public override bool MovesGroundMasks => false;
-
-    public override SceneTargetHandler? CreateHandler(FamilyRegistrationContext context) => null;
-
-    public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
-        GameObject? spanHolder = null;
-        context.Read(() => spanHolder = CrossingDeviceWorld.HolderOf(target));
-        details.HolderPath = spanHolder == null ? null : SceneHierarchy.PathOf(spanHolder.transform);
-        details.PatcherOwnedSpan = CrossingCoverageWorld.Owns(target);
-        details.InspectionOnly = ObjectOperations.SpanInspectionOnlyRefusal(spanHolder != null);
-        if (spanHolder != null) {
-            details.Refusal = new Refusal(RefusalCode.Crossing, ObjectOperations.DetectionSpanOperations);
-            details.Operations = ObjectOperations.DetectionSpanOperations;
-        }
-    }
 }

@@ -6,13 +6,13 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Runtime;
 
-public interface INativeRowOutput {
+public interface ILogWindowOutput {
     bool Ready { get; }
     void Warning(string originator, string message, string key);
     void Notice(string originator, string message, string key);
 }
 
-public sealed class NativeRows {
+public sealed class LogWindowMessages {
     sealed class Row {
         internal Row(string key, string originator, string message, bool notice, string? load) {
             Key = key; Originator = originator; Message = message; Notice = notice; Load = load;
@@ -24,10 +24,10 @@ public sealed class NativeRows {
         internal string? Load { get; }
     }
     static string In(Row row) => row.Load == null ? "" : row.Load + ": ";
-    readonly INativeRowOutput output;
+    readonly ILogWindowOutput output;
     readonly List<Row> pending = new List<Row>();
     readonly HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
-    public NativeRows(INativeRowOutput output) { this.output = output ?? throw new ArgumentNullException(nameof(output)); }
+    public LogWindowMessages(ILogWindowOutput output) { this.output = output ?? throw new ArgumentNullException(nameof(output)); }
     public void Warning(string key, string originator, string message) => Add(key, originator, message, false);
     public void Notice(string key, string originator, string message) {
         var waiting = pending.FirstOrDefault(r => r.Notice && r.Key == key);

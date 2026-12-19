@@ -12,20 +12,6 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal sealed class NativePatchDiagnostics : NativeCurrentWarnings, IPatchDiagnostics {
-    readonly Action<string, string, string> report;
-    internal NativePatchDiagnostics(Action<string, string, string> report) { this.report = report; }
-    public void Warning(PatchFailure failure) => report(failure.DiagnosticKey, failure.Message, failure.ModIdentifier + ":Data/scene-patches.json");
-}
-
-internal class NativeCurrentWarnings : ICurrentWarnings {
-    public IEnumerable<CurrentWarning> Current => MessageCollector.Shared == null ? Enumerable.Empty<CurrentWarning>() : MessageCollector.Shared.Messages.Where(m => !m.IsRemoved && m.Severity == MessageSeverity.Warning).Select(Snapshot).ToArray();
-    internal static CurrentWarning Snapshot(DiagnosticMessage message) => new CurrentWarning(message, message.Source, message.DeduplicationKey, message.Originator, message.Description);
-    public void Remove(CurrentWarning row) {
-        if (row.Token is DiagnosticMessage message && MessageCollector.Shared != null && MessageCollector.Shared.Messages.Contains(message)) MessageCollector.Shared.RemoveMessage(message);
-    }
-}
-
 internal sealed class MarkerCheckWatch {
     MarkerCheckWatch(bool watched, string reason) {
         Watched = watched;
@@ -39,7 +25,7 @@ internal sealed class MarkerCheckWatch {
     internal string Reason { get; }
 }
 
-internal static class NativeRepairHooks {
+internal static class TrackMarkerRepairHooks {
     const string Id = "crankyant.scene-patcher.diagnostics";
     static HarmonyScope? harmony;
     static Func<TrackMarker, MarkerCheckWatch>? beforeCheck;
@@ -81,7 +67,7 @@ internal static class NativeRepairHooks {
             harmony = HarmonyHost.Install(Id, patcher => {
                 var method = HarmonyHost.FindMethod(typeof(TrackMarker), "OnEnable");
                 if (method == null || method.ReturnType != typeof(void)) throw new MissingMethodException("TrackMarker.OnEnable");
-                patcher.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Before)), postfix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(After)), finalizer: new HarmonyMethod(typeof(NativeRepairHooks), nameof(Finish)));
+                patcher.Patch(method, prefix: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(Before)), postfix: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(After)), finalizer: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(Finish)));
             });
             Installation = HookInstall.Installed;
         } catch (Exception e) { harmony = null; Installation = HookInstall.Failed("The patcher couldn't prepare to repair track markers before the game checks them: " + PatcherLog.Reason(e, useBaseException: true)); }
@@ -90,7 +76,7 @@ internal static class NativeRepairHooks {
             var method = HarmonyHost.FindMethod(typeof(TrackRelativePosition), "ObserveTrackGroup");
             if (method?.ReturnType != typeof(void) || !TrackMarkerAccess.HasRelativeMarker)
                 throw new MissingMemberException("TrackRelativePosition.ObserveTrackGroup or _marker");
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeRepairHooks), nameof(BeforeObserver)));
+            harmony.Patch(method, prefix: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(BeforeObserver)));
         } catch (Exception e) { PatcherLog.Warning("The patcher couldn't set up early track marker repairs for track group checks: " + PatcherLog.Reason(e, useBaseException: true)); }
     }
 

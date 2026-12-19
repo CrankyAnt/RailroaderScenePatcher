@@ -364,14 +364,14 @@ static class InspectionTests {
         foreach (var (activeSelf, listedByCuller, cullerShows, enabled) in new[] {
             (true, false, false, true), (false, false, false, false), (true, true, true, true),
             (true, true, false, true), (false, true, false, true), (false, true, true, false),
-        }) Check(SerializedActivity.Enabled(activeSelf, listedByCuller, cullerShows) == enabled, "Enabled: " + activeSelf + ", " + listedByCuller + ", " + cullerShows);
-        KeyValuePair<bool, bool> Link(bool active, bool culled) => new KeyValuePair<bool, bool>(active, culled);
-        foreach (var (name, chain, active) in new (string, KeyValuePair<bool, bool>[], bool)[] {
-            ("empty chain", Array.Empty<KeyValuePair<bool, bool>>(), true),
+        }) Check(ActivityApartFromCulling.Enabled(activeSelf, listedByCuller, cullerShows) == enabled, "Enabled: " + activeSelf + ", " + listedByCuller + ", " + cullerShows);
+        (bool Enabled, bool Culled) Link(bool enabled, bool culled) => (enabled, culled);
+        foreach (var (name, chain, active) in new (string, (bool Enabled, bool Culled)[], bool)[] {
+            ("empty chain", Array.Empty<(bool Enabled, bool Culled)>(), true),
             ("all active", new[] { Link(true, false), Link(true, true) }, true),
             ("culled link off", new[] { Link(true, false), Link(false, true) }, true),
             ("unculled link off", new[] { Link(false, false), Link(true, true) }, false),
-        }) Check(SerializedActivity.Of(chain) == active, "Serialized activity: " + name);
+        }) Check(ActivityApartFromCulling.InHierarchy(chain) == active, "Activity apart from culling: " + name);
 
         object bell = new object(), post = new object(), signal = new object(), board = new object(), marker = new object();
         SceneObservation Bell(bool on, string dep = "Component Crossing Bell [Audio.IntegerLoopingPlayer]", bool active = true) =>
@@ -382,7 +382,7 @@ static class InspectionTests {
             Obs(post, "World/Mile Posts/T-60", "Helpers.MilePost", "Milepost", true, new[] { x, 633.25, 441.5 }, new[] { binding });
         var culled = new[] { false, true, false };
         SceneObservation Signal(params bool[] on) =>
-            Obs(signal, "Crossing/Signal 1/Signal 1", "Lamp", "Crossing light", SerializedActivity.Of(on.Select((a, i) => Link(a, culled[i]))), null, runtime: new[] { "Culled object active=" + on[1] });
+            Obs(signal, "Crossing/Signal 1/Signal 1", "Lamp", "Crossing light", ActivityApartFromCulling.InHierarchy(on.Select((a, i) => Link(a, culled[i]))), null, runtime: new[] { "Culled object active=" + on[1] });
         SceneObservation Origin(object handle, string path, double[] scenePosition, double[] offset, bool moves) =>
             Obs(handle, path, "Component", "Family", true, MapOrigin.Position(scenePosition, offset, moves));
         double[] none = new double[3], shifted = { -1500, 0, 500 };

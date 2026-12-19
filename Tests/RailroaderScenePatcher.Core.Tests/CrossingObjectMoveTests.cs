@@ -293,7 +293,7 @@ static class CrossingObjectMoveTests {
     static void ADuplicatedCrossingMovesAndRotatesAsAWhole() {
         var f = new Fixture(); var session = f.Session(out var store, out var editor);
         var placed = session.PlaceModObject(CrossingId(), new Placement(AtNewSiding, Identity), null, null, n => 0);
-        Assert(placed.Applied && ModObjects.IsPath(NotNull(placed.Target).Path), "Crossing duplicated");
+        Assert(placed.Applied && ModObjects.IsRootPath(NotNull(placed.Target).Path), "Crossing duplicated");
         var copy = (Node)NotNull(placed.ResolvedTarget); var copyPad = copy.Kids.Single(k => k.Pad); var copySign = copy.Kids.Single(k => k.Name == Nw);
         Assert(copyPad.Binding == "Nnew/a/20" && copyPad.PadId != "Malk", "Duplicate pad gets own marker ID and binding");
         var held = Plus(AtNewSiding, new[] { -10.0, 0, 11 }); var target = Plus(AtNewSiding, new[] { 30.0, 0, 0 });
