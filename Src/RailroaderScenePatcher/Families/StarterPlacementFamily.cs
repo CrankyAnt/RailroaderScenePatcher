@@ -83,7 +83,7 @@ internal sealed class StarterPlacementFamily : TrackMarkerFamily, IStarterPlacem
         try { return step(); }
         catch (StarterTrackException) { throw; }
         catch (EndOfTrack) { throw new StarterTrackException("Not enough track."); }
-        catch (SwitchAgainstMovement) { throw new StarterTrackException("Switch lined against."); }
+        catch (SwitchAgainstMovement) { throw new StarterTrackException("A switch is lined against the direction of travel."); }
         catch (Exception e) { throw new StarterTrackException("The patcher couldn't trace the track for car placement: " + e.Message); }
     }
 

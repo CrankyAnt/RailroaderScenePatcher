@@ -35,7 +35,7 @@ internal sealed class MilepostFamily : TrackMarkerFamily {
 
     public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) =>
         ObserveMarkerRefusal(target.gameObject, context, details,
-            "Milepost editing is unavailable",
+            "You can't edit mileposts",
             ObjectOperations.MilepostOperations,
             (g, refs, setups) => MilepostRefusal(g, refs, setups));
 
@@ -56,7 +56,7 @@ internal sealed class MilepostFamily : TrackMarkerFamily {
     internal static Refusal? MilepostRefusal(GameObject? go, ReferenceScan? references, HolderIndex? setups, bool placementOnly = false, bool availableForCheck = false) {
         if (go == null || !availableForCheck && !Loaded(go)) return new Refusal(RefusalCode.Scene, "This object is not loaded, so you can't edit its milepost");
         var components = go.GetComponents<Component>();
-        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, "Missing script on the milepost object");
+        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, "The milepost object is missing a script");
         var posts = go.GetComponents<MilePost>();
         if (posts.Length != 1) return new Refusal(RefusalCode.Structure, posts.Length == 0 ? "The object has no milepost component" : "The object has more than one milepost component");
         var markers = go.GetComponents<TrackMarker>();

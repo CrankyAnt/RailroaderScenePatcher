@@ -55,7 +55,7 @@ internal sealed class PadBindingController(WorldInteraction world, Func<MapEdito
             root = new GameObject("CrankyAnt Scene Patcher pad distance gizmo");
             root.transform.SetParent(parent, false);
             padGizmo = root.AddComponent<PadDistanceGizmo>();
-            padGizmo.Initialize(map, poses, (selected() ?? throw new InvalidOperationException("No object is inspected")).Identity, start, BeginDrag, Moved, Released, Cancelled);
+            padGizmo.Initialize(map, poses, (selected() ?? throw new InvalidOperationException("No object is open in the inspector")).Identity, start, BeginDrag, Moved, Released, Cancelled);
         } catch (Exception e) {
             padGizmo = null;
             if (root != null) UnityEngine.Object.Destroy(root);
@@ -74,7 +74,7 @@ internal sealed class PadBindingController(WorldInteraction world, Func<MapEdito
         var inspected = selected();
         var padWorld = capabilities()?.ModObjectWorld is ModObjectWorld mods ? mods.PadWorld : null;
         return new PadBindingGesture(start, () => {
-            var target = inspected ?? throw new InvalidOperationException("No object is inspected");
+            var target = inspected ?? throw new InvalidOperationException("No object is open in the inspector");
             var map = attachment() ?? throw new EditRefusalException(CrossingPadWorld.EditingUnavailable);
             var guard = map.Session.GuardOutcome(target.Identity);
             if (guard != null) throw new EditRefusalException(guard.Error);

@@ -476,14 +476,14 @@ internal sealed class NativeInventory : IInspectionScene {
         }
 
         void Read(Action action) { try { action(); } catch (Exception e) { NoteUnavailable(e); } }
-        void NoteUnavailable(Exception e) => notes.Add("Inspection unavailable: " + PatcherLog.Reason(e, useBaseException: true));
+        void NoteUnavailable(Exception e) => notes.Add("The patcher couldn't complete one of the checks for this object: " + PatcherLog.Reason(e, useBaseException: true));
 
         void ListHierarchy(List<Transform>? containers) {
             var lastChildTransform = goTransform;
             var lastChildPath = goPath;
             for (var i = 0; i < components.Length; i++) {
                 var child = components[i];
-                if (child == null) { notes.Add("Missing script in inspected hierarchy"); continue; }
+                if (child == null) { notes.Add("The inspected hierarchy is missing a script"); continue; }
                 if (child is Transform) continue;
                 var childTransform = child.transform;
                 if (childTransform != lastChildTransform) {

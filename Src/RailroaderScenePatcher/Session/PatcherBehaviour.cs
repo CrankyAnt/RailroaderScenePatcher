@@ -289,7 +289,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         Initialized = true;
         feedback.Describe = message => {
             var outstanding = "";
-            try { if (attachment != null) outstanding = " Outstanding: " + attachment.Outstanding(); } catch { }
+            try { if (attachment != null) outstanding = " Still to save: " + attachment.Outstanding(); } catch { }
             string? file = null;
             try { file = attachment?.FileLabel; } catch { }
             return feedback.LogLine(message, Selected?.Identity.Path, file) + outstanding;
@@ -496,7 +496,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 UiAccess.IsTooltipVisible, window => UiAccess.TryNotifyWindowPositioned(window, out _), ClickedTooltips.Own, ClickedTooltips.Release));
             presentation.PartialRefresh = Inspector.TryPartialRefresh;
             presentation.ResetRequested = ResetLayout;
-            presentation.CancelEdit = () => CancelRequest("you cancelled before the edit ran");
+            presentation.CancelEdit = () => CancelRequest("you canceled before the edit ran");
             presentation.CompactSwitched = CompactWindow.LogSwitch;
             presentation.AutoOpenReady = SessionReady;
             presentation.Logged = line => PatcherLog.Debug(line);
@@ -1005,7 +1005,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
 
     bool HandleEscape() {
-        if (Requests.Busy) { CancelRequest("you cancelled before the edit ran"); return true; }
+        if (Requests.Busy) { CancelRequest("you canceled before the edit ran"); return true; }
         if (Duplicate.ReleasePlacing()) { presentation?.RequestRefresh(); return true; }
         var escape = WindowInput.Escape(
             presentation != null && presentation.FieldFocused,
@@ -1025,7 +1025,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 presentation?.RequestRefresh();
                 return true;
             case WindowInput.EscapeStep.CancelGizmo:
-                if (Requests.Kind == RequestKind.Gizmo) CancelRequest("you cancelled the gizmo before the action could run");
+                if (Requests.Kind == RequestKind.Gizmo) CancelRequest("you canceled the gizmo before the action could run");
                 CancelGizmo();
                 presentation?.RequestRefresh();
                 return true;
@@ -1205,7 +1205,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             Interaction.ClearPickedTrack();
             selectionProblem = null;
             if (snapping) {
-                var snapped = Selected ?? throw new InvalidOperationException("there's no inspected object to snap");
+                var snapped = Selected ?? throw new InvalidOperationException("no object is open in the inspector, so there's nothing to snap");
                 var confirmed = selection.Confirmed; var choice = candidate.Choice;
                 Interaction.EndSnapChoice();
                 Queue(SnapPlace, "Snap target", (_, pin) => {
@@ -1238,10 +1238,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     void PlaceAtClick(SpatialCandidate candidate, string segment) {
         const string action = "Select track location";
-        if (trackPoses == null) { feedback.Refuse(BindingPlace, action, "the track graph is unavailable in this game build. " + WindowGuidance.EnterByHand); return; }
+        if (trackPoses == null) { feedback.Refuse(BindingPlace, action, "the patcher can't locate your click on the track because it can't access the track graph in this game build. " + WindowGuidance.EnterByHand); return; }
         try {
             var (at, found) = Interaction.Locate(candidate, segment);
-            if (!found) { feedback.Refuse(BindingPlace, action, "the patcher couldn't find the clicked point on the track segment. " + WindowGuidance.EnterByHand); return; }
+            if (!found) { feedback.Refuse(BindingPlace, action, "the patcher couldn't find the point you clicked on the track segment. " + WindowGuidance.EnterByHand); return; }
             if (!EnteredEditValues.FillTrackLocation(binding, at)) { feedback.Refuse(BindingPlace, action, "The track location has an invalid segment ID, end, or distance. " + WindowGuidance.EnterTrackLocation); return; }
             Interaction.PlaceTrack(at);
         } catch (Exception e) { RefuseClickLocation(BindingPlace, action, e); }
@@ -1267,7 +1267,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         : IsStarter && StarterBlock() is string starterBlock ? starterBlock
         : ObjectOperations.InspectorEditBlock(Editable, Selected)
         ?? (Interaction.GizmoActive || PadBinding.Dragging ? "Release the gizmo to apply, or press Escape to cancel."
-        : !Alive(Selected) ? "The inspected object no longer exists. Refresh the inventory." : null);
+        : !Alive(Selected) ? "The inspected object no longer exists. Refresh the outliner." : null);
     string? StarterBlock() => EditingBlock() ?? (Alive(Selected) ? null : DuplicateState.Gone);
     string? EditingBlock() =>
         attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
@@ -1277,7 +1277,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     internal static bool Alive(SceneObservation? entry) => entry?.Handle is GameObject live && live != null;
 
     void DiscardSnap() {
-        if (Requests.Kind == RequestKind.Snap) CancelRequest("you cancelled the snap before the action could run");
+        if (Requests.Kind == RequestKind.Snap) CancelRequest("you canceled the snap before the action could run");
         if (Interaction.DiscardSnap()) selectionProblem = null;
         EndWorldEditAction();
     }
@@ -1635,7 +1635,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         if (trackPointFrame != Time.frameCount || !ReferenceEquals(trackPointOf, Selected.Handle)) {
             trackPointFrame = Time.frameCount; trackPointOf = Selected.Handle;
             trackPoint = null;
-            if (trackPoses == null) trackPointMissing = "The track graph is unavailable in this game build.";
+            if (trackPoses == null) trackPointMissing = "The patcher can't access the track graph in this game build.";
             else if (!(Selected.Handle is GameObject target) || target == null) trackPointMissing = "The inspected object no longer exists. " + WindowGuidance.RefreshAndInspect;
             else {
                 try { trackPoint = TrackPoints(Selected)?.FirstOrDefault(); } catch { trackPoint = null; }

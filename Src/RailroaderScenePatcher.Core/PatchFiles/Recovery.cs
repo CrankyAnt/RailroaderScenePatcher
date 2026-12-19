@@ -88,7 +88,7 @@ public static class RecoveryGuidance {
     }
     static string Correction(FailureKind kind, RefusalKind refusal) {
         switch (kind) {
-            case FailureKind.Restored: return "The scene patch file is unchanged. Correct the cause and try again.";
+            case FailureKind.Restored: return "The scene patch file is unchanged. Fix the problem and try again.";
             case FailureKind.AwaitingOutput: return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
             case FailureKind.IncompleteCleanup:
             case FailureKind.Blocked: return "Cleanup remains unverified. " + WindowGuidance.Recheck;

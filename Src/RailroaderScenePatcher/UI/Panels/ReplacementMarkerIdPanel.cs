@@ -82,7 +82,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
             ScenePatcherUi.Typed(
                 ScenePatcherUi.Slot(ReplacementMarkerIdState.SetMarkerId, "Register this marker with the ID in the field. Other markers or objects keep the old ID.", null, () => Apply(identity)),
                 () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)),
-            ScenePatcherUi.Slot(ReplacementMarkerIdState.ClearMarkerId, "Clear this mod's replacement ID to return the marker to its underlying ID.", clear,
+            ScenePatcherUi.Slot(ReplacementMarkerIdState.ClearMarkerId, "Clear this mod's replacement ID to restore the marker's previous ID.", clear,
                 () => edit(MarkerIdPlace, "Clearing the marker ID value", SessionEdits.SetMarkerId(identity, null))) }, null);
         if (reading.Underlying != null && reading.Sharers.Count != 0) {
             ScenePatcherUi.Field(builder, ReplacementMarkerIdState.SharersCaption(reading.Underlying, current), ReplacementMarkerIdState.SharedId(reading.Underlying, current));
@@ -102,7 +102,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
                 ScenePatcherUi.FitButton(select, "Select");
                 select.Inactive(entry == null)
                     .Tooltip("Select scene marker", EditReasons.Tooltip("Inspect this scene marker. On its Connections tab, you can give it the replacement ID instead.",
-                        entry != null ? null : name == ReplacementMarkerIds.ForeignOwner ? "This registration belongs to an object that isn't a scene marker." : "The inventory couldn't match this registration to a supported scene marker."));
+                        entry != null ? null : name == ReplacementMarkerIds.ForeignOwner ? "This registration belongs to an object that isn't a scene marker." : "The patcher couldn't match this registration to a supported scene marker in the outliner."));
             });
         }
     }
@@ -120,7 +120,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
     }
 
     internal void DrawRow(UIPanelBuilder builder, string[] fields, string? block, TargetIdentity? target) =>
-        ui.IdRow(builder, "New marker ID", fields[0], value => fields[0] = value, block, ReplacementMarkerIdState.ReplacementIdTip,
+        ui.IdRow(builder, "Replacement ID", fields[0], value => fields[0] = value, block, ReplacementMarkerIdState.ReplacementIdTip,
             "Generate replacement ID", ReplacementMarkerIdState.GenerateMarkerIdTip, () => Generate(target));
 
     string? Generate(TargetIdentity? target) {

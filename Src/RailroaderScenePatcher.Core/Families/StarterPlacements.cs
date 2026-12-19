@@ -120,7 +120,7 @@ public static class StarterCutRule {
     public static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation? front, double length, out string? error) {
         var points = new List<double[]>();
         error = null;
-        if (front == null) { error = "the marker's track location does not resolve to a track point."; return points; }
+        if (front == null) { error = "the patcher can't find a track point for the marker's track location."; return points; }
         try {
             var at = front;
             points.Add(track.Position(at));
@@ -155,7 +155,7 @@ public static class StarterCutRule {
 
     static string? Failure(IStarterPlacementWorld track, StarterCut cut, IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed, out StarterCut? blocker) {
         blocker = null;
-        if (cut.Front is not { } front) return "the marker's track location does not resolve to a track point.";
+        if (cut.Front is not { } front) return "the patcher can't find a track point for the marker's track location.";
         try {
             foreach (var at in SampledTrackLocations(track, front, cut.Length)) {
                 var unplaceable = track.Unplaceable(at);
@@ -219,9 +219,9 @@ public sealed class SetupReader {
 
 public static class StarterPlacements {
     public const string Family = "Starter placement marker";
-    public static string Unreadable(string? error) => "Inspection unavailable: " + UnreadableReason(error);
+    public static string Unreadable(string? error) => UnreadableReason(error);
     public static string UnreadableReason(string? error) => "The patcher couldn't identify starter placement markers because it couldn't read the new-game setups: " + error;
-    public const string NoTrackPoint = "the marker's track location does not resolve to a track point";
+    public const string NoTrackPoint = "the patcher can't find a track point for the marker's track location";
     internal const string WreckValuesHelp = "To remove this mod's value, select the Start derailed setting the cars would have without this mod.";
     internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
     internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";

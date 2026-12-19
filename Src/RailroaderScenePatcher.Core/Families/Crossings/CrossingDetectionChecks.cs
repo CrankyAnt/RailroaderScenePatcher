@@ -85,7 +85,7 @@ public static class CircuitSpanChecks {
             var role = CircuitCoverage.Roles[i];
             if (span == null) { existing.Add(CircuitSpanProblems.MissingSpan(named, index, role)); continue; }
             if (span.Error != null || span.Lower is not { } lower || span.Upper is not { } upper) {
-                notes.Add("Inspection unavailable: " + CircuitSpanProblems.SpanName(named, index, role, span.Id) + " couldn't be read: " + span.Error);
+                notes.Add("The patcher couldn't read " + CircuitSpanProblems.SpanName(named, index, role, span.Id) + ": " + span.Error);
                 continue;
             }
             if (named is not { } name) continue;
@@ -130,6 +130,6 @@ public static class CircuitSpanChecks {
         var at = (float)distance;
         return at >= -EndTolerance && at <= (float)length + EndTolerance;
     }
-    static string Unavailable(string name, Exception e) => "Inspection unavailable: " + name + " couldn't be checked against the loaded track: "
+    static string Unavailable(string name, Exception e) => "The patcher couldn't check " + name + " against the loaded track: "
         + PatcherLog.Reason(e, useBaseException: true);
 }

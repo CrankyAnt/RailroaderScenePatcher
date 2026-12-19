@@ -29,7 +29,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
             if (problem.StartLine > 0)
                 location += problem.StartLine == problem.EndLine ? ", line " + problem.StartLine : ", lines " + problem.StartLine + " to " + problem.EndLine;
             return location + ": " + EditReasons.Sentence(problem.Message)
-                + (String.IsNullOrEmpty(problem.Fragment) ? "" : "\nText there:\n" + problem.Fragment)
+                + (String.IsNullOrEmpty(problem.Fragment) ? "" : "\nFile excerpt:\n" + problem.Fragment)
                 + (String.IsNullOrEmpty(problem.Expected) ? "" : "\nExpected: " + problem.Expected)
                 + (!includeTechnicalDetail || String.IsNullOrEmpty(problem.TechnicalDetail) ? "" : "\nTechnical detail: " + problem.TechnicalDetail);
         }));
@@ -84,7 +84,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
             ScenePatcherUi.FieldLabel(builder, problem.Path.Length == 0 ? "Scene patch file" : problem.Path);
             builder.AddLabel(ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(problem.Message)));
             if (problem.StartLine > 0) ScenePatcherUi.Field(builder, problem.StartLine == problem.EndLine ? "Line" : "Lines", Lines(problem));
-            if (!String.IsNullOrEmpty(problem.Fragment)) ScenePatcherUi.Field(builder, "Text there", problem.Fragment);
+            if (!String.IsNullOrEmpty(problem.Fragment)) ScenePatcherUi.Field(builder, "File excerpt", problem.Fragment);
             if (!String.IsNullOrEmpty(problem.Expected)) ScenePatcherUi.Field(builder, "Expected", problem.Expected);
         }
         if (problems.Count != 0 || current.Blocked != null) DrawReferenceButtons(builder);

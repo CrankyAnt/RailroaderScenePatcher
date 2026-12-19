@@ -40,7 +40,7 @@ public sealed class PlacementGesture {
         if (editor.Blocked != null) throw new InvalidOperationException(editor.Blocked);
         target = engine.ResolveUnique(identity);
         maps = scene.MapIds.ToArray();
-        if (engine.IsUnsafe(target)) throw new InvalidOperationException("Scene Patcher couldn't verify cleanup for this object. " + WindowGuidance.RecheckBeforeEditing);
+        if (engine.IsUnsafe(target)) throw new InvalidOperationException("Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing);
         engine.GuardMutation(identity, target, maps, inspected);
         editor.PreflightPlacement(target);
         before = scene.Read(target);

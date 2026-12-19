@@ -38,7 +38,7 @@ internal static class CircuitRouteWorld {
     static IReadOnlyList<T>? Read<T>(string what, GameObject? controller, NativeTrackPoses? poses, Func<NativeTrackPoses, Vector3, IReadOnlyList<T>> read) {
         try {
             if (controller == null) throw new InvalidOperationException("the crossing controller no longer exists");
-            if (poses == null) throw new InvalidOperationException("the track graph is unavailable in this game build");
+            if (poses == null) throw new InvalidOperationException("the patcher can't access the track graph in this game build");
             return read(poses, SceneCoordinates.ToMap(controller.transform.position));
         } catch (Exception e) {
             PatcherLog.Debug("The circuit editor couldn't read the " + what + ": " + PatcherLog.Reason(e, useBaseException: true));

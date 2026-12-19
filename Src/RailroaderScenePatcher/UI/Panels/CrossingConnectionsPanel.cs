@@ -394,11 +394,11 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     TrackLocation? ClickedLocation(SpatialCandidate candidate, ConfirmedSelection picked) {
         const string action = "Track location from the click";
-        if (!worldInteraction.TrackGraph) { feedback.Refuse(CoveragePlace, action, "the track graph is unavailable in this game build, so the patcher can't locate the click on the track"); return null; }
+        if (!worldInteraction.TrackGraph) { feedback.Refuse(CoveragePlace, action, "the patcher can't locate your click on the track because it can't access the track graph in this game build"); return null; }
         if (picked.Identity.Identifier is not { } segment) { feedback.Refuse(CoveragePlace, action, "the clicked track has no segment ID. Click the track again."); return null; }
         try {
             var (at, found) = worldInteraction.Locate(candidate, segment);
-            if (!found) throw new InvalidOperationException("the patcher couldn't find the clicked point on the segment's curve");
+            if (!found) throw new InvalidOperationException("the patcher couldn't find the point you clicked on the segment's curve");
             if (at == null || at.Segment != segment) throw new InvalidOperationException("the patcher couldn't measure the distance along segment " + segment);
             return at;
         } catch (Exception e) {

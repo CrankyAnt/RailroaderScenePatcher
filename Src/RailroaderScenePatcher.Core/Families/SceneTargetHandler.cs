@@ -130,7 +130,7 @@ public abstract class SceneTargetHandler {
 
     /// <summary>Validates family-specific relationship fields before any target mutation occurs.</summary>
     public virtual void CheckRelationships(object target, ObjectState state) {
-        if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
+        if (state.Marker != null) throw new InvalidOperationException("This object doesn't support a track-marker relationship");
         if (state.Coverage != null) throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
         if (state.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
     }

@@ -30,7 +30,7 @@ public sealed class CircuitRoute {
     public const string Incomplete = "Pick the start and the end of the circuit route first.";
     const string Again = " Click Pick start or Pick end, click the track again, then click Confirm.";
     public const string NoRoute = "The game couldn't find a route between the start and the end. Both points must be on one line of track that a train can follow "
-        + "without reversing. Don't pick points on the two branches of one switch or on separate tracks. "
+        + "without reversing. Don't pick points on different branches of the same switch or on separate tracks. "
         + "Make sure the points aren't too far apart." + Again;
 
     internal static CircuitRoute? Between(TrackLocation start, TrackLocation end, ICircuitTrack routes, out CircuitFault? fault) {

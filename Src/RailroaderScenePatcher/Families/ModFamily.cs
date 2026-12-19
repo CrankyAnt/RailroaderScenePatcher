@@ -100,7 +100,7 @@ internal sealed class FamilyRegistrationContext {
         try { BellChoiceWorld = new CrossingBellChoiceWorld(); }
         catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)); }
         try {
-            if (GroupWorld == null) throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
+            if (GroupWorld == null) throw new InvalidOperationException("the patcher couldn't set up visibility control for moved parts");
             MastWorld = new CrossingEquipmentWorld(GroupWorld, false);
         } catch (Exception e) { crossingEquipmentError = PatcherLog.Reason(e, useBaseException: true); }
     }

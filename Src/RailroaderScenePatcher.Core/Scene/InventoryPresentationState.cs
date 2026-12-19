@@ -223,7 +223,7 @@ internal sealed class InventoryPresentationState {
     internal const string GroundMaskHolderUse =
         "This object's ground mask shapes terrain and vegetation. Moving or disabling the object changes the terrain.";
     internal const string ConstructionDependency =
-        "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
+        "Construction: the game shows or hides parts of this bridge based on the construction state of its track segments.";
     const string MarkerGroupUse = "Moving the group keeps its track marker bindings. You can't enable or disable a group that contains track markers.";
 
     internal enum DecorativeUse { None, Group, Part, Object }
@@ -271,7 +271,7 @@ internal sealed class InventoryPresentationState {
     }
 
     internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
-        "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of "
+        "The game shows or hides parts of this bridge, such as its steel and abutments, based on the construction state of "
         + DisplayText.List(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
 
     internal static InGameUse GroundMaskUse(InGameUse use, bool part, bool hasMask, bool roadBridge = false) {

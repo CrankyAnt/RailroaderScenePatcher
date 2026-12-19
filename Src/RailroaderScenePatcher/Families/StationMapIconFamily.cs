@@ -31,7 +31,7 @@ internal sealed class StationMapIconFamily : UnityTargetWorld<MapIconObservation
         if (!NativeSceneObjects.StationIcon(go)) return new Refusal(RefusalCode.Structure, "This object isn't a station map icon.");
         var components = go.GetComponentsInChildren<Component>(true);
         var common = CheckStaticComponents(components,
-            "The station map icon has a missing script.",
+            "The station map icon is missing a script.",
             "The station map icon has a rigidbody. Only static colliders are supported.");
         if (common != null) return common;
         var culler = FindCuller(components);

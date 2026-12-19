@@ -83,8 +83,8 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
             if (save?.Error == null) return null;
             var completed = save.Completed.Count == 0 ? "none" : String.Join(", ", save.Completed.Select(PatchEditingSession.DisplayItem));
             var outstanding = String.Join(", ", save.Outstanding.Select(PatchEditingSession.DisplayItem));
-            return "Last Save failed: " + save.Error + " Completed: " + completed + ". Outstanding: " + outstanding
-                + ". Your edits are still in the editor. Correct the cause and click Save again.";
+            return "The last Save failed: " + save.Error + " Completed: " + completed + ". Still to save: " + outstanding
+                + ". Your edits are still in the editor. Fix the problem and click Save again.";
         }
     }
 

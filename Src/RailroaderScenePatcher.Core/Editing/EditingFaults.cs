@@ -34,7 +34,7 @@ public sealed class EditingFault {
             case EditingFailure.ReloadPending:
             case EditingFailure.ReloadStopped:
             case EditingFailure.HookUnavailable: return detail;
-            case EditingFailure.ReloadCancelled: return "Reload cancelled: " + detail;
+            case EditingFailure.ReloadCancelled: return "Reload canceled: " + detail;
             case EditingFailure.ReturnTimedOut: return "Scene Patcher couldn't return to your working location within five minutes. Check the Player log for loading errors before trying again.";
             case EditingFailure.LocationNotRestored: return "The Map Editor reloaded, but your working location could not be restored: " + detail;
             case EditingFailure.OutstandingUnknown: return "Scene Patcher couldn't check for unsaved changes. It assumes there are unsaved changes. Details: " + detail;

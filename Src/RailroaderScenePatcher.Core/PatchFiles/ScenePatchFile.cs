@@ -266,7 +266,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
         if (!source.Exact) {
             EditError = "If you edit this scene patch file, the patcher can't preserve its numbers exactly";
             var place = source.Inexact;
-            diagnostics.Add(ScenePatchFileDiagnostic.Create(original, place?.Path ?? "", EditError, "Write numbers as JSON number literals. Correct values such as NaN or Infinity outside scene patch editing", place ?? (JToken)root));
+            diagnostics.Add(ScenePatchFileDiagnostic.Create(original, place?.Path ?? "", EditError, "Write numbers as JSON number literals. Correct values such as NaN or Infinity outside Scene Patcher", place ?? (JToken)root));
         }
     }
     static UnreadableScenePatchFile Protected(string json, string message, string path, string? expected, JToken? token = null, int line = 0, string? technicalDetail = null, bool unreadable = false) =>
@@ -306,7 +306,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
                 try { PatchEngine.Parse((JObject)property.Value, null, property.Name); }
                 catch (InvalidOperationException e) {
                     loaded.diagnostics.Add(ScenePatchFileDiagnostic.Create(json, property.Path, "Modification " + property.Name + " won't apply. " + WithoutFinalPeriod(e.Message),
-                        "Check target, placement, active, relationships, and dependsOn in the format reference. Correct invalid values outside scene patch editing. Keep any content that needs a newer patcher", property.Value));
+                        "Check target, placement, active, relationships, and dependsOn in the format reference. Correct invalid values outside Scene Patcher. Keep any content that needs a newer patcher", property.Value));
                 }
             }
             return loaded;

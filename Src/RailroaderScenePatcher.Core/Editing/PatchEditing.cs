@@ -43,7 +43,7 @@ public sealed class SaveReport {
     public IReadOnlyList<string> Outstanding { get; }
     public string? Error { get; }
     public string WriteStatus => "Completed writes: " + (Completed.Count == 0 ? "none" : String.Join(", ", Completed.Select(PatchEditingSession.DisplayItem)))
-        + ". Outstanding: " + String.Join(", ", Outstanding.Select(PatchEditingSession.DisplayItem)) + ". Edits remain in memory.";
+        + ". Still to save: " + String.Join(", ", Outstanding.Select(PatchEditingSession.DisplayItem)) + ". Edits remain in memory.";
 }
 
 public enum HistoryStep { Stands, Undone, Discarded }
@@ -462,7 +462,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     bool CleanupUnverified(TargetIdentity target, object? resolved) => CleanupUnverified(target) || resolved != null && engine.IsUnsafe(resolved);
-    static InvalidOperationException CleanupUnverifiedRefusal() => new InvalidOperationException("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
+    static InvalidOperationException CleanupUnverifiedRefusal() => new InvalidOperationException("Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing);
 
     static TargetIdentity? TryParseTarget(JObject item) {
         try { return PatchEngine.ParseTarget(item["target"] as JObject); } catch (InvalidOperationException) { return null; }
@@ -621,15 +621,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         try {
             if (choice == ReloadChoice.Save) {
                 CheckFileVersion();
-                if (!CanSaveForReload) return "Reload cancelled. " + SaveRefusal;
+                if (!CanSaveForReload) return "Reload canceled. " + SaveRefusal;
                 save();
                 var warning = ExitWarning(nativeDirty());
-                if (warning != null) return "Reload cancelled. " + warning + (LastSave?.Error == null ? "" : " Last Save failed: " + LastSave.Error
+                if (warning != null) return "Reload canceled. " + warning + (LastSave?.Error == null ? "" : " The last Save failed: " + LastSave.Error
                     + ". Completed writes: " + (LastSave.Completed.Count == 0 ? "none" : String.Join(", ", LastSave.Completed.Select(DisplayItem))) + ".");
-            } else if (choice != ReloadChoice.Discard) return "Reload cancelled. The decision was not recognized.";
+            } else if (choice != ReloadChoice.Discard) return "Reload canceled. The decision was not recognized.";
             reload();
             return null;
-        } catch (Exception e) { return "Reload cancelled. " + PatcherLog.Reason(e); }
+        } catch (Exception e) { return "Reload canceled. " + PatcherLog.Reason(e); }
     }
 
     public static string SceneTargetMapFor(IEnumerable<string> mapIds) => SceneTargetMapCheck.BottomLayer(mapIds);
@@ -985,7 +985,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var outcome = new Outcome { ResolvedTarget = resolved, Target = parsed.Identity, UpdatesPadGeometry = !following };
             var report = true;
             try {
-                if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. "
+                if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object couldn't be verified. "
                     + (following ? "Click Recheck or reload the Map Editor before following the track again." : WindowGuidance.RecheckBeforeEditing));
                 var mapContext = scene.MapIds.ToArray();
                 scene.Preflight(resolved);
@@ -1047,7 +1047,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var failure = following ? "Following the track failed. " : "Rebuilding the crossing pad failed. ";
             if (TryRestoreAndDescribe(engine, scene, target, prior, () => restorePrior() && Same(scene.Read(target), prior), out var left))
                 throw new AttemptFailure(FailureKind.Restored, failure + "The object is back as it was. Reason: ", e);
-            throw new AttemptFailure(FailureKind.IncompleteCleanup, failure + "Cleanup could not be verified. Reason: ", e, left);
+            throw new AttemptFailure(FailureKind.IncompleteCleanup, failure + "Cleanup couldn't be verified. Reason: ", e, left);
         }
     }
 
@@ -1292,7 +1292,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var file = Editable;
             var resolved = engine.ResolveUnique(target);
             inspected?.Validate(scene, target, resolved);
-            if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
+            if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing);
             scene.Preflight(resolved);
             var own = Own(resolved);
             if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
@@ -1471,7 +1471,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var resolved = engine.ResolveUnique(target);
             inspected?.Validate(scene, target, resolved);
             outcome.ResolvedTarget = resolved;
-            if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeEditing);
+            if (engine.IsUnsafe(resolved)) throw engine.Guarded(resolved, "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing);
             engine.Preflight(resolved, replacementId);
             var own = Own(resolved);
             if (own.Count > 1) throw new InvalidOperationException(SeveralModifications);
@@ -1738,7 +1738,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         try {
             contentRefusal = null;
             var resolved = engine.ResolveUnique(target);
-            if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object could not be verified");
+            if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for this object couldn't be verified");
             priorDependents = Commit(target, resolved, null, slot, current, value, dependents: dependents);
             NotifyReplayed(target);
         } catch (Exception) when (value != null && contentRefusal != null && sceneHoldsNothing) {
@@ -1877,7 +1877,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (!mutating && !contentChecked) contentRefusal = new NotAppliedModification(FailureKind.Refused, PatcherLog.Reason(e) ?? "");
             if (!mutating) throw;
             if (!TryRestoreAndDescribe(engine, scene, target, prior, () => RestorePrior(target, prior, snapshot), out var left, tripFault: true))
-                throw new AttemptFailure(FailureKind.IncompleteCleanup, "The edit failed. Cleanup could not be verified. Reason: ", e, left);
+                throw new AttemptFailure(FailureKind.IncompleteCleanup, "The edit failed. Cleanup couldn't be verified. Reason: ", e, left);
             if (engine.AwaitOutput(target)) throw new AttemptFailure(FailureKind.AwaitingOutput, "The edit failed and the object is back as it was. The game is still updating the output affected by this edit. Wait for Scene Patcher to verify it before editing again. Reason: ", e);
             throw new AttemptFailure(FailureKind.Restored, "The edit failed. The object is back as it was. Reason: ", e);
         }
@@ -2127,7 +2127,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (deletion.CancelledByExternalChange) {
             try {
                 CheckFileVersion();
-                throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside scene patch editing.");
+                throw new InvalidOperationException("The patcher canceled removal because the scene patch file changed outside Scene Patcher.");
             } catch (Exception e) { throw new InvalidOperationException("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e); }
         }
         if (deletion.FileDeleted) written.Add(PatchData);
@@ -2146,6 +2146,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public string FailSave(Exception error) {
         LastSave = new SaveReport(written, Outstanding(true), PatcherLog.Reason(error));
         return (PatcherLog.Reason(error) ?? "").TrimEnd('.') + ". Scene Patcher: completed writes: " + (written.Count == 0 ? "none" : String.Join(", ", written.Select(DisplayItem)))
-            + "; outstanding: " + String.Join(", ", LastSave.Outstanding.Select(DisplayItem)) + ". Edits remain in memory. Fix the problem and click Save again.";
+            + "; still to save: " + String.Join(", ", LastSave.Outstanding.Select(DisplayItem)) + ". Edits remain in memory. Fix the problem and click Save again.";
     }
 }

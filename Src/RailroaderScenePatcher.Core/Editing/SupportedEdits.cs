@@ -43,7 +43,7 @@ internal static class SupportedEdits {
         internal StarterSetups? Starters { get; set; }
         internal bool? HoldsConstructionSegments { get; set; }
     }
-    internal const string CrossingNoActivity = "Disabling it can leave its gates down",
+    internal const string CrossingNoActivity = "Disabling it can leave the gates down",
         CrossingObjectActivity = "Disabling it would take its crossing pads off the track", MarkerActivity = "Disabling it would take its track markers off the track",
         CrossingObjectEnable = "Enabling it would put its crossing pads on the track", MarkerEnable = "Enabling it would put its track markers on the track";
     internal static bool EditsBinding(string? structure) => FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
@@ -143,8 +143,8 @@ internal static class ObjectOperations {
     internal const string ControllerNoActivity = "Disabling it would stop bridge parts from following construction state";
     internal const string PadFollowsTrack = "Placed by its track binding";
 
-    internal const string SharedPathBlock = "This path doesn't identify one object";
-    const string SharedPathTail = " objects have this hierarchy path. A scene patch file target can't single out this object";
+    internal const string SharedPathBlock = "This path matches more than one object";
+    const string SharedPathTail = " objects share this hierarchy path. The scene patch file can't identify this object by its path alone";
     internal const string KeyMarkerIdField = "Target marker ID", KeyPositionField = "Target map position";
     internal const string KeyMarkerIdTooltip = "This object's marker ID in the game. Other objects share its hierarchy path, "
         + "so the scene patch file uses both the path and this ID to identify it.";

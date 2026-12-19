@@ -524,7 +524,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 else if (crossing?.Node is { } node) outlinerPanel.SelectCrossingNode(crossing.NodeKey, node);
             });
         return ScenePatcherUi.Slot("Select group", InventoryPresentationState.SelectGroupTip,
-            InventoryPresentationState.SelectableGroupOf(Inspected.Inventory, Inspected.Selected) == null ? "this part's group isn't in the inventory. " + WindowGuidance.ClickRefresh : null,
+            InventoryPresentationState.SelectableGroupOf(Inspected.Inventory, Inspected.Selected) == null ? "this part's group isn't in the outliner. " + WindowGuidance.ClickRefresh : null,
             () => InspectHolder(InventoryPresentationState.SelectableGroupOf(act.Inventory(), act.Selected())));
     }
 

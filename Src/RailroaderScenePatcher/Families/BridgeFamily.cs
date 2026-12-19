@@ -53,7 +53,7 @@ internal sealed class BridgeFamily : UnityTargetWorld<BridgeObservation> {
             return new Refusal(RefusalCode.Structure, "The bridge root's renderer culler must be enabled");
         var components = bridge.GetComponentsInChildren<Component>(true);
         var common = CheckStaticComponents(components,
-            "Missing script in the bridge hierarchy",
+            "The bridge hierarchy is missing a script",
             "The bridge contains a rigidbody. The patcher only supports static bridge colliders");
         if (common != null) return common;
         var owned = components.FirstOrDefault(c => {

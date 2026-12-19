@@ -79,7 +79,7 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld {
             return;
         }
         ObserveMarkerRefusal(go, context, details,
-            "Generic track marker editing is unavailable",
+            "You can't edit generic track markers",
             ObjectOperations.MarkerOperations,
             (g, refs, setups) => ProblemRefusal(g, refs, setups));
     }
@@ -236,7 +236,7 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld {
             var setupRefusal = setupCheck(m);
             if (setupRefusal != null) return setupRefusal;
         } else if ((setups ?? SetupHolders()).Holds(m)) return new Refusal(RefusalCode.Structure, StarterPlacements.MarkerCapabilityRefusal);
-        if (references == null) return new Refusal(RefusalCode.References, "The patcher couldn't check which other objects use this marker");
+        if (references == null) return new Refusal(RefusalCode.References, "The patcher couldn't determine which other objects use this marker");
         return references.RefusalDetail(m, allowed, Describe);
     }
 
@@ -371,7 +371,7 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld {
 
     public void Register(object target) {
         var m = MarkerOf(target);
-        var current = m.Location ?? throw new InvalidOperationException("The marker location does not resolve");
+        var current = m.Location ?? throw new InvalidOperationException("The patcher can't find the marker's location on the track");
         Graph().AddNamedLocation(m.id, current, (int)m.type, m);
     }
 

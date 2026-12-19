@@ -431,12 +431,12 @@ public sealed class SceneInventory {
     public InspectedTarget PinAfterPass(SceneObservation entry, int passesBefore, bool validateEvery = false) {
         if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + ". " + WindowGuidance.RefreshAndInspect);
         if (CompletedPasses <= passesBefore) throw new InvalidOperationException("The patcher hasn't finished checking the scene for this edit");
-        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
+        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the outliner. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry) { ComparedNow = !validateEvery };
     }
     public InspectedTarget PinCompared(SceneObservation entry) {
         if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + ". " + WindowGuidance.RefreshAndInspect);
-        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
+        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the outliner. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
     static IEnumerable<SceneObservation> Inventoried(IEnumerable<SceneObservation?> observations) => observations.OfType<SceneObservation>();
@@ -557,7 +557,7 @@ public sealed class SceneInventory {
     public InspectedTarget Pin(SceneObservation entry) {
         CheckFreshness();
         if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + ". " + WindowGuidance.RefreshAndInspect);
-        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The current inventory doesn't include the entry you inspected. " + WindowGuidance.RefreshAndInspect);
+        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the outliner. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
     public InspectedTarget PinForEdit(SceneObservation entry) {

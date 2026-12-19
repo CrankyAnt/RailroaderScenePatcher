@@ -84,7 +84,7 @@ internal static class MapEditorReload {
         try { if (terrain != null) terrain.SaveEditedTiles(); }
         catch (Exception e) {
             throw new InvalidOperationException("The Map Editor couldn't save terrain data: " + PatcherLog.Reason(e, useBaseException: true)
-                + ". Outstanding: terrain data, " + current.Outstanding() + ". The Map Editor stayed open with your unsaved edits.");
+                + ". Still to save: terrain data, " + current.Outstanding() + ". The Map Editor stayed open with your unsaved edits.");
         }
         try { current.MapEditor.Save(); }
         catch (Exception e) { throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true)); }

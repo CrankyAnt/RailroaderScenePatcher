@@ -61,7 +61,7 @@ public static class ExistingEquipmentPattern {
     public static Refusal? MastRefusal(MastFacts m, IReadOnlyList<string> keys) {
         if (m == null) throw new ArgumentNullException(nameof(m));
         if (keys == null || keys.Count == 0) throw new ArgumentException("The controller's keys are required", nameof(keys));
-        if (m.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, m.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
+        if (m.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, m.SharedPath + " objects share this hierarchy path. The scene patch file can't identify this object by its path alone");
         if (m.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
         if (!m.BelowController) return new Refusal(RefusalCode.Structure, "no crossing controller drives its nearest key-value object");
         if (m.Lamps.Count == 0) return new Refusal(RefusalCode.Structure, "this gate isn't on a light object, so it isn't part of a mast");
@@ -84,7 +84,7 @@ public static class ExistingEquipmentPattern {
     }
     public static Refusal? BellRefusal(ExistingBellFacts b) {
         if (b == null) throw new ArgumentNullException(nameof(b));
-        if (b.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, b.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
+        if (b.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, b.SharedPath + " objects share this hierarchy path. The scene patch file can't identify this object by its path alone");
         if (b.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
         if (!b.ControllersOwn) return new Refusal(RefusalCode.Structure, "this isn't the bell player the crossing controller uses");
         if (!b.ControllerActive) return new Refusal(RefusalCode.ControllerDisabled, "its crossing controller is disabled, so its bell cannot work");

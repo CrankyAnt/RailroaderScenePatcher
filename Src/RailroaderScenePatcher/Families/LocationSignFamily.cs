@@ -23,7 +23,7 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
     protected override string? DependencyText => null;
     protected override string OperationsText => "Move, rotate, enable, or disable this location sign.";
     protected override bool KeepStructureWhenRefused => true;
-    protected override string? UnavailableRefusalText => "Location sign editing is unavailable";
+    protected override string? UnavailableRefusalText => "You can't edit location signs";
     protected override string? ExpectedComponent => LocationSigns.CullerType;
     protected override string MissingTargetMessage => "The location sign no longer exists";
     protected override bool FloatingOriginOnly => true;
@@ -61,7 +61,7 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
 
     protected override Refusal? ObserveRefusal(GameObject target, FamilyObservationContext context) {
         if (context.LocationSignAvailable != null && !context.LocationSignAvailable())
-            return new Refusal(RefusalCode.State, "Location sign editing is unavailable");
+            return new Refusal(RefusalCode.State, "You can't edit location signs");
         return base.ObserveRefusal(target, context);
     }
 

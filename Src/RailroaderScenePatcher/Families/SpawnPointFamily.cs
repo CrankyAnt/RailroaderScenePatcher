@@ -20,7 +20,7 @@ internal sealed class SpawnPointFamily : UnityTargetWorld<ObjectState>, ISpawnPo
     public override bool RegisterEarly => true;
     protected override string? DependencyText => null;
     protected override string OperationsText => SpawnPoints.Operations;
-    protected override string? UnavailableRefusalText => "Scene spawn point editing is unavailable.";
+    protected override string? UnavailableRefusalText => "You can't edit scene spawn points.";
     protected override string? ExpectedComponent => SpawnPoints.Component;
     protected override string MissingTargetMessage => "The scene spawn point no longer exists.";
     protected override bool SyncPhysics => false;
@@ -35,7 +35,7 @@ internal sealed class SpawnPointFamily : UnityTargetWorld<ObjectState>, ISpawnPo
         go.GetComponent<SpawnPoint>() != null && NativeSceneObjects.InScope(go);
 
     protected override Refusal? CheckTarget(GameObject? go) {
-        if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The scene spawn point's scene isn't loaded.");
+        if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The scene containing this spawn point isn't loaded.");
         if (go.GetComponent<SpawnPoint>() == null) return new Refusal(RefusalCode.Structure, "This object has no scene spawn point.");
         return null;
     }

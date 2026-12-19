@@ -177,7 +177,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         if (refusal != null) return refusal;
         if (verdict?.Disposition != GroupDisposition.Group) return new Refusal(RefusalCode.Structure, "This object is not a listed group");
         var components = root.GetComponentsInChildren<Component>(true);
-        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, "Missing script in the group hierarchy");
+        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, "The group hierarchy is missing a script");
         if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, "The group contains a rigidbody. The patcher only supports static colliders");
         if (verdict.Bridge == BridgeKind.Rail) {
             var trackOwned = SceneObjectRules.TrackOwnedRefusal(components.Select(c => c.GetType().FullName));

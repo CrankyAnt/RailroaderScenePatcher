@@ -113,7 +113,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
         public override void Refresh(object target, bool resolvable, bool following, bool explicitApply) { if (Problem(target, resolvable, following, explicitApply) != null) world.Generate(target); }
         public override string? Problem(object target, bool resolvable, bool following, bool checkRecordedCurves) {
             var geometry = world.Geometry(target);
-            if (!resolvable) return geometry.Generated ? "the pad still has generated geometry although its marker location does not resolve" : null;
+            if (!resolvable) return geometry.Generated ? "the pad still has generated geometry even though the patcher can't find the marker's location on the track" : null;
             var location = world.Location(target);
             if (!geometry.Generated) return "the patcher couldn't find a pad mesh at " + location;
             if (!TrackLocation.Same(geometry.Source, location)) return "the pad geometry was generated from " + (geometry.Source?.ToString() ?? "an unknown location") + " instead of " + location;

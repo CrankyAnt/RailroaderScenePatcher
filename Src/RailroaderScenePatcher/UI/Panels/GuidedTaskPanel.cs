@@ -101,7 +101,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
 
     internal void Leave() {
         if (!guided.Enabled) return;
-        session.CancelRequest("you cancelled the guided task before the action could run");
+        session.CancelRequest("you canceled the guided task before the action could run");
         Cancel(); session.ReadPlacement();
     }
 

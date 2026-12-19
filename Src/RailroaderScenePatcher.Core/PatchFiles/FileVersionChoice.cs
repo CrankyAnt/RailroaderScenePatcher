@@ -35,8 +35,8 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
 
     internal const string ProtectedState = ". The scene patch file is protected from overwrite.";
     internal const string ProtectedGuidance =
-        " Correct it outside scene patch editing and click Read again, or click Start fresh to back up and replace it.";
-    internal const string MetadataSuffix = ". You can't edit or save the scene patch file. Correct Info.json outside scene patch editing and read it again.";
+        " Correct it outside Scene Patcher and click Read again, or click Start fresh to back up and replace it.";
+    internal const string MetadataSuffix = ". You can't edit or save the scene patch file. Correct Info.json outside Scene Patcher and read it again.";
     internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
     internal const string ChangedSinceShown = "The file changed while you were choosing a version. " + WindowGuidance.ReviewUpdatedChoice;
 
@@ -144,7 +144,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             }
             var refusal = text == null ? "The file no longer exists" : Accepts(ScenePatchFile.Load(text), text, out _, out var problem) ? null : problem;
             VersionState = refusal == null ? FileVersionState.Changed : FileVersionState.Repair;
-            VersionMessage = refusal == null ? (previous == FileVersionState.Repair ? "The file is readable again. " : "") + "The scene patch file changed outside scene patch editing. Save won't overwrite it until you choose a version."
+            VersionMessage = refusal == null ? (previous == FileVersionState.Repair ? "The file is readable again. " : "") + "The scene patch file changed outside Scene Patcher. Save won't overwrite it until you choose a version."
                 : "File needs repair: " + ScenePatchFile.WithoutFinalPeriod(refusal) + ".";
             if (VersionState == FileVersionState.Repair && backupPreview == null && storage is IVersionBackupStorage backup) backupPreview = backup.ReserveVersionBackup();
             return (VersionState == FileVersionState.Repair ? FileVersionCheckOutcome.Repair : FileVersionCheckOutcome.Changed, true, text);
@@ -245,7 +245,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 TargetIdentity target; object resolved;
                 try { target = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                 catch (InvalidOperationException) { continue; }
-                if (engine.IsUnsafe(resolved)) throw new FileRefusal("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
+                if (engine.IsUnsafe(resolved)) throw new FileRefusal("Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeFileVersion);
                 if (isNotApplied(ScenePatchFile.Key(item))) continue;
                 Capture(target, resolved);
             }
@@ -263,7 +263,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 TargetIdentity target; object resolved;
                 try { target = PatchEngine.ParseTarget(item["target"] as JObject); resolved = engine.ResolveUnique(target); }
                 catch (InvalidOperationException) { continue; }
-                if (engine.IsUnsafe(resolved)) throw new FileRefusal("Cleanup for this object could not be verified. " + WindowGuidance.RecheckBeforeFileVersion);
+                if (engine.IsUnsafe(resolved)) throw new FileRefusal("Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeFileVersion);
                 if (isNotApplied(property.Name)) continue;
                 scene.Preflight(resolved);
                 mutationStarted = true;

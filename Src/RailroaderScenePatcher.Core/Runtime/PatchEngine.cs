@@ -540,7 +540,7 @@ public sealed class PatchEngine {
             try {
                 var matches = Matches(identity);
                 if (MatchOf(matches) != TargetMatch.Unique) throw new InvalidOperationException("The target isn't yet uniquely identified and available.");
-                if (IsUnsafe(matches[0])) throw new InvalidOperationException("The patcher couldn't verify cleanup for this object.");
+                if (IsUnsafe(matches[0])) throw new InvalidOperationException("Cleanup for this object couldn't be verified.");
                 scene.Preflight(matches[0]);
                 return true;
             } catch (Exception e) { unavailable = "A prerequisite for placing spawn points before the new game starts is unavailable: " + PatcherLog.Reason(e); return false; }
@@ -613,7 +613,7 @@ public sealed class PatchEngine {
                 throw new RefusalKindException(RefusalKind.OutdatedTarget, "An inspected target is required for every edited modification. " + WindowGuidance.RefreshAndInspect);
             expected?.Validate(scene, identity, resolved);
             outcome.ResolvedTarget = resolved;
-            if (IsUnsafe(resolved)) throw Guarded(resolved, "Cleanup for this object could not be verified");
+            if (IsUnsafe(resolved)) throw Guarded(resolved, "Cleanup for this object couldn't be verified");
             Observe("preflight", run.FileKey, id, identity.Path);
             Preflight(resolved, parsed.State.MarkerId);
             CheckModificationPlacement(resolved, parsed);
@@ -652,7 +652,7 @@ public sealed class PatchEngine {
                 if (!restored) {
                     var left = RemainingState.Describe(before, () => scene.Read(resolved), PatcherLog.Reason(restoreError) ?? "");
                     SetUnsafe(resolved, true, left);
-                    throw new AttemptFailure(FailureKind.IncompleteCleanup, "The change failed. Cleanup could not be verified. Reason: ", e, left);
+                    throw new AttemptFailure(FailureKind.IncompleteCleanup, "The change failed. Cleanup couldn't be verified. Reason: ", e, left);
                 }
                 if (AwaitOutput(resolved)) throw new AttemptFailure(FailureKind.AwaitingOutput, "The change failed. The object is back as it was. Wait for the game to finish regenerating terrain before editing it again. Reason: ", e);
                 throw new AttemptFailure(FailureKind.Restored, "The change failed. The object is back as it was. Reason: ", e);
@@ -1164,7 +1164,7 @@ public sealed class PatchEngine {
             if (relationships == null || !ScenePatchSchema.Only(relationships, ScenePatchSchema.Relationships) || !relationships.HasValues) throw Unsupported("Unsupported relationships");
             if (relationships[CrossingBellChoice.Member] is JToken choice)
                 crossingBell = choice.Type == JTokenType.String && (string?)choice is string bell && !String.IsNullOrWhiteSpace(bell) ? bell : throw Invalid("Set the crossing bell sound to none, default, or a Bell definition ID.");
-            if (relationships["trackMarker"] is JToken tm) marker = tm is JObject obj ? ParseBinding(obj, "relationship", UnsupportedRelationship) : throw Unsupported("Unsupported relationships: trackMarker needs a location or an explicit detach");
+            if (relationships["trackMarker"] is JToken tm) marker = tm is JObject obj ? ParseBinding(obj, "relationship", UnsupportedRelationship) : throw Unsupported("Unsupported relationships: specify a location for trackMarker or explicitly detach it");
             if (relationships["crossingCoverage"] is JToken cc) coverage = ParseCoverage(cc, owner ?? "");
             if (relationships["constructionSegments"] is JToken cs) segments = ParseSegments(cs);
         }
@@ -1284,7 +1284,7 @@ public sealed class PatchEngine {
                 var ranges = new SpanRange[3];
                 for (var i = 0; i < 3; i++) {
                     if (circuit[CircuitCoverage.Roles[i]] is not JObject range)
-                        throw Invalid(InvalidRelationship + label + " needs approachA, island, and approachB" + (addition ? "" : ", or an explicit detach"));
+                        throw Invalid(InvalidRelationship + label + " needs approachA, island, and approachB" + (addition ? "" : " unless you explicitly detach the circuit"));
                     RequireSchema(range, ScenePatchSchema.Span, UnsupportedRelationship);
                     ranges[i] = new SpanRange(RangeEnd(range["from"]), RangeEnd(range["to"]));
                 }

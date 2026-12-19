@@ -25,14 +25,14 @@ internal sealed class CrossingEquipmentFamily : ModFamily {
     public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
         var mastWorld = context.RequireMastWorld();
         if (!bells) return ExistingEquipmentScene.Masts(mastWorld, context.CrossingHolds);
-        var groups = context.GroupWorld ?? throw new InvalidOperationException("the patcher couldn't prepare to control when moved parts are shown");
+        var groups = context.GroupWorld ?? throw new InvalidOperationException("the patcher couldn't set up visibility control for moved parts");
         return ExistingEquipmentScene.Bells(new CrossingEquipmentWorld(groups, true, context.BellChoiceWorld?.ReconfigureBell,
             context.BellChoiceWorld == null ? "the patcher couldn't prepare crossing equipment" : context.BellChoiceWorld.BellsUnavailable), context.CrossingHolds);
     }
 
     public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
         var go = target.gameObject;
-        Refusal? refusal = new(RefusalCode.State, "Existing crossing equipment editing is unavailable");
+        Refusal? refusal = new(RefusalCode.State, "You can't edit existing crossing equipment");
         context.Read(() => refusal = bells ? CrossingEquipmentWorld.BellRefusal(go) : CrossingEquipmentWorld.MastRefusal(go));
         if (!bells && refusal == null && target.GetType() != typeof(KeyValueLampMaterialController))
             refusal = new Refusal(RefusalCode.Structure, "this gate isn't attached to a crossing light, so it isn't part of a mast");

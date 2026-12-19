@@ -278,7 +278,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         bellChoice?.BellOptions(target) ?? Array.Empty<CrossingBellOption>();
     public override DependentOutput Output(object target) => setup?.Output(target) ?? DependentOutput.None;
     public override void RetryOutput(object target) => setup?.RetryOutput(target);
-    public const string NoActivity = "A crossing controller can't be enabled or disabled. Switched off during a crossing cycle, it can leave its gates down";
+    public const string NoActivity = "A crossing controller can't be enabled or disabled. Disabling it during a crossing cycle can leave the gates down";
     public bool MovesSetup => setup != null;
     public override IEnumerable<string> MapIds => world.MapIds;
     public override Capability Capability { get; }
@@ -390,7 +390,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
             var refusal = state.HasPlacement ? setup.Refusal(target) : null;
             if (refusal != null) throw new RefusalException(refusal);
         }
-        if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
+        if (state.Marker != null) throw new InvalidOperationException("This object doesn't support a track-marker relationship");
         if (state.Starter != null) throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
         if (state.Coverage == null) return;
         Validate(target, BaselineOf(target), state.Coverage, state.Coverage.Complete);
@@ -400,7 +400,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
             var own = baseline.Circuits.FirstOrDefault(c => c.Key == circuit.Key);
             if (circuit.Value.Kind != CircuitKind.Added && own == null) throw new InvalidOperationException("Circuit " + circuit.Key + " doesn't belong to this crossing. It may have changed or belong to another map");
             if (circuit.Value.Kind == CircuitKind.Native && (!allowNative || own == null || circuit.Value.SpanIds is not { } spanIds || !spanIds.SequenceEqual(NativeIds(own), StringComparer.Ordinal)))
-                throw new InvalidOperationException("Circuit " + circuit.Key + " needs selected tracks or an explicit detach");
+                throw new InvalidOperationException("Select tracks for circuit " + circuit.Key + " or explicitly detach it");
             if (circuit.Value.Ranges is not { } ranges) continue;
             for (var i = 0; i < 3; i++) {
                 if (!baseline.Placed(ranges[i])) RequireTrack(circuit.Key, i, ranges[i]);
@@ -467,7 +467,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         try { var read = spans.Select(world.Range).ToArray(); return read.Any(r => r == null) ? null : read; } catch (Exception) { return null; }
     }
     public override void Apply(object target, ObjectState state) {
-        if (state.Marker != null) throw new InvalidOperationException("This object has no supported track-marker relationship");
+        if (state.Marker != null) throw new InvalidOperationException("This object doesn't support a track-marker relationship");
         if (setup == null && state.Placement != null && !Placements.Same(state.Placement, new Placement(world.Position(target), world.Rotation(target)))) throw new InvalidOperationException("Crossing coverage does not move the crossing");
         if (state.Active != null && state.Active.Value != world.Active(target)) throw new InvalidOperationException("Crossing coverage does not change the crossing's activity");
         var baseline = BaselineOf(target);
