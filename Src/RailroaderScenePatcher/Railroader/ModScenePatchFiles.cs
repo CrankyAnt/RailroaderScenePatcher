@@ -33,7 +33,7 @@ internal static class ModScenePatchFiles {
         catch (Exception e) {
             if (!mapPatchFallbackLogged) {
                 mapPatchFallbackLogged = true;
-                PatcherLog.Debug("Map patch identification in the loaded map failed: " + PatcherLog.Reason(e, useBaseException: true));
+                PatcherLog.Debug("The patcher couldn't identify map patches in the loaded map: " + PatcherLog.Reason(e, useBaseException: true));
             }
             return Array.Empty<string>();
         }

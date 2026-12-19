@@ -98,7 +98,7 @@ internal static class MapEditorReload {
             var point = GroundPoint(selector);
             var id = returns.Capture(mapIdentifier, ControllerId(), Coordinates(point), DateTime.UtcNow);
             PatcherLog.Debug("Recorded working location " + point + " on map " + mapIdentifier + " for reload return " + id + ".");
-        } catch (Exception e) { returns.Cancel(); PatcherLog.Debug("Working-location capture for reload on map " + mapIdentifier + " failed: " + PatcherLog.Reason(e, useBaseException: true)); }
+        } catch (Exception e) { returns.Cancel(); PatcherLog.Debug("Couldn't record the working location for reload on map " + mapIdentifier + ": " + PatcherLog.Reason(e, useBaseException: true)); }
     }
     static int ControllerId() {
         var controller = MapEditorController.Shared;
@@ -136,7 +136,7 @@ internal static class MapEditorReload {
                 var point = new Vector3((float)pending.Point[0], (float)pending.Point[1], (float)pending.Point[2]);
                 if (!returns.MarkRequested(pending.RequestId, map, controller, now)) return;
                 selector.JumpToPoint(point, Quaternion.identity, CameraSelector.CameraIdentifier.Strategy);
-                PatcherLog.Debug("Reload return " + pending.RequestId + " requested to working location " + point + " on map " + map + "; arrival pending.");
+                PatcherLog.Debug("Reload return " + pending.RequestId + ": requested a return to working location " + point + " on map " + map + ". Waiting for arrival.");
                 return;
             }
             var measured = GroundPoint(selector);

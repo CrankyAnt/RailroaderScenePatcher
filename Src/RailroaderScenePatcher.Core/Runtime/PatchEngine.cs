@@ -872,8 +872,8 @@ public sealed class PatchEngine {
     internal void GuardMutation(TargetIdentity identity, object resolved, string[] mapContext, InspectedTarget? expected, string? markerId = null) {
         Preflight(resolved, markerId);
         var current = Matches(identity);
-        if (current == null || current.Count != 1 || !ReferenceEquals(current[0], resolved)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "Target changed before mutation. " + WindowGuidance.RefreshAndInspect);
-        if (!mapContext.SequenceEqual(scene.MapIds)) throw new InvalidOperationException("Map context changed before mutation");
+        if (current == null || current.Count != 1 || !ReferenceEquals(current[0], resolved)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The target changed before the patcher could edit it. " + WindowGuidance.RefreshAndInspect);
+        if (!mapContext.SequenceEqual(scene.MapIds)) throw new InvalidOperationException("The map context changed before the patcher could apply the edit");
         expected?.Validate(scene, identity, resolved);
     }
 
@@ -1026,7 +1026,7 @@ public sealed class PatchEngine {
         chain.Add(id);
         try {
             string[] dependencies;
-            try { dependencies = Dependencies(entries[id]); } catch (InvalidOperationException) { return "the dependsOn of modification " + id + " must list modification IDs"; }
+            try { dependencies = Dependencies(entries[id]); } catch (InvalidOperationException) { return "in modification " + id + ", dependsOn must list modification IDs"; }
             foreach (var dependency in dependencies) {
                 var loop = chain.IndexOf(dependency);
                 if (loop >= 0) return "its dependencies form the cycle " + String.Join(" -> ", chain.Skip(loop).Concat(new[] { dependency }));
@@ -1093,7 +1093,7 @@ public sealed class PatchEngine {
     }
 
     static void RequireSupportedEnvelope(string? id, JObject item) {
-        if (item["id"] != null) throw new InvalidPatchDefinitionException("Unsupported modification content: modification " + id + " carries an id member. Remove the id member: the key of a modification is its ID.", problem: PatchDefinitionProblem.UnsupportedEnvelope);
+        if (item["id"] != null) throw new InvalidPatchDefinitionException("Unsupported modification content: modification " + id + " has an id member. Remove it. The modification's key is its ID.", problem: PatchDefinitionProblem.UnsupportedEnvelope);
         if (!ScenePatchSchema.Only(item, ScenePatchSchema.Modification)) throw new InvalidPatchDefinitionException("Unsupported modification content", problem: PatchDefinitionProblem.UnsupportedEnvelope);
     }
 
@@ -1193,12 +1193,12 @@ public sealed class PatchEngine {
     }
 
     static FollowingPlacement ParseFollowing(JObject placement) {
-        if (placement["anchor"] is not JObject anchor) throw Invalid("Following placement needs an object with a type to say what the object follows");
+        if (placement["anchor"] is not JObject anchor) throw Invalid("Following placement requires an anchor object with a type that specifies what to follow");
         var type = RequiredText(anchor, "type") ?? throw Invalid("Set the type of what the object follows, for example \"" + TrackAnchorType + "\"");
         if (type != TrackAnchorType) throw Unsupported("Unsupported following placement: this patcher version can't follow type \"" + type + "\"");
         var parsed = anchor["node"] != null
             ? (ScenePatchSchema.Only(anchor, ScenePatchSchema.TrackNodeAnchor) && RequiredText(anchor, "node") is string node
-                ? FollowAnchor.Endpoint(node) : throw Invalid("Invalid following placement: node must name a track node and stand alone beside type"))
+                ? FollowAnchor.Endpoint(node) : throw Invalid("Invalid following placement: node must name a track node. Only node and type are allowed here"))
             : (ScenePatchSchema.Only(anchor, ScenePatchSchema.TrackLocationAnchor)
                 ? FollowAnchor.At(LocationFields(anchor, Following)) : throw Invalid("Invalid following placement: a track location holds only type, segment, end, and distance"));
         var offset = Numbers(placement["offset"], 3);
@@ -1225,7 +1225,7 @@ public sealed class PatchEngine {
 
     static bool ParseDetach(JObject obj, string context) =>
         obj["detach"] is JToken detach && (ScenePatchSchema.Only(obj, ScenePatchSchema.Detach) && detach.Type == JTokenType.Boolean && (bool)detach
-            ? true : throw Invalid("Invalid " + context + ": detach must be true and stand alone"));
+            ? true : throw Invalid("Invalid " + context + ": detach must be true and must be the only field"));
 
     static ConstructionSegments ParseSegments(JToken token) {
         if (token is not JObject value) throw Invalid(InvalidRelationship + "set constructionSegments to an object with a segments list of track segment IDs.");
@@ -1240,7 +1240,7 @@ public sealed class PatchEngine {
     }
 
     static StarterSetting ParseStarter(JToken token) {
-        if (token is not JObject starter) throw Invalid("Invalid starter placement: include setup and at least one of track or wreck in starterPlacement");
+        if (token is not JObject starter) throw Invalid("Invalid starter placement: include setup in starterPlacement along with track, wreck, or both");
         RequireSchema(starter, ScenePatchSchema.Starter, "Unsupported starter placement content");
         var setup = RequiredText(starter, "setup") ?? throw Invalid("Invalid starter placement: set setup to the start setup that places cars at this marker");
         bool? wreck = starter.Property("wreck") is { } wreckMember ? RequireBool(wreckMember.Value, "Invalid starter placement: wreck must be true or false") : null;

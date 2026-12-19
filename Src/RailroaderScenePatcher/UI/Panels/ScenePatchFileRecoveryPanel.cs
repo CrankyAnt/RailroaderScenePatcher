@@ -96,7 +96,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         if (current.Blocked == null) { recoveryStep = RecoveryStep.None; return; }
         switch (recoveryStep) {
             case RecoveryStep.ReviewReread:
-                ScenePatcherUi.PlainLabel(builder, "The patcher reads the current file and applies its modifications immediately. You can then edit the scene patch again. Read again leaves the file as it is, including any deletions of content the patcher doesn't recognize.");
+                ScenePatcherUi.PlainLabel(builder, "The patcher reads the current file and applies its modifications immediately. You can then edit the scene patch again. Read again leaves the file unchanged. It won't restore any unrecognized content that was deleted.");
                 DrawConfirmation(builder, "Read again", "Click after you finish correcting the file.", () => Recover(editor, "Read again", current.Reread(true, editor.NativeDirty)));
                 break;
             case RecoveryStep.ReviewFreshStart when current.CanStartFresh:
@@ -129,7 +129,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         var current = editor.Session;
         session.EditingReady(editor);
         if (current.FreshStartPending) {
-            freshStartMessage = feedback.Report(RecoveryPlace, "Start fresh completed. The original is backed up at " + current.LastBackup + ". Save replaces it with an empty scene patch file.", StatusTone.Good);
+            freshStartMessage = feedback.Report(RecoveryPlace, "Start fresh completed. The backup is at " + current.LastBackup + ". Save replaces the original with an empty scene patch file.", StatusTone.Good);
         } else {
             var (reread, tone) = FilePanelState.RereadCompleted(current.LastReread);
             feedback.Report(RecoveryPlace, reread, tone);

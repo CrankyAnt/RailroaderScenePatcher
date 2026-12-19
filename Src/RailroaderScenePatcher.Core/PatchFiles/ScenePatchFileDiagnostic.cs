@@ -30,7 +30,7 @@ public sealed class ScenePatchFileDiagnostic {
         var span = Math.Max(1, end - start + 1);
         var fragment = start > 0 && start <= lines.Length
             ? String.Join("\n", lines.Skip(start - 1).Take(Math.Min(FragmentLines, span)))
-            : text == null ? "" : "The text has no line for this problem.";
+            : text == null ? "" : "No line in the file corresponds to this problem.";
         var cut = start > 0 && span > FragmentLines;
         if (cut) fragment += "\n... " + (span - FragmentLines) + " more " + (span - FragmentLines == 1 ? "line" : "lines") + ", to line " + end;
         if (fragment.Length > FragmentCharacters) { fragment = fragment.Substring(0, FragmentCharacters) + "..."; cut = true; }

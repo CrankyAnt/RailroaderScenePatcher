@@ -47,9 +47,9 @@ internal static class ReloadAdvisor {
 
     internal static string ReloadPrompt(ReloadState state) {
         var warning = ReloadWarning(state, out var changes) ?? "All changes are saved.";
-        var choices = !state.CanSaveForReload ? warning + " Resolve the scene patch file version choice before saving."
+        var choices = !state.CanSaveForReload ? warning + " Choose which version of the scene patch file to keep before saving."
             : changes == null ? warning
-            : "Save and Reload saves changes to the " + changes + " before reloading. " + warning;
+            : "Click Save and Reload to save changes to the " + changes + " before reloading. " + warning;
         return "Reload the Map Editor? Reloading clears the Map Editor's Undo and Redo history. "
             + choices + " Click Cancel to keep editing. If you reload, Scene Patcher will try to return you to your working location.";
     }
@@ -57,7 +57,7 @@ internal static class ReloadAdvisor {
     static string? ReloadWarning(ReloadState state, out string? changes) {
         changes = state.Outstanding.Count == 0 ? null : PatchEditingSession.OutstandingWriteList(state.Outstanding);
         if (changes == null) return state.SaveRefusal;
-        var warning = "Discard and Reload discards unsaved changes to the " + changes + ".";
+        var warning = "If you click Discard and Reload, you lose unsaved changes to the " + changes + ".";
         if (state.IncompleteOperation != null) warning += " " + state.IncompleteOperation;
         if (state.SaveRefusal != null) warning += " " + state.SaveRefusal;
         return warning;
@@ -69,8 +69,8 @@ internal static class ReloadAdvisor {
         var incomplete = unsaved && state.IncompleteOperation != null ? " " + ScenePatchFile.WithoutFinalPeriod(state.IncompleteOperation) + "." : "";
         var pending = state.VersionState == FileVersionState.Changed ? " You still need to choose a file version."
             : state.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair." : "";
-        var consequence = unsaved ? " Exit discards unsaved changes to the " + PatchEditingSession.OutstandingWriteList(state.Outstanding) + "."
-            : " Exit discards unsaved work.";
+        var consequence = unsaved ? " If you click Exit, you lose unsaved changes to the " + PatchEditingSession.OutstandingWriteList(state.Outstanding) + "."
+            : " If you click Exit, you lose unsaved work.";
         return ExitCheck.Confirm("Exit the Map Editor?" + incomplete + pending + consequence);
     }
 }

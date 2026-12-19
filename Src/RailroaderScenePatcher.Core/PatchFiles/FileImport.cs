@@ -212,7 +212,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
         return new ImportConflict(number, kind, keys, name,
             "Modification " + subject + reason,
             ("Editor version: keeps your current edits. " + editorSide).TrimEnd(),
-            ("File version: uses the file's changes. Undo and Redo steps for the edits you give up have no effect. " + fileSide).TrimEnd());
+            ("File version: uses the file's changes. Undo and Redo steps for discarded edits have no effect. " + fileSide).TrimEnd());
     }
 
     internal Outcome ApplyImport(string? blocked, ScenePatchFile? original, Action<ScenePatchFile?> setDocument, Action<string> adoptSavedText, Action<string> markReapplied) {
@@ -264,7 +264,7 @@ internal sealed class PatchImportCoordinator(PatchEngine engine, string scenePat
                         continue;
                     }
                     if (targets.Any(t => ReferenceEquals(t.Resolved, resolved))) continue;
-                    if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("Cleanup for the object of modification " + key + " could not be verified. Click Recheck or reload the Map Editor before importing.");
+                    if (engine.IsUnsafe(resolved)) throw new InvalidOperationException("The patcher couldn't verify cleanup for the object targeted by modification " + key + ". Click Recheck or reload the Map Editor before importing.");
                     scene.Preflight(resolved);
                     targets.Add((identity, resolved));
                 }

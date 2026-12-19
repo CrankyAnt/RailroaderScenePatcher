@@ -224,7 +224,7 @@ internal static class MapEditorAccess {
             .ToArray();
         if (candidates.Length != 1) throw new MissingMethodException("Native Save click could not be identified uniquely");
         var fields = candidates[0].DeclaringType.GetFields(Flags).Where(f => !f.IsStatic && f.FieldType == typeof(MapEditor)).ToArray();
-        if (fields.Length != 1) throw new MissingMemberException("Native Save click Map Editor identity unavailable");
+        if (fields.Length != 1) throw new MissingMemberException("Couldn't identify the Map Editor associated with the native Save click");
         var field = fields[0];
         return (candidates[0], instance => instance == null ? null : field.GetValue(instance) as MapEditor);
     }

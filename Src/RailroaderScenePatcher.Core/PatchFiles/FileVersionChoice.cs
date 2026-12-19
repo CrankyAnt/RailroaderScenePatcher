@@ -36,7 +36,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
     internal const string ProtectedState = ". The scene patch file is protected from overwrite.";
     internal const string ProtectedGuidance =
         " Correct it outside scene patch editing and click Read again, or click Start fresh to back up and replace it.";
-    internal const string MetadataSuffix = ". Scene patch editing and Save of the scene patch file are unavailable. Correct Info.json outside scene patch editing and read it again.";
+    internal const string MetadataSuffix = ". You can't edit or save the scene patch file. Correct Info.json outside scene patch editing and read it again.";
     internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
     internal const string ChangedSinceShown = "The file changed while you were choosing a version. " + WindowGuidance.ReviewUpdatedChoice;
 
@@ -211,7 +211,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     return outcome;
                 }
                 replacementBackup = path; versionBackup = true; backedVersionFingerprint = shown; LastBackup = path; lastVersionBackup = true;
-                VersionMessage = "Scene Patcher will not change the backup. Delete it when you no longer need it. It will be published with the mod while it remains there.";
+                VersionMessage = "Scene Patcher will not change the backup. If you leave it there, it will be published with the mod. Delete it when you no longer need it.";
             } else {
                 var text = ReadVerifiedFile(shown) ?? throw new InvalidOperationException("The file no longer exists");
                 acceptedContent = PreservingJson.Parse(text).Root; acceptedVersion = true;
@@ -318,7 +318,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             adoptRecovered(loaded, text, metadata);
             LastReread = engine.Apply(text, scenePatchFileKey);
             outcome.Applied = true;
-        } catch (Exception e) { Refused(outcome, e, "Check the file and correct any errors in Session details. Click Read again."); }
+        } catch (Exception e) { Refused(outcome, e, "Check the file and fix any errors listed in Session details. Click Read again."); }
         return outcome;
     }
 
@@ -328,7 +328,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             if (!confirmed) throw new InvalidOperationException("The scene patch file is unchanged. To use Fresh start, confirm that you want to remove its contents.");
             CheckRecoverable(isBlocked, hasDocument, hasMapEdits);
             if (!scenePatchFileProblem) throw new FileRefusal("Scene patch editing is blocked by Info.json, not by the scene patch file. Correct Info.json and read it again.");
-            if (!(storage is IVersionBackupStorage recovery)) throw new InvalidOperationException("This storage cannot secure a backup of the original scene patch file");
+            if (!(storage is IVersionBackupStorage recovery)) throw new InvalidOperationException("The patcher can't back up the original scene patch file here");
             if (!ScenePatchFileExists()) throw new FileRefusal("The scene patch file no longer exists. Reopen the Map Editor to start a new one.");
             var backup = recovery.ReserveVersionBackup();
             if (!TryBackup(recovery, backup, outcome)) return outcome;

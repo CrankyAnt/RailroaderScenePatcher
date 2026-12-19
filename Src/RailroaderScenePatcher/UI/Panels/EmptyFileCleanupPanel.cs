@@ -27,7 +27,7 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
     static readonly FeedbackPlace RecoveryPlace = ScenePatchFileRecoveryPanel.RecoveryPlace;
 
     internal string? CleanupCommandBlock() => session.WindowLock().Reason ?? session.EditingBlock()
-        ?? (attachment()?.Session.Blocked is string blocked ? blocked + " The recovery choices are in the session details." : null)
+        ?? (attachment()?.Session.Blocked is string blocked ? blocked + " See Session details for recovery options." : null)
         ?? (session.Busy() ? "Wait for the current edit to finish." : null);
 
     internal void RemoveWithCleanup(TargetIdentity identity, FeedbackPlace place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) =>

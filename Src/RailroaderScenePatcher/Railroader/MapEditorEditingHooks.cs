@@ -149,7 +149,7 @@ internal static class MapEditorEditingHooks {
             var refusal = __instance.TryLoadSave(railroadPath, saveSlug);
             if (refusal != GameManager.LoadSaveRefusal.None)
                 PatcherLog.Warning("Railroader refused to load the requested save after you confirmed leaving the Map Editor ("
-                    + refusal + "). This is the game's own answer, not a Scene Patcher failure.");
+                    + refusal + "). The refusal came from the game. Scene Patcher didn't fail.");
         })) return true;
         __result = GameManager.LoadSaveRefusal.Busy;
         return false;

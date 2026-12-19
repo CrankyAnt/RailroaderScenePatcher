@@ -40,7 +40,7 @@ internal static class FilePanelState {
 
     internal static string? Heading(Kind kind) => kind == Kind.VersionChoice ? "Version choice" : kind == Kind.Repair ? "Repair" : kind == Kind.Import ? "Import" : null;
     internal static string Reason(Kind kind) => kind switch {
-        Kind.VersionChoice => "In the Version choice panel, choose which version to use.",
+        Kind.VersionChoice => "Choose a version in the Version choice panel.",
         Kind.Repair => "Open the Repair panel to fix the scene patch file.",
         Kind.Import => "Complete or cancel Import first.",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An unlocked file panel has no lock reason"),
@@ -57,7 +57,7 @@ internal static class FilePanelState {
         : "Writes a backup to " + snapshot.BackupPreview + ". " + KeepEditorEffect;
 
     internal const string ImportOutdated = "Import closed because the file changed again. Review the updated version choice.";
-    internal const string ImportIntro = "Import applies the changes below and your conflict choices in one step. You can't undo the import. Click Save in the Map Editor to write the scene patch file.";
+    internal const string ImportIntro = "Import applies the changes below in one step, using your choices to resolve conflicts. You can't undo the import. Click Save in the Map Editor to write the scene patch file.";
     internal static string KindLabel(ImportChangeKind kind) => kind == ImportChangeKind.New ? "New" : kind == ImportChangeKind.Removed ? "Removed" : "Changed";
     internal static string ChoiceLabel(bool useFile) => useFile ? "File version" : "Editor version";
 
@@ -71,10 +71,10 @@ internal static class FilePanelState {
 
     internal static (string Text, StatusTone Tone) RereadCompleted(ScenePatchFileResult? result) {
         if (result?.Error != null)
-            return ("Read again completed. The modifications were not applied. " + EditReasons.Sentence(result.Error), result.SceneCheckFailed ? StatusTone.Bad : StatusTone.Good);
+            return ("The patcher read the file again. The modifications were not applied. " + EditReasons.Sentence(result.Error), result.SceneCheckFailed ? StatusTone.Bad : StatusTone.Good);
         var outcomes = result?.Outcomes?.Values.ToArray() ?? Array.Empty<Outcome>();
         var failed = result?.Outcomes?.Where(o => !o.Value.Applied).Select(o => o.Key).ToArray() ?? Array.Empty<string>();
-        return ("Read again completed. " + (outcomes.Length - failed.Length) + " of " + outcomes.Length + " modifications applied"
+        return ("The patcher read the file again. " + (outcomes.Length - failed.Length) + " of " + outcomes.Length + " modifications applied"
             + (failed.Length == 0 ? "." : ". Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons."), StatusTone.Good);
     }
 

@@ -54,7 +54,7 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
         if (editor.Session.Import is not { } import) return;
         ScenePatcherUi.PlainLabel(builder, FilePanelState.ImportIntro);
         ScenePatcherUi.Section(builder, "Changes (" + import.Changes.Count + ")");
-        if (import.Changes.Count == 0) ScenePatcherUi.PlainLabel(builder, "No changes without a conflict.");
+        if (import.Changes.Count == 0) ScenePatcherUi.PlainLabel(builder, "There are no conflict-free changes.");
         foreach (var change in import.Changes)
             builder.AddLabel("<b>" + FilePanelState.KindLabel(change.Kind) + "</b> " + ScenePatcherUi.PathBreaks(ScenePatcherUi.Literal(change.Description)));
         ScenePatcherUi.Section(builder, "Conflicts (" + import.Conflicts.Count + ")");

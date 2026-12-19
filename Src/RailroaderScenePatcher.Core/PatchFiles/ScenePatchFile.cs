@@ -264,7 +264,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
     ScenePatchFile(PreservingJson source, JObject root, string mapId, JObject modifications, string original) {
         this.source = source; this.original = original; Root = root; MapId = mapId; Modifications = modifications;
         if (!source.Exact) {
-            EditError = "Numeric content of this scene patch file cannot be preserved exactly by an edit";
+            EditError = "If you edit this scene patch file, the patcher can't preserve its numbers exactly";
             var place = source.Inexact;
             diagnostics.Add(ScenePatchFileDiagnostic.Create(original, place?.Path ?? "", EditError, "Write numbers as JSON number literals. Correct values such as NaN or Infinity outside scene patch editing", place ?? (JToken)root));
         }
@@ -290,7 +290,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
         try {
             var root = source.Root as JObject;
             if (root == null)
-                return Protected(json, "Invalid scene patch file envelope. The scene patch file must be a JSON object", "", "A JSON object with formatVersion, sourceMap, and modifications", source.Root);
+                return Protected(json, "The scene patch file has an invalid structure. It must be a JSON object", "", "A JSON object with formatVersion, sourceMap, and modifications", source.Root);
             if (!(root["sourceMap"] is JObject sceneTargetMap) || sceneTargetMap["mapId"]?.Type != JTokenType.String || (string?)sceneTargetMap["mapId"] is not string mapId || String.IsNullOrWhiteSpace(mapId))
                 return Protected(json, "The scene patch file needs a map ID", "sourceMap.mapId",
                     "\"sourceMap\": { \"mapId\": \"<the scene target map>\" } with the ID of the edited map or one of its map layers. "
@@ -341,7 +341,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
             if (declared < 0) return null;
             return Describe(found[declared], values[declared]);
         }
-        if (found.Count == 0) return new Declaration { Problem = "Missing format version. The scene patch file does not declare formatVersion, so none of its content is read" };
+        if (found.Count == 0) return new Declaration { Problem = "The scene patch file is missing formatVersion, so the patcher doesn't read any of its content" };
         var other = values.FindIndex(v => v != "1");
         return other < 0 ? new Declaration() : Describe(found[other], values[other]);
     }
@@ -366,7 +366,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading {
     }
     static Declaration Describe(Declaration version, string? value) {
         if (value is { } digits && digits.All(c => c >= '0' && c <= '9') && (digits.Length > 1 || digits[0] - '0' > CurrentFormat))
-            version.Problem = "Newer format version " + value + ". This patcher reads format version " + CurrentFormat + " and applies none of this scene patch file's content";
+            version.Problem = "This scene patch file uses a newer format version (" + value + "). This patcher reads format version " + CurrentFormat + ", so it doesn't apply any of the file's content";
         else version.Problem = "Unrecognized format version. The formatVersion must be the number " + CurrentFormat + ". The patcher didn't read the rest of the file";
         return version;
     }
