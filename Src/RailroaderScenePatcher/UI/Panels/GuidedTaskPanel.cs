@@ -283,7 +283,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
 
     string Unchanged() {
         var follow = attachment()?.Session.FollowingOf(guided.TaskTarget.Identity) != null;
-        const string track = " The object keeps the same follow anchor at the new offset.";
+        const string track = " The object keeps following the same track or endpoint at the new offset.";
         switch (guided.Kind) {
             case GuidedTaskKind.Placement: return "Activity and logical bindings." + (follow ? track : "");
             case GuidedTaskKind.Snap: return "Rotation, activity, and logical bindings." + (follow ? track : "");

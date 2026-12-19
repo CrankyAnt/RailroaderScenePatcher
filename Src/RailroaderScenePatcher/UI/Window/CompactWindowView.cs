@@ -154,6 +154,7 @@ internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspe
                 + "click Preview before you click Apply.", ScenePatcherUi.LineHeight);
             var step = crossing.NextStep().Text;
             ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(step)).Tooltip("Circuit route", step);
+            ScenePatcherUi.WrappedLine(builder, "<style=Footnote>Switch to the full window for Preview, Apply, and Detection spans.</style>");
         } else {
             PositionOnlyLine(builder);
             ScenePatcherUi.Line(builder, "<style=Footnote>Switch to the full window to edit coverage.</style>", null, null, ScenePatcherUi.LineHeight);

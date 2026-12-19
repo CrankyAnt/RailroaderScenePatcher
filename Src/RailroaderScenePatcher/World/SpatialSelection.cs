@@ -215,10 +215,10 @@ internal sealed class SpatialSelection {
         var offered = new HashSet<SelectionCandidate>(SelectionOffers.For(all.Select(c => c.Choice), false, excluded));
         return all.Where(c => offered.Contains(c.Choice)).ToArray();
     }
-    SelectionCandidate[]? CurrentBindingHits(SelectionKind kind, IReadOnlyList<SelectionIdentity> excluded, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered) {
+    SelectionCandidate[]? CurrentBindingHits(SelectionKind kind, IReadOnlyList<SelectionIdentity> excluded, Camera camera, Vector2 pointer) {
         var left = new HashSet<SelectionIdentity>(excluded.Where(identity => identity != null));
         var current = scene.Scan(kind).Where(c => c.Points.Length != 0 && left.Contains(c.Choice.Identity)).ToArray();
-        return current.Length == 0 ? null : overlay.Pick(current, camera, SceneCoordinates.Offset(), pointer, covered, null, out _, out _);
+        return current.Length == 0 ? null : overlay.PickUndrawn(current, camera, SceneCoordinates.Offset(), pointer);
     }
     IReadOnlyList<SelectionIdentity>? excluded;
     internal void Begin(SelectionKind kind, SceneObservation? origin, bool inspectOnly = false, IReadOnlyList<SelectionIdentity>? excluded = null, string? purpose = null) {
@@ -252,7 +252,7 @@ internal sealed class SpatialSelection {
         }
         var pick = ResolvePick(pending, camera, pointer, covered);
         var left = excluded;
-        var bound = pick.Hits.Length == 0 && left != null && left.Count != 0 ? CurrentBindingHits(pending.Kind, left, camera, pointer, covered) : null;
+        var bound = pick.Hits.Length == 0 && left != null && left.Count != 0 ? CurrentBindingHits(pending.Kind, left, camera, pointer) : null;
         AcceptPick(pending, pointer, pick, bound);
     }
 

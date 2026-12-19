@@ -66,12 +66,16 @@ static class SelectionTests {
         var picked = WorldPick.Resolve(301, 299, new[] { new PickTarget(900, 300, true, false), marker, marker, marker }, new[] { crossing });
         var pool = new[] { first }.Concat(members).ToArray();
         var crossingOffers = picked.Objects.Select(i => pool[i]).ToArray();
+        var overlapping = WorldPick.Resolve(301, 299, new[] { new PickTarget(302, 308, true, false), marker, marker, marker }, new[] { crossing });
+        var overlappingOffers = overlapping.Objects.Select(i => pool[i]).ToArray();
         foreach (var (rule, offers, crossingSetup, hover, chosen, expected) in new (string, SelectionCandidate[], bool, SelectionCandidate?, SelectionCandidate?, SelectionCandidate?)[] {
             ("A single hit confirms", new[] { first }, false, null, null, first),
             ("Several hits wait for a choice", new[] { first, second }, false, null, null, null),
             ("Hovering an offer chooses nothing", new[] { first, second }, false, second, null, null),
             ("A chosen offer confirms", new[] { first, second }, false, first, second, second),
             ("A crossing pick waits for a choice", crossingOffers, picked.IsCrossingSetup, null, null, null),
+            ("A marker that overlaps a group symbol is offered beside the group", overlappingOffers, overlapping.IsCrossingSetup, null, first, first),
+            ("A group symbol that a marker overlaps is offered beside the marker", overlappingOffers, overlapping.IsCrossingSetup, null, members[0], members[0]),
             ("A chosen first crossing row confirms the crossing root", crossingOffers, picked.IsCrossingSetup, null, crossingOffers[0], members[0]),
         }) {
             var pending = new PendingSelection(candidates, SelectionKind.SceneObject, "Select scene object");

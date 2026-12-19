@@ -645,7 +645,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (picked != null) ScenePatcherUi.Field(builder, "Picked", ScenePatcherUi.Breakable(ReferenceReadout.Selection(picked.Identity, ReferenceStatus.Observed)));
             if (following == null && picked == null) ScenePatcherUi.Field(builder, "Following", "Nothing");
             ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + (picked != null ? "Click Start to keep the object's placement relative to the selected track or endpoint."
-                : following != null ? "Click Stop to end following, or click Track or Node to select a new follow anchor."
+                : following != null ? "Click Stop to end following, or click Track or Node to follow a different track or endpoint."
                 : "Click Track or Node and select it in the world. Click Confirm, then Start.") + "</style>");
         }
     }
@@ -912,6 +912,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
 
     internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight) {
         builder.AddHRule();
+        crossingPanel.WithdrawStalePreview();
         var pending = World.Pending;
         string? source = null, state = "";
         if (pending == null) candidateDetails = false;
@@ -980,7 +981,12 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 var message = messages[i]; var older = i > 0;
                 var tone = ScenePatcherUi.ToneColor(message.Tone);
                 var text = EditFeedback.WithoutSource(message.Source.Name, message.Text);
-                ScenePatcherUi.MessageSlot(lines, message.Source.Name, ScenePatcherUi.PathBreaks(tone == null ? ScenePatcherUi.Literal(text) : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)), older);
+                var slot = ScenePatcherUi.MessageSlot(lines, message.Source.Name, ScenePatcherUi.PathBreaks(tone == null ? ScenePatcherUi.Literal(text) : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)), older)
+                    .GetComponentInChildren<TMP_Text>(true);
+                ui.AddTyped(() => {
+                    crossingPanel.WithdrawStalePreview();
+                    if (slot != null && !feedback.Messages.Contains(message)) slot.text = "";
+                });
             }
         }, false);
         var messageScroll = messageArea.GetComponent<ScrollRect>();

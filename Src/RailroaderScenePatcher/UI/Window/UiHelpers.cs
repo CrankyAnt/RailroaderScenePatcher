@@ -76,10 +76,17 @@ internal static class WindowGeometry {
 
     internal static void RestoreScrollOffset(ScrollRect scroll, float offset) {
         if (scroll == null || scroll.content == null) return;
-        Canvas.ForceUpdateCanvases();
         var body = scroll.content;
+        MeasureContent(body);
+        Canvas.ForceUpdateCanvases();
         var view = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
         body.anchoredPosition = new Vector2(body.anchoredPosition.x, Mathf.Clamp(offset, 0, Mathf.Max(0, body.rect.height - view.rect.height)));
+    }
+
+    internal static float MeasureContent(RectTransform content) {
+        foreach (var text in content.GetComponentsInChildren<TMP_Text>()) text.SetLayoutDirty();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        return content.rect.height;
     }
 
     internal static Rect Bounds(RectTransform transform) {
@@ -158,10 +165,16 @@ internal sealed class WheelFallback : MonoBehaviour {
         var content = view.content;
         var position = content.anchoredPosition.y;
         var wheel = Input.mouseScrollDelta.y;
-        if (wheel != 0 && Mathf.Abs(position - last) < 0.01f && UnderPointer(out var hit)) {
+        if ((wheel != 0 || Input.GetMouseButtonDown(0)) && UnderPointer(out var hit)) {
             var viewport = view.viewport != null ? view.viewport : (RectTransform)view.transform;
-            var target = WindowInput.WheelOffset(position, wheel, view.scrollSensitivity, LayoutUtility.GetPreferredHeight(content), viewport.rect.height);
-            if (Mathf.Abs(target - position) > 0.01f) {
+            var drawn = content.rect.height;
+            var preferred = LayoutUtility.GetPreferredHeight(content);
+            var height = WindowGeometry.MeasureContent(content);
+            if (Mathf.Abs(height - drawn) > 0.5f || Mathf.Abs(height - preferred) > 0.5f)
+                PatcherLog.Debug(() => "Scroll area height was out of date. Drawn: " + DisplayText.Number(drawn) + "; from the layout: " + DisplayText.Number(preferred)
+                    + "; measured again: " + DisplayText.Number(height) + "; visible: " + DisplayText.Number(viewport.rect.height) + ".");
+            var target = wheel == 0 ? position : WindowInput.WheelOffset(position, wheel, view.scrollSensitivity, height, viewport.rect.height);
+            if (Mathf.Abs(position - last) < 0.01f && Mathf.Abs(target - position) > 0.01f) {
                 content.anchoredPosition = new Vector2(content.anchoredPosition.x, target);
                 view.velocity = Vector2.zero;
                 position = target;

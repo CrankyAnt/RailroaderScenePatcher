@@ -322,7 +322,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         return false;
     }
     internal void ClearSurface() { grounds.Clear(); listed.Clear(); colliders.Clear(); controlled.Clear(); piles.Clear(); groupedFrom = null; ForgetGeometry(); }
-    void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); groupMarkingPieces.Clear(); groupMarkingSnapshot = null; waitingGroupPieces.Clear(); reuse.Forget(); keptPass = null; }
+    void ForgetGeometry() { geometry.Clear(); lodsOf.Clear(); groupMarkingPieces.Clear(); groupMarkingSnapshot = null; waitingGroupPieces.Clear(); reuse.Forget(); drawnView = null; }
     static void PruneNullKeys<TKey, TVal>(Dictionary<TKey, TVal> map) where TKey : UnityEngine.Object {
         foreach (var gone in map.Keys.Where(key => key == null).ToArray()) map.Remove(gone);
     }
@@ -356,6 +356,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
 
     internal void ClearInteraction() {
         inspectedMark = null;
+        drawnView = null;
         labels.Clear();
         ResetChoiceList();
     }
@@ -365,8 +366,6 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         listRow = false;
         isCrossingSetup = false;
         covered = uiBounds;
-        budget.Begin();
-        var pass = BeginPass(camera, budgeted: false);
         if (covered.Any(r => r.Contains(pointer))) return Array.Empty<SelectionCandidate>();
         if (choiceListOpen && ChoiceBounds.Contains(pointer)) {
             var row = ChoiceRowAt(pointer);
@@ -374,19 +373,38 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             return row == null ? Array.Empty<SelectionCandidate>()
                 : candidates.Where(c => row.Candidate.Choice.Matches(c.Choice)).Select(c => c.Choice).ToArray();
         }
-        var labelHits = labels.Where(label => label.Bounds.Contains(pointer)).Select(label => label.Mark).OfType<CandidateMark>().Select(mark => mark.Candidate).ToArray();
+        var view = drawnView is { } drawn && Time.frameCount - drawnFrame <= 1 ? drawn : ViewAt(candidates, camera, origin, chosen);
+        SelectionCandidate[] Current(IEnumerable<SpatialCandidate> hits) =>
+            hits.Select(hit => candidates.FirstOrDefault(c => hit.Choice.Matches(c.Choice))).OfType<SpatialCandidate>().Select(c => c.Choice).ToArray();
+        if (LabelAt(pointer) is { } labelled && !OnShownMarker(view, camera, origin, pointer)) return Current(new[] { labelled });
+        var result = Resolve(view, camera, origin, pointer);
+        isCrossingSetup = result.IsCrossingSetup;
+        return Current(result.Objects.Select(i => view.Candidates[i]));
+    }
+    internal SelectionCandidate[] PickUndrawn(SpatialCandidate[] candidates, Camera camera, Vector3 origin, Vector2 pointer) =>
+        Resolve(ViewAt(candidates, camera, origin, null), camera, origin, pointer).Objects.Select(i => candidates[i].Choice).ToArray();
+    readonly struct MarkedView(SpatialCandidate[] candidates, Shape?[] shapes, ObjectMarkingFrame?[] measured, GroupLayout groups) {
+        internal readonly SpatialCandidate[] Candidates = candidates;
+        internal readonly Shape?[] Shapes = shapes;
+        internal readonly ObjectMarkingFrame?[] Measured = measured;
+        internal readonly GroupLayout Groups = groups;
+    }
+    MarkedView? drawnView;
+    int drawnFrame;
+    MarkedView ViewAt(SpatialCandidate[] candidates, Camera camera, Vector3 origin, SelectionCandidate? chosen) {
+        budget.Begin();
+        var pass = BeginPass(camera, budgeted: false);
         var shapes = ProjectAll(candidates, pass, origin, chosen, out var measured);
         passProjected = shapes;
         var groups = Groups(candidates, measured, pass, origin, chosen, inspectedMark);
         OwnFrames(candidates, shapes, measured, groups, pass, origin);
-        if (Enumerable.Range(0, shapes.Length).Any(i => shapes[i] is { } shape && !groups.Hidden[i] && Marked(shape, candidates[i], camera, origin) && shape.Marker.Contains(pointer))
-            || groups.Shown.Any(group => group.Shape is { } shape && shape.Marker.Contains(pointer))) labelHits = Array.Empty<SpatialCandidate>();
-        if (labelHits.Length != 0)
-            return candidates.Where(c => labelHits.Any(hit => hit.Choice.Matches(c.Choice))).Select(c => c.Choice).ToArray();
-        var result = Resolve(candidates, shapes, groups, camera, origin, pointer);
-        isCrossingSetup = result.IsCrossingSetup;
-        return result.Objects.Select(i => candidates[i].Choice).ToArray();
+        return new MarkedView(candidates, shapes, measured, groups);
     }
+    SpatialCandidate? LabelAt(Vector2 pointer) =>
+        labels.Where(label => label.Bounds.Contains(pointer)).Select(label => label.Mark).OfType<CandidateMark>().FirstOrDefault()?.Candidate;
+    static bool OnShownMarker(MarkedView view, Camera camera, Vector3 origin, Vector2 pointer) =>
+        Enumerable.Range(0, view.Shapes.Length).Any(i => view.Shapes[i] is { } shape && !view.Groups.Hidden[i] && Marked(shape, view.Candidates[i], camera, origin) && shape.Marker.Contains(pointer))
+            || view.Groups.Shown.Any(group => group.Shape is { } shape && shape.Marker.Contains(pointer));
     Vector2 lastPick;
     readonly List<ChoiceRow> choiceRows = new List<ChoiceRow>();
     (OverlayCanvas On, OverlayChoiceList List)? choiceList;
@@ -447,7 +465,8 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     internal bool OverChoiceChrome(Vector2 pointer) => ChoiceBounds.Contains(pointer) && ChoiceRowAt(pointer) == null;
     internal void PressChoiceChrome(Vector2 pointer) => choiceList?.List.Press(pointer);
     internal void ScrollChoiceList(float wheel) => choiceList?.List.Scroll(wheel);
-    static WorldPickResult Resolve(SpatialCandidate[] candidates, Shape?[] shapes, GroupLayout groups, Camera camera, Vector3 origin, Vector2 pointer) {
+    static WorldPickResult Resolve(MarkedView view, Camera camera, Vector3 origin, Vector2 pointer) {
+        var (candidates, shapes, groups) = (view.Candidates, view.Shapes, view.Groups);
         PickTarget Target(Shape? shape, bool marked) => shape == null ? new PickTarget(0, 0, false, false)
             : new PickTarget(shape.Marker.center.x, shape.Marker.center.y, marked, shape.Covers(pointer));
         var targets = new PickTarget[shapes.Length];
@@ -839,7 +858,6 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
     readonly ObservationPace pace = new ObservationPace();
     readonly double[] viewKey = new double[33];
     readonly object?[] passInputs = new object?[4];
-    (Shape?[] Shapes, ObjectMarkingFrame?[] Measured, GroupLayout Groups)? keptPass;
     SpatialCandidate? keptSource;
     readonly List<int> moving = new List<int>(), waiting = new List<int>();
     readonly List<SceneObservation> waitingGroupPieces = new List<SceneObservation>();
@@ -872,16 +890,13 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var listOpen = pending is { ListOpen: true } ? pending : null;
         bool several = listOpen != null;
         var overChoice = several && ChoiceBounds.Contains(pointer);
-        var labelHit = overUi ? null : overChoice ? ChoiceRowAt(pointer)?.Candidate
-            : labels.Where(label => label.Bounds.Contains(pointer)).Select(label => label.Mark).OfType<CandidateMark>().FirstOrDefault()?.Candidate;
-        var labelHitChoice = labelHit?.Choice;
-        var labelHitListed = labelHit != null && overChoice;
+        var labelHit = overUi ? null : overChoice ? ChoiceRowAt(pointer)?.Candidate : LabelAt(pointer);
         labels.Clear();
         if (source == null || keptSource == null || !source.Choice.Matches(keptSource.Choice)) keptSource = source;
         passInputs[0] = candidates; passInputs[1] = pending?.Candidate; passInputs[2] = keptSource; passInputs[3] = snapshot;
         Shape?[] projected; ObjectMarkingFrame?[] measured; GroupLayout groups;
-        if (keptPass is { } reused && reuse.Reuses(viewKey, passInputs, Time.frameCount)) {
-            (projected, measured, groups) = reused;
+        if (drawnView is { } reused && reuse.Reuses(viewKey, passInputs, Time.frameCount)) {
+            (projected, measured, groups) = (reused.Shapes, reused.Measured, reused.Groups);
             var own = false;
             foreach (var i in moving) {
                 if (projected[i] == null) continue;
@@ -915,9 +930,13 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
             groups = Groups(candidates, measured, pass, origin, pending?.Candidate, source);
             OwnFrames(candidates, projected, measured, groups, pass, origin);
             reuse.Keep(viewKey, passInputs, Time.frameCount, !passIncomplete && !budget.Exhausted);
-            keptPass = (projected, measured, groups);
         }
-        var pointed = pending == null || overUi || overChoice || labelHit != null ? null : Resolve(candidates, projected, groups, camera, origin, pointer);
+        var view = new MarkedView(candidates, projected, measured, groups);
+        drawnView = view; drawnFrame = Time.frameCount;
+        if (labelHit != null && !overChoice && OnShownMarker(view, camera, origin, pointer)) labelHit = null;
+        var labelHitChoice = labelHit?.Choice;
+        var labelHitListed = labelHit != null && overChoice;
+        var pointed = pending == null || overUi || overChoice || labelHit != null ? null : Resolve(view, camera, origin, pointer);
         var under = pointed?.HoveredObjects ?? Array.Empty<int>();
         var offers = listOpen?.Offers;
         for (var index = 0; index < candidates.Length; index++) {

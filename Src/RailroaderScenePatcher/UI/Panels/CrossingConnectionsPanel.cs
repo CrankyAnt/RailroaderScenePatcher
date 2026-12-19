@@ -60,6 +60,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     object? editorOwner;
     ConfirmedSelection? coveragePick;
     PreparedCoverage? preparedCoverage;
+    (EditFeedback.Message Message, string DraftStamp, string? ChangeStamp)? previewResult;
     CoverageRoutes? appliedRoutes, draftRoutes;
     string? draftRoutesStamp;
     IReadOnlyList<(IReadOnlyList<Vector3> Path, Color Color)>? endMarks;
@@ -74,6 +75,12 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     bool DraftDirty => editorOpen && (!String.IsNullOrEmpty(newAddition) || draft.Changed);
     PreparedCoverage? ReadyPreview => preparedCoverage is { } prepared && prepared.Edited == coverageCircuit && prepared.Preview.Error == null &&
         prepared.Matches(draft.Stamp) && prepared.Stamp == session.ChangeStamp() ? prepared : null;
+    void PreviewReported() => previewResult = feedback.Messages.Count == 0 ? null : (feedback.Messages[0], draft.Stamp, session.ChangeStamp());
+    internal void WithdrawStalePreview() {
+        if (previewResult is not { } result || result.DraftStamp == draft.Stamp && result.ChangeStamp == session.ChangeStamp()) return;
+        previewResult = null;
+        feedback.Withdraw(result.Message);
+    }
     bool DetachPrepared => ReadyPreview is { Value.Kind: CircuitKind.Detached, Preview.Unchanged: false };
 
     internal void ClearCircuitSelection() { editorOpen = false; coverageCircuit = null; }
@@ -466,7 +473,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 return unused + "Proposed where the road crosses the circuit route."
                     + ((draft.Unread & CrossingSurfaces.Pads) == 0 ? "" : " The patcher couldn't read the crossing pads. Check that the island span covers the pad.");
             case IslandBasis.Click: return "Your click set the center of the island span. Near either end of the circuit route, the patcher may have shifted the span to leave room for both approach spans.";
-            case IslandBasis.Entered: return "The patcher draws the island span on the track from the numbers you enter. Click Preview to check them and to see the approach spans.";
+            case IslandBasis.Entered: return "The patcher draws the island span on the track from the numbers you enter."
+                + (ReadyPreview == null ? " Click Preview to check them and to see the approach spans." : "");
             case IslandBasis.Kept: return "The patcher kept the previous island span. If it didn't fit the new circuit route, the patcher moved or shortened it.";
             default: return "This is the island span shown under Detection spans.";
         }
@@ -664,6 +672,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
                 if (preview.Ranges != null) routes = CoverageRoutes.Preview(preview.Ranges);
             } catch (Exception e) {
                 feedback.Refuse(CoveragePlace, "Coverage preview", e, useBaseException: true);
+                PreviewReported();
                 ui.Presentation?.RequestRefresh();
                 return;
             }
@@ -682,6 +691,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             if (preview.Error != null) feedback.Refuse(CoveragePlace, "Coverage preview", preview.Error);
             else feedback.Report(CoveragePlace, CircuitDraft.PreviewMessage(name, preview.Unchanged, target.IsAddition ? target.Id : null, value?.Kind, routes != null,
                 retainsOtherCircuits: preview.Lines.Count > 1, warnings: warnings.Count, lostTrack: LostTrackNote(inspected, target)));
+            PreviewReported();
             ui.Presentation?.RequestRefresh();
         });
     }
@@ -707,6 +717,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
     void RefuseDraft(CircuitFault problem) {
         preparedCoverage = null; appliedRoutes = null;
         feedback.Report(CoveragePlace, problem.Text, problem.Tone);
+        PreviewReported();
         ui.LivePresentation.RequestRefresh();
     }
 
