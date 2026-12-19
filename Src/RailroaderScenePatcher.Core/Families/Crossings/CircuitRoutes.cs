@@ -484,7 +484,7 @@ public sealed class CircuitDraft {
     internal static string? ApplyBlock(bool previewed, bool unchanged) =>
         !previewed ? "Click Preview first." : unchanged ? EditFeedback.UnchangedResult : null;
     internal static (string Text, StatusTone Tone) PreviewMessage(string name, bool unchanged, string? addition, CircuitKind? kind,
-        bool hasRoutes, bool retainsOtherCircuits = false, int warnings = 0) {
+        bool hasRoutes, bool retainsOtherCircuits = false, int warnings = 0, string? lostTrack = null) {
         if (unchanged) return addition == null && kind == null ? ("Nothing to clear for " + name + ".", StatusTone.Plain)
             : warnings > 0 ? ("No coverage change. Read the " + (warnings == 1 ? "warning" : warnings + " warnings") + " under Detection spans.", StatusTone.Warning)
             : ("No coverage change.", StatusTone.Plain);
@@ -495,7 +495,8 @@ public sealed class CircuitDraft {
                 + (warnings == 1 ? "it" : "them") + " under Detection spans. You can still click Apply.", StatusTone.Warning)
             : (hasRoutes ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply." : "Preview ready. Click Apply.",
                 StatusTone.Good);
-        return (retainsOtherCircuits ? message + "\nOther circuits keep their coverage." : message, tone);
+        if (retainsOtherCircuits) message += "\nOther circuits keep their coverage.";
+        return lostTrack == null ? (message, tone) : (message + "\n" + lostTrack, StatusTone.Warning);
     }
     CircuitFault? Entered(out IslandSpan? island) {
         island = Island;

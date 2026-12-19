@@ -110,8 +110,10 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
     static TrackSpan? Lookup(string id) { var found = Graph().SpanForId(id); return found == null ? null : found; }
     public bool Registered(object value) { var id = SpanId(value); return !String.IsNullOrEmpty(id) && ReferenceEquals(Lookup(id), value); }
     public bool IdRegistered(string id) => Lookup(id) != null;
+    public bool Connected(SpanRange range) => CrossingDetectionTrack.Current().HasRoute(range.From, range.To);
     public bool Covers(object value) {
-        if (!(value is TrackSpan span) || span == null || !span.IsValid) return false;
+        if (!(value is TrackSpan span) || span == null || !span.IsValid || !Connected(Range(span))) return false;
+        if (span.GetSegments().Any(segment => !ReferenceEquals(Graph().GetSegment(segment.id), segment))) span.InvalidateCache();
         var covered = span.Length;
         return covered > 0 && !Single.IsNaN(covered) && !Single.IsInfinity(covered);
     }

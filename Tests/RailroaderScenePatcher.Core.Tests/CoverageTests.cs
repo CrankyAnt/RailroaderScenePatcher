@@ -37,6 +37,11 @@ static class CoverageTests {
         DependedCoverageKeepsItsLastEntry();
         UnresolvedDetectionSpanIsAControllerProblem();
         CircuitKeysWrittenAsAdditionKeysAreRefused();
+        CircuitsThatLostTheirTrackAreRepairedOneByOne();
+        TheLastCircuitThatDetectsTrainsStaysWhileOthersLostTheirTrack();
+        AFailedRepairRestoresTheCircuitsThatLostTheirTrack();
+        LostTrackNeverPassesAsNewTrack();
+        SpansThatSomethingElseChangedStillRefuseEdits();
         Console.WriteLine("PASS: crossing coverage omission, explicit selection, detachment, retention, refusal, restoration and scene patch editing");
     }
     static void MarkingsIncludeTheWholeRouteOfEvaluatedSpans() {
@@ -104,7 +109,7 @@ static class CoverageTests {
     static IReadOnlyList<string> SpanProblems(CircuitKey circuit, string role, string span, string lower, string upper, ISet<string>? segments) {
         var spans = CircuitCoverage.Roles.Select(r => r == role ? new DetectionSpan(span, new TrackLocation(lower, "a", 0), new TrackLocation(upper, "a", 0))
             : new DetectionSpan("resolving", new TrackLocation("S1", "a", 0), new TrackLocation("S2", "a", 0))).ToArray();
-        return CircuitSpanChecks.Findings(0, circuit, spans, segments, null, null).Problems;
+        return CircuitSpanChecks.Findings(0, circuit, spans, segments, null, null, lastDetecting: false).Problems;
     }
     static void ScenePatchFileDistinguishesOmittedSelectedAndDetached() {
         var f = new Fixture();
@@ -230,7 +235,7 @@ static class CoverageTests {
         Assert(session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied && f.Crossing.Circuits.Count == 1 && f.NewRouteDetectsBothWays
             && NotNull((JObject?)NotNull(NotNull(Only(session)["relationships"])["crossingCoverage"])["circuits"]).Count == 2, "Second circuit detached in same modification");
         var lastPreview = session.PreviewCoverage(Crossing, "Pipr", CircuitCoverage.Detached);
-        Assert(lastPreview.Error != null && lastPreview.Lines.Count == 0 && CrossingCoverage.LastCovered(session.Coverage(Crossing), CircuitKey.Native("Pipr")) && !CrossingCoverage.LastCovered(session.Coverage(Crossing), CircuitKey.Native("P6id")), "Preview refuses detaching last covered circuit");
+        Assert(lastPreview.Error != null && lastPreview.Lines.Count == 0 && CrossingCoverage.LastDetecting(session.Coverage(Crossing), CircuitKey.Native("Pipr")) && !CrossingCoverage.LastDetecting(session.Coverage(Crossing), CircuitKey.Native("P6id")), "Preview refuses detaching last covered circuit");
         var groups = mapEditor.UndoGroups.Count; var last = session.Cover(Crossing, "Pipr", CircuitCoverage.Detached);
         Assert(!last.Applied && last.Failure == FailureKind.Refused && f.NewRouteDetectsBothWays && mapEditor.UndoGroups.Count == groups, "Detach of last circuit refused without history");
         var owned = f.Rerouted.Spans.ToArray();
@@ -263,6 +268,98 @@ static class CoverageTests {
         Assert(!cleared.Applied && cleared.Failure == FailureKind.Refused && NotNull(cleared.Error).Contains("other") && f.NewRouteDetectsBothWays && f.World.Mutations == mutations
             && mapEditor.UndoGroups.Count == groups && NotNull(NotNull(NotNull(NotNull(NotNull(JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"])["reroute"])["relationships"])["crossingCoverage"])["circuits"])["Pipr"] != null, "Depended modification refuses clearing last entry");
         Assert(!session.Remove(Crossing).Applied && f.NewRouteDetectsBothWays, "Removing depended modification refused");
+    }
+    static readonly CircuitKey Pipr = CircuitKey.Native("Pipr"), P6id = CircuitKey.Native("P6id"), Siding = CircuitKey.Addition("", "siding");
+    static (Fixture f, PatchEditingSession session, NativeMapEditor mapEditor, Store store) WithTwoLostCircuits(Action<FakeCrossingWorld>? loseTrack = null) {
+        var (f, session, mapEditor, store) = Session();
+        f.World.Segments["Snear"] = new List<double> { 600 };
+        Assert(session.Cover(Crossing, "Pipr", Selected()).Applied && session.AddDetection(Crossing, "siding", Extra("Sspur")).Applied
+            && session.Coverage(Crossing).LostTrack.Count == 0, "Two circuits on selected tracks");
+        if (loseTrack != null) loseTrack(f.World);
+        else { f.World.Segments.Remove("Snew"); f.World.Segments["Sspur"] = new List<double> { 400 }; }
+        return (f, session, mapEditor, store);
+    }
+    static string Observed(PatchEditingSession session) => String.Join("; ", session.Coverage(Crossing).Circuits.Select(c => c.Key + " " + c.Value));
+    static string Lost(PatchEditingSession session) => String.Join(",", session.Coverage(Crossing).LostTrack.Select(key => key.Id));
+    static void CircuitsThatLostTheirTrackAreRepairedOneByOne() {
+        var rows = new (string Case, Func<PatchEditingSession, CoveragePreview>? Preview, Func<PatchEditingSession, Outcome> Edit, CircuitKey Circuit, CircuitKind? After, string StillLost)[] {
+            ("new tracks", s => s.PreviewCoverage(Crossing, "Pipr", Selected("Snear")), s => s.Cover(Crossing, "Pipr", Selected("Snear")), Pipr, CircuitKind.Tracks, "siding"),
+            ("detach", s => s.PreviewCoverage(Crossing, "Pipr", CircuitCoverage.Detached), s => s.Cover(Crossing, "Pipr", CircuitCoverage.Detached), Pipr, CircuitKind.Detached, "siding"),
+            ("clear", s => s.PreviewCoverage(Crossing, "Pipr", null), s => s.Cover(Crossing, "Pipr", null), Pipr, CircuitKind.Native, "siding"),
+            ("new tracks of an addition", s => s.PreviewAddition(Crossing, "siding", Extra("Snear")), s => s.AddDetection(Crossing, "siding", Extra("Snear")), Siding, CircuitKind.Added, "Pipr"),
+            ("delete an addition", s => s.PreviewAddition(Crossing, "siding", null), s => s.DeleteDetection(Crossing, "siding"), Siding, null, "Pipr"),
+            ("remove the modification", null, s => s.Remove(Crossing), Pipr, CircuitKind.Native, ""),
+        };
+        foreach (var row in rows) {
+            var (f, session, mapEditor, store) = WithTwoLostCircuits();
+            Assert(Lost(session) == "Pipr,siding", row.Case + ": both circuits are reported: " + Lost(session));
+            var before = Observed(session); var text = session.ScenePatchFileText; var preview = row.Preview?.Invoke(session);
+            Assert(preview == null || (preview.Error == null && !preview.Unchanged), row.Case + " previews: " + preview?.Error);
+            var edit = row.Edit(session);
+            void Repaired(string step) => Assert(session.IncompleteOperation == null && session.Coverage(Crossing)[row.Circuit]?.Kind == row.After && Lost(session) == row.StillLost
+                && f.RetainedDetectsBothWays && session.Coverage(Crossing).Residue.Count == 0, row.Case + ", " + step + ": " + session.IncompleteOperation + " | " + Lost(session));
+            Assert(edit.Applied, row.Case + " applies: " + edit.Error); Repaired("edit");
+            mapEditor.Undo();
+            Assert(session.IncompleteOperation == null && Observed(session) == before && Lost(session) == "Pipr,siding" && session.ScenePatchFileText == text,
+                row.Case + ", undo brings the lost circuits back: " + session.IncompleteOperation + " | " + Lost(session));
+            mapEditor.Redo(); Repaired("redo");
+            mapEditor.Undo(); f.World.Segments["Snew"] = new List<double> { 600 }; f.World.Segments["Sspur"] = new List<double> { 600 };
+            Assert(Lost(session) == "" && f.NewRouteDetectsBothWays && DetectsBothWays(f, f.Crossing, "Sspur"), row.Case + ": the circuits detect trains again once their track is back");
+        }
+        var (_, saved, editor, disk) = WithTwoLostCircuits();
+        Assert(saved.Cover(Crossing, "Pipr", Selected("Snear")).Applied && editor.Save() == null, "A crossing with an unrepaired circuit saves");
+        var fresh = new Fixture(); fresh.World.Segments["Snear"] = new List<double> { 600 }; fresh.World.Segments["Sspur"] = new List<double> { 400 };
+        var loaded = new PatchEngine(fresh.Scene).Apply(NotNull(disk.Patch)).Outcomes.Values.Single();
+        Assert(!loaded.Applied && loaded.Failure == FailureKind.Refused && fresh.Native, "The next load refuses the unrepaired circuit: " + loaded.Error);
+        Assert(saved.AddDetection(Crossing, "siding", Extra("Snear")).Applied && Lost(saved) == "" && editor.Save() == null, "The second circuit is repaired");
+        Assert(new PatchEngine(fresh.Scene).Apply(NotNull(disk.Patch)).Outcomes.Values.Single().Applied, "The next load applies both repaired circuits");
+    }
+    static void TheLastCircuitThatDetectsTrainsStaysWhileOthersLostTheirTrack() {
+        var (f, session, _, _) = WithTwoLostCircuits();
+        bool Last(CircuitKey key) => CrossingCoverage.LastDetecting(session.Coverage(Crossing), key);
+        Assert(Last(P6id) && !Last(Pipr) && !Last(Siding), "Only the circuit that still detects trains is the last one");
+        var mutations = f.World.Mutations;
+        Assert(session.PreviewCoverage(Crossing, "P6id", CircuitCoverage.Detached).Error != null && session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Failure == FailureKind.Refused
+            && f.World.Mutations == mutations && f.RetainedDetectsBothWays, "Detaching it is refused");
+        Assert(session.Cover(Crossing, "Pipr", Selected("Snear")).Applied && !Last(P6id) && session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Applied
+            && Last(Pipr) && !Last(Siding), "A repaired circuit takes its place");
+        Assert(session.Cover(Crossing, "P6id", null).Applied, "Map circuit back"); f.World.Segments.Remove("Snear"); f.World.Segments.Remove("Sother");
+        Assert(Lost(session) == "Pipr,P6id,siding" && !Last(Pipr) && session.Cover(Crossing, "Pipr", CircuitCoverage.Detached).Applied && session.DeleteDetection(Crossing, "siding").Applied
+            && Last(P6id) && session.Cover(Crossing, "P6id", CircuitCoverage.Detached).Failure == FailureKind.Refused, "Without any detecting circuit, one attached circuit stays");
+    }
+    static void AFailedRepairRestoresTheCircuitsThatLostTheirTrack() {
+        foreach (var inject in new Action<FakeCrossingWorld>[] { w => w.FailSetSpansOnce = true, w => w.FailCreateAfter = 1 }) {
+            var (f, session, mapEditor, _) = WithTwoLostCircuits(); var before = Observed(session); var groups = mapEditor.UndoGroups.Count;
+            inject(f.World); var failed = session.Cover(Crossing, "Pipr", Selected("Snear")); f.World.FailCreateAfter = -1;
+            Assert(!failed.Applied && failed.Failure == FailureKind.Restored && Observed(session) == before && Lost(session) == "Pipr,siding" && mapEditor.UndoGroups.Count == groups,
+                "Failed repair restores both circuits: " + failed.Error);
+            Assert(session.Cover(Crossing, "Pipr", Selected("Snear")).Applied && Lost(session) == "siding", "The repair works on a second try");
+        }
+    }
+    static void LostTrackNeverPassesAsNewTrack() {
+        foreach (var loseTrack in new Action<FakeCrossingWorld>?[] { null, w => { w.Disconnected.Add("Snew"); w.Disconnected.Add("Sspur"); } }) {
+            var (f, session, mapEditor, _) = WithTwoLostCircuits(loseTrack); var groups = mapEditor.UndoGroups.Count; var mutations = f.World.Mutations;
+            Assert(Lost(session) == "Pipr,siding", "Both circuits are reported: " + Lost(session));
+            foreach (var (name, preview, edit) in new (string, CoveragePreview, Func<Outcome>)[] {
+                ("the circuit's own lost tracks", session.PreviewCoverage(Crossing, "Pipr", Selected()), () => session.Cover(Crossing, "Pipr", Selected())),
+                ("the addition's own lost tracks", session.PreviewAddition(Crossing, "siding", Extra("Sspur")), () => session.AddDetection(Crossing, "siding", Extra("Sspur"))),
+                ("lost tracks of another circuit", session.PreviewCoverage(Crossing, "P6id", Selected()), () => session.Cover(Crossing, "P6id", Selected())),
+                ("other missing tracks", session.PreviewCoverage(Crossing, "Pipr", Selected("Sgone")), () => session.Cover(Crossing, "Pipr", Selected("Sgone"))),
+            }) Assert(preview.Error != null && edit().Failure == FailureKind.Refused && f.World.Mutations == mutations && mapEditor.UndoGroups.Count == groups, name + " are refused: " + preview.Error);
+        }
+    }
+    static void SpansThatSomethingElseChangedStillRefuseEdits() {
+        foreach (var (name, change) in new (string, Action<Fixture>)[] {
+            ("ends moved to missing track", f => f.Rerouted.Spans[0].Range = R("Sgone", 308, 550)),
+            ("owned span no longer registered", f => f.World.Graph.Remove(f.Rerouted.Spans[0].Id)),
+            ("map span no longer registered", f => f.World.Graph.Remove("Pws9")),
+            ("foreign span in the circuit", f => f.Rerouted.Spans = new[] { f.World.Span("Pforeign", "Sother", 190, 200), f.Rerouted.Spans[1], f.Rerouted.Spans[2] }),
+            ("foreign circuit on the crossing", f => f.Crossing.Circuits.Add(new FakeCircuit { Spans = f.OldSpans })),
+        }) {
+            var (f, session, _, _) = WithTwoLostCircuits(); change(f); var mutations = f.World.Mutations;
+            var refused = session.Cover(Crossing, "Pipr", Selected("Snear"));
+            Assert(!refused.Applied && refused.Failure == FailureKind.Refused && refused.RefusalKind == RefusalKind.ReloadRequired && f.World.Mutations == mutations, name + " refuses the edit: " + refused.Error);
+        }
     }
     static void SaveAndReloadReproduceCoverageOnce() {
         var (f, session, mapEditor, store) = Session();

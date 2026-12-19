@@ -109,6 +109,8 @@ public abstract class SceneTargetHandler {
     public virtual string? NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.NotSupported;
     internal virtual void PreflightMarkerId(object target, string id) => Preflight(target);
 
+    internal virtual void CheckNewCoverage(object target, CircuitKey circuit, CircuitCoverage? coverage) { }
+
     public virtual bool SupportsCrossingBellChoice => false;
     public virtual IReadOnlyList<CrossingBellOption> BellOptions(object target) => Array.Empty<CrossingBellOption>();
 

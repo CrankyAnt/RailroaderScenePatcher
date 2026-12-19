@@ -23,15 +23,15 @@ internal static class CrossingAccess {
     static readonly string? keyGates = MemberCheck.StringLiteral<GradeCrossingController>("KeyGates");
 
     static readonly IReadOnlyList<string> missingPadMembers = MemberCheck.Missing(
-        (typeof(TrackCurveMeshBuilder), "GetCurves", MemberCheck.Method<TrackCurveMeshBuilder>("GetCurves", typeof(List<BezierCurve>))),
-        (typeof(TrackCurveMeshBuilder), "width", MemberCheck.Field<TrackCurveMeshBuilder>("width", typeof(float))),
-        (typeof(TrackCurveMeshBuilder), "_marker", MemberCheck.Field<TrackCurveMeshBuilder>("_marker", typeof(TrackMarker))),
-        (typeof(CurveMeshBuilderBase), "_renderers", MemberCheck.Field<CurveMeshBuilderBase>("_renderers", typeof(Renderer[]))),
-        (typeof(CurveMeshBuilderBase), "_cullingToken", MemberCheck.Field<CurveMeshBuilderBase>("_cullingToken", typeof(CullingManager.Token))),
-        (typeof(CurveMeshBuilderBase), "_boundsCenterLocal", MemberCheck.Field<CurveMeshBuilderBase>("_boundsCenterLocal", typeof(Vector3))),
-        (typeof(CurveMeshBuilderBase), "_boundsRadius", MemberCheck.Field<CurveMeshBuilderBase>("_boundsRadius", typeof(float))),
-        (typeof(CurveMeshBuilderBase), "meshContainer", MemberCheck.Field<CurveMeshBuilderBase>("meshContainer", typeof(Transform))),
-        (typeof(CurveMeshBuilderBase), "meshProfile", MemberCheck.Field<CurveMeshBuilderBase>("meshProfile", typeof(CurveMeshProfile))));
+        MemberCheck.MissingMethod<TrackCurveMeshBuilder>("GetCurves", typeof(List<BezierCurve>)),
+        MemberCheck.MissingField<TrackCurveMeshBuilder>("width", typeof(float)),
+        MemberCheck.MissingField<TrackCurveMeshBuilder>("_marker", typeof(TrackMarker)),
+        MemberCheck.MissingField<CurveMeshBuilderBase>("_renderers", typeof(Renderer[])),
+        MemberCheck.MissingField<CurveMeshBuilderBase>("_cullingToken", typeof(CullingManager.Token)),
+        MemberCheck.MissingField<CurveMeshBuilderBase>("_boundsCenterLocal", typeof(Vector3)),
+        MemberCheck.MissingField<CurveMeshBuilderBase>("_boundsRadius", typeof(float)),
+        MemberCheck.MissingField<CurveMeshBuilderBase>("meshContainer", typeof(Transform)),
+        MemberCheck.MissingField<CurveMeshBuilderBase>("meshProfile", typeof(CurveMeshProfile)));
     static readonly bool hasPadMembers = missingPadMembers.Count == 0;
     static readonly bool hasPadPreviewMembers = MemberCheck.Method<TrackCurveMeshBuilder>("GetCurvesFromLocation", typeof(List<BezierCurve>), typeof(Location), typeof(float))
         && MemberCheck.Method<CurveMeshBuilderBase>("Generate", null, typeof(List<BezierCurve>));

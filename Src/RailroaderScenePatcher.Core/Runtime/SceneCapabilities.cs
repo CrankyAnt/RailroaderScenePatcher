@@ -119,6 +119,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public override void Apply(object target, ObjectState state) => Owner(target).Apply(target, state);
     public override bool Restore(object target, object snapshot) => Owner(target).Restore(target, snapshot);
     internal override void ValidateRelationships(object target, ObjectState state) => Owner(target).ValidateRelationships(target, state);
+    internal override void CheckNewCoverage(object target, CircuitKey circuit, CircuitCoverage? coverage) => Owner(target).CheckNewCoverage(target, circuit, coverage);
     internal override void CheckEarlyRelationships(object target, ObjectState state, IReadOnlyDictionary<object, string> priorRenames) => Owner(target).CheckEarlyRelationships(target, state, priorRenames);
     public override void ApplyFollowUpdate(object target, ObjectState state) => Owner(target).ApplyFollowUpdate(target, state);
     public override void PreflightPlacement(object target) => Owner(target).PreflightPlacement(target);

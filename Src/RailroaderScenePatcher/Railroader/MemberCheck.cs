@@ -46,8 +46,13 @@ internal static class MemberCheck {
         return field != null && field.IsLiteral && field.GetRawConstantValue() is string value && value.Length != 0 ? value : null;
     }
 
-    internal static IReadOnlyList<string> Missing(params (Type Type, string Name, bool Available)[] members) =>
-        members.Where(member => !member.Available).Select(member => member.Type.FullName + "." + member.Name).ToArray();
+    internal static string? MissingField<T>(string name, Type expectedType) => Field<T>(name, expectedType) ? null : FullName<T>(name);
+
+    internal static string? MissingMethod<T>(string name, Type returnType) => Method<T>(name, returnType) ? null : FullName<T>(name);
+
+    static string FullName<T>(string name) => typeof(T).FullName + "." + name;
+
+    internal static IReadOnlyList<string> Missing(params string?[] members) => members.OfType<string>().ToArray();
 
     internal static void Require(bool available, Type type, string member) {
         if (!available) throw new MissingMemberException(type.FullName, member);

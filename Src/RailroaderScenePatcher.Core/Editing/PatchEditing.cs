@@ -1334,6 +1334,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (existing != null) PatchEngine.Parse(existing);
         if (addition && coverage != null && Editable.Items.Any(m => !ReferenceEquals(m, existing) && PatchEngine.AdditionIds(m).Contains(circuit, StringComparer.Ordinal)))
             throw new RefusalKindException(RefusalKind.InvalidId, "Addition ID " + circuit + " is already used by another modification in this scene patch file. " + WindowGuidance.ChooseAnotherId);
+        scene.CheckNewCoverage(engine.ResolveUnique(target), addition ? CircuitKey.Addition(scenePatchFileKey, circuit) : CircuitKey.Native(circuit), coverage);
         var name = addition ? "additions" : "circuits";
         var value = existing == null ? new JObject { ["target"] = TargetJson(target) } : (JObject)existing.DeepClone();
         var relationships = value["relationships"] as JObject ?? new JObject();

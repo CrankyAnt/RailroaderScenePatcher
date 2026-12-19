@@ -65,10 +65,11 @@ public readonly struct CircuitKey : IEquatable<CircuitKey> {
     public override string ToString() => Owner == null ? Id : AdditionPrefix + Owner.Length.ToString(CultureInfo.InvariantCulture) + ":" + Owner + Id;
 }
 public static class CircuitSpanProblems {
-    internal static string Recovery(CircuitKey? circuit) =>
-        circuit is { IsAddition: true } addition ? RecoveryStart + "detection addition " + addition.Id + ", then click Edit detection addition. Select other tracks for this addition or delete it."
+    internal static string Recovery(CircuitKey? circuit, bool lastDetecting) =>
+        circuit is { IsAddition: true } addition ? RecoveryStart + "detection addition " + addition.Id + ", then click Edit detection addition. Select other tracks for this addition"
+                + (lastDetecting ? "." : " or delete it.")
             : RecoveryStart + (circuit is { } native ? "circuit " + ReferenceReadout.Id(ReferenceKind.Span, native.Id, ReferenceStatus.Observed, captionNamesKind: true) : "the circuit named in this message")
-                + ", then click Edit circuit. Select tracks for this circuit or detach it.";
+                + ", then click Edit circuit. Select tracks for this circuit" + (lastDetecting ? "." : " or detach it.");
     const string RecoveryStart = "On the controller's Connections tab, select ";
     public const string NoDetection = "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
     public static InspectionProblem NoDetectionProblem() => new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
@@ -147,8 +148,9 @@ public sealed class CircuitCoverage {
 public sealed class CrossingCoverage {
     readonly List<KeyValuePair<CircuitKey, CircuitCoverage>> circuits;
     public CrossingCoverage(IEnumerable<KeyValuePair<CircuitKey, CircuitCoverage>> circuits) : this(circuits, null) { }
-    internal CrossingCoverage(IEnumerable<KeyValuePair<CircuitKey, CircuitCoverage>> circuits, IEnumerable<string>? residue) {
+    internal CrossingCoverage(IEnumerable<KeyValuePair<CircuitKey, CircuitCoverage>> circuits, IEnumerable<string>? residue, IEnumerable<CircuitKey>? lostTrack = null) {
         Residue = (residue ?? Enumerable.Empty<string>()).ToArray();
+        LostTrack = (lostTrack ?? Enumerable.Empty<CircuitKey>()).ToArray();
         this.circuits = (circuits ?? throw new ArgumentNullException(nameof(circuits))).ToList();
         if (this.circuits.Any(c => String.IsNullOrWhiteSpace(c.Key.Id) || c.Value == null)) throw new ArgumentException("Every circuit needs a name and coverage");
         if (this.circuits.Select(c => c.Key).Distinct().Count() != this.circuits.Count) throw new ArgumentException("Circuit names must be unique");
@@ -159,6 +161,8 @@ public sealed class CrossingCoverage {
     public IReadOnlyList<KeyValuePair<CircuitKey, CircuitCoverage>> Circuits => circuits;
     /// <summary>Unreferenced owned spans that an incomplete cleanup left behind; the next apply clears them.</summary>
     public IReadOnlyList<string> Residue { get; }
+    /// <summary>The attached circuits of an observed coverage with a span that covers no track now, for example after its segment was deleted; excluded from equality.</summary>
+    public IReadOnlyList<CircuitKey> LostTrack { get; }
     public CircuitCoverage? this[CircuitKey circuit] => circuits.FirstOrDefault(c => c.Key == circuit).Value;
     internal static CrossingCoverage? Overlay(CrossingCoverage? observed, CrossingCoverage? modCoverage) {
         if (modCoverage == null) return observed;
@@ -167,11 +171,13 @@ public sealed class CrossingCoverage {
         result.AddRange(modCoverage.circuits.Where(c => observed[c.Key] == null));
         return new CrossingCoverage(result) { Complete = observed.Complete };
     }
-    /// <summary>Whether <paramref name="circuit"/> is the last circuit that isn't detached, which can't be detached so a crossing never silently loses all detection.</summary>
-    public static bool LastCovered(CrossingCoverage? coverage, CircuitKey? circuit) {
-        if (coverage == null || circuit == null) return false;
-        var covered = coverage.circuits.Where(c => c.Value.Kind != CircuitKind.Detached).ToList();
-        return covered.Count == 1 && covered[0].Key == circuit;
+    /// <summary>Whether <paramref name="circuit"/> is the only attached circuit or the only one that detects trains, which can't be detached or deleted so a crossing never silently loses all detection.</summary>
+    public static bool LastDetecting(CrossingCoverage? coverage, CircuitKey? circuit) =>
+        coverage != null && circuit is { } key && coverage.Attached(key) && (!coverage.circuits.Any(c => c.Key != key && coverage.Attached(c.Key)) || coverage.OthersLostTrack(key));
+    bool Attached(CircuitKey circuit) => this[circuit] is { Kind: not CircuitKind.Detached };
+    internal bool OthersLostTrack(CircuitKey circuit) {
+        var others = circuits.Select(c => c.Key).Where(key => key != circuit && Attached(key)).ToArray();
+        return Attached(circuit) && !LostTrack.Contains(circuit) && others.Length != 0 && others.All(LostTrack.Contains);
     }
     internal static IReadOnlyList<string> Describe(CrossingCoverage current, CrossingCoverage desired) {
         if (current == null || desired == null) throw new InvalidOperationException("This object has no crossing coverage");
@@ -215,11 +221,14 @@ public interface ICrossingCoverageWorld {
     IReadOnlyList<object?> Spans(object circuit);
     string SpanId(object span);
     SpanRange Range(object span);
-    /// <summary>The full native route between the span's ends, intermediate segments included.</summary>
+    /// <summary>The full native route between the span's ends, intermediate segments included; empty when the span covers no track.</summary>
     IReadOnlyList<string> SegmentIds(object span);
     bool Registered(object span);
     bool IdRegistered(string id);
+    /// <summary>Whether both ends of the span lie on track as it is now and the game finds a route between them.</summary>
     bool Covers(object span);
+    /// <summary>Whether the game finds a route between the ends of <paramref name="range"/>, which both lie on existing segments.</summary>
+    bool Connected(SpanRange range);
     IReadOnlyList<double> SegmentLengths(string segment);
     object CreateSpan(object controller, string id, SpanRange range);
     void DestroySpan(object span);
@@ -246,6 +255,9 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         internal List<Circuit> Circuits { get; } = new List<Circuit>();
         internal List<Circuit> Added { get; } = new List<Circuit>();
         internal List<object> Owned { get; } = new List<object>();
+        readonly List<SpanRange> placed = new List<SpanRange>();
+        internal bool Placed(SpanRange range) => placed.Any(known => SpanRange.Same(known, range));
+        internal void Place(SpanRange range) { if (!Placed(range)) placed.Add(range); }
     }
     sealed class Snapshot {
         internal Snapshot(CrossingCoverage coverage, object? setup, string? bell) { Coverage = coverage; Setup = setup; Bell = bell; }
@@ -313,6 +325,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
                 if (!added.IsAddition || baseline.Added.Any(c => c.Key == added)) throw new RefusalKindException(RefusalKind.ReloadRequired, "The patcher can't identify an added circuit on this crossing. " + WindowGuidance.ReloadBeforeEditing);
                 baseline.Added.Add(new Circuit(added, set, null));
                 baseline.Owned.AddRange(spans.Where(s => !baseline.Owned.Any(o => ReferenceEquals(o, s))));
+                foreach (var span in spans.Where(world.Covers)) baseline.Place(world.Range(span));
                 continue;
             }
             if (spans.Any(s => !world.Registered(s))) throw new RefusalKindException(RefusalKind.ReloadRequired, "A span of this crossing is not registered in the track graph under its ID. " + WindowGuidance.ReloadBeforeEditing);
@@ -390,14 +403,28 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
                 throw new InvalidOperationException("Circuit " + circuit.Key + " needs selected tracks or an explicit detach");
             if (circuit.Value.Ranges is not { } ranges) continue;
             for (var i = 0; i < 3; i++) {
-                var problem = Unresolved(ranges[i]);
-                if (problem != null) throw new InvalidOperationException(circuit.Key.Name + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + ": " + problem);
+                if (!baseline.Placed(ranges[i])) RequireTrack(circuit.Key, i, ranges[i]);
             }
         }
         var effective = Effective(target, baseline, coverage);
         if (effective.Circuits.Count != 0 && effective.Circuits.All(c => c.Value.Kind == CircuitKind.Detached)) throw new InvalidOperationException("Detaching every circuit would leave the crossing without detection. Keep or select coverage for at least one circuit.");
     }
     CrossingCoverage Effective(object target, Baseline baseline, CrossingCoverage coverage) => coverage.Complete ? coverage : CrossingCoverage.Overlay(Observed(target, baseline), coverage) ?? coverage;
+    internal override void CheckNewCoverage(object target, CircuitKey circuit, CircuitCoverage? coverage) {
+        var observed = Observed(target, BaselineOf(target));
+        var takenAway = coverage == null ? circuit.IsAddition : coverage.Kind == CircuitKind.Detached;
+        if (takenAway && observed.OthersLostTrack(circuit))
+            throw new InvalidOperationException("Detaching or deleting this circuit would leave the crossing without detection. Set up detection on another circuit first.");
+        if (coverage?.Ranges is not { } ranges) return;
+        for (var i = 0; i < 3; i++) {
+            RequireTrack(circuit, i, ranges[i]);
+            if (!world.Connected(ranges[i])) throw new InvalidOperationException(Crossings.CircuitSpans.NotConnected(CircuitCoverage.Roles[i]).Text);
+        }
+    }
+    void RequireTrack(CircuitKey circuit, int role, SpanRange range) {
+        var problem = Unresolved(range);
+        if (problem != null) throw new InvalidOperationException(circuit.Name + " " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + ": " + problem);
+    }
     string? Unresolved(SpanRange range) {
         foreach (var location in new[] { range.From, range.To }) {
             if (location.End != "a" && location.End != "b") return "end must be \"a\" or \"b\"";
@@ -421,7 +448,8 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
         foreach (var added in baseline.Added.Where(c => members.Any(m => ReferenceEquals(m, c.Set))))
             circuits.Add(new KeyValuePair<CircuitKey, CircuitCoverage>(added.Key, Classify(added, members, baseline)));
         var inUse = baseline.Circuits.Concat(baseline.Added).Where(c => members.Any(m => ReferenceEquals(m, c.Set))).SelectMany(SpansOf).ToList();
-        return new CrossingCoverage(circuits, baseline.Owned.Where(o => !inUse.Any(u => ReferenceEquals(u, o)) && world.Registered(o)).Select(world.SpanId)).AsComplete();
+        return new CrossingCoverage(circuits, baseline.Owned.Where(o => !inUse.Any(u => ReferenceEquals(u, o)) && world.Registered(o)).Select(world.SpanId),
+            baseline.Circuits.Concat(baseline.Added).Where(c => members.Any(m => ReferenceEquals(m, c.Set)) && SpansOf(c).OfType<object>().Any(s => !world.Covers(s))).Select(c => c.Key)).AsComplete();
     }
     CircuitCoverage Classify(Circuit circuit, IReadOnlyList<object> members, Baseline baseline) {
         if (!members.Any(m => ReferenceEquals(m, circuit.Set))) return circuit.Original == null ? CircuitCoverage.Detached : CircuitCoverage.DetachedFrom(NativeRanges(circuit.Original));
@@ -495,7 +523,12 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
                 }
                 assignment[circuit] = spans;
             }
-            foreach (var span in created) if (!world.Registered(span) || !world.Covers(span)) throw new InvalidOperationException("The owned span " + world.SpanId(span) + " either failed to register or covers no track");
+            foreach (var span in created) {
+                var range = world.Range(span);
+                var covers = world.Covers(span);
+                if (!world.Registered(span) || (!covers && !baseline.Placed(range))) throw new InvalidOperationException("The owned span " + world.SpanId(span) + " either failed to register or covers no track");
+                if (covers) baseline.Place(range);
+            }
 #if SCENE_PATCHER_FAULTS
             if (created.Count > 0 && additions.Any(a => a.Set == null)) FaultInjection.TripBetweenAdditionSteps();
 #endif
@@ -566,7 +599,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
                 return "owned span " + world.SpanId(span) + " remains without a circuit";
             }
             if (!world.Registered(span)) return "owned span " + world.SpanId(span) + " is not registered";
-            if (!world.Covers(span)) return "owned span " + world.SpanId(span) + " covers no track";
+            if (!baseline.Placed(world.Range(span)) && !world.Covers(span)) return "something else moved the ends of owned span " + world.SpanId(span) + ", and it covers no track";
         }
         return null;
     }

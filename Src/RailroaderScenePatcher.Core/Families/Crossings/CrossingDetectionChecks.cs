@@ -70,7 +70,12 @@ public static class CircuitSpanChecks {
     public const string NoCoverageEdit = "The reason is unknown";
     static readonly Refusal NoCoverageEditRefusal = new Refusal(RefusalCode.Other, NoCoverageEdit);
 
-    public static DetectionFindings Findings(int index, CircuitKey? circuit, IReadOnlyList<DetectionSpan?> spans, ISet<string>? segments, IDetectionTrack? track, Refusal? refusal) {
+    /// <summary>
+    /// Checks the spans of one circuit. <paramref name="lastDetecting"/> says that the crossing has no other circuit that detects trains,
+    /// so the findings don't advise detaching or deleting it.
+    /// </summary>
+    public static DetectionFindings Findings(int index, CircuitKey? circuit, IReadOnlyList<DetectionSpan?> spans, ISet<string>? segments, IDetectionTrack? track, Refusal? refusal,
+        bool lastDetecting) {
         var existing = new List<string>();
         var faults = new List<string>();
         var notes = new List<string>();
@@ -95,7 +100,7 @@ public static class CircuitSpanChecks {
             return new DetectionFindings(Enumerable.Empty<InspectionProblem>(), existing.Concat(faults).Select(f => f + reason), notes);
         }
         var problems = existing.Concat(faults)
-            .Select(fault => new InspectionProblem(fault + " " + CircuitSpanProblems.Recovery(named), InspectionProblemKind.CrossingDetection));
+            .Select(fault => new InspectionProblem(fault + " " + CircuitSpanProblems.Recovery(named, lastDetecting), InspectionProblemKind.CrossingDetection));
         return new DetectionFindings(problems, Enumerable.Empty<string>(), notes);
     }
     static List<string> SpanFaults(CircuitKey circuit, string role, string? id, TrackLocation lower, TrackLocation upper, ISet<string> segments, IDetectionTrack track) {

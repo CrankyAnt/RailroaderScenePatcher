@@ -44,7 +44,9 @@ class FakeCrossingWorld : ICrossingCoverageWorld {
     public IReadOnlyList<string> SegmentIds(object span) { var s = (FakeSpan)span; return s.Route ?? new[] { s.Range.From.Segment, s.Range.To.Segment }; }
     public bool Registered(object span) => Graph.TryGetValue(((FakeSpan)span).Id, out var found) && ReferenceEquals(found, span);
     public bool IdRegistered(string id) => Graph.ContainsKey(id);
-    public bool Covers(object span) { var s = (FakeSpan)span; return !s.Destroyed && Valid(s.Range.From) && Valid(s.Range.To); }
+    public bool Covers(object span) { var s = (FakeSpan)span; return !s.Destroyed && Valid(s.Range.From) && Valid(s.Range.To) && Connected(s.Range); }
+    public readonly HashSet<string> Disconnected = new HashSet<string>();
+    public bool Connected(SpanRange range) => !Disconnected.Contains(range.From.Segment) && !Disconnected.Contains(range.To.Segment);
     bool Valid(TrackLocation l) => Segments.TryGetValue(l.Segment, out var lengths) && lengths.Count == 1 && l.Distance >= 0 && l.Distance <= lengths[0];
     public IReadOnlyList<double> SegmentLengths(string segment) => Segments.TryGetValue(segment, out var lengths) ? lengths : new List<double>();
     public object CreateSpan(object controller, string id, SpanRange range) {

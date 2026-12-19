@@ -464,14 +464,11 @@ internal sealed class ScenePatcherUi {
     internal static string? ToneColor(StatusTone tone) =>
         tone == StatusTone.Good ? Green : tone == StatusTone.Warning ? Amber : tone == StatusTone.Bad ? Red : null;
     internal static string ToneMarkup(string text, StatusTone tone) => ToneColor(tone) is { } color ? Tint(color, text) : Literal(text);
-    internal static void ToneLabel(UIPanelBuilder builder, string text, StatusTone tone) {
-        if (ToneColor(tone) is { } color) builder.AddLabel(Tint(color, text));
-        else PlainLabel(builder, text);
-    }
+    internal static void ToneLabel(UIPanelBuilder builder, string text, StatusTone tone) => builder.AddLabel(ToneMarkup(text, tone));
     internal void LiveToneLabel(UIPanelBuilder builder, Func<(string Text, StatusTone Tone)> read) {
         string Markup() {
             var (text, tone) = read();
-            return ToneColor(tone) is { } color ? Tint(color, text) : Literal(text);
+            return ToneMarkup(text, tone);
         }
         var label = builder.AddLabel(Markup()).GetComponentInChildren<TMP_Text>(true);
         AddTyped(() => { if (label != null) label.text = Markup(); });

@@ -26,7 +26,7 @@ Pick the track and its limits explicitly. The addition detects only the track yo
 
 - To [correct or detach native circuits](correcting-crossing-coverage.md), edit them in the same modification. An addition leaves their spans and order intact.
 - The modification accepts no `active`. To move the crossing equipment, set `placement` in the same modification. See [move or rotate the whole grade-crossing setup](moving-crossing-equipment.md#move-or-rotate-the-whole-grade-crossing-setup).
-- Keep at least one circuit that detects trains. An addition counts, so you can detach every native circuit if you keep an addition.
+- Keep at least one circuit that detects trains. An addition counts, so you can detach every native circuit if you keep an addition. A circuit with a span that doesn't fit the track doesn't count.
 
 ## Add detection in the native map editor
 
@@ -67,7 +67,7 @@ Pick the track and its limits explicitly. The addition detects only the track yo
 
 To change an addition, select its row under **At this crossing** and click **Edit detection addition** under **Change this crossing**. The editor opens with the current circuit route and island span. Pick a new start or end, or change the island span, then click **Preview** and **Apply**. Scene Patcher keeps the circuit and replaces its spans. The row shows the span count and the island span's length. Expand **Details** to see each span's length and endpoints.
 
-To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. Scene Patcher removes the circuit and its spans. The remaining circuits keep their coverage.
+To delete an addition, select its row and click **Edit detection addition**. Click **Delete** to preview the removal, then click **Apply**. Scene Patcher removes the circuit and its spans. The remaining circuits keep their coverage. **Delete** is unavailable for the last circuit that detects trains and for the only circuit left.
 
 Click **Remove modification** in the footer to remove this mod's additions at the crossing and restore the coverage without this modification.
 

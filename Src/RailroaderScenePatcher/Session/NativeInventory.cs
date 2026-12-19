@@ -762,7 +762,8 @@ internal sealed class NativeInventory : IInspectionScene {
                 IDetectionTrack? track = null;
                 if (discovery.SegmentIds != null) try { track = CrossingDetectionTrack.Current(); } catch (Exception e) { NoteUnavailable(e); }
                 foreach (var circuit in detection) {
-                    var findings = CircuitSpanChecks.Findings(circuit.Index, circuit.Key, circuit.Spans, discovery.SegmentIds, track, detectionRefusal);
+                    var findings = CircuitSpanChecks.Findings(circuit.Index, circuit.Key, circuit.Spans, discovery.SegmentIds, track, detectionRefusal,
+                        lastDetecting: detection.Count == 1);
                     problems.AddRange(findings.ProblemDetails);
                     notes.AddRange(findings.Notes);
                     information.AddRange(findings.Information);

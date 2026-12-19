@@ -79,6 +79,7 @@ internal sealed class CoverageRoutes {
 
     internal static CoverageRoutes? Read(CrossingCoverageScene coverageScene, object target, CircuitKey circuit, WorldSelectionOverlay.WorldMark mark) {
         try {
+            if (coverageScene.Read(target).Coverage?.LostTrack.Contains(circuit) == true) return null;
             var paths = coverageScene.CircuitSpans(target, circuit).OfType<TrackSpan>()
                 .Select(span => (IReadOnlyList<Vector3>)span.GetPoints().ToArray()).ToArray();
             return paths.Any(path => path.Count >= 2) ? new CoverageRoutes(paths, mark, paths.Length == 3 && paths[1].Count >= 2 ? new[] { paths[1] } : null) : null;

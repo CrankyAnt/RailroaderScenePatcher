@@ -21,7 +21,7 @@ static class DetectionCheckTests {
     static DetectionFindings Check(IDetectionTrack track, DetectionSpan?[]? spans = null, ISet<string>? ids = null, string? reason = null, int index = 0) =>
         CheckCircuit(CircuitKey.Native("PI"), track, spans, ids, reason, index);
     static DetectionFindings CheckCircuit(CircuitKey? circuit, IDetectionTrack track, DetectionSpan?[]? spans = null, ISet<string>? ids = null, string? reason = null, int index = 0) =>
-        CircuitSpanChecks.Findings(index, circuit, spans ?? Valid(), ids ?? Ids((track as CountingTrack)?.Inner ?? (track as ThrowingTrack)?.Inner ?? (FakeDetectionTrack)track), track, Refusal.Custom(reason));
+        CircuitSpanChecks.Findings(index, circuit, spans ?? Valid(), ids ?? Ids((track as CountingTrack)?.Inner ?? (track as ThrowingTrack)?.Inner ?? (FakeDetectionTrack)track), track, Refusal.Custom(reason), lastDetecting: false);
 
     public static void Run() {
         FindingsSortEachFaultIntoProblemsInformationAndNotes();
@@ -54,11 +54,11 @@ static class DetectionCheckTests {
             ("no route of an addition", () => NoRoute(Track(), Valid()[1]), Valid(), CircuitKey.Addition("crankyant/maptest", "siding"), null, 0, 1, 0, 0, new[] { "PI" }),
             ("non-editable controller", () => NoRoute(Track().Segment("S1", 40), Valid()[1]), With(Valid(), 2, new DetectionSpan("PB", At("S2", "a", 70), At("Sgone", "a", 5))), CircuitKey.Native("PI"), reason, 0, 0, 3, 0, Array.Empty<string>()),
             ("failed route search", () => new ThrowingTrack(Track().Segment("S1", 40)), Valid(), CircuitKey.Native("PI"), null, 0, 1, 0, 1, new[] { "PA", "PB", "route unavailable" }),
-            ("missing role", () => Track(), With(Valid(), 2, null), CircuitKey.Native("PI"), null, 1, 1, 0, 0, new[] { "PI", "Approach B" }),
-            ("missing role without a circuit key", () => Track(), With(Valid(), 2, null), null, null, 1, 1, 0, 0, new[] { "Circuit 2", "Approach B" }),
-            ("missing role of a refused controller", () => Track(), With(Valid(), 2, null), CircuitKey.Native("PI"), "test refusal reason", 1, 0, 1, 0, new[] { "PI", "Approach B", "test refusal reason" }),
-            ("unreadable span", () => Track(), With(Valid(), 1, DetectionSpan.Unreadable("PI", "field _upper unavailable")), CircuitKey.Native("PI"), reason, 0, 0, 0, 1, new[] { "PI", "Island", "field _upper unavailable" }),
-            ("unreadable span without a circuit key", () => Track(), With(Valid(), 0, DetectionSpan.Unreadable("PA", "field _upper unavailable")), null, reason, 1, 0, 0, 1, new[] { "Circuit 2", "Approach A", "PA", "field _upper unavailable" }),
+            ("missing role", () => Track(), With(Valid(), 2, null), CircuitKey.Native("PI"), null, 1, 1, 0, 0, new[] { "PI" }),
+            ("missing role without a circuit key", () => Track(), With(Valid(), 2, null), null, null, 1, 1, 0, 0, Array.Empty<string>()),
+            ("missing role of a refused controller", () => Track(), With(Valid(), 2, null), CircuitKey.Native("PI"), "test refusal reason", 1, 0, 1, 0, new[] { "PI", "test refusal reason" }),
+            ("unreadable span", () => Track(), With(Valid(), 1, DetectionSpan.Unreadable("PI", "field _upper unavailable")), CircuitKey.Native("PI"), reason, 0, 0, 0, 1, new[] { "PI", "field _upper unavailable" }),
+            ("unreadable span without a circuit key", () => Track(), With(Valid(), 0, DetectionSpan.Unreadable("PA", "field _upper unavailable")), null, reason, 1, 0, 0, 1, new[] { "PA", "field _upper unavailable" }),
             ("base-game map circuit Pipr", () => bryson, new[] { new DetectionSpan("Pcyi", At("S8rj", "b", 0.342), At("Sx88", "a", 2.823)), new DetectionSpan("Pipr", At("Sz8t", "a", 0.157), At("Sz8t", "b", 45.127)), new DetectionSpan("Pws9", At("Sz8t", "a", 9.086), At("S9xx", "b", 38.571)) }, CircuitKey.Native("Pipr"), null, 0, 0, 0, 0, Array.Empty<string>()),
             ("base-game map circuit P6id", () => bryson, new[] { new DetectionSpan("Pdlh", At("S63c", "b", 1.704), At("S3ddf", "a", 8.988)), new DetectionSpan("P6id", At("Sccw", "a", 0.117), At("Sccw", "b", 50.8)), new DetectionSpan("P1db", At("Sccw", "a", 9.715), At("Snp1", "b", 43.592)) }, CircuitKey.Native("P6id"), null, 1, 0, 0, 0, Array.Empty<string>()),
             ("base-game map circuit Pp1v", () => setup2, new[] { new DetectionSpan("Pqlb", At("St3r", "b", 99.279), At("S1nb", "a", 50.434)), new DetectionSpan("Pp1v", At("St3r", "b", 38.366), At("St3r", "a", 344.392)), new DetectionSpan("Pcau", At("St3r", "a", 404.916), At("Ssay", "a", 48.513)) }, CircuitKey.Native("Pp1v"), null, 0, 0, 0, 0, Array.Empty<string>()),
