@@ -63,12 +63,14 @@ public sealed class CaptionMeasure {
     /// <param name="lineHeight">The height the text needs to draw one line of the caption, which a place's text box needs as well.</param>
     /// <param name="minimumTextWidth">The width of the caption's longest word, capped at the label width limit, which a place's
     /// text box needs so that no word breaks inside.</param>
+    /// <param name="fragmentWidth">The width of the caption's first characters, never more than its longest word, which a
+    /// fallback place's text box needs so that it shows a readable fragment instead of a stack of characters.</param>
     public CaptionMeasure(double width, double naturalWidth, Func<double, double> heightAt, double paddingX = 0, double paddingY = 0,
-        double ellipsisWidth = 0, double lineHeight = 0, double minimumTextWidth = 0) {
+        double ellipsisWidth = 0, double lineHeight = 0, double minimumTextWidth = 0, double fragmentWidth = 0) {
         Width = width; NaturalWidth = Math.Max(width, naturalWidth);
         HeightAt = heightAt ?? throw new ArgumentNullException(nameof(heightAt));
         PaddingX = paddingX; PaddingY = paddingY; EllipsisWidth = ellipsisWidth; LineHeight = lineHeight;
-        MinimumTextWidth = minimumTextWidth;
+        MinimumTextWidth = minimumTextWidth; FragmentWidth = Math.Min(fragmentWidth, minimumTextWidth);
     }
     public double Width { get; }
     public double NaturalWidth { get; }
@@ -78,6 +80,7 @@ public sealed class CaptionMeasure {
     public double EllipsisWidth { get; }
     public double LineHeight { get; }
     public double MinimumTextWidth { get; }
+    public double FragmentWidth { get; }
 }
 
 /// <summary>Where a row's full caption goes: always inside one uncovered area, and clipped when no area holds all of it.</summary>
@@ -189,8 +192,9 @@ public static class WorldPick {
     /// the caption. Among them, a caption that fits whole at the label width limit comes first: under the list, else over it,
     /// else in the nearest place, each wrapped at the place's width. Next comes a caption widened past the limit that fits
     /// whole, in the widest place. Else the caption is clipped in the place that shows the most text inside the padding. When
-    /// no place holds the longest word, the widest place whose text box holds the ellipsis and one line takes the caption.
-    /// The result never covers the list or a window; it is empty when no place shows one line.
+    /// no place holds the longest word, the widest place whose text box holds the ellipsis, one line and a readable fragment of
+    /// the caption takes it, so that the caption never becomes a stack of characters. The result never covers the list or a
+    /// window; it is empty when no place holds that fragment on one line.
     /// </summary>
     public static CaptionPlacement CaptionArea(ScreenRect list, ScreenRect row, CaptionMeasure caption, ScreenRect room,
         IEnumerable<ScreenRect> available, double gap) {
@@ -220,7 +224,8 @@ public static class WorldPick {
             ?? words.Where(candidate => candidate.Whole)
                 .OrderByDescending(candidate => candidate.Rect.Width).ThenBy(candidate => candidate.Distance).FirstOrDefault()
             ?? words.OrderByDescending(candidate => candidate.Text).ThenBy(candidate => candidate.Distance).FirstOrDefault()
-            ?? readable.OrderByDescending(candidate => candidate.Rect.Width).ThenByDescending(candidate => candidate.Whole)
+            ?? readable.Where(candidate => candidate.Rect.Width - caption.PaddingX >= caption.FragmentWidth)
+                .OrderByDescending(candidate => candidate.Rect.Width).ThenByDescending(candidate => candidate.Whole)
                 .ThenByDescending(candidate => candidate.Text).ThenBy(candidate => candidate.Distance).FirstOrDefault();
         if (chosen != null) return new CaptionPlacement(chosen.Rect, !chosen.Whole);
         var x = Clamp(row.X, room.X, room.Right);

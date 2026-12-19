@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.World.Overlay;
 internal sealed class OverlayChoiceList {
     const string Ellipsis = "\u2026";
     const float StripeWidth = 3, StripeInset = 4, MinimumHandle = 16, TipPadX = 8, TipPadY = 5, TipGap = 2;
-    const int MeasuredLimit = 256;
+    const int MeasuredLimit = 256, FragmentLength = 12;
     readonly OverlayCanvas canvas;
     readonly OverlayLayer layer;
     readonly OverlayChoiceStyle style;
@@ -34,7 +34,7 @@ internal sealed class OverlayChoiceList {
     float scroll, maxScroll, grab, heldAt, rowHeight, fontSize, scale;
     bool dragging;
     string? tipShown;
-    (string? Text, float Size, float Width) longestWord;
+    (string? Text, float Size, float Word, float Fragment) captionWords;
     (string Text, double Requested, float Size, long X, long Y, long Width, long Height)? tipLogged;
 
     internal Rect Bounds { get; private set; }
@@ -191,17 +191,19 @@ internal sealed class OverlayChoiceList {
         var natural = Mathf.Max(1f, Mathf.Ceil(LaidOut(text, Unbounded).Width + 2 * TipPadX));
         var ellipsis = LaidOut(Ellipsis, Unbounded).Width;
         var line = Mathf.Ceil(LaidOut(text, Unbounded).LineHeight);
-        var word = Mathf.Min(LongestWord(text), Mathf.Max(0, limit - 2 * TipPadX));
+        var (longest, fragment) = Words(text);
+        var word = Mathf.Min(longest, Mathf.Max(0, limit - 2 * TipPadX));
         return new CaptionMeasure(Mathf.Min(limit, natural), natural, wrapped => CaptionHeight(text, (float)wrapped), 2 * TipPadX,
-            2 * TipPadY, ellipsis, line, word);
+            2 * TipPadY, ellipsis, line, word, fragment);
     }
 
-    float LongestWord(string text) {
-        if (longestWord.Text == text && longestWord.Size == fontSize) return longestWord.Width;
+    (float Longest, float Fragment) Words(string text) {
+        if (captionWords.Text == text && captionWords.Size == fontSize) return (captionWords.Word, captionWords.Fragment);
         var widest = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Select(word => LaidOut(word, Unbounded).Width).DefaultIfEmpty(0).Max();
-        longestWord = (text, fontSize, widest);
-        return widest;
+        var fragment = LaidOut(text.Substring(0, Math.Min(FragmentLength, text.Length)), Unbounded).Width;
+        captionWords = (text, fontSize, widest, fragment);
+        return (widest, fragment);
     }
 
     const float Unbounded = 32767;
@@ -282,6 +284,7 @@ internal sealed class OverlayChoiceList {
         PatcherLog.Debug("World choice list caption: requested width " + Tenths(caption.Width) + " (natural " + Tenths(caption.NaturalWidth)
             + "), chosen " + Tenths(place.Width) + " x " + Tenths(place.Height) + " at " + Tenths(place.X) + ", " + Tenths(place.Y)
             + ", measured height " + Tenths(measured) + ", longest word " + Tenths(caption.MinimumTextWidth)
+            + ", fragment " + Tenths(caption.FragmentWidth)
             + " (" + lines + " lines), drawn " + drawn + " lines, truncated " + (truncated ? "yes" : "no")
             + ", clipped by placement " + (placement.Clipped ? "yes" : "no") + ".");
     }
