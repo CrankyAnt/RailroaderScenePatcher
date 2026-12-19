@@ -759,7 +759,7 @@ internal sealed class NativePresentation : IDisposable {
         if (disposed) return;
         if (openOnTick && (AutoOpenReady == null || AutoOpenReady())) {
             openOnTick = false;
-            if (!IsOpen) { Toggle(); try { Logged?.Invoke(WindowState("opened as it was when the Map Editor was left")); } catch { } }
+            if (!IsOpen) { Toggle(); try { Logged?.Invoke(WindowState("reopened because it was open when you left the Map Editor")); } catch { } }
         }
         Layout(false);
         compact.Tick();

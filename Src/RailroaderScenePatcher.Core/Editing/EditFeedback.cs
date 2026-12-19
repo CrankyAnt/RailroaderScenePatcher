@@ -49,7 +49,7 @@ internal sealed class EditFeedback {
 
     internal static string EditResult(string action, bool unchanged, bool reverted, string? completed) =>
         unchanged ? UnchangedResult
-        : reverted ? action + " completed. This matches the value the object has without this mod, so Scene Patcher cleared the mod value."
+        : reverted ? action + " completed. Scene Patcher cleared the mod value because the new value matches the one the object has without this mod."
         : completed ?? action + " completed.";
 
     internal static (string Text, StatusTone Tone) GizmoResult(Outcome? outcome, bool pad) =>

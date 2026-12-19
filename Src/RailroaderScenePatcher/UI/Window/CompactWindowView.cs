@@ -165,7 +165,7 @@ internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspe
         BindingLine(builder);
         if (worldInteraction.HasPickedBinding) {
             var pickedText = CompactWindowLayout.LocationText(bindingFields(), ReferenceStatus.Observed);
-            ScenePatcherUi.Line(builder, "<style=FieldLabel>PICKED</style> " + ScenePatcherUi.Tint(ScenePatcherUi.Green, pickedText), "Picked track location", "Picked track location ready for Set: " + pickedText + ".", ScenePatcherUi.LineHeight);
+            ScenePatcherUi.Line(builder, "<style=FieldLabel>PICKED</style> " + ScenePatcherUi.Tint(ScenePatcherUi.Green, pickedText), "Picked track location", "Click Set to use this track location: " + pickedText + ".", ScenePatcherUi.LineHeight);
         } else if (IsPad) EnabledLine(builder, selected);
         else PositionOnlyLine(builder);
         if (IsPad) ScenePatcherUi.Field(builder, "Pad length", selected.PadLength.HasValue ? CrossingPadScene.DisplayLength(selected.PadLength) + " m" : "Unknown");
@@ -246,7 +246,7 @@ internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspe
         var locationText = picked ? CompactWindowLayout.LocationText(bindingFields(), ReferenceStatus.Observed) : ui.StoredBindingReadout();
         ScenePatcherUi.Line(builder, "<style=FieldLabel>" + (picked ? "PICKED LOCATION" : "TRACK LOCATION") + "</style> " + (picked ? ScenePatcherUi.Tint(ScenePatcherUi.Green, locationText) : ScenePatcherUi.Literal(locationText)),
             picked ? "Picked track location" : "Track location",
-            (picked ? "Picked track location ready for Set: " : "Track binding: ") + locationText + ".", ScenePatcherUi.LineHeight);
+            (picked ? "Click Set to use this track location: " : "Track binding: ") + locationText + ".", ScenePatcherUi.LineHeight);
     }
 
     static void EnabledLine(UIPanelBuilder builder, SceneObservation selected) {

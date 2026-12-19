@@ -163,7 +163,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             var filters = new[] {
                 (OutlinerFilter.All, InventoryPresentationState.AllFilter, "Show all objects."),
                 (OutlinerFilter.Changed, InventoryPresentationState.ChangedFilter, "Show the objects this mod changes."),
-                (OutlinerFilter.Disabled, InventoryPresentationState.DisabledFilter, "Show the disabled objects. An object that is only inactive because its parent is disabled isn't shown."),
+                (OutlinerFilter.Disabled, InventoryPresentationState.DisabledFilter, "Show disabled objects. Exclude objects that are inactive only because their parent is disabled."),
                 (OutlinerFilter.Problems, InventoryPresentationState.ProblemsFilter, "Show objects with detected problems.")
             };
             foreach (var (kind, caption, tip) in filters) {
@@ -331,6 +331,6 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         var divider = NativePresentation.DividerWidth + 26;
         Width = InventoryPresentationState.FitWidth(widths, RowDecoration, ui.LivePresentation.ContentWidth, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
         var wanted = InventoryPresentationState.FitWidth(widths, RowDecoration, 100000, MinimumWidth, ScenePatcherUi.InspectorMinimumWidth, divider);
-        if (wanted > width + 0.5f) feedback.Report(FitPlace, "Most names need " + Mathf.RoundToInt(wanted) + " px. The column stops at " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
+        if (wanted > width + 0.5f) feedback.Report(FitPlace, "Most names need " + Mathf.RoundToInt(wanted) + " px. The column is limited to " + Mathf.RoundToInt(width) + " px. Widen the window to show more.", StatusTone.Warning);
     }
 }

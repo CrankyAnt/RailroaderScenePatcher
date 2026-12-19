@@ -25,7 +25,7 @@ public static class WindowGuidance {
     internal const string FocusFailed = "The camera couldn't move to the selection. " + RefreshAndInspect;
     public const string CancelAndStartAgain = "Cancel and start a new selection.";
     public const string SelectAgain = "Select it again.";
-    public const string EnterTrackLocation = "Enter the segment ID, end a or b, and a distance. Use a decimal point.";
+    public const string EnterTrackLocation = "Enter the segment ID, the end (a or b), and a distance. Use a decimal point.";
     public const string EnterPlacement = "Enter a number in each of the six fields. Use a decimal point.";
     public const string EnterByHand = "Type the end and distance.";
     public const string SelectActionAgain = "Select the action again.";

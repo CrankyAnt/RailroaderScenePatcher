@@ -171,7 +171,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             var refresh = ui.Button(row, "Refresh", act.Refresh);
             refreshButton = refresh.RectTransform;
             if (filePanel.Locked) ScenePatcherUi.AllowDuringRepair(refresh.RectTransform);
-            refresh.Tooltip("Refresh", "Read the scene and the scene patch files of the enabled mods again, without applying changes.");
+            refresh.Tooltip("Refresh", "Reread the scene and the enabled mods' scene patch files without applying changes.");
             DrawLamp(row, fit, filePanel.Locked ? "Paused" : stale ? "Stale" : "Current", !filePanel.Locked && !stale, InventoryWord,
                 filePanel.Locked ? FilePanelState.Reason(filePanel.Kind) : InventoryPresentationState.Notice(Inspected.Inventory, Inspected.ScenePatchFilesStale));
             DrawLamp(row, fit, unsaved ? "Unsaved" : saveAvailable ? "Saved" : "Blocked", saveAvailable && !unsaved, SaveWord, saveText);
@@ -475,7 +475,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }
         if (selected.FamilyId == FamilyId.BridgeConstruction) {
             ScenePatcherUi.Section(builder, "Use in the game");
-            ScenePatcherUi.PlainLabel(builder, "This controller uses its construction segments' state to show or hide the objects it lists, such as bridge steel and abutments.");
+            ScenePatcherUi.PlainLabel(builder, "This controller shows or hides the objects it lists, such as bridge steel and abutments, based on the state of its construction segments.");
             ScenePatcherUi.PlainLabel(builder, "If you rebuild the track, set the construction segments again on the Connections tab.");
         }
         ScenePatcherUi.Section(builder, "State");
@@ -636,7 +636,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + (World.PreparedSnap != null ? "Click Apply to move the object to this position."
                 : offered != null ? "Click Confirm to select this candidate, then click Apply to move the object."
                 : World.ChoosingSnap ? "Select a track or endpoint in the world."
-                : "Click Track or Node and select it in the world. Click Confirm, then Apply.") + "</style>");
+                : "Click Track or Node, then select a track or endpoint in the world. Click Confirm, then click Apply.") + "</style>");
         } else {
             FollowingPlacement? following = null;
             if (block == null && World.FollowsTracks) following = Inspected.Following;
@@ -649,7 +649,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (following == null && picked == null) ScenePatcherUi.Field(builder, "Following", "Nothing");
             ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + (picked != null ? "Click Start to keep the object's placement relative to the selected track or endpoint."
                 : following != null ? "Click Stop to end following, or click Track or Node to follow a different track or endpoint."
-                : "Click Track or Node and select it in the world. Click Confirm, then Start.") + "</style>");
+                : "Click Track or Node, then select a track or endpoint in the world. Click Confirm, then click Start.") + "</style>");
         }
     }
 
@@ -753,7 +753,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal UiAct[] ReplacementActs() {
         if (Inspected.Selected is not { } selected) return Array.Empty<UiAct>();
         var busy = Save.EditBlock ?? (World.SelectionAvailable ? ChoiceBlock : "World selection is unavailable.");
-        if (IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields take the segment and the distance of the click from end a.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
+        if (IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields show the segment and the distance from end a to the point you clicked.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
         if (Inspected.HoldsConstructionSegments) return new[] { ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
         var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
         var reason = selected.FamilyId == FamilyId.StarterPlacement ? "Set this marker's track location with Set track location."
@@ -1086,7 +1086,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                     return new[] {
                         ScenePatcherUi.Slot("Track", "Choose the track to snap to.", unavailable, () => act.BeginSnap(SelectionKind.TrackSegment)),
                         ScenePatcherUi.Slot("Node", "Choose the endpoint to snap to.", unavailable, () => act.BeginSnap(SelectionKind.TrackNode)),
-                        ScenePatcherUi.Slot("Apply", "Move the object once to the snap position. Rotation and binding stay.", unprepared, act.ApplySnap),
+                        ScenePatcherUi.Slot("Apply", "Move the object once to the snap position without changing its rotation or binding.", unprepared, act.ApplySnap),
                         ScenePatcherUi.Slot(DiscardPrepared, "Discard the prepared snap. The object stays where it is.", unprepared, act.DiscardSnap, "Discard prepared snap") };
                 } else {
                     var unavailable = block ?? (!World.FollowsTracks ? "Follow is unavailable in this game build." : null);
@@ -1130,7 +1130,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 var activity = selected == null ? null : Unavailable(SupportedEdits.Activity);
                 var acts = new[] {
                     ScenePatcherUi.Slot(enabled ? "Disable" : "Enable", enabled ? "Disable this object." : "Enable this object.", activity ?? block, () => { var enable = !enabled; EditTarget(identity, PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", target => SessionEdits.Edit(target, null, enable)); }, other: enabled ? "Enable" : "Disable"),
-                    ScenePatcherUi.Slot(ClearActivity, "Clear this mod's activity setting to restore the object's activity without it.", block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue),
+                    ScenePatcherUi.Slot(ClearActivity, "Clear this mod's activity setting and restore the state the object would have without it.", block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue),
                         () => EditTarget(identity, PatcherBehaviour.ActivityPlace, "Clearing the activity's mod value", SessionEdits.ClearActivity)),
                     duplicatePanel.DuplicateAct() };
                 return withDuplicate ? acts : acts.Take(acts.Length - 1).ToArray();
@@ -1148,10 +1148,10 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Set where the front of the car cut starts. The patcher checks the whole cut first. The marker object stays in place.", null, ApplyStarterLocation, "Set track location"),
                     () => EnteredEditValues.FieldReason(block, editFields.Binding, act.CurrentBinding(), EnteredEditValues.SameLocation, EnteredEditValues.BindingIds)),
                 ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", block ?? StarterPlacements.NoDetach, () => { }, "Detach track location"),
-                ScenePatcherUi.Slot(ClearLocation, "Clear this mod's track location to restore the marker's location without it.", block ?? EditReasons.ClearLocationReason(Inspected.HasStarterTrack),
+                ScenePatcherUi.Slot(ClearLocation, "Clear this mod's track location and restore the one the marker would use without this setting.", block ?? EditReasons.ClearLocationReason(Inspected.HasStarterTrack),
                     () => EditTarget(identity, PatcherBehaviour.BindingPlace, "Clearing the track location's mod value", SessionEdits.ClearStarterTrack)),
                 World.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current track location in the fields.", null, act.CancelPickedBinding) :
-                ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", block ?? (picked ? null : "Choose a segment with Segment and confirm it first."), () => { if (confirmedTrack?.Identifier is not { } id) return; editFields.Binding[0] = id; padBinding.UseFields(); }, "Picked segment"));
+                ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", block ?? (picked ? null : "Click Segment to choose a segment, then confirm it."), () => { if (confirmedTrack?.Identifier is not { } id) return; editFields.Binding[0] = id; padBinding.UseFields(); }, "Picked segment"));
         }
         if (Inspected.HoldsConstructionSegments) {
             var current = Inspected.CurrentSegments;
@@ -1161,7 +1161,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 ScenePatcherUi.Typed(ScenePatcherUi.Slot("Set", "Use the entered segments' construction state to show or hide bridge parts. The bridge stays in place.", null, ApplySegments, "Set construction segments"),
                     () => ConstructionSegmentEditing.SegmentsReason(block, editFields.Segments[0], current)),
                 ScenePatcherUi.Slot("Detach", "Detach the construction from its segments.", block ?? ConstructionSegmentEditing.SegmentDetachReason, () => { }, "Detach construction segments"),
-                ScenePatcherUi.Slot(ConstructionSegmentEditing.ClearSegments, "Clear this mod's construction segments to restore the segments the bridge uses without this setting.", block ?? ConstructionSegmentEditing.ClearSegmentsReason(Inspected.HasConstructionSegments),
+                ScenePatcherUi.Slot(ConstructionSegmentEditing.ClearSegments, "Clear this mod's construction segments and restore the ones the bridge would use without this setting.", block ?? ConstructionSegmentEditing.ClearSegmentsReason(Inspected.HasConstructionSegments),
                     () => EditTarget(identity, PatcherBehaviour.SegmentsPlace, "Clearing the construction segments value", target => SessionEdits.SetConstructionSegments(target, null))),
                 ScenePatcherUi.Slot("Picked", "Add the confirmed segment to the segments field and remove segments that no longer exist.", block ?? (pickedSegment ? null : "Click Segment to choose a segment, then confirm it."),
                     () => { if (chosen?.Identifier is not { } id) return; editFields.Segments[0] = ConstructionSegmentEditing.AddSegment(editFields.Segments[0], id, act.Selected()?.MissingConstructionSegments); ui.FieldsChanged(); }, "Picked segment"));
@@ -1175,7 +1175,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
                 () => EnteredEditValues.FieldReason(unavailable, editFields.Binding, act.CurrentBinding(), EnteredEditValues.SameBinding, EnteredEditValues.BindingIds)),
             ScenePatcherUi.Slot("Detach", "Detach the marker from its track.", unavailable ?? (pad ? "A crossing pad can't be detached. To hide it, disable it on the Object tab." : act.CurrentBinding()[0].Length == 0 ? EnteredEditValues.AlreadyDetached : null),
                 () => EditTarget(identity, PatcherBehaviour.BindingPlace, "Track detachment", target => SessionEdits.Bind(target, MarkerBinding.Detached)), "Detach binding"),
-            ScenePatcherUi.Slot(ClearBinding, "Clear this mod's binding to restore the marker's binding without this setting.", unavailable ?? EditReasons.ClearBindingReason(Inspected.HasTrackBinding),
+            ScenePatcherUi.Slot(ClearBinding, "Clear this mod's binding and restore the one the marker would use without this setting.", unavailable ?? EditReasons.ClearBindingReason(Inspected.HasTrackBinding),
                 () => EditTarget(identity, PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", target => SessionEdits.Bind(target, null))),
             World.HasPickedBinding ? ScenePatcherUi.Slot("Cancel", "Restore the current binding in the fields.", null, act.CancelPickedBinding) :
             ScenePatcherUi.Slot("Picked", "Fill the segment field with the confirmed segment.", unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."), () => { if (confirmed?.Identifier is not { } id) return; editFields.Binding[0] = id; padBinding.UseFields(); }, "Picked segment"));

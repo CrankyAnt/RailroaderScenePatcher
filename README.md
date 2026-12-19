@@ -37,7 +37,7 @@ See the [modder manual](docs/guides/scene-patches/modder-manual.md) for editing 
 
 If multiple mods change the same existing scene object, the **Log** shows an overlap notice with the object and the mods. The patcher applies the scene patch files in Railroader's load order. Check the mods' descriptions to see whether their changes conflict.
 
-On some maps, the game creates every scene object the patcher checks while the map is running. The patcher lists no objects to edit on those maps, and its window explains why.
+On some maps, all the scene objects the patcher checks are created by the game while the map is running. The patcher lists no objects to edit on those maps, and its window explains why.
 
 ## Diagnostics
 
@@ -47,9 +47,9 @@ For more detail, open **Preferences** and select the **Mods** tab. In the **Scen
 
 ## Report an issue
 
-Follow any reporting instruction in the warning. If a scene patch file contains an invalid definition, contact the author of the mod that supplied it. The warning may include the author's name and the mod's website. For a patcher fault or a failure with an unknown cause, report the issue through [GitHub Issues](https://github.com/CrankyAnt/RailroaderScenePatcher/issues). A warning about a scene patch file for a different map has no reporting instruction.
+Follow any instructions in the warning for reporting the issue. If a scene patch file contains an invalid definition, contact the author of the mod that supplied it. The warning may include the author's name and the mod's website. For a patcher fault or a failure with an unknown cause, report the issue through [GitHub Issues](https://github.com/CrankyAnt/RailroaderScenePatcher/issues). Warnings about scene patch files for a different map don't include reporting instructions.
 
-Include the full warning. It names the supplying mod, gives its ID and version when available, and lists the error and the patcher and game versions. If an operation failed, it identifies the operation and any object the patcher found.
+Include the full warning. It names the supplying mod and gives its ID and version when available. It also shows the error, the patcher version, and the game version. If an operation failed, it identifies the operation and any object the patcher found.
 
 In your report, include the map you loaded, your Railroader and patcher versions, your operating system, the other mods you have installed, and the steps to reproduce the issue. If you collected a Player log, attach the relevant part. Remove personal information from any warning or log before sharing it.
 

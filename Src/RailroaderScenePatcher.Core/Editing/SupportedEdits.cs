@@ -135,7 +135,7 @@ internal static class ObjectOperations {
     internal const string MastOperations = "Move, rotate, enable, or disable this mast with its light and gate.";
     internal const string BellOperations = "Move, rotate, enable, or disable this bell.";
     internal static readonly string DetectionSpanOperations = NotEditable("Edit coverage on the crossing controller's Connections tab.");
-    internal const string MilepostOperations = "Move, rotate, enable, disable, or change the milepost's track binding.";
+    internal const string MilepostOperations = "Move, rotate, enable, or disable the milepost, or change its track binding.";
     internal const string PadOperations = "Change the pad's track location to move it. You can also enable or disable it.";
 
     internal const string GroupEnableReason = "Clear activity restores track group control";
@@ -200,6 +200,6 @@ internal static class ObjectOperations {
     internal static Refusal? ActivityRefusal(bool enable, bool followsGroup) =>
         enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
     internal static string TrackGroup(bool editable) => editable
-        ? "Activity follows the track group. Disable keeps it inactive. Clear activity returns control to the track group."
+        ? "Activity follows the track group. Click Disable to keep the object inactive. Click Clear activity to return control to the track group."
         : "Activity follows the track group.";
 }
