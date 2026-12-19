@@ -165,7 +165,7 @@ internal sealed class ModObjectWorld : ModObjectHost {
         while (parent != null && SceneHierarchy.PathOf(parent) != within) parent = parent.parent;
         var above = parent == null ? null : SceneHierarchy.PathOf(parent);
         if (from.scene.name != identity.Scene || above != within)
-            throw new InvalidOperationException("The mod object's scene path must be beside its source. " + ModObjects.TargetShape);
+            throw new InvalidOperationException("The target path must place the mod object directly below one of the objects above its source, in the same scene. " + ModObjects.TargetShape);
         var name = above == null ? identity.Path : identity.Path.Substring(above.Length + 1);
         var map = new Vector3(Checked(placement.Position[0]), Checked(placement.Position[1]), Checked(placement.Position[2]));
         var rotation = CopyRotation(placement);

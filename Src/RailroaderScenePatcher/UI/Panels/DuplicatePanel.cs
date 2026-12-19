@@ -104,7 +104,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     internal RectTransform EmptyHeading(UIPanelBuilder builder) {
         var label = CrossingNodeLabel();
         var identity = outliner.CrossingNode?.Identity;
-        var reference = identity == null ? null : ReferenceReadout.Target(identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory()?.IsStale == true));
+        var reference = identity == null ? null : ReferenceReadout.SceneObject(identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory()?.IsStale == true));
         return ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.EmptyHeading(label)), "Object", DuplicateState.EmptyHeadingTooltip(label, reference));
     }
 
@@ -125,7 +125,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
         try {
             if (attachment() is not { } editor) throw new InvalidOperationException(NoEditing);
             var outcome = editor.Session.Remove(identity, null, choice);
-            if (!outcome.Applied) { refused = outcome.Error; if (refused == null) { refused = "The crossing could not be removed."; tone = StatusTone.Bad; } }
+            if (!outcome.Applied) { refused = outcome.Error; if (refused == null) { refused = "The patcher doesn't know the cause. " + PatcherLog.ReportToAuthor; tone = StatusTone.Bad; } }
         }
         catch (Exception e) { refused = PatcherLog.Reason(e); }
         if (refused != null) feedback.Report(DuplicatePlace, "Couldn't remove the crossing. " + refused.TrimEnd('.') + ".", tone);
@@ -211,7 +211,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
 
     internal void Draw(UIPanelBuilder builder) {
         if (duplicate.Source is not { } source) return;
-        ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(SourceName(source))), DuplicatePlace.Name, ReferenceReadout.Target(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
+        ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(DuplicateState.Title(SourceName(source))), DuplicatePlace.Name, ReferenceReadout.SceneObject(source.Identity, ReferenceStatus.Observed)).Height(ScenePatcherUi.RowHeight);
         ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(InventoryPresentationState.ShownFamily(source, OutlinerGrouping.StandsAlone(inventory()?.Entries, source))) + "   " + DuplicateState.NotPlaced, "State", null, ScenePatcherUi.RowHeight);
         ScenePatcherUi.Heading(builder, "Object", null, null).Height(30);
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content => {
@@ -220,7 +220,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
             for (var i = 0; i < duplicate.MastChoices.Count; i++) {
                 var controller = duplicate.MastChoices[i];
                 var label = SelectionOffers.Shortened(ModObjects.NameOf(controller.Path));
-                var reference = ReferenceReadout.Target(controller, ReferenceStatus.Observed);
+                var reference = ReferenceReadout.SceneObject(controller, ReferenceStatus.Observed);
                 if (ReferenceEquals(controller, duplicate.SelectedMastController))
                     ScenePatcherUi.Field(content, "Crossing controller", ScenePatcherUi.Breakable(reference));
                 else

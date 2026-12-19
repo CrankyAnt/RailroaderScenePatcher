@@ -194,6 +194,9 @@ internal sealed class InventoryPresentationState {
         return (float)Math.Round(Math.Max(minimum, Math.Min(name + decoration, cap)));
     }
 
+    internal const string StaleWord = "Stale";
+    internal const string StaleNotice = "The window may be out of date, including values marked (not checked). " + WindowGuidance.ClickRefresh;
+
     internal static string Notice(SceneInventory? inventory, bool definitionsStale) {
         if (inventory != null && !inventory.IsStale && !definitionsStale) return "The outliner is up to date. You can inspect and edit objects.";
         var refuses = inventory == null || inventory.IsStale;
@@ -221,7 +224,7 @@ internal sealed class InventoryPresentationState {
         "This object's ground mask shapes terrain and vegetation. Moving or disabling the object changes the terrain.";
     internal const string ConstructionDependency =
         "Construction: the game shows or hides parts of this bridge by the construction state of its track segments.";
-    const string MarkerGroupUse = "Moving the group keeps its track marker bindings. Disabling it unregisters its markers.";
+    const string MarkerGroupUse = "Moving the group keeps its track marker bindings. You can't enable or disable a group that contains track markers.";
 
     internal enum DecorativeUse { None, Group, Part, Object }
 
@@ -264,7 +267,7 @@ internal sealed class InventoryPresentationState {
         if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing) return new InGameUse(CrossbuckUse);
         if (category != SceneObjectCategories.IndustryProps && category != SceneObjectCategories.LoadingDocks && category != SceneObjectCategories.StorageDisplay)
             return InGameUse.Of(standsAlone ? DecorativeUse.Object : part ? DecorativeUse.Part : DecorativeUse.Group);
-        return new InGameUse("Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " The game still shows the storage piles." : ""));
+        return new InGameUse("Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " The storage piles move with it and disappear when you disable it." : ""));
     }
 
     internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
@@ -284,12 +287,13 @@ internal sealed class InventoryPresentationState {
 
     internal static string StorageName(string? industry, string? load, string? industryComponentId, string? loadId) =>
         industry != null && load != null && !String.IsNullOrWhiteSpace(industry) && !String.IsNullOrWhiteSpace(load)
-            ? LowerFirst(load) + " storage of " + industry : "storage of load " + loadId + " at industry component " + industryComponentId;
+            ? "the " + LowerFirst(load) + " in storage at " + industry : "load " + loadId + " in storage at industry component " + industryComponentId;
 
     static string LowerFirst(string word) => word.Length > 1 && Char.IsUpper(word[1]) ? word : Char.ToLowerInvariant(word[0]) + word.Substring(1);
 
     internal const string PartFamily = "Part";
     internal const string GroupFamily = "Group";
+    internal const string CrossbuckFamily = "Crossbuck";
     internal const string StandaloneFamily = "Scene object";
     internal const string SelectGroupTip = "Inspect this part's group of scene objects.";
 
@@ -305,7 +309,7 @@ internal sealed class InventoryPresentationState {
     internal static string? ShownFamily(SceneObservation? entry, bool standsAlone = false) => entry?.FamilyId switch {
         null => null,
         FamilyId.ChildObject => standsAlone ? StandaloneFamily : PartFamily,
-        FamilyId.SceneObject => GroupFamily,
+        FamilyId.SceneObject => entry.Crossbuck ? CrossbuckFamily : GroupFamily,
         _ => entry.Family,
     };
 

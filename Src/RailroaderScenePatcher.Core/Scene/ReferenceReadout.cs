@@ -57,9 +57,15 @@ public static class ReferenceReadout {
         return Location(from, fromStatus) + " to " + Location(to, toStatus);
     }
 
-    public static string Target(TargetIdentity? target, ReferenceStatus status, string? field = null) {
-        if (target == null) return "Unknown";
-        var name = Component(target.Scene + "/" + target.Path, target.Component, field);
+    /// <summary>The object with its component type, as the scene patch file identifies it.</summary>
+    public static string Target(TargetIdentity? target, ReferenceStatus status, string? field = null) =>
+        target == null ? "Unknown" : Keyed(target, Component(target.Scene + "/" + target.Path, target.Component, field), status);
+
+    /// <summary>The object without its component type, for captions and messages.</summary>
+    public static string SceneObject(TargetIdentity? target, ReferenceStatus status) =>
+        target == null ? "Unknown" : Keyed(target, target.Scene + "/" + target.Path, status);
+
+    static string Keyed(TargetIdentity target, string name, ReferenceStatus status) {
         if (target.PadMarkerId != null) name += " (pad marker ID " + target.PadMarkerId + ")";
         if (target.MarkerId != null) name += " (" + Id(ReferenceKind.Marker, target.MarkerId, ReferenceStatus.Observed) + ")";
         if (target.MapPosition != null) name += " (at " + DisplayText.Number(target.MapPosition[0]) + ", " + DisplayText.Number(target.MapPosition[1]) + ")";
@@ -72,8 +78,7 @@ public static class ReferenceReadout {
     internal static string HierarchyObject(string relative, ReferenceStatus status) =>
         (relative.Length == 0 ? "This object" : relative) + Suffix(status);
 
-    public static string TargetPath(string sceneAndPath, string? component, ReferenceStatus status) =>
-        Component(sceneAndPath, component, null) + Suffix(status);
+    public static string SceneObjectPath(string sceneAndPath, ReferenceStatus status) => sceneAndPath + Suffix(status);
 
     static string Component(string path, string? component, string? field) => path
         + (String.IsNullOrEmpty(component) ? "" : " [" + component + "]")
@@ -84,7 +89,7 @@ public static class ReferenceReadout {
 
     public static string Selection(SelectionIdentity? selection, ReferenceStatus status) {
         if (selection == null) return "None";
-        return selection.Target != null ? Target(selection.Target, status)
+        return selection.Target != null ? SceneObject(selection.Target, status)
             : Id(selection.Kind == SelectionKind.TrackNode ? ReferenceKind.Node : ReferenceKind.Segment, selection.Identifier, status);
     }
 
@@ -132,7 +137,7 @@ public static class ReferenceReadout {
         switch (status) {
             case ReferenceStatus.Missing: return " (missing)";
             case ReferenceStatus.Ambiguous: return " (ambiguous)";
-            case ReferenceStatus.Unverified: return " (unverified)";
+            case ReferenceStatus.Unverified: return " (not checked)";
             default: return "";
         }
     }
@@ -171,7 +176,7 @@ public sealed class HierarchyReference {
         HierarchyReferenceKind.Component => "Component ",
         HierarchyReferenceKind.ConstructionTarget => "Construction target ",
         HierarchyReferenceKind.GeneratedPadObject => "Generated pad object ",
-        HierarchyReferenceKind.RuntimeReferrer => "Referenced at runtime by ",
+        HierarchyReferenceKind.RuntimeReferrer => "While the game runs, referenced by ",
         HierarchyReferenceKind.Referrer => "Referenced by ",
         HierarchyReferenceKind.RuntimeComponent => "Runtime component ",
         HierarchyReferenceKind.RuntimeObject => "Runtime object ",
@@ -275,7 +280,7 @@ public sealed class ObservedReference {
     public string Display(bool stale = false) {
         var current = ReferenceReadout.Current(Status, stale);
         if (Location != null) return ReferenceReadout.Location(Location.Segment, Location.End, Location.Distance, current);
-        if (Target != null) return ReferenceReadout.Target(Target, current);
+        if (Target != null) return ReferenceReadout.SceneObject(Target, current);
         if (Id != null) return ReferenceReadout.Id(Kind, Id, current, captionNamesKind: true);
         return Absence switch {
             ReferenceAbsence.Unknown => "Unknown",

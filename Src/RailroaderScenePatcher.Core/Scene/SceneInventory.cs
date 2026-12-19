@@ -411,7 +411,7 @@ public sealed class SceneInventory {
     public IReadOnlyList<TargetIdentity> RemovalTargets(SceneObservation entry) =>
         OutlinerGrouping.DissolvedGroupOf(Entries, entry) is { } group ? new[] { entry.Identity, group.Identity } : new[] { entry.Identity };
     public bool IsStale { get; private set; } = true;
-    public const string StaleRefusal = "The inventory is stale";
+    public const string StaleRefusal = "The outliner is out of date";
     public string? StaleReason { get; private set; } = "not yet scanned";
     readonly Func<IReadOnlyList<SceneObservation>, IEnumerable<object>>? beforeCommit;
     public SceneInventory(IInspectionScene scene, Func<IReadOnlyList<SceneObservation>, IEnumerable<object>>? beforeCommit = null) {
@@ -429,13 +429,13 @@ public sealed class SceneInventory {
     public bool RefreshInProgress => refresh != null;
     public int CompletedPasses { get; private set; }
     public InspectedTarget PinAfterPass(SceneObservation entry, int passesBefore, bool validateEvery = false) {
-        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
+        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + ". " + WindowGuidance.RefreshAndInspect);
         if (CompletedPasses <= passesBefore) throw new InvalidOperationException("The patcher hasn't finished checking the scene for this edit");
         if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry) { ComparedNow = !validateEvery };
     }
     public InspectedTarget PinCompared(SceneObservation entry) {
-        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
+        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + ". " + WindowGuidance.RefreshAndInspect);
         if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The object you inspected is no longer in the current inventory. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
@@ -556,7 +556,7 @@ public sealed class SceneInventory {
     }
     public InspectedTarget Pin(SceneObservation entry) {
         CheckFreshness();
-        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
+        if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + ". " + WindowGuidance.RefreshAndInspect);
         if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The current inventory doesn't include the entry you inspected. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
@@ -598,7 +598,7 @@ public sealed class SceneInventory {
             var entry = Entries[i];
             if (SameObject(entry, current)) comparison.SameObjectObservations[i] = current;
             if (entry.Matches(current) && ++comparison.Matches[i] > 1 && stopOnDuplicate)
-                MarkStale(entry.Identity.Label + " matches " + comparison.Matches[i] + " objects");
+                MarkStale(entry.Identity.Name + " matches " + comparison.Matches[i] + " objects");
         }
     }
     sealed class FreshnessComparison {
@@ -621,14 +621,14 @@ public sealed class SceneInventory {
             var matches = comparison.Matches[i];
             if (matches == 1) continue;
             var expected = Entries[i];
-            if (matches > 1) { MarkStale(expected.Identity.Label + " appears " + matches + " times"); return false; }
+            if (matches > 1) { MarkStale(expected.Identity.Name + " appears " + matches + " times"); return false; }
             var current = comparison.SameObjectObservations[i];
             var padBindingChanged = current != null && expected.Family == SceneFamilies.CrossingPad
                 && !TrackLocation.Same(expected.MarkerLocation, current.MarkerLocation);
             if (allowRetry && padBindingChanged) return true;
             var change = current == null ? " changed or is missing"
                 : " changed (" + (padBindingChanged ? current.Difference(expected) : expected.Difference(current)) + ")";
-            MarkStale(expected.Identity.Label + change);
+            MarkStale(expected.Identity.Name + change);
             return false;
         }
         return false;
@@ -653,7 +653,7 @@ public sealed class SceneInventory {
                 }
                 var current = check.Current;
                 if (current == null) continue;
-                if (++checkComparison.Seen > Entries.Count) MarkStale("the scene check found more observations than the inventory snapshot contains (" + Entries.Count + "). First extra observation: " + current.Identity.Label);
+                if (++checkComparison.Seen > Entries.Count) MarkStale("the scene check found more observations than the inventory snapshot contains (" + Entries.Count + "). First extra observation: " + current.Identity.Name);
                 RecordObservation(checkComparison, current, stopOnDuplicate: true);
             } while (!IsStale && more());
         } catch (Exception e) { MarkStale("the scene check failed: " + PatcherLog.Reason(e, useBaseException: true)); }

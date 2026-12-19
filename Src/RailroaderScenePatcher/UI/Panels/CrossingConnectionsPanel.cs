@@ -271,8 +271,8 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             if (span.Id == null) return;
             var status = RefStatus(crossing, ReferenceKind.Span, span.Id);
             ScenePatcherUi.PlainLabel(builder, ReferenceReadout.Id(ReferenceKind.Span, span.Id, status));
-            if (span.Entry != null) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Target(span.Entry.Identity, status)));
-            else if (span.Path != null) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.TargetPath(span.Path, "Track.TrackSpan", status)));
+            if (span.Entry != null) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.SceneObject(span.Entry.Identity, status)));
+            else if (span.Path != null) ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.SceneObjectPath(span.Path, status)));
         }
     }
 
@@ -472,7 +472,13 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             case IslandBasis.Road:
                 return unused + "Proposed where the road crosses the circuit route."
                     + ((draft.Unread & CrossingSurfaces.Pads) == 0 ? "" : " The patcher couldn't read the crossing pads. Check that the island span covers the pad.");
-            case IslandBasis.Click: return "Your click set the center of the island span. Near either end of the circuit route, the patcher may have shifted the span to leave room for both approach spans.";
+            case IslandBasis.Click:
+                return draft.Island?.Change switch {
+                    IslandChange.Moved => "The patcher moved the island span away from your click to leave room for both approach spans.",
+                    IslandChange.Shortened => "Your click set the center of the island span. The patcher shortened the span to leave room for both approach spans.",
+                    IslandChange.Moved | IslandChange.Shortened => "The patcher shortened the island span and moved it away from your click to leave room for both approach spans.",
+                    _ => "Your click set the center of the island span.",
+                };
             case IslandBasis.Entered: return "The patcher draws the island span on the track from the numbers you enter."
                 + (ReadyPreview == null ? " Click Preview to check them and to see the approach spans." : "");
             case IslandBasis.Kept:

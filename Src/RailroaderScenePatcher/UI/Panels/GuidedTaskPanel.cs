@@ -23,17 +23,18 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     (Func<InspectorTab> ActiveTab, Action<InspectorTab> ShowTab, Func<FeedbackView> FeedbackView, Func<string?> ChoiceBlock, Func<string, string?> Unavailable, Func<string> BindingUnavailable,
         Func<string[], double[]?, SceneObservation?, Placement?> EnteredPlacement) inspector,
     WorldInteraction worldInteraction, (SelectionStart BeginSelection, Action CancelSelection, Action<SelectionKind> BeginSnap, Action CancelGizmo) world,
-    (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding) reads) {
+    (Func<double[]?> PlacementValues, Func<string[]?> CurrentPlacement, Func<string[]> CurrentBinding, Func<bool> CurrentWreck, Func<TrackLocation?, TrackLocation?> StoredBinding,
+        Func<bool> GroupCenter, Func<Placement, double[]> ShownPosition) reads) {
     internal static readonly FeedbackPlace GuidedPlace = new("Guided task");
     const string GuidedRecovery = "Click Target to discard the draft and start again.";
     const string GuidedValuesRecovery = "Click Back to correct the values or click Target to start again.";
     const string WaitForCheck = "Wait for the scene check to finish.";
     const string NoPlacement = "This object has no placement.", SnapUnavailable = "Snapping is unavailable.",
         ChooseSnapTarget = "Choose a track or endpoint and click Confirm.";
-    static readonly string[] StepTabs = { "Target", "Values", "Review", "Apply" };
+    static readonly string[] StepTabs = ((GuidedTaskStep[])Enum.GetValues(typeof(GuidedTaskStep))).Select(StepTab).ToArray();
 
     readonly GuidedTaskState guided = new GuidedTaskState();
-    readonly UIState<string> guidedTab = new UIState<string>("Target");
+    readonly UIState<string> guidedTab = new UIState<string>(StepTab(GuidedTaskStep.Target));
     InspectedTarget? guidedInspection;
     string[] guidedFields = Array.Empty<string>(), guidedBefore = Array.Empty<string>();
     double[]? guidedPlacement;
@@ -47,6 +48,8 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     internal GuidedTaskKind? Kind => guided.Kind;
     internal string? Message => guided.Message;
     internal string? Recovery => guided.Recovery;
+    internal string? AppliedText => guided.AppliedText(StepOf);
+    internal static string StepTab(GuidedTaskStep step) => step == GuidedTaskStep.Applied ? "Apply" : step.ToString();
     internal string[] DraftFields => guidedFields;
     internal bool SnapValues => guided.Step == GuidedTaskStep.Values && guided.Kind == GuidedTaskKind.Snap;
     internal bool TrackValues => guided.Step == GuidedTaskStep.Values && (guided.Kind == GuidedTaskKind.Binding || guided.Kind == GuidedTaskKind.StarterPlacement);
@@ -181,7 +184,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     }
 
     internal void Draw(UIPanelBuilder builder) {
-        guidedTab.Value = guided.Step == GuidedTaskStep.Applied ? "Apply" : guided.Step.ToString();
+        guidedTab.Value = StepTab(guided.Step);
         builder.AddTabbedPanels(guidedTab, tabs => {
             foreach (var name in StepTabs)
                 tabs.AddTab(name, name, DrawBody);
@@ -200,7 +203,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 }
             } else if (guided.Step == GuidedTaskStep.Values) DrawValues(body);
             else if (guided.Step == GuidedTaskStep.Review) DrawReview(body);
-            else if (guided.AppliedText(StepOf) is { } applied) ScenePatcherUi.PlainLabel(body, applied);
+            else if (AppliedText is { } applied) ScenePatcherUi.PlainLabel(body, applied);
         }, addMask: false);
         ui.ActionRow(builder, Array.Empty<UiAct>(), null);
     }
@@ -209,7 +212,10 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
     long? HistoryState() { try { return attachment()?.Session.HistoryState; } catch { return null; } }
 
     string TargetText() =>
-        ScenePatcherUi.Breakable(ReferenceReadout.Target(guided.TaskTarget.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory()?.IsStale == true)));
+        ScenePatcherUi.Breakable(ReferenceReadout.SceneObject(guided.TaskTarget.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, inventory()?.IsStale == true)));
+
+    string PositionCaption => EnteredEditValues.PositionCaption(reads.GroupCenter());
+    string SnapPosition(SnapRequest snap) => String.Join(", ", reads.ShownPosition(snap.Placement).Select(DisplayText.Number));
 
     void DrawValues(UIPanelBuilder builder) {
         var choiceBlock = inspector.ChoiceBlock();
@@ -217,13 +223,14 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         switch (guided.Kind) {
             case GuidedTaskKind.Placement:
                 for (var group = 0; group < 2; group++)
-                    ui.ValueRow(builder, EnteredEditValues.PlacementGroups[group], EnteredEditValues.PlacementUnits[group], EnteredEditValues.AxisColumns, guidedFields, group * 3, choiceBlock, group == 0 ? "Map coordinates" : "Rotation in degrees", column => true);
+                    ui.ValueRow(builder, group == 0 ? PositionCaption : EnteredEditValues.PlacementGroups[group], EnteredEditValues.PlacementUnits[group], EnteredEditValues.AxisColumns, guidedFields, group * 3, choiceBlock,
+                        group != 0 ? "Rotation in degrees" : reads.GroupCenter() ? EnteredEditValues.GroupCenterTip : "Map coordinates", column => true);
                 break;
             case GuidedTaskKind.Snap:
                 var prepared = worldInteraction.PreparedSnap;
                 ScenePatcherUi.Field(builder, "Snap target", prepared == null ? "Select a track or endpoint in the world and click Confirm."
                     : ScenePatcherUi.Breakable(ReferenceReadout.Selection(prepared.Identity, ReferenceStatus.Observed)));
-                if (prepared != null) ScenePatcherUi.Field(builder, "Position", String.Join(", ", prepared.Placement.Position.Select(DisplayText.Number)));
+                if (prepared != null) ScenePatcherUi.Field(builder, PositionCaption, SnapPosition(prepared));
                 break;
             case GuidedTaskKind.Activity:
                 ui.TwoSegmentSwitch(builder, "Enabled", guidedFlag, () => SetFlag(true), null, "Disabled", !guidedFlag, () => SetFlag(false), null, compact: true);
@@ -291,7 +298,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             case GuidedTaskKind.StarterPlacement: return "The marker's position and activity, the wreck setting, and other car placements.";
             case GuidedTaskKind.Wreck: return "Other car placements and the marker's position, activity, and track location.";
             case GuidedTaskKind.MarkerId: return "Placement, activity, and track binding. Every other scene marker that uses the old ID keeps its registration.";
-            default: return IsPad ? "Activity. The patcher rebuilds the pad at the new track location." : "Physical placement and activity.";
+            default: return IsPad ? "Activity." : "Physical placement and activity.";
         }
     }
 
@@ -301,27 +308,28 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             row.VStack(column => { ScenePatcherUi.Section(column, "Inspected state"); DrawSummary(column, guidedBefore, false); }).FlexibleWidth();
             row.VStack(column => { ScenePatcherUi.Section(column, "Proposed changes"); DrawSummary(column, guidedFields, true); }).FlexibleWidth();
         });
+        if (IsPad && guided.Kind == GuidedTaskKind.Binding) ScenePatcherUi.PlainLabel(builder, "The patcher rebuilds the pad at the new track location.");
         ScenePatcherUi.Field(builder, "Unchanged", Unchanged());
     }
 
     void DrawSummary(UIPanelBuilder builder, string[] values, bool intended) {
         if (guided.Kind == GuidedTaskKind.Activity) { ScenePatcherUi.Field(builder, "Enabled", values[0]); return; }
         if (guided.Kind == GuidedTaskKind.MarkerId) {
-            var status = intended ? ReferenceStatus.Unverified : ui.MarkerIdReadoutStatus();
+            var status = intended ? ReferenceStatus.Stored : ui.MarkerIdReadoutStatus();
             ScenePatcherUi.Field(builder, "Marker ID", ScenePatcherUi.Breakable(ReferenceReadout.Id(ReferenceKind.Marker, values[0], status, captionNamesKind: true)));
             return;
         }
         if (guided.Kind == GuidedTaskKind.Wreck) { ScenePatcherUi.Field(builder, "Start derailed", values[0]); return; }
         if (intended && guided.Kind == GuidedTaskKind.DetachBinding) { ScenePatcherUi.Field(builder, "Track binding", "Detached"); return; }
         if (guided.Kind == GuidedTaskKind.Placement || guided.Kind == GuidedTaskKind.Snap) {
-            ScenePatcherUi.Field(builder, "Position X, Y, Z (m)", intended && guided.Kind == GuidedTaskKind.Snap
-                ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(DisplayText.Number))
+            ScenePatcherUi.Field(builder, PositionCaption + " X, Y, Z (m)", intended && guided.Kind == GuidedTaskKind.Snap
+                ? guidedSnap == null ? "No snap target" : SnapPosition(guidedSnap)
                 : String.Join(", ", values.Take(3)));
             ScenePatcherUi.Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
             if (intended && guided.Kind == GuidedTaskKind.Snap) ScenePatcherUi.Field(builder, "Snap target", ScenePatcherUi.Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));
             return;
         }
-        ScenePatcherUi.Field(builder, "Track location", ScenePatcherUi.Breakable(intended ? CompactWindowLayout.LocationText(values, ReferenceStatus.Unverified, "Detached") : ui.StoredBindingReadout()));
+        ScenePatcherUi.Field(builder, "Track location", ScenePatcherUi.Breakable(intended ? CompactWindowLayout.LocationText(values, ReferenceStatus.Stored, "Detached") : ui.StoredBindingReadout()));
     }
 
     void Review() {

@@ -188,20 +188,19 @@ internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspe
         return true;
     }
 
-    static string StepTab(GuidedTaskStep step) => step == GuidedTaskStep.Applied ? "Apply" : step.ToString();
-
     void GuidedContext(UIPanelBuilder builder) {
-        var summary = guided.Kind == null ? "No guided task selected" : GuidedTaskPanel.Name(guided.Kind.Value) + " (" + StepTab(guided.Step) + ")";
+        var summary = guided.Kind == null ? "No guided task selected" : GuidedTaskPanel.Name(guided.Kind.Value) + " (" + GuidedTaskPanel.StepTab(guided.Step) + ")";
         ScenePatcherUi.Line(builder, "<b>" + ScenePatcherUi.Literal(summary) + "</b>", "Guided task", summary, ScenePatcherUi.LineHeight);
         if (selected() is { } current) HonestPlacement(builder, current);
         if (guided.SnapValues) {
             var snapText = ReferenceReadout.Selection(worldInteraction.PreparedSnap?.Identity, ReferenceStatus.Observed);
             ScenePatcherUi.Line(builder, "<style=FieldLabel>SNAP TARGET</style> " + ScenePatcherUi.Literal(snapText), "Snap target", snapText, ScenePatcherUi.LineHeight);
         } else if (guided.TrackValues) {
-            var draft = CompactWindowLayout.LocationText(guided.DraftFields, ReferenceStatus.Unverified);
+            var draft = CompactWindowLayout.LocationText(guided.DraftFields, ReferenceStatus.Stored);
             ScenePatcherUi.Line(builder, "<style=FieldLabel>DRAFT LOCATION</style> " + ScenePatcherUi.Literal(draft), "Draft track location", draft, ScenePatcherUi.LineHeight);
         }
-        ScenePatcherUi.Line(builder, "<style=Footnote>" + (guided.Kind == null ? "Choose a task in the full window." : "Switch to the full window to finish this guided task.") + "</style>", null, null, ScenePatcherUi.LineHeight);
+        if (guided.AppliedText is { } applied) ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(applied) + "</style>");
+        else ScenePatcherUi.Line(builder, "<style=Footnote>" + (guided.Kind == null ? "Choose a task in the full window." : "Switch to the full window to finish this guided task.") + "</style>", null, null, ScenePatcherUi.LineHeight);
     }
 
     void BindingLine(UIPanelBuilder builder) {

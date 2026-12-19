@@ -85,7 +85,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
             ScenePatcherUi.Slot(ReplacementMarkerIdState.ClearMarkerId, "Clear this mod's replacement ID to return the marker to its underlying ID.", clear,
                 () => edit(MarkerIdPlace, "Clearing the marker ID value", SessionEdits.SetMarkerId(identity, null))) }, null);
         if (reading.Underlying != null && reading.Sharers.Count != 0) {
-            ScenePatcherUi.FieldLabel(builder, ReplacementMarkerIdState.SharersCaption(reading.Underlying, current));
+            ScenePatcherUi.Field(builder, ReplacementMarkerIdState.SharersCaption(reading.Underlying, current), ReplacementMarkerIdState.SharedId(reading.Underlying, current));
             DrawSharers(builder, reading.Underlying, reading.Sharers);
         }
     }
@@ -93,9 +93,9 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
     void DrawSharers(UIPanelBuilder builder, string id, IReadOnlyList<string> sharers) {
         foreach (var name in sharers) {
             var entry = SharerEntry(name, id);
-            var shown = entry != null ? ReferenceReadout.Target(entry.Identity, ReferenceStatus.Observed)
+            var shown = entry != null ? ReferenceReadout.SceneObject(entry.Identity, ReferenceStatus.Observed)
                 : name == ReplacementMarkerIds.ForeignOwner ? name
-                : ReferenceReadout.TargetPath(name, TrackMarkerFamily.MarkerType, ReferenceStatus.Unverified);
+                : ReferenceReadout.SceneObjectPath(name, ReferenceStatus.Unverified);
             ScenePatcherUi.HRow(builder, row => {
                 ScenePatcherUi.Line(row, ScenePatcherUi.Literal(shown), "Scene marker", shown, ScenePatcherUi.RowHeight).EqualFlexibleWidth(0);
                 var select = ui.Button(row, "Select", () => SelectSharer(entry));
@@ -120,7 +120,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
     }
 
     internal void DrawRow(UIPanelBuilder builder, string[] fields, string? block, TargetIdentity? target) =>
-        ui.IdRow(builder, "Replacement ID", fields[0], value => fields[0] = value, block, ReplacementMarkerIdState.ReplacementIdTip,
+        ui.IdRow(builder, "New marker ID", fields[0], value => fields[0] = value, block, ReplacementMarkerIdState.ReplacementIdTip,
             "Generate replacement ID", ReplacementMarkerIdState.GenerateMarkerIdTip, () => Generate(target));
 
     string? Generate(TargetIdentity? target) {

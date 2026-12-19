@@ -161,9 +161,11 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
 
     float OutlinerMaximum() => Mathf.Max(OutlinerPanel.MinimumWidth, ui.LivePresentation.ContentWidth - NativePresentation.DividerWidth - ScenePatcherUi.InspectorMinimumWidth - 26);
 
+    bool Stale => Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.ScenePatchFilesStale;
+
     internal void DrawLeftBand(UIPanelBuilder builder, float? overrideWidth = null) {
         var fit = LeftBandWidth <= (overrideWidth ?? currentBandWidth) + 0.5f;
-        var stale = Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.ScenePatchFilesStale;
+        var stale = Stale;
         var (unsaved, saveText) = Save.Unsaved;
         var saveAvailable = Save.SaveAvailable;
         builder.HStack(row => {
@@ -172,7 +174,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             refreshButton = refresh.RectTransform;
             if (filePanel.Locked) ScenePatcherUi.AllowDuringRepair(refresh.RectTransform);
             refresh.Tooltip("Refresh", "Reread the scene and the enabled mods' scene patch files without applying changes.");
-            DrawLamp(row, fit, filePanel.Locked ? "Paused" : stale ? "Stale" : "Current", !filePanel.Locked && !stale, InventoryWord,
+            DrawLamp(row, fit, filePanel.Locked ? "Paused" : stale ? InventoryPresentationState.StaleWord : "Current", !filePanel.Locked && !stale, InventoryWord,
                 filePanel.Locked ? FilePanelState.Reason(filePanel.Kind) : InventoryPresentationState.Notice(Inspected.Inventory, Inspected.ScenePatchFilesStale));
             DrawLamp(row, fit, unsaved ? "Unsaved" : saveAvailable ? "Saved" : "Blocked", saveAvailable && !unsaved, SaveWord, saveText);
             row.Spacer();
@@ -223,7 +225,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (act.Selected() is not { } selected) return;
         try {
             GUIUtility.systemCopyBuffer = act.CopyIdText(selected);
-            feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.Target(selected.Identity, ReferenceStatus.Observed) + ".", StatusTone.Plain, FeedbackKind.CopyId);
+            feedback.Report(EditFeedback.CopyIdPlace, "Copied the ID for " + ReferenceReadout.SceneObject(selected.Identity, ReferenceStatus.Observed) + ".", StatusTone.Plain, FeedbackKind.CopyId);
         } catch (Exception e) { feedback.Report(EditFeedback.CopyIdPlace, "Couldn't copy the ID: " + PatcherLog.Reason(e, useBaseException: true), StatusTone.Bad, FeedbackKind.CopyId); }
     }
 
@@ -346,7 +348,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (selected.InspectionOnly != null) text.Add(InventoryPresentationState.InspectionOnlyLine(selected.InspectionOnly));
         if (count != null) text.Add(count);
         var current = ReferenceReadout.Current(ReferenceStatus.Observed, Inspected.Inventory?.IsStale == true);
-        return $"{String.Join("; ", text)}\n{ReferenceReadout.Target(selected.Identity, current)}";
+        return $"{String.Join("; ", text)}\n{ReferenceReadout.SceneObject(selected.Identity, current)}";
     }
 
     static string BadgeWords(InventoryPresentationState.Badge badge) => ReferenceEquals(badge, InventoryPresentationState.Badge.Changed) ? "Changed by this mod"
@@ -448,7 +450,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }
         if (selected.LabeledInspectionOnly is { } inspectionOnly) { ScenePatcherUi.Section(builder, "Inspection only"); ScenePatcherUi.PlainLabel(builder, inspectionOnly); }
         ScenePatcherUi.Section(builder, "Detected problems");
-        if (Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.ScenePatchFilesStale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
+        if (Stale) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
         if (selected.Problems.Count == 0 && ReplacementMarkerIdState.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId))
             ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.NoDetectedProblems(true));
         else if (selected.Problems.Count == 0) ScenePatcherUi.Line(builder, ReplacementMarkerIdState.NoDetectedProblems(false), null, null);
@@ -759,8 +761,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields show the segment and the distance from end a to the point you clicked.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
         if (Inspected.HoldsConstructionSegments) return new[] { ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
         var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
-        var reason = selected.FamilyId == FamilyId.StarterPlacement ? "Set this marker's track location with Set track location."
-            : !marker ? (HoldsBinding ? NoBinding() : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts.") : !World.SelectionAvailable ? "World selection is unavailable." : ChoiceBlock;
+        var reason = !marker ? (HoldsBinding ? NoBinding() : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts.") : !World.SelectionAvailable ? "World selection is unavailable." : ChoiceBlock;
         var pad = selected.Identity.Structure == CrossingPadScene.Structure;
         return new[] {
             pad ? default(UiAct) : ScenePatcherUi.Slot("Object", "Select a replacement object in the world and click Confirm.", reason, () => act.BeginSelection(SelectionKind.SceneObject, selected), "Replacement object"),
@@ -849,7 +850,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (group == null || Inspected.Output(group, out var groupProblem, group: true) is not { } held) return own;
         if (groupProblem != null || (held.Error == null && held.Completed.Count == 0 && held.Outstanding.Count == 0)) return own;
         var text = TerrainOutput.Line(null, held.Error, held.Settled, PatcherBehaviour.JoinItems(held.Completed), PatcherBehaviour.JoinItems(held.Outstanding), held.Completed.Count != 0);
-        return TerrainOutput.GroupLine(ReferenceReadout.Target(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, Inspected.Inventory?.IsStale == true)),
+        return TerrainOutput.GroupLine(ReferenceReadout.SceneObject(group.Identity, ReferenceReadout.Current(ReferenceStatus.Observed, Inspected.Inventory?.IsStale == true)),
             text, held.Error != null, OutlinerGrouping.DissolvedGroupOf(Inspected.Inventory?.Entries, selected) != null);
     }
 
@@ -982,6 +983,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             for (var i = firstReport; i < messages.Count; i++) ReportSlot(i);
             if ((primary == EditFeedback.PrimaryMessage.ConfirmedChoice || primary == EditFeedback.PrimaryMessage.Reported) && EditFeedback.HasBackupNotice(version))
                 ScenePatcherUi.MessageSlot(lines, ScenePatchFileRecoveryPanel.RecoveryPlace.Name, ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)), true);
+            if (Stale && !filePanel.Locked && messages.All(message => message.RefusalCode != RefusalCode.StaleInventory))
+                ScenePatcherUi.MessageSlot(lines, InventoryPresentationState.StaleWord, ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleNotice), false);
 
             void ReportSlot(int i) {
                 var message = messages[i]; var older = i > 0;
@@ -1008,7 +1011,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal UiAct[] FooterActs() {
         if (World.Pending is { } pending) {
             var candidate = act.Find(pending.Candidate);
-            var none = candidate == null ? "Click a marking or track in the world first." : null;
+            var none = candidate == null ? "Click an object's marker or a track in the world first." : null;
             return new[] {
                 ScenePatcherUi.Slot("Confirm", "Confirm the current candidate. This leaves the scene unchanged.", none, act.ConfirmSelection),
                 ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, act.CancelSelection),
@@ -1232,7 +1235,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             ReferenceReadout.Current(ReferenceStatus.Observed, Inspected.Inventory?.IsStale == true))));
         if (pending.Problem != null) builder.AddLabel(ScenePatcherUi.ToneMarkup(pending.Problem, pending.ProblemTone));
         var candidate = act.Find(pending.Candidate);
-        if (candidate == null && pending.Offers.Count == 0) ScenePatcherUi.Line(builder, "Select a marking or track in the world.", null, null);
+        if (candidate == null && pending.Offers.Count == 0) ScenePatcherUi.Line(builder, "Click an object's marker or a track in the world.", null, null);
         if (candidate != null) {
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Blue, SelectionOffers.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count) + ": " + SelectionOffers.ChoiceLabel(candidate.Choice, pending.Offers, 60, candidate.Observation)));
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(ReferenceReadout.Selection(candidate.Choice.Identity, ReferenceStatus.Observed)));

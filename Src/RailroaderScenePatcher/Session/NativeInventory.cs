@@ -379,7 +379,8 @@ internal sealed class NativeInventory : IInspectionScene {
         internal SceneObservation Observe() {
             var scan = HierarchyScan.Of(go, target, components);
             ListHierarchy(scan.Containers);
-            if (discovery.ScanErrors != 0) notes.Add("Direct-reference scan incomplete: " + discovery.ScanErrors + " unreadable fields");
+            if (discovery.ScanErrors != 0) notes.Add("The patcher couldn't read " + discovery.ScanErrors + (discovery.ScanErrors == 1 ? " field" : " fields")
+                + " in the scene. Dependencies and Runtime state may not list every object that refers to this one.");
             var marker = scan.OwnMarker;
             if (marker != null) {
                 ReadMarker(marker, scan.OwnRelative);
@@ -391,7 +392,7 @@ internal sealed class NativeInventory : IInspectionScene {
             if (target is TrackConstructionScenery construction) ReadConstruction(construction);
             var controller = FindCrossingController(target, walk?.CrossingControllers);
             if (controller != null) ReadCircuits(controller);
-            if (scan.OwnRendererCuller) dependencies.Add("The game uses the object's scene position for culling. That position depends on the world origin.");
+            if (scan.OwnRendererCuller) dependencies.Add(SceneObjectRules.CullingDependency);
             if (scan.OwnCircleMask) dependencies.Add("The game registers this ground mask and uses it to update terrain and vegetation.");
             var groundMask = scan.GroundMask && modFamily != null && modFamily.MovesGroundMasks ? ReadGroundMask(modFamily) : null;
             Read(() => TargetKeyCache.Of(go));
@@ -582,14 +583,17 @@ internal sealed class NativeInventory : IInspectionScene {
             followsTrackGroup = TrackMarkerAccess.FollowsTrackGroup(relative);
             Field("targetActiveFollowsTrackGroup", followsTrackGroup);
             Field("_observedGroupId", TrackMarkerAccess.ObservedGroupId(relative));
-            dependencies.Add("Track-relative placement and track-group subscription.");
+            var switched = TrackMarkerAccess.TargetTransform(relative);
+            if (followsTrackGroup && switched != null)
+                dependencies.Add("The game enables " + (switched == goTransform ? "this object" : switched.name)
+                    + " while the track group at the marker's track location is enabled, and disables it while that group is disabled.");
         });
 
         void ReadMilepost(MilePost milepost) => Read(() => {
             bindings.Add(ObservedBinding.Of("Milepost", ("prefix", Describe(milepost.prefix))));
             bindings.Add(ObservedBinding.Of("Milepost", ("origin", Describe(milepost.origin))));
             bindings.Add(ObservedBinding.Of("Milepost", ("mileage", Describe(milepost.mileage))));
-            dependencies.Add("Milepost origin cache and rendered display.");
+            dependencies.Add("The milepost keeps its displayed mile when you move it or change its track binding.");
         });
 
         void ReadConstruction(TrackConstructionScenery construction) => Read(() => {

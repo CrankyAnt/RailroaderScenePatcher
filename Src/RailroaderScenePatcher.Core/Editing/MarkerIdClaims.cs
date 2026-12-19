@@ -88,10 +88,10 @@ internal static class ReplacementMarkerIdState {
 
     internal static string ProblemText(InspectionProblem problem, string? repairedId, string? segment) {
         if (repairedId == null || problem.Kind != InspectionProblemKind.MarkerBinding) return problem.Text;
-        return ReferenceReadout.Id(ReferenceKind.Marker, repairedId, ReferenceStatus.Unverified) + " was the duplicate ID before the repair. "
+        return ReferenceReadout.Id(ReferenceKind.Marker, repairedId, ReferenceStatus.Stored) + " was the duplicate ID before the repair. "
             + (segment == null || segment.Trim().Length == 0 ? "The marker has no track binding."
                 : "The track binding names " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + ".")
-            + " Click Repair with guided task, or set an existing track on the Connections tab.";
+            + " Click Repair with guided task, or set the track binding on the Connections tab.";
     }
 
     internal static Refusal? MarkerIdUnavailableRefusal(bool generic, string? underlying, int sharers, bool hasValue) =>
@@ -114,6 +114,9 @@ internal static class ReplacementMarkerIdState {
     internal static string? ClearMarkerIdReason(string? block, bool hasValue) => block ?? ClearMarkerIdReason(hasValue);
 
     internal static string SharersCaption(string underlying, string? current) =>
-        current == underlying ? "Also using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Ambiguous)
-            : "Still using " + ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ", the underlying ID";
+        current == underlying ? "Also using this marker's ID" : "Still using this marker's previous ID";
+
+    internal static string SharedId(string underlying, string? current) =>
+        current == underlying ? ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Ambiguous)
+            : ReferenceReadout.Id(ReferenceKind.Marker, underlying, ReferenceStatus.Observed) + ". This marker had this ID before the replacement.";
 }

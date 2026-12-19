@@ -206,7 +206,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 Unavailable: blocks.Unavailable, BindingUnavailable: () => Inspector.BindingUnavailable(), EnteredPlacement: (fields, own, observation) => Inspector.EnteredPlacement(fields, own, observation)),
             interaction, (BeginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose), CancelSelection: CancelSelection, BeginSnap: BeginSnap,
                 CancelGizmo: CancelGizmo),
-            (PlacementValues: PlacementValues, CurrentPlacement: CurrentPlacement, CurrentBinding: CurrentBinding, CurrentWreck: CurrentWreck, StoredBinding: location => location == null ? null : PadBinding.StoredBinding(location)));
+            (PlacementValues: PlacementValues, CurrentPlacement: CurrentPlacement, CurrentBinding: CurrentBinding, CurrentWreck: CurrentWreck, StoredBinding: location => location == null ? null : PadBinding.StoredBinding(location),
+                GroupCenter: () => InspectedGroupPiece(Selected) != null, ShownPosition: ShownPosition));
         var duplicate = new DuplicatePanel(ui, () => Selected, () => inventory, () => attachment, feedback, outliner, emptyFileCleanup, markerIds.Random.Next,
             (InspectOn: InspectOn, EditingBlock: EditingBlock, Pending: () => Requests.Pending, Busy: () => Requests.Busy, FileLocked: () => FilePanel.Locked,
                 EndEdits: () => { CancelGizmo(); Interaction.ClearSnap(); CrossingConnections.CloseForm(); EndWorldEditAction(); }, TrackTerrain: TrackEditTerrain,
@@ -1327,12 +1328,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     double[]? PlacementValues() {
         if (Selected == null || Selected.Position.Count != 3 || Selected.Rotation.Count != 4) return null;
         var angles = new Quaternion((float)Selected.Rotation[0], (float)Selected.Rotation[1], (float)Selected.Rotation[2], (float)Selected.Rotation[3]).eulerAngles;
-        var middle = InspectedGroupPiece(Selected)?.Center;
-        var position = middle.HasValue
-            ? GizmoDrag.AtMiddle(new Placement(Selected.Position.ToArray(), Selected.Rotation.ToArray()), middle.Value).Position
-            : Selected.Position;
+        var position = ShownPosition(new Placement(Selected.Position.ToArray(), Selected.Rotation.ToArray()));
         return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
     }
+    double[] ShownPosition(Placement placement) =>
+        InspectedGroupPiece(Selected)?.Center is { } middle ? GizmoDrag.AtMiddle(placement, middle).Position : placement.Position;
     ObjectMarkingGroupPiece? ReadGroupPiece(SceneObservation? row) => row == null ? null : GroupMarkingGeometry.Read(row.Handle as GameObject, row.Identity, trackPlaced);
     ObjectMarkingGroupPiece? InspectedGroupPiece(SceneObservation? row) {
         if (!ReferenceEquals(groupMarkingRead, row)) {

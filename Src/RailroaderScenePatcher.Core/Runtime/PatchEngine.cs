@@ -51,10 +51,11 @@ public sealed class TargetIdentity {
     public double[]? MapPosition { get; set; }
     public bool Keyed => MarkerId != null || MapPosition != null;
 
-    public string Label => Scene + "/" + Path
+    public string Label => Name + " [" + Component + "]";
+    internal string Name => Scene + "/" + Path
         + (PadMarkerId == null ? "" : " (pad marker " + PadMarkerId + ")")
         + (MarkerId == null ? "" : " (marker " + MarkerId + ")")
-        + (MapPosition == null ? "" : " (at " + DisplayText.Number(MapPosition[0]) + ", " + DisplayText.Number(MapPosition[1]) + ")") + " [" + Component + "]";
+        + (MapPosition == null ? "" : " (at " + DisplayText.Number(MapPosition[0]) + ", " + DisplayText.Number(MapPosition[1]) + ")");
 
     internal string Text => Scene + "|" + ModObjects.Canonical(Path) + "|" + Component + "|" + Structure + "|" + PadMarkerId + "|" + MarkerId + "|"
         + (MapPosition == null ? "" : DisplayText.Number(MapPosition[0]) + "," + DisplayText.Number(MapPosition[1]));

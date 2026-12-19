@@ -73,8 +73,9 @@ internal sealed class GroundMaskHolders {
 
     internal string Dependency {
         get {
-            var who = Self ? (Group ? "group root" : "this " + (Parts ? "part" : "object")) : String.Join(", ", Names);
-            return "Ground mask: " + who + (Flattens ? " (flattens ground)" : "") + "; moving rebuilds terrain and vegetation at both positions.";
+            var moved = "this " + (Group ? "group" : Parts ? "part" : "object");
+            var who = !Self ? String.Join(", ", Names) : Group ? "the group's top object" : moved;
+            return "Ground mask: " + who + (Flattens ? " (flattens ground)" : "") + ". Moving " + moved + " rebuilds the terrain and vegetation at its old and new positions.";
         }
     }
 }

@@ -382,7 +382,7 @@ internal sealed class SpatialSelection {
             (Pending == null || ConfirmedFor(source?.Choice)) && !ReferenceEquals(confirmedMark.Choice.Handle, inspected.Handle) ? confirmedMark : null;
         var point = inspected != null && trackPoint != null && trackPoint.Length == 3
             ? new SpatialCandidate(new SelectionCandidate(inspected.Handle, SelectionIdentity.SceneObject(inspected.Identity),
-                ReferenceReadout.Target(inspected.Identity, ReferenceStatus.Observed), "track point"),
+                ReferenceReadout.SceneObject(inspected.Identity, ReferenceStatus.Observed), "track point"),
                 new[] { new Vector3((float)trackPoint[0], (float)trackPoint[1], (float)trackPoint[2]) }, "",
                 path: cut != null && cut.Count >= 2 ? cut.Select(p => new Vector3((float)p[0], (float)p[1], (float)p[2])).ToArray() : null)
             : null;

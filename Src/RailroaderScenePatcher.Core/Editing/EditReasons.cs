@@ -110,7 +110,7 @@ internal static class EditReasons {
         !inspected ? InspectFirst : String.IsNullOrEmpty(noTarget) ? null : noTarget;
     internal static string? CopyId(bool inspected, string? refusal = null) => inspected ? refusal : InspectFirst;
     internal static string? Clear(bool inspected, bool pending) => inspected || pending ? null : "There is no selection to clear.";
-    internal static string? CandidateDetailsReason(int offered) => offered == 0 ? "Select a marking or track in the world first." : null;
+    internal static string? CandidateDetailsReason(int offered) => offered == 0 ? "Click an object's marker or a track in the world first." : null;
 
     internal static string? NothingToClear(bool hasValue, string subject) => hasValue ? null : "This mod sets no " + subject + ".";
     internal static string? ClearBindingReason(bool hasValue) => NothingToClear(hasValue, "track binding for this object");

@@ -468,12 +468,15 @@ public sealed class CircuitDraft {
         return (route.At(center), new IslandSpan(center - half, center + half, IslandBasis.Entered), onRoute ? null : IslandFields[0], usable ? null : IslandFields[1]);
     }
     static double Typed(string text, double own) => EnteredEditValues.Entered(text, own, out var value, Math.Round(own, 2)) ? value : Double.NaN;
-    static IslandSpan? Keep(CircuitRoute route, double along, IslandSpan held) {
+    static IslandChange ChangeOf(IslandSpan fitted, double center, double length) {
         const double placeTolerance = 0.005;
+        return (Math.Abs(fitted.Center - center) < placeTolerance ? IslandChange.None : IslandChange.Moved)
+            | (length - fitted.Length < placeTolerance ? IslandChange.None : IslandChange.Shortened);
+    }
+    static IslandSpan? Keep(CircuitRoute route, double along, IslandSpan held) {
         var fitted = IslandProposal.Fit(route, along, held.Length, held.Basis, Math.Min(held.Length, IslandProposal.MinimumLength));
         if (fitted == null) return null;
-        var change = (Math.Abs(fitted.Center - along) < placeTolerance ? IslandChange.None : IslandChange.Moved)
-            | (Math.Abs(fitted.Length - held.Length) < placeTolerance ? IslandChange.None : IslandChange.Shortened);
+        var change = ChangeOf(fitted, along, held.Length);
         return change == IslandChange.None && held.Basis is IslandBasis.Pad or IslandBasis.Road or IslandBasis.Click ? fitted
             : new IslandSpan(fitted.From, fitted.To, IslandBasis.Kept, change);
     }
@@ -484,7 +487,7 @@ public sealed class CircuitDraft {
         var length = Entered(out var typed) == null && typed != null ? typed.Length : IslandProposal.ClickLength;
         var placed = IslandProposal.Fit(Route, along.Value, length, IslandBasis.Click);
         if (placed == null) return NoRoomForIsland;
-        Show(placed); entered = EnteredUnused = false; moved = true; revision++;
+        Show(new IslandSpan(placed.From, placed.To, placed.Basis, ChangeOf(placed, along.Value, length))); entered = EnteredUnused = false; moved = true; revision++;
         return null;
     }
     internal static string? ApplyBlock(bool previewed, bool unchanged) =>

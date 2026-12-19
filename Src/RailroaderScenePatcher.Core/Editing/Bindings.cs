@@ -314,12 +314,14 @@ public static class ReplacementMarkerIds {
     public static string Shared(string id) => "Replacement ID " + id + " is used by more than one modification. A replacement ID must identify one marker in its scene patch file.";
     internal static string ClearRefusal(string id, string user, ObjectState state) {
         var settings = new List<string>();
-        if (state.Active.HasValue) settings.Add("activity");
-        if (state.Marker != null) settings.Add("track binding");
-        if (state.Starter?.Track != null) settings.Add("track location");
-        if (state.Following != null) settings.Add("following placement");
+        var steps = new List<string>();
+        void Needs(bool set, string setting, string step) { if (set) { settings.Add(setting); steps.Add(step); } }
+        Needs(state.Active.HasValue, "activity", "clear the activity");
+        Needs(state.Marker != null, "track binding", "clear the track binding");
+        Needs(state.Starter?.Track != null, "track location", "clear the track location");
+        Needs(state.Following != null, "following placement", "stop following");
         return "Marker ID " + id + " is also used by " + user + ", so this marker's " + DisplayText.List(settings) + (settings.Count == 1 ? " needs" : " need")
-            + " its replacement ID. Clear " + (settings.Count == 1 ? "that setting" : "those settings") + " first, or click Remove modification.";
+            + " its replacement ID. First " + DisplayText.List(steps) + ", or click Remove modification.";
     }
 
     internal static string? CheckUse(SceneTargetHandler scene, object target, string id) =>

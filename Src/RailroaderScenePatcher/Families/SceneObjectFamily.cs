@@ -3,6 +3,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using Helpers.Culling;
+using Helpers;
 using Model.Ops.Definition;
 using Model.Ops;
 using RailroaderScenePatcher.Core.Editing;
@@ -79,7 +81,9 @@ internal sealed class SceneObjectFamily : ModFamily {
 
     void ObserveHierarchy(GameObject go, FamilyObservationContext context, FamilyObservationDetails details) {
         var components = context.Components;
-        details.Dependencies.Add(isTop ? "The group's culling and its parts' colliders move with the group." : SceneObjectRules.PartCullingDependency);
+        details.Dependencies.Add(isTop ? "The colliders of this object and its parts move with it." : SceneObjectRules.PartCullingDependency);
+        if (isTop && (go.GetComponent<SimpleCuller>() != null || go.GetComponent<GameObjectCuller>() != null))
+            details.Dependencies.Add(SceneObjectRules.CullingDependency);
         var hasPile = false;
         var pileCount = 0;
         Component? firstPond = null;

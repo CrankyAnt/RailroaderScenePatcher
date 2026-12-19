@@ -563,7 +563,7 @@ public static class SceneObjectRules {
         if (renderers.Length == 0) return null;
         var lake = renderers.FirstOrDefault(r => r.LakeSurface);
         return lake.LakeSurface
-            ? new Refusal(RefusalCode.StaticBatch, "The lake surface " + lake.Name + " can't be moved because the game would still draw it at its old position. Edit the lake masks in the Map Editor.")
+            ? new Refusal(RefusalCode.StaticBatch, "The lake surface " + lake.Name + " can't be moved or rotated because the game would still draw it at its old position. Edit the lake masks in the Map Editor.")
             : new Refusal(RefusalCode.StaticBatch, "This object can't be moved or rotated. The game draws " + renderers[0].Name
                 + " together with other scenery and would still draw it at its old position.");
     }
@@ -720,7 +720,9 @@ public static class SceneObjectRules {
         if (groupPath == null || !path.StartsWith(groupPath + "/", StringComparison.Ordinal)) return path.Substring(path.LastIndexOf('/') + 1);
         return groupPath.Substring(groupPath.LastIndexOf('/') + 1) + " / " + path.Substring(groupPath.Length + 1).Replace("/", " / ");
     }
-    public const string PartCullingDependency = "Culling and colliders move with the part. A part moved outside the sphere of a culler above it keeps its own culling, and that culler keeps its radius.";
+    public const string CullingDependency = "The game hides this object when it's out of the camera's view or too far away. After a move, the game uses the new position.";
+    public const string PartCullingDependency = "The part's colliders move with it. If you move the part away from its group, the game still shows it when the camera is near it. "
+        + "The distance at which the game hides the rest of the group stays the same.";
     public static string CullingUpdateFailure(string? group) =>
         "The patcher couldn't update visibility for " + (String.IsNullOrEmpty(group) ? "moved parts" : "moved parts of " + group) + ". " + PatcherLog.ReportToAuthor;
     public static string LeftoverWrapper(string culler) => "Released visibility rules for game culler " + culler + ". Another component had already replaced the game's visibility handler, so that handler stays in use.";

@@ -1264,7 +1264,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
                 if (trackRadius == 0) {
                     trackRadius = MapEditorAccess.TrackClickSnapRadius();
                     if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
-                        throw new InvalidOperationException("The game returned an invalid track selection radius. Include the Player log. " + PatcherLog.ReportToAuthor);
+                        throw new InvalidOperationException("The game returned an invalid track selection radius. Report this to the Scene Patcher author and include the game's Player.log file.");
                 }
                 track = WorldRibbonGeometry.ProjectCurve(candidate.ControlPoints.Select(Point).ToArray(), trackRadius, clipPoint, viewRect, TrackMinimumRadius);
             }
