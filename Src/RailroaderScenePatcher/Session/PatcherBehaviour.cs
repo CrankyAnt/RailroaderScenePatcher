@@ -1496,7 +1496,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         loggedVerdicts = loadId;
         if (!PatcherLog.DebugEnabled) return;
         var entries = inventory?.Entries;
-        try { foreach (var line in SceneObjectChecks.Summary(NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path)))) PatcherLog.Debug(LoadAttempt.Label + ": " + line); }
+        try {
+            var report = NativeSceneObjects.Report((scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path));
+            foreach (var line in SceneObjectChecks.Summary(report)) PatcherLog.Debug(LoadAttempt.Label + ": " + line);
+        }
         catch (Exception e) { PatcherLog.Debug(LoadAttempt.Label + ": The patcher couldn't report the scene object checks: " + PatcherLog.Reason(e, useBaseException: true)); }
     }
 

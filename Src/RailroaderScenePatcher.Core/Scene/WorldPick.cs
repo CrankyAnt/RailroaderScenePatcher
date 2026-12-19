@@ -163,35 +163,56 @@ public static class WorldPick {
     }
 
     /// <summary>
-    /// Places a row's full caption, wrapped at the label width limit or the area's width, whichever is smaller. It goes whole
-    /// under the list in the list's own area, else whole over the list there. Else it goes in another area, or in the part of
-    /// the list's own area left or right of the list: the one that leaves it the most width, the tallest of those on a tie, cut
-    /// off at that place's height. The result is empty when the chosen place can't show one line.
+    /// Places a row's full caption in a free rectangle that only the screen edge, the covered areas and the list bound, wrapped
+    /// at the label width limit or the rectangle's width, whichever is smaller. A rectangle that holds the caption whole comes
+    /// first: one at least as wide as the list, else the widest. Without one, the caption is cut off in the rectangle that shows
+    /// the most of it. The place nearest the spot under the list wins a tie. The result is empty only when no free rectangle can
+    /// show one line.
     /// </summary>
-    /// <param name="available">The uncovered areas, which don't overlap each other; one of them holds the list.</param>
-    public static ScreenRect CaptionArea(ScreenRect list, double rowX, CaptionMeasure caption, IEnumerable<ScreenRect> available,
-        double gap) {
+    /// <param name="covered">The screen areas that windows cover.</param>
+    /// <param name="gap">The space between the list and the caption, given up when only that shows the caption, or shows it whole.</param>
+    public static ScreenRect CaptionArea(ScreenRect list, double rowX, CaptionMeasure caption, ScreenRect screen,
+        IEnumerable<ScreenRect> covered, double gap) {
         if (caption == null) throw new ArgumentNullException(nameof(caption));
         double Clamp(double value, double low, double high) => Math.Max(low, Math.Min(value, high));
-        double centerX = (list.X + list.Right) / 2, centerY = (list.Y + list.Bottom) / 2;
-        var areas = available.ToLookup(area => area.X < centerX && centerX < area.Right && area.Y < centerY && centerY < area.Bottom);
-        var area = areas[true].FirstOrDefault();
-        double width = Math.Min(caption.Width, area.Width), height = caption.HeightAt(width), top = list.Bottom + gap;
-        if (top + height > area.Bottom) top = list.Y - gap - height;
-        if (top < area.Y) {
-            var beside = areas[true].SelectMany(own => new[] {
-                ScreenRect.FromEdges((float)own.X, (float)own.Y, (float)(list.X - gap), (float)own.Bottom),
-                ScreenRect.FromEdges((float)(list.Right + gap), (float)own.Y, (float)own.Right, (float)own.Bottom),
-            });
-            area = areas[false].Concat(beside).OrderByDescending(other => Math.Min(caption.Width, other.Width))
-                .ThenByDescending(other => other.Height).FirstOrDefault();
-            width = Math.Min(caption.Width, area.Width);
-            height = Math.Min(caption.HeightAt(width), area.Height);
-            top = Clamp(list.Bottom + gap, area.Y, area.Bottom - height);
+        List<ScreenRect> PlacesAround(double space) => FreeRectangles(screen, covered.Append(ScreenRect.FromEdges((float)(list.X - space),
+            (float)(list.Y - space), (float)(list.Right + space), (float)(list.Bottom + space))), caption.MinimumWidth, caption.MinimumHeight);
+        return new[] { gap, 0 }.SelectMany(space => PlacesAround(space).Select(place => {
+            double width = Math.Min(caption.Width, place.Width), full = caption.HeightAt(width), height = Math.Min(full, place.Height);
+            double left = Clamp(rowX, place.X, place.Right - width), top = Clamp(list.Bottom + gap, place.Y, place.Bottom - height);
+            return new {
+                Area = ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height)),
+                Whole = full <= place.Height,
+                Space = space,
+                Distance = Math.Abs(left - rowX) + Math.Abs(top - list.Bottom - gap),
+            };
+        })).OrderByDescending(item => item.Whole)
+            .ThenByDescending(item => item.Space)
+            .ThenByDescending(item => item.Whole ? Math.Min(item.Area.Width, list.Width) : item.Area.Width * item.Area.Height)
+            .ThenBy(item => item.Distance)
+            .Select(item => item.Area).FirstOrDefault();
+    }
+
+    static List<ScreenRect> FreeRectangles(ScreenRect screen, IEnumerable<ScreenRect> covered, double minimumWidth, double minimumHeight) {
+        bool Overlap(ScreenRect a, ScreenRect b) => a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
+        bool Holds(ScreenRect a, ScreenRect b) => a.X <= b.X && a.Y <= b.Y && a.Right >= b.Right && a.Bottom >= b.Bottom;
+        var free = new List<ScreenRect> { screen };
+        foreach (var block in covered) {
+            var cut = free.Where(place => Overlap(place, block)).ToArray();
+            if (cut.Length == 0) continue;
+            free.RemoveAll(place => Overlap(place, block));
+            foreach (var piece in cut.SelectMany(place => new[] {
+                ScreenRect.FromEdges((float)place.X, (float)place.Y, (float)place.Right, (float)block.Y),
+                ScreenRect.FromEdges((float)place.X, (float)block.Bottom, (float)place.Right, (float)place.Bottom),
+                ScreenRect.FromEdges((float)place.X, (float)place.Y, (float)block.X, (float)place.Bottom),
+                ScreenRect.FromEdges((float)block.Right, (float)place.Y, (float)place.Right, (float)place.Bottom),
+            })) {
+                if (piece.Width < minimumWidth || piece.Height < minimumHeight || free.Any(place => Holds(place, piece))) continue;
+                free.RemoveAll(place => Holds(piece, place));
+                free.Add(piece);
+            }
         }
-        if (width < caption.MinimumWidth || height < caption.MinimumHeight) return default;
-        var left = Clamp(rowX, area.X, area.Right - width);
-        return ScreenRect.FromEdges((float)left, (float)top, (float)(left + width), (float)(top + height));
+        return free;
     }
 
     static double ListHeight(IReadOnlyList<double> heights) => heights.Sum();

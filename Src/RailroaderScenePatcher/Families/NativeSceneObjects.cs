@@ -505,28 +505,40 @@ internal static class NativeSceneObjects {
         PatcherLog.Debug("Checking again which scene objects the outliner lists. Objects added, removed or moved below these World children: " + (changed.Length == 0 ? "none" : String.Join(", ", changed)) + "." + (removed == 0 ? "" : " World children that no longer exist: " + removed + "."));
     }
     internal static IEnumerable<KeyValuePair<string, string>> Report(Func<string, string, bool> dissolved) {
-        bool DissolvedRoot(GameObject part) {
+        string Group(GameObject go, SceneObjectVerdict verdict) => verdict.Disposition switch {
+            GroupDisposition.Group when dissolved(go.scene.name, verdict.Path) =>
+                "The outliner gives this group's parts their own rows because the group has one part in range and no geometry of its own",
+            GroupDisposition.Group => "Listed as a group",
+            GroupDisposition.InspectionOnly => "Listed for inspection only",
+            GroupDisposition.ExistingFamily => "Listed for inspection and supported edits through its existing object family instead of as a group. " + OwnRow + Families(go),
+            _ => "No group row in the outliner. The patcher offers no group edits for this object",
+        };
+        string Part(GameObject go, PartVerdict verdict) => verdict.Disposition switch {
+            PartDisposition.NotListed => "Not listed as a part",
+            PartDisposition.ExistingFamily when InDissolvedGroup(go) =>
+                "This object is listed under its own family because its group has one part in range and no geometry of its own. It still moves with the object above it. " + Families(go),
+            PartDisposition.ExistingFamily => "Moves with its group. Listed for inspection and supported edits through its own object family instead of as a part. " + OwnRow + Families(go),
+            _ when InDissolvedGroup(go) =>
+                "This part has its own outliner row because its group has one part in range and no geometry of its own. It still moves with the object above it",
+            _ => "Listed as a part",
+        };
+        bool InDissolvedGroup(GameObject part) {
             var root = MembershipRoot(part);
             return root != null && dissolved(root.scene.name, SceneHierarchy.PathOf(root.transform));
         }
-        return Verdicts().Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
-            (p.Value.Disposition == GroupDisposition.Group && dissolved(p.Key.scene.name, p.Value.Path) ? DissolvedGroupReport
-            : p.Value.Disposition == GroupDisposition.Group ? "Listed as a group" : p.Value.Disposition == GroupDisposition.InspectionOnly ? "Listed for inspection only" : p.Value.Disposition == GroupDisposition.ExistingFamily ? ExistingFamilyReport(p.Key) : "No group row in the outliner. The patcher offers no group edits for this object") +
-            Reason(p.Value.Reason) + (p.Value.Category == null ? "" : ". Category: " + p.Value.Category + (p.Value.Kind == null ? "" : " / " + p.Value.Kind))))
-            .Concat(partVerdicts.Where(p => p.Key != null).Select(p => new KeyValuePair<string, string>(p.Key.scene.name + "/" + p.Value.Path,
-                (p.Value.Disposition == PartDisposition.NotListed ? "Not listed as a part"
-                : DissolvedRoot(p.Key) ? (p.Value.Disposition == PartDisposition.ExistingFamily ? ExistingFamilyReport(p.Key, false, true) : DissolvedPartReport)
-                : p.Value.Disposition == PartDisposition.Part ? "Listed as a part" : ExistingFamilyReport(p.Key, true)) +
-                Reason(p.Value.Reason))));
+        string Category(SceneObjectVerdict verdict) =>
+            verdict.Category == null ? "" : ". Category: " + verdict.Category + (verdict.Kind == null ? "" : " / " + verdict.Kind);
+        KeyValuePair<string, string> Line(GameObject go, string path, string result) => new KeyValuePair<string, string>(go.scene.name + "/" + path, result);
+        var groups = Verdicts().Where(p => p.Key != null)
+            .Select(p => Line(p.Key, p.Value.Path, Group(p.Key, p.Value) + Reason(p.Value.Reason) + Category(p.Value)));
+        var parts = partVerdicts.Where(p => p.Key != null)
+            .Select(p => Line(p.Key, p.Value.Path, Part(p.Key, p.Value) + Reason(p.Value.Reason)));
+        return groups.Concat(parts);
     }
-    const string DissolvedGroupReport = "The outliner gives this group's parts their own rows because the group has one part in range and no geometry of its own";
-    const string DissolvedPartReport = "This part has its own outliner row because its group has one part in range and no geometry of its own. It still moves with the object above it";
+    const string OwnRow = "Gets its own outliner row, except for native track spans, which have no row. ";
     internal static IEnumerable<UnlistedRule?> Checks() =>
         Verdicts().Values.Select(v => v.Unlisted).Concat(partVerdicts.Where(p => p.Key != null).Select(p => p.Value.Unlisted)).ToArray();
-    static string ExistingFamilyReport(GameObject go, bool inGroup = false, bool dissolvedGroup = false) =>
-        (dissolvedGroup ? "This object is listed under its own family because its group has one part in range and no geometry of its own. It still moves with the object above it. Object family: " :
-        inGroup ? "Moves with its group. Listed for inspection and supported edits through its own object family instead of as a part. Gets its own outliner row, except for native track spans, which have no row. Object family: " :
-            "Listed for inspection and supported edits through its existing object family instead of as a group. Gets its own outliner row, except for native track spans, which have no row. Object family: ") + String.Join(", ",
+    static string Families(GameObject go) => "Object family: " + String.Join(", ",
         go.GetComponents<Component>().Where(c => c != null && !(c is Transform)).Select(FamilyOf).OfType<string>().Distinct().OrderBy(f => f, StringComparer.Ordinal));
     static string Reason(string? reason) => reason == null ? "" : ". Reason: " + reason.TrimEnd('.');
     internal static SceneObjectVerdict? VerdictOf(GameObject? go) => go != null && Verdicts().TryGetValue(go, out var verdict) ? verdict : null;

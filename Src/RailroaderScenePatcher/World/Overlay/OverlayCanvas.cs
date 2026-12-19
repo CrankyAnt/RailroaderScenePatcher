@@ -100,7 +100,11 @@ internal sealed class OverlayCanvas : MonoBehaviour {
         return text;
     }
 
-    internal TextMeshProUGUI AddMeasure(string name) => AddText(Built.Hidden, name, 16);
+    internal TextMeshProUGUI AddMeasure(TextMeshProUGUI drawn) {
+        var measure = Instantiate(drawn, Built.Hidden);
+        measure.overflowMode = TextOverflowModes.Overflow;
+        return measure;
+    }
 
     internal Vector2 TextSize(string text, float size, float wrapWidth, TMP_FontAsset? font = null,
         FontStyles style = FontStyles.Normal) {

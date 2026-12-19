@@ -1030,7 +1030,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         var texts = new string[rows.Length];
         var stripes = new Color[rows.Length];
         for (var i = 0; i < rows.Length; i++) { texts[i] = rows[i].Text; stripes[i] = rows[i].Color; }
-        if (!list.Draw(anchor, texts, stripes, zones, LabelMaximumWidth, pointer, hovering)) return;
+        if (!list.Draw(anchor, texts, stripes, zones, covered, LabelMaximumWidth, pointer, hovering)) return;
         for (var i = 0; i < rows.Length; i++) {
             var clickable = list.RowRect(i);
             if (clickable.height <= 0) continue;

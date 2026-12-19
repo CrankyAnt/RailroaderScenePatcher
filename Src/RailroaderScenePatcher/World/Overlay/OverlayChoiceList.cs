@@ -8,7 +8,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using TMPro;
 using UI.Builder;
-using UnityEngine.TextCore;
 using UnityEngine.UI;
 using UnityEngine;
 
@@ -29,7 +28,6 @@ internal sealed class OverlayChoiceList {
     Rect[] visible = Array.Empty<Rect>();
     double[] heights = Array.Empty<double>();
     Rect rowsView, bar;
-    ScreenRect[] uncovered = Array.Empty<ScreenRect>();
     float scroll, maxScroll, grab, heldAt, rowHeight, fontSize, scale;
     bool dragging;
     string? tipShown;
@@ -51,7 +49,7 @@ internal sealed class OverlayChoiceList {
         tipText.rectTransform.offsetMin = new Vector2(TipPadX, TipPadY);
         tipText.rectTransform.offsetMax = new Vector2(-TipPadX, -TipPadY);
         tipText.overflowMode = TextOverflowModes.Ellipsis;
-        tipMeasure = canvas.AddMeasure("Caption measure");
+        tipMeasure = canvas.AddMeasure(tipText);
     }
 
     RectTransform Part(string name, OverlayChoiceStyle.Look look) {
@@ -102,7 +100,7 @@ internal sealed class OverlayChoiceList {
     }
 
     internal bool Draw(Vector2 anchor, IReadOnlyList<string> texts, IReadOnlyList<Color> stripes, IReadOnlyList<Rect> zones,
-        float maximumWidth, Vector2 pointer, bool hovering) {
+        IReadOnlyList<Rect> covered, float maximumWidth, Vector2 pointer, bool hovering) {
         var count = texts.Count;
         if (dragging) {
             if (Input.GetMouseButton(0) && maxScroll > 0) Drag(pointer);
@@ -123,7 +121,6 @@ internal sealed class OverlayChoiceList {
             widths[i] = canvas.TextSize(texts[i], fontSize, 0, style.Font, style.Weight).x;
             if (widths[i] > widest) { widest = widths[i]; widestRow = i; }
         }
-        uncovered = zones.Select(zone => ScreenRect.FromEdges(zone.xMin, zone.yMin, zone.xMax, zone.yMax)).ToArray();
         var inner = zones.Where(zone => zone.width > 2 * border && zone.height > 2 * border)
             .Select(zone => ScreenRect.FromEdges(zone.xMin + border, zone.yMin + border, zone.xMax - border, zone.yMax - border)).ToArray();
         var width = Mathf.Min(maximumWidth, Mathf.Ceil(widest + insets + .5f));
@@ -165,7 +162,7 @@ internal sealed class OverlayChoiceList {
         var scrolls = maxScroll > 0 && barWidth > 0;
         Activate(track, scrolls); Activate(handle, scrolls);
         if (scrolls) { OverlayCanvas.Place(track, bar); OverlayCanvas.Place(handle, HandleRect()); }
-        if (tipRow >= 0) PlaceTip(texts[tipRow], maximumWidth);
+        if (tipRow >= 0) PlaceTip(texts[tipRow], covered, maximumWidth);
         else Activate(tip, false);
         return true;
     }
@@ -176,7 +173,7 @@ internal sealed class OverlayChoiceList {
         rowHeight = Mathf.Round(style.RowHeight * scale);
         fontSize = style.FontSize * scale;
         heights = Array.Empty<double>();
-        tipText.fontSize = fontSize;
+        tipText.fontSize = tipMeasure.fontSize = fontSize;
         foreach (var part in new[] { (panel, style.Panel), (track, style.Track), (handle, style.Handle), (tip, style.Panel) })
             part.Item2.Apply(part.Item1.GetComponent<Image>(), scale);
     }
@@ -203,7 +200,6 @@ internal sealed class OverlayChoiceList {
         var key = (text, width, fontSize);
         if (laidOut.TryGetValue(key, out var known)) return known;
         if (laidOut.Count >= MeasuredLimit) laidOut.Clear();
-        MatchTip();
         OverlayCanvas.Place(tipMeasure.rectTransform, new Rect(0, 0, width, Unbounded));
         var info = tipMeasure.GetTextInfo(text);
         var lines = info.lineCount;
@@ -213,25 +209,11 @@ internal sealed class OverlayChoiceList {
         return laidOut[key] = new Layout(height, wide, line);
     }
 
-    void MatchTip() {
-        var from = tipText; var to = tipMeasure;
-        if (to.font != from.font) to.font = from.font;
-        if (to.fontSharedMaterial != from.fontSharedMaterial) to.fontSharedMaterial = from.fontSharedMaterial;
-        to.fontSize = from.fontSize; to.fontStyle = from.fontStyle; to.fontWeight = from.fontWeight;
-        to.characterSpacing = from.characterSpacing; to.wordSpacing = from.wordSpacing; to.lineSpacing = from.lineSpacing;
-        to.paragraphSpacing = from.paragraphSpacing; to.characterWidthAdjustment = from.characterWidthAdjustment;
-        to.lineSpacingAdjustment = from.lineSpacingAdjustment; to.margin = from.margin; to.extraPadding = from.extraPadding;
-        to.richText = from.richText; to.parseCtrlCharacters = from.parseCtrlCharacters; to.isOrthographic = true;
-        to.enableAutoSizing = from.enableAutoSizing; to.fontSizeMin = from.fontSizeMin; to.fontSizeMax = from.fontSizeMax;
-        to.alignment = from.alignment; to.textWrappingMode = from.textWrappingMode; to.overflowMode = TextOverflowModes.Overflow;
-        to.horizontalMapping = from.horizontalMapping; to.verticalMapping = from.verticalMapping;
-        to.useMaxVisibleDescender = from.useMaxVisibleDescender; to.emojiFallbackSupport = from.emojiFallbackSupport;
-        if (!to.fontFeatures.SequenceEqual(from.fontFeatures)) to.fontFeatures = new List<OTL_FeatureTag>(from.fontFeatures);
-    }
-
-    void PlaceTip(string text, float maximumWidth) {
+    void PlaceTip(string text, IReadOnlyList<Rect> covered, float maximumWidth) {
         var list = ScreenRect.FromEdges(Bounds.xMin, Bounds.yMin, Bounds.xMax, Bounds.yMax);
-        var place = WorldPick.CaptionArea(list, rowsView.x, Caption(text, maximumWidth), uncovered, TipGap);
+        var place = WorldPick.CaptionArea(list, rowsView.x, Caption(text, maximumWidth),
+            ScreenRect.FromEdges(0, 0, Screen.width, Screen.height),
+            covered.Select(block => ScreenRect.FromEdges(block.xMin, block.yMin, block.xMax, block.yMax)), TipGap);
         Activate(tip, place.Width > 0);
         OverlayCanvas.Place(tip, new Rect((float)place.X, (float)place.Y, (float)place.Width, (float)place.Height));
         if (tipShown == text) return;
