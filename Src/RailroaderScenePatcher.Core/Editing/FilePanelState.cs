@@ -65,22 +65,24 @@ internal static class FilePanelState {
         if (result == null) return (FileVersionApplied(null, 0, Array.Empty<KeyValuePair<string, (FailureKind, string?)>>()), StatusTone.Plain);
         var failed = (result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied).Select(o =>
             new KeyValuePair<string, (FailureKind, string?)>(o.Key, (o.Value.Failure, o.Value.Error))).ToArray();
-        var tone = result.SceneCheckFailed || result.Error == null && failed.Any(f => f.Value.Item1 != FailureKind.None) ? StatusTone.Bad : StatusTone.Plain;
-        return (FileVersionApplied(result.Error, result.Outcomes?.Count(o => o.Value.Applied) ?? 0, failed), tone);
+        return (FileVersionApplied(result.Error, result.Outcomes?.Count(o => o.Value.Applied) ?? 0, failed), result.Error != null || failed.Length != 0 ? StatusTone.Bad : StatusTone.Plain);
     }
 
     internal static (string Text, StatusTone Tone) RereadCompleted(ScenePatchFileResult? result) {
         if (result?.Error != null)
-            return ("The patcher read the file again. The modifications were not applied. " + EditReasons.Sentence(result.Error), result.SceneCheckFailed ? StatusTone.Bad : StatusTone.Good);
-        var outcomes = result?.Outcomes?.Values.ToArray() ?? Array.Empty<Outcome>();
+            return ("The patcher read the file again. The modifications were not applied. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
+        var total = result?.Outcomes?.Count ?? 0;
         var failed = result?.Outcomes?.Where(o => !o.Value.Applied).Select(o => o.Key).ToArray() ?? Array.Empty<string>();
-        return ("The patcher read the file again. " + (outcomes.Length - failed.Length) + " of " + outcomes.Length + " modifications applied"
-            + (failed.Length == 0 ? "." : ". Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons."), StatusTone.Good);
+        var applied = total - failed.Length;
+        var count = total == 0 ? "It has no modifications." : applied == 0 ? "No modifications applied."
+            : total == 1 ? "1 modification applied." : applied + " of " + total + " modifications applied.";
+        return ("The patcher read the file again. " + count
+            + (failed.Length == 0 ? "" : " Not applied: " + String.Join(", ", failed) + ". See the diagnostics for the reasons."), failed.Length == 0 ? StatusTone.Good : StatusTone.Bad);
     }
 
     internal static string FileVersionApplied(string? fileError, int applied, IReadOnlyList<KeyValuePair<string, (FailureKind Kind, string? Reason)>> failed) {
         string Plain(string? text) => (text ?? "").Trim().TrimEnd('.').TrimEnd();
-        if (fileError != null) return "File version applied. Its modifications weren't applied: " + Plain(fileError) + ".";
+        if (fileError != null) return "Scene Patcher now uses the file version, but its modifications weren't applied. " + Plain(fileError) + ".";
         if (failed == null || failed.Count == 0) return "File version applied.";
         string Count(int n) => n == 0 ? "No modifications" : n == 1 ? "1 modification" : n + " modifications";
         string Lower(string label) => Char.ToLowerInvariant(label[0]) + label.Substring(1);
@@ -91,15 +93,15 @@ internal static class FilePanelState {
         return "File version applied. " + String.Join(", ", counts) + ". " + String.Join(" ", lists);
     }
 
-    internal static string Completed(ImportResult result, bool unsaved) {
+    internal static (string Text, StatusTone Tone) Completed(ImportResult result, bool unsaved) {
         var applied = result.Changes + result.FileChoices;
         var parts = new[] {
             applied == 0 ? "No changes applied" : applied == 1 ? "1 change applied" : applied + " changes applied",
             result.EditorChoices == 0 ? null : result.EditorChoices == 1 ? "1 conflict resolved with the editor version" : result.EditorChoices + " conflicts resolved with the editor version"
         }.Where(p => p != null).ToArray();
-        return "Import completed. " + String.Join(", ", parts) + "."
+        return ("Import completed. " + String.Join(", ", parts) + "."
             + (result.NotApplied.Count == 0 ? "" : " Kept in the scene patch file but not applied: " + String.Join("; ", result.NotApplied) + ".")
-            + (unsaved ? " Click Save in the Map Editor to write the scene patch file." : " Your scene patch edits match the file on disk.");
+            + (unsaved ? " Click Save in the Map Editor to write the scene patch file." : " Your scene patch edits match the file on disk."), result.NotApplied.Count == 0 ? StatusTone.Good : StatusTone.Bad);
     }
 
     internal static string? ShownPath(string? path, string? gameFolder) {

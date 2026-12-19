@@ -33,7 +33,9 @@ internal sealed class EmptyFileCleanupPanel(ScenePatcherUi ui, Func<MapEditorAtt
     internal void RemoveWithCleanup(TargetIdentity identity, FeedbackPlace place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) =>
         RemoveWithCleanup(new[] { identity }, place, sameTarget, remove);
     internal void RemoveWithCleanup(IReadOnlyList<TargetIdentity> targets, FeedbackPlace place, Func<bool> sameTarget, Action<EmptyFileChoice?, Action?> remove) {
-        Review(place, InspectorLayout.RemoveModification, "Removing this modification leaves the scene patch file empty.",
+        var count = attachment()?.Session.ModificationCount ?? 0;
+        Review(place, InspectorLayout.RemoveModification, count > 1 ? "Removing these " + count + " modifications leaves the scene patch file empty."
+                : "Removing this modification leaves the scene patch file empty.",
             editor => editor.Session.CleanupForRemoval(targets), sameTarget, (_, choice, _, validate) => remove(choice, validate), () => remove(null, null));
     }
 

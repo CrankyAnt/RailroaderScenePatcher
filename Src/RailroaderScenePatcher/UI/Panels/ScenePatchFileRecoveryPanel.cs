@@ -96,7 +96,7 @@ internal sealed class ScenePatchFileRecoveryPanel(ScenePatcherUi ui, Func<MapEdi
         if (current.Blocked == null) { recoveryStep = RecoveryStep.None; return; }
         switch (recoveryStep) {
             case RecoveryStep.ReviewReread:
-                ScenePatcherUi.PlainLabel(builder, "The patcher reads the current file and applies its modifications immediately. You can then edit the scene patch again. Read again leaves the file unchanged. It won't restore any unrecognized content that was deleted.");
+                ScenePatcherUi.PlainLabel(builder, "The patcher reads the current file. If it accepts the file, it immediately applies the modifications it can, and you can edit the scene patch again. Otherwise, the scene patch file stays protected. Read again leaves the file unchanged. It won't restore any unrecognized content that was deleted.");
                 DrawConfirmation(builder, "Read again", "Click after you finish correcting the file.", () => Recover(editor, "Read again", current.Reread(true, editor.NativeDirty)));
                 break;
             case RecoveryStep.ReviewFreshStart when current.CanStartFresh:

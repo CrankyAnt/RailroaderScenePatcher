@@ -70,7 +70,7 @@ internal static class ReloadAdvisor {
         var pending = state.VersionState == FileVersionState.Changed ? " You still need to choose a file version."
             : state.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair." : "";
         var consequence = unsaved ? " If you click Exit, you lose unsaved changes to the " + PatchEditingSession.OutstandingWriteList(state.Outstanding) + "."
-            : " If you click Exit, you lose unsaved work.";
+            : " You have no unsaved changes, but if you click Exit, you can no longer keep the editor version.";
         return ExitCheck.Confirm("Exit the Map Editor?" + incomplete + pending + consequence);
     }
 }

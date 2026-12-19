@@ -134,7 +134,7 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
             session.Inspect();
             session.ReadPlacement();
             if (current.LastImport is { } imported)
-                feedback.Report(ImportPlace, FilePanelState.Completed(imported, current.Outstanding(false).Contains(PatchEditingSession.PatchData)), StatusTone.Good);
+                feedback.Report(ImportPlace, FilePanelState.Completed(imported, current.Outstanding(false).Contains(PatchEditingSession.PatchData)));
             session.RestoreDrafts(drafts);
         }
         session.VersionChanged();

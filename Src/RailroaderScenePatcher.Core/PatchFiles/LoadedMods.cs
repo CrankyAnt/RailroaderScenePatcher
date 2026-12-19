@@ -78,8 +78,11 @@ public sealed class LoadedScenePatchFile {
         }
         var unsupported = (Result.Outcomes ?? new Dictionary<string, Outcome>()).Where(o => !o.Value.Applied && o.Value.MapEditorOnly).ToArray();
         if (unsupported.Length == 0) return null;
-        return name + ": Data/scene-patches.json " + (unsupported.Length == 1 ? "modification " + unsupported[0].Key + " wasn't applied" : "modifications " + String.Join(", ", unsupported.Select(o => o.Key)) + " weren't applied") +
-            " because the game can't apply " + (unsupported.Length == 1 ? "it" : "them") + " in play: " + Sentence(String.Join("; ", unsupported.Select(o => o.Key + ": " + (o.Value.Error ?? "").TrimEnd('.')))) + " " + PatcherLog.ReportToAuthor;
+        string Reason(Outcome outcome) => ScenePatchFile.WithoutFinalPeriod(outcome.Error);
+        return name + ": " + (unsupported.Length == 1
+            ? "Data/scene-patches.json modification " + unsupported[0].Key + " wasn't applied: " + Reason(unsupported[0].Value)
+            : unsupported.Length + " modifications in Data/scene-patches.json weren't applied: " + String.Join("; ", unsupported.Select(o => o.Key + " (" + Reason(o.Value) + ")")))
+            + ". " + PatcherLog.ReportToAuthor;
     }
     static string Sentence(string text) { text = (text ?? "").Trim(); return text.EndsWith(".", StringComparison.Ordinal) ? text : text + "."; }
     public static string AttemptLabel(int attempt, IReadOnlyList<string>? mapIds) =>

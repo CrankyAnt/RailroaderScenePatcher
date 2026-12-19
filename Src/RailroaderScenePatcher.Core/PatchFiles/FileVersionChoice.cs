@@ -354,6 +354,6 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             return;
         }
         if (!((IVersionBackupStorage)storage).MatchesPatchBackup(backup))
-            throw new InvalidOperationException("the original file or its backup changed after Fresh start. The patcher kept both. Reopen the Map Editor to read the scene patch file again.");
+            throw new InvalidOperationException("the original file or its backup changed after Start fresh. The patcher kept both. Reopen the Map Editor to read the scene patch file again.");
     }
 }

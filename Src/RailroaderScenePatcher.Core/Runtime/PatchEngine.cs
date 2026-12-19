@@ -238,7 +238,6 @@ public sealed class ScenePatchFileResult {
     public bool MapEditorOnly { get; internal set; }
     public string? EarlyRouteUnavailable { get; internal set; }
     public string? NotApplicable { get; internal set; }
-    internal bool SceneCheckFailed { get; set; }
 }
 
 public sealed class PatchEngine {
@@ -437,7 +436,7 @@ public sealed class PatchEngine {
                     .OrderByDescending(pair => TryRecord(pair.Value, out var rec) && rec.Identity != null ? Standing(rec.Identity).Path.Length : 0).ToArray())
                     try { RemoveModObject(scenePatchFileKey, gone.Key, gone.Value); }
                     catch (Exception e) { PatcherLog.Debug("The patcher couldn't remove a mod object that is no longer in its scene patch file: " + PatcherLog.Reason(e)); }
-        } catch (Exception e) { result.Error = "Scene check failed: " + PatcherLog.Reason(e); result.SceneCheckFailed = true; }
+        } catch (Exception e) { result.Error = "Scene check failed: " + PatcherLog.Reason(e); }
         finally { Unplan(); }
         return result;
     }
@@ -1015,6 +1014,14 @@ public sealed class PatchEngine {
             visiting.Remove(id);
         }
         return effective[id] = result;
+    }
+
+    internal string? NotAppliedReason(JObject modifications, string key, string owner) {
+        var entries = Entries(modifications);
+        if (!entries.ContainsKey(key)) return null;
+        try { ValidateEntry(key, entries, SharedClaimKeys(entries.Values), owner); }
+        catch (InvalidOperationException e) { return ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? ""); }
+        return IneffectiveReason(modifications, key, owner);
     }
 
     internal string? IneffectiveReason(JObject modifications, string key, string owner) {

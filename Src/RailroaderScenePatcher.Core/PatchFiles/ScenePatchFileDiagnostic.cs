@@ -34,7 +34,7 @@ public sealed class ScenePatchFileDiagnostic {
         var cut = start > 0 && span > FragmentLines;
         if (cut) fragment += "\n... " + (span - FragmentLines) + " more " + (span - FragmentLines == 1 ? "line" : "lines") + ", to line " + end;
         if (fragment.Length > FragmentCharacters) { fragment = fragment.Substring(0, FragmentCharacters) + "..."; cut = true; }
-        if (unreadable && start > 0 && start <= lines.Length && start + Math.Min(FragmentLines, span) - 1 >= lines.Length) fragment += "\n" + EndOfFile;
+        else if (unreadable && start > 0 && start <= lines.Length && start + Math.Min(FragmentLines, span) - 1 >= lines.Length) fragment += "\n" + EndOfFile;
         return new ScenePatchFileDiagnostic(path ?? "", start, end, fragment, cut, message, expected, technicalDetail);
     }
 }

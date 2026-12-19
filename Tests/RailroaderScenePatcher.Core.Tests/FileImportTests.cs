@@ -38,7 +38,7 @@ static class FileImportTests {
         SaveIsRefusedWhileImportIsOpen(); FailedImportRestoresEverything(); IncompleteImportGuardsTheAffectedObjects();
         InvalidOrNewerFileOffersNoImport(); UnknownContentSurvivesImportAndSave(); SaveDuringSessionCreatesNoConflict();
         SavedEntryChangedOutsideIsAConflict(); RemovedEntriesAreClassified();
-        UnavailableTargetIsIsolated(); DependentsAreAppliedAgain(); OutdatedOverviewCloses();
+        WhatImportCannotApplyIsReported(); DependentsAreAppliedAgain(); OutdatedOverviewCloses();
         FileChangedAgainRefusesApply(); TargetMovedAwayFromEditedObjectConflicts(); TopLevelChangesAreListed();
     }
     static void FileChangedAgainRefusesApply() {
@@ -64,17 +64,26 @@ static class FileImportTests {
         Assert(w.Session.OpenImport().Applied && NotNull(w.Session.Import).Changes.Single().Kind == ImportChangeKind.New
             && w.Session.ApplyImport().Applied && NotNull(w.Session.LastImport).Changes == 1, "Top-level change listed and applied");
     }
-    static void UnavailableTargetIsIsolated() {
-        var w = new World(Doc(Item("a", "p", 110)), "p");
-        w.Outside(Doc(Item("a", "p", 117) + "," + Item("gone", "missing", 140)));
-        Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied && w.X("p") == 117
-            && NotNull(w.Session.LastImport).NotApplied.Single().StartsWith("gone", StringComparison.Ordinal) && NotNull(w.Session.ScenePatchFileText).Contains("\"gone\""), "Unavailable target isolated and retained");
+    static void WhatImportCannotApplyIsReported() {
+        foreach (var (name, added) in new[] {
+            ("a missing target", Item("left", "missing", 140)),
+            ("unsupported content", Item("left", "r", 140, ",\"futureOperation\":true")),
+            ("a missing dependency", Item("left", "r", 140).Replace("\"dependsOn\":[]", "\"dependsOn\":[\"nowhere\"]")),
+        }) {
+            var w = new World(Doc(Item("a", "p", 110)), "p", "r");
+            w.Outside(Doc(Item("a", "p", 117) + "," + added));
+            Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied && w.X("p") == 117 && w.Boxes["r"].X == 0, name + ": the other change applies");
+            var result = NotNull(w.Session.LastImport);
+            Assert(result.Changes == 1 && result.NotApplied.Single().StartsWith("left: ", StringComparison.Ordinal) && NotNull(w.Session.ScenePatchFileText).Contains("\"left\""),
+                name + ": the modification is kept, reported and not counted as applied");
+        }
     }
     static void DependentsAreAppliedAgain() {
         var w = new World(Doc(Item("base", "p", 110) + "," + Item("dependent", "r", 140).Replace("\"dependsOn\":[]", "\"dependsOn\":[\"base\"]")), "p", "r");
         Assert(w.X("r") == 140, "Fixture dependent applies");
         w.Outside(Doc(Item("dependent", "r", 140).Replace("\"dependsOn\":[]", "\"dependsOn\":[\"base\"]")));
-        Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied && w.Boxes["r"].X == 0, "Dependent whose prerequisite left stops applying");
+        Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied && w.Boxes["r"].X == 0
+            && NotNull(w.Session.LastImport).NotApplied.Single().StartsWith("dependent: ", StringComparison.Ordinal), "Dependent whose prerequisite left stops applying and is reported");
     }
     static void OutdatedOverviewCloses() {
         var w = new World(Doc(Item("a", "p", 110)), "p");
