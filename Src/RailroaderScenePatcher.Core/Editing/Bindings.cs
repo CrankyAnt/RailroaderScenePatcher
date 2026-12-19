@@ -107,10 +107,10 @@ public sealed class MarkerIdHolders {
         foreach (var holder in Ordered(self)) {
             var own = registrations.Where(e => ReferenceEquals(e.Owner, holder.Handle)).Select(e => e.ObservedLocation.Display).ToArray();
             lines.Add((ReferenceEquals(holder.Handle, self) ? "This marker" : holder.Name) + " is " + Activity(holder) + " and "
-                + (own.Length == 0 ? "has no registration under " + Id + "." : "has the registration under " + Id + " at " + String.Join(" and ", own) + "."));
+                + (own.Length == 0 ? "isn't registered under " + Id + "." : "is registered under " + Id + " at " + String.Join(" and ", own) + "."));
         }
         foreach (var entry in registrations.Where(e => e.Owner == null))
-            lines.Add("An object that is not a scene marker has the registration under " + Id + " at " + entry.ObservedLocation.Display + ".");
+            lines.Add("An object that is not a scene marker is registered under " + Id + " at " + entry.ObservedLocation.Display + ".");
         return lines;
     }
 }
@@ -219,9 +219,9 @@ public sealed class ReferenceScan {
     public IReadOnlyList<KeyValuePair<object, string>> HoldersOf(object target) =>
         holders.TryGetValue(target, out var refs) ? (IReadOnlyList<KeyValuePair<object, string>>)refs : Array.Empty<KeyValuePair<object, string>>();
     public Refusal? RefusalDetail(object target, Func<object, string, bool> allowed, Func<object, string> label) {
-        if (!Complete) return new Refusal(RefusalCode.References, "The direct-reference scan could not read " + unreadable.Count + " field" + (unreadable.Count == 1 ? "" : "s") + ", first " + unreadable[0] + ". The patcher could not check which other objects use this marker, so its binding cannot be changed");
+        if (!Complete) return new Refusal(RefusalCode.References, "While checking direct references, the patcher couldn't read " + unreadable.Count + " field" + (unreadable.Count == 1 ? "" : "s") + ". First error: " + unreadable[0] + ". The patcher could not check which other objects use this marker, so its binding cannot be changed");
         var holder = HoldersOf(target).FirstOrDefault(h => !allowed(h.Key, h.Value));
-        return holder.Key == null ? null : new Refusal(RefusalCode.Structure, label(holder.Key) + "." + holder.Value + " references this marker; that consumer is not supported");
+        return holder.Key == null ? null : new Refusal(RefusalCode.Structure, label(holder.Key) + "." + holder.Value + " references this marker. The patcher doesn't support this use of the marker");
     }
     public string? Refusal(object target, Func<object, string, bool> allowed, Func<object, string> label) => RefusalDetail(target, allowed, label)?.Detail;
 }

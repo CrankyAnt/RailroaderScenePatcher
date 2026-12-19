@@ -52,10 +52,10 @@ public sealed class SnapController(IPlacementEditor editor, SceneTargetHandler s
         var maps = selected.MapIds.ToArray();
         CheckMaps(maps);
         if (selected.Source != null && !selected.Source.Equals(SelectionIdentity.SceneObject(target)))
-            throw new InvalidOperationException("The selected snap target was for a different object. Select a new target.");
+            throw new InvalidOperationException("You selected this snap target for a different object. Select a new target.");
         var geometry = Resolve(selected.Identity);
         if (confirmedCandidate == null || !confirmedCandidate.Matches(geometry.Candidate))
-            throw new RefusalKindException(RefusalKind.OutdatedTarget, "Snap target changed after confirmation. " + WindowGuidance.SelectAgain);
+            throw new RefusalKindException(RefusalKind.OutdatedTarget, "The snap target changed after you confirmed it. " + WindowGuidance.SelectAgain);
         var resolved = scene.Matching(target);
         if (PatchEngine.InspectedUnresolvedRefusal(target, resolved) is { } unresolved) throw unresolved;
         inspected.Validate(scene, target, resolved[0]);
@@ -78,13 +78,13 @@ public sealed class SnapController(IPlacementEditor editor, SceneTargetHandler s
 
     void Validate(SnapRequest request) {
         CheckMaps(request.Maps);
-        if (!request.Geometry.Matches(Resolve(request.Identity))) throw new RefusalKindException(RefusalKind.OutdatedTarget, "Snap target changed. " + WindowGuidance.SelectAgain);
+        if (!request.Geometry.Matches(Resolve(request.Identity))) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The snap target changed. " + WindowGuidance.SelectAgain);
         CheckMaps(request.Maps);
     }
 
     SnapGeometry Resolve(SelectionIdentity identity) {
         var matches = tracks.DiscoverSnapTargets(identity.Kind).Where(g => g.Candidate.Identity.Equals(identity)).Take(2).ToArray();
-        if (matches.Length != 1) throw new InvalidOperationException(matches.Length == 0 ? "Snap target is missing. " + WindowGuidance.SelectAgain : "More than one track or endpoint matches this snap target. Select a different one.");
+        if (matches.Length != 1) throw new InvalidOperationException(matches.Length == 0 ? "The snap target is missing. " + WindowGuidance.SelectAgain : "More than one track or endpoint matches this snap target. Select a different one.");
         return matches[0];
     }
 

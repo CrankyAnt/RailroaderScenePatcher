@@ -172,8 +172,8 @@ public sealed class PendingSelection {
         if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
             return Refuse("The map changed while you were selecting in the world. " + WindowGuidance.CancelAndStartAgain);
         if (Source is { } source && Difference(source, out var sharedSource) is { } sourceDifference)
-            return Refuse(sharedSource ? "The inspected object shares its identity " + source.Identity + " with another object, so a scene patch cannot target it. Cancel; a choice for this object can't be confirmed."
-                : "Scene Patcher couldn't confirm the inspected object. Details: " + sourceDifference + ". Cancel and inspect it again.");
+            return Refuse(sharedSource ? "The inspected object shares its identity " + source.Identity + " with another object, so a scene patch cannot target it. You can't confirm a choice for this object. Click Cancel."
+                : "Scene Patcher couldn't confirm the inspected object. Details: " + sourceDifference + ". Click Cancel and inspect it again.");
         var difference = Difference(candidate, out var sharedCandidate);
         if (difference != null && sharedCandidate && InspectOnly && Source == null && Kind == SelectionKind.SceneObject && StillOffered(candidate)) difference = null;
         if (difference != null)

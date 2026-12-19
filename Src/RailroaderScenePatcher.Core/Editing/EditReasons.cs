@@ -12,7 +12,7 @@ internal static class EditReasons {
         Replacement = "Requires a supported scene marker",
         NoReader = "No new-game car placement uses it", SeveralReaders = "Several new-game car placements use it",
         Setups = "The new-game setups can't be read", CurrentId = "Its current ID can't be read",
-        UniqueId = "No other object uses its marker ID", Camera = "The game switches it by camera distance",
+        UniqueId = "No other object uses its marker ID", Camera = "The game switches it on or off based on the distance to the camera",
         ParentInactive = "Its parent object must be active", AttachedOutOfDate = "The attached object has changed",
         ControllerDisabled = "Its crossing controller is disabled", GameBuild = "Not supported on this game build",
         ProgressionUnread = "Progression data can't be read", MapFeatureUnread = "Map feature data can't be read",

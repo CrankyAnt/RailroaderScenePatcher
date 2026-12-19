@@ -148,10 +148,10 @@ internal static class DependencyMetadata {
     static JArray Required(PreservingJson json) {
         var root = (JObject)json.Root;
         if (root["dependencies"] == null) root["dependencies"] = new JObject();
-        if (!(root["dependencies"] is JObject dependencies)) throw new InvalidOperationException("Info.json dependencies is not an object");
+        if (!(root["dependencies"] is JObject dependencies)) throw new InvalidOperationException("The dependencies field in Info.json is not an object");
         if (dependencies["required"] == null) dependencies["required"] = new JArray();
         if (!(dependencies["required"] is JArray required) || required.Any(x => x.Type != JTokenType.String))
-            throw new InvalidOperationException("Info.json required dependencies is not a list of strings");
+            throw new InvalidOperationException("The required field under dependencies in Info.json is not a list of strings");
         return required;
     }
 
@@ -1330,7 +1330,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     JObject? CoverageValue(TargetIdentity target, JObject? existing, string circuit, CircuitCoverage? coverage, bool addition) {
         if (String.IsNullOrWhiteSpace(circuit)) throw addition ? new RefusalKindException(RefusalKind.InvalidId, "Enter an ID for the detection addition.") : new InvalidOperationException("Select a circuit for this crossing.");
         if (coverage != null && coverage.Kind == CircuitKind.Native) throw new InvalidOperationException("To restore the circuit's original detection spans, clear the coverage set by this mod.");
-        if (coverage != null && (coverage.Kind == CircuitKind.Added) != addition) throw new InvalidOperationException(addition ? "Select the tracks for the detection addition" : "For a native circuit, select tracks or detach the circuit. To cover extra tracks, add a detection addition.");
+        if (coverage != null && (coverage.Kind == CircuitKind.Added) != addition) throw new InvalidOperationException(addition ? "Select the tracks for the detection addition" : "For a native circuit, select tracks or detach the circuit. To cover extra tracks, create a detection addition.");
         if (existing != null) PatchEngine.Parse(existing);
         if (addition && coverage != null && Editable.Items.Any(m => !ReferenceEquals(m, existing) && PatchEngine.AdditionIds(m).Contains(circuit, StringComparer.Ordinal)))
             throw new RefusalKindException(RefusalKind.InvalidId, "Addition ID " + circuit + " is already used by another modification in this scene patch file. " + WindowGuidance.ChooseAnotherId);
@@ -1798,7 +1798,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return structure == null || target.Structure == null || structure == target.Structure;
     }
 
-    internal static void ApplyAndVerify(SceneTargetHandler scene, object target, ObjectState desired, Action<object, ObjectState>? apply = null, bool tripFault = false, string failureMessage = "Applied state did not verify") {
+    internal static void ApplyAndVerify(SceneTargetHandler scene, object target, ObjectState desired, Action<object, ObjectState>? apply = null, bool tripFault = false, string failureMessage = "The object's state after the change doesn't match the requested state") {
         if (apply != null) apply(target, desired); else scene.Apply(target, desired);
 #if SCENE_PATCHER_FAULTS
         if (tripFault) FaultInjection.TripAfterMutation();
@@ -2015,7 +2015,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (alignNativeCleanPending && error == null && nativeIdentity != null) savedNativeIdentity = nativeIdentity.Current;
         alignNativeCleanPending = false;
         if (error == null) return;
-        unrecovered = "Undo or Redo stopped on an error: " + PatcherLog.Reason(error) + ". Undo history couldn't be recovered; further edits might not be recorded. Save still writes the current changes. Reload the Map Editor to clear its unsaved status.";
+        unrecovered = "Undo or Redo stopped because of an error: " + PatcherLog.Reason(error) + ". Undo history couldn't be recovered. Further edits might not be recorded. Save still writes the current changes. Reload the Map Editor to clear its unsaved status.";
         IncompleteOperation = unrecovered;
     }
 
@@ -2146,6 +2146,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public string FailSave(Exception error) {
         LastSave = new SaveReport(written, Outstanding(true), PatcherLog.Reason(error));
         return (PatcherLog.Reason(error) ?? "").TrimEnd('.') + ". Scene Patcher: completed writes: " + (written.Count == 0 ? "none" : String.Join(", ", written.Select(DisplayItem)))
-            + "; outstanding: " + String.Join(", ", LastSave.Outstanding.Select(DisplayItem)) + ". Edits remain in memory. Correct the cause and Save again.";
+            + "; outstanding: " + String.Join(", ", LastSave.Outstanding.Select(DisplayItem)) + ". Edits remain in memory. Fix the problem and click Save again.";
     }
 }

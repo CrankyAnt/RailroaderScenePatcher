@@ -503,8 +503,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 content.ConfigureLayout(4f); Inspector.DrawSession(content, (status, scene?.Status, reloadRequirement, scenePatchFileInspection, diagnostics));
             }, false);
             presentation.Help = (builder, region) => presentation.Scroll(builder, 80, content => { content.ConfigureLayout(4f); HelpCatalog.Draw(content, region, Ui, ResetLayout); }, false);
-            if (presentation.TitleIconProblem != null) PatcherLog.Debug("Scene Patcher title bar icon setup failed for Reset layout or Session details: " + presentation.TitleIconProblem);
-            if (presentation.TitleHelpProblem != null) PatcherLog.Debug("Scene Patcher title bar help button setup failed: " + presentation.TitleHelpProblem);
+            if (presentation.TitleIconProblem != null) PatcherLog.Debug("Scene Patcher couldn't set up the title bar icon for Reset layout or Session details: " + presentation.TitleIconProblem);
+            if (presentation.TitleHelpProblem != null) PatcherLog.Debug("Scene Patcher couldn't set up the help button in the title bar: " + presentation.TitleHelpProblem);
             if (attachment != null) presentation.SetFileLock(FilePanel.Kind);
         } catch (Exception e) {
             presentation = null; presentationFailed = true;
@@ -811,7 +811,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 selectionProblem = null;
             } catch (Exception e) {
                 selection.Pending?.ClearOffers();
-                selectionProblem = ("The patcher couldn't select at the clicked position. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".", StatusTone.Bad, false);
+                selectionProblem = ("The patcher couldn't make a selection where you clicked. " + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.', ' ') + ".", StatusTone.Bad, false);
             }
         }
         if (inMapEditor && open && inventory != null) {
@@ -1202,7 +1202,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             Interaction.ClearPickedTrack();
             selectionProblem = null;
             if (snapping) {
-                var snapped = Selected ?? throw new InvalidOperationException("no object is inspected to snap");
+                var snapped = Selected ?? throw new InvalidOperationException("there's no inspected object to snap");
                 var confirmed = selection.Confirmed; var choice = candidate.Choice;
                 Interaction.EndSnapChoice();
                 Queue(SnapPlace, "Snap target", (_, pin) => {

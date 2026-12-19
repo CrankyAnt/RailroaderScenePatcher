@@ -13,7 +13,7 @@ internal static class TrackSnapGeometry {
         if (points.Count != count || points.Any(p => p.Count != 3 || p.Any(v => Double.IsNaN(v) || Double.IsInfinity(v))))
             throw new InvalidOperationException("The snap target has invalid map coordinates");
         if (count == 1) return points[0].ToArray();
-        if (points.Skip(1).All(p => p.SequenceEqual(points[0]))) throw new InvalidOperationException("Selected track curve has no length");
+        if (points.Skip(1).All(p => p.SequenceEqual(points[0]))) throw new InvalidOperationException("The selected track curve has no length");
 
         var coefficients = new double[3][];
         var derivative = new double[6];

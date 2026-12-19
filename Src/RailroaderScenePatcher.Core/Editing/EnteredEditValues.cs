@@ -25,8 +25,8 @@ public static class EnteredEditValues {
     internal static readonly ValueColumn[] AxisColumns = Columns(Axes),
         TrackLocationColumns = { new("Segment", FieldKind.Segment), new("End", FieldKind.TrackEnd), new("Distance", FieldKind.Distance) };
     internal const string GroupCenterCaption = "Group center", PivotPosition = "Pivot position";
-    internal const string GroupCenterTip = "Map coordinates of the center of the parts that move with the group. The Changes tab gives the group's "
-        + "pivot position, where its top object stands, as the scene patch file records it.";
+    internal const string GroupCenterTip = "The center of the parts that move with the group, in map coordinates. The Changes tab shows the group's "
+        + "pivot position as recorded in the scene patch file. That's the position of the group's top object.";
     internal static readonly int[] BindingIds = { 0 };
     internal const string SamePlacement = "The fields already show the object's current placement.",
         SameBinding = "The fields already show the marker's current binding.", AlreadyDetached = "The marker is already detached.",

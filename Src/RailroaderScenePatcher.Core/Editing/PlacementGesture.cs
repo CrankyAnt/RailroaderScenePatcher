@@ -40,7 +40,7 @@ public sealed class PlacementGesture {
         if (editor.Blocked != null) throw new InvalidOperationException(editor.Blocked);
         target = engine.ResolveUnique(identity);
         maps = scene.MapIds.ToArray();
-        if (engine.IsUnsafe(target)) throw new InvalidOperationException("Target cleanup is unverified. " + WindowGuidance.RecheckBeforeEditing);
+        if (engine.IsUnsafe(target)) throw new InvalidOperationException("Scene Patcher couldn't verify cleanup for this object. " + WindowGuidance.RecheckBeforeEditing);
         engine.GuardMutation(identity, target, maps, inspected);
         editor.PreflightPlacement(target);
         before = scene.Read(target);
@@ -118,9 +118,9 @@ public sealed class PlacementGesture {
     void Restore() {
         if (!mutated) return;
         engine.GuardMutation(identity, target, maps, writingPreview ? null : expected);
-        if (!scene.Restore(target, snapshot)) throw new InvalidOperationException("Captured dependent state did not restore");
+        if (!scene.Restore(target, snapshot)) throw new InvalidOperationException("Scene Patcher couldn't restore the captured dependent state");
         var state = scene.Read(target);
-        if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement)) throw new InvalidOperationException("Restored state did not verify");
+        if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement)) throw new InvalidOperationException("The restored state doesn't match the original state");
         mutated = false;
     }
 

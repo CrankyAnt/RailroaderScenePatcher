@@ -42,7 +42,7 @@ public static class BindingRules {
         if (!Read(need, enabled)) return null;
         var anyway = need == BindingNeed.ReadAnyway ? ". A new-game setup reads this marker even when it is inactive" : "";
         if (Empty(segment)) return need == BindingNeed.Optional ? null : role + " has no segment in its track binding" + anyway;
-        return resolves == false ? role + " broken binding: " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + anyway : null;
+        return resolves == false ? role + " has a broken binding: " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + anyway : null;
     }
 
     public static InspectionProblem? MarkerProblem(BindingNeed need, bool enabled, string segment, bool? resolves) {
@@ -51,12 +51,12 @@ public static class BindingRules {
     }
 
     public static string? Unknown(BindingNeed need, bool enabled, string role, string segment, bool? resolves, string? graphError) =>
-        Read(need, enabled) && !Empty(segment) && resolves == null ? role + " binding validity unknown: " + graphError : null;
+        Read(need, enabled) && !Empty(segment) && resolves == null ? role + ": the patcher couldn't verify the track binding. Reason: " + graphError : null;
 
     public static string? Note(BindingNeed need, bool enabled, string segment, bool? resolves, bool followsGroup) {
         if (need == BindingNeed.Never) return null;
         if (Empty(segment)) {
-            if (need == BindingNeed.Optional) return "Empty. This kind can work without a track binding" + (followsGroup ? ". It won't follow its track group while unbound" : "");
+            if (need == BindingNeed.Optional) return "Empty. This type of object can work without a track binding" + (followsGroup ? ". It won't follow its track group while unbound" : "");
             return enabled || need == BindingNeed.ReadAnyway ? null : "Empty. This object needs a track binding when enabled";
         }
         if (resolves == false && !Read(need, enabled)) return "Names " + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing) + ". The binding becomes a problem when the object is enabled.";
