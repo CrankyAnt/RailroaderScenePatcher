@@ -432,7 +432,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var file = Editable;
             while (ModificationCount != 0) {
                 var entries = PatchEngine.Entries(file.Modifications);
-                var key = entries.Keys.FirstOrDefault(k => Dependents(k).Count == 0) ?? entries.Keys.FirstOrDefault(k => NotAppliedOf(k) != null);
+                var key = entries.Keys.FirstOrDefault(k => RemainingDependents(k, Array.Empty<string>()).Count == 0)
+                    ?? entries.Keys.FirstOrDefault(k => NotAppliedOf(k) != null);
                 if (key == null) throw new InvalidOperationException("The patcher couldn't remove the modifications in dependency order.");
                 var value = entries[key];
                 var notApplied = NotAppliedOf(key);
@@ -546,8 +547,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var file = Editable;
         var inside = ModObjectOperations.ModObjectChildKeys(file, key, identity.Path);
         if (owned != null) inside = inside.Intersect(OwnedParts(owned), StringComparer.Ordinal).ToList();
-        var dependents = RemainingDependents(key, inside);
-        if (dependents.Count != 0) throw new InvalidOperationException(DependentRefusal(key, dependents));
+        var withdrawn = new HashSet<string>(inside, StringComparer.Ordinal) { key };
+        if (RemovalRefusal(withdrawn) is { } refusal) throw new InvalidOperationException(refusal);
         var resolved = Resolve(identity);
         if (resolved != null) engine.RemoveModObject(scenePatchFileKey, key, resolved);
         var entries = new List<KeyValuePair<string, JObject>>();
@@ -1844,7 +1845,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         if (current != null && value == null) {
             var remaining = RemainingDependents(key, removedTogether ?? Array.Empty<string>(), markerDependents.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal));
-            if (remaining.Count != 0) throw new InvalidOperationException(DependentRefusal(key, remaining));
+            if (remaining.Count != 0) throw new InvalidOperationException(DependentRefusal(new[] { (key, remaining) }));
         }
         file.Replace(key, value);
         var mutating = false; var contentChecked = false; object? snapshot = null;
@@ -1926,13 +1927,21 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     List<string> Dependents(string key) =>
         Editable.Modifications.Properties().Where(p => p.Name != key && Names(p.Value as JObject, key)).Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
 
-    static string DependentRefusal(string key, List<(string Key, bool Names)> dependents) {
-        var naming = dependents.Where(d => d.Names).Select(d => d.Key).ToList();
-        var targeting = dependents.Where(d => !d.Names).Select(d => d.Key).ToList();
-        var reasons = new List<string>();
-        if (naming.Count != 0) reasons.Add(String.Join(", ", naming) + (naming.Count == 1 ? " names" : " name") + " it in dependsOn");
-        if (targeting.Count != 0) reasons.Add(String.Join(", ", targeting) + (targeting.Count == 1 ? " still targets a part of it" : " still target parts of it"));
-        return "Modification " + key + " can't be removed because " + String.Join(" and ", reasons) + ". " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst) + " Nothing was changed";
+    static string DependentRefusal(IReadOnlyList<(string Key, List<(string Key, bool Names)> Dependents)> blocked) {
+        static string Reasons(List<(string Key, bool Names)> dependents) {
+            var naming = dependents.Where(d => d.Names).Select(d => d.Key).ToList();
+            var targeting = dependents.Where(d => !d.Names).Select(d => d.Key).ToList();
+            var reasons = new List<string>();
+            if (naming.Count != 0) reasons.Add(String.Join(", ", naming) + (naming.Count == 1 ? " names" : " name") + " it in dependsOn");
+            var target = targeting.Count == 1 ? " still targets a part of it" : " still target parts of it";
+            if (targeting.Count != 0) reasons.Add(String.Join(", ", targeting) + target);
+            return String.Join(" and ", reasons);
+        }
+        var clauses = blocked.Select((b, i) =>
+            (i == 0 ? "Modification " : "modification ") + b.Key + " can't be removed because " + Reasons(b.Dependents));
+        var count = blocked.SelectMany(b => b.Dependents).Select(d => d.Key).Distinct(StringComparer.Ordinal).Count();
+        var guidance = count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst;
+        return String.Join(", and ", clauses) + ". " + guidance + " Nothing was changed";
     }
 
     List<(string Key, bool Names)> RemainingDependents(string key, ICollection<string> removed, Dictionary<string, JObject>? written = null) {
@@ -1946,12 +1955,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             .OrderBy(d => d.Key, StringComparer.Ordinal).ToList();
     }
 
-    string? RemovalRefusal(HashSet<string> removed, Dictionary<string, JObject> written) {
-        foreach (var key in removed.OrderBy(k => k, StringComparer.Ordinal)) {
-            var dependents = RemainingDependents(key, removed, written);
-            if (dependents.Count != 0) return DependentRefusal(key, dependents);
-        }
-        return null;
+    string? RemovalRefusal(HashSet<string> removed, Dictionary<string, JObject>? written = null) {
+        var blocked = removed.OrderBy(k => k, StringComparer.Ordinal)
+            .Select(key => (Key: key, Dependents: RemainingDependents(key, removed, written)))
+            .Where(b => b.Dependents.Count != 0).ToList();
+        return blocked.Count == 0 ? null : DependentRefusal(blocked);
     }
 
     public string? SeveralModificationsBlock(TargetIdentity target) => scenePatchFile != null && Blocked == null &&

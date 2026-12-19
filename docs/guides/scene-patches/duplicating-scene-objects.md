@@ -78,7 +78,7 @@ A duplicated Generic track marker, milepost, or crossing pad gets an unused mark
 
 You can move, rotate, enable, or disable a mod object if its family supports the edit. A moved spawn point keeps its teleport name. If you duplicate a mod object, both use the same original source. Editing a mod object or its group keeps its category and kind.
 
-To remove a mod object and the edits to its parts, inspect the object and click **Remove modification**. For a crossing without signals, select the crossing's own row first.
+To remove a mod object and the edits to its parts, inspect the object and click **Remove modification**. For a crossing without signals, select the crossing's own row first. If another modification names the mod object or one of those part edits in `dependsOn`, Scene Patcher refuses the removal, changes nothing, and names that modification. Change or remove it first. **Remove all** removes every modification together, so it isn't refused for this reason.
 
 Placement adds one native history step. **Undo** removes the mod object. **Redo** places it again. A mast reconnects to its recorded controller on Redo and reload.
 

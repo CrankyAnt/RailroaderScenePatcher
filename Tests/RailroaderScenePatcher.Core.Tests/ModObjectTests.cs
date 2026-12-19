@@ -85,6 +85,7 @@ static class ModObjectTests {
         TheElaBridgeIsDuplicated();
         ARoadBridgeIsDuplicated();
         RemoveTakesTheModObjectAndItsLaterEdits();
+        RemovingACopyRespectsOutsideDependents();
         HistoryRefusesToRemoveACopyThatAnImportedPartEditNeeds();
         AMovedStationKeepsItsKeyAndTarget();
         PlacedModObjectsKeepTheirNumbers();
@@ -497,6 +498,94 @@ static class ModObjectTests {
         Assert(((Box)scene.Objects["Depot"][0]).Position[0] == 1 && ((Box)scene.Objects["Depot/Clock"][0]).Position[1] == 5, "Source stays unchanged");
         editor.Undo(); Assert(Modifications(session).Count == 3 && scene.Objects.ContainsKey(NotNull(made)) && ((Box)scene.Objects[made + "/Clock"][0]).Position[1] == 6 && session.IncompleteOperation == null, "Undo restores mod object and child edit");
         editor.Redo(); Assert(Modifications(session).Count == 1 && !scene.Objects.ContainsKey(NotNull(made)), "Redo removes them again");
+    }
+
+    static void RemovingACopyRespectsOutsideDependents() {
+        const string Shed = "shed-off";
+        static TargetIdentity At(string path) => new TargetIdentity("s", path, "c");
+        static Box BoxAt(double x, double y) => new Box { Position = new[] { x, y, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } };
+        static PlainScene World() {
+            var world = new PlainScene { Maps = new[] { "map" } };
+            world.Objects["Depot"] = new List<object> { BoxAt(1, 2) };
+            world.Objects["Depot/Clock"] = new List<object> { BoxAt(1, 5) };
+            world.Objects["Other"] = new List<object> { BoxAt(9, 2) };
+            world.Objects["Shed"] = new List<object> { BoxAt(12, 2) };
+            return world;
+        }
+        static bool Active(PlainScene world, string path) => ((Box)world.Objects[path][0]).Active;
+        static bool Edited(PlainScene world, string copyPath) =>
+            world.Objects.ContainsKey(copyPath) && ((Box)world.Objects[copyPath + "/Clock"][0]).Position[1] == 6 && !Active(world, "Other");
+        static bool Removed(PlainScene world, string copyPath) =>
+            !world.Objects.ContainsKey(copyPath) && !world.Objects.ContainsKey(copyPath + "/Clock") && Active(world, "Other");
+        var authorStore = new Store(); var authorEditor = new NativeMapEditor();
+        var authoring = new PatchEditingSession(new PatchEngine(World()), authorEditor, authorStore, LoadedMod.PatcherId, "author/pack");
+        authorEditor.Session = authoring;
+        var made = NotNull(authoring.PlaceModObject(At("Depot"), new Placement(new[] { 400.0, 2, 3 }, new[] { 0.0, 0, 0, 1 })).Target).Path;
+        Assert(authoring.Edit(At(made + "/Clock"), new Placement(new[] { 401.0, 6, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied
+            && authoring.Edit(At("Other"), null, false).Applied && authorEditor.Save() == null,
+            "The copy, its part edit and an outside edit are saved");
+        string KeyOf(string path) =>
+            Modifications(authoring).Properties().Single(p => (string?)NotNull(p.Value["target"])["path"] == path).Name;
+        var copy = KeyOf(made); var clock = KeyOf(made + "/Clock"); var outside = KeyOf("Other");
+        var pathOf = new Dictionary<string, string> { [outside] = "Other", [Shed] = "Shed" };
+        string[] None = Array.Empty<string>(), Copy = { copy }, Clock = { clock }, OtherOnly = { outside };
+        var rows = new (string Line, bool RemoveAll, string[] OtherNames, string[]? ClockNames, string[]? ShedNames, string[] Blockers)[] {
+            ("Remove modification while an outside entry names a part edit", false, Clock, null, null, OtherOnly),
+            ("Remove modification while an outside entry names the copy", false, Copy, null, null, OtherOnly),
+            ("Remove modification while one outside entry names the copy and another names the part edit",
+                false, Copy, null, Clock, new[] { outside, Shed }),
+            ("Remove all with an outside entry that names a part edit", true, Clock, null, null, None),
+            ("Remove all with an outside entry that names the copy", true, Copy, null, null, None),
+            ("Remove all with an outside entry that names a part edit that does not name the copy", true, Clock, None, null, None) };
+        foreach (var (line, removeAll, otherNames, clockNames, shedNames, blockers) in rows) {
+            var file = JObject.Parse(NotNull(authorStore.Patch));
+            var entries = NotNull((JObject?)file["modifications"]);
+            NotNull((JObject?)entries[outside])["dependsOn"] = new JArray(otherNames.Cast<object>().ToArray());
+            if (clockNames != null) NotNull((JObject?)entries[clock])["dependsOn"] = new JArray(clockNames.Cast<object>().ToArray());
+            if (shedNames != null) entries[Shed] = new JObject {
+                ["target"] = new JObject { ["scene"] = "s", ["path"] = "Shed", ["component"] = "c" }, ["active"] = false,
+                ["dependsOn"] = new JArray(shedNames.Cast<object>().ToArray()) };
+            var text = file.ToString();
+            var scene = World(); var engine = new PatchEngine(scene);
+            Assert(engine.Apply(text, "author/pack").Outcomes.Values.All(o => o.Applied), line + ": the file applies on load");
+            var store = new Store { Patch = text }; var history = new NativeMapEditor();
+            var session = new PatchEditingSession(engine, history, store, LoadedMod.PatcherId, "author/pack"); history.Session = session;
+            bool Steps(int undo, int redo) =>
+                history.UndoGroups.Count == undo && history.RedoGroups.Count == redo && session.IncompleteOperation == null;
+            void SavedFileReloads(string when, bool edited) {
+                Assert(history.Save() == null, line + ": Save " + when);
+                var again = World(); var reloaded = new PatchEngine(again).Apply(NotNull(store.Patch), "author/pack");
+                Assert(reloaded.Outcomes.Values.All(o => o.Applied) && reloaded.Outcomes.Count == (edited ? 3 : 0)
+                    && (edited ? Edited(again, made) : Removed(again, made)), line + ": the file saved " + when + " applies on reload");
+            }
+            Outcome Removal() => removeAll ? session.RemoveAll(EmptyFileChoice.Keep, ShownFile.Version(session)) : session.Remove(At(made));
+            if (blockers.Length == 0) {
+                var removed = Removal();
+                Assert(removed.Applied && session.ModificationCount == 0 && Removed(scene, made) && Steps(1, 0),
+                    line + ": one step removes the copy, its part edit and the other entry: " + removed.Error);
+                history.Undo();
+                Assert(session.ModificationCount == 3 && Edited(scene, made) && Steps(0, 1),
+                    line + ": Undo restores and applies all three entries");
+                SavedFileReloads("after Undo", edited: true);
+                history.Redo();
+                Assert(history.Refusal == null && session.ModificationCount == 0 && Removed(scene, made) && Steps(1, 0),
+                    line + ": Redo removes all three again");
+                SavedFileReloads("after Redo", edited: false);
+                continue;
+            }
+            var before = session.ScenePatchFileText; var count = session.ModificationCount;
+            var refused = Removal();
+            Assert(!refused.Applied && refused.Error != null && blockers.All(refused.Error.Contains),
+                line + ": the removal is refused and names every outside dependent: " + refused.Error);
+            Assert(ScenePatchFile.SameContent(session.ScenePatchFileText, before) && session.ModificationCount == count
+                && Edited(scene, made) && (shedNames == null || !Active(scene, "Shed")) && Steps(0, 0),
+                line + ": the refusal changes neither the file, the world nor the history");
+            foreach (var blocker in blockers)
+                Assert(session.Remove(At(pathOf[blocker])).Applied, line + ": dependent " + blocker + " is removed");
+            var retried = Removal();
+            Assert(retried.Applied && session.ModificationCount == 0 && Removed(scene, made) && session.IncompleteOperation == null,
+                line + ": the removal applies once nothing outside names the removed entries: " + retried.Error);
+        }
     }
 
     static void HistoryRefusesToRemoveACopyThatAnImportedPartEditNeeds() {
