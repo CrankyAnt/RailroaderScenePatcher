@@ -4,7 +4,7 @@ Repository-specific C# and Unity rules for `RailroaderScenePatcher`. Follow thes
 
 ## Module shape and coupling
 
-- **No `PatcherBehaviour` or `PatchEditingSession` God-locators.** Never pass either type into constructors, fields, properties, methods, or generic arguments outside their composition roots (`PatcherLifecycle.cs`, `Editing.cs`), and never replace them with a broad host mirror interface (such as `IHost`).
+- **No `PatcherBehaviour` or `PatchEditingSession` God-locators.** Never pass either type into constructors, fields, properties, methods, or generic arguments outside their composition roots (`PatcherLifecycle.cs`, `MapEditorAttachment.cs`), and never replace them with a broad host mirror interface (such as `IHost`).
 - **No `partial` or `new Helper(this)` splits.** Keep each type cohesive in one file instead of splitting it with `partial` declarations or host-locator helpers.
 - **Typed C# models over display strings.** Represent domain state, bindings, control flow, and UI tone with C# `enum`, `struct`, or `record` types rather than display strings or message constants.
 
