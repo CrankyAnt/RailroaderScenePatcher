@@ -64,6 +64,7 @@ internal sealed class Observation : MonoBehaviour {
     EventInfo? tileEvent;
     Action<Bounds>? tileHandler;
     Rect window = new(740, 30, 380, 290);
+    bool windowsShown;
 
     string cullingPath = "World/Large Scenery/Whittier/Whittier Saw Mill", cullingPadMarkerId = "", cullingLabel = "";
     string cullingStatus = "No readout yet";
@@ -204,6 +205,7 @@ internal sealed class Observation : MonoBehaviour {
 
     void Update() {
         if (loaded && Input.GetKeyDown(KeyCode.F8) && HomeValid()) PointerReadout();
+        if (Input.GetKeyDown(KeyCode.F11)) windowsShown = !windowsShown;
         if (!loaded || ready) return;
         try {
             GuardHome();
@@ -1349,6 +1351,7 @@ internal sealed class Observation : MonoBehaviour {
     }
 
     void OnGUI() {
+        if (!windowsShown) return;
         if (loaded && HomeValid()) {
             cullingWindow = GUI.Window(0x4933394E, cullingWindow, id => {
                 GUILayout.Label(cullingStatus);
@@ -1396,6 +1399,6 @@ internal sealed class Observation : MonoBehaviour {
             if (GUILayout.Button("Snapshot restoration")) Snapshot(SnapshotLabel.Restoration);
             if (GUILayout.Button("Replay application callback once")) Replay();
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
-        }, "Issue 39 observation");
+        }, "Focus, snapshot and replay");
     }
 }
