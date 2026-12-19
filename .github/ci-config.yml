@@ -30,6 +30,19 @@ parts:
           - '**/.editorconfig'
           - .github/ci-config.yml
           - .github/dependabot.yml
+  custom:
+    setups: ["dotnet-10"]
+    script: Tests/CodeChecks/check-format.sh
+    paths:
+      - '**/*.cs'
+      - '**/.editorconfig'
+      - .config/dotnet-tools.json
+      - .csharpierignore
+      - .gitignore
+      - .github/ci-config.yml
+      - Tests/CodeChecks/check-format.sh
+    request: 253
+    waits-for: dotnet-verify
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher
