@@ -26,7 +26,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
 
         internal T Get<TOwner>(TOwner owner, Func<TOwner, T> read) {
             if (!done) {
-                if (reading) throw new InvalidOperationException("A deferred inspector read reached itself.");
+                if (reading) throw new InvalidOperationException("A deferred inspector read called itself.");
                 reading = true;
                 try { value = read(owner); }
                 catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
@@ -66,7 +66,7 @@ internal sealed class InspectorSnapshot(InspectorSnapshot.SaveState save, Inspec
             try {
                 var outstanding = attachment.Session.Outstanding(attachment.NativeDirty);
                 return (outstanding.Count != 0, SaveNotice(outstanding, attachment.Session.VersionState, attachment.Session.VersionFileMissing));
-            } catch (Exception e) { return (true, "Couldn't check for outstanding work: " + PatcherLog.Reason(e, useBaseException: true)); }
+            } catch (Exception e) { return (true, "Couldn't check for unsaved changes: " + PatcherLog.Reason(e, useBaseException: true)); }
         }
 
         static string SaveNotice(IReadOnlyList<string> outstanding, FileVersionState version, bool fileMissing) {

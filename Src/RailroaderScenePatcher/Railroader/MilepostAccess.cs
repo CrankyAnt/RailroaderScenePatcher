@@ -17,11 +17,11 @@ internal static class MilepostAccess {
         var update = HarmonyHost.FindMethod(typeof(MilePost), nameof(MilePost.UpdateMileage))
             ?? throw new MissingMethodException(typeof(MilePost).FullName, nameof(MilePost.UpdateMileage));
         if (!EmptyBody(update.GetMethodBody()?.GetILAsByteArray()))
-            throw new InvalidOperationException("The milepost capability expects an empty UpdateMileage method. This game build's implementation does not match");
+            throw new InvalidOperationException("For mileposts, the patcher expects an empty UpdateMileage method. This game build doesn't match that pattern");
         var listener = HarmonyHost.FindMethod(typeof(MilePost), "TrackMarkerOnOnLocationChanged")
             ?? throw new MissingMethodException(typeof(MilePost).FullName, "TrackMarkerOnOnLocationChanged");
         if (!CallsOnly(listener, update))
-            throw new InvalidOperationException("The milepost capability expects TrackMarkerOnOnLocationChanged to contain only a call to UpdateMileage. This game build's implementation does not match");
+            throw new InvalidOperationException("For mileposts, the patcher expects TrackMarkerOnOnLocationChanged to do nothing except call UpdateMileage. This game build doesn't match that pattern");
     }
 
     static bool EmptyBody(byte[]? il) => il != null && (il.SequenceEqual(new byte[] { 0x2A }) || il.SequenceEqual(new byte[] { 0x00, 0x2A }));

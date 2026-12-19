@@ -44,7 +44,7 @@ internal sealed class SavedStatesBinding : InteractiveBinding {
     internal override string Value => Id == null ? "no id" : "id " + Id;
     internal override JArray Fingerprint => new(nameof(SavedStatesBinding), Token(Id));
     internal override bool SameFingerprint(InteractiveBinding other) => other is SavedStatesBinding saved && saved.Id == Id;
-    internal string Use => Id == null ? "Holds toggle states with no saved ID (not saved)."
+    internal string Use => Id == null ? "This object holds toggle states but has no saved ID. The states aren't saved."
         : "Stores toggle states under saved ID " + Id + ". Saving while disabled may erase those states.";
 }
 
@@ -101,7 +101,7 @@ internal sealed class InteractiveBindings {
             said.AddRange(Owned.OfType<SavedStatesBinding>().Select(saved => saved.Use));
             if (SavedStatesBelow > 0) said.Add("Disabling this object stops its parts from storing toggle states. Saving while disabled may erase those states.");
             said.AddRange(Owned.OfType<NameTextBinding>().Select(name => name.Use));
-            if (TogglesBelow > 0) said.Add("Contains " + Count(TogglesBelow) + " interactive toggle(s) that work at the new location.");
+            if (TogglesBelow > 0) said.Add("Interactive toggles in this object: " + Count(TogglesBelow) + ". They work at the new location.");
             return said.Count == 0 ? null : String.Join(" ", said);
         }
     }

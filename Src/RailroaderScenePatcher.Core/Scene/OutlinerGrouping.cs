@@ -346,7 +346,7 @@ internal static class OutlinerGrouping {
         double[]? by = null;
         if (at != null && Scene != null) {
             try { by = Scene.Displacement(e); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { WarnOnce("displacement", "The patcher couldn't read an object's position before scene patches. The outliner uses its current position instead: " + PatcherLog.Reason(ex, useBaseException: true)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { WarnOnce("displacement", "The patcher couldn't read an object's position before scene patches were applied. The outliner uses its current position instead: " + PatcherLog.Reason(ex, useBaseException: true)); }
         }
         return placed[e] = at == null || by == null || by.Length < 2 || !Finite(by[0], by[1]) ? at : new[] { at[0] - by[0], at[1] - by[1] };
     }
@@ -832,7 +832,7 @@ internal static class OutlinerGrouping {
             if (sharedPadIds.TryGetValue(crossing, out var ids)) {
                 var id = r.CrossingPadMarkerId;
                 if (id != null && ids.Contains(id)) padMarkerId = id;
-                else if (b.Diagnostics) b.Result.Crossings.Add("unmatched in shared crossing " + crossing.Path + ": " + r.Family + " " + ModObjects.NameOf(r.Identity.Path) + " (marker id " + (id ?? "none") + ")");
+                else if (b.Diagnostics) b.Result.Crossings.Add("unmatched in shared crossing " + crossing.Path + ": " + r.Family + " " + ModObjects.NameOf(r.Identity.Path) + " (marker ID " + (id ?? "none") + ")");
             }
             if (!crossings.TryGetValue((crossing, padMarkerId), out var found)) crossings[(crossing, padMarkerId)] = found = new UnprotectedCrossing(crossing, padMarkerId);
             found.Members.Add(u);

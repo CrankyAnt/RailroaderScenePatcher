@@ -83,8 +83,8 @@ internal static class WorldInputHooks {
             var cameraInput = HarmonyHost.FindMethod(typeof(StrategyCameraController), "UpdateInput");
             if (cameraInput != null && hasCameraWheel)
                 patcher.Patch(cameraInput, prefix: First(nameof(BeforeCameraInput)), postfix: Hook(nameof(KeepWheelOnChoiceList)));
-            else PatcherLog.Warning("The patcher couldn't keep the mouse wheel over a world choice list from zooming the camera, "
-                + "because this game version lacks the camera wheel hook it needs (" + (cameraInput == null
+            else PatcherLog.Warning("The patcher couldn't prevent the camera from zooming when you use the mouse wheel over a world choice list. "
+                + "This game version lacks the required camera wheel hook (" + (cameraInput == null
                     ? "StrategyCameraController.UpdateInput" : "StrategyCameraController._distanceScrollInput") + "). "
                 + PatcherLog.ReportToAuthor);
         });

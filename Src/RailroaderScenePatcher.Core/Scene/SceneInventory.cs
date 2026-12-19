@@ -557,7 +557,7 @@ public sealed class SceneInventory {
     public InspectedTarget Pin(SceneObservation entry) {
         CheckFreshness();
         if (IsStale) throw new RefusalException(RefusalCode.StaleInventory, StaleRefusal + " (" + StaleReason + "). " + WindowGuidance.RefreshAndInspect);
-        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The inspected observation is not part of the current inventory. " + WindowGuidance.RefreshAndInspect);
+        if (!Entries.Contains(entry)) throw new RefusalKindException(RefusalKind.OutdatedTarget, "The current inventory doesn't include the entry you inspected. " + WindowGuidance.RefreshAndInspect);
         return new InspectedTarget(maps, entry);
     }
     public InspectedTarget PinForEdit(SceneObservation entry) {
@@ -621,7 +621,7 @@ public sealed class SceneInventory {
             var matches = comparison.Matches[i];
             if (matches == 1) continue;
             var expected = Entries[i];
-            if (matches > 1) { MarkStale(expected.Identity.Label + " is observed " + matches + " times"); return false; }
+            if (matches > 1) { MarkStale(expected.Identity.Label + " appears " + matches + " times"); return false; }
             var current = comparison.SameObjectObservations[i];
             var padBindingChanged = current != null && expected.Family == SceneFamilies.CrossingPad
                 && !TrackLocation.Same(expected.MarkerLocation, current.MarkerLocation);
@@ -653,7 +653,7 @@ public sealed class SceneInventory {
                 }
                 var current = check.Current;
                 if (current == null) continue;
-                if (++checkComparison.Seen > Entries.Count) MarkStale("more than the " + Entries.Count + " observations of the snapshot; first extra " + current.Identity.Label);
+                if (++checkComparison.Seen > Entries.Count) MarkStale("the scene check found more observations than the inventory snapshot contains (" + Entries.Count + "). First extra observation: " + current.Identity.Label);
                 RecordObservation(checkComparison, current, stopOnDuplicate: true);
             } while (!IsStale && more());
         } catch (Exception e) { MarkStale("the scene check failed: " + PatcherLog.Reason(e, useBaseException: true)); }

@@ -136,7 +136,7 @@ internal static class OutlineTree {
         }
         Ordered(tops, "top level");
         foreach (var top in tops) {
-            if (top.Level != (byPlace ? OutlineLevel.Place : OutlineLevel.Category)) found.Add("top level: " + top.Label + " is no " + (byPlace ? "place" : "category"));
+            if (top.Level != (byPlace ? OutlineLevel.Place : OutlineLevel.Category)) found.Add("top level: " + top.Label + " is not a " + (byPlace ? "place" : "category"));
             Walk(top, top.Label);
         }
         return found;

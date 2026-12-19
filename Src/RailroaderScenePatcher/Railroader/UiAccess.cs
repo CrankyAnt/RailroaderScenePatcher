@@ -69,7 +69,7 @@ internal static class UiAccess {
     internal static bool TryNotifyWindowPositioned(Window window, [NotNullWhen(false)] out string? problem) {
         var moved = windowDidPositionField?.GetValue(window) as Action<Vector2>;
         if (moved == null) {
-            problem = "the native window exposes no moved event";
+            problem = "the native window provides no event to signal when it moves";
             return false;
         }
         moved(window.GetPosition());

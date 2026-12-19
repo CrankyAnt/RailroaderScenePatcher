@@ -80,7 +80,7 @@ internal sealed class InventoryPresentationState {
     internal const string AllFilter = "All", ChangedFilter = "Changed", DisabledFilter = "Disabled", ProblemsFilter = "Problems";
     internal const string StaleProblems = "Problems may be out of date. " + WindowGuidance.ClickRefresh;
     internal static string InventoryRead(bool inspectedGone) =>
-        "Refresh checked the inventory and the loaded scene patch files. The scene stayed as it was." + (inspectedGone ? " The inspected object is no longer present." : "");
+        "Refresh checked the inventory and the loaded scene patch files. The scene didn't change." + (inspectedGone ? " The inspected object is no longer present." : "");
     bool? stale;
     IReadOnlyList<SceneObservation>? entries;
     SceneObservation? selection;
@@ -105,7 +105,7 @@ internal sealed class InventoryPresentationState {
     internal static bool Passes(SceneObservation entry, OutlinerFilter filter, Func<SceneObservation, bool>? changed) =>
         filter == OutlinerFilter.All || (filter == OutlinerFilter.Problems ? entry.Problems.Count != 0 : filter == OutlinerFilter.Disabled ? !entry.Enabled : changed != null && changed(entry));
     internal const string NoEditableObjectsTerm = "No objects the patcher can edit";
-    internal const string NoEditableObjects = "The patcher found no editable objects. The game creates all the objects it checks on this map while the map runs.";
+    internal const string NoEditableObjects = "The patcher found no editable objects. While this map is running, the game creates all the objects the patcher checks.";
     internal static string? EmptyListReason(SceneInventory? inventory) => FoundNoEditableObjects(inventory) ? NoEditableObjects : null;
     internal static bool FoundNoEditableObjects(SceneInventory? inventory) {
         if (inventory == null || inventory.CheckedCount == 0 || inventory.UnlistedReasons.Count != inventory.CheckedCount) return false;
@@ -154,16 +154,16 @@ internal sealed class InventoryPresentationState {
         if (changes == null || entry == null) return Array.Empty<string>();
         var lines = changes.Changes(entry.Identity, groupCenter ? PositionName.Pivot : PositionName.Position).ToList();
         var group = OutlinerGrouping.DissolvedGroupOf(entries, entry) ?? ListedGroupOf(entries, entry);
-        if (group != null) lines.AddRange(changes.Changes(group.Identity, PositionName.Pivot).Select(line => "By the modification of the group " + Last(group.Identity.Path) + ": " + line));
+        if (group != null) lines.AddRange(changes.Changes(group.Identity, PositionName.Pivot).Select(line => "From the modification to group " + Last(group.Identity.Path) + ": " + line));
         return lines;
     }
     static SceneObservation? ListedGroupOf(IReadOnlyList<SceneObservation>? entries, SceneObservation part) =>
         part.SeparatePart ? null : GroupAt(entries, part, OutlinerGrouping.GroupPathOf(entries, part));
 
     internal static string? RemovalResult(bool own, bool group, TargetIdentity dissolvedGroup) {
-        var groupText = "the modification of the group " + Last(dissolvedGroup.Path);
-        return own && group ? "Removal completed: this object's modification and " + groupText + "."
-            : group ? "Removal completed: " + groupText + "." : null;
+        var groupText = "the modification to group " + Last(dissolvedGroup.Path);
+        return own && group ? "Removed this object's modification and " + groupText + "."
+            : group ? "Removed " + groupText + "." : null;
     }
 
     internal static SceneObservation? GroupOf(SceneInventory? inventory, SceneObservation part) =>
@@ -195,10 +195,10 @@ internal sealed class InventoryPresentationState {
     }
 
     internal static string Notice(SceneInventory? inventory, bool definitionsStale) {
-        if (inventory != null && !inventory.IsStale && !definitionsStale) return "The object list is up to date. You can inspect and edit objects.";
+        if (inventory != null && !inventory.IsStale && !definitionsStale) return "The outliner is up to date. You can inspect and edit objects.";
         var refuses = inventory == null || inventory.IsStale;
         return (inventory == null ? "inspection is unavailable" : inventory.IsStale ? inventory.StaleReason : "loaded scene patch files changed or couldn't be read") +
-            ". " + WindowGuidance.RefreshAction + " to update the object list." + (refuses ? " Editing is unavailable until Refresh finishes." : "");
+            ". " + WindowGuidance.RefreshAction + " to update the outliner." + (refuses ? " Editing is unavailable until Refresh finishes." : "");
     }
 
     internal static bool CanSelect(SceneInventory? inventory, SceneObservation? row) =>
@@ -256,7 +256,7 @@ internal sealed class InventoryPresentationState {
         UseOf(part, category, storage, holdsPiles, standsAlone).Text;
 
     static InGameUse UseOf(bool part, string? category, string? storage, IndustryStorage facts, bool standsAlone) =>
-        facts.ShowsLogPond ? new InGameUse("Log pond displays " + (storage ?? "industry storage") + ". Moving or disabling does not change industry storage.")
+        facts.ShowsLogPond ? new InGameUse("The log pond displays " + (storage ?? "industry storage") + ". Moving or disabling this object does not change industry storage.")
         : UseOf(part, category, facts.Link != null ? storage : null, facts.Piles > 0, standsAlone);
 
     static InGameUse UseOf(bool part, string? category, string? storage, bool holdsPiles, bool standsAlone) {
@@ -264,7 +264,7 @@ internal sealed class InventoryPresentationState {
         if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing) return new InGameUse(CrossbuckUse);
         if (category != SceneObjectCategories.IndustryProps && category != SceneObjectCategories.LoadingDocks && category != SceneObjectCategories.StorageDisplay)
             return InGameUse.Of(standsAlone ? DecorativeUse.Object : part ? DecorativeUse.Part : DecorativeUse.Group);
-        return new InGameUse("Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " Storage piles still display." : ""));
+        return new InGameUse("Decorative industry object. Moving or disabling it does not affect loading or unloading." + (holdsPiles ? " The game still shows the storage piles." : ""));
     }
 
     internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
@@ -324,7 +324,7 @@ internal sealed class InventoryPresentationState {
     static bool ShowsChanged(bool changed, bool added) => changed && !added;
     internal static FailureKind? ShownFailure(bool changed, FailureKind? failure) => changed ? failure : null;
     internal static string FailureTooltipLine(FailureKind failure) =>
-        "This mod's modification of this object is " + (failure == FailureKind.Refused ? "refused" : "not applied") + ". The Changes tab gives the reason.";
+        "This mod's modification to the object was " + (failure == FailureKind.Refused ? "refused" : "not applied") + ". The Changes tab gives the reason.";
 
     internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null) {
         var badges = new List<Badge>();

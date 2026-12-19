@@ -194,7 +194,7 @@ public sealed class GizmoController : SceneGizmoBase {
                 binding?.DragFault.Fail(EditingFailure.GizmoCleanup, detail, identity?.Path ?? "");
                 if (notify) binding?.Finished(result, (message, StatusTone.Plain));
             } else if (notify) binding?.Finished(result, result?.Error == null ? ("Drag cancelled. Previous placement restored.", StatusTone.Plain)
-                : ("Gizmo drag cancellation failed: " + result.Error, StatusTone.Bad));
+                : ("Couldn't cancel the gizmo drag: " + result.Error, StatusTone.Bad));
         } finally { var self = gameObject; if (self != null) Destroy(self); }
     }
 

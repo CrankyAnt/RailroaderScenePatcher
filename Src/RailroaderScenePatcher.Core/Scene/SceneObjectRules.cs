@@ -564,8 +564,8 @@ public static class SceneObjectRules {
         var lake = renderers.FirstOrDefault(r => r.LakeSurface);
         return lake.LakeSurface
             ? new Refusal(RefusalCode.StaticBatch, "The lake surface " + lake.Name + " can't be moved because the game would still draw it at its old position. Edit the lake masks in the Map Editor.")
-            : new Refusal(RefusalCode.StaticBatch, "This object can't be moved or rotated because the game draws " + renderers[0].Name
-                + " combined with other scenery and would still draw it at its old position.");
+            : new Refusal(RefusalCode.StaticBatch, "This object can't be moved or rotated. The game draws " + renderers[0].Name
+                + " together with other scenery and would still draw it at its old position.");
     }
     /// <summary>LogPond renders instanced logs without a serialized renderer or collider.</summary>
     public const string LogPond = "Scenery.LogPond";
