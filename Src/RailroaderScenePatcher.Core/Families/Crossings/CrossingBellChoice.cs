@@ -59,7 +59,7 @@ public static class BellPattern {
         if (Double.IsNaN(b.Volume) || Double.IsInfinity(b.Volume) || b.Volume <= 0) return "its volume " + b.Volume.ToString(CultureInfo.InvariantCulture) + " must be a finite number greater than 0";
         var indexes = b.Indexes ?? Array.Empty<double>();
         for (var i = 0; i < indexes.Length; i++)
-            if (Double.IsNaN(indexes[i]) || Double.IsInfinity(indexes[i]) || indexes[i] <= 0 || (i > 0 && indexes[i] <= indexes[i - 1])) return "its audio indexes must be finite times above zero, each later than the previous one";
+            if (Double.IsNaN(indexes[i]) || Double.IsInfinity(indexes[i]) || indexes[i] <= 0 || (i > 0 && indexes[i] <= indexes[i - 1])) return "audio indexes must be finite times greater than zero, with each index later than the previous one";
         return null;
     }
     /// <summary>Checks that the clip indexes split the audio into non-empty sample segments, the first and last included.</summary>
@@ -69,7 +69,7 @@ public static class BellPattern {
         foreach (var index in indexes ?? Array.Empty<double>()) {
             var sample = (int)(index * frequency);
             if (sample <= previous || sample >= samples)
-                return "its audio index " + ShownNumber.Text(index) + " s does not split its clip of " + ShownNumber.Text((double)samples / frequency) + " s into parts of at least one audio sample each";
+                return "splitting the audio at index " + ShownNumber.Text(index) + " s would leave at least one part of the " + ShownNumber.Text((double)samples / frequency) + " s clip without any audio samples";
             previous = sample;
         }
         return null;

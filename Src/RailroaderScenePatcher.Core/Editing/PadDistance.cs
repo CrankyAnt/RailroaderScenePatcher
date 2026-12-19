@@ -55,12 +55,12 @@ public static class PadDistance {
 
 internal static class PadBindingWindow {
     internal const string PadGizmoDragging = "Release to bind the pad here. Press Escape to keep its current binding.";
-    internal const string PadStoredFromEndA = "Pad bindings use End a.";
+    internal const string PadStoredFromEndA = "The patcher stores the pad's distance from End a.";
     internal const string SegmentLengthTip =
-        "Shows the length of the segment you entered. Enter a distance from the chosen end, from 0 to the full segment length.";
+        "This is the length of the segment you entered. Measure from the end you chose. You can enter any distance from 0 to the full segment length.";
 
     internal static string PadPlacement(string action) =>
-        action + " moved the pad object only. Change its track binding on Connections to move the pad geometry.";
+        action + " moved only the pad object. To move the pad geometry, change the pad's track binding on the Connections tab.";
 
     internal static (string? Text, StatusTone Tone) Completion(bool padPlacement, string action, string? result) =>
         padPlacement ? (PadPlacement(action), StatusTone.Plain) : (result, StatusTone.Good);
@@ -99,7 +99,7 @@ internal static class PadBindingWindow {
         if (fields == null || fields.Count < 3 || length is not double full
             || !EnteredEditValues.TryParseNumber((fields[2] ?? "").Trim(), out var distance) || !IsPadEndBOnSegment(end, distance, full))
             return PadStoredFromEndA;
-        return "Same place, stored as End a, " + ShownNumber.Text(PadDistance.FromEndA(new TrackLocation("", "b", distance), full).Distance) + " m.";
+        return "The patcher stores the same location as " + ShownNumber.Text(PadDistance.FromEndA(new TrackLocation("", "b", distance), full).Distance) + " m from End a.";
     }
 
     internal static TrackLocation StoredBinding(TrackLocation entered, bool pad, double? length) =>

@@ -179,7 +179,7 @@ internal sealed class CrossingDeviceWorld : GroupWorldAdapter {
     public override PartObservation ObservePart(object target) {
         var part = Device(target, DeviceNoun);
         var root = ControllerOf(part);
-        if (root == null) throw new InvalidOperationException("The crossing controller of this " + DeviceNoun + " no longer exists");
+        if (root == null) throw new InvalidOperationException("This " + DeviceNoun + "'s crossing controller no longer exists");
         var parent = part.transform.parent;
         var parentPlacement = new Placement(SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(parent)), SceneHierarchy.Coordinates(parent.rotation));
         return new PartObservation(new ObjectState(new Placement(SceneHierarchy.Coordinates(SceneCoordinates.MapPosition(part.transform)), SceneHierarchy.Coordinates(part.transform.rotation)), GroupWorld.Serialized(part, root)), root, Observe(root), parent.gameObject, parentPlacement, NativeSceneObjects.IsSeparatePart(part));
@@ -216,7 +216,7 @@ internal sealed class CrossingEquipmentFamily : ModFamily {
 
     public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
         var go = target.gameObject;
-        Refusal? refusal = new(RefusalCode.State, "Existing crossing equipment editing is unavailable");
+        Refusal? refusal = new(RefusalCode.State, "You can't edit existing crossing equipment");
         context.Read(() => refusal = bells ? CrossingDeviceWorld.BellRefusal(go) : CrossingDeviceWorld.MastRefusal(go));
         if (!bells && refusal == null && target.GetType() != typeof(KeyValueLampMaterialController))
             refusal = new Refusal(RefusalCode.Structure, "this gate isn't attached to a crossing light, so it isn't part of a mast");

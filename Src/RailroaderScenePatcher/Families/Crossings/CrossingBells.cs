@@ -44,11 +44,11 @@ internal sealed class NativeCrossingBellSelection : MonoBehaviour {
         Identifier = null;
         Refresh = null;
         if (Cancel != null) {
-            try { Cancel.Cancel(); } catch (Exception e) { PatcherLog.Debug(() => "Crossing bell load cancellation failed: " + e); }
+            try { Cancel.Cancel(); } catch (Exception e) { PatcherLog.Debug(() => "The patcher couldn't cancel loading the crossing bell sound: " + e); }
             Cancel.Dispose();
             Cancel = null;
         }
-        try { AudioReference?.Dispose(); } catch (Exception e) { PatcherLog.Debug(() => "Crossing bell audio release failed: " + e); }
+        try { AudioReference?.Dispose(); } catch (Exception e) { PatcherLog.Debug(() => "The patcher couldn't release the crossing bell audio: " + e); }
         AudioReference = null;
         Clip = null;
     }
@@ -204,7 +204,7 @@ internal sealed class CrossingBells {
             if (result == null) throw new InvalidOperationException("the game returned no reference to the bell audio");
             var audio = result.Asset;
             if (audio == null) throw new InvalidOperationException("the loaded audio clip is missing");
-            var facts = selection.Facts ?? throw new InvalidOperationException("the bell sound's checked facts are missing");
+            var facts = selection.Facts ?? throw new InvalidOperationException("the verified details of the bell sound are missing");
             var problem = BellPattern.ClipProblem(audio.samples, audio.frequency, facts.Indexes);
             if (problem != null) throw new InvalidOperationException(problem);
             selection.Clip = audio;
@@ -213,7 +213,7 @@ internal sealed class CrossingBells {
         } catch (Exception e) {
             if (selection != null && selection.Refresh != null) SelectionFailed(selection, e);
         } finally {
-            try { result?.Dispose(); } catch (Exception e) { PatcherLog.Debug(() => "Crossing bell audio release failed: " + e); }
+            try { result?.Dispose(); } catch (Exception e) { PatcherLog.Debug(() => "The patcher couldn't release the crossing bell audio: " + e); }
         }
     }
     void RefreshSelection(NativeCrossingBellSelection selection, BellSource? source) {
@@ -235,7 +235,7 @@ internal sealed class CrossingBells {
         } catch (Exception e) { SelectionFailed(selection, e); }
     }
     static void SelectionFailed(NativeCrossingBellSelection selection, Exception error) {
-        var message = "The patcher couldn't set crossing bell sound " + selection.Identifier + " at " + SceneHierarchy.PathOf(selection.transform)
+        var message = "The patcher couldn't set the crossing bell sound to " + selection.Identifier + " at " + SceneHierarchy.PathOf(selection.transform)
             + ". " + PatcherLog.ReportToModAuthor;
         Retire(selection);
         PatcherLog.Warning(message, error);

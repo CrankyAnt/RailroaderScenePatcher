@@ -64,15 +64,15 @@ public static class ExistingEquipmentPattern {
         if (m.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, m.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
         if (m.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
         if (!m.BelowController) return new Refusal(RefusalCode.Structure, "no crossing controller drives its nearest key-value object");
-        if (m.Lamps.Count == 0) return new Refusal(RefusalCode.Structure, "this gate does not stand on a light object, so it is not part of a mast");
-        if (m.LampsBelow > 0) return new Refusal(RefusalCode.Structure, "there's another light object below it; the mast pattern covers one light object with its gates");
+        if (m.Lamps.Count == 0) return new Refusal(RefusalCode.Structure, "this gate isn't on a light object, so it isn't part of a mast");
+        if (m.LampsBelow > 0) return new Refusal(RefusalCode.Structure, "there's another light object below it. The patcher supports only one light object and its gates per mast");
         if (m.GatesBeside > 0) return new Refusal(RefusalCode.Structure, "a gate beside this light would stay in place if the light moved");
         if (m.Controllers > 0) return new Refusal(RefusalCode.Structure, "it contains a crossing controller");
         if (m.KeyValueObjects > 0) return new Refusal(RefusalCode.Structure, "it has its own key-value object, which intercepts the crossing controller's keys");
         if (m.Spans > 0) return new Refusal(RefusalCode.Structure, "it contains a detection span");
         if (m.Cullers > 0) return new Refusal(RefusalCode.Structure, "it has its own culler");
         if (m.Bells > 0) return new Refusal(RefusalCode.Structure, "it contains a bell player");
-        if (m.Rigidbodies > 0) return new Refusal(RefusalCode.Structure, "it contains a rigidbody; only static colliders are supported");
+        if (m.Rigidbodies > 0) return new Refusal(RefusalCode.Structure, "it contains a rigidbody. Only static colliders are supported");
         if (m.FollowsTrackGroup) return new Refusal(RefusalCode.Structure, "a track group controls this mast's activity, so the patcher can't edit it as a mast");
         foreach (var l in m.Lamps) {
             if (!keys.Contains(l.Key)) return new Refusal(RefusalCode.Structure, "lamp " + l.Name + " observes key '" + l.Key + "', which the crossing controller does not publish");
@@ -86,7 +86,7 @@ public static class ExistingEquipmentPattern {
         if (b == null) throw new ArgumentNullException(nameof(b));
         if (b.SharedPath > 1) return new Refusal(RefusalCode.SharedPath, b.SharedPath + " objects share this hierarchy path, so a scene patch file cannot name this one");
         if (b.MissingScript) return new Refusal(RefusalCode.Structure, "a script in its hierarchy is missing");
-        if (!b.ControllersOwn) return new Refusal(RefusalCode.Structure, "this bell player is not the one its crossing controller created, so the controller does not drive it");
+        if (!b.ControllersOwn) return new Refusal(RefusalCode.Structure, "the crossing controller doesn't drive this bell player because it didn't create it");
         if (!b.ControllerActive) return new Refusal(RefusalCode.ControllerDisabled, "its crossing controller is disabled, so its bell cannot work");
         return null;
     }

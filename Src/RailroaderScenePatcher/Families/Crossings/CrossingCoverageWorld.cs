@@ -44,7 +44,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
     }
     public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
         var go = target.gameObject;
-        Refusal? coverageRefusal = new Refusal(RefusalCode.State, "Crossing coverage editing is unavailable");
+        Refusal? coverageRefusal = new Refusal(RefusalCode.State, "You can't edit crossing coverage");
         context.Read(() => coverageRefusal = ProblemRefusal(go));
         details.Refusal = coverageRefusal;
         details.Structure = coverageRefusal == null ? Structure : null;
@@ -79,7 +79,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
             for (var i = 0; i < CircuitCoverage.Roles.Count; i++) {
                 var value = spans[i];
                 if (value == null) return new Refusal(RefusalCode.Structure, "A circuit is missing its " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + " span");
-                if (String.IsNullOrWhiteSpace(value.id)) return new Refusal(RefusalCode.Structure, "The " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + " span of a circuit has no ID");
+                if (String.IsNullOrWhiteSpace(value.id)) return new Refusal(RefusalCode.Structure, "A circuit's " + CircuitCoverage.RoleCaption(CircuitCoverage.Roles[i]) + " span has no ID");
             }
         }
         return null;
@@ -120,7 +120,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld 
         return found == null ? Array.Empty<double>() : new double[] { found.GetLength() };
     }
     static SerializableLocation Serializable(TrackLocation value) {
-        if (value.End != "a" && value.End != "b") throw new InvalidOperationException("End must be a or b");
+        if (value.End != "a" && value.End != "b") throw new InvalidOperationException("The segment end must be 'a' or 'b'");
         var distance = (float)value.Distance;
         if (Single.IsNaN(distance) || Single.IsInfinity(distance)) throw new InvalidOperationException("The distance exceeds the game's numeric precision");
         return new SerializableLocation(value.Segment, distance, value.End == "a" ? TrackSegment.End.A : TrackSegment.End.B);

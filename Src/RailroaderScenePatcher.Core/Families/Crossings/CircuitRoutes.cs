@@ -29,9 +29,9 @@ public sealed class CircuitRoute {
 
     public const string Incomplete = "Pick the start and the end of the circuit route first.";
     const string Again = " Click Pick start or Pick end, then click the track again.";
-    public const string NoRoute = "The game finds no route between the start and the end. Both ends must be on one line of track "
-        + "that a train can run along without reversing: not on the two branches of one switch, not on separate tracks, and not too "
-        + "far apart." + Again;
+    public const string NoRoute = "The game couldn't find a route between the start and the end. Both points must be on one line of track that a train can follow "
+        + "without reversing. Don't pick points on the two branches of one switch or on separate tracks. "
+        + "Make sure the points aren't too far apart." + Again;
 
     internal static CircuitRoute? Between(TrackLocation start, TrackLocation end, ICircuitTrack routes, out CircuitFault? fault) {
         fault = null;
@@ -45,7 +45,7 @@ public sealed class CircuitRoute {
         var turn = route?.TurnBack(routes);
         if (route != null && turn == null) return route;
         if (turn != null) {
-            fault = TurnsBack(turn.Value, "The route between the start and the end", PickTrunk);
+            fault = TurnsBack(turn.Value, "The circuit route between the start and the end", PickTrunk);
             return null;
         }
         var joinsEnds = found[0].Segment == start.Segment && found[found.Count - 1].Segment == end.Segment;
@@ -75,7 +75,7 @@ public sealed class CircuitRoute {
             if (from == null || to == null) continue;
             var turn = route.TurnBack(routes);
             if (turn != null) {
-                fault = TurnsBack(turn.Value, "This circuit's spans run along a route that", Rebuild);
+                fault = TurnsBack(turn.Value, "The circuit route for these spans", Rebuild);
                 continue;
             }
             island = new IslandSpan(Math.Min(from.Value, to.Value), Math.Max(from.Value, to.Value), IslandBasis.Current);
@@ -314,9 +314,9 @@ public static class CircuitSpans {
             while (searched.Count > expected.Count && touching.Contains(searched[0])) searched.RemoveAt(0);
             while (searched.Count > expected.Count && touching.Contains(searched[searched.Count - 1])) searched.RemoveAt(searched.Count - 1);
             if (!searched.SequenceEqual(expected, StringComparer.Ordinal))
-                fault = new CircuitFault(CircuitFaultKind.SearchDetour, "The game takes a different path for " + name + ": it uses " + String.Join(", ", searched) + " instead of "
-                    + String.Join(", ", expected) + ". The game takes the shortest track between the two ends of a span. Pick the "
-                        + "start or the end again, on that track or before the other track joins.", searched.ToArray()) {
+                fault = new CircuitFault(CircuitFaultKind.SearchDetour, "The game takes a different path for " + name + ". It uses " + String.Join(", ", searched) + " instead of "
+                    + String.Join(", ", expected) + ". The game chooses the shortest path between the ends of a span. Pick the "
+                        + "start or end again, either on that path or before the other track joins it.", searched.ToArray()) {
                     Role = CircuitCoverage.Roles[role], Expected = expected.ToArray(),
                 };
         }
@@ -328,18 +328,18 @@ public static class CircuitSpans {
 public sealed class CircuitDraft {
     internal static readonly ValueColumn[] IslandColumns = EnteredEditValues.Columns("Center", "Length");
     internal const string ClearCircuit = "Clear circuit", CloseEditor = "Close editor";
-    internal const string PickStart = "Click Pick start, then click the track where the circuit starts: the far end of one approach, "
-        + "away from the crossing.";
-    internal const string PickEnd = "Click Pick end, then click the track where the circuit ends: past the crossing, at the far end "
-        + "of the other approach.";
+    internal const string PickStart = "Click Pick start, then click the track where the circuit starts. "
+        + "Choose the far end of one approach, away from the crossing.";
+    internal const string PickEnd = "Click Pick end, then click the track where the circuit ends. "
+        + "Choose the far end of the other approach, past the crossing.";
     internal const string PlaceIsland = "There's no crossing pad or road on this circuit route to center the island span on. Click Place island, then click where the road crosses the route.";
-    internal const string IslandNotNumbers = "Preview needs the island span's center and length in meters. Enter numbers, such as 45 or 45.5.";
+    internal const string IslandNotNumbers = "Enter numbers such as 45 or 45.5 in Center and Length before you click Preview. Both values are in meters.";
     internal const string OffRoute = "Select a track segment on the circuit route.";
     static readonly CircuitFault StartMissing = new(CircuitFaultKind.PickStart, PickStart), EndMissing = new(CircuitFaultKind.PickEnd, PickEnd),
         RouteMissing = new(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete), IslandMissing = new(CircuitFaultKind.PlaceIsland, PlaceIsland),
         IslandNotEntered = new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers), ClickOffRoute = new(CircuitFaultKind.OffRoute, OffRoute),
         IslandOutside = new(CircuitFaultKind.IslandOffRoute, CircuitSpans.IslandOffRoute);
-    internal static readonly CircuitFault MissingAdditionId = new(CircuitFaultKind.MissingAdditionId, "Preview needs a detection addition ID."),
+    internal static readonly CircuitFault MissingAdditionId = new(CircuitFaultKind.MissingAdditionId, "Enter a detection addition ID before you click Preview."),
         AdditionExists = new(CircuitFaultKind.AdditionExists, "This detection addition already exists. Click Open existing addition.");
     internal static CircuitFault PreviewFailed(string reason) => new(CircuitFaultKind.PreviewFailed, reason);
     string[] shown = { "", "" };
@@ -419,8 +419,8 @@ public sealed class CircuitDraft {
             : warnings > 0 ? ("No coverage change. Read the " + (warnings == 1 ? "warning" : warnings + " warnings") + " under Detection spans.", StatusTone.Warning)
             : ("No coverage change.", StatusTone.Plain);
         var (message, tone) = kind == null
-            ? (addition == null ? "Clear circuit preview ready. Click Apply." : "Delete preview ready. Click Apply.", StatusTone.Good)
-            : kind == CircuitKind.Detached ? ("Detach preview ready for " + name + ". Click Apply.", StatusTone.Plain)
+            ? (addition == null ? "Preview ready. Click Apply to clear this mod's circuit setting." : "Preview ready. Click Apply to delete the detection addition.", StatusTone.Good)
+            : kind == CircuitKind.Detached ? ("Preview ready. Click Apply to detach " + name + ".", StatusTone.Plain)
             : warnings > 0 ? ("Preview ready with " + (warnings == 1 ? "1 warning" : warnings + " warnings") + ". Read "
                 + (warnings == 1 ? "it" : "them") + " under Detection spans. You can still click Apply.", StatusTone.Warning)
             : (hasRoutes ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply." : "Preview ready. Click Apply.",

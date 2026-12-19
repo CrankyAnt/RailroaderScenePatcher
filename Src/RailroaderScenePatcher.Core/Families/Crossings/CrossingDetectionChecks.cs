@@ -104,8 +104,8 @@ public static class CircuitSpanChecks {
         foreach (var end in new[] { new KeyValuePair<string, TrackLocation>("lower", lower), new KeyValuePair<string, TrackLocation>("upper", upper) }) {
             var at = end.Value;
             if (!Measurable(at, segments, track, out var length) || Valid(at.Distance, length)) continue;
-            found.Add(name + " has its " + end.Key + " end outside its track segment. "
-                + ReferenceReadout.Location(at, ReferenceStatus.Observed) + " is outside the segment, which is " + ReferenceReadout.Metres(length)
+            found.Add(name + " has its " + end.Key + " end at "
+                + ReferenceReadout.Location(at, ReferenceStatus.Observed) + ", outside its track segment. The segment is " + ReferenceReadout.Metres(length)
                 + " long. This span can't detect trains until both ends are on their segments.");
         }
         if (!Measurable(lower, segments, track, out _) || !Measurable(upper, segments, track, out _)) return found;

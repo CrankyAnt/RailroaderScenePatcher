@@ -94,7 +94,7 @@ internal static class CrossingMastBells {
         var code = instructions.ToList();
         var schedule = HarmonyHost.Method(typeof(IAudioSource), nameof(IAudioSource.PlayScheduled), typeof(double));
         var calls = code.Where(instruction => instruction.Calls(schedule)).ToArray();
-        if (calls.Length != 1) throw new InvalidOperationException("The game's crossing bell scheduling call has changed.");
+        if (calls.Length != 1) throw new InvalidOperationException("The game's call to schedule the crossing bell has changed.");
         var call = calls[0];
         code.Insert(code.IndexOf(call), new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(call));
         call.opcode = OpCodes.Call;
@@ -211,12 +211,12 @@ internal static class CrossingMastBells {
             if (group.Count == 0) mirrors.Remove(Native);
             Stop();
             try { VirtualAudioSourcePool.Return(Source); }
-            catch (Exception e) { PatcherLog.Warning("The patcher couldn't return a crossing mast bell source to the audio pool.", e); }
+            catch (Exception e) { PatcherLog.Warning("The patcher couldn't return a crossing mast's bell audio source to the audio pool.", e); }
         }
 
         internal void Stop() {
             try { Source.Stop(); }
-            catch (Exception e) { PatcherLog.Warning("The patcher couldn't stop a crossing mast bell source.", e); }
+            catch (Exception e) { PatcherLog.Warning("The patcher couldn't stop a crossing mast's bell audio source.", e); }
         }
     }
 }

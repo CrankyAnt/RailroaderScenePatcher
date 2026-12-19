@@ -32,14 +32,14 @@ internal sealed class CoverageRoutes {
         IslandPaths = island ?? Array.Empty<IReadOnlyList<Vector3>>();
         stage = mark == WorldSelectionOverlay.WorldMark.CandidateSelected ? "preview" : "applied";
         Color = WorldSelectionOverlay.Tone(mark);
-        PatcherLog.Debug("Detection route " + stage + " sampled points per span: " + String.Join(", ", paths.Select(path => path.Count)));
+        PatcherLog.Debug("Detection route (" + stage + "). Points sampled per span: " + String.Join(", ", paths.Select(path => path.Count)));
     }
 
     internal void LogDraw(int triangles) {
         var visible = triangles != 0;
         if (hadVisibleTriangles == visible) return;
         hadVisibleTriangles = visible;
-        PatcherLog.Debug("Detection route " + stage + " submitted triangles after clipping: " + triangles);
+        PatcherLog.Debug("Detection route (" + stage + "). Triangles submitted after clipping: " + triangles);
     }
 
     internal static CoverageRoutes Preview(IReadOnlyList<SpanRange> ranges) {

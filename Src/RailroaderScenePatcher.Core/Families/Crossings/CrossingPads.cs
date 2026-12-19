@@ -38,7 +38,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
     internal const string LengthMember = "padLength";
     internal const string LengthOnlyForPads = "Only crossing pads have an editable pad length.";
     internal const string NeedsTrack = "Set the pad's track binding before changing its length.";
-    internal const string PlacementRefusal = "This crossing pad's track binding places it. Remove placement from the modification and set relationships.trackMarker to move the pad along the track.";
+    internal const string PlacementRefusal = "The track binding determines this crossing pad's position. Remove placement from the modification and set relationships.trackMarker to move the pad along the track.";
     public const string InvalidLength = "Enter a positive number of meters for the pad length.";
     internal static double CheckedLength(double value) {
         var length = (float)value;
@@ -118,7 +118,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
             if (!geometry.Generated) return "the patcher couldn't find a pad mesh at " + location;
             if (!TrackLocation.Same(geometry.Source, location)) return "the pad geometry was generated from " + (geometry.Source?.ToString() ?? "an unknown location") + " instead of " + location;
             if (!MarkerRelationship.Near(geometry.Origin, world.Position(target))) return "the game built the pad at a different position";
-            if (geometry.Length != world.PadLength(target)) return "the game built the pad at a different length";
+            if (geometry.Length != world.PadLength(target)) return "the game built the pad with a different length";
             if (!geometry.CullingAligned) return "the pad's culling sphere does not follow its generated geometry";
             var checkCurves = following || (checkRecordedCurves && geometry.Curves != null);
             if (checkCurves && (geometry.Curves == null || CurvesDiffer(target, geometry))) return CurvesChanged;

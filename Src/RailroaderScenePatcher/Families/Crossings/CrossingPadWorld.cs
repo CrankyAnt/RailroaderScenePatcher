@@ -40,7 +40,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures = new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records = new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
     readonly bool prepared;
-    internal const string EditingUnavailable = "Crossing pad editing is unavailable";
+    internal const string EditingUnavailable = "You can't edit crossing pads";
 
     public override FamilyId FamilyId => FamilyId.CrossingPad;
     public override bool RegisterEarly => false;
@@ -82,7 +82,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
         if (!Loaded(go)) return new Refusal(RefusalCode.Scene, "The crossing pad's scene isn't loaded");
         var markers = go.GetComponents<TrackMarker>();
         if (markers.Length != 1) return new Refusal(RefusalCode.Structure, markers.Length == 0 ? "The object has no track marker" : "The object has several track markers");
-        if (SceneHierarchy.MissingScript(go)) return new Refusal(RefusalCode.Structure, "Missing script on the pad object");
+        if (SceneHierarchy.MissingScript(go)) return new Refusal(RefusalCode.Structure, "The pad object is missing a script");
         var builders = go.GetComponents<TrackCurveMeshBuilder>();
         if (builders.Length != 1) return new Refusal(RefusalCode.Structure, builders.Length == 0 ? "The object has no crossing-pad builder" : "The object has several crossing-pad builders");
         if (go.GetComponent<MilePost>() != null) return new Refusal(RefusalCode.OnMilepost, "Edit this object as a milepost");
@@ -216,7 +216,7 @@ internal sealed class CrossingPadWorld : TrackMarkerWorld, ICrossingPadWorld {
             if (renderer == null) throw new InvalidOperationException("A generated pad renderer was destroyed outside generation");
             var mesh = MeshOf(renderer);
             if (mesh == null) throw new InvalidOperationException("A generated pad renderer has no mesh");
-            if (!mesh.isReadable) throw new InvalidOperationException("The generated pad mesh is not readable; its geometry cannot be verified");
+            if (!mesh.isReadable) throw new InvalidOperationException("The patcher can't verify the pad's geometry because it can't read the generated mesh");
             ulong hash = 14695981039346656037UL;
             foreach (var v in mesh.vertices)
                 foreach (var f in new[] { v.x, v.y, v.z })
