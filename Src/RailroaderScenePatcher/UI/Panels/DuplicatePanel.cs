@@ -265,7 +265,7 @@ internal sealed class DuplicatePanel(ScenePatcherUi ui, Func<SceneObservation?> 
     Outcome? Place(SceneObservation from, Placement placement, TargetIdentity? controller) {
         var editor = attachment() ?? throw new InvalidOperationException(NoEditing);
         var outcome = session.TrackTerrain(() => editor.Session.PlaceModObject(from.Identity, placement, null, from.HomeGroup, nextRandom, controller));
-        if (outcome != null && !outcome.Applied) PatcherLog.Debug("Duplicate couldn't place a copy of " + ReferenceReadout.Target(from.Identity, ReferenceStatus.Observed) + ": " + outcome.Error);
+        if (outcome != null && !outcome.Applied) PatcherLog.Debug("Duplicate couldn't place a mod object made from " + ReferenceReadout.Target(from.Identity, ReferenceStatus.Observed) + ": " + outcome.Error);
         return outcome;
     }
 

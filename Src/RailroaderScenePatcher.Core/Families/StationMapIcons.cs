@@ -57,8 +57,8 @@ public sealed class StationMapIconScene : PlacementTargetHandler<MapIconObservat
         ReferenceEquals(current.Parent, captured.Parent);
 
     protected override string? VerifyExtra(object target, MapIconObservation before, MapIconObservation after, bool restoring) {
-        if (!ReferenceEquals(after.Parent, before.Parent)) return "it no longer stands in the same object";
-        if (after.ActiveInHierarchy && after.Registered == false) return "the map does not have the enabled icon registered";
+        if (!ReferenceEquals(after.Parent, before.Parent)) return "the icon's parent object changed";
+        if (after.ActiveInHierarchy && after.Registered == false) return "the enabled icon isn't registered on the map";
         return null;
     }
 }

@@ -162,7 +162,7 @@ public static class StarterCutRule {
                 if (unplaceable != null) return unplaceable;
                 var point = track.Position(at);
                 foreach (var other in placed)
-                    if (Blocks(other.Value, point)) { blocker = other.Key; return "Blocked by the cut of " + StarterPlacements.CarPlacementLabel(other.Key.Placement) + "."; }
+                    if (Blocks(other.Value, point)) { blocker = other.Key; return "Blocked by the cut for " + StarterPlacements.CarPlacementLabel(other.Key.Placement) + "."; }
             }
         } catch (StarterTrackException e) { return PatcherLog.Reason(e); }
         return null;
@@ -180,8 +180,8 @@ public static class StarterCutRule {
             var ownCut = ReferenceEquals(cut.Placement.Marker, marker);
             if (!ownCut && (blocker == null || !ReferenceEquals(blocker.Placement.Marker, marker))) continue;
             var carCut = StarterPlacements.CarPlacementLabel(cut.Placement) + " (" + Cars(cut) + ")";
-            var prefix = ownCut ? "The car cut of " + carCut + " does not fit with its front at "
-                : "This car cut blocks the cut of " + carCut + ", which the setup places after it with its front at ";
+            var prefix = ownCut ? "The cut for " + carCut + " does not fit with its front at "
+                : "This cut blocks the cut for " + carCut + ". The setup places that cut later, with its front at ";
             return prefix + cut.Front?.Display + ": " + failure;
         }
         return null;
@@ -222,7 +222,7 @@ public static class StarterPlacements {
     public static string Unreadable(string? error) => "Inspection unavailable: " + UnreadableReason(error);
     public static string UnreadableReason(string? error) => "The patcher couldn't identify starter placement markers because it couldn't read the new-game setups: " + error;
     public const string NoTrackPoint = "the marker's track location does not resolve to a track point";
-    internal const string WreckValuesHelp = "To remove this mod's value, choose the setting the starting cars have without this mod.";
+    internal const string WreckValuesHelp = "To remove this mod's value, select the Start derailed setting the cars would have without this mod.";
     internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
     internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";
     internal static Refusal? WreckRefusal(StarterSetups? setups, IReadOnlyList<SetupReader>? readers) {
@@ -241,7 +241,7 @@ public static class StarterPlacements {
     public static string CarPlacementLabel(StarterCarPlacement placement) => "setup " + placement.Setup + ", car placement " + (placement.Index + 1) + " of " + placement.Count;
     public const string NoReader = "No new-game car placement in an active setup reads this marker, so it is not a starter placement marker";
     public static string SeveralReaders(IReadOnlyList<string> carPlacements) =>
-        carPlacements.Count + " new-game car placements read this marker (" + String.Join("; ", carPlacements) + "); a starter placement can change only one car placement, so it cannot be used for this marker";
+        carPlacements.Count + " new-game car placements read this marker (" + String.Join("; ", carPlacements) + "). A starter placement can change only one car placement, so you can't use it for this marker";
     public const string NotAStarter = "A new-game setup doesn't use this marker to place cars, so you can't set its starter placement";
     public static SetupReader Reader(StarterCarPlacement placement) =>
         new SetupReader(placement.Setup, placement.Index, placement.Count, placement.Cars, placement.Wreck);
@@ -371,7 +371,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler {
             double length;
             try { length = starterWorld.CutLength(placement.Cars); }
             catch (Exception e) {
-                if (own) return "The patcher can't check whether the whole cut fits because it couldn't read the length of " + StarterPlacements.CarPlacementLabel(placement) + " is unavailable: " + PatcherLog.Reason(e, useBaseException: true);
+                if (own) return "The patcher can't check whether the whole cut fits. It couldn't read the cut length for " + StarterPlacements.CarPlacementLabel(placement) + ": " + PatcherLog.Reason(e, useBaseException: true);
                 continue;
             }
             TrackLocation? front;

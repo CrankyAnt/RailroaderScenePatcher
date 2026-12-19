@@ -136,7 +136,7 @@ internal sealed class MarkerStateEditor {
         if (state.Active == false && world.DisableRefusal(target) is { } refusal) throw new RefusalException(refusal);
         var group = world.GroupActivity(target);
         if (group != null && state.Active == true)
-            throw new InvalidPatchDefinitionException("The game enables or disables this object with track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + ". You can disable the object. Omit active to let the track group control it.", refusalCode: RefusalCode.GroupEnable);
+            throw new InvalidPatchDefinitionException("The game enables or disables this object with the track group " + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup) + ". You can disable the object. Omit active to let the track group control it.", refusalCode: RefusalCode.GroupEnable);
         var location = state.Marker?.Location;
         if (location == null) return;
         var problem = Unresolved(location);

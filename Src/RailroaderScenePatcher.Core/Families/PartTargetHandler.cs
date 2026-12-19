@@ -108,12 +108,12 @@ public abstract class PartTargetHandler : SceneTargetHandler {
             throw new InvalidOperationException(PartNoun + " placement or activity didn't match the edit");
         var group = before.GroupState.Root; var now = after.GroupState.Root;
         if (!ReferenceEquals(after.Group, before.Group) || !GroupChecks.SamePlacement(now.Placement, group.Placement) || now.Active != group.Active)
-            throw new InvalidOperationException("Editing " + PartNoun + " changed its " + GroupNoun);
+            throw new InvalidOperationException("Editing the " + PartNoun + " changed its " + GroupNoun);
         var difference = GroupChecks.Layout(before.GroupState, after.GroupState, h => ReferenceEquals(h, target) || Holds.Contains(h), target)
             ?? (VerifyColliders ? GroupChecks.Colliders(before.GroupState, after.GroupState) : null)
             ?? GroupChecks.Culling(after.GroupState, now.Active != false, plan);
         if (difference != null)
-            throw new InvalidOperationException("Editing " + PartNoun + " affected other state: " + difference);
+            throw new InvalidOperationException("Editing the " + PartNoun + " also affected other state: " + difference);
     }
 
     public override bool Restore(object target, object snapshot) {

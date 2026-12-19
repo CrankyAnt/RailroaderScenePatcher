@@ -64,7 +64,7 @@ internal sealed class MilepostFamily : TrackMarkerFamily {
         if (go.GetComponent<TrackCurveMeshBuilder>() != null) return new Refusal(RefusalCode.Structure, "The milepost also builds a crossing pad. The patcher can't edit an object that does both");
         if (go.GetComponent<TextSynchronizer>() == null) return new Refusal(RefusalCode.Structure, "The milepost has no text synchronizer");
         var m = markers[0];
-        if (m.type != TrackMarkerType.Generic) return new Refusal(RefusalCode.Structure, "A milepost needs a Generic track marker for editing. This marker is " + m.type);
+        if (m.type != TrackMarkerType.Generic) return new Refusal(RefusalCode.Structure, "You can edit a milepost only if it has a Generic track marker. This marker is " + m.type);
         var milepost = posts[0];
         return ConsumersRefusal(go, m, references, setups,
             (owner, field) => owner is Component c && c.gameObject == go && ((c is TrackRelativePosition && field == "_marker") || ReferenceEquals(c, milepost)),

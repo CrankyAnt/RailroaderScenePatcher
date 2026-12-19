@@ -79,7 +79,7 @@ internal sealed class DuplicateState {
             yield return "The mod object keeps the mast's lights and any gate.";
             yield break;
         }
-        yield return "Props near the object come from the Map Editor, so the mod object doesn't include them. To add props at the new place, use the Map Editor.";
+        yield return "Props near the object come from the Map Editor, so the mod object doesn't include them. To add props at the new location, use the Map Editor.";
         if (IsCrossingSource(source)) yield return "The mod object starts without detection.";
     }
     static readonly string[] Copied = { SceneFamilies.SceneObject, SceneFamilies.ChildObject, SceneFamilies.StationMapIcon, SceneFamilies.LocationSign, SceneFamilies.Bridge, SceneFamilies.SpawnPoint };

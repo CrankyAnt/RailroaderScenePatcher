@@ -157,7 +157,7 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
     public IEnumerable<KeyValuePair<object, DependentOutput>> Failures => output.Failures;
     public string Status {
         get {
-            if (output.Stopped != 0) return "Terrain output stopped without completing for " + output.Stopped + " board(s). Select a board and click Retry on the Changes tab";
+            if (output.Stopped != 0) return "Terrain output stopped before it finished. Affected boards: " + output.Stopped + ". Select a board and click Retry on the Changes tab";
             var outstanding = output.Outstanding;
             return outstanding == 0 ? "No terrain output outstanding" : "Terrain output outstanding at " + outstanding + " position(s). The game is still regenerating terrain";
         }

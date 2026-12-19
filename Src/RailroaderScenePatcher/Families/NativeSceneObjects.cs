@@ -502,7 +502,7 @@ internal static class NativeSceneObjects {
         var changed = categoryHashesNow.Where(pair => !categoryHashes.TryGetValue(pair.Key, out var before) || before != pair.Value)
             .Select(pair => pair.Key.name).ToArray();
         var removed = categoryHashes.Keys.Count(key => !categoryHashesNow.ContainsKey(key));
-        PatcherLog.Debug("Checking again which scene objects the outliner lists. Objects added, removed or moved below these World children: " + (changed.Length == 0 ? "none" : String.Join(", ", changed)) + "." + (removed == 0 ? "" : " World children that no longer exist: " + removed + "."));
+        PatcherLog.Debug("Rechecking which scene objects the outliner lists. Objects were added, removed, or moved under these World children: " + (changed.Length == 0 ? "none" : String.Join(", ", changed)) + "." + (removed == 0 ? "" : " World children that no longer exist: " + removed + "."));
     }
     internal static IEnumerable<KeyValuePair<string, string>> Report(Func<string, string, bool> dissolved) {
         string Group(GameObject go, SceneObjectVerdict verdict) => verdict.Disposition switch {
@@ -510,14 +510,14 @@ internal static class NativeSceneObjects {
                 "The outliner gives this group's parts their own rows because the group has one part in range and no geometry of its own",
             GroupDisposition.Group => "Listed as a group",
             GroupDisposition.InspectionOnly => "Listed for inspection only",
-            GroupDisposition.ExistingFamily => "Listed for inspection and supported edits through its existing object family instead of as a group. " + OwnRow + Families(go),
+            GroupDisposition.ExistingFamily => "Listed under its existing object family for inspection and supported edits, not as a group. " + OwnRow + Families(go),
             _ => "No group row in the outliner. The patcher offers no group edits for this object",
         };
         string Part(GameObject go, PartVerdict verdict) => verdict.Disposition switch {
             PartDisposition.NotListed => "Not listed as a part",
             PartDisposition.ExistingFamily when InDissolvedGroup(go) =>
                 "This object is listed under its own family because its group has one part in range and no geometry of its own. It still moves with the object above it. " + Families(go),
-            PartDisposition.ExistingFamily => "Moves with its group. Listed for inspection and supported edits through its own object family instead of as a part. " + OwnRow + Families(go),
+            PartDisposition.ExistingFamily => "Moves with its group. Listed under its own object family for inspection and supported edits, not as a part. " + OwnRow + Families(go),
             _ when InDissolvedGroup(go) =>
                 "This part has its own outliner row because its group has one part in range and no geometry of its own. It still moves with the object above it",
             _ => "Listed as a part",

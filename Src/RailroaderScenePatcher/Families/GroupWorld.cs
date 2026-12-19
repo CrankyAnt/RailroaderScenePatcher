@@ -750,6 +750,6 @@ internal sealed class SwitchStandIn : MonoBehaviour {
     static readonly LogOnce failures = new();
     void Failed(Exception e) {
         var message = (PatcherLog.Reason(e, useBaseException: true) ?? e.Message).TrimEnd('.');
-        failures.Warning(Path + "|" + message, (Path ?? "A scene object") + " may not turn on or off when progression, a map feature or track construction switches it, because the patcher couldn't pass the change on: " + message + ". " + PatcherLog.ReportToAuthor);
+        failures.Warning(Path + "|" + message, (Path ?? "A scene object") + " may not turn on or off in response to progression, a map feature, or track construction. The patcher couldn't pass on the change: " + message + ". " + PatcherLog.ReportToAuthor);
     }
 }

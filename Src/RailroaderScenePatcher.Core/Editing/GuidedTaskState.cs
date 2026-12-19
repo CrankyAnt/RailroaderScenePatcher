@@ -78,7 +78,7 @@ internal sealed class GuidedTaskState {
         Success = applied; Message = message; Recovery = recovery;
         if (applied) { Step = GuidedTaskStep.Applied; appliedStep = step; }
     }
-    internal const string AppliedComplete = "The edit is complete. Save when you're done.", AppliedUndone = "You undid this edit. Click Redo in the Map Editor to apply it again.",
+    internal const string AppliedComplete = "The edit is complete. Click Save when you're done.", AppliedUndone = "You undid this edit. Click Redo in the Map Editor to apply it again.",
         AppliedDiscarded = "You undid this edit. A later edit removed it from Redo.";
     internal string? AppliedText(Func<long, HistoryStep>? stepOf) {
         if (Step != GuidedTaskStep.Applied) return null;

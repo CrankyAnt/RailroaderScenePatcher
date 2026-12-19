@@ -79,7 +79,7 @@ public static class ModObjects {
     public const string NoMastController = "Place the mast within 100 m of a crossing controller.";
     public const string ChooseMastController = "The nearest crossing controllers are the same distance away. Select one.";
     public const string MastControllerChanged = "The nearest crossing controller changed. Place the mast again.";
-    internal const string MastDestinationMissing = "The recorded crossing controller doesn't match a unique object in the loaded map.";
+    internal const string MastDestinationMissing = "The recorded crossing controller doesn't match exactly one object in the loaded map.";
     internal const string MastDestinationRequired = "A duplicated crossing mast needs a destinationController that names its crossing controller.";
     internal const string MastDestinationShape = "Only a duplicated crossing mast can have a destinationController. It must name the crossing controller that holds the mast.";
     internal static IModObjectScene? Scene(SceneTargetHandler? scene) => scene?.ModObjectBuilder;

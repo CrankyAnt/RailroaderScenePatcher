@@ -179,7 +179,7 @@ public sealed class BridgeScene : PlacementTargetHandler<BridgeObservation> {
             throw new RefusalException(RefusalCode.Structure, "The patcher can't edit this bridge because it has no colliders");
         var difference = Layout(Reference(target), current);
         if (difference != null)
-            throw new RefusalKindException(RefusalKind.ReloadRequired, "The bridge's collider state changed since the patcher first checked it on this load: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
+            throw new RefusalKindException(RefusalKind.ReloadRequired, "The bridge's collider state has changed since the patcher first checked it during this load: " + difference + ". " + WindowGuidance.ReloadBeforeEditing);
     }
 
     public override object Capture(object target) { Reference(target); return base.Capture(target); }
@@ -189,11 +189,11 @@ public sealed class BridgeScene : PlacementTargetHandler<BridgeObservation> {
         if (VerifyRoot(after.Root, expectedPlacement, expectedActive) != null)
             throw new InvalidOperationException("The bridge's placement or activity didn't match the edit");
         var difference = VerifyExtra(target, before, after, restoring: false);
-        if (difference != null) throw new InvalidOperationException("Bridge collider state did not verify: " + difference);
+        if (difference != null) throw new InvalidOperationException("The bridge's colliders failed verification: " + difference);
     }
 
     protected override string? VerifyExtra(object target, BridgeObservation before, BridgeObservation after, bool restoring) {
-        if (restoring && after.ActiveInHierarchy != before.ActiveInHierarchy) return "the activity of the bridge and its parts didn't return to its previous state";
+        if (restoring && after.ActiveInHierarchy != before.ActiveInHierarchy) return "the patcher couldn't restore the previous activity of the bridge and its parts";
         return Layout(Reference(target), after)
             ?? Activity(before, after)
             ?? (SeparateScenery.Same(after.SeparateScenery, before.SeparateScenery) ? null : "separate track-owned scenery changed");

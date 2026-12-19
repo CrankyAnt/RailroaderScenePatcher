@@ -336,7 +336,7 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld {
                 finally { collector.OnMessageAdded -= observe; collector.OnMessageUpdated -= observe; }
                 return emitted.Count == 1 ? emitted[0] : null;
             });
-        } catch (Exception e) { PatcherLog.Debug("Restored marker " + (markerId ?? "with an unreadable ID") + " Log window row couldn't be updated: " + PatcherLog.Reason(e, useBaseException: true)); }
+        } catch (Exception e) { PatcherLog.Debug("Couldn't update the Log window row for the restored marker " + (markerId ?? "with an unreadable ID") + ": " + PatcherLog.Reason(e, useBaseException: true)); }
     }
 
     static IEnumerable<MapLabel> Labels(object target) {

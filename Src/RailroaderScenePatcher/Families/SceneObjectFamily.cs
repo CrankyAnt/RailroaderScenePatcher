@@ -173,9 +173,9 @@ internal sealed class SceneObjectFamily : ModFamily {
                             var ops = OpsController.Shared; var dot = componentId?.IndexOf('.') ?? -1;
                             var found = ops == null || componentId == null || dot <= 0 ? null : ops.IndustryForId(componentId.Substring(0, dot));
                             industry = found == null ? null : found.name;
-                        } catch (Exception e) { PatcherLog.Debug("The industry of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
+                        } catch (Exception e) { PatcherLog.Debug("Couldn't read the industry for storage " + componentId + ": " + PatcherLog.Reason(e, useBaseException: true)); }
                         try { var known = CarLoadLibrary.GetLoad(loadId); load = known?.description; }
-                        catch (Exception e) { PatcherLog.Debug("The load " + loadId + " of storage " + componentId + " couldn't be read: " + PatcherLog.Reason(e, useBaseException: true)); }
+                        catch (Exception e) { PatcherLog.Debug("Couldn't read load " + loadId + " for storage " + componentId + ": " + PatcherLog.Reason(e, useBaseException: true)); }
                         info = Tuple.Create(new StorageLink(componentId, loadId), InventoryPresentationState.StorageName(industry, load, componentId, loadId));
                     }
                     map[bulk] = info;

@@ -101,7 +101,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
                 var select = ui.Button(row, "Select", () => SelectSharer(entry));
                 ScenePatcherUi.FitButton(select, "Select");
                 select.Inactive(entry == null)
-                    .Tooltip("Select scene marker", EditReasons.Tooltip("Inspect this scene marker. Its Connections tab can give it the replacement ID instead.",
+                    .Tooltip("Select scene marker", EditReasons.Tooltip("Inspect this scene marker. On its Connections tab, you can give it the replacement ID instead.",
                         entry != null ? null : name == ReplacementMarkerIds.ForeignOwner ? "This registration belongs to an object that isn't a scene marker." : "The inventory couldn't match this registration to a supported scene marker."));
             });
         }

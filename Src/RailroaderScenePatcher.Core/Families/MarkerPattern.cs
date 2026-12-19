@@ -28,7 +28,7 @@ internal static class MarkerPattern {
         if (shape.MissingScript) return new Refusal(RefusalCode.Structure, "The marker object is missing a script");
         if (shape.Milepost) return new Refusal(RefusalCode.OnMilepost, "Edit this marker through its milepost");
         if (shape.PadBuilder) return new Refusal(RefusalCode.OnCrossingPad, "Edit this marker through its crossing pad");
-        if (!shape.Generic) return new Refusal(RefusalCode.Structure, "Only Generic track markers are supported; this marker is " + shape.TypeName);
+        if (!shape.Generic) return new Refusal(RefusalCode.Structure, "Only Generic track markers are supported. This marker is " + shape.TypeName);
         return null;
     }
 }

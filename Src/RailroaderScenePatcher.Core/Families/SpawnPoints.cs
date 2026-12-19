@@ -49,11 +49,11 @@ public static class SpawnPoints {
         if (active && priority != null && rank.HigherPriority == 0 && nativeSpawns.GetValueOrDefault() == 0) {
             var hidden = rank.UnreadPriority;
             var start = rank.SamePriority > 0
-                ? "a new game without a start setup starts at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "), including this one. The game can choose any of them."
-                    + (hidden > 0 ? " The priority of " + Count(hidden, "other active spawn point") + " couldn't be read, so the game might start there instead." : "")
-                : "a new game without a start setup starts here, at the active spawn point with the highest priority (" + priority + ")"
-                    + (hidden == 0 ? "." : hidden == 1 ? ", unless the other active spawn point whose priority couldn't be read has a higher one."
-                        : ", unless one of the " + Count(hidden, "other active spawn point") + " whose priority couldn't be read has a higher one.");
+                ? "a new game without a start setup begins at one of the " + Count(rank.SamePriority + 1, "active spawn point") + " with the highest priority (" + priority + "). The game can choose any of them, including this one."
+                    + (hidden > 0 ? " The patcher couldn't read the priority of " + Count(hidden, "other active spawn point") + ". The game might start there instead." : "")
+                : "a new game without a start setup begins here, at the active spawn point with the highest priority (" + priority + ")"
+                    + (hidden == 0 ? "." : hidden == 1 ? ". The patcher couldn't read the priority of one other active spawn point. The game starts here unless that point has a higher priority."
+                        : ". The patcher couldn't read the priorities of " + Count(hidden, "other active spawn point") + ". The game starts here unless one of them has a higher priority.");
             uses.Add(nativeSpawns == null ? "New game: the map's native spawns couldn't be read. If the map declares none, " + start
                 : "New game: the map declares no native spawns, so " + start);
         }
@@ -65,9 +65,9 @@ public static class SpawnPoints {
         var disabledToo = " This also applies when this spawn point is disabled.";
         var setupStart = "Start setup: a new company game using " + String.Join(", ", setups) + " starts here when the setup is applied to a company that has no cars and no balance yet";
         uses.Add(setups.Length == 0 ? "No start setup names this spawn point."
-            : nativeSpawns == null ? setupStart + ". The map's native spawns couldn't be read; if the map declares any, the game might start there instead." + disabledToo
-            : nativeSpawns > 0 ? "Start setup: named by " + String.Join(", ", setups) + ". The map declares " + Count(nativeSpawns.Value, "native spawn")
-                + ", so it isn't known whether a new company game using this setup starts here or at a native spawn."
+            : nativeSpawns == null ? setupStart + ". The patcher couldn't read the map's native spawns. If the map declares any, the game might start there instead." + disabledToo
+            : nativeSpawns > 0 ? "Start setup: this spawn point is named by " + String.Join(", ", setups) + ". The map declares " + Count(nativeSpawns.Value, "native spawn")
+                + ". It's unclear whether a new company game using this setup starts here or at a native spawn."
             : setupStart + "." + disabledToo);
         return uses;
     }

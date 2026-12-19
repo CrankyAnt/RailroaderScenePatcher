@@ -264,7 +264,7 @@ static class GroupChecks {
                 (wasPosition, wasRotation) = Relative(expected.Parts[frame], a); (nowPosition, nowRotation) = Relative(current.Parts[frame], b);
             } else { wasPosition = a.RootPosition.ToArray(); wasRotation = a.RootRotation.ToArray(); nowPosition = b.RootPosition.ToArray(); nowRotation = b.RootRotation.ToArray(); }
             if (!Near(wasPosition, nowPosition, PositionTolerance) || !SameRotation(wasRotation, nowRotation))
-                return b.Id + (frame == i ? " left fixed placement" : frame >= 0 ? " moved relative to " + current.Parts[frame].Id : " stayed behind");
+                return b.Id + (frame == i ? " moved from its fixed placement" : frame >= 0 ? " moved relative to " + current.Parts[frame].Id : " stayed behind");
             if (!a.CullerSwitched && !b.CullerSwitched && a.ActiveSelf != b.ActiveSelf) return b.Id + " activity changed";
         }
         return null;
@@ -306,12 +306,12 @@ static class GroupChecks {
             if (culler.Radius != null && culler.Serialized != null && Math.Abs(culler.Radius.Value - culler.Serialized.Value) > PositionTolerance) return culler.Id + " culling radius changed";
             foreach (var region in culler.Regions) {
                 var planned = !active ? null : plan?.Regions.FirstOrDefault(r => r.Id == region.Id);
-                if (planned == null) return region.Id + " still has own culling sphere";
+                if (planned == null) return region.Id + " still has its own culling sphere";
                 if (region.Pending) continue;
                 if (region.Centre == null || !Near(region.Centre, planned.Centre, RegistrationTolerance) || region.Radius + PositionTolerance < planned.Radius) return "own culling sphere " + region.Id + " mismatch";
             }
             if (culler.Registered == null) continue;
-            if (!active) return culler.Id + " still has culling sphere";
+            if (!active) return culler.Id + " still has a culling sphere";
             if (!Near(culler.Registered, culler.Expected, RegistrationTolerance)) return culler.Id + " culling sphere did not follow";
         }
         if (active && plan != null)

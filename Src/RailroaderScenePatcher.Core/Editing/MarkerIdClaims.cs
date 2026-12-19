@@ -83,7 +83,7 @@ internal static class ReplacementMarkerIdState {
         : "This marker already uses " + ReferenceReadout.Id(ReferenceKind.Marker, currentId, ReferenceStatus.Observed) + " as its replacement ID.";
 
     internal static string NoDetectedProblems(bool offersDuplicateRepair) => offersDuplicateRepair
-        ? "None while inactive. Repair the duplicate marker ID before changing whether the marker is enabled, what it binds to, or what it follows."
+        ? "None while the marker is inactive. Repair the duplicate marker ID before changing whether the marker is enabled, what it binds to, or what it follows."
         : "None detected";
 
     internal static string ProblemText(InspectionProblem problem, string? repairedId, string? segment) {

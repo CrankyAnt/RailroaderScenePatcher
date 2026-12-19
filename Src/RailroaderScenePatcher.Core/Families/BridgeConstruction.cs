@@ -78,7 +78,7 @@ public static class ConstructionSegmentRule {
         if (desired == null || world == null) return true;
         var now = Read(world, target);
         if (ConstructionSegments.Same(now, desired)) return true;
-        problem = "the construction segments read " + (now?.Display ?? "none") + " instead of " + desired.Display;
+        problem = "the patcher read " + (now?.Display ?? "none") + " instead of " + desired.Display;
         return false;
     }
 }
@@ -165,7 +165,7 @@ internal static class ConstructionSegmentEditing {
                 : "Construction segment " + ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing, captionNamesKind: true) + ".")
                 + ConstructionRecovery)
             .Distinct(StringComparer.Ordinal).Select(text => new InspectionProblem(text, InspectionProblemKind.ConstructionSegments)).ToArray();
-        return (problems, all.Length != 0 && known == null ? "Construction segment validity unknown: " + graphError : null);
+        return (problems, all.Length != 0 && known == null ? "The patcher couldn't verify the construction segments: " + graphError : null);
     }
 
     internal static (IReadOnlyList<InspectionProblem> Problems, string? Note) RepairableConstructionFindings(
