@@ -518,8 +518,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         Guided.Cancel();
         CancelGizmo();
         CancelSelection(windowClosed: true);
-        CancelRequest("the panel was closed before the request ran");
+        CancelRequest(WindowClosedReason);
     }
+
+    const string WindowClosedReason = "the window was closed before the request ran";
 
     static bool SessionReady() {
         try { var state = Game.State.StateManager.Shared; return state == null || state.IsSessionReady; }
@@ -714,7 +716,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         var focused = Application.isFocused;
         if (focused && !applicationFocused) fileCheckAfterFocus = true;
         applicationFocused = focused;
-        if (Requests.Pending && !(presentation != null && presentation.IsOpen)) CancelRequest("the panel was closed before the request ran");
+        if (Requests.Pending && !(presentation != null && presentation.IsOpen)) CancelRequest(WindowClosedReason);
         if (Requests.Pending) {
             bool ready;
             if (queuedKey != ChangeStamp() || inventory is not { IsStale: false } checking || queuedCompared || checking.CompletedPasses > queuedPasses) ready = true;

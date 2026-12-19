@@ -1154,7 +1154,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (state.Active.HasValue || state.Marker != null || state.Starter?.Track != null || state.Following != null) {
             var resolved = engine.ResolveUnique(target);
             if (engine.Underlying(resolved).MarkerId is { } underlying && scene.SupportsMarkerId && scene.MarkerIdUsers(resolved, underlying) is { Count: > 0 } users)
-                throw new InvalidPatchDefinitionException(ReplacementMarkerIds.ClearRefusal(underlying, users[0]));
+                throw new InvalidPatchDefinitionException(ReplacementMarkerIds.ClearRefusal(underlying, users[0], state));
         }
         return rest;
     }

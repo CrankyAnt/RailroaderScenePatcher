@@ -59,6 +59,11 @@ public sealed class PlacementGesture {
             engine.GuardMutation(identity, target, maps, expected);
             var previewState = new ObjectState(Recorded(checkedPlacement), null).LeavingActivity();
             engine.CheckRelationships(target, previewState);
+            if (!mutated && PlacementMath.SamePlacement(beforeInMap, checkedPlacement)) {
+                desired = checkedPlacement;
+                result.Applied = true;
+                return result;
+            }
             mutated = true;
             writingPreview = true;
             scene.Apply(target, previewState);

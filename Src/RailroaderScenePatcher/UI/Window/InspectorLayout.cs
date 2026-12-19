@@ -202,7 +202,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         var pending = World.Pending != null;
         var select = EditReasons.SelectInWorld(World.SelectionAvailable, pending);
         ui.Button(row, "Select in world", () => act.BeginSelection(SelectionKind.SceneObject, null)).Inactive(select != null)
-            .Tooltip("Select in world", EditReasons.Tooltip("Click a marker in the world to inspect its object.", select));
+            .Tooltip("Select in world", EditReasons.Tooltip("Click an object's marker in the world. If a list opens, select a row. Then click Confirm to inspect the object.", select));
         var groupNode = selected == null ? outlinerPanel.CrossingNode : null;
         var focus = groupNode != null ? (groupNode.Point == null ? "This crossing has no position." : null) : EditReasons.Focus(selected != null, Inspected.FocusUnavailable);
         var starter = selected != null && selected.Family == StarterPlacements.Family;
@@ -480,7 +480,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         }
         ScenePatcherUi.Section(builder, "State");
         if (HoldWarning is string warning) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning));
-        ScenePatcherUi.Field(builder, "Enabled", EnabledText(selected)).Tooltip("Enabled", "Whether this object is active in the scene.");
+        ScenePatcherUi.Field(builder, "Enabled", EnabledText(selected)).Tooltip("Enabled", EnabledTip);
         if (FollowsGroup) ScenePatcherUi.Field(builder, "Track group", ObjectOperations.TrackGroup(Inspected.Editable));
         ScenePatcherUi.FieldLabel(builder, "Supported edits");
         foreach (var line in SupportedEdits.Lines(InspectedEdits())) ScenePatcherUi.PlainLabel(builder, line);
@@ -531,6 +531,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         crossingPanel.LeaveCircuitEditor(() => act.Select(entry));
     }
 
+    internal const string EnabledTip = "Whether this object itself is enabled. An enabled object is still inactive in the scene while a parent is inactive or the game switches it off.";
     internal static string EnabledText(SceneObservation selected) {
         var own = OwnActivity(selected);
         var switchedOff = selected.Handle is GameObject shown && GroupWorld.OffThroughProgression(shown);
@@ -587,6 +588,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             var point = Inspected.TrackPoint;
             ScenePatcherUi.Field(builder, "Track point", point == null ? "None: " + (Inspected.FocusUnavailable ?? StarterPlacements.NoTrackPoint) : String.Join(", ", point.Select(DisplayText.Number)))
                 .Tooltip("Track point", "Where the start setup places the front of this marker's car cut, in map coordinates. Focus goes here.");
+            if (point != null) ScenePatcherUi.WrappedLine(builder, "<style=Footnote>The start setup places the front of the car cut here. To move this point, set the track location on the Connections tab.</style>");
         }
         var groupCenter = Inspected.GroupPiece != null;
         string Caption(int group) => group == 0 ? EnteredEditValues.PositionCaption(groupCenter) : EnteredEditValues.PlacementGroups[group];
@@ -643,7 +645,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             var picked = FollowTarget();
             if (following != null) {
                 ScenePatcherUi.Field(builder, "Following", ScenePatcherUi.Breakable(ReferenceReadout.FollowAnchor(following.Anchor, InspectorActions.FollowStatus(following.Anchor))));
-                ScenePatcherUi.Field(builder, "Offset", String.Join(", ", following.Offset.Select(DisplayText.Number)));
+                ScenePatcherUi.Field(builder, "Offset", EnteredEditValues.RunningLine(EnteredEditValues.Axes, following.Offset.Select(DisplayText.Number).ToArray(), EnteredEditValues.PlacementUnits[0]))
+                    .Tooltip("Offset", "The distance from the track or endpoint that the object follows. The axes turn with the track: X is sideways, Y is up, and Z is along the track.");
             }
             if (picked != null) ScenePatcherUi.Field(builder, "Picked", ScenePatcherUi.Breakable(ReferenceReadout.Selection(picked.Identity, ReferenceStatus.Observed)));
             if (following == null && picked == null) ScenePatcherUi.Field(builder, "Following", "Nothing");
@@ -714,7 +717,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             ScenePatcherUi.Section(builder, pad ? "Crossing pad binding" : "Track binding");
             var locationTip = pad
                 ? "Click Set to rebuild the visible pad at the entered track location. The scene object's position stays the same. Enter a or b in End. Enter the distance from that end in meters. The patcher saves the distance from end a. You can also drag the gizmo to move the pad along the segment."
-                : "The marker's registered track location. Enter a or b in End. Changing the binding leaves the object in place.";
+                : "The track location stored on the marker. Enter a or b in End. Changing the binding leaves the object in place.";
             ui.ValueRow(builder, "Track location", "m", EnteredEditValues.TrackLocationColumns, editFields.Binding, 0, block,
                 locationTip, column => column == 2, pad ? SegmentLengthLabel : null);
             if (pad) padEndNote = ScenePatcherUi.Line(builder, PadEndNoteMarkup(), null, null).GetComponentInChildren<TMP_Text>(true);
@@ -1274,8 +1277,8 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (Save.Fault != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, Save.Fault));
         }
         recoveryPanel.Draw(builder);
-        ScenePatcherUi.Section(builder, "Supplied definitions");
-        if (String.IsNullOrEmpty(status.ScenePatchFileInspection)) ScenePatcherUi.Line(builder, Inspected.ScenePatchFilesStale ? "Not read yet. " + WindowGuidance.ClickRefresh : "None", null, null);
+        ScenePatcherUi.Section(builder, "Scene patch file check");
+        if (String.IsNullOrEmpty(status.ScenePatchFileInspection)) ScenePatcherUi.Line(builder, Inspected.ScenePatchFilesStale ? "Not read yet. " + WindowGuidance.ClickRefresh : "No modifications", null, null);
         else ScenePatcherUi.PlainLabel(builder, status.ScenePatchFileInspection);
         ScenePatcherUi.Section(builder, "Diagnostics");
         if (status.Diagnostics.Count == 0 && ui.LivePresentation.EntryProblem == null) ScenePatcherUi.Line(builder, "None", null, null);

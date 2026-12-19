@@ -261,7 +261,7 @@ internal sealed class NativePresentation : IDisposable {
         titleReset = TryAddTitleIcon(manager, parent, "Reset layout", "CrankyAnt Scene Patcher reset layout", ResetGlyph(), () => ResetRequested?.Invoke(),
             () => new TooltipInfo("Reset layout", EditReasons.Tooltip("Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.", LockReason)), out _);
         titleDetails = TryAddTitleIcon(manager, parent, "Session details", "CrankyAnt Scene Patcher session details", DetailsGlyph(), ToggleDetails,
-            () => new TooltipInfo("Session details", DetailsOpen ? "Close the session details." : "Open Session details to see the edited mod's scene patch file, supplied definitions, diagnostics, and world choice candidates."), out detailsGlyph);
+            () => new TooltipInfo("Session details", DetailsOpen ? "Close the session details." : "Open Session details to see the edited mod's scene patch file, the check of its modifications, diagnostics, and world choice candidates."), out detailsGlyph);
         compact.AddIcon(manager, parent);
         PlaceTitleHelp();
         SetTitleControls();

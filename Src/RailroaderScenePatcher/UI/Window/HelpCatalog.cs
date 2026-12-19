@@ -56,7 +56,7 @@ internal static class HelpCatalog {
                 new[] { "Circuit route", "Click Pick start, click the track where the circuit starts, and click Confirm. Click Pick "
                     + "end and do the same where the circuit ends. Scene Patcher finds the route between the two ends with the "
                     + "game's route search. To change one end, pick it again." },
-                new[] { "Island span", "The island span centers on the crossing pad or the road. If neither is on the route, click Place island. Click where the road crosses the route, then click Confirm. To adjust the island span, change Center and Length." },
+                new[] { "Island span", "The island span centers on the crossing pad or the road. If neither is on the route, click Place island. Click where the road crosses the route, then click Confirm. Near either end of the route, Scene Patcher may move or shorten the island span to leave room for both approach spans. To adjust the island span, change Center and Length." },
                 new[] { "Preview & Apply", "Click Preview to check the route and see the approach spans and the island span. Preview changes nothing. Click Apply to use the previewed coverage." },
                 new[] { "Close editor", "Click Close editor to return to the crossing. If you entered values that you didn't apply, you can keep editing or discard them." } },
             GuideLabel = "Connections guide", GuideTopic = GuideLinks.Connections },

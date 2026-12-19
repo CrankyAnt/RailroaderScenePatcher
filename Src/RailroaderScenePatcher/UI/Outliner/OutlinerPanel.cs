@@ -187,7 +187,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
         builder.Spacer(4f);
         ScenePatcherUi.Line(builder, "<style=Footnote>Use Save, Undo, and Redo in the Map Editor</style>", null, null);
         ScenePatcherUi.Line(builder, "<style=Footnote>" + WindowGuidance.RefreshAfterEdits + "</style>", null, null);
-        ScenePatcherUi.Line(builder, "<style=Footnote>Reload clears Undo history</style>", null, null);
+        ScenePatcherUi.Line(builder, "<style=Footnote>Reload clears Undo and Redo history</style>", null, null);
         builder.Spacer(4f);
     }
 

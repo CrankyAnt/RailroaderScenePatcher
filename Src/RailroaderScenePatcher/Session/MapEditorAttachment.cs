@@ -98,7 +98,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents {
     Exception IMapEditorEvents.SaveFailed(Exception error) {
         try {
             var failure = new IOException(Session.FailSave(error), error);
-            PatcherLog.Error("The Map Editor save of " + FileLabel + " failed. " + Session.LastSave?.WriteStatus + " " + PatcherLog.ReportToAuthor, error);
+            PatcherLog.Error("The Map Editor couldn't complete the save for [" + Session.ScenePatchFileKey + "]. " + Session.LastSave?.WriteStatus + " " + PatcherLog.ReportToAuthor, error);
             return failure;
         } catch { return error; }
     }

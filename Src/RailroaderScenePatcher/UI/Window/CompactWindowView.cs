@@ -188,8 +188,10 @@ internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspe
         return true;
     }
 
+    static string StepTab(GuidedTaskStep step) => step == GuidedTaskStep.Applied ? "Apply" : step.ToString();
+
     void GuidedContext(UIPanelBuilder builder) {
-        var summary = guided.Kind == null ? "No guided task selected" : GuidedTaskPanel.Name(guided.Kind.Value) + " (" + guided.Step + ")";
+        var summary = guided.Kind == null ? "No guided task selected" : GuidedTaskPanel.Name(guided.Kind.Value) + " (" + StepTab(guided.Step) + ")";
         ScenePatcherUi.Line(builder, "<b>" + ScenePatcherUi.Literal(summary) + "</b>", "Guided task", summary, ScenePatcherUi.LineHeight);
         if (selected() is { } current) HonestPlacement(builder, current);
         if (guided.SnapValues) {
@@ -251,7 +253,7 @@ internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspe
 
     static void EnabledLine(UIPanelBuilder builder, SceneObservation selected) {
         var text = InspectorLayout.EnabledText(selected);
-        ScenePatcherUi.Line(builder, "<style=FieldLabel>ENABLED</style> " + ScenePatcherUi.Literal(text), "Enabled", "Whether this object is active in the scene: " + text + ".", ScenePatcherUi.LineHeight);
+        ScenePatcherUi.Line(builder, "<style=FieldLabel>ENABLED</style> " + ScenePatcherUi.Literal(text), "Enabled", InspectorLayout.EnabledTip + " Now: " + text + ".", ScenePatcherUi.LineHeight);
     }
 
     void DrawFooter(UIPanelBuilder builder, CompactView view) {

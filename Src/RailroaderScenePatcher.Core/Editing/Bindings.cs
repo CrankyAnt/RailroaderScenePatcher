@@ -310,9 +310,17 @@ public static class ReplacementMarkerIds {
     public static string UsedByMapObject(string id) => "The map already contains an object with ID " + id + ". " + WindowGuidance.ChooseAnotherId;
     public static string MapObjectsUnknown(string id) => "The game hasn't loaded the map objects yet. Scene Patcher couldn't check whether any of them use the replacement ID " + id + ". " + WindowGuidance.TryAfterMapLoaded;
     public static string DependentRefusal(IReadOnlyList<string> dependents) => "This marker's replacement ID can't be cleared because " + String.Join(", ", dependents) + (dependents.Count == 1 ? " names" : " name")
-        + " its modification in dependsOn. Another holder's activity, binding, or following placement need this ID. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst);
+        + " its modification in dependsOn and may need the replacement ID. " + (dependents.Count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst);
     public static string Shared(string id) => "Replacement ID " + id + " is used by more than one modification. A replacement ID must identify one marker in its scene patch file.";
-    public static string ClearRefusal(string id, string user) => "Marker ID " + id + " is also used by " + user + ", so this marker's activity, binding, and following placement need its replacement ID. Clear those settings first, or click Remove modification.";
+    internal static string ClearRefusal(string id, string user, ObjectState state) {
+        var settings = new List<string>();
+        if (state.Active.HasValue) settings.Add("activity");
+        if (state.Marker != null) settings.Add("track binding");
+        if (state.Starter?.Track != null) settings.Add("track location");
+        if (state.Following != null) settings.Add("following placement");
+        return "Marker ID " + id + " is also used by " + user + ", so this marker's " + DisplayText.List(settings) + (settings.Count == 1 ? " needs" : " need")
+            + " its replacement ID. Clear " + (settings.Count == 1 ? "that setting" : "those settings") + " first, or click Remove modification.";
+    }
 
     internal static string? CheckUse(SceneTargetHandler scene, object target, string id) =>
         scene == null || !scene.SupportsMarkerId ? NotSupported : scene.MarkerIdRefusal(target, id);

@@ -64,6 +64,8 @@ internal sealed class ScenePatcherUi {
     internal static string ProblemButtonLabel(string label, float buttonWidth, Func<string, float> measure) {
         var width = buttonWidth - 2 * ButtonPadding;
         if (measure(label) <= width) return label;
+        label = ShortLabel(label);
+        if (measure(label) <= width) return label;
         var starts = StringInfo.ParseCombiningCharacters(label);
         for (var i = starts.Length - 1; i >= 0; i--) {
             var candidate = label.Substring(0, starts[i]).TrimEnd() + "…";
@@ -78,7 +80,13 @@ internal sealed class ScenePatcherUi {
     }
     internal static bool RowFits(IReadOnlyCollection<float> widths) =>
         widths.Aggregate(0f, (total, width) => total + width) + Math.Max(0, widths.Count - 1) * ActionRowSpacing <= ActionRowBudget;
-    internal static string ShortLabel(string label) => label == InspectorLayout.RemoveModification ? "Remove" : label == FilePanelState.Copy ? "Copy" : label;
+    internal static string ShortLabel(string label) => label switch {
+        InspectorLayout.RemoveModification => "Remove",
+        FilePanelState.Copy => "Copy",
+        ReplacementMarkerIdState.RepairDuplicateId => "Repair ID",
+        ReplacementMarkerIdState.SetIdOnConnections => "Set ID on Connections",
+        _ => label,
+    };
 
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
     static Sprite? lampSprite;
@@ -399,7 +407,8 @@ internal sealed class ScenePatcherUi {
         var text = frame.GetComponentInChildren<TMP_Text>(true);
         FitButton(button, label);
         button.Height(RowHeight);
-        frame.GetComponent<LayoutElement>().minWidth = 0;
+        var shorter = ShortLabel(label);
+        frame.GetComponent<LayoutElement>().minWidth = shorter == label ? 0 : ButtonWidth(text.GetPreferredValues(shorter).x);
         text.textWrappingMode = TextWrappingModes.NoWrap;
         frame.gameObject.AddComponent<ProblemButtonText>().shown = (frame, text, label);
         return button;
@@ -409,7 +418,7 @@ internal sealed class ScenePatcherUi {
         var open = LivePresentation.HelpRegion == region;
         var button = Button(row, "?", () => LivePresentation.ToggleHelp(region));
         if (FitButton(button, "?") == 0) button.Width(28);
-        button.Tooltip(scope + " help", open ? "Close the " + scope.ToLowerInvariant() + " help." : "Explain the " + scope.ToLowerInvariant() + ".");
+        button.Tooltip(scope + " help", open ? "Close the " + scope.ToLowerInvariant() + " help." : HelpCatalog.ForInspectorTab(region) && region != HelpRegion.CircuitEditor ? "Explain the " + scope + " tab." : "Explain the " + scope.ToLowerInvariant() + ".");
         return button.RectTransform;
     }
 

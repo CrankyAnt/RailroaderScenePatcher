@@ -203,13 +203,17 @@ public readonly struct ProposedIsland(IslandSpan? span, CrossingSurfaces unread 
     public IslandSpan? Span { get; } = span;
     public CrossingSurfaces Unread { get; } = unread;
 }
+[Flags]
+internal enum IslandChange { None = 0, Moved = 1, Shortened = 2 }
 public sealed class IslandSpan {
-    public IslandSpan(double from, double to, IslandBasis basis) { From = from; To = to; Basis = basis; }
+    public IslandSpan(double from, double to, IslandBasis basis) : this(from, to, basis, IslandChange.None) { }
+    internal IslandSpan(double from, double to, IslandBasis basis, IslandChange change) { From = from; To = to; Basis = basis; Change = change; }
     public double From { get; }
     public double To { get; }
     public double Center => (From + To) / 2;
     public double Length => To - From;
     public IslandBasis Basis { get; }
+    internal IslandChange Change { get; }
 }
 public sealed class RoutePad {
     public RoutePad(TrackLocation at, double width, double away) { At = at; Width = width; Away = away; }
@@ -468,8 +472,10 @@ public sealed class CircuitDraft {
         const double placeTolerance = 0.005;
         var fitted = IslandProposal.Fit(route, along, held.Length, held.Basis, Math.Min(held.Length, IslandProposal.MinimumLength));
         if (fitted == null) return null;
-        var inPlace = Math.Abs(fitted.Center - along) < placeTolerance && Math.Abs(fitted.Length - held.Length) < placeTolerance;
-        return inPlace && held.Basis is IslandBasis.Pad or IslandBasis.Road or IslandBasis.Click ? fitted : new IslandSpan(fitted.From, fitted.To, IslandBasis.Kept);
+        var change = (Math.Abs(fitted.Center - along) < placeTolerance ? IslandChange.None : IslandChange.Moved)
+            | (Math.Abs(fitted.Length - held.Length) < placeTolerance ? IslandChange.None : IslandChange.Shortened);
+        return change == IslandChange.None && held.Basis is IslandBasis.Pad or IslandBasis.Road or IslandBasis.Click ? fitted
+            : new IslandSpan(fitted.From, fitted.To, IslandBasis.Kept, change);
     }
     public CircuitFault? Place(TrackLocation? click) {
         if (Route == null) return RouteProblem;

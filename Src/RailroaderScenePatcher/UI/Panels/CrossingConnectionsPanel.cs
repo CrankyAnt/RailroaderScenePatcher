@@ -475,7 +475,13 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
             case IslandBasis.Click: return "Your click set the center of the island span. Near either end of the circuit route, the patcher may have shifted the span to leave room for both approach spans.";
             case IslandBasis.Entered: return "The patcher draws the island span on the track from the numbers you enter."
                 + (ReadyPreview == null ? " Click Preview to check them and to see the approach spans." : "");
-            case IslandBasis.Kept: return "The patcher kept the previous island span. If it didn't fit the new circuit route, the patcher moved or shortened it.";
+            case IslandBasis.Kept:
+                return draft.Island?.Change switch {
+                    IslandChange.Moved => "The previous island span didn't fit the new circuit route, so the patcher moved it.",
+                    IslandChange.Shortened => "The previous island span didn't fit the new circuit route, so the patcher shortened it.",
+                    IslandChange.Moved | IslandChange.Shortened => "The previous island span didn't fit the new circuit route, so the patcher moved and shortened it.",
+                    _ => "The patcher kept the previous island span.",
+                };
             default: return "This is the island span shown under Detection spans.";
         }
     }
@@ -701,7 +707,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         var lost = current?.LostTrack.Where(key => key != changing).ToArray() ?? Array.Empty<CircuitKey>();
         if (lost.Length == 0) return null;
         var names = CoverageNames(crossing, current);
-        return "One or more spans don't fit the track, so trains still aren't detected there. Repair " + DisplayText.List(lost.Select(key => names[key])) + ".";
+        return "One or more spans of " + DisplayText.List(lost.Select(key => names[key])) + " don't fit the track, so trains aren't detected on them. Repair " + (lost.Length == 1 ? "that circuit." : "those circuits.");
     }
 
     IReadOnlyList<CircuitWarning> Warnings(IReadOnlyList<SpanRange> ranges) {

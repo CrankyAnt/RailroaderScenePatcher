@@ -33,13 +33,13 @@ public static class ScenePatchFileReport {
 }
 
 public sealed class PatchFailure {
-    internal PatchFailure(PatchSource mod, string operation, TargetIdentity? target, string? error, FailureCause cause, string patcherVersion, string gameVersion, string diagnosticKey, bool includesReportingGuidance = false) {
+    internal PatchFailure(PatchSource mod, string operation, TargetIdentity? target, string? error, FailureCause cause, string patcherVersion, string gameVersion, string diagnosticKey, bool includesReportingGuidance = false, bool wholeFile = false) {
         DiagnosticKey = diagnosticKey; ModIdentifier = mod.Identifier; Operation = operation; ObjectPath = target?.Path; Cause = cause;
         ReportTo = cause == FailureCause.NotApplicable ? null : cause == FailureCause.InvalidDefinition ? "mod author" : "Scene Patcher author";
         error = PatcherLog.WithoutReportToAuthor(error);
         var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
         Message = (mod.Name ?? mod.Identifier) + " [" + mod.Identifier + "; version " + (mod.Version ?? "not supplied") + "]. "
-            + (cause == FailureCause.NotApplicable ? "Scene patch file: Data/scene-patches.json. " : "Data/scene-patches.json. Modification " + operation + ". Object: " + (target == null ? "not resolved" : target.Label) + ". ")
+            + (wholeFile ? "Scene patch file: Data/scene-patches.json. " : "Data/scene-patches.json. Modification " + operation + ". Object: " + (target == null ? "not resolved" : target.Label) + ". ")
             + error + endOfReason + "Patcher " + patcherVersion + "; game " + gameVersion + ".";
         var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
         if (cause == FailureCause.InvalidDefinition && includesReportingGuidance) return;
@@ -248,7 +248,7 @@ public sealed class PatchRuntime {
     void Report(PatchSource source, string operation, TargetIdentity? target, string? error, FailureCause cause, bool scenePatchFile = false, bool includesReportingGuidance = false) {
         var key = (scenePatchFile ? "document/" : "operation/") + Key(source, operation);
         if (reported.Contains(key)) return;
-        diagnostics.Warning(new PatchFailure(source, operation, target, error, cause, patcherVersion, gameVersion, key, includesReportingGuidance));
+        diagnostics.Warning(new PatchFailure(source, operation, target, error, cause, patcherVersion, gameVersion, key, includesReportingGuidance, wholeFile: scenePatchFile));
         reported.Add(key);
     }
 }
