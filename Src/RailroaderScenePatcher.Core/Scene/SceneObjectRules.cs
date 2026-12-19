@@ -47,10 +47,10 @@ public enum UnlistedRule {
     RuntimeObject,
 }
 /// <summary>
-/// The rule that decides a part verdict. Ambiguous, Animated, BridgeModel and CrossbuckModel also hold for the whole
-/// subtree below the object; CullerOnly and BridgeModel parts resolve to a refusal.
+/// The rule that decides a part verdict. Ambiguous, Animated and CrossbuckModel also hold for the whole
+/// subtree below the object; CullerOnly parts resolve to a refusal.
 /// </summary>
-public enum PartRule { None, Scope, RuntimeObject, Animated, Ambiguous, LodLevel, CullerOnly, NoPresence, BridgeModel, CrossbuckModel }
+public enum PartRule { None, Scope, RuntimeObject, Animated, Ambiguous, LodLevel, CullerOnly, NoPresence, CrossbuckModel }
 public sealed class PartVerdict {
     readonly SceneObjectRules.ScopeRule scope;
     internal PartVerdict(IHierarchyNode node, string path, string? groupPath, PartDisposition disposition, PartRule rule = PartRule.None,
@@ -71,7 +71,6 @@ public sealed class PartVerdict {
         PartRule.LodLevel => SceneObjectRules.LodLevels,
         PartRule.CullerOnly => SceneObjectRules.CullerOnlyChildren,
         PartRule.NoPresence => SceneObjectRules.NoPhysicalPresence,
-        PartRule.BridgeModel => SceneObjectRules.BridgeModelRefusal,
         PartRule.CrossbuckModel => SceneObjectRules.CrossbuckModels,
         _ => null,
     };
@@ -80,8 +79,7 @@ public sealed class PartVerdict {
         : Rule == PartRule.RuntimeObject || (Rule == PartRule.Scope && scope == SceneObjectRules.ScopeRule.RuntimeObject) ? UnlistedRule.RuntimeObject
         : UnlistedRule.Other;
     public bool Separate => Disposition != PartDisposition.NotListed && GroupPath == null;
-    public bool BridgeDeckPart { get; internal set; }
-    internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scope) { BridgeDeckPart = BridgeDeckPart };
+    internal PartVerdict WithoutGroup() => new PartVerdict(Node, Path, null, Disposition, Rule, scope);
 }
 /// <summary>A renderer the game draws from a combined static-batch mesh, with the component type names of its object.</summary>
 public readonly struct StaticBatchedRenderer(string name, IEnumerable<string> components) {
@@ -110,7 +108,7 @@ public sealed class SceneObjectVerdict {
     /// <summary>Null for an unrecognised inspection-only group or a non-group; listed unrecognised groups use Unclassified.</summary>
     public string? Category { get; internal set; }
     public string? Kind { get; internal set; }
-    /// <summary>The structural bridge kind, read from the unpatched state; edit rules read only this kind, never the category.</summary>
+    /// <summary>The bridge kind, read from the unpatched state by structure or by the track the object carries; edit rules read only this kind, never the category.</summary>
     public BridgeKind Bridge { get; internal set; }
     /// <summary>Unprotected-crossing crossbuck: its own group under Grade crossing whose LOD models are not parts.</summary>
     public bool Crossbuck { get; internal set; }
@@ -250,6 +248,7 @@ public static class SceneObjectRules {
                 verdict.Category = found.Category;
                 verdict.Kind = found.Kind;
             }
+            if (found.Category == SceneObjectCategories.Bridge && found.Kind == SceneObjectCategories.RailBridges) verdict.Bridge = BridgeKind.Rail;
         }
         return verdicts;
     }
@@ -495,14 +494,7 @@ public static class SceneObjectRules {
         && !node.Components.Contains(ConstructionController);
     static bool ControllerEnclosesTargets(IHierarchyNode node) => node.Components.Contains(ConstructionController) && node.Components.Any(Cullers.Contains)
         && node.ConstructionTargets.All(target => Ancestors(target).Any(parent => Equals(parent, node)));
-    static BridgeKind BridgeOf(IHierarchyNode node) => ControllerEnclosesTargets(node) || PlateGirderDeck(node) ? BridgeKind.Rail : RoadStructure(node) ? BridgeKind.Road : BridgeKind.None;
-    static bool PlateGirderDeck(IHierarchyNode node) {
-        if (!node.Components.Contains("UnityEngine.BoxCollider") || node.Components.Any(type => type != TransformType && type != "UnityEngine.BoxCollider")) return false;
-        var children = node.Children.Where(child => child.Serialized).ToArray();
-        bool MeshPanel(IHierarchyNode child) => child.Components.Contains("UnityEngine.MeshRenderer") && child.Components.Contains("UnityEngine.MeshFilter") && !child.Children.Any(c => c.Serialized);
-        bool EndSection(IHierarchyNode child) => child.Components.All(type => type == TransformType) && child.Children.Count(c => c.Serialized && MeshPanel(c)) == 6;
-        return children.Length == 7 && children.Count(MeshPanel) == 5 && children.Count(EndSection) == 2;
-    }
+    static BridgeKind BridgeOf(IHierarchyNode node) => ControllerEnclosesTargets(node) ? BridgeKind.Rail : RoadStructure(node) ? BridgeKind.Road : BridgeKind.None;
     static bool CrossingGroupHolder(IHierarchyNode node) =>
         !node.HasFamily && node.Children.Any(Crossing) && node.Children.All(child => Crossing(child) || RoadStructure(child));
     static void Candidate(IHierarchyNode node, string path, List<SceneObjectVerdict> verdicts) {
@@ -588,16 +580,9 @@ public static class SceneObjectRules {
     public static readonly IReadOnlyList<string> Cullers = Array.AsReadOnly(new[] { SimpleCuller, RendererCuller, GameObjectCuller });
     static bool CullerOnlyChild(IHierarchyNode node) => !Present(node) && node.Children.Count != 0 && node.Components.Contains(SimpleCuller);
     public const string CullerOnlyRefusal = "This path names an object that only carries a simple culler, which isn't an editable part. Edit its parts directly.";
-    public const string BridgePartIsGrouped = "This path names a part of a rail bridge. Edit the bridge or select the part under it in the outliner.";
-    internal const string BridgeModelRefusal = "This path names a model of a rail bridge part. Edit the part that holds it.";
-    public static Refusal? PartRefusalDetail(PartVerdict? verdict) => verdict?.Rule switch {
-        PartRule.CullerOnly => new Refusal(RefusalCode.Parts, CullerOnlyRefusal),
-        PartRule.BridgeModel => new Refusal(RefusalCode.Structure, BridgeModelRefusal),
-        _ => null,
-    };
+    public static Refusal? PartRefusalDetail(PartVerdict? verdict) => verdict?.Rule == PartRule.CullerOnly ? new Refusal(RefusalCode.Parts, CullerOnlyRefusal) : null;
     public const string GroupHolderRefusal = "This object only holds other groups. Edit the groups inside it.";
     public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict) => verdict?.Disposition == GroupDisposition.GroupHolder ? new Refusal(RefusalCode.Groups, GroupHolderRefusal) : null;
-    public static Refusal? GroupRefusalDetail(SceneObjectVerdict? verdict, PartVerdict? part) => part?.BridgeDeckPart == true ? new Refusal(RefusalCode.BridgePart, BridgePartIsGrouped) : GroupRefusalDetail(verdict);
     public static bool ResolvesGroup(SceneObjectVerdict? verdict) => verdict?.Disposition == GroupDisposition.Group || GroupRefusalDetail(verdict) != null;
     public const string TopObjectRefusal = "This path names a group, not a part. Edit it as a group.";
     public static Refusal? PartRefusalDetail(PartVerdict? verdict, SceneObjectVerdict? group) =>
@@ -609,8 +594,7 @@ public static class SceneObjectRules {
         var found = new List<PartVerdict>();
         foreach (var group in verdicts.Where(v => v.Disposition == GroupDisposition.Group)) {
             var parts = new List<PartVerdict>();
-            if (group.Bridge == BridgeKind.Rail && PlateGirderDeck(group.Node)) DeckParts(group, parts);
-            else Walk(group.Node, group.Path, group.Path, group.Crossbuck ? PartRule.CrossbuckModel : PartRule.None, parts);
+            Walk(group.Node, group.Path, group.Path, group.Crossbuck ? PartRule.CrossbuckModel : PartRule.None, parts);
             if (mapPosition == null) { found.AddRange(parts); continue; }
             var moving = parts.Where(part => part.Disposition != PartDisposition.NotListed && !StaysInPlace(part.Node)).ToArray();
             var members = GroupMembers(moving.Select(part => part.Node).ToArray(), mapPosition);
@@ -618,16 +602,6 @@ public static class SceneObjectRules {
                 found.Add(part.Disposition == PartDisposition.NotListed || members.Contains(part.Node) ? part : part.WithoutGroup());
         }
         return found;
-    }
-    static void DeckParts(SceneObjectVerdict deck, List<PartVerdict> parts) {
-        var shared = SharedNames(deck.Node);
-        foreach (var child in deck.Node.Children.Where(child => child.Serialized)) {
-            var path = deck.Path + "/" + child.Name;
-            var rule = shared.Contains(child.Name) ? PartRule.Ambiguous : PartRule.BridgeModel;
-            parts.Add(rule == PartRule.Ambiguous ? new PartVerdict(child, path, deck.Path, PartDisposition.NotListed, rule)
-                : new PartVerdict(child, path, deck.Path, PartDisposition.Part) { BridgeDeckPart = true });
-            Walk(child, path, deck.Path, rule, parts);
-        }
     }
     public static bool StaysInPlace(IHierarchyNode node) {
         for (var at = node; at != null; at = at.Parent)
@@ -703,7 +677,7 @@ public static class SceneObjectRules {
         return !Physical(child) && !HoldsGroundMask(child.Components) ? PartRule.NoPresence : PartRule.None;
     }
     static bool HoldsForSubtree(PartRule rule) =>
-        rule == PartRule.Animated || rule == PartRule.Ambiguous || rule == PartRule.BridgeModel || rule == PartRule.CrossbuckModel;
+        rule == PartRule.Animated || rule == PartRule.Ambiguous || rule == PartRule.CrossbuckModel;
     /// <summary>KeyValueBoolAnimator animates at runtime (Railroader 0.6.3); matches GroupWorld.AddDriven.</summary>
     public static readonly IReadOnlyList<string> Animators = Array.AsReadOnly(new[] { "RollingStock.Controls.KeyValueBoolAnimator" });
     public static bool Animates(IEnumerable<string>? components) => components != null && components.Any(type => type != null && Animators.Contains(type));

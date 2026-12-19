@@ -68,15 +68,33 @@ internal sealed class OutlineTooltipDelay : MonoBehaviour {
         return !Reads(showsAtOnce) || now - since >= Wait ? Shown(title) : TooltipInfo.Empty;
     }
 
-    static TooltipInfo Shown(string tooltip) {
+    internal static TooltipInfo Shown(string tooltip) {
         var lineEnd = tooltip.IndexOf('\n');
         if (lineEnd < 0) return new TooltipInfo(tooltip, String.Empty);
         return new TooltipInfo(tooltip.Substring(0, lineEnd), tooltip.Substring(lineEnd + 1));
     }
 }
 
+internal sealed class OutlineRowLock : MonoBehaviour {
+    internal string Reason = "";
+
+    void LateUpdate() {
+        foreach (var row in GetComponentsInChildren<OutlineRowClickHandler>()) {
+            row.enabled = false;
+            foreach (var text in row.GetComponentsInChildren<TMP_Text>()) text.alpha = InactiveStyle.Alpha;
+            foreach (var disclosure in row.GetComponentsInChildren<Button>()) {
+                disclosure.interactable = false;
+                disclosure.gameObject.layer = LayerMask.NameToLayer("UI");
+            }
+            var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
+            if (provider != null && provider.DynamicTooltipInfo == null)
+                provider.DynamicTooltipInfo = () => new TooltipInfo(OutlineTooltipDelay.Shown(provider.Title ?? "").Title, EditReasons.Tooltip(null, Reason));
+        }
+    }
+}
+
 internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, EditFeedback feedback, Func<bool> tooltipShowsAtOnce,
-    (Func<bool> FileLocked, Action<Action> LeaveCircuitEditor, Func<object, string, Action, bool> AskBeforeSelecting, Func<SceneObservation, bool> GuidedSelect,
+    (Func<string?> FileLock, Action<Action> LeaveCircuitEditor, Func<object, string, Action, bool> AskBeforeSelecting, Func<SceneObservation, bool> GuidedSelect,
         Action ClearInspection, Action<SceneObservation> Select, Action ReadPlacement, Func<SceneObservation, double[][]?> TrackPoints) session,
     (Action<UIPanelBuilder> DrawLeftBand, Func<SceneObservation, bool> IsChanged, Func<SceneObservation, bool> IsAdded, Func<SceneObservation, FailureKind?> FailureOf,
         Func<string?> EditedModId) inspector) {
@@ -281,7 +299,7 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
             var outlineSelection = new UIState<string?>(next.ScrollToSelection ? selectedKey : null);
             var outline = items.AddOutlineView(rows, state, outlineSelection, key => {
                 clickedSelection = null; clickedCrossingNodeKey = null;
-                if (session.FileLocked()) { RebuildRows(); return; }
+                if (session.FileLock() != null) { RebuildRows(); return; }
                 if (!byKey.TryGetValue(key, out var observation)) {
                     if (tree != null && crossingKeys.TryGetValue(key, out var nodeKey) && tree.GroupNodes.TryGetValue(nodeKey, out var node)) {
                         ui.LivePresentation.Action(() => { if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node))) SelectCrossingNode(nodeKey, node); })();
@@ -308,7 +326,8 @@ internal sealed class OutlinerPanel(ScenePatcherUi ui, Func<SceneObservation?> s
                 };
                 outline.gameObject.AddComponent<OutlineSelectionAfterLayout>().Set(outline, outlineSelection, selectedKey, afterReveal);
             }
-            outline.Ensure<OutlineTooltipDelay>().ShowsAtOnce = tooltipShowsAtOnce;
+            if (session.FileLock() is { } lockReason) outline.Ensure<OutlineRowLock>().Reason = lockReason;
+            else outline.Ensure<OutlineTooltipDelay>().ShowsAtOnce = tooltipShowsAtOnce;
             var listLayout = outline.GetComponent<LayoutElement>();
             listLayout.minHeight = OutlinerLeastHeight; listLayout.flexibleHeight = 10000;
             ui.LivePresentation.OutlinerView = scrollRect;

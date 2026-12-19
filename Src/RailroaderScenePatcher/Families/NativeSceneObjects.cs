@@ -450,7 +450,7 @@ internal static class NativeSceneObjects {
     internal static PartVerdict? PartVerdictOf(GameObject? go) { if (go == null) return null; Verdicts(); return partVerdicts.TryGetValue(go, out var verdict) ? verdict : null; }
     internal static bool IsPart(GameObject go) => PartVerdictOf(go)?.Disposition == PartDisposition.Part;
     static GameObject[] Parts() { Verdicts(); return partVerdicts.Where(pair => pair.Key != null && pair.Value.Disposition == PartDisposition.Part).Select(pair => pair.Key).ToArray(); }
-    internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go)) || PartVerdictOf(go)?.BridgeDeckPart == true;
+    internal static bool ResolvesGroup(GameObject go) => SceneObjectRules.ResolvesGroup(VerdictOf(go));
     internal static bool ResolvesPart(GameObject go) => SceneObjectRules.Resolves(PartVerdictOf(go), VerdictOf(go));
 
     internal static GameObject? CrossingOfCrossbuck(GameObject? go) {

@@ -380,10 +380,10 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable {
         if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return TargetIdentity.PadMarkerNotAccepted;
         return SceneObjectRules.PadMarkerRefusal(world.CrossbucksAt(identity.Scene, identity.Path).Count);
     }
-    /// <summary>Refuses a target the group world refuses; a group holder or a grouped rail bridge part fails as an invalid definition.</summary>
+    /// <summary>Refuses a target the group world refuses; a group holder fails as an invalid definition.</summary>
     public override void Preflight(object target) {
         if (world.Refusal(target) is { HasValue: true } refusal) {
-            if (refusal.Code is RefusalCode.Groups or RefusalCode.BridgePart) throw new InvalidPatchDefinitionException(refusal.ToString(), refusalCode: refusal.Code);
+            if (refusal.Code == RefusalCode.Groups) throw new InvalidPatchDefinitionException(refusal.ToString(), refusalCode: refusal.Code);
             throw new RefusalException(refusal);
         }
         if (!GroupChecks.Finite(world.Observe(target).Root.Placement)) throw new InvalidOperationException("The group's map coordinates are unavailable");
@@ -521,12 +521,11 @@ public sealed class ChildObjects : PartTargetHandler {
     protected override string GroupNoun => "group";
     protected override bool VerifyColliders => true;
     protected override bool CanRefreshOnRelease(object group) => World.Refusal(group)?.HasValue != true;
-    /// <summary>Resolves parts; a target without a structure that names a group or a grouped rail bridge part stays with <see cref="SceneObjects"/>.</summary>
+    /// <summary>Resolves parts; a target without a structure that names a group stays with <see cref="SceneObjects"/>.</summary>
     public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
         if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure)) return Array.Empty<object>();
         var found = World.FindParts(identity.Scene, identity.Path);
-        return identity.Structure != null ? found : found.Where(part => World.PartRefusal(part)?.Code != RefusalCode.WholeGroup
-            && World.Refusal(part)?.Code != RefusalCode.BridgePart).ToArray();
+        return identity.Structure != null ? found : found.Where(part => World.PartRefusal(part)?.Code != RefusalCode.WholeGroup).ToArray();
     }
     /// <summary>Checks membership, unsupported relationships and the part's activity, placement and disable refusals before any change.</summary>
     public override void CheckRelationships(object target, ObjectState state) {

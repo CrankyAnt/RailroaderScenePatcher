@@ -6,8 +6,9 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
 
 ## Helper mods
 
-- **NativeObservation** records patcher traces and live culling, collider, crossing and inventory state.
+- **NativeObservation** (`F11`) records patcher traces and live culling, collider, crossing and inventory state.
   - Keep `Attempt trace: ` and its JSON payload unchanged; NativeObservation parses them from `Application.logMessageReceived`.
+  - `F4` writes a pointer readout.
   - Its crossing readout avoids `TrackSpan.Length`, whose cache goes stale.
 - **SceneFaultSwitch** (`F9`) arms one-shot mutation and persistent read faults.
   - Needs a `-p:SceneFaults=true` patcher build, output under `faults/`.
@@ -19,7 +20,7 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
 - **VisualPartsViewer** (`Ctrl+F7`, Map Editor) lists renderers below a path, bounds in map coordinates.
 - **PerformanceProbe** measures frame, latency, geometry, audio and UI metrics via `Request-*.ps1`.
 - **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
-- **CameraHelper** sets repeatable camera positions and timed `route` flights via `Request-Camera.ps1`.
+- **CameraHelper** (`F8`) sets repeatable camera positions and timed `route` flights via `Request-Camera.ps1`.
   - `input` writes in `LateUpdate`; the game resets movement input each `Update`.
 
 ## Shared support

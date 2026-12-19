@@ -168,7 +168,7 @@ To align a rail bridge with moved track, look under **Bridge** > **Rail bridges*
 
 - `Bridge 1` at Bryson, with its parts `Bridge 1 / Abutments` and `Bridge 1 / Steel` and the objects below them.
 - `Almond Bridge`, the top scene object at `World/Large Scenery/Almond Bridge`, with its parts `Almond Bridge / Abutments` and `Almond Bridge / Steel`. The top scene object carries the bridge's construction controller and culler, so the abutments and steel are parts of one group.
-- `Plate Girder Bridge` at `World/Large Scenery/Plate Girder Bridge`, with five panels and two end sections as parts.
+- `Plate Girder Bridge` at `World/Large Scenery/Plate Girder Bridge`, with its five panels, its two end sections, and the six models in each end section as parts.
 
 Moving a bridge carries its colliders and culling. Scene Patcher checks the colliders' shapes and enabled states. It compares physics bounds for box, sphere, and capsule colliders. It also checks that nearby generated trestles stay in place. A track component or generated trestle on the bridge prevents editing it.
 

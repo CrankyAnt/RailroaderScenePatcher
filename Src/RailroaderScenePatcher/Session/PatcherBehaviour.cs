@@ -165,7 +165,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 BeginNumericEdit: BeginNumericWorldEdit));
         var outliner = new OutlinerPanel(ui, () => Selected, () => inventory, feedback,
             () => UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared),
-            (FileLocked: () => FilePanel.Locked, LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
+            (FileLock: () => new WindowLock(FilePanel.Kind, false).Reason, LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
                 AskBeforeSelecting: (target, name, select) => Duplicate.AskBeforeOutlinerSelection(target, name, select), GuidedSelect: observation => Guided.Select(observation),
                 ClearInspection: ClearInspection, Select: observation => {
                     CancelGizmo(); Interaction.ClearSnap();
@@ -216,7 +216,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
             (ConnectionsOpen: () => Inspector.ActiveTab == InspectorTab.Connections, EditBlock: EditBlock, Guided: () => Guided.Enabled, Busy: () => Requests.Busy,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0, ChangeStamp: ChangeStamp, FieldEdited: () => Inspector.FieldEdited),
             (ApplyBinding: () => Inspector.ApplyBinding(), FieldsShown: () => Inspector.ShowBindingFields(), RequestRefresh: () => presentation?.RequestRefresh(),
-                GizmoUnavailable: GizmoUnavailable));
+                GizmoUnavailable: problem => GizmoUnavailable(problem, WindowGuidance.SetBindingByHand)));
         var inspector = new InspectorLayout(ui, Snapshot, Actions(interaction), feedback, (placementFields, binding, segmentFields, padLengthFields), outliner, filePanel, duplicate,
             guided, crossingConnections, markerIds, padBinding, emptyFileCleanup, recovery, builder => CompactWindow.Draw(builder));
         var compactWindow = new CompactWindowView(ui, inspector, outliner, guided, crossingConnections, () => Duplicate.CrossingNodeLabel(), () => Selected, () => inventory, () => attachment,
@@ -873,11 +873,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
                 MarkFollowed();
                 MarkBound();
                 if (Interaction.Arm()) BeginGizmo(Inspector.GizmoTool);
-                PadBinding.Arm();
                 Inspector.ShowLivePlacement();
                 Inspector.ShowLiveGizmoDrag(Interaction.GizmoActive);
                 LogChoiceProblem();
                 feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
+                PadBinding.Arm();
                 if (presentation.HelpRegion is { } help && help != Inspector.HelpRegionOf(Inspector.ActiveTab) && HelpCatalog.ForInspectorTab(help))
                     presentation.CloseHelp();
                 var inventoryChanged = inventoryPresentation.Observe(inventory, Selected, Outliner.SearchText, Outliner.Filter, ChangeStamp());
@@ -1488,10 +1488,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
         } catch (Exception e) { Interaction.DropGizmo(); GizmoUnavailable(e); }
     }
 
-    internal void GizmoUnavailable(Exception e) {
+    internal void GizmoUnavailable(Exception e, string? guidance = null) {
         var reason = e is EditRefusalException ? e.Message : PatcherLog.Reason(e, useBaseException: true);
         if (!(e is EditRefusalException)) attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path);
-        feedback.Report(GizmoPlace, "Gizmo unavailable: " + reason, StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(e));
+        feedback.Report(GizmoPlace, "Gizmo unavailable: " + (guidance == null ? reason : EditReasons.FullStop(reason) + " " + guidance), StatusTone.Bad, FeedbackKind.Gizmo, Refusal.CodeOf(e));
     }
 
     void LogGroupVerdicts() {

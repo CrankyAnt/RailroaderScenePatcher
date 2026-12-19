@@ -127,7 +127,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
 
     CrossingCoverage? ReadCoverage(SceneObservation crossing, out string? reason) {
         reason = null;
-        if (attachment() is not { } editor) return null;
+        if (attachment() is not { } editor) { reason = session.EditBlock(); return null; }
         try { return editor.Session.Coverage(crossing.Identity); }
         catch (Exception e) { reason = PatcherLog.Reason(e, useBaseException: true); return null; }
     }
@@ -177,7 +177,7 @@ internal sealed class CrossingConnectionsPanel(ScenePatcherUi ui, Func<SceneObse
         ScenePatcherUi.Section(builder, "At this crossing", false);
         ScenePatcherUi.Section(builder, "Crossing coverage", false);
         var state = StateOf(crossing);
-        if (reason != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, "Coverage unavailable: " + reason));
+        if (reason != null) builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, attachment() == null ? EditReasons.EditingLine(reason) : "Coverage unavailable: " + reason));
         if (current != null) {
             if (current.Circuits.Count == 0) ScenePatcherUi.PlainLabel(builder, "No detection yet");
             if (state.Circuit is { } shown && current[shown] == null) state.Circuit = null;

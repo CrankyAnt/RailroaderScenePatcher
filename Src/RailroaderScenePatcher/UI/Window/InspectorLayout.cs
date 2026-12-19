@@ -138,8 +138,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             if (ui.LivePresentation.FirstOpen && !firstOpenDone) { firstOpenDone = true; outlinerPanel.ResetWidth(); }
             var width = Mathf.Clamp(outlinerPanel.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum());
             var outlinerRect = row.VStack(col => { currentBandWidth = width; outlinerPanel.Draw(col); });
-            if (filePanel.Locked) FilePanel.LockControls(Save.WindowLock, outlinerRect, refreshButton);
-            else if (duplicatePanel.Open) FilePanel.LockControls(Save.WindowLock, outlinerRect, true);
+            FilePanel.LockControls(Save.WindowLock, outlinerRect, filePanel.Locked ? refreshButton : null);
             var outliner = outlinerRect.gameObject.AddComponent<LayoutElement>();
             outliner.minWidth = width; outliner.preferredWidth = width; outliner.flexibleWidth = 0; outliner.flexibleHeight = 10000;
             ui.LivePresentation.Divider(row, outliner, OutlinerPanel.MinimumWidth, OutlinerMaximum, () => outlinerPanel.Width, w => outlinerPanel.Width = w);
@@ -718,7 +717,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             ReplacementRow(builder);
             ScenePatcherUi.Section(builder, pad ? "Crossing pad binding" : "Track binding");
             var locationTip = pad
-                ? "Click Set to rebuild the visible pad at the entered track location. The scene object's position stays the same. Enter a or b in End. Enter the distance from that end in meters. The patcher saves the distance from end a. You can also drag the gizmo to move the pad along the segment."
+                ? "Click Set to rebuild the visible pad at the entered track location. The scene object's position stays the same. Enter a or b in End. Enter the distance from that end in meters. The patcher saves the distance from End A. You can also drag the gizmo to move the pad along the segment."
                 : "The track location stored on the marker. Enter a or b in End. Changing the binding leaves the object in place.";
             ui.ValueRow(builder, "Track location", "m", EnteredEditValues.TrackLocationColumns, editFields.Binding, 0, block,
                 locationTip, column => column == 2, pad ? SegmentLengthLabel : null);
@@ -758,7 +757,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
     internal UiAct[] ReplacementActs() {
         if (Inspected.Selected is not { } selected) return Array.Empty<UiAct>();
         var busy = Save.EditBlock ?? (World.SelectionAvailable ? ChoiceBlock : "World selection is unavailable.");
-        if (IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields show the segment and the distance from end a to the point you clicked.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
+        if (IsStarter) return new[] { ScenePatcherUi.Slot("Segment", "Click the track where the front of the car cut belongs and confirm the segment. The fields show the segment and the distance from End A to the point you clicked.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected), "Place on a segment") };
         if (Inspected.HoldsConstructionSegments) return new[] { ScenePatcherUi.Slot("Segment", "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.", busy, () => act.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.ConstructionBinding), "Replacement segment") };
         var marker = selected.Identity.Structure == CrossingPadScene.Structure || selected.Identity.Structure == TrackMarkerScene.Structure || selected.Identity.Structure == MilepostScene.Structure;
         var reason = !marker ? (HoldsBinding ? NoBinding() : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts.") : !World.SelectionAvailable ? "World selection is unavailable." : ChoiceBlock;

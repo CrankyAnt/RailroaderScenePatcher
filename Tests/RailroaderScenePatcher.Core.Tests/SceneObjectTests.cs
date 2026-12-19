@@ -38,6 +38,7 @@ static class SceneObjectTests {
         NativeObjectsStayOutRegardlessOfNames();
         WorldChildrenUnderARuleStayOut();
         BridgeScopeFollowsConstructionTargets();
+        ARailBridgeIsRecognisedByTheTrackItCarries();
         CrossingContainersHoldTheirChildren();
         GroupMoveMovesTheWholeGroup();
         EnabledChangesOnlyTheRoot();
@@ -70,31 +71,25 @@ static class SceneObjectTests {
             var members = listed.Where(v => v.GroupPath == "World/Structures/Root" && v.Disposition == PartDisposition.Part).Select(v => Array.IndexOf(parts, v.Node)).ToArray();
             Assert(members.SequenceEqual(row.Members) && parts.Where((_, i) => i != row.Staying).All(p => listed.Any(v => ReferenceEquals(v.Node, p) && v.Disposition == PartDisposition.Part)), row.Name);
         }
-        Node Mesh(string name) => new Node(name).Solid().With("UnityEngine.MeshRenderer", "UnityEngine.MeshFilter", "UnityEngine.Transform");
-        Node End(string name) => new Node(name, Enumerable.Range(0, 6).Select(i => Mesh("Model " + i)).ToArray()).With("UnityEngine.Transform");
-        var deck = new Node("Unlabelled Deck", new[] { End("First End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh("Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
-            .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
-        var rails = new TestEvidence(); rails.Give(deck, "carries track", 0, 0);
-        var deckVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(deck)), rails);
-        var bridge = deckVerdicts.Single(v => ReferenceEquals(v.Node, deck));
-        var bridgeParts = SceneObjectRules.Parts(deckVerdicts, n => new[] { 0.0, 0, deck.Kids.IndexOf((Node)n) * 2.0 });
-        Assert(bridge.Bridge == BridgeKind.Rail && bridge.Disposition == GroupDisposition.Group
-            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).Select(p => p.Node).SequenceEqual(deck.Kids)
-            && bridgeParts.Where(p => p.Disposition == PartDisposition.Part).All(p => SceneObjectRules.GroupRefusalDetail(null, p)?.Code == RefusalCode.BridgePart), "Collider deck carrying track is one rail bridge with 7 parts");
-        var twin = new Node("Twin Deck", new[] { End("End") }.Concat(Enumerable.Range(0, 5).Select(i => Mesh(i < 2 ? "Panel" : "Panel " + i))).Concat(new[] { End("Last End") }).ToArray())
-            .Solid().With("UnityEngine.BoxCollider", "UnityEngine.Transform");
-        var twinRails = new TestEvidence(); twinRails.Give(twin, "carries track", 0, 0);
-        var twinVerdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(twin)), twinRails);
-        var twinParts = SceneObjectRules.Parts(twinVerdicts).Where(p => p.Node is Node n && twin.Kids.Contains(n)).ToArray();
-        Assert(twinVerdicts.Single(v => ReferenceEquals(v.Node, twin)).Bridge == BridgeKind.Rail
-            && twinParts.Where(p => p.Node.Name == "Panel").All(p => p.Disposition == PartDisposition.NotListed && p.Rule == PartRule.Ambiguous)
-            && twinParts.Count(p => p.Disposition == PartDisposition.Part) == 5, "Same-named deck pieces are not listed");
-        var oldTarget = bridgeParts.First(p => p.BridgeDeckPart);
-        var (worldWithBridge, oldPart, scene) = Setup();
-        worldWithBridge.Objects[oldTarget.Path] = new List<object> { oldPart };
-        worldWithBridge.Refused = SceneObjectRules.GroupRefusalDetail(null, oldTarget);
-        var oldPatch = new PatchEngine(scene).Apply(Doc(Group("old-part", path: oldTarget.Path))).Outcomes["old-part"];
-        Assert(!oldPatch.Applied && oldPatch.Cause == FailureCause.InvalidDefinition && worldWithBridge.Mutations == 0, "Standalone edit fails before mutation");
+    }
+
+    static void ARailBridgeIsRecognisedByTheTrackItCarries() {
+        foreach (var (name, spans, rootComponents, cue, kind) in new (string Name, int Spans, string[] RootComponents, string Cue, BridgeKind Kind)[] {
+            ("five spans carry track", 5, new[] { "UnityEngine.BoxCollider" }, "carries track", BridgeKind.Rail),
+            ("six spans carry track", 6, new[] { "UnityEngine.BoxCollider" }, "carries track", BridgeKind.Rail),
+            ("a culler on the root, carries track", 5, new[] { "UnityEngine.BoxCollider", SceneObjectRules.RendererCuller }, "carries track", BridgeKind.Rail),
+            ("five spans away from track", 5, new[] { "UnityEngine.BoxCollider" }, "away from track", BridgeKind.None),
+        }) {
+            var deck = new Node("Unlabelled deck", Enumerable.Range(1, spans).Select(i => new Node("Span " + i).Solid())
+                .Append(new Node("End", new Node("Floor").Solid(), new Node("Side").Solid())).ToArray()).Solid().With(rootComponents);
+            var evidence = new TestEvidence(); evidence.Give(deck, cue, 0, 0);
+            var verdicts = SceneObjectRules.Classify(new Node("World", Node.Scenery(deck)), evidence);
+            var bridge = verdicts.Single();
+            Assert(ReferenceEquals(bridge.Node, deck) && bridge.Disposition == GroupDisposition.Group && bridge.Bridge == kind
+                && (bridge.Kind == SceneObjectCategories.RailBridges) == (kind == BridgeKind.Rail), name + ": bridge kind " + bridge.Bridge + ", category " + bridge.Category + " / " + bridge.Kind);
+            var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();
+            Assert(parts.Length == spans + 3 && parts.All(p => p.GroupPath == bridge.Path), name + ": every span, the end and its two models are parts of the group");
+        }
     }
 
     static void NativeObjectsStayOutRegardlessOfNames() {

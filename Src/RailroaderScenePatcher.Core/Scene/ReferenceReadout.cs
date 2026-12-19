@@ -44,7 +44,7 @@ public static class ReferenceReadout {
     }
 
     static string Segment(string? id, bool captionNamesSegment) => (captionNamesSegment ? "" : "Segment ") + (String.IsNullOrEmpty(id) ? "Unknown" : id);
-    static string End(string? end) => end == null || end.Length == 0 ? "Unknown" : "end " + end.ToLowerInvariant();
+    static string End(string? end) => end == null || end.Length == 0 ? "Unknown" : "End " + end.ToUpperInvariant();
     public static string Metres(double distance) => DisplayText.Number(distance) + " m";
 
     public static string Range(TrackLocation? from, ReferenceStatus fromStatus, TrackLocation? to, ReferenceStatus toStatus) {

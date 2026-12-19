@@ -336,7 +336,8 @@ static class RailBridgeTests {
         foreach (var path in new[] { Almond + "/Abutments", Almond + "/Steel", Almond + "/Steel/Truss", Bryson + "/Abutments", Bryson + "/Steel", Bryson + "/Steel/Plate Girder E (4)" })
             Assert(parts.Count(p => p.Path == path) == 1 && parts.Single(p => p.Path == path).GroupPath == (path.StartsWith(Almond, StringComparison.Ordinal) ? Almond : Bryson), path + " is one part of its construction");
         Assert(!parts.Any(p => p.Path == Bryson + "/Steel/Plate Girder W"), "Duplicate girder paths are no parts");
-        Assert(parts.Where(p => p.GroupPath == Girder).Select(p => p.Node.Name).SequenceEqual(GirderNames), "Plate girder bridge lists five panels and two ends");
+        var girderParts = parts.Where(p => p.GroupPath == Girder).ToArray();
+        Assert(girderParts.Length == 19 && GirderNames.All(name => girderParts.Count(p => p.Path == Girder + "/" + name) == 1), "Plate girder bridge lists five panels, two ends and the six models of each end");
         var other = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Sylva", new Node("Tipple Scenery", new Node("Beam").Solid()).With(Controller))))), Large + "Sylva/Tipple Scenery");
         Assert(other?.Disposition == GroupDisposition.InspectionOnly, "Controller outside supported rail bridge stays inspection only");
         var masked = At(SceneObjectRules.Classify(new Node("World", Node.Scenery(new Node("Other Bridge", new Node("Deck").Solid().With("Character.SpawnPoint"))

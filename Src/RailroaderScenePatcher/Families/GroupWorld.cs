@@ -173,7 +173,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     internal static Refusal? ProblemRefusal(GameObject? root) {
         if (root == null || !Loaded(root)) return new Refusal(RefusalCode.Scene, "The group's scene is not loaded");
         var verdict = NativeSceneObjects.VerdictOf(root);
-        var refusal = SceneObjectRules.GroupRefusalDetail(verdict, NativeSceneObjects.PartVerdictOf(root));
+        var refusal = SceneObjectRules.GroupRefusalDetail(verdict);
         if (refusal != null) return refusal;
         if (verdict?.Disposition != GroupDisposition.Group) return new Refusal(RefusalCode.Structure, "This object is not a listed group");
         var components = root.GetComponentsInChildren<Component>(true);

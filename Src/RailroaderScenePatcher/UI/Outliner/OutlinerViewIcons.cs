@@ -13,7 +13,7 @@ using UnityEngine;
 namespace RailroaderScenePatcher.UI.Outliner;
 
 internal static class OutlinerViewIcons {
-    const string ByCategoryIcon = "CrankyAnt Scene Patcher by category", ByPlaceIcon = "CrankyAnt Scene Patcher by place", CollapseIcon = "CrankyAnt Scene Patcher collapse all";
+    const string ByCategoryIcon = "CrankyAnt Scene Patcher by category", ByPlaceIcon = "CrankyAnt Scene Patcher by place", CollapseIcon = "CrankyAnt Scene Patcher collapse all", IconObject = "Outliner view icon";
     const float ViewIconButtonWidth = 28f, ViewIconGlyphSize = 16f;
     static IDisposable? byCategoryRegistration, byPlaceRegistration, collapseRegistration;
     static Sprite? byCategorySprite, byPlaceSprite, collapseSprite;
@@ -65,6 +65,11 @@ internal static class OutlinerViewIcons {
         }
     }
 
+    internal static void Dim(Selectable control) {
+        var icon = control.transform.Find(IconObject);
+        if (icon != null) icon.GetComponent<Image>().color = new Color(1, 1, 1, InactiveStyle.Alpha);
+    }
+
     static void AttachViewIcon(RectTransform segment, Sprite? fallback, string iconName) {
         foreach (var label in segment.GetComponentsInChildren<TMP_Text>(true)) {
             label.text = "";
@@ -83,7 +88,7 @@ internal static class OutlinerViewIcons {
         layout.flexibleWidth = 0; layout.flexibleHeight = 0;
 
         var sprite = global::UI.SpriteLibrary.TryGet(iconName, out var registered) && registered != null ? registered : fallback;
-        var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image)) { layer = segment.gameObject.layer };
+        var iconObject = new GameObject(IconObject, typeof(RectTransform), typeof(Image)) { layer = segment.gameObject.layer };
         var iconRect = (RectTransform)iconObject.transform;
         iconRect.SetParent(segment, false);
         iconRect.sizeDelta = new Vector2(ViewIconGlyphSize, ViewIconGlyphSize);

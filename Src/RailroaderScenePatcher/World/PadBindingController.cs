@@ -24,6 +24,7 @@ internal sealed class PadBindingController(WorldInteraction world, Func<MapEdito
     (Action ApplyBinding, Action FieldsShown, Action RequestRefresh, Action<Exception> GizmoUnavailable) acts) {
     PadDistanceGizmo? padGizmo;
     string? padGizmoKey;
+    object? failureShownFor;
     string[]? padDragFields;
     int endsFrame = -1;
     BindingEnds? ends;
@@ -36,11 +37,13 @@ internal sealed class PadBindingController(WorldInteraction world, Func<MapEdito
         var standing = padGizmo;
         if (standing != null && standing.Closed) padGizmo = null;
         if (Dragging) return;
+        if (!reads.ConnectionsOpen() || !ReferenceEquals(failureShownFor, selected()?.Handle)) failureShownFor = null;
         if (!PadBindingWindow.ShowsPadGizmo(IsPad, reads.ConnectionsOpen(), reads.EditBlock() == null, world.Selection?.Pending != null, reads.Guided())
             || attachment() is not { } map || world.Poses is not { } poses || reads.Busy()) { Cancel(); padGizmoKey = null; return; }
         if (reads.Refreshing()) return;
         TrackLocation? start;
-        try { start = PadDistance.Start(poses, fields[0], EnteredEditValues.TrackLocation(fields)); } catch { start = null; }
+        try { start = PadDistance.Start(poses, fields[0], EnteredEditValues.TrackLocation(fields)); }
+        catch (Exception e) { Cancel(); ShowFailure(e); return; }
         if (start == null) { Cancel(); padGizmoKey = null; return; }
         var key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(selected()) + "|" + reads.ChangeStamp() + "|" + start.Segment;
         if (key == padGizmoKey) {
@@ -59,8 +62,14 @@ internal sealed class PadBindingController(WorldInteraction world, Func<MapEdito
         } catch (Exception e) {
             padGizmo = null;
             if (root != null) UnityEngine.Object.Destroy(root);
-            acts.GizmoUnavailable(e);
+            ShowFailure(e);
         }
+    }
+
+    void ShowFailure(Exception problem) {
+        if (failureShownFor != null || selected() is not { } pad) return;
+        failureShownFor = pad.Handle;
+        acts.GizmoUnavailable(problem);
     }
 
     internal void Cancel() {

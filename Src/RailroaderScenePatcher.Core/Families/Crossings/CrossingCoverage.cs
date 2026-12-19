@@ -18,9 +18,9 @@ public sealed class SpanRange {
     public TrackLocation To { get; }
     internal static bool Same(SpanRange? a, SpanRange? b) => a == null ? b == null : b != null && TrackLocation.Same(a.From, b.From) && TrackLocation.Same(a.To, b.To);
     public override string ToString() => From.Segment == To.Segment && From.End == To.End
-        ? From.Segment + " end " + From.End + " " + Number(From.Distance) + " to " + Number(To.Distance) + " m"
+        ? From.Segment + " End " + From.End.ToUpperInvariant() + " " + Number(From.Distance) + " to " + Number(To.Distance) + " m"
         : End(From) + " to " + End(To);
-    static string End(TrackLocation location) => location.Segment + " end " + location.End + " " + Number(location.Distance) + " m";
+    static string End(TrackLocation location) => location.Segment + " End " + location.End.ToUpperInvariant() + " " + Number(location.Distance) + " m";
     static string Number(double value) => DisplayText.Number(value);
 }
 public enum CircuitKind { Native, Tracks, Detached, Added }

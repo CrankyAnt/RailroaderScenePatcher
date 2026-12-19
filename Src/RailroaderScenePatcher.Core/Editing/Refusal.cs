@@ -53,7 +53,6 @@ public enum RefusalCode {
     CrossingObjectEnable,
     MarkerEnable,
     StaleInventory,
-    BridgePart,
     StaticBatch,
 }
 

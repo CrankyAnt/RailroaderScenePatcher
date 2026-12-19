@@ -26,7 +26,6 @@ internal static class EditReasons {
     internal static string? Text(RefusalCode code) {
         switch (code) {
             case RefusalCode.Structure: return Structure;
-            case RefusalCode.BridgePart: return Structure;
             case RefusalCode.State: return State;
             case RefusalCode.Scene: return Scene;
             case RefusalCode.Members: return Members;
@@ -93,7 +92,7 @@ internal static class EditReasons {
         var text = (reason ?? "").Trim();
         return text.Length == 0 ? text : FullStop(Char.ToUpperInvariant(text[0]) + text.Substring(1));
     }
-    static string FullStop(string text) =>
+    internal static string FullStop(string text) =>
         text.EndsWith(".", StringComparison.Ordinal) || text.EndsWith("?", StringComparison.Ordinal) || text.EndsWith("!", StringComparison.Ordinal) ? text : text + ".";
     internal static string EditingLine(string? block) => (block ?? "").Trim() is { Length: > 0 } text ? FullStop(text) : "";
     internal static string? Tooltip(string? description, string? reason) => String.IsNullOrEmpty(reason) ? description : Sentence(reason);

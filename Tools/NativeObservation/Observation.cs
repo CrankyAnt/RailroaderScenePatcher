@@ -204,7 +204,7 @@ internal sealed class Observation : MonoBehaviour {
         string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
     void Update() {
-        if (loaded && Input.GetKeyDown(KeyCode.F8) && HomeValid()) PointerReadout();
+        if (loaded && Input.GetKeyDown(KeyCode.F4) && HomeValid()) PointerReadout();
         if (Input.GetKeyDown(KeyCode.F11)) windowsShown = !windowsShown;
         if (!loaded || ready) return;
         try {

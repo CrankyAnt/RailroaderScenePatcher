@@ -6,6 +6,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Outliner;
 using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UI.Builder;
@@ -159,27 +160,17 @@ internal sealed class FilePanel(ScenePatcherUi ui, Func<MapEditorAttachment?> at
         } catch { return "Unavailable"; }
     }
 
-    internal static void LockControls(WindowLock windowLock, RectTransform rect, params RectTransform?[] except) => LockControls(windowLock, rect, false, except);
-    internal static void LockControls(WindowLock windowLock, RectTransform rect, bool keepRows, params RectTransform?[] except) {
+    internal static void LockControls(WindowLock windowLock, RectTransform rect, params RectTransform?[] except) {
         if (!windowLock.Locked || rect == null) return;
         var exempt = except.Where(e => e != null).ToArray();
         var tip = EditReasons.Tooltip(null, windowLock.Reason);
         foreach (var selectable in rect.GetComponentsInChildren<Selectable>(true)) {
             if (selectable is Scrollbar || exempt.Any(e => selectable.transform.IsChildOf(e))) continue;
-            if (keepRows && selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
+            if (selectable.GetComponentInParent<OutlineRowClickHandler>(true) != null) continue;
             selectable.interactable = false;
             foreach (var text in selectable.GetComponentsInChildren<TMP_Text>(true)) text.alpha = InactiveStyle.Alpha;
+            OutlinerViewIcons.Dim(selectable);
             var provider = selectable.Ensure<global::UI.Tooltips.UITooltipProvider>();
-            var title = SafeTitle(provider);
-            provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
-        }
-        if (keepRows) return;
-        foreach (var row in rect.GetComponentsInChildren<OutlineRowClickHandler>(true)) {
-            if (exempt.Any(e => row.transform.IsChildOf(e))) continue;
-            row.enabled = false;
-            foreach (var text in row.GetComponentsInChildren<TMP_Text>(true)) text.alpha = InactiveStyle.Alpha;
-            var provider = row.GetComponent<global::UI.Tooltips.UITooltipProvider>();
-            if (provider == null) continue;
             var title = SafeTitle(provider);
             provider.DynamicTooltipInfo = () => new TooltipInfo(title, tip);
         }

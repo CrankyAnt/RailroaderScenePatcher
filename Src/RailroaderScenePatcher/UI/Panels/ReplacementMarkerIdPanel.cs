@@ -18,7 +18,7 @@ namespace RailroaderScenePatcher.UI.Panels;
 internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObservation?> selected, Func<SceneInventory?> inventory, Func<MapEditorAttachment?> attachment,
     EditFeedback feedback, EditSubmit edit, (Func<string?> Edit, Func<string?> Starter, Func<string, string?> Unavailable) blocks,
     (Action<SceneObservation> Select, Action<InspectorTab> ShowTab, Func<GuidedTaskKind, string?> GuidedBlock, Action<GuidedTaskKind> StartGuided) actions) {
-    internal static readonly FeedbackPlace MarkerIdPlace = new("Marker ID");
+    internal static readonly FeedbackPlace MarkerIdPlace = new("Replacement ID");
     internal sealed class SharerReading(object? handle, int frame) {
         internal readonly object? Handle = handle;
         internal readonly int Frame = frame;
@@ -84,7 +84,7 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
                 () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)) }, null);
         ui.ActionRow(builder, new[] {
             ScenePatcherUi.Slot(ReplacementMarkerIdState.ClearMarkerId, "Clear this mod's replacement ID to restore the marker's previous ID.", clear,
-                () => edit(MarkerIdPlace, "Clearing the marker ID value", SessionEdits.SetMarkerId(identity, null))) }, null);
+                () => edit(MarkerIdPlace, ReplacementMarkerIdState.ClearMarkerId, SessionEdits.SetMarkerId(identity, null))) }, null);
         if (reading.Underlying != null && reading.Sharers.Count != 0) {
             ScenePatcherUi.Field(builder, ReplacementMarkerIdState.SharersCaption(reading.Underlying, current), ReplacementMarkerIdState.SharedId(reading.Underlying, current));
             DrawSharers(builder, reading.Underlying, reading.Sharers);
@@ -134,8 +134,8 @@ internal sealed class ReplacementMarkerIdPanel(ScenePatcherUi ui, Func<SceneObse
     void Apply(TargetIdentity identity) {
         var id = markerIdFields[0];
         var reason = ReplacementMarkerIdState.MarkerIdSetReason(null, id, CurrentMarkerId());
-        if (reason != null) { feedback.Refuse(MarkerIdPlace, "Set marker ID", reason); return; }
-        edit(MarkerIdPlace, "Set marker ID " + id, SessionEdits.SetMarkerId(identity, id), submitted: markerIdFields);
+        if (reason != null) { feedback.Refuse(MarkerIdPlace, ReplacementMarkerIdState.SetMarkerId, reason); return; }
+        edit(MarkerIdPlace, ReplacementMarkerIdState.SetMarkerId + " " + id, SessionEdits.SetMarkerId(identity, id), submitted: markerIdFields);
     }
 
     internal void DrawDuplicateIdTasks(UIPanelBuilder builder) {

@@ -489,7 +489,7 @@ The patcher lists groups that contain a station click spot, spawn point, map ico
 
 An eligible group that contains track markers can move as a whole. Markers with following placement stay relative to their anchors. The other markers move with the group. Each marker keeps its track binding. The group can't use `active`. See [Groups with track markers](moving-scene-objects.md#groups-with-track-markers).
 
-Rail bridges outside Ela belong to this family. They appear under Bridge / Rail bridges as `World/Large Scenery/Bryson/Bridge 1`, `World/Large Scenery/Almond Bridge`, and `World/Large Scenery/Plate Girder Bridge`. The Plate Girder Bridge has five panels and two end sections as parts. A modification moves only the bridge. The track it carries is native map data and keeps its own trestle or steel flags.
+Rail bridges outside Ela belong to this family. They appear under Bridge / Rail bridges as `World/Large Scenery/Bryson/Bridge 1`, `World/Large Scenery/Almond Bridge`, and `World/Large Scenery/Plate Girder Bridge`. The parts of the Plate Girder Bridge are its five panels, its two end sections, and the six models in each end section. A modification moves only the bridge. The track it carries is native map data and keeps its own trestle or steel flags.
 
 Progression controllers switch the station groups `Cochran flagstopstation`, `Alarka Depot`, and `Alarka Jct Station`. `"active": false` keeps a group inactive through that switch, as described in [objects the game switches](#objects-the-game-switches).
 

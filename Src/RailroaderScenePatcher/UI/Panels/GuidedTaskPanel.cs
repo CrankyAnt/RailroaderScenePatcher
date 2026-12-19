@@ -248,7 +248,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 if (choiceBlock == null) ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
                 break;
             default:
-                ui.ValueRow(builder, "Track location", "m", EnteredEditValues.TrackLocationColumns, guidedFields, 0, choiceBlock, "Enter the segment ID, end a or b, and distance in meters.", column => column == 2);
+                ui.ValueRow(builder, "Track location", "m", EnteredEditValues.TrackLocationColumns, guidedFields, 0, choiceBlock, "Enter the segment ID, the end (a or b), and the distance in meters.", column => column == 2);
                 ui.DrawBindingProposal(builder, guidedFields, choiceBlock);
                 break;
         }
@@ -316,7 +316,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         if (guided.Kind == GuidedTaskKind.Activity) { ScenePatcherUi.Field(builder, "Enabled", values[0]); return; }
         if (guided.Kind == GuidedTaskKind.MarkerId) {
             var status = intended ? ReferenceStatus.Stored : ui.MarkerIdReadoutStatus();
-            ScenePatcherUi.Field(builder, "Marker ID", ScenePatcherUi.Breakable(ReferenceReadout.Id(ReferenceKind.Marker, values[0], status, captionNamesKind: true)));
+            ScenePatcherUi.Field(builder, intended ? "Replacement ID" : "Marker ID", ScenePatcherUi.Breakable(ReferenceReadout.Id(ReferenceKind.Marker, values[0], status, captionNamesKind: true)));
             return;
         }
         if (guided.Kind == GuidedTaskKind.Wreck) { ScenePatcherUi.Field(builder, "Start derailed", values[0]); return; }
@@ -424,7 +424,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
             case GuidedTaskKind.Snap: place = PatcherBehaviour.SnapPlace; action = "Physical snap"; consumes = true; requestKind = RequestKind.Snap; effect = PlacementEffect.Fixes; break;
             case GuidedTaskKind.Activity: place = PatcherBehaviour.ActivityPlace; action = guidedFlag ? "Enable" : "Disable"; consumes = false; break;
             case GuidedTaskKind.DetachBinding: place = PatcherBehaviour.BindingPlace; action = "Track detachment"; consumes = false; break;
-            case GuidedTaskKind.MarkerId: place = ReplacementMarkerIdPanel.MarkerIdPlace; action = "Set marker ID " + markerId; consumes = false; break;
+            case GuidedTaskKind.MarkerId: place = ReplacementMarkerIdPanel.MarkerIdPlace; action = ReplacementMarkerIdState.SetMarkerId + " " + markerId; consumes = false; break;
             case GuidedTaskKind.Wreck: place = PatcherBehaviour.WreckPlace; action = StarterPlacements.WreckAction(guidedFlag); consumes = false; break;
             case GuidedTaskKind.Binding: place = PatcherBehaviour.BindingPlace; location = reads.StoredBinding(location); action = location == null ? "Track binding" : EnteredEditValues.BindingAction(location.Segment, location.End, location.Distance); consumes = true; break;
             case GuidedTaskKind.StarterPlacement: place = PatcherBehaviour.BindingPlace; action = location == null ? "Track location" : EnteredEditValues.StarterAction(location.Segment, location.End, location.Distance); consumes = true; break;

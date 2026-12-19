@@ -113,13 +113,8 @@ static class MarkerGroupTests {
         }
         public void Dispose() => World.Dispose();
     }
-    const string ShownTable = @"
-group modified  | yes
-nothing in file | no";
     static void AHandWrittenGroupModificationChangesOnlyTheGroup() {
-        foreach (var line in ShownTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
-            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
-            var modified = cells[1] == "yes";
+        foreach (var (line, modified) in new (string Line, bool Modified)[] { ("group modified", true), ("nothing in file", false) }) {
             var f = new Fixture();
             var doc = modified ? Doc(Move("by-hand", Shifted)) : null;
             if (modified) Assert(f.Engine.Apply(NotNull(doc), "author/pack").Outcomes["by-hand"].Applied && f.Together(Shifted), line + ": hand-written group modification applies");
@@ -131,14 +126,9 @@ nothing in file | no";
         RemovingThePartTogetherWithTheGroupsModification();
         AFailedRemovalTogetherChangesNothing();
     }
-    const string RemovalTable = @"
-part and group | yes | yes
-group only     | yes | no
-part only      | no  | yes";
     static void RemovingThePartTogetherWithTheGroupsModification() {
-        foreach (var line in RemovalTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
-            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
-            bool withGroup = cells[1] == "yes", partOwn = cells[2] == "yes";
+        foreach (var (line, withGroup, partOwn) in new (string Line, bool WithGroup, bool PartOwn)[] {
+            ("part and group", true, true), ("group only", true, false), ("part only", false, true) }) {
             var f = new Fixture();
             var doc = Doc(Move("by-hand", Shifted));
             Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied, line + ": hand-written group modification applies");
@@ -162,13 +152,9 @@ part only      | no  | yes";
             Assert(!session.IsChanged(GroupId()) && !session.IsChanged(MarkerId(YardPath)) && editor.Save() == null && Removed(), line + ": Redo removes both again and Save matches");
         }
     }
-    const string FailedRemovalTable = @"
-no empty-file question | none
-empty-file question    | remove";
     static void AFailedRemovalTogetherChangesNothing() {
-        foreach (var line in FailedRemovalTable.Split('\n').Select(l => l.Trim()).Where(l => l.Length != 0)) {
-            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
-            var choice = cells[1] == "remove" ? EmptyFileChoice.Remove : (EmptyFileChoice?)null;
+        foreach (var (line, choice) in new (string Line, EmptyFileChoice? Choice)[] {
+            ("no empty-file question", null), ("empty-file question", EmptyFileChoice.Remove) }) {
             var f = new Fixture();
             var doc = Doc(Move("by-hand", Shifted));
             Assert(f.Engine.Apply(doc, "author/pack").Outcomes["by-hand"].Applied, line + ": hand-written group modification applies");

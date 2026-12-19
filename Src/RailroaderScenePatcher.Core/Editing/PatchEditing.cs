@@ -1130,7 +1130,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     Outcome ChangeMarkerId(TargetIdentity target, string? id, InspectedTarget? inspected) =>
-        Change(id == null ? "Clear marker ID" : "Set marker ID", target, inspected, existing => {
+        Change(id == null ? ReplacementMarkerIdState.ClearMarkerId : ReplacementMarkerIdState.SetMarkerId, target, inspected, existing => {
             if (existing != null) PatchEngine.Parse(existing);
             var modObject = existing?[ModObjects.SourceMember] != null;
             if (id == null) return modObject ? throw new InvalidOperationException(ModObjects.KeepsMarkerId) : WithoutMarkerId(target, existing);
@@ -1928,7 +1928,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     List<string> Dependents(string key) =>
         Editable.Modifications.Properties().Where(p => p.Name != key && Names(p.Value as JObject, key)).Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
 
-    static string DependentRefusal(IReadOnlyList<(string Key, List<(string Key, bool Names)> Dependents)> blocked) {
+    static string DependentRefusal(IReadOnlyList<(string Key, List<(string Key, bool Names)> Dependents)> blocked, bool historyStep = false) {
         static string Reasons(List<(string Key, bool Names)> dependents) {
             var naming = dependents.Where(d => d.Names).Select(d => d.Key).ToList();
             var targeting = dependents.Where(d => !d.Names).Select(d => d.Key).ToList();
@@ -1941,7 +1941,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var clauses = blocked.Select((b, i) =>
             (i == 0 ? "Modification " : "modification ") + b.Key + " can't be removed because " + Reasons(b.Dependents));
         var count = blocked.SelectMany(b => b.Dependents).Select(d => d.Key).Distinct(StringComparer.Ordinal).Count();
-        var guidance = count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst;
+        var guidance = historyStep ? (count == 1 ? WindowGuidance.ImportDependentFirst : WindowGuidance.ImportDependentsFirst)
+            : count == 1 ? WindowGuidance.ChangeDependentFirst : WindowGuidance.ChangeDependentsFirst;
         return String.Join(", and ", clauses) + ". " + guidance + " Nothing was changed";
     }
 
@@ -1956,11 +1957,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             .OrderBy(d => d.Key, StringComparer.Ordinal).ToList();
     }
 
-    string? RemovalRefusal(HashSet<string> removed, Dictionary<string, JObject>? written = null) {
+    string? RemovalRefusal(HashSet<string> removed, Dictionary<string, JObject>? written = null, bool historyStep = false) {
         var blocked = removed.OrderBy(k => k, StringComparer.Ordinal)
             .Select(key => (Key: key, Dependents: RemainingDependents(key, removed, written)))
             .Where(b => b.Dependents.Count != 0).ToList();
-        return blocked.Count == 0 ? null : DependentRefusal(blocked);
+        return blocked.Count == 0 ? null : DependentRefusal(blocked, historyStep);
     }
 
     public string? SeveralModificationsBlock(TargetIdentity target) => scenePatchFile != null && Blocked == null &&
@@ -2001,7 +2002,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var step = new StepEffect();
         foreach (var action in actions)
             if (patchActions.TryGetValue(action, out var effect)) effect(step);
-        if (step.Removed.Count == 0 || !(RemovalRefusal(step.Removed, step.Written) is { } refusal)) return null;
+        if (step.Removed.Count == 0 || !(RemovalRefusal(step.Removed, step.Written, historyStep: true) is { } refusal)) return null;
         refusal = "Undo or Redo is refused. " + refusal + ".";
         NotifyHistory(refusal, StatusTone.Bad);
         return refusal;

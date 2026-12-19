@@ -8,6 +8,9 @@ public static class WindowGuidance {
     public const string TryAfterMapLoaded = "Try again after the map has loaded.";
     public const string ChangeDependentFirst = "Change or remove that modification first.";
     public const string ChangeDependentsFirst = "Change or remove those modifications first.";
+    const string ImportBeforeHistory = " in the scene patch file, click Import, and then click Undo or Redo again.";
+    internal const string ImportDependentFirst = "Change or remove that modification" + ImportBeforeHistory;
+    internal const string ImportDependentsFirst = "Change or remove those modifications" + ImportBeforeHistory;
     public const string ReloadMapEditorBeforeEditing = "Reload the Map Editor before editing it.";
     public const string ReloadBeforeEditing = "Reload before editing it.";
     public const string SelectSpanTracks = "Pick the start and the end of a circuit route, then check the island span.";
@@ -28,6 +31,7 @@ public static class WindowGuidance {
     public const string EnterTrackLocation = "Enter the segment ID, the end (a or b), and a distance. Use a decimal point.";
     public const string EnterPlacement = "Enter a number in each of the six fields. Use a decimal point.";
     public const string EnterByHand = "Type the end and distance.";
+    internal const string SetBindingByHand = "To move the pad, type the end and distance, then click Set.";
     public const string SelectActionAgain = "Select the action again.";
     public const string ReloadMap = "Reload the map.";
     public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
