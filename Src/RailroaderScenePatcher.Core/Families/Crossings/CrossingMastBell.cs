@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 namespace RailroaderScenePatcher.Core.Families.Crossings;
 
-public static class CrossingMastBell {
+public static class CrossingMastBell
+{
     const double Distance = 25;
 
     public static bool IsFarFromController(double distanceSquared) => distanceSquared > Distance * Distance;

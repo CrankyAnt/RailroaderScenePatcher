@@ -6,7 +6,8 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-public enum RefusalCode {
+public enum RefusalCode
+{
     None = 0,
     Other,
     Structure,
@@ -56,14 +57,23 @@ public enum RefusalCode {
     StaticBatch,
 }
 
-internal enum ReasonLabel { None, NotEditable, NotYetSupported, NotEditableAsGroup }
+internal enum ReasonLabel
+{
+    None,
+    NotEditable,
+    NotYetSupported,
+    NotEditableAsGroup,
+}
 
-public sealed class Refusal {
+public sealed class Refusal
+{
     public static readonly Refusal None = new Refusal(RefusalCode.None, null);
 
-    public Refusal(RefusalCode code, string? detail = null) : this(code, detail, ReasonLabel.None) { }
+    public Refusal(RefusalCode code, string? detail = null)
+        : this(code, detail, ReasonLabel.None) { }
 
-    internal Refusal(RefusalCode code, string? detail, ReasonLabel label) {
+    internal Refusal(RefusalCode code, string? detail, ReasonLabel label)
+    {
         Code = code;
         Detail = detail;
         Label = label;
@@ -79,14 +89,18 @@ public sealed class Refusal {
     public static Refusal? Of(RefusalCode code, string? detail = null) =>
         code == RefusalCode.None ? null : new Refusal(code, detail);
 
-    public static Refusal? Custom(string? detail) =>
-        detail == null ? null : new Refusal(RefusalCode.Other, detail);
+    public static Refusal? Custom(string? detail) => detail == null ? null : new Refusal(RefusalCode.Other, detail);
 
-    public static RefusalCode CodeOf(Exception exception) {
-        for (var cause = exception; cause != null; cause = cause.InnerException) {
-            if (cause is RefusalException refusal) return refusal.Code;
-            if (cause is InvalidPatchDefinitionException definition && definition.RefusalCode != RefusalCode.None) return definition.RefusalCode;
-            if (!(cause is System.Reflection.TargetInvocationException) && !(cause is EditRefusalException)) break;
+    public static RefusalCode CodeOf(Exception exception)
+    {
+        for (var cause = exception; cause != null; cause = cause.InnerException)
+        {
+            if (cause is RefusalException refusal)
+                return refusal.Code;
+            if (cause is InvalidPatchDefinitionException definition && definition.RefusalCode != RefusalCode.None)
+                return definition.RefusalCode;
+            if (!(cause is System.Reflection.TargetInvocationException) && !(cause is EditRefusalException))
+                break;
         }
         return RefusalCode.None;
     }
@@ -94,26 +108,49 @@ public sealed class Refusal {
     public override string ToString() => LabeledDetail ?? ShortText ?? "";
 }
 
-public enum RefusalKind { Other, OutdatedTarget, AmbiguousTarget, MissingTarget, ProtectedFile, ReloadRequired, InvalidId }
+public enum RefusalKind
+{
+    Other,
+    OutdatedTarget,
+    AmbiguousTarget,
+    MissingTarget,
+    ProtectedFile,
+    ReloadRequired,
+    InvalidId,
+}
 
-public sealed class RefusalKindException : InvalidOperationException {
-    public RefusalKindException(RefusalKind kind, string message) : base(message) { Kind = kind; }
+public sealed class RefusalKindException : InvalidOperationException
+{
+    public RefusalKindException(RefusalKind kind, string message)
+        : base(message)
+    {
+        Kind = kind;
+    }
+
     public RefusalKind Kind { get; }
 
-    internal static RefusalKind Of(Exception exception) {
-        for (var cause = exception; cause != null; cause = cause.InnerException) {
-            if (cause is RefusalKindException kinded) return kinded.Kind;
-            if (cause is RefusalException { Code: RefusalCode.StaleInventory }) return RefusalKind.OutdatedTarget;
-            if (cause is InvalidPatchDefinitionException { Kind: not RefusalKind.Other } definition) return definition.Kind;
-            if (!(cause is System.Reflection.TargetInvocationException) && !(cause is EditRefusalException)) break;
+    internal static RefusalKind Of(Exception exception)
+    {
+        for (var cause = exception; cause != null; cause = cause.InnerException)
+        {
+            if (cause is RefusalKindException kinded)
+                return kinded.Kind;
+            if (cause is RefusalException { Code: RefusalCode.StaleInventory })
+                return RefusalKind.OutdatedTarget;
+            if (cause is InvalidPatchDefinitionException { Kind: not RefusalKind.Other } definition)
+                return definition.Kind;
+            if (!(cause is System.Reflection.TargetInvocationException) && !(cause is EditRefusalException))
+                break;
         }
         return RefusalKind.Other;
     }
 }
 
-public sealed class RefusalException : InvalidOperationException {
+public sealed class RefusalException : InvalidOperationException
+{
     public RefusalException(Refusal refusal)
-        : base(refusal?.LabeledDetail ?? refusal?.ShortText) {
+        : base(refusal?.LabeledDetail ?? refusal?.ShortText)
+    {
         Refusal = refusal ?? Refusal.None;
     }
 

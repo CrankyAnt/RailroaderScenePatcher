@@ -4,23 +4,39 @@ using System;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal sealed class InstanceSubscription : IDisposable {
-    readonly Action<object> add, remove;
-    internal InstanceSubscription(Action<object> add, Action<object> remove) {
+internal sealed class InstanceSubscription : IDisposable
+{
+    readonly Action<object> add,
+        remove;
+
+    internal InstanceSubscription(Action<object> add, Action<object> remove)
+    {
         this.add = add ?? throw new ArgumentNullException(nameof(add));
         this.remove = remove ?? throw new ArgumentNullException(nameof(remove));
     }
+
     internal object? Instance { get; private set; }
-    internal bool Bind(object? current) {
-        if (current == null || ReferenceEquals(current, Instance)) return false;
-        if (Instance != null) { var previous = Instance; Instance = null; remove(previous); }
+
+    internal bool Bind(object? current)
+    {
+        if (current == null || ReferenceEquals(current, Instance))
+            return false;
+        if (Instance != null)
+        {
+            var previous = Instance;
+            Instance = null;
+            remove(previous);
+        }
         add(current);
         Instance = current;
         return true;
     }
-    public void Dispose() {
+
+    public void Dispose()
+    {
         var previous = Instance;
         Instance = null;
-        if (previous != null) remove(previous);
+        if (previous != null)
+            remove(previous);
     }
 }

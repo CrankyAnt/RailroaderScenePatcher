@@ -3,17 +3,25 @@
 #if SCENE_PATCHER_FAULTS
 using System;
 
-static class FaultTestsProgram {
-    static int Main(string[] args) {
-        if (args.Length != 0) {
-            Console.Error.WriteLine("The fault tests take no arguments; they always run every fault suite. Given: " + String.Join(" ", args));
+static class FaultTestsProgram
+{
+    static int Main(string[] args)
+    {
+        if (args.Length != 0)
+        {
+            Console.Error.WriteLine(
+                "The fault tests take no arguments; they always run every fault suite. Given: " + String.Join(" ", args)
+            );
             return 2;
         }
-        try {
+        try
+        {
             FaultInjectionTests.Run();
             Console.WriteLine("PASS: fault build of the core tests");
             return 0;
-        } catch (Exception e) {
+        }
+        catch (Exception e)
+        {
             Console.Error.WriteLine("FAIL: fault build of the core tests: " + e);
             return 1;
         }

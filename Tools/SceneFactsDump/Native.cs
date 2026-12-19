@@ -12,7 +12,12 @@ namespace SceneFactsDump;
 
 internal static class Native
 {
-    const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+    const BindingFlags Flags =
+        BindingFlags.Instance
+        | BindingFlags.Static
+        | BindingFlags.Public
+        | BindingFlags.NonPublic
+        | BindingFlags.DeclaredOnly;
     static readonly Dictionary<string, Type> types = new Dictionary<string, Type>();
     static readonly Dictionary<(Type, string), FieldInfo?> fields = new Dictionary<(Type, string), FieldInfo?>();
     static readonly Dictionary<string, (UnityEngine.Object? value, float retry)> services =
@@ -22,7 +27,10 @@ internal static class Native
 
     static UnityEngine.Object? Live(string name)
     {
-        if (services.TryGetValue(name, out var entry) && (entry.value != null || Time.realtimeSinceStartup < entry.retry))
+        if (
+            services.TryGetValue(name, out var entry)
+            && (entry.value != null || Time.realtimeSinceStartup < entry.retry)
+        )
             return entry.value;
         var type = Named(name);
         var value = type == null ? null : UnityEngine.Object.FindAnyObjectByType(type);
@@ -34,15 +42,20 @@ internal static class Native
     {
         if (!types.TryGetValue(name, out var type))
         {
-            type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, false)).FirstOrDefault(t => t != null);
-            if (type != null) types[name] = type;
+            type = AppDomain
+                .CurrentDomain.GetAssemblies()
+                .Select(a => a.GetType(name, false))
+                .FirstOrDefault(t => t != null);
+            if (type != null)
+                types[name] = type;
         }
         return type;
     }
 
     static FieldInfo? Find(Type type, string name)
     {
-        if (fields.TryGetValue((type, name), out var field)) return field;
+        if (fields.TryGetValue((type, name), out var field))
+            return field;
         for (var t = type; t != null && field == null; t = t.BaseType)
             field = t.GetField(name, Flags);
         fields[(type, name)] = field;
@@ -51,7 +64,8 @@ internal static class Native
 
     internal static object? Read(object? owner, string name)
     {
-        if (owner == null || owner is Type || owner is UnityEngine.Object native && native == null) return null;
+        if (owner == null || owner is Type || owner is UnityEngine.Object native && native == null)
+            return null;
         var field = Find(owner.GetType(), name);
         return field != null && !field.IsStatic ? field.GetValue(owner) : null;
     }
@@ -66,9 +80,11 @@ internal static class Native
     {
         get
         {
-            if (Read(State, "_mapIdentifier") is string id) return id;
+            if (Read(State, "_mapIdentifier") is string id)
+                return id;
             var type = Named("Game.ActiveMapDefinition");
-            var current = MapObjects == null || type == null ? null : Find(type, "<Current>k__BackingField")?.GetValue(null);
+            var current =
+                MapObjects == null || type == null ? null : Find(type, "<Current>k__BackingField")?.GetValue(null);
             return Auto(current, "Identifier") as string ?? Read(current, "Identifier") as string;
         }
     }
@@ -78,33 +94,48 @@ internal static class Native
         get
         {
             var live = Live("Helpers.WorldTransformer");
-            if (Read(live, "_checkCoroutine") == null) return null;
+            if (Read(live, "_checkCoroutine") == null)
+                return null;
             var type = Named("Helpers.WorldTransformer");
             return type == null ? null : Find(type, "_currentOffset")?.GetValue(null) as Vector3?;
         }
     }
     internal static Vector3 Offset => KnownOffset ?? Vector3.zero;
-    internal static bool WorldReady => MapObjects != null && (Mode == "Editor"
-        ? Read(EditorController, "_mapEditor") != null : Auto(State, "IsSessionReady") is bool ready && ready);
+    internal static bool WorldReady =>
+        MapObjects != null
+        && (
+            Mode == "Editor"
+                ? Read(EditorController, "_mapEditor") != null
+                : Auto(State, "IsSessionReady") is bool ready && ready
+        );
 
     internal static bool? TerrainIdle()
     {
         var type = Named("Map.Runtime.MapManager");
         var manager = Live("Map.Runtime.MapManager") as Component;
-        if (type == null || manager == null) return null;
+        if (type == null || manager == null)
+            return null;
         return type.GetMethod("IsTerrainWorkIdle", Flags, null, Type.EmptyTypes, null)?.Invoke(manager, null) as bool?;
     }
 
     internal static JObject TerrainState()
     {
         var manager = Live("Map.Runtime.MapManager");
-        return new JObject { ["idle"] = TerrainIdle(), ["loadedTiles"] = Count(Read(manager, "_terrains")),
-            ["queuedLoads"] = Count(Read(manager, "_queuedTileLoads")), ["buildingTiles"] = Count(Read(manager, "_buildingTiles")),
-            ["pendingUnloads"] = Count(Read(manager, "_pendingTileUnloads")), ["pendingInvalidations"] = Count(Read(manager, "_tilesPendingInvalidate")),
-            ["invalidatedTiles"] = Count(Read(manager, "_invalidatedTiles")), ["overrideLoads"] = Count(Read(manager, "_overrideTileLoads")) };
+        return new JObject
+        {
+            ["idle"] = TerrainIdle(),
+            ["loadedTiles"] = Count(Read(manager, "_terrains")),
+            ["queuedLoads"] = Count(Read(manager, "_queuedTileLoads")),
+            ["buildingTiles"] = Count(Read(manager, "_buildingTiles")),
+            ["pendingUnloads"] = Count(Read(manager, "_pendingTileUnloads")),
+            ["pendingInvalidations"] = Count(Read(manager, "_tilesPendingInvalidate")),
+            ["invalidatedTiles"] = Count(Read(manager, "_invalidatedTiles")),
+            ["overrideLoads"] = Count(Read(manager, "_overrideTileLoads")),
+        };
     }
 
-    static int? Count(object? value) => value is ICollection collection ? collection.Count : Read(value, "_count") as int?;
+    static int? Count(object? value) =>
+        value is ICollection collection ? collection.Count : Read(value, "_count") as int?;
 
     internal static JObject Extra(Component component, FieldReader reader, string path)
     {
@@ -121,16 +152,25 @@ internal static class Native
             result["activeSelf"] = component.gameObject.activeSelf;
             result["dtoType"] = dto?.GetType().FullName;
             var registry = Named("Track.Data.MapObjectRegistry");
-            var builders = key != null && registry != null ? Find(registry, "_buildersByDtoType")?.GetValue(null) as IDictionary : null;
-            for (var candidate = dto?.GetType(); candidate != null && candidate != typeof(object); candidate = candidate.BaseType)
+            var builders =
+                key != null && registry != null
+                    ? Find(registry, "_buildersByDtoType")?.GetValue(null) as IDictionary
+                    : null;
+            for (
+                var candidate = dto?.GetType();
+                candidate != null && candidate != typeof(object);
+                candidate = candidate.BaseType
+            )
             {
                 var builder = builders?[candidate];
-                if (builder == null) continue;
+                if (builder == null)
+                    continue;
                 result["registeredBuilderType"] = builder.GetType().FullName;
                 result["registeredBuilderDtoType"] = candidate.FullName;
                 break;
             }
-            if (result["registeredBuilderType"] == null) result["registeredBuilderType"] = reader.Omit("builder registration unavailable");
+            if (result["registeredBuilderType"] == null)
+                result["registeredBuilderType"] = reader.Omit("builder registration unavailable");
         }
 
         if (type == "Helpers.SimpleCuller")
@@ -144,8 +184,10 @@ internal static class Native
                 result["culling"] = culling;
             }
         }
-        else if (Read(component, "_cullingToken") is object token
-            && token.GetType().FullName == "Helpers.Culling.CullingManager+Token")
+        else if (
+            Read(component, "_cullingToken") is object token
+            && token.GetType().FullName == "Helpers.Culling.CullingManager+Token"
+        )
         {
             result["culling"] = TokenCull(token);
         }
@@ -161,17 +203,26 @@ internal static class Native
             {
                 foreach (var item in tokens)
                 {
-                    if (item == null) continue;
+                    if (item == null)
+                        continue;
                     if (!(Read(item, "Length") is int length))
                     {
                         variants.Add(reader.Omit("bulk instancer token layout"));
                         countKnown = false;
                         continue;
                     }
-                    if (length > 0) registered += length;
-                    else pending++;
-                    variants.Add(new JObject { ["registeredInstances"] = length, ["offset"] = Value(Read(item, "Offset")),
-                        ["prefab"] = reader.Value(Read(item, "Prefab"), path + "/bulk/prefab") });
+                    if (length > 0)
+                        registered += length;
+                    else
+                        pending++;
+                    variants.Add(
+                        new JObject
+                        {
+                            ["registeredInstances"] = length,
+                            ["offset"] = Value(Read(item, "Offset")),
+                            ["prefab"] = reader.Value(Read(item, "Prefab"), path + "/bulk/prefab"),
+                        }
+                    );
                 }
             }
             result["bulk"] = new JObject
@@ -182,7 +233,7 @@ internal static class Native
                 ["registeredInstances"] = countKnown ? (int?)registered : null,
                 ["drawnInstances"] = reader.Omit("post-GPU draw count unavailable"),
                 ["zeroLengthTokens"] = pending,
-                ["variants"] = variants
+                ["variants"] = variants,
             };
         }
 
@@ -193,9 +244,11 @@ internal static class Native
             {
                 ["rendererCount"] = renderers?.Length ?? 0,
                 ["drawnRendererCount"] = reader.Omit("exact draw count unavailable"),
-                ["activeEnabledRendererCount"] = renderers?.Count(r => r != null && r.enabled && r.gameObject.activeInHierarchy && !r.forceRenderingOff) ?? 0,
+                ["activeEnabledRendererCount"] = renderers?.Count(r =>
+                    r != null && r.enabled && r.gameObject.activeInHierarchy && !r.forceRenderingOff
+                ) ?? 0,
                 ["visibleRendererCountAnyCamera"] = renderers?.Count(r => r != null && r.isVisible) ?? 0,
-                ["renderers"] = reader.Value(renderers, path + "/generatedMesh/renderers")
+                ["renderers"] = reader.Value(renderers, path + "/generatedMesh/renderers"),
             };
         }
 
@@ -205,7 +258,7 @@ internal static class Native
             {
                 ["generatedTreeInstances"] = (Read(component, "TreeInstances") as Array)?.Length,
                 ["loadedTreeInstances"] = (Read(component, "_treeInstances") as Array)?.Length,
-                ["buildStatus"] = Read(component, "buildStatus")?.ToString()
+                ["buildStatus"] = Read(component, "buildStatus")?.ToString(),
             };
         }
 
@@ -219,10 +272,11 @@ internal static class Native
                 ["loadId"] = Value(Read(component, "loadId")),
                 ["storagePrefix"] = Value(Read(component, "_storagePrefix")),
                 ["capacity"] = Value(Read(component, "_maxStorage")),
-                ["resolvedHandles"] = industry != null && (!(industry is UnityEngine.Object native) || native != null) && load != null,
+                ["resolvedHandles"] =
+                    industry != null && (!(industry is UnityEngine.Object native) || native != null) && load != null,
                 ["observingStorage"] = Read(component, "_storageObserver") != null,
                 ["industry"] = reader.Value(industry, path + "/synchronizer/industry"),
-                ["load"] = reader.Value(load, path + "/synchronizer/load")
+                ["load"] = reader.Value(load, path + "/synchronizer/load"),
             };
         }
         return result;
@@ -231,22 +285,31 @@ internal static class Native
     static bool IsA(object value, string type)
     {
         for (var t = value.GetType(); t != null; t = t.BaseType)
-            if (t.FullName == type) return true;
+            if (t.FullName == type)
+                return true;
         return false;
     }
 
     internal static IEnumerable<int?> GeneratedRenderers()
     {
         var type = Named("BezierCurveMesh.CurveMeshBuilderBase");
-        if (type == null) yield break;
+        if (type == null)
+            yield break;
         var builders = Resources.FindObjectsOfTypeAll(type);
-        if (builders.Length > 10000) throw new InvalidOperationException("Generated mesh builder limit exceeded");
+        if (builders.Length > 10000)
+            throw new InvalidOperationException("Generated mesh builder limit exceeded");
         foreach (var value in builders)
         {
             yield return null;
-            if (!(value is Component owner) || owner == null || !owner.gameObject.scene.isLoaded
-                || !(Read(owner, "_renderers") is Renderer[] renderers)) continue;
-            if (renderers.Length > 4096) throw new InvalidOperationException("Generated renderer list limit exceeded");
+            if (
+                !(value is Component owner)
+                || owner == null
+                || !owner.gameObject.scene.isLoaded
+                || !(Read(owner, "_renderers") is Renderer[] renderers)
+            )
+                continue;
+            if (renderers.Length > 4096)
+                throw new InvalidOperationException("Generated renderer list limit exceeded");
             foreach (var renderer in renderers)
                 yield return renderer == null ? (int?)null : renderer.gameObject.GetInstanceID();
         }
@@ -258,15 +321,34 @@ internal static class Native
         var index = Auto(token, "Index") as int?;
         var removed = Auto(token, "IsRemoved") as bool?;
         var managerComponent = manager as Component;
-        var result = new JObject { ["index"] = index, ["removed"] = removed,
-            ["managerId"] = managerComponent != null ? managerComponent.GetInstanceID() : null,
-            ["managerName"] = Read(manager, "_managerName") as string };
-        if (removed == false && index.HasValue && index.Value >= 0
-            && Read(manager, "_sphereCount") is int count && index.Value < count
-            && Read(manager, "_spheres") is BoundingSphere[] array && index.Value < array.Length
-            && Read(manager, "_tokens") is IList tokens && index.Value < tokens.Count && ReferenceEquals(tokens[index.Value], token))
+        var result = new JObject
         {
-            foreach (var value in Cull(Read(manager, "_cullingGroup") as CullingGroup, array[index.Value], index.Value, manager))
+            ["index"] = index,
+            ["removed"] = removed,
+            ["managerId"] = managerComponent != null ? managerComponent.GetInstanceID() : null,
+            ["managerName"] = Read(manager, "_managerName") as string,
+        };
+        if (
+            removed == false
+            && index.HasValue
+            && index.Value >= 0
+            && Read(manager, "_sphereCount") is int count
+            && index.Value < count
+            && Read(manager, "_spheres") is BoundingSphere[] array
+            && index.Value < array.Length
+            && Read(manager, "_tokens") is IList tokens
+            && index.Value < tokens.Count
+            && ReferenceEquals(tokens[index.Value], token)
+        )
+        {
+            foreach (
+                var value in Cull(
+                    Read(manager, "_cullingGroup") as CullingGroup,
+                    array[index.Value],
+                    index.Value,
+                    manager
+                )
+            )
                 result[value.Key] = value.Value;
         }
         return result;
@@ -274,10 +356,15 @@ internal static class Native
 
     internal static JObject Cull(CullingGroup? group, BoundingSphere sphere, int index, object? manager)
     {
-        var result = new JObject { ["worldPosition"] = FieldReader.Vec(sphere.position),
-            ["mapPosition"] = FieldReader.Vec(sphere.position - Offset), ["radius"] = sphere.radius,
-            ["distanceBands"] = Read(manager, "_distances") is float[] distances ? new JArray(distances) : null };
-        if (group == null) return result;
+        var result = new JObject
+        {
+            ["worldPosition"] = FieldReader.Vec(sphere.position),
+            ["mapPosition"] = FieldReader.Vec(sphere.position - Offset),
+            ["radius"] = sphere.radius,
+            ["distanceBands"] = Read(manager, "_distances") is float[] distances ? new JArray(distances) : null,
+        };
+        if (group == null)
+            return result;
         result["groupEnabled"] = group.enabled;
         result["visible"] = group.IsVisible(index);
         result["distanceBand"] = group.GetDistance(index);

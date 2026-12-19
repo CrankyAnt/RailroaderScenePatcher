@@ -10,15 +10,23 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
-internal static class ScenePatchSchema {
+internal static class ScenePatchSchema
+{
     internal static readonly string[] Document = { "formatVersion", "sourceMap", "modifications" };
     internal static readonly string[] SourceMap = { "mapId" };
-    internal static readonly string[] Target = {
-        "scene", "path", "component", "structure",
-        TargetIdentity.PadMarkerMember, TargetIdentity.MarkerIdMember, TargetIdentity.MapPositionMember
+    internal static readonly string[] Target =
+    {
+        "scene",
+        "path",
+        "component",
+        "structure",
+        TargetIdentity.PadMarkerMember,
+        TargetIdentity.MarkerIdMember,
+        TargetIdentity.MapPositionMember,
     };
     internal static readonly string[] ModObjectSource = Target.Concat(new[] { ModObjects.BuildMember }).ToArray();
-    internal static readonly string[] Modification = {
+    internal static readonly string[] Modification =
+    {
         "target",
         ModObjects.SourceMember,
         ModObjects.DestinationControllerMember,
@@ -31,13 +39,23 @@ internal static class ScenePatchSchema {
         CrossingPadScene.LengthMember,
         "placement",
         "dependsOn",
-        "active"
+        "active",
     };
-    internal static readonly string[] Placement = {
-        "mode", "position", "anchor", "offset", "rotation", Runtime.Placement.SeparatePartMember
+    internal static readonly string[] Placement =
+    {
+        "mode",
+        "position",
+        "anchor",
+        "offset",
+        "rotation",
+        Runtime.Placement.SeparatePartMember,
     };
-    internal static readonly string[] FixedPlacement = {
-        "mode", "position", "rotation", Runtime.Placement.SeparatePartMember
+    internal static readonly string[] FixedPlacement =
+    {
+        "mode",
+        "position",
+        "rotation",
+        Runtime.Placement.SeparatePartMember,
     };
     internal static readonly string[] FollowingPlacementMembers = { "mode", "anchor", "offset", "rotation" };
     internal static readonly string[] FollowAnchor = { "type", "segment", "end", "distance", "node" };
@@ -45,8 +63,12 @@ internal static class ScenePatchSchema {
     internal static readonly string[] TrackNodeAnchor = { "type", "node" };
     internal static readonly string[] Location = { "segment", "end", "distance" };
     internal static readonly string[] Detach = { "detach" };
-    internal static readonly string[] Relationships = {
-        "trackMarker", "crossingCoverage", "constructionSegments", CrossingBellChoice.Member
+    internal static readonly string[] Relationships =
+    {
+        "trackMarker",
+        "crossingCoverage",
+        "constructionSegments",
+        CrossingBellChoice.Member,
     };
     internal static readonly string[] ConstructionSegments = { "segments", "detach" };
     internal static readonly string[] ConstructionSegmentsList = { "segments" };

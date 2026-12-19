@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 
-abstract class FakeTargetWorld<TObservation> : ITargetWorld<TObservation> {
+abstract class FakeTargetWorld<TObservation> : ITargetWorld<TObservation>
+{
     public string[] Maps = { "map" };
     public IEnumerable<string> MapIds => Maps;
     public double Origin = 100;
@@ -19,19 +20,26 @@ abstract class FakeTargetWorld<TObservation> : ITargetWorld<TObservation> {
 
     public Func<object, Placement, bool>? InterceptSetPlacement { get; set; }
 
-    public double[] ToMap(double[] scenePosition) => new[] { scenePosition[0] + Origin, scenePosition[1], scenePosition[2] };
+    public double[] ToMap(double[] scenePosition) =>
+        new[] { scenePosition[0] + Origin, scenePosition[1], scenePosition[2] };
+
     public double[] ToScene(double[] mapPosition) => new[] { mapPosition[0] - Origin, mapPosition[1], mapPosition[2] };
 
     public void Add(string path, params object[] targets) => Objects[path] = new List<object>(targets);
 
-    public virtual IReadOnlyList<object> Resolve(TargetIdentity identity) {
-        if (identity == null) return Array.Empty<object>();
-        if (RequiredScene != null && identity.Scene != RequiredScene) return Array.Empty<object>();
+    public virtual IReadOnlyList<object> Resolve(TargetIdentity identity)
+    {
+        if (identity == null)
+            return Array.Empty<object>();
+        if (RequiredScene != null && identity.Scene != RequiredScene)
+            return Array.Empty<object>();
         return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>();
     }
 
-    public virtual void Preflight(object target) {
-        if (Refused != null) throw new InvalidOperationException(Refused);
+    public virtual void Preflight(object target)
+    {
+        if (Refused != null)
+            throw new InvalidOperationException(Refused);
     }
 
     public virtual Refusal? DisableRefusal(object target) => DisableRefused;
@@ -40,16 +48,20 @@ abstract class FakeTargetWorld<TObservation> : ITargetWorld<TObservation> {
     protected abstract void ApplyActive(object target, bool active);
     protected abstract void ApplyPlacement(object target, Placement placement);
 
-    public void SetActive(object target, bool active) {
+    public void SetActive(object target, bool active)
+    {
         Mutations++;
         ApplyActive(target, active);
     }
 
-    public void SetPlacement(object target, Placement placement) {
+    public void SetPlacement(object target, Placement placement)
+    {
         Mutations++;
-        if (InterceptSetPlacement != null && InterceptSetPlacement(target, placement)) return;
+        if (InterceptSetPlacement != null && InterceptSetPlacement(target, placement))
+            return;
         ApplyPlacement(target, placement);
-        if (ThrowAfterPlacement) {
+        if (ThrowAfterPlacement)
+        {
             ThrowAfterPlacement = false;
             throw new InvalidOperationException("injected failure after placement");
         }

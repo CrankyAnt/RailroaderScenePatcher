@@ -5,7 +5,8 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-public enum FamilyId {
+public enum FamilyId
+{
     None = 0,
     SceneObject,
     ChildObject,
@@ -25,9 +26,15 @@ public enum FamilyId {
     CrossingObject,
 }
 
-public static class FamilyIdExtensions {
+public static class FamilyIdExtensions
+{
     public static FamilyDescriptor? Descriptor(this FamilyId family) => FamilyDescriptors.ById(family);
+
     public static string? ToFamilyName(this FamilyId family) => FamilyDescriptors.ById(family)?.Name;
-    public static bool IsSceneObjectGroup(this FamilyId family) => FamilyDescriptors.ById(family)?.IsSceneObjectGroup == true;
-    public static bool IsCrossingEquipment(this FamilyId family) => FamilyDescriptors.ById(family)?.IsCrossingEquipment == true;
+
+    public static bool IsSceneObjectGroup(this FamilyId family) =>
+        FamilyDescriptors.ById(family)?.IsSceneObjectGroup == true;
+
+    public static bool IsCrossingEquipment(this FamilyId family) =>
+        FamilyDescriptors.ById(family)?.IsCrossingEquipment == true;
 }

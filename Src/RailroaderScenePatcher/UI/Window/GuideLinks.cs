@@ -6,7 +6,8 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window;
 
-internal static class GuideLinks {
+internal static class GuideLinks
+{
     internal const string WikiRoot = "";
 
     internal const string Main = "main";
@@ -20,7 +21,8 @@ internal static class GuideLinks {
     internal const string FormatReference = "format-reference";
     internal const string Recovery = "recovery";
 
-    static readonly Dictionary<string, string> Pages = new Dictionary<string, string>(StringComparer.Ordinal) {
+    static readonly Dictionary<string, string> Pages = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
         [Main] = "",
         [Outliner] = "",
         [Object] = "",
@@ -33,9 +35,12 @@ internal static class GuideLinks {
         [Recovery] = "",
     };
 
-    internal static void Open(string topic) {
-        if (String.IsNullOrEmpty(topic) || !Pages.TryGetValue(topic, out var page) || String.IsNullOrEmpty(page)) return;
+    internal static void Open(string topic)
+    {
+        if (String.IsNullOrEmpty(topic) || !Pages.TryGetValue(topic, out var page) || String.IsNullOrEmpty(page))
+            return;
         var url = String.IsNullOrEmpty(WikiRoot) ? page : WikiRoot + page;
-        if (!String.IsNullOrEmpty(url)) Application.OpenURL(url);
+        if (!String.IsNullOrEmpty(url))
+            Application.OpenURL(url);
     }
 }

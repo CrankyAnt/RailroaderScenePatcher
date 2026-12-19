@@ -6,7 +6,8 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-public interface ITargetWorld<TObservation> : IDisableRefusal {
+public interface ITargetWorld<TObservation> : IDisableRefusal
+{
     IEnumerable<string> MapIds { get; }
     IReadOnlyList<object> Resolve(TargetIdentity identity);
     void Preflight(object target);

@@ -1,74 +1,137 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-public static class IdPrefix {
-    public const string Default = "SP", Key = "idPrefix";
+public static class IdPrefix
+{
+    public const string Default = "SP",
+        Key = "idPrefix";
     public const char Separator = '_';
     static ModSettings? settings;
     public static bool SaveFailed => settings?.SaveFailed(Key) == true;
     public static string Current { get; private set; } = Default;
 
-    public static void Install(ModSettings source) {
+    public static void Install(ModSettings source)
+    {
         settings = source ?? throw new ArgumentNullException(nameof(source));
         Current = Default;
         var value = source.InitialValue(Key);
-        if (value == null) return;
-        if (value.Type == JTokenType.String && (string?)value is { } stored && IsValid(stored)) Current = stored;
-        else source.Warn(Key, "The patcher couldn't read " + Key + " in " + ModSettings.FileName + ". An ID prefix can contain " + Allowed
-            + ". Generated IDs start with " + Default + Separator + ". " + PatcherLog.ReportToAuthor);
+        if (value == null)
+            return;
+        if (value.Type == JTokenType.String && (string?)value is { } stored && IsValid(stored))
+            Current = stored;
+        else
+            source.Warn(
+                Key,
+                "The patcher couldn't read "
+                    + Key
+                    + " in "
+                    + ModSettings.FileName
+                    + ". An ID prefix can contain "
+                    + Allowed
+                    + ". Generated IDs start with "
+                    + Default
+                    + Separator
+                    + ". "
+                    + PatcherLog.ReportToAuthor
+            );
     }
-    public static void Remove() { settings = null; Current = Default; }
 
-    public static string? Of(string? id) {
-        if (id == null) return null;
+    public static void Remove()
+    {
+        settings = null;
+        Current = Default;
+    }
+
+    public static string? Of(string? id)
+    {
+        if (id == null)
+            return null;
         var at = id.IndexOf(Separator);
         return at < 0 ? null : id.Substring(0, at);
     }
-    public static bool IsValid([NotNullWhen(true)] string? prefix) => !String.IsNullOrEmpty(prefix) && prefix.All(c => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
+
+    public static bool IsValid([NotNullWhen(true)] string? prefix) =>
+        !String.IsNullOrEmpty(prefix)
+        && prefix.All(c => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
+
     const string Allowed = "only unaccented letters (A-Z and a-z) and digits (0-9)";
-    public static bool IsGenerated([NotNullWhen(true)] string? id) {
-        if (id == null) return false;
+
+    public static bool IsGenerated([NotNullWhen(true)] string? id)
+    {
+        if (id == null)
+            return false;
         var prefix = Of(id);
-        if (!IsValid(prefix)) return false;
+        if (!IsValid(prefix))
+            return false;
         var code = id.Substring(prefix.Length + 1);
         return code.Length == ReplacementMarkerIds.GeneratedCodeLetter.Length + ReplacementMarkerIds.GeneratedDraws
             && code.StartsWith(ReplacementMarkerIds.GeneratedCodeLetter, StringComparison.Ordinal)
-            && code.Substring(ReplacementMarkerIds.GeneratedCodeLetter.Length).All(c => ReplacementMarkerIds.GeneratedCharacters.IndexOf(c) >= 0);
+            && code.Substring(ReplacementMarkerIds.GeneratedCodeLetter.Length)
+                .All(c => ReplacementMarkerIds.GeneratedCharacters.IndexOf(c) >= 0);
     }
 
-    public static string? Recognize(string? generated, string? committed, out string? problem) {
+    public static string? Recognize(string? generated, string? committed, out string? problem)
+    {
         problem = null;
-        if (!IsGenerated(generated) || committed == null || committed == generated) return null;
+        if (!IsGenerated(generated) || committed == null || committed == generated)
+            return null;
         var prefix = Of(committed);
-        if (prefix == null || prefix == Of(generated)) return null;
-        if (IsValid(prefix)) return prefix;
-        problem = "Scene Patcher couldn't save " + (prefix.Length == 0 ? "the empty ID prefix" : "the ID prefix " + prefix)
-            + " because an ID prefix can contain " + Allowed + ". " + LaterIds;
+        if (prefix == null || prefix == Of(generated))
+            return null;
+        if (IsValid(prefix))
+            return prefix;
+        problem =
+            "Scene Patcher couldn't save "
+            + (prefix.Length == 0 ? "the empty ID prefix" : "the ID prefix " + prefix)
+            + " because an ID prefix can contain "
+            + Allowed
+            + ". "
+            + LaterIds;
         return null;
     }
 
     static string LaterIds => "Scene Patcher will generate IDs starting with " + Current + Separator + ".";
 
-    internal static string? Learn(string? generated, string committed) {
+    internal static string? Learn(string? generated, string committed)
+    {
         var prefix = Recognize(generated, committed, out var problem);
         return prefix == null ? problem : Remember(prefix);
     }
 
-    public static string Remember(string prefix) {
-        if (!IsValid(prefix)) throw new ArgumentException("An ID prefix can contain " + Allowed, nameof(prefix));
+    public static string Remember(string prefix)
+    {
+        if (!IsValid(prefix))
+            throw new ArgumentException("An ID prefix can contain " + Allowed, nameof(prefix));
         Current = prefix;
-        if (settings == null) return LaterIds;
-        try { settings.Save(Key, prefix == Default ? null : new JValue(prefix)); }
-        catch (Exception e) {
-            PatcherLog.Error("The patcher couldn't save the ID prefix in " + ModSettings.FileName + "; generated IDs start with " + prefix + Separator + " for this session only. " + PatcherLog.ReportToAuthor, e);
-            return "Scene Patcher couldn't save the ID prefix, so generated IDs start with " + prefix + Separator + " only until you close the game.";
+        if (settings == null)
+            return LaterIds;
+        try
+        {
+            settings.Save(Key, prefix == Default ? null : new JValue(prefix));
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Error(
+                "The patcher couldn't save the ID prefix in "
+                    + ModSettings.FileName
+                    + "; generated IDs start with "
+                    + prefix
+                    + Separator
+                    + " for this session only. "
+                    + PatcherLog.ReportToAuthor,
+                e
+            );
+            return "Scene Patcher couldn't save the ID prefix, so generated IDs start with "
+                + prefix
+                + Separator
+                + " only until you close the game.";
         }
         return LaterIds;
     }

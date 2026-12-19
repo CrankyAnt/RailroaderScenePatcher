@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 namespace RailroaderScenePatcher.Core.Editing;
 
-public static class WindowGuidance {
+public static class WindowGuidance
+{
     public const string RemovePadMarkerId = "Remove padMarkerId from this target.";
     public const string ChooseAnotherId = "Choose another ID.";
     public const string TryAfterMapLoaded = "Try again after the map has loaded.";
@@ -16,11 +17,13 @@ public static class WindowGuidance {
     public const string SelectSpanTracks = "Pick the start and the end of a circuit route, then check the island span.";
     public const string Recheck = "Click Recheck or reload the Map Editor.";
     public const string RecheckBeforeEditing = "Click Recheck or reload the Map Editor before editing it again.";
-    public const string RecheckBeforeFileVersion = "Click Recheck or reload the Map Editor before using the file version.";
+    public const string RecheckBeforeFileVersion =
+        "Click Recheck or reload the Map Editor before using the file version.";
     public const string ReloadMapEditor = "Reload the Map Editor.";
     public const string ReviewUpdatedChoice = "Review the updated choice before continuing.";
     public const string SaveStillAvailable = "Save is still available.";
-    public const string UseSpecificTarget = "Use a more specific path or component so the target matches only one object.";
+    public const string UseSpecificTarget =
+        "Use a more specific path or component so the target matches only one object.";
     internal const string RefreshAction = "Click Refresh";
     public const string ClickRefresh = RefreshAction + ".";
     public const string RefreshAndInspect = RefreshAction + ", then inspect the object again.";
@@ -28,13 +31,15 @@ public static class WindowGuidance {
     internal const string FocusFailed = "The camera couldn't move to the selection. " + RefreshAndInspect;
     public const string CancelAndStartAgain = "Cancel and start a new selection.";
     public const string SelectAgain = "Select it again.";
-    public const string EnterTrackLocation = "Enter the segment ID, the end (a or b), and a distance. Use a decimal point.";
+    public const string EnterTrackLocation =
+        "Enter the segment ID, the end (a or b), and a distance. Use a decimal point.";
     public const string EnterPlacement = "Enter a number in each of the six fields. Use a decimal point.";
     public const string EnterByHand = "Type the end and distance.";
     internal const string SetBindingByHand = "To move the pad, type the end and distance, then click Set.";
     public const string SelectActionAgain = "Select the action again.";
     public const string ReloadMap = "Reload the map.";
     public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
-    public const string PlacementKeptUntilReload = "The object stays at its current placement. Reload the map to regenerate the output.";
+    public const string PlacementKeptUntilReload =
+        "The object stays at its current placement. Reload the map to regenerate the output.";
     public const string RetryOnChanges = "Click Retry on the Changes tab.";
 }

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Editing;
-using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families.Crossings;
@@ -14,8 +14,15 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal sealed class FamilyObservationContext {
-    internal FamilyObservationContext(Action<Action> read, Component[] components, Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming, string family) {
+internal sealed class FamilyObservationContext
+{
+    internal FamilyObservationContext(
+        Action<Action> read,
+        Component[] components,
+        Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming,
+        string family
+    )
+    {
         Read = read;
         Components = components;
         Incoming = incoming;
@@ -34,15 +41,27 @@ internal sealed class FamilyObservationContext {
     internal Func<GameObject, Refusal?>? GroupRefusal { get; set; }
 }
 
-internal sealed class FamilyObservationDetails {
-    internal string? Structure, Operations, Category, Kind, StorageName, GroupMoveRefusal;
+internal sealed class FamilyObservationDetails
+{
+    internal string? Structure,
+        Operations,
+        Category,
+        Kind,
+        StorageName,
+        GroupMoveRefusal;
     internal string? PadMarkerId;
-    internal string? DisplayName, OriginalPadMarkerId, HolderPath;
-    internal Refusal? Refusal, InspectionOnly;
+    internal string? DisplayName,
+        OriginalPadMarkerId,
+        HolderPath;
+    internal Refusal? Refusal,
+        InspectionOnly;
     internal double? PadLength;
     internal BridgeKind Bridge;
     internal MastParts MastParts;
-    internal bool HoldsTrackMarkers, Crossbuck, PatcherOwnedSpan, SkipStandardSharedPathCheck;
+    internal bool HoldsTrackMarkers,
+        Crossbuck,
+        PatcherOwnedSpan,
+        SkipStandardSharedPathCheck;
     internal string[]? ConstructionIds;
     internal List<ObservedBinding> Bindings { get; } = new List<ObservedBinding>();
     internal InteractiveBindings Interactive { get; set; } = InteractiveBindings.None;
@@ -52,13 +71,15 @@ internal sealed class FamilyObservationDetails {
     internal List<HierarchyReference> RuntimeReferences { get; } = new List<HierarchyReference>();
 }
 
-internal sealed class FamilyRegistrationContext {
+internal sealed class FamilyRegistrationContext
+{
     bool crossingEquipmentPrepared;
     string? crossingEquipmentError;
     readonly Dictionary<string, string> unavailableReasons = new Dictionary<string, string>(StringComparer.Ordinal);
     readonly HashSet<string> loggedUnavailable = new HashSet<string>(StringComparer.Ordinal);
 
-    internal FamilyRegistrationContext(SceneCapabilities capabilities, TrackPlacedObjects trackPlaced) {
+    internal FamilyRegistrationContext(SceneCapabilities capabilities, TrackPlacedObjects trackPlaced)
+    {
         Capabilities = capabilities;
         TrackPlaced = trackPlaced;
     }
@@ -84,9 +105,13 @@ internal sealed class FamilyRegistrationContext {
     internal CrossingCoverageScene? CrossingCoverageScene { get; set; }
     internal CrossingObjectScene? CrossingObjectScene { get; set; }
 
-    internal string? UnavailableReason(string key) => unavailableReasons.TryGetValue(key, out var reason) ? reason : null;
-    internal void RecordUnavailable(string? structure, string key, string reason) {
-        if (structure != null) {
+    internal string? UnavailableReason(string key) =>
+        unavailableReasons.TryGetValue(key, out var reason) ? reason : null;
+
+    internal void RecordUnavailable(string? structure, string key, string reason)
+    {
+        if (structure != null)
+        {
             Capabilities.AddUnavailable(structure, reason);
             unavailableReasons[structure] = reason;
         }
@@ -94,23 +119,43 @@ internal sealed class FamilyRegistrationContext {
             PatcherLog.Debug("The patcher couldn't prepare " + (key ?? structure) + ": " + reason);
     }
 
-    internal void EnsureCrossingEquipment() {
-        if (crossingEquipmentPrepared) return;
+    internal void EnsureCrossingEquipment()
+    {
+        if (crossingEquipmentPrepared)
+            return;
         crossingEquipmentPrepared = true;
-        try { BellChoiceWorld = new CrossingBellChoiceWorld(); }
-        catch (Exception e) { PatcherLog.Debug("The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)); }
-        try {
-            if (GroupWorld == null) throw new InvalidOperationException("the patcher couldn't set up visibility control for moved parts");
+        try
+        {
+            BellChoiceWorld = new CrossingBellChoiceWorld();
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Debug(
+                "The patcher couldn't prepare crossing bell sounds: " + PatcherLog.Reason(e, useBaseException: true)
+            );
+        }
+        try
+        {
+            if (GroupWorld == null)
+                throw new InvalidOperationException("the patcher couldn't set up visibility control for moved parts");
             MastWorld = new CrossingEquipmentWorld(GroupWorld, false);
-        } catch (Exception e) { crossingEquipmentError = PatcherLog.Reason(e, useBaseException: true); }
+        }
+        catch (Exception e)
+        {
+            crossingEquipmentError = PatcherLog.Reason(e, useBaseException: true);
+        }
     }
-    internal CrossingEquipmentWorld RequireMastWorld() {
+
+    internal CrossingEquipmentWorld RequireMastWorld()
+    {
         EnsureCrossingEquipment();
-        return MastWorld ?? throw new InvalidOperationException(crossingEquipmentError ?? "crossing equipment is unavailable");
+        return MastWorld
+            ?? throw new InvalidOperationException(crossingEquipmentError ?? "crossing equipment is unavailable");
     }
 }
 
-internal abstract class ModFamily {
+internal abstract class ModFamily
+{
     public abstract FamilyId FamilyId { get; }
     public virtual string? Structure => FamilyId.Descriptor()?.Structure;
     protected virtual string UnavailableLogKey => FamilyDescriptors.Of(FamilyId).Name;
@@ -126,6 +171,13 @@ internal abstract class ModFamily {
         context.RecordUnavailable(Structure, UnavailableLogKey, reason);
 
     public abstract void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details);
-    public virtual void ObserveAfterSharedPath(GameObject target, string structure, Action<Action> read, FamilyObservationDetails details) { }
+
+    public virtual void ObserveAfterSharedPath(
+        GameObject target,
+        string structure,
+        Action<Action> read,
+        FamilyObservationDetails details
+    ) { }
+
     public abstract SceneTargetHandler? CreateHandler(FamilyRegistrationContext context);
 }

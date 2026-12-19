@@ -4,19 +4,36 @@ using System;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
-public sealed class ReadBudget {
+public sealed class ReadBudget
+{
     readonly double limit;
     readonly Func<double> clock;
     double spent;
-    public ReadBudget(double limit, Func<double> clock) {
-        this.limit = limit; this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
+
+    public ReadBudget(double limit, Func<double> clock)
+    {
+        this.limit = limit;
+        this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
-    public void Begin() { spent = 0; }
+
+    public void Begin()
+    {
+        spent = 0;
+    }
+
     public bool Exhausted => spent > limit;
     public double Spent => spent;
-    public T Read<T>(Func<T> read) {
+
+    public T Read<T>(Func<T> read)
+    {
         var start = clock();
-        try { return read(); }
-        finally { spent += Math.Max(0, clock() - start); }
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            spent += Math.Max(0, clock() - start);
+        }
     }
 }

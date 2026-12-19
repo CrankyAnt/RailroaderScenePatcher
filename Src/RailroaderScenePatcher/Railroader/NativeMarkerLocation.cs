@@ -6,18 +6,23 @@ using Track;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal static class NativeMarkerLocation {
-    internal static void Write(TrackMarker marker, TrackLocation? value, TrackSegment? segment) {
-        if (value == null) {
+internal static class NativeMarkerLocation
+{
+    internal static void Write(TrackMarker marker, TrackLocation? value, TrackSegment? segment)
+    {
+        if (value == null)
+        {
             Clear(marker);
             return;
         }
         var end = value.End == "a" ? TrackSegment.End.A : TrackSegment.End.B;
-        if (segment == null) {
-            var serialized = new SerializableLocation {
+        if (segment == null)
+        {
+            var serialized = new SerializableLocation
+            {
                 segmentId = value.Segment,
                 distance = (float)value.Distance,
-                end = end
+                end = end,
             };
             TrackMarkerAccess.SetSerializedLocation(marker, serialized);
             marker.InvalidateCache();

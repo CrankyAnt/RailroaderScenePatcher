@@ -6,11 +6,13 @@ using UnityEngine;
 
 namespace NativeObservation;
 
-public sealed class ObservationEntry : IModEntryPoint, IWorldLifecycle {
+public sealed class ObservationEntry : IModEntryPoint, IWorldLifecycle
+{
     GameObject? host;
     Observation? probe;
 
-    public void OnModLoad(IModContext context) {
+    public void OnModLoad(IModContext context)
+    {
         var created = new GameObject("Native observation");
         host = created;
         UnityEngine.Object.DontDestroyOnLoad(created);
@@ -19,27 +21,37 @@ public sealed class ObservationEntry : IModEntryPoint, IWorldLifecycle {
         added.Init(context.ModDirectory);
     }
 
-    public void OnWorldLoad() {
+    public void OnWorldLoad()
+    {
         var current = probe;
-        if (current != null) current.WorldLoad();
+        if (current != null)
+            current.WorldLoad();
     }
 
-    public void OnWorldUnload() {
+    public void OnWorldUnload()
+    {
         var current = probe;
-        if (current != null) current.WorldUnload();
+        if (current != null)
+            current.WorldUnload();
     }
 
-    public void OnModUnload() {
+    public void OnModUnload()
+    {
         var created = host;
-        if (created != null) UnityEngine.Object.Destroy(created);
+        if (created != null)
+            UnityEngine.Object.Destroy(created);
     }
 }
 
-public static class TraceLoad {
-    public static bool Unassigned(JObject? trace) => trace != null && string.IsNullOrEmpty((string?)trace["sourceLoadId"]);
+public static class TraceLoad
+{
+    public static bool Unassigned(JObject? trace) =>
+        trace != null && string.IsNullOrEmpty((string?)trace["sourceLoadId"]);
 
-    public static void Assign(JObject trace, string? loadId) {
-        if (!Unassigned(trace) || string.IsNullOrEmpty(loadId)) return;
+    public static void Assign(JObject trace, string? loadId)
+    {
+        if (!Unassigned(trace) || string.IsNullOrEmpty(loadId))
+            return;
         trace["sourceLoadId"] = loadId;
         trace["sourceLifecycle"] = "active-world";
         trace["assignedAtWorldLoad"] = true;

@@ -22,11 +22,17 @@ public sealed class Entry : IModEntryPoint, IWorldLifecycle
         try
         {
             var file = Path.Combine(context.ModDirectory, "SceneFactsDump.config.json");
-            if (!File.Exists(file)) return;
+            if (!File.Exists(file))
+                return;
             var settings = JObject.Parse(File.ReadAllText(file));
             var args = Environment.GetCommandLineArgs();
             var at = Array.FindIndex(args, x => string.Equals(x, "-homedir", StringComparison.OrdinalIgnoreCase));
-            if (at < 0 || at + 1 >= args.Length || Array.FindLastIndex(args, x => string.Equals(x, "-homedir", StringComparison.OrdinalIgnoreCase)) != at)
+            if (
+                at < 0
+                || at + 1 >= args.Length
+                || Array.FindLastIndex(args, x => string.Equals(x, "-homedir", StringComparison.OrdinalIgnoreCase))
+                    != at
+            )
                 throw new IOException("An explicit, unique GameTest -homedir is required");
             var home = LocalPath(args[at + 1]);
             var requests = DirectoryPath(settings, "requestDirectory", home);
@@ -38,10 +44,14 @@ public sealed class Entry : IModEntryPoint, IWorldLifecycle
             driver = host.AddComponent<Driver>();
             driver.Configure(requests, output);
         }
-        catch (Exception error) { Driver.Log("Configuration failed: " + error.Message); }
+        catch (Exception error)
+        {
+            Driver.Log("Configuration failed: " + error.Message);
+        }
     }
 
-    static bool Inside(string path, string root) => string.Equals(path, root, StringComparison.OrdinalIgnoreCase)
+    static bool Inside(string path, string root) =>
+        string.Equals(path, root, StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     static string DirectoryPath(JObject settings, string key, string home)
@@ -50,9 +60,11 @@ public sealed class Entry : IModEntryPoint, IWorldLifecycle
         if (path == null || string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || !Directory.Exists(path))
             throw new IOException(key + " must be an existing absolute directory");
         var full = LocalPath(path);
-        if (Inside(full, home) || Inside(home, full)) throw new IOException(key + " must be outside the test home");
+        if (Inside(full, home) || Inside(home, full))
+            throw new IOException(key + " must be outside the test home");
         for (var dir = new DirectoryInfo(full); dir != null; dir = dir.Parent)
-            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException(key + " traverses a reparse point");
+            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException(key + " traverses a reparse point");
         return full;
     }
 
@@ -67,21 +79,25 @@ public sealed class Entry : IModEntryPoint, IWorldLifecycle
     public void OnWorldLoad()
     {
         var current = driver;
-        if (current != null) current.BeginWorld();
+        if (current != null)
+            current.BeginWorld();
     }
 
     public void OnWorldUnload()
     {
         var current = driver;
-        if (current != null) current.EndWorld();
+        if (current != null)
+            current.EndWorld();
     }
 
     public void OnModUnload()
     {
         var current = driver;
-        if (current != null) current.Stop();
+        if (current != null)
+            current.Stop();
         var owner = host;
-        if (owner != null) UnityEngine.Object.Destroy(owner);
+        if (owner != null)
+            UnityEngine.Object.Destroy(owner);
     }
 }
 
@@ -89,11 +105,16 @@ public sealed class Driver : MonoBehaviour, IDisposable
 {
     const int ReadySeconds = 120;
     readonly HashSet<string> failedResultWrites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    string? requests, output, world, pending;
+    string? requests,
+        output,
+        world,
+        pending;
     Snapshot? snapshot;
     Task<ObjectIdentity.OfflineIndex>? identityIndex;
     string? gameDataPath;
-    float nextPoll, stableSince, requestSince;
+    float nextPoll,
+        stableSince,
+        requestSince;
     Vector3 previousPosition;
     Quaternion previousRotation;
     int previousCamera;
@@ -117,13 +138,15 @@ public sealed class Driver : MonoBehaviour, IDisposable
 
     internal void EndWorld()
     {
-        if (world != null && pending != null) Fail("World unloaded before the request completed");
+        if (world != null && pending != null)
+            Fail("World unloaded before the request completed");
         world = null;
     }
 
     internal void Stop()
     {
-        if (pending != null) Fail("Helper stopped before the request completed");
+        if (pending != null)
+            Fail("Helper stopped before the request completed");
     }
 
     public void Dispose()
@@ -140,37 +163,52 @@ public sealed class Driver : MonoBehaviour, IDisposable
         var requestDirectory = requests;
         var outputDirectory = output;
         var dataPath = gameDataPath;
-        if (requestDirectory == null || outputDirectory == null || dataPath == null) return;
+        if (requestDirectory == null || outputDirectory == null || dataPath == null)
+            return;
         try
         {
             if (snapshot != null)
             {
                 var result = snapshot.Step();
-                if (result != null) Complete(result);
+                if (result != null)
+                    Complete(result);
                 return;
             }
 
             var now = Time.realtimeSinceStartup;
-            if (now < nextPoll) return;
+            if (now < nextPoll)
+                return;
             nextPoll = now + 0.25f;
             if (pending == null)
             {
-                pending = Directory.EnumerateFiles(requestDirectory, "*.request")
+                pending = Directory
+                    .EnumerateFiles(requestDirectory, "*.request")
                     .Select(Path.GetFileNameWithoutExtension)
-                    .Where(label => !failedResultWrites.Contains(label)
+                    .Where(label =>
+                        !failedResultWrites.Contains(label)
                         && !File.Exists(ResultFailurePath(requestDirectory, label))
-                        && !File.Exists(ResultPath(outputDirectory, label)))
+                        && !File.Exists(ResultPath(outputDirectory, label))
+                    )
                     .OrderBy(label => label, StringComparer.Ordinal)
                     .FirstOrDefault();
-                if (pending == null) return;
-                if (!ValidLabel(pending)) { Fail("Invalid request label"); return; }
+                if (pending == null)
+                    return;
+                if (!ValidLabel(pending))
+                {
+                    Fail("Invalid request label");
+                    return;
+                }
                 if (identityIndex == null || identityIndex.IsFaulted || identityIndex.IsCanceled)
                     identityIndex = Task.Run(() => ObjectIdentity.Load(outputDirectory, dataPath));
                 requestSince = stableSince = now;
                 previousCamera = 0;
             }
 
-            if (now - requestSince >= ReadySeconds) { Fail("World, offline index or stable camera not ready within 120 seconds"); return; }
+            if (now - requestSince >= ReadySeconds)
+            {
+                Fail("World, offline index or stable camera not ready within 120 seconds");
+                return;
+            }
             var camera = Camera.main;
             var index = identityIndex;
             if (world == null || camera == null || !Native.WorldReady || index == null || !index.IsCompleted)
@@ -181,8 +219,11 @@ public sealed class Driver : MonoBehaviour, IDisposable
 
             var position = camera.transform.position;
             var rotation = camera.transform.rotation;
-            if (camera.GetInstanceID() != previousCamera || (position - previousPosition).sqrMagnitude > 0.01f
-                || Quaternion.Angle(rotation, previousRotation) > 0.1f)
+            if (
+                camera.GetInstanceID() != previousCamera
+                || (position - previousPosition).sqrMagnitude > 0.01f
+                || Quaternion.Angle(rotation, previousRotation) > 0.1f
+            )
             {
                 stableSince = now;
                 previousCamera = camera.GetInstanceID();
@@ -192,9 +233,17 @@ public sealed class Driver : MonoBehaviour, IDisposable
             }
 
             bool? terrainIdle = Native.TerrainIdle();
-            if (now - stableSince < 5f || (terrainIdle == false && now - requestSince < 60f)) return;
-            snapshot = new Snapshot(outputDirectory, world, pending, camera, terrainIdle, gameObject.GetInstanceID(),
-                index.GetAwaiter().GetResult());
+            if (now - stableSince < 5f || (terrainIdle == false && now - requestSince < 60f))
+                return;
+            snapshot = new Snapshot(
+                outputDirectory,
+                world,
+                pending,
+                camera,
+                terrainIdle,
+                gameObject.GetInstanceID(),
+                index.GetAwaiter().GetResult()
+            );
             Log("Started " + pending);
         }
         catch (Exception error)
@@ -204,7 +253,9 @@ public sealed class Driver : MonoBehaviour, IDisposable
     }
 
     static string ResultPath(string output, string label) => Path.Combine(output, label + ".result.json");
-    static string ResultFailurePath(string requests, string label) => Path.Combine(requests, label + ".result-write-failed.json");
+
+    static string ResultFailurePath(string requests, string label) =>
+        Path.Combine(requests, label + ".result-write-failed.json");
 
     static void Publish(string path, JObject result)
     {
@@ -216,7 +267,10 @@ public sealed class Driver : MonoBehaviour, IDisposable
         }
         catch
         {
-            try { File.Delete(temp); }
+            try
+            {
+                File.Delete(temp);
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             throw;
@@ -232,21 +286,34 @@ public sealed class Driver : MonoBehaviour, IDisposable
         finished?.Dispose();
         var requestDirectory = requests;
         var outputDirectory = output;
-        if (label == null || requestDirectory == null || outputDirectory == null) return;
-        try { Publish(ResultPath(outputDirectory, label), result); }
+        if (label == null || requestDirectory == null || outputDirectory == null)
+            return;
+        try
+        {
+            Publish(ResultPath(outputDirectory, label), result);
+        }
         catch (Exception error)
         {
             failedResultWrites.Add(label);
             var reason = error.GetBaseException().Message;
             try
             {
-                Publish(ResultFailurePath(requestDirectory, label), new JObject { ["label"] = label, ["status"] = "result-write-failed",
-                    ["reason"] = reason, ["captureResult"] = result });
+                Publish(
+                    ResultFailurePath(requestDirectory, label),
+                    new JObject
+                    {
+                        ["label"] = label,
+                        ["status"] = "result-write-failed",
+                        ["reason"] = reason,
+                        ["captureResult"] = result,
+                    }
+                );
             }
             catch (Exception markerError)
             {
                 reason += ". Could not write the request-side marker: " + markerError.GetBaseException().Message;
-                if ((string?)result["status"] == "failure") reason += ". Capture failure: " + (string?)result["reason"];
+                if ((string?)result["status"] == "failure")
+                    reason += ". Capture failure: " + (string?)result["reason"];
             }
             Log("RESULT_WRITE_FAILED " + label + ": " + reason.Replace('\r', ' ').Replace('\n', ' '));
             return;
@@ -260,16 +327,34 @@ public sealed class Driver : MonoBehaviour, IDisposable
         snapshot = null;
         if (current != null)
         {
-            try { current.Abort(); }
-            catch (Exception error) { reason += ". Cleanup: " + error.GetBaseException().Message; }
+            try
+            {
+                current.Abort();
+            }
+            catch (Exception error)
+            {
+                reason += ". Cleanup: " + error.GetBaseException().Message;
+            }
             current.Dispose();
         }
-        if (pending == null) { Log("Request polling failed: " + reason); return; }
-        Complete(new JObject { ["label"] = pending, ["status"] = "failure", ["reason"] = reason,
-            ["retry"] = "Correct the cause and use a new label." });
+        if (pending == null)
+        {
+            Log("Request polling failed: " + reason);
+            return;
+        }
+        Complete(
+            new JObject
+            {
+                ["label"] = pending,
+                ["status"] = "failure",
+                ["reason"] = reason,
+                ["retry"] = "Correct the cause and use a new label.",
+            }
+        );
     }
 
-    static bool ValidLabel(string label) => label.Length > 0 && label.Length <= 64
-        && label.All(c => c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
-            || c >= '0' && c <= '9' || c == '-' || c == '_');
+    static bool ValidLabel(string label) =>
+        label.Length > 0
+        && label.Length <= 64
+        && label.All(c => c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_');
 }

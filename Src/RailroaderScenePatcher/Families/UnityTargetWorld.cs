@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -13,7 +13,8 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld<TObservation> {
+internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld<TObservation>
+{
     protected abstract string? DependencyText { get; }
     protected abstract string OperationsText { get; }
     protected virtual bool KeepStructureWhenRefused => false;
@@ -29,16 +30,26 @@ internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld
     protected abstract TObservation ObserveObject(GameObject go);
 
     protected virtual void AfterPreflight(GameObject go) { }
+
     protected virtual void AfterSetPlacement(GameObject go) { }
-    protected virtual void ObserveExtra(Component target, FamilyObservationContext context, FamilyObservationDetails details) { }
-    protected virtual Refusal? ObserveRefusal(GameObject target, FamilyObservationContext context) {
+
+    protected virtual void ObserveExtra(
+        Component target,
+        FamilyObservationContext context,
+        FamilyObservationDetails details
+    ) { }
+
+    protected virtual Refusal? ObserveRefusal(GameObject target, FamilyObservationContext context)
+    {
         var refusal = UnavailableRefusalText is { } unavailable ? new Refusal(RefusalCode.State, unavailable) : null;
         context.Read(() => refusal = CheckTarget(target));
         return refusal;
     }
 
-    public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details) {
-        if (DependencyText != null) details.Dependencies.Add(DependencyText);
+    public override void Observe(Component target, FamilyObservationContext context, FamilyObservationDetails details)
+    {
+        if (DependencyText != null)
+            details.Dependencies.Add(DependencyText);
         ObserveExtra(target, context, details);
         var refusal = ObserveRefusal(target.gameObject, context);
         details.Refusal = refusal;
@@ -48,62 +59,90 @@ internal abstract class UnityTargetWorld<TObservation> : ModFamily, ITargetWorld
 
     public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
 
-    public IReadOnlyList<object> Resolve(TargetIdentity identity) {
-        if (ExpectedComponent != null && identity.Component != ExpectedComponent) return Array.Empty<object>();
-        return SceneHierarchy.LoadedAt(identity.Scene, identity.Path).Where(g => Loaded(g) && MatchesTarget(g)).Cast<object>().ToArray();
+    public IReadOnlyList<object> Resolve(TargetIdentity identity)
+    {
+        if (ExpectedComponent != null && identity.Component != ExpectedComponent)
+            return Array.Empty<object>();
+        return SceneHierarchy
+            .LoadedAt(identity.Scene, identity.Path)
+            .Where(g => Loaded(g) && MatchesTarget(g))
+            .Cast<object>()
+            .ToArray();
     }
 
-    public void Preflight(object target) {
+    public void Preflight(object target)
+    {
         var go = target as GameObject;
         var refusal = CheckTarget(go);
-        if (refusal != null) throw new RefusalException(refusal);
+        if (refusal != null)
+            throw new RefusalException(refusal);
         AfterPreflight(RequireObject(target));
     }
 
     public TObservation Observe(object target) => ObserveObject(RequireObject(target));
 
-    public virtual void SetPlacement(object target, Placement placement) {
+    public virtual void SetPlacement(object target, Placement placement)
+    {
         var go = RequireObject(target);
         SceneHierarchy.WritePlacement(go.transform, placement.Position, placement.Rotation, FloatingOriginOnly);
         AfterSetPlacement(go);
-        if (SyncPhysics) Physics.SyncTransforms();
+        if (SyncPhysics)
+            Physics.SyncTransforms();
     }
 
-    public virtual void SetActive(object target, bool active) {
+    public virtual void SetActive(object target, bool active)
+    {
         var go = RequireObject(target);
-        if (!UsesGroupActivity || !GroupWorld.SetActivity(go, active, false)) go.SetActive(active);
-        if (SyncPhysics) Physics.SyncTransforms();
+        if (!UsesGroupActivity || !GroupWorld.SetActivity(go, active, false))
+            go.SetActive(active);
+        if (SyncPhysics)
+            Physics.SyncTransforms();
     }
 
     public virtual Refusal? DisableRefusal(object target) =>
         UsesGroupActivity ? GroupWorld.DisableProblemRefusal(target as GameObject) : null;
 
-    protected GameObject RequireObject(object target) {
-        if (!(target is GameObject go) || go == null) throw new InvalidOperationException(MissingTargetMessage);
+    protected GameObject RequireObject(object target)
+    {
+        if (!(target is GameObject go) || go == null)
+            throw new InvalidOperationException(MissingTargetMessage);
         return go;
     }
 
-    protected ObjectState ReadRootState(GameObject go) {
+    protected ObjectState ReadRootState(GameObject go)
+    {
         var t = go.transform;
         var position = FloatingOriginOnly ? SceneCoordinates.CheckedMap(t.position) : SceneCoordinates.MapPosition(t);
         var rotation = t.rotation;
         var active = UsesGroupActivity ? GroupWorld.ReadActivity(go, false) : go.activeSelf;
         return new ObjectState(
-            new Placement(new double[] { position.x, position.y, position.z }, new double[] { rotation.x, rotation.y, rotation.z, rotation.w }),
-            active);
+            new Placement(
+                new double[] { position.x, position.y, position.z },
+                new double[] { rotation.x, rotation.y, rotation.z, rotation.w }
+            ),
+            active
+        );
     }
 
     protected static bool Loaded([NotNullWhen(true)] GameObject? go) => go != null && SceneHierarchy.Loaded(go);
 
     protected static Component? FindCuller(Component[] components) =>
-        components.FirstOrDefault(c => {
+        components.FirstOrDefault(c =>
+        {
             var name = c != null ? c.GetType().FullName ?? "" : "";
             return name.StartsWith("Helpers.Culling.", StringComparison.Ordinal) || name == GroupWorld.SimpleCullerType;
         });
 
-    protected static Refusal? CheckStaticComponents(Component[] components, string missingScriptDetail, string rigidbodyDetail) {
-        if (SceneHierarchy.MissingScript(components)) return new Refusal(RefusalCode.Structure, missingScriptDetail);
-        if (components.Any(c => c is Rigidbody)) return new Refusal(RefusalCode.Structure, rigidbodyDetail);
+    protected static Refusal? CheckStaticComponents(
+        Component[] components,
+        string missingScriptDetail,
+        string rigidbodyDetail
+    )
+    {
+        if (SceneHierarchy.MissingScript(components))
+            return new Refusal(RefusalCode.Structure, missingScriptDetail);
+        if (components.Any(c => c is Rigidbody))
+            return new Refusal(RefusalCode.Structure, rigidbodyDetail);
         return null;
     }
 }

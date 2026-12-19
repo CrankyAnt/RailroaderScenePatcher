@@ -5,19 +5,29 @@ using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Window;
 
-internal sealed class MessageAreaFit : MonoBehaviour {
+internal sealed class MessageAreaFit : MonoBehaviour
+{
     ScrollRect? scroll;
     LayoutElement? area;
-    float minimum, maximum, applied = -1f;
+    float minimum,
+        maximum,
+        applied = -1f;
 
-    internal void Set(ScrollRect view, LayoutElement layout, float minimumHeight, float maximumHeight) {
-        scroll = view; area = layout; minimum = minimumHeight; maximum = maximumHeight;
+    internal void Set(ScrollRect view, LayoutElement layout, float minimumHeight, float maximumHeight)
+    {
+        scroll = view;
+        area = layout;
+        minimum = minimumHeight;
+        maximum = maximumHeight;
     }
 
-    void LateUpdate() {
-        if (scroll == null || scroll.content == null || area == null) return;
+    void LateUpdate()
+    {
+        if (scroll == null || scroll.content == null || area == null)
+            return;
         var wanted = Mathf.Clamp(LayoutUtility.GetPreferredHeight(scroll.content), minimum, maximum);
-        if (Mathf.Abs(wanted - applied) < 0.5f) return;
+        if (Mathf.Abs(wanted - applied) < 0.5f)
+            return;
         applied = wanted;
         area.preferredHeight = wanted;
     }

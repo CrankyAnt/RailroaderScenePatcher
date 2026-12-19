@@ -15,13 +15,24 @@ internal sealed class ObjectIdentity
 {
     const string NullReference = "Object reference not set to an instance of an object.";
 
-    enum ComponentMatch { Same, Differs, UnnamedType }
+    enum ComponentMatch
+    {
+        Same,
+        Differs,
+        UnnamedType,
+    }
 
     internal sealed class OfflineIndex
     {
         internal readonly JObject Header;
-        internal readonly Dictionary<string, List<JObject>> Paths = new Dictionary<string, List<JObject>>(StringComparer.Ordinal);
-        internal OfflineIndex(JObject header) { Header = header; }
+        internal readonly Dictionary<string, List<JObject>> Paths = new Dictionary<string, List<JObject>>(
+            StringComparer.Ordinal
+        );
+
+        internal OfflineIndex(JObject header)
+        {
+            Header = header;
+        }
     }
 
     readonly OfflineIndex offline;
@@ -33,7 +44,10 @@ internal sealed class ObjectIdentity
     readonly List<Component> components = new List<Component>();
     readonly string? mapId = Native.MapId;
 
-    internal ObjectIdentity(OfflineIndex offline) { this.offline = offline; }
+    internal ObjectIdentity(OfflineIndex offline)
+    {
+        this.offline = offline;
+    }
 
     internal JObject Index => (JObject)offline.Header.DeepClone();
 
@@ -57,13 +71,18 @@ internal sealed class ObjectIdentity
             using (var lines = new StreamReader(file))
             {
                 var header = JObject.Parse(lines.ReadLine());
-                if ((int?)header["schemaVersion"] != 1 || (string?)header["sceneFile"] != "level5"
+                if (
+                    (int?)header["schemaVersion"] != 1
+                    || (string?)header["sceneFile"] != "level5"
                     || (int?)header["buildIndex"] != 5
-                    || (string?)header["sceneAsset"] != "Assets/Scenes/BushnellWhittier-MapManager.unity")
+                    || (string?)header["sceneAsset"] != "Assets/Scenes/BushnellWhittier-MapManager.unity"
+                )
                     throw new InvalidDataException("The index must identify the extracted base-map scene.");
                 using (var asset = File.OpenRead(Path.Combine(gameDataPath, "level5")))
                     if (!string.Equals(Hash(asset), (string?)header["sceneSha256"], StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("The offline scene identity index differs from the installed level5.");
+                        throw new InvalidDataException(
+                            "The offline scene identity index differs from the installed level5."
+                        );
                 header["indexSha256"] = indexHash;
                 var index = new OfflineIndex(header);
 
@@ -75,9 +94,16 @@ internal sealed class ObjectIdentity
                     var names = (JArray?)row["path"];
                     var indexes = (JArray?)row["childIndexes"];
                     var id = (string?)row["id"];
-                    if (names == null || indexes == null) throw new InvalidDataException(NullReference);
-                    if (id == null || names.Count != indexes.Count + 1 || !long.TryParse(id, out var numericId)
-                        || numericId == 0 || !ids.Add(id) || !(row["components"] is JArray))
+                    if (names == null || indexes == null)
+                        throw new InvalidDataException(NullReference);
+                    if (
+                        id == null
+                        || names.Count != indexes.Count + 1
+                        || !long.TryParse(id, out var numericId)
+                        || numericId == 0
+                        || !ids.Add(id)
+                        || !(row["components"] is JArray)
+                    )
                         throw new InvalidDataException("Invalid or duplicate offline GameObject identity.");
                     var key = Key(names[0], indexes);
                     if (!index.Paths.TryGetValue(key, out var matches))
@@ -94,7 +120,8 @@ internal sealed class ObjectIdentity
     static string Key(params object?[] values)
     {
         var array = new JArray();
-        foreach (var value in values) array.Add(value);
+        foreach (var value in values)
+            array.Add(value);
         return array.ToString(Formatting.None);
     }
 
@@ -106,7 +133,12 @@ internal sealed class ObjectIdentity
 
     internal void Add(int id, GameObject go)
     {
-        var row = new JObject { ["status"] = "unverified", ["key"] = Key("snapshot-local", id), ["joinable"] = false };
+        var row = new JObject
+        {
+            ["status"] = "unverified",
+            ["key"] = Key("snapshot-local", id),
+            ["joinable"] = false,
+        };
         rows[id] = row;
         try
         {
@@ -139,7 +171,13 @@ internal sealed class ObjectIdentity
             var chain = new JArray(indexes);
             row["path"] = path;
             row["siblingIndexes"] = chain;
-            var hierarchyKey = Key("hierarchy", buildIndex, string.IsNullOrEmpty(asset) ? scene.name : asset, chain, path);
+            var hierarchyKey = Key(
+                "hierarchy",
+                buildIndex,
+                string.IsNullOrEmpty(asset) ? scene.name : asset,
+                chain,
+                path
+            );
             row["key"] = hierarchyKey;
             row["hierarchyKey"] = hierarchyKey;
             Increment(hierarchies, hierarchyKey);
@@ -165,12 +203,15 @@ internal sealed class ObjectIdentity
                 return;
             }
 
-            if (buildIndex != (int?)offline.Header["buildIndex"]
+            if (
+                buildIndex != (int?)offline.Header["buildIndex"]
                 || !string.Equals(asset, (string?)offline.Header["sceneAsset"], StringComparison.Ordinal)
-                || Application.unityVersion != (string?)offline.Header["unityVersion"])
+                || Application.unityVersion != (string?)offline.Header["unityVersion"]
+            )
                 return;
             var root = Key(asset, names[0]);
-            if (names.Count == 1) Increment(roots, root);
+            if (names.Count == 1)
+                Increment(roots, root);
             var childIndexes = new JArray(indexes.Skip(1));
             if (!offline.Paths.TryGetValue(Key(names[0], childIndexes), out var matches))
             {
@@ -202,7 +243,9 @@ internal sealed class ObjectIdentity
                 row["reason"] = "the duplicate path has a different local pose";
                 return;
             }
-            var componentMatch = match["components"] is JArray expected ? ComponentsMatch(go, expected) : ComponentMatch.Differs;
+            var componentMatch = match["components"] is JArray expected
+                ? ComponentsMatch(go, expected)
+                : ComponentMatch.Differs;
             if (componentMatch == ComponentMatch.UnnamedType)
             {
                 row["status"] = "unverified";
@@ -256,12 +299,17 @@ internal sealed class ObjectIdentity
         foreach (var token in expected)
         {
             var name = (string?)token;
-            if (name == null) return ComponentMatch.UnnamedType;
+            if (name == null)
+                return ComponentMatch.UnnamedType;
             var index = name.Contains(":")
                 ? actual.FindIndex(type => type.Assembly.GetName().Name + ":" + type.FullName == name)
-                : actual.FindIndex(type => type.Name == name && type.Namespace != null
-                    && type.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal));
-            if (index < 0) return ComponentMatch.Differs;
+                : actual.FindIndex(type =>
+                    type.Name == name
+                    && type.Namespace != null
+                    && type.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal)
+                );
+            if (index < 0)
+                return ComponentMatch.Differs;
             actual.RemoveAt(index);
         }
         return ComponentMatch.Same;
@@ -278,12 +326,20 @@ internal sealed class ObjectIdentity
         {
             row["generated"] = true;
             row["generator"] = cause;
-            if ((string?)row["status"] == "confirmed") Reject(row, hierarchyKey, "generated", "producer owns this runtime object");
-            if ((string?)row["status"] == "unverified") row["status"] = "generated";
+            if ((string?)row["status"] == "confirmed")
+                Reject(row, hierarchyKey, "generated", "producer owns this runtime object");
+            if ((string?)row["status"] == "unverified")
+                row["status"] = "generated";
         }
-        if ((bool?)row["joinable"] == true
-            && ((root != null && (!roots.TryGetValue(root, out var rootCount) || rootCount != 1))
-                || candidates[(string?)row["key"] ?? throw new InvalidOperationException("A joinable identity has no key.")] != 1))
+        if (
+            (bool?)row["joinable"] == true
+            && (
+                (root != null && (!roots.TryGetValue(root, out var rootCount) || rootCount != 1))
+                || candidates[
+                    (string?)row["key"] ?? throw new InvalidOperationException("A joinable identity has no key.")
+                ] != 1
+            )
+        )
             Reject(row, hierarchyKey, "ambiguous", "identity or scene root is non-unique in this census");
         if ((bool?)row["joinable"] != true && hierarchyKey != null && hierarchies[hierarchyKey] > 1)
         {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
-using System.Collections.Generic;
 using System;
+using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
@@ -9,8 +9,16 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
-public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler where TObservation : class {
-    protected PlacementTargetHandler(ITargetWorld<TObservation> world, Capability capability = Capability.Unchecked, GroundMasks? masks = null) : base(masks) {
+public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler
+    where TObservation : class
+{
+    protected PlacementTargetHandler(
+        ITargetWorld<TObservation> world,
+        Capability capability = Capability.Unchecked,
+        GroundMasks? masks = null
+    )
+        : base(masks)
+    {
         World = world ?? throw new ArgumentNullException(nameof(world));
         Capability = capability;
     }
@@ -25,33 +33,44 @@ public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler 
     public override IEnumerable<string> MapIds => World.MapIds;
     public override Capability Capability { get; }
 
-    public override IReadOnlyList<object> Resolve(TargetIdentity identity) {
-        if (identity == null || identity.Component != ComponentType || (identity.Structure != null && identity.Structure != StructureId))
+    public override IReadOnlyList<object> Resolve(TargetIdentity identity)
+    {
+        if (
+            identity == null
+            || identity.Component != ComponentType
+            || (identity.Structure != null && identity.Structure != StructureId)
+        )
             return Array.Empty<object>();
         return World.Resolve(identity) ?? Array.Empty<object>();
     }
 
-    public override void Preflight(object target) {
+    public override void Preflight(object target)
+    {
         World.Preflight(target);
         PreflightObserved(target, World.Observe(target));
     }
 
     protected virtual void PreflightObserved(object target, TObservation current) { }
 
-    public override void CheckRelationships(object target, ObjectState state) {
+    public override void CheckRelationships(object target, ObjectState state)
+    {
         base.CheckRelationships(target, state);
         if (state?.Active == false && World.DisableRefusal(target) is { } refusal)
             throw new RefusalException(refusal);
     }
 
     public override object Capture(object target) => World.Observe(target);
+
     public override ObjectState Read(object target) => RootOf(World.Observe(target));
+
     public override void Apply(object target, ObjectState state) => Masks.Write(target, () => Change(target, state));
 
-    void Change(object target, ObjectState state) {
+    void Change(object target, ObjectState state)
+    {
         BeforeApply(target);
         var before = World.Observe(target);
-        if (state.Placement != null) PlacementMath.Check(state.Placement);
+        if (state.Placement != null)
+            PlacementMath.Check(state.Placement);
         var beforeRoot = RootOf(before);
         var active = state.Active ?? beforeRoot.Active ?? true;
         Write(target, before, state.Placement, active);
@@ -62,20 +81,33 @@ public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler 
 
     protected virtual void BeforeApply(object target) { }
 
-    protected virtual void Write(object target, TObservation before, Placement? placement, bool active) {
+    protected virtual void Write(object target, TObservation before, Placement? placement, bool active)
+    {
         var wasActive = RootOf(before).Active;
-        if (active && wasActive != true) World.SetActive(target, true);
-        if (placement != null) World.SetPlacement(target, placement);
-        if (!active && wasActive != false) World.SetActive(target, false);
+        if (active && wasActive != true)
+            World.SetActive(target, true);
+        if (placement != null)
+            World.SetPlacement(target, placement);
+        if (!active && wasActive != false)
+            World.SetActive(target, false);
     }
 
-    protected virtual void VerifyAfterApply(object target, TObservation before, Placement? expectedPlacement, bool expectedActive, TObservation after) {
+    protected virtual void VerifyAfterApply(
+        object target,
+        TObservation before,
+        Placement? expectedPlacement,
+        bool expectedActive,
+        TObservation after
+    )
+    {
         var difference = VerifyRoot(RootOf(after), expectedPlacement, expectedActive)
             ?? VerifyExtra(target, before, after, restoring: false);
-        if (difference != null) throw new InvalidOperationException(VerifyFailurePrefix + difference);
+        if (difference != null)
+            throw new InvalidOperationException(VerifyFailurePrefix + difference);
     }
 
-    protected static string? VerifyRoot(ObjectState afterRoot, Placement? expectedPlacement, bool expectedActive) {
+    protected static string? VerifyRoot(ObjectState afterRoot, Placement? expectedPlacement, bool expectedActive)
+    {
         if (!PlacementMath.SamePlacement(afterRoot.Placement, expectedPlacement))
             return "its placement does not match the requested placement";
         if (afterRoot.Active != expectedActive)
@@ -83,21 +115,31 @@ public abstract class PlacementTargetHandler<TObservation> : SceneTargetHandler 
         return null;
     }
 
-    protected virtual string? VerifyExtra(object target, TObservation before, TObservation after, bool restoring) => null;
+    protected virtual string? VerifyExtra(object target, TObservation before, TObservation after, bool restoring) =>
+        null;
+
     protected virtual bool CanRestore(TObservation current, TObservation captured) => true;
 
-    public override bool Restore(object target, object snapshot) => Masks.Restore(target, () => Restored(target, (TObservation)snapshot));
+    public override bool Restore(object target, object snapshot) =>
+        Masks.Restore(target, () => Restored(target, (TObservation)snapshot));
 
-    bool Restored(object target, TObservation captured) {
-        try {
+    bool Restored(object target, TObservation captured)
+    {
+        try
+        {
             var current = World.Observe(target);
-            if (!CanRestore(current, captured)) return false;
+            if (!CanRestore(current, captured))
+                return false;
             var root = RootOf(captured);
             var active = root.Active != false;
             Write(target, current, root.Placement, active);
             var after = World.Observe(target);
             return VerifyRoot(RootOf(after), root.Placement, active) == null
                 && VerifyExtra(target, captured, after, restoring: true) == null;
-        } catch { return false; }
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System;
 using Helpers.Culling;
 using Map.Runtime.MaskComponents;
 using RailroaderScenePatcher.Core.Editing;
@@ -15,7 +15,8 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
+internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>
+{
     readonly NativeTerrainWorld? terrain;
 
     public override FamilyId FamilyId => FamilyId.LocationSign;
@@ -31,25 +32,30 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
 
     internal LocationSignFamily() { }
 
-    LocationSignFamily(NativeTerrainWorld terrain) {
+    LocationSignFamily(NativeTerrainWorld terrain)
+    {
         this.terrain = terrain ?? throw new ArgumentNullException(nameof(terrain));
     }
 
-    public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context) {
+    public override SceneTargetHandler CreateHandler(FamilyRegistrationContext context)
+    {
         _ = ModScenePatchFiles.MapIds();
-        if (!SceneCoordinates.Available) throw new InvalidOperationException("Location sign prerequisites unavailable");
+        if (!SceneCoordinates.Available)
+            throw new InvalidOperationException("Location sign prerequisites unavailable");
         SceneCoordinates.RequireSharedMember();
         CullingAccess.RequireRendererCuller();
         CullingAccess.RequireManagerSpheres();
         TerrainMaskAccess.RequireBoardTerrainMembers();
-        if (context.TerrainWorld == null) throw new InvalidOperationException("Location sign prerequisites unavailable");
+        if (context.TerrainWorld == null)
+            throw new InvalidOperationException("Location sign prerequisites unavailable");
         var world = new LocationSignFamily(context.TerrainWorld);
         var handler = new LocationSigns(world, context.TerrainWorld);
         context.LocationSigns = handler;
         return handler;
     }
 
-    public override void OnUnavailable(FamilyRegistrationContext context, string reason) {
+    public override void OnUnavailable(FamilyRegistrationContext context, string reason)
+    {
         var message = "The patcher couldn't prepare to change location signs: " + reason;
         context.SetStatus?.Invoke(message);
         context.Report?.Invoke("capability", message + ". " + PatcherLog.ReportToAuthor);
@@ -57,63 +63,101 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation> {
     }
 
     protected override bool MatchesTarget(GameObject go) =>
-        go.GetComponent<RendererCuller>() != null && go.GetComponent<CircleMapMask>() != null && NativeSceneObjects.InScope(go);
+        go.GetComponent<RendererCuller>() != null
+        && go.GetComponent<CircleMapMask>() != null
+        && NativeSceneObjects.InScope(go);
 
-    protected override Refusal? ObserveRefusal(GameObject target, FamilyObservationContext context) {
+    protected override Refusal? ObserveRefusal(GameObject target, FamilyObservationContext context)
+    {
         if (context.LocationSignAvailable != null && !context.LocationSignAvailable())
             return new Refusal(RefusalCode.State, "You can't edit location signs");
         return base.ObserveRefusal(target, context);
     }
 
     protected override Refusal? CheckTarget(GameObject? board) =>
-        board == null ? new Refusal(RefusalCode.Scene, "The location sign's scene isn't loaded") : LocationSigns.RefusalDetail(ReadFacts(board));
+        board == null
+            ? new Refusal(RefusalCode.Scene, "The location sign's scene isn't loaded")
+            : LocationSigns.RefusalDetail(ReadFacts(board));
 
     protected override BoardObservation ObserveObject(GameObject board) =>
         new BoardObservation(ReadRootState(board), ReadFacts(board), ReadRegistration(board));
 
-    protected override void AfterSetPlacement(GameObject board) {
-        if (!board.activeSelf) return;
+    protected override void AfterSetPlacement(GameObject board)
+    {
+        if (!board.activeSelf)
+            return;
         board.GetComponent<RendererCuller>().RequestUpdateCullingPosition();
         board.GetComponent<CircleMapMask>().Rebuild();
     }
 
-    static BoardFacts ReadFacts(GameObject board) {
+    static BoardFacts ReadFacts(GameObject board)
+    {
         var cull = board.GetComponent<RendererCuller>();
         var masks = board.GetComponents<CircleMapMask>();
-        return new BoardFacts(board.scene.name, SceneHierarchy.PathOf(board.transform), Loaded(board),
-            board.transform.parent == null || board.transform.parent.gameObject.activeInHierarchy, cull != null, cull != null && cull.enabled,
-            masks.Length, masks.Length != 0 && masks.All(m => m.enabled), masks.Any(m => m.flattenHeightmap), Unexpected(board, cull, masks), board.transform.parent);
+        return new BoardFacts(
+            board.scene.name,
+            SceneHierarchy.PathOf(board.transform),
+            Loaded(board),
+            board.transform.parent == null || board.transform.parent.gameObject.activeInHierarchy,
+            cull != null,
+            cull != null && cull.enabled,
+            masks.Length,
+            masks.Length != 0 && masks.All(m => m.enabled),
+            masks.Any(m => m.flattenHeightmap),
+            Unexpected(board, cull, masks),
+            board.transform.parent
+        );
     }
 
-    static string? Unexpected(GameObject board, RendererCuller? cull, CircleMapMask[] masks) {
-        foreach (var component in board.GetComponentsInChildren<Component>(true)) {
-            if (component == null) return "a missing script";
-            if (ReferenceEquals(component, cull) || masks.Contains(component) || component is Transform) continue;
+    static string? Unexpected(GameObject board, RendererCuller? cull, CircleMapMask[] masks)
+    {
+        foreach (var component in board.GetComponentsInChildren<Component>(true))
+        {
+            if (component == null)
+                return "a missing script";
+            if (ReferenceEquals(component, cull) || masks.Contains(component) || component is Transform)
+                continue;
             var type = component.GetType();
-            if ((type.FullName ?? "").StartsWith("Track.", StringComparison.Ordinal)) return type.FullName;
-            if (component is MaskComponentBase || component is RendererCuller || component is CullingManager.ICullingEventHandler) return type.FullName;
+            if ((type.FullName ?? "").StartsWith("Track.", StringComparison.Ordinal))
+                return type.FullName;
+            if (
+                component is MaskComponentBase
+                || component is RendererCuller
+                || component is CullingManager.ICullingEventHandler
+            )
+                return type.FullName;
         }
         return null;
     }
 
-    BoardRegistration ReadRegistration(GameObject board) {
+    BoardRegistration ReadRegistration(GameObject board)
+    {
         var world = terrain ?? throw new InvalidOperationException("Location sign prerequisites unavailable");
         double[]? sphere = null;
         var current = CullingAccess.Token(board.GetComponent<RendererCuller>());
-        if (current != null && !current.IsRemoved) {
+        if (current != null && !current.IsRemoved)
+        {
             var index = current.Index;
             var all = CullingAccess.Spheres(current.Manager);
-            if (all == null || index < 0 || index >= all.Length) throw new InvalidOperationException("Culling sphere index out of range");
+            if (all == null || index < 0 || index >= all.Length)
+                throw new InvalidOperationException("Culling sphere index out of range");
             var center = SceneCoordinates.CheckedMap(all[index].position);
             sphere = new double[] { center.x, center.y, center.z };
         }
         var centers = new List<double[]>();
         var missing = 0;
-        foreach (var component in board.GetComponents<CircleMapMask>()) {
-            var keys = TerrainMaskAccess.ModifierKeys(component) ?? throw new InvalidOperationException("The location sign's terrain registrations are unavailable");
-            foreach (var key in keys.ToArray()) {
+        foreach (var component in board.GetComponents<CircleMapMask>())
+        {
+            var keys = TerrainMaskAccess.ModifierKeys(component)
+                ?? throw new InvalidOperationException("The location sign's terrain registrations are unavailable");
+            foreach (var key in keys.ToArray())
+            {
                 var found = world.StoredMask(key);
-                if (found == null) { missing++; continue; }
+                if (found == null)
+                {
+                    missing++;
+                    continue;
+                }
                 var bounds = found.Bounds;
                 centers.Add(new double[] { bounds.center.x, bounds.center.y, bounds.center.z });
             }
