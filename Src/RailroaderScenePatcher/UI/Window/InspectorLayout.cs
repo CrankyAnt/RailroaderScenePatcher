@@ -582,7 +582,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         if (moveBlock != null) placementMode = SupportedEdits.NumericMode;
         if (selected.Family == StarterPlacements.Family) {
             var point = Inspected.TrackPoint;
-            ScenePatcherUi.Field(builder, "Track point", point == null ? "None: " + (Inspected.FocusUnavailable ?? StarterPlacements.NoTrackPoint) : String.Join(", ", point.Select(ShownNumber.Text)))
+            ScenePatcherUi.Field(builder, "Track point", point == null ? "None: " + (Inspected.FocusUnavailable ?? StarterPlacements.NoTrackPoint) : String.Join(", ", point.Select(DisplayText.Number)))
                 .Tooltip("Track point", "Where the start setup places the front of this marker's car cut, in map coordinates. Focus goes here.");
         }
         var groupCenter = Inspected.GroupPiece != null;
@@ -629,7 +629,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             var offered = World.ChoosingSnap && World.Pending is { } offer ? act.Find(offer.Candidate) : null;
             ScenePatcherUi.Field(builder, "Target", World.PreparedSnap != null ? ReferenceReadout.Selection(World.PreparedSnap.Identity, ReferenceStatus.Observed)
                 : offered != null ? "Candidate: " + ReferenceReadout.Selection(offered.Choice.Identity, ReferenceStatus.Observed) : "None");
-            ScenePatcherUi.Field(builder, "Position", World.PreparedSnap == null ? "None" : String.Join(", ", World.PreparedSnap.Placement.Position.Select(ShownNumber.Text)));
+            ScenePatcherUi.Field(builder, "Position", World.PreparedSnap == null ? "None" : String.Join(", ", World.PreparedSnap.Placement.Position.Select(DisplayText.Number)));
             ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + (World.PreparedSnap != null ? "Click Apply to move the object to this position."
                 : offered != null ? "Click Confirm to select this candidate, then click Apply to move the object."
                 : World.ChoosingSnap ? "Select a track or endpoint in the world."
@@ -640,7 +640,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
             var picked = FollowTarget();
             if (following != null) {
                 ScenePatcherUi.Field(builder, "Following", ScenePatcherUi.Breakable(ReferenceReadout.FollowAnchor(following.Anchor, InspectorActions.FollowStatus(following.Anchor))));
-                ScenePatcherUi.Field(builder, "Offset", String.Join(", ", following.Offset.Select(ShownNumber.Text)));
+                ScenePatcherUi.Field(builder, "Offset", String.Join(", ", following.Offset.Select(DisplayText.Number)));
             }
             if (picked != null) ScenePatcherUi.Field(builder, "Picked", ScenePatcherUi.Breakable(ReferenceReadout.Selection(picked.Identity, ReferenceStatus.Observed)));
             if (following == null && picked == null) ScenePatcherUi.Field(builder, "Following", "Nothing");
@@ -861,7 +861,7 @@ internal sealed class InspectorLayout(ScenePatcherUi ui, Func<InspectorSnapshot>
         try {
             if (act.TryGizmoPlacement(out var map, out var rotation)) {
                 var angles = rotation.eulerAngles;
-                values = new[] { map.x, map.y, map.z, angles.x, angles.y, angles.z }.Select(v => ShownNumber.Text(v)).ToArray();
+                values = new[] { map.x, map.y, map.z, angles.x, angles.y, angles.z }.Select(v => DisplayText.Number(v)).ToArray();
             } else if (selected.Position.Count == 3 && selected.Rotation.Count == 4) values = act.CurrentPlacement();
         } catch { }
         if (values == null) return;

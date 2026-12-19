@@ -122,7 +122,7 @@ internal sealed class InventoryPresentationState {
     internal static string Name(SceneObservation entry) => entry.GroupPath != null ? SceneObjectRules.PartName(entry.GroupPath, entry.Identity.Path)
         : entry.DisplayName == Last(entry.Identity.Path) && SharedPathNames.TryGetValue(entry, out var numbered) ? numbered : entry.DisplayName;
     internal static IReadOnlyDictionary<SceneObservation, string> SharedPathNames = new Dictionary<SceneObservation, string>();
-    internal static string Numbered(string name, int number) => name + " (" + ShownNumber.Text(number) + ")";
+    internal static string Numbered(string name, int number) => name + " (" + DisplayText.Number(number) + ")";
     internal static IReadOnlyDictionary<OutlineNode, string> DistinctLabels(IEnumerable<OutlineNode>? siblings) {
         var labels = new Dictionary<OutlineNode, string>();
         foreach (var same in (siblings ?? Enumerable.Empty<OutlineNode>()).Where(node => node?.Row != null).GroupBy(node => node.Label, StringComparer.Ordinal).Where(g => g.Count() > 1)) {
@@ -269,7 +269,7 @@ internal sealed class InventoryPresentationState {
 
     internal static string ConstructionUse(IEnumerable<ObservedReference> segments, bool stale) =>
         "The game shows or hides parts of this bridge, such as its steel and abutments, by the construction state of "
-        + Prose.Join(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
+        + DisplayText.List(segments.Select(s => ReferenceReadout.Id(ReferenceKind.Segment, s.Id, ReferenceReadout.Current(s.Status, stale)))) + ".";
 
     internal static InGameUse GroundMaskUse(InGameUse use, bool part, bool hasMask, bool roadBridge = false) {
         if (roadBridge && !part && use.Decorative == DecorativeUse.Group)

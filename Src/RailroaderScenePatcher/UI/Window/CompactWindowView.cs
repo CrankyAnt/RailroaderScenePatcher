@@ -238,7 +238,7 @@ internal sealed class CompactWindowView(ScenePatcherUi ui, InspectorLayout inspe
         var point = reads.TrackPoint();
         var pointText = point == null
             ? "None (" + (reads.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
-            : EnteredEditValues.RunningLine(EnteredEditValues.Axes, point.Select(ShownNumber.Text).ToArray(), EnteredEditValues.PlacementUnits[0]);
+            : EnteredEditValues.RunningLine(EnteredEditValues.Axes, point.Select(DisplayText.Number).ToArray(), EnteredEditValues.PlacementUnits[0]);
         ScenePatcherUi.Line(builder, "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText), "Track point",
             "Map coordinates where the start setup places the front of the car cut: " + pointText + ". Moving the marker object won't change this point.", ScenePatcherUi.LineHeight);
         var picked = worldInteraction.HasPickedBinding;

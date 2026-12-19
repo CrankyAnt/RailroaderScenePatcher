@@ -281,11 +281,11 @@ public static class ObjectMarkingGeometry {
         Note(decisions, kept.PieceNotes);
         var distance = Length(Gaps(bounds, new WorldBox(camera, camera)));
         if (kept.Spread) {
-            foreach (var box in piece) decisions?.Add(new BoxDecision(box, "Can't draw a frame because the gaps between sets of boxes exceed " + ShownNumber.Text(SpreadGap) + " m."));
+            foreach (var box in piece) decisions?.Add(new BoxDecision(box, "Can't draw a frame because the gaps between sets of boxes exceed " + DisplayText.Number(SpreadGap) + " m."));
             return new ObjectMarkingFrame(null, distance, null, bounds);
         }
         if (!(distance <= frameDistance)) {
-            foreach (var box in piece) decisions?.Add(new BoxDecision(box, "Used for the marker, but too far away for a frame at " + ShownNumber.Text(distance) + " m."));
+            foreach (var box in piece) decisions?.Add(new BoxDecision(box, "Used for the marker, but too far away for a frame at " + DisplayText.Number(distance) + " m."));
             return new ObjectMarkingFrame(null, distance, null, bounds, piece, kept.Uncut());
         }
         if (decisions == null && kept.Reach is { } reach && OutsideView(reach, project)) return new ObjectMarkingFrame(null, distance, null, bounds, piece);
@@ -428,7 +428,7 @@ public static class ObjectMarkingGeometry {
         var d = Math.Abs(first.X) + Math.Abs(first.Z) > 1e-6 * (Length(first) + 1e-12) ? first : second;
         var yaw = Math.Atan2(-d.Z, d.X) * 180 / Math.PI;
         yaw = ((yaw % 180) + 180) % 180;
-        return ShownNumber.Text(yaw) + " degrees";
+        return DisplayText.Number(yaw) + " degrees";
     }
     public static string Yaw(IReadOnlyList<WorldPoint>? box) => box == null || box.Count != 8 ? "none" : Yaw(EdgeOf(box, 1), EdgeOf(box, 4));
     internal static WorldPoint EdgeOf(IReadOnlyList<WorldPoint> box, int bit) => new WorldPoint(box[bit].X - box[0].X, box[bit].Y - box[0].Y, box[bit].Z - box[0].Z);

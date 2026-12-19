@@ -187,7 +187,7 @@ public static class StarterCutRule {
         return null;
     }
 
-    static string Cars(StarterCut cut) => (cut.Placement.Cars.Count == 0 ? "no cars" : String.Join(", ", cut.Placement.Cars)) + ", " + ShownNumber.Text(cut.Length) + " m";
+    static string Cars(StarterCut cut) => (cut.Placement.Cars.Count == 0 ? "no cars" : String.Join(", ", cut.Placement.Cars)) + ", " + DisplayText.Number(cut.Length) + " m";
 }
 
 public sealed class StarterReading {

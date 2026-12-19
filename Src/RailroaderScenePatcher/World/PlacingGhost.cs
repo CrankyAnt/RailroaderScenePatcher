@@ -62,7 +62,7 @@ internal sealed class PlacingGhost {
         foreach (var prop in Props(from).Where(p => Kept(p.transform) && Active(p, from.transform, culled) && Unloaded(p)))
             if (Load(prop, frame, ghost)) loads++;
         if (count == 0 && loads == 0) PatcherLog.Debug("The placing ghost for " + from.name + " has no mesh to show. Only the pointer marker appears.");
-        else if (count != 0) PatcherLog.Debug(() => "The placing ghost for " + from.name + " shows " + count + (count == 1 ? " mesh" : " meshes") + ", at most " + ShownNumber.Text(Reach(ghost)) + " m across the ground from the pointer.");
+        else if (count != 0) PatcherLog.Debug(() => "The placing ghost for " + from.name + " shows " + count + (count == 1 ? " mesh" : " meshes") + ", at most " + DisplayText.Number(Reach(ghost)) + " m across the ground from the pointer.");
     }
     bool AddUngeneratedPad(TrackCurveMeshBuilder pad, Matrix4x4 frame, GameObject ghost) {
         try {

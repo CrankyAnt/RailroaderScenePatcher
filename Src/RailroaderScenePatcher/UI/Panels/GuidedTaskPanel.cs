@@ -223,7 +223,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
                 var prepared = worldInteraction.PreparedSnap;
                 ScenePatcherUi.Field(builder, "Snap target", prepared == null ? "Select a track or endpoint in the world and click Confirm."
                     : ScenePatcherUi.Breakable(ReferenceReadout.Selection(prepared.Identity, ReferenceStatus.Observed)));
-                if (prepared != null) ScenePatcherUi.Field(builder, "Position", String.Join(", ", prepared.Placement.Position.Select(ShownNumber.Text)));
+                if (prepared != null) ScenePatcherUi.Field(builder, "Position", String.Join(", ", prepared.Placement.Position.Select(DisplayText.Number)));
                 break;
             case GuidedTaskKind.Activity:
                 ui.TwoSegmentSwitch(builder, "Enabled", guidedFlag, () => SetFlag(true), null, "Disabled", !guidedFlag, () => SetFlag(false), null, compact: true);
@@ -315,7 +315,7 @@ internal sealed class GuidedTaskPanel(ScenePatcherUi ui, Func<SceneObservation?>
         if (intended && guided.Kind == GuidedTaskKind.DetachBinding) { ScenePatcherUi.Field(builder, "Track binding", "Detached"); return; }
         if (guided.Kind == GuidedTaskKind.Placement || guided.Kind == GuidedTaskKind.Snap) {
             ScenePatcherUi.Field(builder, "Position X, Y, Z (m)", intended && guided.Kind == GuidedTaskKind.Snap
-                ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(ShownNumber.Text))
+                ? guidedSnap == null ? "No snap target" : String.Join(", ", guidedSnap.Placement.Position.Select(DisplayText.Number))
                 : String.Join(", ", values.Take(3)));
             ScenePatcherUi.Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
             if (intended && guided.Kind == GuidedTaskKind.Snap) ScenePatcherUi.Field(builder, "Snap target", ScenePatcherUi.Breakable(ReferenceReadout.Selection(guidedSnap?.Identity, ReferenceStatus.Observed)));

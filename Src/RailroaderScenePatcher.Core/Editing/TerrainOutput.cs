@@ -108,7 +108,7 @@ public sealed class TerrainOutput : IDisposable {
     internal bool WorkingSince(long revision) =>
         work.Values.Any(item => item.Revision > revision && item.Error == null && item.Outstanding.Count != 0);
     public void Dispose() { world.TileBuilt -= built; work.Clear(); }
-    static string Text(double v) => ShownNumber.Text(v);
+    static string Text(double v) => DisplayText.Number(v);
     static (long X, long Z) CoalescedTile(double[] position) =>
         ((long)Math.Round(position[0] * 10, MidpointRounding.AwayFromZero), (long)Math.Round(position[2] * 10, MidpointRounding.AwayFromZero));
 }

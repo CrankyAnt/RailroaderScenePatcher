@@ -39,7 +39,7 @@ public static class PadDistance {
     }
 
     public static string CannotBuild(TrackLocation location, double? padLength) =>
-        "The game can't build " + (padLength == null ? "the pad" : "this " + ShownNumber.Text(padLength.Value) + " m pad") + " at " + location.Display
+        "The game can't build " + (padLength == null ? "the pad" : "this " + DisplayText.Number(padLength.Value) + " m pad") + " at " + location.Display
         + ". This can happen when the pad extends onto a short neighboring segment. Move the pad along the track";
 
     public static TrackLocation? Start(ISegmentGeometry geometry, string? segment, TrackLocation? entered) {
@@ -86,7 +86,7 @@ internal static class PadBindingWindow {
     }
 
     internal static string? SegmentLength(string? segment, double? length) =>
-        String.IsNullOrWhiteSpace(segment) ? null : length == null ? "Segment not found" : "Segment length " + ShownNumber.Text(length.Value) + " m";
+        String.IsNullOrWhiteSpace(segment) ? null : length == null ? "Segment not found" : "Segment length " + DisplayText.Number(length.Value) + " m";
 
     internal static string? MarkedEnds(bool fieldEdited, bool dragging, string? segment) {
         var marked = segment?.Trim();
@@ -103,7 +103,7 @@ internal static class PadBindingWindow {
         if (fields == null || fields.Count < 3 || length is not double full
             || !EnteredEditValues.TryParseNumber((fields[2] ?? "").Trim(), out var distance) || !IsPadEndBOnSegment(end, distance, full))
             return PadStoredFromEndA;
-        return "The patcher stores the same location as " + ShownNumber.Text(PadDistance.FromEndA(new TrackLocation("", "b", distance), full).Distance) + " m from End A.";
+        return "The patcher stores the same location as " + DisplayText.Number(PadDistance.FromEndA(new TrackLocation("", "b", distance), full).Distance) + " m from End A.";
     }
 
     internal static TrackLocation StoredBinding(TrackLocation entered, bool pad, double? length) =>

@@ -79,7 +79,7 @@ public static class CircuitWarnings {
                 var needed = speed * MetresPerSecondPerMph * time;
                 if (length >= needed - Tolerance) continue;
                 found.Add(new CircuitWarning(CircuitWarningKind.ApproachShort, CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role]) + " is " + Meters(length) + " long. It needs another " + Meters(needed - length) + ". A train at line speed travels " + Meters(needed)
-                    + " during the lights warning time of " + ShownNumber.Text(Math.Round(time, 1)) + " s. The check uses " + speed + " mph "
+                    + " during the lights warning time of " + DisplayText.Number(Math.Round(time, 1)) + " s. The check uses " + speed + " mph "
                     + (ownLimit ? "because it's the lowest speed limit on the span." : "as the default for track without a speed limit of its own.")
                     + " At that speed, the crossing warns too late. To extend this approach span, click "
                     + (role == 0 ? "Pick start" : "Pick end") + ", click the track farther from the crossing, then click Confirm.") {
@@ -99,6 +99,6 @@ public static class CircuitWarnings {
     static bool Covers((double From, double To) island, double center, double width) =>
         island.From <= center - width / 2 + Tolerance && island.To >= center + width / 2 - Tolerance;
     static (double From, double To) Extent(double center, double width) => (center - width / 2, center + width / 2);
-    static string Range(double from, double to) => ShownNumber.Text(Math.Round(from, 1)) + " to " + Meters(to);
-    static string Meters(double value) => ShownNumber.Text(Math.Round(value, 1)) + " m";
+    static string Range(double from, double to) => DisplayText.Number(Math.Round(from, 1)) + " to " + Meters(to);
+    static string Meters(double value) => DisplayText.Number(Math.Round(value, 1)) + " m";
 }

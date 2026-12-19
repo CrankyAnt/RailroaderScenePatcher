@@ -149,7 +149,7 @@ internal sealed class MarkerStateEditor {
         if (lengths.Count == 0) return "Track segment " + location.Segment + " is missing";
         if (lengths.Count > 1) return "Track segment " + location.Segment + " is ambiguous";
         if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
-            return "Distance " + ShownNumber.Text(location.Distance) + " m lies outside segment " + location.Segment + " (" + ShownNumber.Text(lengths[0]) + " m)";
+            return "Distance " + DisplayText.Number(location.Distance) + " m lies outside segment " + location.Segment + " (" + DisplayText.Number(lengths[0]) + " m)";
         return null;
     }
 

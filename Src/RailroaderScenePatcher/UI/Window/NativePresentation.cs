@@ -721,8 +721,8 @@ internal sealed class NativePresentation : IDisposable {
     string WindowState(string reason) {
         var bounds = window == null ? Rect.zero : WindowGeometry.Bounds((RectTransform)window.transform);
         return "Scene Patcher window " + reason + ": " + (IsOpen ? "open" : "closed") + ", object " + (window != null && window.gameObject.activeInHierarchy ? "active" : "inactive")
-            + ", at " + ShownNumber.Text(bounds.x) + ", " + ShownNumber.Text(bounds.y) + " size " + ShownNumber.Text(bounds.width) + " x " + ShownNumber.Text(bounds.height)
-            + " on a screen of " + ShownNumber.Text(Screen.width) + " x " + ShownNumber.Text(Screen.height) + ".";
+            + ", at " + DisplayText.Number(bounds.x) + ", " + DisplayText.Number(bounds.y) + " size " + DisplayText.Number(bounds.width) + " x " + DisplayText.Number(bounds.height)
+            + " on a screen of " + DisplayText.Number(Screen.width) + " x " + DisplayText.Number(Screen.height) + ".";
     }
 
     void EntryClicked() {

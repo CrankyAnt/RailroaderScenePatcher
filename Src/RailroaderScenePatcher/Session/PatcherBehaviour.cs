@@ -1320,7 +1320,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
 
     string[]? CurrentPlacement() {
         var values = PlacementValues();
-        return values == null ? null : values.Select(ShownNumber.Text).ToArray();
+        return values == null ? null : values.Select(DisplayText.Number).ToArray();
     }
     double[]? PlacementValues() {
         if (Selected == null || Selected.Position.Count != 3 || Selected.Rotation.Count != 4) return null;
@@ -1368,7 +1368,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable {
     }
     string[] CurrentBinding() {
         var at = Selected?.MarkerLocation;
-        return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, ShownNumber.Text(at.Distance) };
+        return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, DisplayText.Number(at.Distance) };
     }
 
     void BeginEdit() { EndWorldEditAction(); presentation?.ClearFocus(); }

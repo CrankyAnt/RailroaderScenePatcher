@@ -218,7 +218,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     const string RemoveAllName = "Remove all modifications";
 
     public static string DisplayItem(string item) => item == NativeData ? "map data" : item == Metadata ? "patcher dependency" : item;
-    public static string OutstandingWriteList(IReadOnlyList<string> outstanding) => Prose.Join(outstanding.Select(DisplayItem));
+    public static string OutstandingWriteList(IReadOnlyList<string> outstanding) => DisplayText.List(outstanding.Select(DisplayItem));
 
     readonly PatchEngine engine;
     readonly SceneTargetHandler scene;

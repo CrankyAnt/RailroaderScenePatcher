@@ -45,7 +45,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler {
         if (!(length > 0) || Single.IsInfinity(length)) throw new InvalidPatchDefinitionException(InvalidLength);
         return length;
     }
-    public static string DisplayLength(double? value) => value.HasValue ? ShownNumber.Text(value.Value) : "unknown";
+    public static string DisplayLength(double? value) => value.HasValue ? DisplayText.Number(value.Value) : "unknown";
     readonly ICrossingPadWorld padWorld;
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string?> unsettled = new System.Runtime.CompilerServices.ConditionalWeakTable<object, string?>();
     public CrossingPadScene(ICrossingPadWorld world, Capability capability, GroundMasks? masks = null)

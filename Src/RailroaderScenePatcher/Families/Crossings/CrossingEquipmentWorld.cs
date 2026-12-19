@@ -124,7 +124,7 @@ internal sealed class CrossingEquipmentWorld : GroupWorldAdapter {
         foreach (var region in GroupWorld.OwnSpheres(owner)) {
             var holder = region.Owner as GameObject;
             if (holder == null || !go.transform.IsChildOf(holder.transform)) continue;
-            lines.Add("Own culling sphere at " + SceneHierarchy.PathOf(holder.transform) + ": " + (region.Centre == null ? "awaiting registration" : "center " + String.Join(", ", region.Centre.Select(ShownNumber.Text)) + "; radius " + ShownNumber.Text(region.Radius)) + "; shows object: " + region.Shows);
+            lines.Add("Own culling sphere at " + SceneHierarchy.PathOf(holder.transform) + ": " + (region.Centre == null ? "awaiting registration" : "center " + String.Join(", ", region.Centre.Select(DisplayText.Number)) + "; radius " + DisplayText.Number(region.Radius)) + "; shows object: " + region.Shows);
         }
         if (lines.Count == 0) lines.Add("Culling membership: no culler found for this object or any object between it and its crossing controller");
         return lines;

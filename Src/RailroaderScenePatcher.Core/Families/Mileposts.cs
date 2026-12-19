@@ -28,7 +28,7 @@ public sealed class MilepostState {
         if (before == null) return null;
         if (Prefix != before.Prefix) return "prefix " + before.Prefix + " -> " + Prefix;
         if (Origin != before.Origin) return "origin flag changed";
-        if (Mileage != before.Mileage) return "mile value " + ShownNumber.Text(before.Mileage) + " -> " + ShownNumber.Text(Mileage);
+        if (Mileage != before.Mileage) return "mile value " + DisplayText.Number(before.Mileage) + " -> " + DisplayText.Number(Mileage);
         if (Text != before.Text) return "display text " + before.Text + " -> " + Text;
         if (before.ActiveInHierarchy && RenderedText != before.RenderedText) return "rendered text " + before.RenderedText + " -> " + RenderedText;
         if (Model != before.Model) return "model changed";

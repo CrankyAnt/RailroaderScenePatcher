@@ -21,7 +21,7 @@ public sealed class SpanRange {
         ? From.Segment + " end " + From.End + " " + Number(From.Distance) + " to " + Number(To.Distance) + " m"
         : End(From) + " to " + End(To);
     static string End(TrackLocation location) => location.Segment + " end " + location.End + " " + Number(location.Distance) + " m";
-    static string Number(double value) => ShownNumber.Text(value);
+    static string Number(double value) => DisplayText.Number(value);
 }
 public enum CircuitKind { Native, Tracks, Detached, Added }
 /// <summary>Identifies a circuit of a crossing: a native circuit by its island span ID, a detection addition by its supplying scene patch file and addition ID.</summary>
@@ -405,7 +405,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable {
             if (lengths.Count == 0) return "track segment " + location.Segment + " is missing";
             if (lengths.Count > 1) return "track segment " + location.Segment + " is ambiguous";
             if (Double.IsNaN(location.Distance) || location.Distance < 0 || location.Distance > lengths[0] + TrackLocation.DistanceTolerance)
-                return "distance " + ShownNumber.Text(location.Distance) + " lies outside segment " + location.Segment;
+                return "distance " + DisplayText.Number(location.Distance) + " lies outside segment " + location.Segment;
         }
         if (TrackLocation.Same(range.From, range.To)) return "the selected track has no length";
         return null;

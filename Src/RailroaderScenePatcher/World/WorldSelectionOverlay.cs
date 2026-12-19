@@ -1389,7 +1389,7 @@ internal sealed class WorldSelectionOverlay(Func<IReadOnlyList<SceneObservation>
         }));
         foreach (var entry in entries) PatcherLog.Debug(entry);
     }
-    static string Number(double value) => ShownNumber.Text(value);
+    static string Number(double value) => DisplayText.Number(value);
     static string VectorText(Vector3 v) => Number(v.x) + "/" + Number(v.y) + "/" + Number(v.z);
     static bool InFront(Camera camera, Vector3 point) => point.z >= camera.nearClipPlane && point.z <= camera.farClipPlane;
 

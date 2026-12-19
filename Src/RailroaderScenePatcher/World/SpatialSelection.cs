@@ -111,7 +111,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene {
             var nodeIdentity = SelectionIdentity.Graph(kind, node.id);
             var point = node.Position;
             return new SpatialCandidate(new SelectionCandidate(node, nodeIdentity, ReferenceReadout.Selection(nodeIdentity, ReferenceStatus.Observed), Coordinates(point)),
-                Finite(point) ? new[] { point } : Array.Empty<Vector3>(), "Map position: x=" + ShownNumber.Text(point.x) + ", y=" + ShownNumber.Text(point.y) + ", z=" + ShownNumber.Text(point.z));
+                Finite(point) ? new[] { point } : Array.Empty<Vector3>(), "Map position: x=" + DisplayText.Number(point.x) + ", y=" + DisplayText.Number(point.y) + ", z=" + DisplayText.Number(point.z));
         }
 
         if (!(member is TrackSegment segment) || String.IsNullOrWhiteSpace(segment.id)) return null;

@@ -46,7 +46,7 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry {
         var at = anchor.Location ?? throw new InvalidOperationException("Track " + anchor + " has no track location");
         var segment = shared.GetSegment(at.Segment) ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing segment");
         var length = segment.GetLength();
-        if (at.Distance > length + 0.001) throw new InvalidOperationException("Track " + anchor + " gives a distance of " + ShownNumber.Text(at.Distance) + " m, beyond the segment's length of " + ShownNumber.Text(length) + " m");
+        if (at.Distance > length + 0.001) throw new InvalidOperationException("Track " + anchor + " gives a distance of " + DisplayText.Number(at.Distance) + " m, beyond the segment's length of " + DisplayText.Number(length) + " m");
         var native = new Location(segment, (float)at.Distance, at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B);
         var result = shared.GetPositionRotation(native);
         return Pose(result.Position, result.Rotation, anchor);

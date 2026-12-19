@@ -240,7 +240,7 @@ internal sealed class CompactWindowController {
     internal string State() {
         var bounds = host.PanelBounds;
         return "mode=" + (Compact ? "compact" : "full") + "; outliner=" + (OutlinerShown ? "shown (" + OutlinerRows + " rows)" : "hidden") +
-            "; rect=(" + Mathf.RoundToInt(bounds.x) + ", " + Mathf.RoundToInt(bounds.y) + ", " + Mathf.RoundToInt(bounds.width) + " x " + Mathf.RoundToInt(bounds.height) + ") px; scale=" + ShownNumber.Text(host.Scale);
+            "; rect=(" + Mathf.RoundToInt(bounds.x) + ", " + Mathf.RoundToInt(bounds.y) + ", " + Mathf.RoundToInt(bounds.width) + " x " + Mathf.RoundToInt(bounds.height) + ") px; scale=" + DisplayText.Number(host.Scale);
     }
 
     internal void Dispose() {

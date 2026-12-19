@@ -182,7 +182,7 @@ internal static class ObjectOperations {
     internal static bool RefusedEquipment(string family, Refusal? refusal) => RefusedEquipment(SceneFamilies.Parse(family), refusal);
 
     internal static Refusal? SharedPathRefusal(int holders) => holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
-    internal static string KeyPosition(double[] at) => "x " + ShownNumber.Text(at[0]) + ", z " + ShownNumber.Text(at[1]);
+    internal static string KeyPosition(double[] at) => "x " + DisplayText.Number(at[0]) + ", z " + DisplayText.Number(at[1]);
 
     internal static string? EditReason(SceneObservation? entry) {
         if (entry == null) return EditReasons.State;

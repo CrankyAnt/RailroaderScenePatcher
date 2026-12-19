@@ -537,7 +537,7 @@ internal sealed class ScenePatcherUi {
         foreach (var at in proposal.Candidates) {
             PlainLabel(builder, Breakable(ReferenceReadout.Location(at, ReferenceStatus.Observed)));
             ActButton(builder, Slot("Use location", "Fill the fields with this track location.", block, () => {
-                fields[0] = at.Segment; fields[1] = at.End; fields[2] = ShownNumber.Text(at.Distance);
+                fields[0] = at.Segment; fields[1] = at.End; fields[2] = DisplayText.Number(at.Distance);
                 Presentation?.RequestRefresh();
             }));
         }

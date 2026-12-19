@@ -12,7 +12,7 @@ using RailroaderScenePatcher.Core.Scene;
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
 internal static class ObjectStateFormatter {
-    static string Numbers(IReadOnlyList<double>? values) => values == null ? "unknown" : String.Join(", ", values.Select(ShownNumber.Text));
+    static string Numbers(IReadOnlyList<double>? values) => values == null ? "unknown" : String.Join(", ", values.Select(DisplayText.Number));
     static string Activity(bool? active, string whenNull) => active == null ? whenNull : active.Value ? "Yes" : "No";
     static string Binding(MarkerBinding? binding) => binding == null ? "none" : binding.Location?.Display ?? "detached";
 

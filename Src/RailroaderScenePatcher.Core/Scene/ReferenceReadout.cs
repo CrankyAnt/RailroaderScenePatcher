@@ -45,13 +45,13 @@ public static class ReferenceReadout {
 
     static string Segment(string? id, bool captionNamesSegment) => (captionNamesSegment ? "" : "Segment ") + (String.IsNullOrEmpty(id) ? "Unknown" : id);
     static string End(string? end) => end == null || end.Length == 0 ? "Unknown" : "end " + end.ToLowerInvariant();
-    public static string Metres(double distance) => ShownNumber.Text(distance) + " m";
+    public static string Metres(double distance) => DisplayText.Number(distance) + " m";
 
     public static string Range(TrackLocation? from, ReferenceStatus fromStatus, TrackLocation? to, ReferenceStatus toStatus) {
         if (from != null && to != null && from.Segment == to.Segment && fromStatus == toStatus) {
             var segment = Segment(from.Segment, false) + " / ";
             if (String.Equals(from.End, to.End, StringComparison.OrdinalIgnoreCase))
-                return segment + End(from.End) + " / " + ShownNumber.Text(from.Distance) + " to " + Metres(to.Distance) + Suffix(fromStatus);
+                return segment + End(from.End) + " / " + DisplayText.Number(from.Distance) + " to " + Metres(to.Distance) + Suffix(fromStatus);
             return segment + End(from.End) + " / " + Metres(from.Distance) + " to " + End(to.End) + " / " + Metres(to.Distance) + Suffix(fromStatus);
         }
         return Location(from, fromStatus) + " to " + Location(to, toStatus);
@@ -62,7 +62,7 @@ public static class ReferenceReadout {
         var name = Component(target.Scene + "/" + target.Path, target.Component, field);
         if (target.PadMarkerId != null) name += " (pad marker ID " + target.PadMarkerId + ")";
         if (target.MarkerId != null) name += " (" + Id(ReferenceKind.Marker, target.MarkerId, ReferenceStatus.Observed) + ")";
-        if (target.MapPosition != null) name += " (at " + ShownNumber.Text(target.MapPosition[0]) + ", " + ShownNumber.Text(target.MapPosition[1]) + ")";
+        if (target.MapPosition != null) name += " (at " + DisplayText.Number(target.MapPosition[0]) + ", " + DisplayText.Number(target.MapPosition[1]) + ")";
         return name + Suffix(status);
     }
 

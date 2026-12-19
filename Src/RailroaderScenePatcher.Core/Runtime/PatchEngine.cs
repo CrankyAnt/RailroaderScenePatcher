@@ -54,10 +54,10 @@ public sealed class TargetIdentity {
     public string Label => Scene + "/" + Path
         + (PadMarkerId == null ? "" : " (pad marker " + PadMarkerId + ")")
         + (MarkerId == null ? "" : " (marker " + MarkerId + ")")
-        + (MapPosition == null ? "" : " (at " + ShownNumber.Text(MapPosition[0]) + ", " + ShownNumber.Text(MapPosition[1]) + ")") + " [" + Component + "]";
+        + (MapPosition == null ? "" : " (at " + DisplayText.Number(MapPosition[0]) + ", " + DisplayText.Number(MapPosition[1]) + ")") + " [" + Component + "]";
 
     internal string Text => Scene + "|" + ModObjects.Canonical(Path) + "|" + Component + "|" + Structure + "|" + PadMarkerId + "|" + MarkerId + "|"
-        + (MapPosition == null ? "" : ShownNumber.Text(MapPosition[0]) + "," + ShownNumber.Text(MapPosition[1]));
+        + (MapPosition == null ? "" : DisplayText.Number(MapPosition[0]) + "," + DisplayText.Number(MapPosition[1]));
 
     public static bool SameObject(TargetIdentity? a, TargetIdentity? b) =>
         a != null && b != null && a.Scene == b.Scene && ModObjects.SamePath(a.Path, b.Path) && a.Component == b.Component && a.PadMarkerId == b.PadMarkerId
@@ -76,7 +76,7 @@ public sealed class TargetIdentity {
             && (a.MarkerId ?? "") == (b.MarkerId ?? "") && ModObjects.SamePath(a.Path, b.Path)
             && (a.MapPosition == null || b.MapPosition == null
                 ? a.MapPosition == null && b.MapPosition == null
-                : ShownNumber.Text(a.MapPosition[0]) == ShownNumber.Text(b.MapPosition[0]) && ShownNumber.Text(a.MapPosition[1]) == ShownNumber.Text(b.MapPosition[1])));
+                : DisplayText.Number(a.MapPosition[0]) == DisplayText.Number(b.MapPosition[0]) && DisplayText.Number(a.MapPosition[1]) == DisplayText.Number(b.MapPosition[1])));
 
     internal TargetIdentity Unkeyed() => new(Scene, Path, Component, Structure, PadMarkerId);
     internal TargetIdentity At(string path) => new(Scene, path, Component, Structure, PadMarkerId) { MarkerId = MarkerId, MapPosition = MapPosition };

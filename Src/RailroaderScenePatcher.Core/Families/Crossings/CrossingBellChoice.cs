@@ -70,7 +70,7 @@ public static class BellPattern {
         foreach (var index in indexes ?? Array.Empty<double>()) {
             var sample = (int)(index * frequency);
             if (sample <= previous || sample >= samples)
-                return "splitting the audio at index " + ShownNumber.Text(index) + " s would leave at least one part of the " + ShownNumber.Text((double)samples / frequency) + " s clip without any audio samples";
+                return "splitting the audio at index " + DisplayText.Number(index) + " s would leave at least one part of the " + DisplayText.Number((double)samples / frequency) + " s clip without any audio samples";
             previous = sample;
         }
         return null;

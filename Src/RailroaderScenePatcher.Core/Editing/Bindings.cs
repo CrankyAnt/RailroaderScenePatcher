@@ -21,7 +21,7 @@ public sealed class TrackLocation {
     public override string ToString() => Text(Segment, End, Distance);
     public string Display => DisplayOf(Segment, End, Distance);
     internal static string Text(string? segment, string end, double distance) => segment + "|" + end + "|" + distance.ToString("R", CultureInfo.InvariantCulture);
-    internal static string DisplayOf(string? segment, string end, double distance) => segment + " / " + (end ?? "").ToLowerInvariant() + " / " + ShownNumber.Text(distance);
+    internal static string DisplayOf(string? segment, string end, double distance) => segment + " / " + (end ?? "").ToLowerInvariant() + " / " + DisplayText.Number(distance);
 }
 public sealed class ObservedTrackLocation {
     public ObservedTrackLocation(string? segment, string end, double distance) { Segment = segment; End = end; Distance = distance; }
@@ -86,7 +86,7 @@ public sealed class MarkerIdHolders {
         Holders.OrderBy(h => ReferenceEquals(h.Handle, self) ? 0 : h.Registers ? 1 : 2).ToArray();
     static string Activity(MarkerIdHolder holder) => holder.Registers ? "active" : "inactive";
     string Names(object self) {
-        return Prose.Join(Ordered(self).Select(h => h.Name + " (" + Activity(h) + ")"));
+        return DisplayText.List(Ordered(self).Select(h => h.Name + " (" + Activity(h) + ")"));
     }
     public string Refusal(object self) => "Duplicate marker ID " + Id + " is used by " + Holders.Count + " scene markers, " + Names(self) + ". " + Reason;
     const string Reason = "The game registers these markers under the same ID. Changing one can unregister them all. Set a replacement ID before changing whether the marker is enabled, what it binds to, or what it follows.";

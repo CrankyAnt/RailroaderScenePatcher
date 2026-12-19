@@ -360,7 +360,7 @@ public sealed class CircuitDraft {
     const string RoadsUnread = "There's no crossing pad on this circuit route, and the patcher couldn't read the roads." + PlaceByHand;
     const string SurfacesUnread = "The patcher couldn't read the crossing pads and roads, so it can't propose an island span." + PlaceByHand;
     static readonly string RouteTooShort = "This circuit route is too short. The island span and both approach spans need at least "
-        + ShownNumber.Text(IslandProposal.ShortestRoute) + " m in total. Click Pick start or Pick end, click the track farther from the crossing, then click Confirm.";
+        + DisplayText.Number(IslandProposal.ShortestRoute) + " m in total. Click Pick start or Pick end, click the track farther from the crossing, then click Confirm.";
     internal const string IslandNotNumbers = "Enter numbers such as 45 or 45.5 in Center and Length before you click Preview. Both values are in meters.";
     internal const string OffRoute = "Select a track segment on the circuit route.";
     static readonly CircuitFault StartMissing = new(CircuitFaultKind.PickStart, PickStart), EndMissing = new(CircuitFaultKind.PickEnd, PickEnd),
@@ -422,7 +422,7 @@ public sealed class CircuitDraft {
     }
     void Show(IslandSpan? island) {
         Island = island;
-        shown = island == null ? new[] { "", "" } : new[] { ShownNumber.Text(Math.Round(island.Center, 2)), ShownNumber.Text(Math.Round(island.Length, 2)) };
+        shown = island == null ? new[] { "", "" } : new[] { DisplayText.Number(Math.Round(island.Center, 2)), DisplayText.Number(Math.Round(island.Length, 2)) };
         IslandFields[0] = shown[0]; IslandFields[1] = shown[1];
     }
     public void Pick(bool start, TrackLocation? at, ICircuitTrack routes, Func<CircuitRoute, ProposedIsland>? propose) {

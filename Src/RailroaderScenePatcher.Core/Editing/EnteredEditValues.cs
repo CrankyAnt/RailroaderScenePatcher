@@ -64,11 +64,11 @@ public static class EnteredEditValues {
 
     internal static bool FillTrackLocation(string[]? fields, TrackLocation? location) {
         if (fields == null || fields.Length != 3 || location == null || !Finite(location.Distance)) return false;
-        var parsed = TrackLocation(new[] { location.Segment, location.End, ShownNumber.Text(location.Distance) });
+        var parsed = TrackLocation(new[] { location.Segment, location.End, DisplayText.Number(location.Distance) });
         if (parsed == null) return false;
         fields[0] = parsed.Segment;
         fields[1] = parsed.End;
-        fields[2] = ShownNumber.Text(parsed.Distance);
+        fields[2] = DisplayText.Number(parsed.Distance);
         return true;
     }
 
@@ -77,14 +77,14 @@ public static class EnteredEditValues {
 
     public static bool Entered(string? text, double own, out double value, double? shown = null) {
         var entered = (text ?? "").Trim();
-        if (entered == ShownNumber.Text(shown ?? own)) { value = own; return true; }
+        if (entered == DisplayText.Number(shown ?? own)) { value = own; return true; }
         return TryParseNumber(entered, out value);
     }
 
     internal static string? Shown(FieldKind kind, string? value) =>
         kind == FieldKind.TrackEnd ? (value ?? "").ToLowerInvariant() :
         kind == FieldKind.GameField && String.IsNullOrEmpty(value) ? "none" :
-        (kind == FieldKind.Number || kind == FieldKind.Distance) && TryParseNumber(value, out var number) ? ShownNumber.Text(number) : value;
+        (kind == FieldKind.Number || kind == FieldKind.Distance) && TryParseNumber(value, out var number) ? DisplayText.Number(number) : value;
 
     internal static bool SameFields(IReadOnlyList<string>? entered, IReadOnlyList<string>? current, params int[]? exact) {
         if (entered == null || current == null || entered.Count != current.Count) return false;
@@ -105,7 +105,7 @@ public static class EnteredEditValues {
     internal static string StarterAction(string? segment, string? end, double distance) => TrackAction("Track location to ", segment, end, distance);
     internal static string BindingAction(string? segment, string? end, double distance) => TrackAction("Track binding to ", segment, end, distance);
     static string TrackAction(string prefix, string? segment, string? end, double distance) =>
-        prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + ShownNumber.Text(distance);
+        prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + DisplayText.Number(distance);
 
     internal static string PositionCaption(bool groupCenter) => groupCenter ? GroupCenterCaption : PlacementGroups[0];
 
