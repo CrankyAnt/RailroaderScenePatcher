@@ -434,7 +434,8 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         Func<string, bool> isNotApplied,
         Action<TargetIdentity, object, string, JObject> revertEntry,
         Action<ScenePatchFile, string> adoptFile,
-        Action<ScenePatchFile?> restoreDocument
+        Action<ScenePatchFile?> restoreDocument,
+        Action modObjectsChanged
     )
     {
         var outcome = new Outcome();
@@ -606,6 +607,8 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 outcome.Error += ". The patcher couldn't verify cleanup. The affected objects stay locked for editing";
             }
         }
+        if (mutationStarted && modObjects?.Any == true)
+            modObjectsChanged();
         return outcome;
     }
 

@@ -29,6 +29,12 @@ Scene edits have been tested on the base-game map (`rr/bushnell-whittier`, terra
 
 See Railroader's [mod installation guide](https://docs.railroadergame.com/modding/installing-mods/) and [DLL mod settings](https://docs.railroadergame.com/modding/dll-mods/).
 
+## Updates
+
+When the game starts, the patcher checks GitHub for a newer stable release. If there is one, the main menu shows a message with a button that opens the download page. You get the message once per version. The patcher doesn't download or install updates. The request contains no information about you, your mods, or your saves, but GitHub sees your IP address, as any website does.
+
+To turn off the check, open **Preferences** and select the **Mods** tab. In the **Scene Patcher** section, turn off **Check for updates**.
+
 ## For map modders
 
 See the [modder manual](docs/guides/scene-patches/modder-manual.md) for editing and distributing your own scene changes.

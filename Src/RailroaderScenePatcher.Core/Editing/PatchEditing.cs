@@ -216,8 +216,14 @@ internal static class DependencyMetadata
     static readonly string[] Operators = { ">=", "<=", "==", ">", "<", "~", "^" };
     static readonly char[] SpaceSeparator = { ' ' };
 
-    internal static int Number(string? version)
+    internal static int Number(string? version) =>
+        TryNumber(version, out var number)
+            ? number
+            : throw new InvalidOperationException("'" + version + "' is not a mod version");
+
+    internal static bool TryNumber(string? version, out int number)
     {
+        number = 0;
         var match = Version.Match(version ?? "");
         if (
             !match.Success
@@ -228,11 +234,13 @@ internal static class DependencyMetadata
             || minor > 99
             || patch > 99
         )
-            throw new InvalidOperationException("'" + version + "' is not a mod version");
-        return major * 1000000
+            return false;
+        number =
+            major * 1000000
             + minor * 10000
             + patch * 100
             + (match.Groups[4].Value.Length == 0 ? 0 : match.Groups[4].Value[0] - 'a' + 1);
+        return true;
     }
 
     static bool Satisfies(int version, string op, int bound)
@@ -545,16 +553,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
-    bool MakesModObjects => scenePatchFile?.Items.Any(item => item[ModObjects.SourceMember] != null) == true;
-
     public Outcome UseFileVersion(string? shownVersion)
     {
-        var madeModObjects = MakesModObjects;
         var replaced = new HashSet<string>(
             scenePatchFile?.Modifications.Properties().Select(p => p.Name) ?? Enumerable.Empty<string>(),
             StringComparer.Ordinal
         );
-        var outcome = versionRecovery.UseFileVersion(
+        return versionRecovery.UseFileVersion(
             shownVersion,
             scenePatchFile,
             CheckFileVersion,
@@ -569,11 +574,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 imports.CancelImport();
                 ResetApplied(loaded.Modifications);
             },
-            original => scenePatchFile = original
+            original => scenePatchFile = original,
+            NotifyModObjectsChanged
         );
-        if (madeModObjects || MakesModObjects)
-            NotifyModObjectsChanged();
-        return outcome;
     }
 
     bool HasMapEdits(bool nativeDirty) =>

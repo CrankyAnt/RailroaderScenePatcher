@@ -523,14 +523,26 @@ static class SpawnPointCopyTests
         return session;
     }
 
-    static Outcome Accept(PatchEditingSession session, bool import)
+    static Outcome Accept(PatchEditingSession session, bool import, bool fileWinsConflicts = false)
     {
         session.CheckFileVersion();
         if (!import)
             return session.UseFileVersion(session.ObservedVersion);
         Assert(session.OpenImport().Applied, "Overview opens");
+        if (fileWinsConflicts)
+            foreach (var conflict in NotNull(session.Import).Conflicts)
+                session.ChooseImportVersion(conflict.Number, true);
         return session.ApplyImport();
     }
+
+    static void FailTheNextPlacementBesides(World world, Spawn? kept) =>
+        world.Spawns.InterceptSetPlacement = (target, _) =>
+        {
+            if (ReferenceEquals(target, kept))
+                return false;
+            world.Spawns.InterceptSetPlacement = null;
+            throw new InvalidOperationException("injected failure before placement");
+        };
 
     static void OutsideChangesReachTheCopies()
     {
@@ -592,13 +604,7 @@ static class SpawnPointCopyTests
             var text = session.ScenePatchFileText;
             store.Patch = Doc(new[] { after, failing }.Where(item => item.Length != 0).ToArray());
             var first = world.Copy;
-            world.Spawns.InterceptSetPlacement = (target, _) =>
-            {
-                if (ReferenceEquals(target, first))
-                    return false;
-                world.Spawns.InterceptSetPlacement = null;
-                throw new InvalidOperationException("injected failure before placement");
-            };
+            FailTheNextPlacementBesides(world, first);
             var failed = Accept(session, true);
             Assert(
                 !failed.Applied
@@ -686,24 +692,8 @@ static class SpawnPointCopyTests
             var outstanding = session.Outstanding(false);
             var first = world.Copy;
             store.Patch = Doc(ModObject(Key, Rhodo, ",\"teleportName\":\"Second\""), invalid);
-            world.Spawns.InterceptSetPlacement = (target, _) =>
-            {
-                if (ReferenceEquals(target, first))
-                    return false;
-                world.Spawns.InterceptSetPlacement = null;
-                throw new InvalidOperationException("injected failure before placement");
-            };
-            Outcome Use()
-            {
-                session.CheckFileVersion();
-                if (!import)
-                    return session.UseFileVersion(session.ObservedVersion);
-                Assert(session.OpenImport().Applied, "Overview opens");
-                foreach (var conflict in NotNull(session.Import).Conflicts)
-                    session.ChooseImportVersion(conflict.Number, true);
-                return session.ApplyImport();
-            }
-            var failed = Use();
+            FailTheNextPlacementBesides(world, first);
+            var failed = Accept(session, import, fileWinsConflicts: true);
             Assert(
                 !failed.Applied
                     && world.Spawns.InterceptSetPlacement == null
@@ -718,7 +708,7 @@ static class SpawnPointCopyTests
             editor.Undo();
             Assert(world.Copy?.Name == "First", "The earlier edit can still be undone, import: " + import);
             editor.Redo();
-            var second = Use();
+            var second = Accept(session, import, fileWinsConflicts: true);
             Assert(
                 second.Applied
                     && world.Marks.Count == 1

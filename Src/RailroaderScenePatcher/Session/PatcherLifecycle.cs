@@ -38,6 +38,9 @@ internal sealed class PatcherLifecycle
         catch { }
         var settings = PreferencesModsTab.Install(context.ModDirectory);
         IdPrefix.Install(settings);
+        var updates = new UpdateNotice(settings, PatcherBehaviour.Version);
+        PreferencesModsTab.Updates = updates;
+        UpdateCheck.Install(context.ModDirectory, updates);
         CrossingMastBells.Install(SceneHierarchy.PathOf);
         WorldInputHooks.Connect(() => GizmoController.InputState);
         MapEditorEditingHooks.Install();
@@ -312,6 +315,7 @@ internal sealed class PatcherLifecycle
         DeferredRestores.Remove();
         NewGameStartHook.Remove();
         ClickedTooltips.Remove();
+        UpdateCheck.Remove();
         PreferencesModsTab.Remove();
         IdPrefix.Remove();
         PatcherLog.DebugEnabled = false;

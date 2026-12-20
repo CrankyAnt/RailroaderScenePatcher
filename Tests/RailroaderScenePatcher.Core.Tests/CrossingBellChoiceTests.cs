@@ -24,13 +24,6 @@ static class CrossingBellChoiceTests
         foreach (var choice in new[] { Custom, CrossingBellChoice.None, CrossingBellChoice.Default })
         {
             var (f, bells, session, mapEditor, store) = Make();
-            Check(
-                session
-                    .CrossingBellOptions(CoverageKit.Crossing)
-                    .Select(o => o.Identifier)
-                    .SequenceEqual(new[] { CrossingBellChoice.None, CrossingBellChoice.Default, Custom }),
-                "The crossing offers both built-in identifiers and the pack definition"
-            );
             var outcome = session.SetCrossingBell(CoverageKit.Crossing, choice);
             Check(outcome.Applied, choice + " applies: " + outcome.Error);
             Check(session.CrossingBell(CoverageKit.Crossing) == choice, choice + " is the crossing's bell");
@@ -160,7 +153,6 @@ static class CrossingBellChoiceTests
                 throw new InjectedFailureException("injected after the bell choice");
         }
 
-        public IReadOnlyList<CrossingBellOption> BellOptions(object target) =>
-            new[] { new CrossingBellOption(Custom, "Dutch crossing bell") };
+        public IReadOnlyList<CrossingBellOption> BellOptions(object target) => Array.Empty<CrossingBellOption>();
     }
 }

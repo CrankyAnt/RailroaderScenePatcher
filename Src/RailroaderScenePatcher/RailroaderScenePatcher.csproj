@@ -27,6 +27,7 @@
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(GameManaged)/UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ParticleSystemModule"><HintPath>$(GameManaged)/UnityEngine.ParticleSystemModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UnityWebRequestModule"><HintPath>$(GameManaged)/UnityEngine.UnityWebRequestModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.VFXModule"><HintPath>$(GameManaged)/UnityEngine.VFXModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="VolumetricLightBeam"><HintPath>$(GameManaged)/VolumetricLightBeam.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>

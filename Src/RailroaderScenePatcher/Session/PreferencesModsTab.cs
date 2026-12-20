@@ -26,6 +26,10 @@ internal static class PreferencesModsTab
     internal const string DebugLabel = "Debug logging";
     internal const string DebugTooltip =
         "Adds details about loads, edits, and saves to the Player log. Turn this on before reproducing a problem you want to report. Turn it off afterward.";
+    internal const string UpdatesLabel = "Check for updates";
+    internal const string UpdatesTooltip =
+        "When the game starts, looks up the latest Scene Patcher release on GitHub. If it's newer than your version, the main menu shows a message. Scene Patcher doesn't download or install updates.";
+    internal static UpdateNotice? Updates { get; set; }
 
     internal static ModSettings Install(string modDirectory)
     {
@@ -75,6 +79,7 @@ internal static class PreferencesModsTab
         PreferencesTabsHook.Remove();
         section = null;
         option = null;
+        Updates = null;
     }
 
     static List<Action<UIPanelBuilder>>? Sections(bool create)
@@ -142,8 +147,9 @@ internal static class PreferencesModsTab
 
     static void DrawSection(UIPanelBuilder builder)
     {
-        var current = option;
-        if (current == null)
+        var debug = option;
+        var updates = Updates;
+        if (debug == null || updates == null)
             return;
         builder.AddExpandable(
             Title,
@@ -151,50 +157,61 @@ internal static class PreferencesModsTab
             content =>
             {
                 TMP_Text? notice = null;
-                string SaveNotice() =>
-                    (current.SaveFailed, IdPrefix.SaveFailed) switch
+                string SaveNotice()
+                {
+                    var failed = new List<string>();
+                    if (debug.SaveFailed)
+                        failed.Add("the debug logging setting");
+                    if (updates.SaveFailed)
+                        failed.Add("the update setting");
+                    if (IdPrefix.SaveFailed)
+                        failed.Add("the ID prefix");
+                    return failed.Count switch
                     {
-                        (true, true) =>
-                            "Scene Patcher couldn't save debug logging or the ID prefix. Both changes apply only until you close the game.",
-                        (true, false) =>
-                            "Scene Patcher couldn't save the debug logging setting. The change applies only until you close the game.",
-                        (false, true) =>
-                            "Scene Patcher couldn't save the ID prefix. The change applies only until you close the game.",
-                        _ => "",
+                        0 => "",
+                        1 => "Scene Patcher couldn't save "
+                            + failed[0]
+                            + ". The change applies only until you close the game.",
+                        _ => "Scene Patcher couldn't save these changes: "
+                            + String.Join(", ", failed)
+                            + ". They apply only until you close the game.",
                     };
-                content
-                    .HStack(row =>
-                    {
-                        row.Spacer(12f);
-                        row.AddToggle(
-                            () => current.On,
-                            on =>
+                }
+                void AddSwitch(string label, string tooltip, Func<bool> isOn, Action<bool> set) =>
+                    content
+                        .HStack(row =>
+                        {
+                            row.Spacer(12f);
+                            row.AddToggle(isOn, on =>
                             {
                                 try
                                 {
-                                    current.Set(on);
+                                    set(on);
                                     if (notice != null)
                                         notice.text = SaveNotice();
                                 }
                                 catch (Exception e)
                                 {
                                     PatcherLog.Error(
-                                        "The patcher couldn't change Debug logging in settings.json. "
+                                        "The patcher couldn't change "
+                                            + label
+                                            + " in settings.json. "
                                             + PatcherLog.ReportToAuthor,
                                         e
                                     );
                                 }
-                            }
-                        );
-                        row.Spacer(8f);
-                        row.AddLabel(DebugLabel, text =>
-                            {
-                                text.fontStyle |= FontStyles.Bold;
-                                text.alignment = TextAlignmentOptions.Left;
-                            })
-                            .FlexibleWidth();
-                    })
-                    .Tooltip(DebugLabel, DebugTooltip);
+                            });
+                            row.Spacer(8f);
+                            row.AddLabel(label, text =>
+                                {
+                                    text.fontStyle |= FontStyles.Bold;
+                                    text.alignment = TextAlignmentOptions.Left;
+                                })
+                                .FlexibleWidth();
+                        })
+                        .Tooltip(label, tooltip);
+                AddSwitch(UpdatesLabel, UpdatesTooltip, () => updates.On, updates.Set);
+                AddSwitch(DebugLabel, DebugTooltip, () => debug.On, debug.Set);
                 content
                     .AddLabel(SaveNotice(), text => notice = text)
                     .TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
