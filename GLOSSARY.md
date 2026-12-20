@@ -256,7 +256,7 @@ A circuit that a supplying mod adds at an existing crossing: an explicitly picke
 _Avoid_: Authored addition
 
 **Modification**:
-An entry in a scene patch file, identified by its modification ID, that holds the mod values a supplying mod sets for one existing target.
+An entry in a scene patch file, identified by its modification ID, that holds the mod values a supplying mod sets for one existing target or one mod object.
 
 **Patcher dependency**:
 A supplying mod's declared dependency on the patcher, with the minimum patcher version that the mod requires.
