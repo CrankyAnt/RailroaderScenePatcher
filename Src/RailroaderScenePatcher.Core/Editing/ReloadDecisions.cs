@@ -78,7 +78,9 @@ internal static class ReloadAdvisor
     {
         var warning = ReloadWarning(state, out var changes) ?? "All changes are saved.";
         var choices =
-            !state.CanSaveForReload ? warning + " Choose which version of the scene patch file to keep before saving."
+            state.VersionState == FileVersionState.Repair
+                ? warning + " " + FilePanelState.Reason(FilePanelState.Kind.Repair)
+            : !state.CanSaveForReload ? warning + " Choose which version of the scene patch file to keep before saving."
             : changes == null ? warning
             : "Click Save and Reload to save changes to the " + changes + " before reloading. " + warning;
         return "Reload the Map Editor? Reloading clears the Map Editor's Undo and Redo history. "

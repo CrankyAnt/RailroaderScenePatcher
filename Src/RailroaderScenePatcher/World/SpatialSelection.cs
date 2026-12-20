@@ -29,7 +29,7 @@ internal sealed class SpatialCandidate
     internal Vector3 Position => Points[Points.Length / 2];
     internal IReadOnlyList<GameObject>? Parts { get; }
     internal IReadOnlyList<GameObject>? UncutParts { get; }
-    internal bool MarksTrackPoint { get; }
+    internal bool MarksPosition { get; }
 
     internal SpatialCandidate(
         SelectionCandidate choice,
@@ -40,12 +40,12 @@ internal sealed class SpatialCandidate
         Vector3[]? path = null,
         IReadOnlyList<GameObject>? parts = null,
         IReadOnlyList<GameObject>? uncutParts = null,
-        bool marksTrackPoint = false
+        bool marksPosition = false
     )
     {
         Parts = parts;
         UncutParts = uncutParts;
-        MarksTrackPoint = marksTrackPoint;
+        MarksPosition = marksPosition;
         Choice = choice;
         Points = points;
         Details = details;
@@ -87,8 +87,8 @@ internal sealed class SpatialSelectionScene : ISelectionScene
 
     internal static SpatialCandidate Observe(SceneObservation entry)
     {
-        var track =
-            entry.Family == StarterPlacements.Family ? NativeTrackPoses.MarkerPoint(entry.Handle as GameObject) : null;
+        var starter = entry.Family == StarterPlacements.Family;
+        var track = starter ? NativeTrackPoses.MarkerPoint(entry.Handle as GameObject) : null;
         IReadOnlyList<double> point = track ?? entry.Position;
         var position =
             point.Count == 3
@@ -119,7 +119,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene
             position,
             String.Join("\n", details),
             entry,
-            marksTrackPoint: track != null
+            marksPosition: starter
         );
     }
 

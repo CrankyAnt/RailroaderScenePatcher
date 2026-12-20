@@ -326,7 +326,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Inspect: () => Inspect(),
                 ReadPlacement: ReadPlacement,
                 VersionChanged: VersionChanged,
-                EditingReady: editor => editingStatus = ReadyStatus(editor),
+                EditingReady: editor =>
+                {
+                    editingStatus = ReadyStatus(editor);
+                    lastReadFiles.Edited();
+                },
                 ReplaceDiagnostics: ReplaceEditedDiagnostics
             )
         );
@@ -1274,29 +1278,22 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             presentation.AutoOpenReady = SessionReady;
             presentation.Logged = line => PatcherLog.Debug(line);
             presentation.Details = builder =>
-                presentation.Scroll(
+                Ui.ScrollBody(
                     builder,
                     120,
                     content =>
-                    {
-                        content.ConfigureLayout(4f);
                         Inspector.DrawSession(
                             content,
                             (status, scene?.Status, reloadRequirement, scenePatchFileInspection, diagnostics)
-                        );
-                    },
-                    false
+                        ),
+                    keepPosition: false
                 );
             presentation.Help = (builder, region) =>
-                presentation.Scroll(
+                Ui.ScrollBody(
                     builder,
                     80,
-                    content =>
-                    {
-                        content.ConfigureLayout(4f);
-                        HelpCatalog.Draw(content, region, Ui, ResetLayout);
-                    },
-                    false
+                    content => HelpCatalog.Draw(content, region, Ui, ResetLayout),
+                    keepPosition: false
                 );
             if (presentation.TitleIconProblem != null)
                 PatcherLog.Debug(
@@ -1627,10 +1624,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             var session = attachment.Session;
             session.CheckFileVersion();
-            var changed = feedback.ObserveFileVersion(
-                session.FileVersionSnapshot,
-                ScenePatchFileRecoveryPanel.RecoveryPlace
-            );
+            var changed = feedback.ObserveFileVersion(session.FileVersionSnapshot);
             if (session.ImportOutdated)
             {
                 session.ImportOutdated = false;
@@ -1653,10 +1647,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void VersionChanged()
     {
         if (attachment != null)
-            feedback.ObserveFileVersion(
-                attachment.Session.FileVersionSnapshot,
-                ScenePatchFileRecoveryPanel.RecoveryPlace
-            );
+            feedback.ObserveFileVersion(attachment.Session.FileVersionSnapshot);
         var fileLock = FilePanel.Kind;
         if (fileLock != FilePanelState.Kind.None)
         {

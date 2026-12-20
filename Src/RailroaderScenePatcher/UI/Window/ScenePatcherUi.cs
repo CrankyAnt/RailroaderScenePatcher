@@ -412,7 +412,6 @@ internal sealed class ScenePatcherUi
         float? preferredHeight = null,
         float flexibleHeight = 10000,
         bool addMask = true,
-        bool reserveScrollbar = false,
         bool keepPosition = true
     )
     {
@@ -433,11 +432,8 @@ internal sealed class ScenePatcherUi
             fill.preferredHeight = preferredHeight ?? minHeight;
             fill.flexibleHeight = flexibleHeight;
         }
-        var scrollRect = view.GetComponent<ScrollRect>();
-        if (reserveScrollbar)
-            ReserveScrollbarWidth(scrollRect);
         if (addMask)
-            EnsureViewportMask(scrollRect.viewport);
+            EnsureViewportMask(view.GetComponent<ScrollRect>().viewport);
         return view;
     }
 
@@ -445,23 +441,6 @@ internal sealed class ScenePatcherUi
     {
         if (viewport != null && viewport.GetComponent<RectMask2D>() == null && viewport.GetComponent<Mask>() == null)
             viewport.gameObject.AddComponent<RectMask2D>();
-    }
-
-    internal static void ReserveScrollbarWidth(ScrollRect scroll)
-    {
-        if (scroll.verticalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
-            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-        if (scroll.horizontalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
-            scroll.horizontalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-        var viewport = scroll.viewport;
-        var scrollbar = scroll.verticalScrollbar == null ? null : scroll.verticalScrollbar.transform as RectTransform;
-        viewport.anchorMin = Vector2.zero;
-        viewport.anchorMax = Vector2.one;
-        viewport.offsetMin = Vector2.zero;
-        viewport.offsetMax = new Vector2(
-            scrollbar == null ? 0 : -Mathf.Max(0, scrollbar.rect.width + scroll.verticalScrollbarSpacing),
-            0
-        );
     }
 
     internal void DisclosureSection(

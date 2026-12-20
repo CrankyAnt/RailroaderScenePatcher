@@ -196,7 +196,7 @@ public static class CircuitSpanProblems
     static string RoleName(CircuitKey? circuit, int index, string role) =>
         (
             circuit is { } key
-                ? ReferenceReadout.Circuit(key, ReferenceStatus.Observed)
+                ? ReferenceReadout.Circuit(key)
                 : "Circuit " + (index + 1).ToString(CultureInfo.InvariantCulture)
         )
         + " "
@@ -419,7 +419,7 @@ public sealed class CrossingCoverage
         {
             var now = current[circuit.Key];
             var next = circuit.Value;
-            var name = ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Unverified);
+            var name = ReferenceReadout.Circuit(circuit.Key);
             if (CircuitCoverage.Same(now, next))
             {
                 lines.Add(name + ": retained, " + Proposed(next) + ".");
@@ -461,7 +461,7 @@ public sealed class CrossingCoverage
             var circuit in current.circuits.Where(c => c.Value.Kind == CircuitKind.Added && desired[c.Key] == null)
         )
             lines.Add(
-                ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Unverified)
+                ReferenceReadout.Circuit(circuit.Key)
                     + ": "
                     + Before(circuit.Value)
                     + " -> deleted. The patcher removes the circuit and its detection spans."

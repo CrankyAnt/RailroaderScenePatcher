@@ -108,7 +108,7 @@ internal static class ObjectStateFormatter
         if (state.Coverage != null)
             foreach (var circuit in state.Coverage.Circuits)
                 lines.Add(
-                    ReferenceReadout.Circuit(circuit.Key, stored)
+                    ReferenceReadout.Circuit(circuit.Key)
                         + ": "
                         + ReferenceReadout.Coverage(circuit.Value, _ => stored, _ => stored)
                 );

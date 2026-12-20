@@ -190,7 +190,7 @@ In **Scene Patcher**, click **Reload Map Editor...**. The confirmation warns tha
 
 If Save fails, the native map editor stays open and reports the completed and outstanding writes.
 
-If the file needs a version choice or repair, choose between discarding unsaved work and canceling. To save, first click **Use file version** or **Keep editor version**. In repair state, the backup must also succeed. If a native history error leaves the save state uncertain, check the confirmation for the work it still treats as unsaved.
+If the file needs a version choice or repair, choose between discarding unsaved work and canceling. To save during **Version choice**, first click **Use file version** or **Keep editor version**. During **Repair**, first correct the file outside Scene Patcher, or click **Keep editor version**. If you keep the editor version, the backup must also succeed. If a native history error leaves the save state uncertain, check the confirmation for the work it still treats as unsaved.
 
 Reload opens the requested map definition. For the same map, Scene Patcher records the camera's ground location in map coordinates and returns there when the editor and camera are ready. The request survives mod replacement in the same process, expires after five minutes, and clears if you open another map. Scene Patcher checks that the camera settled at the saved horizontal location before reporting arrival. Choose your object and camera angle again after reloading. The native Undo/Redo history starts over.
 

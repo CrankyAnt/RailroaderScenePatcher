@@ -314,16 +314,10 @@ internal sealed class CrossingConnectionsPanel(
                 duplicate.Length == 0 ? null
                 : duplicate.Contains(island.Path) ? island.Path + " / " + island.Id
                 : island.Path;
-            names[key] = ReferenceReadout.Circuit(
-                key,
-                RefStatus(crossing, ReferenceKind.Span, key.Id),
-                island.Name,
-                qualifier,
-                i + 1
-            );
+            names[key] = ReferenceReadout.Circuit(key, island.Name, qualifier, i + 1);
         }
         foreach (var circuit in current.Circuits.Where(c => c.Value.Kind == CircuitKind.Added))
-            names[circuit.Key] = ReferenceReadout.Circuit(circuit.Key, ReferenceStatus.Observed);
+            names[circuit.Key] = ReferenceReadout.Circuit(circuit.Key);
         return names;
     }
 
@@ -334,9 +328,7 @@ internal sealed class CrossingConnectionsPanel(
         : CoverageName(crossing, key, ReadCoverage(crossing, out _));
 
     string CoverageName(SceneObservation crossing, CircuitKey key, CrossingCoverage? current) =>
-        CoverageNames(crossing, current).TryGetValue(key, out var name)
-            ? name
-            : ReferenceReadout.Circuit(key, RefStatus(crossing, ReferenceKind.Span, key.Id));
+        CoverageNames(crossing, current).TryGetValue(key, out var name) ? name : ReferenceReadout.Circuit(key);
 
     internal void Draw(UIPanelBuilder builder, SceneObservation crossing)
     {

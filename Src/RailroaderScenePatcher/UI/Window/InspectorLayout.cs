@@ -724,30 +724,25 @@ internal sealed class InspectorLayout(
 
     void DrawTab(UIPanelBuilder builder, InspectorTab id, Action<UIPanelBuilder> body)
     {
-        var view = ui.ScrollBody(
-            builder,
-            ScenePatcherUi.TabBodyMinimumHeight,
-            content =>
-            {
-                var region = HelpRegionOf(id);
-                var help = HelpCatalog.Regions[region];
-                content
-                    .HStack(row =>
-                    {
-                        row.AddLabel("<style=Footnote>" + help.Intro + "</style>")
-                            .TextWrap(TextOverflowModes.Ellipsis, TextWrappingModes.Normal)
-                            .Height(32)
-                            .FlexibleWidth();
-                        ui.HelpButton(row, region, help.Title);
-                    })
-                    .Height(32);
-                if (Inspected.Selected == null)
-                    content.AddExpandingVerticalSpacer();
-                else
-                    body(content);
-            },
-            reserveScrollbar: id == InspectorTab.Connections
-        );
+        var view = ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
+        {
+            var region = HelpRegionOf(id);
+            var help = HelpCatalog.Regions[region];
+            content
+                .HStack(row =>
+                {
+                    row.AddLabel("<style=Footnote>" + help.Intro + "</style>")
+                        .TextWrap(TextOverflowModes.Ellipsis, TextWrappingModes.Normal)
+                        .Height(32)
+                        .FlexibleWidth();
+                    ui.HelpButton(row, region, help.Title);
+                })
+                .Height(32);
+            if (Inspected.Selected == null)
+                content.AddExpandingVerticalSpacer();
+            else
+                body(content);
+        });
         var crossing = id == InspectorTab.Connections && ObjectOperations.EditsCoverage(Inspected.Selected?.Identity);
         var actions = ui.ActionRow(
             builder,
@@ -2337,7 +2332,6 @@ internal sealed class InspectorLayout(
             false
         );
         var messageScroll = messageArea.GetComponent<ScrollRect>();
-        ScenePatcherUi.ReserveScrollbarWidth(messageScroll);
         ScenePatcherUi.EnsureViewportMask(messageScroll.viewport);
         var area = messageArea.GetComponent<LayoutElement>();
         area.preferredHeight = messageHeight;

@@ -27,7 +27,7 @@ internal sealed class ScenePatchFileRecoveryPanel(
     ) session
 )
 {
-    internal static readonly FeedbackPlace RecoveryPlace = new("Scene patch file", fileLevel: true);
+    internal static readonly FeedbackPlace RecoveryPlace = new("Scene patch file", fileLevel: true, fileVersion: true);
 
     enum RecoveryStep
     {
@@ -79,7 +79,7 @@ internal sealed class ScenePatchFileRecoveryPanel(
     {
         var current = editor.Session;
         var result = useFile ? current.UseFileVersion(shownVersion) : current.KeepEditorVersion(shownVersion);
-        feedback.ObserveFileVersion(current.FileVersionSnapshot, RecoveryPlace);
+        feedback.ObserveFileVersion(current.FileVersionSnapshot);
         if (!result.Applied)
         {
             feedback.Refuse(RecoveryPlace, useFile ? "Use file version" : "Keep editor version", result.Notice);
@@ -283,7 +283,7 @@ internal sealed class ScenePatchFileRecoveryPanel(
     {
         recoveryStep = RecoveryStep.None;
         var current = editor.Session;
-        feedback.ObserveFileVersion(current.FileVersionSnapshot, RecoveryPlace);
+        feedback.ObserveFileVersion(current.FileVersionSnapshot);
         if (!outcome.Applied)
         {
             feedback.Refuse(RecoveryPlace, action, outcome.Notice);

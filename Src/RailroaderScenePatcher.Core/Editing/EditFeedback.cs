@@ -77,11 +77,12 @@ internal readonly struct FeedbackView : IEquatable<FeedbackView>
     public static bool operator !=(FeedbackView left, FeedbackView right) => !left.Equals(right);
 }
 
-internal sealed class FeedbackPlace(string name, bool general = false, bool fileLevel = false)
+internal sealed class FeedbackPlace(string name, bool general = false, bool fileLevel = false, bool fileVersion = false)
 {
     internal string Name => name;
     internal bool General => general;
     internal bool FileLevel => fileLevel;
+    internal bool FileVersion => fileVersion;
 }
 
 internal sealed class EditFeedback
@@ -340,7 +341,7 @@ internal sealed class EditFeedback
     string? observedMessage,
         observedBackup;
 
-    internal bool ObserveFileVersion(FileVersionSnapshot version, FeedbackPlace place)
+    internal bool ObserveFileVersion(FileVersionSnapshot version)
     {
         var changed =
             !ReferenceEquals(observedOwner, version.Owner)
@@ -348,7 +349,7 @@ internal sealed class EditFeedback
             || observedMessage != version.Message
             || observedBackup != version.LastBackup;
         if (changed)
-            messages.RemoveAll(m => m.Source == place);
+            messages.RemoveAll(m => m.Source.FileVersion);
         observedOwner = version.Owner;
         observedState = version.State;
         observedMessage = version.Message;

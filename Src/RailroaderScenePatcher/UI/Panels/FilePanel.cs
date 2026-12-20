@@ -30,7 +30,7 @@ internal sealed class FilePanel(
     ) session
 )
 {
-    internal static readonly FeedbackPlace ImportPlace = new("Import", fileLevel: true);
+    internal static readonly FeedbackPlace ImportPlace = new("Import", fileLevel: true, fileVersion: true);
 
     internal FilePanelState.Kind Kind => FilePanelState.Of(attachment()?.Session.FilePanelSnapshot);
     internal bool Locked => Kind != FilePanelState.Kind.None;
@@ -138,7 +138,7 @@ internal sealed class FilePanel(
                     run(now);
                     return;
                 }
-                feedback.ObserveFileVersion(now.Session.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
+                feedback.ObserveFileVersion(now.Session.FileVersionSnapshot);
                 feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, label, late);
                 session.VersionChanged();
                 ui.Presentation?.RequestRefresh();
@@ -213,7 +213,7 @@ internal sealed class FilePanel(
     {
         var current = editor.Session;
         var result = current.OpenImport();
-        feedback.ObserveFileVersion(current.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
+        feedback.ObserveFileVersion(current.FileVersionSnapshot);
         if (!result.Applied)
             feedback.Refuse(ImportPlace, "Import", result.Error);
         else
@@ -241,7 +241,7 @@ internal sealed class FilePanel(
         var current = editor.Session;
         var drafts = session.ReadDrafts();
         var result = session.TrackTerrain(current.ApplyImport);
-        feedback.ObserveFileVersion(current.FileVersionSnapshot, ScenePatchFileRecoveryPanel.RecoveryPlace);
+        feedback.ObserveFileVersion(current.FileVersionSnapshot);
         if (!result.Applied)
             feedback.Report(ImportPlace, "Import failed. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
         else

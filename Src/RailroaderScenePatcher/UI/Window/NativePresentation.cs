@@ -1297,8 +1297,26 @@ internal sealed class NativePresentation : IDisposable
         {
             scrollRect.scrollSensitivity = WheelStep;
             view.Ensure<WheelFallback>();
+            ReserveScrollbarWidth(scrollRect);
         }
         return view;
+    }
+
+    static void ReserveScrollbarWidth(ScrollRect scroll)
+    {
+        if (scroll.verticalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        if (scroll.horizontalScrollbarVisibility == ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport)
+            scroll.horizontalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        var viewport = scroll.viewport;
+        var scrollbar = scroll.verticalScrollbar == null ? null : scroll.verticalScrollbar.transform as RectTransform;
+        viewport.anchorMin = Vector2.zero;
+        viewport.anchorMax = Vector2.one;
+        viewport.offsetMin = Vector2.zero;
+        viewport.offsetMax = new Vector2(
+            scrollbar == null ? 0 : -Mathf.Max(0, scrollbar.rect.width + scroll.verticalScrollbarSpacing),
+            0
+        );
     }
 
     internal Action Action(Action action) =>

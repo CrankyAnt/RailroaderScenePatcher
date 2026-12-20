@@ -174,22 +174,18 @@ public static class ReferenceReadout
         : binding.IsDetached ? "Detached"
         : Location(binding.Location, status);
 
-    public static string Circuit(CircuitKey key, ReferenceStatus status) =>
-        key.IsAddition ? "Detection addition " + key.Id : "Circuit " + Id(ReferenceKind.Span, key.Id, status);
+    public static string Circuit(CircuitKey key) =>
+        key.IsAddition
+            ? "Detection addition " + key.Id
+            : "Circuit " + Id(ReferenceKind.Span, key.Id, ReferenceStatus.Observed);
 
-    public static string Circuit(
-        CircuitKey key,
-        ReferenceStatus status,
-        string? islandName,
-        string? qualifier = null,
-        int? number = null
-    )
+    public static string Circuit(CircuitKey key, string? islandName, string? qualifier = null, int? number = null)
     {
         if (key.IsAddition)
-            return Circuit(key, status);
+            return Circuit(key);
         if (String.IsNullOrWhiteSpace(islandName))
-            return number.HasValue ? "Circuit " + number.Value + Suffix(status) : Circuit(key, status);
-        return "Circuit at " + islandName + (qualifier == null ? "" : " (" + qualifier + ")") + Suffix(status);
+            return number.HasValue ? "Circuit " + number.Value : Circuit(key);
+        return "Circuit at " + islandName + (qualifier == null ? "" : " (" + qualifier + ")");
     }
 
     public static string Segments(ConstructionSegments? value, ReferenceStatus status)

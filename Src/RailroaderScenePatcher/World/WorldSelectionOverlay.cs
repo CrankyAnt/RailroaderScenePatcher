@@ -434,7 +434,10 @@ internal sealed class WorldSelectionOverlay(
     }
 
     static Vector3 Live(SpatialCandidate candidate, Vector3 origin) =>
-        candidate.Observation != null && candidate.Choice.Handle is GameObject go && go != null
+        !candidate.MarksPosition
+        && candidate.Observation != null
+        && candidate.Choice.Handle is GameObject go
+        && go != null
             ? go.transform.position
             : SceneCoordinates.ToScene(candidate.Position, origin);
 
@@ -2464,9 +2467,7 @@ internal sealed class WorldSelectionOverlay(
                 }
                 else
                 {
-                    var pivot = candidate.MarksTrackPoint
-                        ? SceneCoordinates.ToScene(candidate.Position, origin)
-                        : go.transform.position;
+                    var pivot = Live(candidate, origin);
                     var helper = HelperMarkers.Mark(
                         Point(pivot),
                         passEye,
