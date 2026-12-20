@@ -87,7 +87,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene
 
     internal static SpatialCandidate Observe(SceneObservation entry)
     {
-        var starter = entry.Family == StarterPlacements.Family;
+        var starter = entry.FamilyId == FamilyId.StarterPlacement;
         var track = starter ? NativeTrackPoses.MarkerPoint(entry.Handle as GameObject) : null;
         IReadOnlyList<double> point = track ?? entry.Position;
         var position =
@@ -433,7 +433,6 @@ internal sealed class SpatialSelection
         );
         session.Begin(kind, purpose, newSource?.Choice, inspectOnly);
         overlay.ClearInteraction();
-        lastPointer = null;
         candidates = current;
         source = newSource;
         if (!ConfirmedFor(origin))
@@ -464,7 +463,7 @@ internal sealed class SpatialSelection
             pick.Hits.Length == 0 && left != null && left.Count != 0
                 ? CurrentBindingHits(pending.Kind, left, camera, pointer)
                 : null;
-        AcceptPick(pending, pointer, pick, bound);
+        AcceptPick(pending, camera, pointer, pick, bound);
     }
 
     internal (bool Hit, Action? Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered)
@@ -481,7 +480,7 @@ internal sealed class SpatialSelection
         if (camera == null)
             return (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
         var pick = ResolvePick(pending, camera, pointer, covered);
-        return (pick.Hits.Length != 0, () => AcceptPick(pending, pointer, pick, null));
+        return (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick, null));
     }
 
     readonly struct PickResult
@@ -522,7 +521,13 @@ internal sealed class SpatialSelection
         return new PickResult(current, hits, listRow, isCrossingSetup);
     }
 
-    void AcceptPick(PendingSelection pending, Vector2 pointer, PickResult pick, SelectionCandidate[]? bound)
+    void AcceptPick(
+        PendingSelection pending,
+        Camera camera,
+        Vector2 pointer,
+        PickResult pick,
+        SelectionCandidate[]? bound
+    )
     {
         if (!ReferenceEquals(Pending, pending))
             return;
@@ -536,22 +541,13 @@ internal sealed class SpatialSelection
             }
         }
         candidates = pick.Candidates;
-        lastPointer = pointer;
         overlay.PlaceChoiceListAt(pointer);
-        pending.Offer(pick.Hits, pick.IsCrossingSetup, bound);
+        pending.Offer(pick.Hits, pick.IsCrossingSetup, bound, hit => ClickedPoint(Find(hit), camera, pointer));
     }
 
-    Vector2? lastPointer;
-
-    internal Vector3? ClickedPoint(SpatialCandidate candidate)
+    static double[]? ClickedPoint(SpatialCandidate? candidate, Camera camera, Vector2 pointer)
     {
-        var camera = Camera.main;
-        if (
-            candidate?.ControlPoints == null
-            || candidate.ControlPoints.Length != 4
-            || lastPointer == null
-            || camera == null
-        )
+        if (candidate?.ControlPoints is not { Length: 4 } || camera == null)
             return null;
         var origin = SceneCoordinates.Offset();
         Vector3 p0 = candidate.ControlPoints[0],
@@ -569,14 +565,14 @@ internal sealed class SpatialSelection
             if (screen.z <= 0)
                 continue;
             var gui = new Vector2(screen.x, Screen.height - screen.y);
-            var distance = (gui - lastPointer.Value).sqrMagnitude;
+            var distance = (gui - pointer).sqrMagnitude;
             if (distance < nearest)
             {
                 nearest = distance;
                 best = point;
             }
         }
-        return best;
+        return best is { } at ? new double[] { at.x, at.y, at.z } : null;
     }
 
     internal SpatialCandidate? Find(SelectionCandidate? candidate) =>
@@ -609,7 +605,6 @@ internal sealed class SpatialSelection
         session.Clear();
         confirmedMark = null;
         withdrawn = false;
-        lastPointer = null;
         ClearMarks();
     }
 

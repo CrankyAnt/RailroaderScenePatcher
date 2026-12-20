@@ -30,9 +30,7 @@ internal static class NativeSceneObjects
         Span = "Track.TrackSpan",
         Crossing = CrossingCoverageScene.ComponentType,
         Milepost = MilepostScene.Component,
-        ConstructionScenery = ConstructionSceneryScene.ComponentType,
-        MastFamily = ExistingEquipmentScene.MastFamily,
-        BellFamily = ExistingEquipmentScene.BellFamily;
+        ConstructionScenery = ConstructionSceneryScene.ComponentType;
 
     static Component? Get(GameObject go, string type) => SceneHierarchy.Get(go, type);
 
@@ -165,47 +163,54 @@ internal static class NativeSceneObjects
                 _ => Candidate.None,
             };
 
-    internal static string? FamilyOf(Component c)
+    internal static FamilyId FamilyOf(Component c)
     {
         var runtimeType = c.GetType();
         if (!candidateByRuntimeType.TryGetValue(runtimeType, out var candidate))
             candidateByRuntimeType[runtimeType] = candidate = CandidateOf(runtimeType);
         if (candidate == Candidate.None)
-            return null;
+            return FamilyId.None;
         var go = c.gameObject;
         var starter = candidate == Candidate.Marker && starters.Use(c) == StarterUse.Used;
         if (!InScope(go, starter))
-            return null;
+            return FamilyId.None;
         return candidate switch
         {
-            Candidate.Transform => TransformGroupFamily(go)
-                ?? (IsListedCrossing(go) ? CrossingObjectScene.Family : null),
-            Candidate.Milepost => SceneFamilies.Milepost,
-            Candidate.SpawnPoint => SpawnPoints.Family,
+            Candidate.Transform => TransformFamily(go),
+            Candidate.Milepost => FamilyId.Milepost,
+            Candidate.SpawnPoint => FamilyId.SpawnPoint,
             Candidate.Marker => MarkerFamily(c, go),
             Candidate.Span => SceneObjectRules.SpanListed(
                 !Transient(c.transform, null),
                 CrossingCoverageWorld.Owns(c),
                 CrossingEquipmentWorld.HolderOf(c) != null
             )
-                ? SceneFamilies.TrackSpan
-                : null,
-            Candidate.Crossing => SceneFamilies.CrossingController,
+                ? FamilyId.TrackSpan
+                : FamilyId.None,
+            Candidate.Crossing => FamilyId.CrossingController,
             Candidate.Mast or Candidate.Gate or Candidate.Bell => CrossingEquipmentFamily(c, candidate),
-            Candidate.RendererCuller => IsBridge(go) ? SceneFamilies.Bridge
-            : SceneObjectRules.LocationSign(Facts(go)) ? SceneFamilies.LocationSign
-            : null,
-            Candidate.ConstructionScenery => ConstructionSceneryForBridge(go) ? SceneFamilies.BridgeConstruction : null,
-            Candidate.StationIcon => StationIcon(go) ? SceneFamilies.StationMapIcon : null,
-            _ => null,
+            Candidate.RendererCuller => IsBridge(go) ? FamilyId.Bridge
+            : SceneObjectRules.LocationSign(Facts(go)) ? FamilyId.LocationSign
+            : FamilyId.None,
+            Candidate.ConstructionScenery => ConstructionSceneryForBridge(go)
+                ? FamilyId.BridgeConstruction
+                : FamilyId.None,
+            Candidate.StationIcon => StationIcon(go) ? FamilyId.StationMapIcon : FamilyId.None,
+            _ => FamilyId.None,
         };
     }
 
-    static string? MarkerFamily(Component marker, GameObject go)
+    static FamilyId TransformFamily(GameObject go)
+    {
+        var group = TransformGroupFamily(go);
+        return group == FamilyId.None && IsListedCrossing(go) ? FamilyId.CrossingObject : group;
+    }
+
+    static FamilyId MarkerFamily(Component marker, GameObject go)
     {
         var kind = MarkerKind(marker);
         if (!BindingRules.Listed(kind, false, PhotoRigMarkers().Contains(marker)) || Get(go, Milepost) != null)
-            return null;
+            return FamilyId.None;
         return starters.Family(
             marker,
             SceneFamilies.OfMarker(kind, Get(go, SceneObjectRules.PadBuilder) != null),
@@ -213,15 +218,15 @@ internal static class NativeSceneObjects
         );
     }
 
-    static string? CrossingEquipmentFamily(Component equipment, Candidate candidate)
+    static FamilyId CrossingEquipmentFamily(Component equipment, Candidate candidate)
     {
         if (NativeInventory.Parent(equipment, Crossing) == null)
-            return null;
+            return FamilyId.None;
         if (candidate == Candidate.Bell)
-            return BellFamily;
+            return FamilyId.CrossingBell;
         return candidate == Candidate.Gate && CrossingEquipmentWorld.OnLightObject(equipment.transform)
-            ? null
-            : MastFamily;
+            ? FamilyId.None
+            : FamilyId.CrossingMast;
     }
 
     internal static StarterReading StarterReading(Component marker, string kind, bool pad) =>
@@ -237,9 +242,9 @@ internal static class NativeSceneObjects
     }
 
     static bool IsListedCrossing(GameObject go) =>
-        IsCrossingObject(go) && CrossingObjectWorld.PadMarkers(go).Any() && TransformGroupFamily(go) == null;
+        IsCrossingObject(go) && CrossingObjectWorld.PadMarkers(go).Any() && TransformGroupFamily(go) == FamilyId.None;
 
-    internal static bool OfferedOnlyByGroup(SceneObservation? row) => row?.Family == CrossingObjectScene.Family;
+    internal static bool OfferedOnlyByGroup(SceneObservation? row) => row?.FamilyId == FamilyId.CrossingObject;
 
     internal sealed class SceneComplex
     {
@@ -302,7 +307,7 @@ internal static class NativeSceneObjects
         {
             var row = all[i];
             var isRoot =
-                SceneObjectRules.InFamilies(row.Family)
+                SceneObjectRules.InFamilies(row.FamilyId)
                 && row.GroupPath == null
                 && row.Handle is GameObject rootGo
                 && rootGo != null
@@ -316,8 +321,8 @@ internal static class NativeSceneObjects
             var crossbuck = SceneObjectRules.IsCrossbuck(row);
             if (
                 isRoot
-                || row.Family == SceneFamilies.CrossingController
-                || row.Family == SceneFamilies.BridgeConstruction
+                || row.FamilyId == FamilyId.CrossingController
+                || row.FamilyId == FamilyId.BridgeConstruction
                 || crossbuck
             )
                 hasComplexCandidate = true;
@@ -345,7 +350,7 @@ internal static class NativeSceneObjects
         object? CrossingOf(SceneObservation row, Transform parent)
         {
             var crossbuck = SceneObjectRules.IsCrossbuck(row);
-            if (!crossbuck && row.Family != SceneFamilies.CrossingPad)
+            if (!crossbuck && row.FamilyId != FamilyId.CrossingPad)
                 return null;
             if (parent == null)
                 return null;
@@ -400,7 +405,7 @@ internal static class NativeSceneObjects
             if (!(row.Handle is GameObject go) || go == null || row.SeparatePart)
                 continue;
             var parent = go.transform.parent;
-            var targets = row.Family == SceneFamilies.BridgeConstruction ? ConstructionTargets(go) : null;
+            var targets = row.FamilyId == FamilyId.BridgeConstruction ? ConstructionTargets(go) : null;
             IEnumerable<IEnumerable<object>>? targetsAbove = null;
             if (targets != null)
             {
@@ -412,8 +417,8 @@ internal static class NativeSceneObjects
             facts[i] = new GroupObject(
                 go,
                 AncestorsOf(parent),
-                row.Family == SceneFamilies.CrossingController,
-                row.Family == SceneFamilies.TrackMarker,
+                row.FamilyId == FamilyId.CrossingController,
+                row.FamilyId == FamilyId.TrackMarker,
                 roots[i],
                 row.GroupPath != null,
                 targets != null,
@@ -430,7 +435,7 @@ internal static class NativeSceneObjects
             {
                 var idx = group.Members[m];
                 var row = all[idx];
-                members[m] = (row, idx == group.Root, ReferenceEquals(row.Handle, root) && OffersComplex(row.Family));
+                members[m] = (row, idx == group.Root, ReferenceEquals(row.Handle, root) && OffersComplex(row.FamilyId));
             }
             yield return new SceneComplex(
                 root,
@@ -441,10 +446,10 @@ internal static class NativeSceneObjects
         }
     }
 
-    static bool OffersComplex(string family) =>
-        family == SceneFamilies.SceneObject
-        || family == SceneFamilies.CrossingController
-        || family == SceneFamilies.BridgeConstruction;
+    static bool OffersComplex(FamilyId family) =>
+        family == FamilyId.SceneObject
+        || family == FamilyId.CrossingController
+        || family == FamilyId.BridgeConstruction;
 
     static GameObject[]? ConstructionTargets(GameObject controller)
     {
@@ -492,7 +497,7 @@ internal static class NativeSceneObjects
 
     internal static IEnumerable<Component> ListedTransforms() =>
         Verdicts()
-            .Where(pair => pair.Key != null && TransformGroupFamily(pair.Key) != null)
+            .Where(pair => pair.Key != null && TransformGroupFamily(pair.Key) != FamilyId.None)
             .Select(pair => (Component)pair.Key.transform)
             .Concat(Parts().Select(part => (Component)part.transform))
             .Concat(CrossingObjects())
@@ -507,29 +512,29 @@ internal static class NativeSceneObjects
             .Select(go => (Component)go.transform)
             .ToArray();
 
-    internal static IEnumerable<(Transform, string)> RelatedTransforms(GameObject target)
+    internal static IEnumerable<(Transform, FamilyId)> RelatedTransforms(GameObject target)
     {
         var group = TransformGroupFamily(target);
-        if (group == null && IsListedCrossing(target))
+        if (group == FamilyId.None && IsListedCrossing(target))
         {
-            yield return (target.transform, CrossingObjectScene.Family);
+            yield return (target.transform, FamilyId.CrossingObject);
             foreach (var below in target.GetComponentsInChildren<Transform>(true))
             {
                 if (below == target.transform)
                     continue;
                 var held = TransformGroupFamily(below.gameObject);
-                if (held != null)
+                if (held != FamilyId.None)
                     yield return (below, held);
                 else if (IsPart(below.gameObject))
-                    yield return (below, SceneObjectRules.ChildFamily);
+                    yield return (below, FamilyId.ChildObject);
             }
         }
-        if (group != null)
+        if (group != FamilyId.None)
         {
             yield return (target.transform, group);
             foreach (var below in target.GetComponentsInChildren<Transform>(true))
                 if (below != target.transform && IsPart(below.gameObject))
-                    yield return (below, SceneObjectRules.ChildFamily);
+                    yield return (below, FamilyId.ChildObject);
         }
     }
 
@@ -771,7 +776,7 @@ internal static class NativeSceneObjects
         if (component == null || component is Transform)
             return false;
         var family = FamilyOf(component);
-        return family == MastFamily || family == BellFamily;
+        return family is FamilyId.CrossingMast or FamilyId.CrossingBell;
     }
 
     static void ReadCrossingMembership(
@@ -968,9 +973,11 @@ internal static class NativeSceneObjects
             return root != null && dissolved(root.scene.name, SceneHierarchy.PathOf(root.transform));
         }
         string Category(SceneObjectVerdict verdict) =>
-            verdict.Category == null
+            verdict.Category is not { } category
                 ? ""
-                : ". Category: " + verdict.Category + (verdict.Kind == null ? "" : " / " + verdict.Kind);
+                : ". Category: "
+                    + SceneObjectCategories.Name(category)
+                    + (verdict.Kind is { } kind ? " / " + SceneObjectKinds.Name(kind) : "");
         KeyValuePair<string, string> Line(GameObject go, string path, string result) =>
             new KeyValuePair<string, string>(go.scene.name + "/" + path, result);
         var groups = Verdicts()
@@ -996,7 +1003,7 @@ internal static class NativeSceneObjects
             ", ",
             go.GetComponents<Component>()
                 .Where(c => c != null && !(c is Transform))
-                .Select(FamilyOf)
+                .Select(c => FamilyOf(c).ToFamilyName())
                 .OfType<string>()
                 .Distinct()
                 .OrderBy(f => f, StringComparer.Ordinal)
@@ -1007,14 +1014,14 @@ internal static class NativeSceneObjects
     internal static SceneObjectVerdict? VerdictOf(GameObject? go) =>
         go != null && Verdicts().TryGetValue(go, out var verdict) ? verdict : null;
 
-    static string? TransformGroupFamily(GameObject go)
+    static FamilyId TransformGroupFamily(GameObject go)
     {
         var verdict = VerdictOf(go);
         if (verdict == null)
-            return IsPart(go) ? SceneObjectRules.ChildFamily : null;
+            return IsPart(go) ? FamilyId.ChildObject : FamilyId.None;
         return verdict.Disposition is GroupDisposition.Group or GroupDisposition.InspectionOnly
-            ? SceneObjectRules.Family
-            : null;
+            ? FamilyId.SceneObject
+            : FamilyId.None;
     }
 
     internal static GameObject? MembershipRoot(GameObject? part)
@@ -1271,7 +1278,7 @@ internal static class NativeSceneObjects
                 for (var i = 0; i < all.Length; i++)
                 {
                     var c = all[i];
-                    if (c != null && !(c is Transform) && FamilyOf(c) != null)
+                    if (c != null && !(c is Transform) && FamilyOf(c) != FamilyId.None)
                     {
                         found = true;
                         break;

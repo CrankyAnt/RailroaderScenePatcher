@@ -144,13 +144,14 @@ internal sealed class MilepostFamily : TrackMarkerFamily
             throw new InvalidOperationException("The object no longer has a milepost component");
         var name = component.prefix;
         var cache = MilepostAccess.OriginMilePosts();
-        string cached;
-        if (cache == null || name == null || !cache.Contains(name))
-            cached = MilepostState.NotCached;
-        else
-            cached = MilepostState.CachedAs(
-                cache[name] is Component held && held != null ? SceneHierarchy.Label(held.gameObject) : null
-            );
+        var cached = false;
+        MilepostOrigin? cachedOrigin = null;
+        if (cache != null && name != null && cache.Contains(name))
+        {
+            cached = true;
+            if (cache[name] is Component held && held != null)
+                cachedOrigin = new MilepostOrigin(held, SceneHierarchy.Label(held.gameObject));
+        }
         var synchronizer = go.GetComponent<TextSynchronizer>();
         return new MilepostState(
             name,
@@ -160,6 +161,7 @@ internal sealed class MilepostFamily : TrackMarkerFamily
             Rendered(go),
             Model(go),
             cached,
+            cachedOrigin,
             go.activeInHierarchy
         );
     }

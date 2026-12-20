@@ -46,7 +46,7 @@ internal static class MapEditorReload
         {
             current.Session.CheckFileVersion();
             var unsaved = current.Session.ReloadDiscardsWork(current.NativeDirty);
-            var canSave = unsaved && current.Session.CanSaveForReload;
+            var canSave = unsaved && current.Session.CanSaveAndReload;
             var message = current.Session.ReloadPrompt(current.NativeDirty);
             Action<int> choose = value =>
             {
@@ -57,9 +57,10 @@ internal static class MapEditorReload
                     value == 1 ? ReloadChoice.Save
                     : value == 2 ? ReloadChoice.Discard
                     : ReloadChoice.Cancel;
-                var problem = current.Session.Reload(
+                var stop = current.Session.Reload(
                     choice,
                     () => current.NativeDirty,
+                    new TerrainEdits(current),
                     () => Save(current),
                     () =>
                     {
@@ -84,12 +85,12 @@ internal static class MapEditorReload
                         }
                     }
                 );
-                if (problem != null)
+                if (stop != null)
                 {
-                    current.Fault.Fail(EditingFailure.ReloadStopped, problem);
+                    current.Fault.Fail(EditingFailure.ReloadStopped, stop.Message);
                     ModalAlertController.Present(
                         "Reload stopped",
-                        problem
+                        stop.Message
                             + " The Map Editor is still open. To try again or discard unsaved work, open the reload prompt again.",
                         new[] { (0, "OK") },
                         _ => { }
@@ -156,36 +157,31 @@ internal static class MapEditorReload
         );
     }
 
+    sealed class TerrainEdits(MapEditorAttachment current) : ITerrainEdits
+    {
+        TerrainPaintTool? Tool
+        {
+            get
+            {
+                var controller = MapEditorController.Shared;
+                if (controller == null)
+                    throw new InvalidOperationException("Native Map Editor controller unavailable");
+                if (!ReferenceEquals(controller.MapEditor, current.MapEditor))
+                    throw new InvalidOperationException("The active Map Editor changed before Save");
+                return controller.TerrainPaintTool;
+            }
+        }
+
+        public int UnsavedTiles => Tool?.UnsavedTileCount ?? 0;
+
+        public void Save() => Tool?.SaveEditedTiles();
+    }
+
     static void Save(MapEditorAttachment current)
     {
-        var controller = MapEditorController.Shared;
-        if (controller == null)
-            throw new InvalidOperationException("Native Map Editor controller unavailable");
-        if (!ReferenceEquals(controller.MapEditor, current.MapEditor))
-            throw new InvalidOperationException("The active Map Editor changed before Save");
-        var terrain = controller.TerrainPaintTool;
-        try
-        {
-            if (terrain != null)
-                terrain.SaveEditedTiles();
-        }
-        catch (Exception e)
-        {
-            throw new InvalidOperationException(
-                "The Map Editor couldn't save terrain data: "
-                    + PatcherLog.Reason(e, useBaseException: true)
-                    + ". Still to save: terrain data, "
-                    + current.Outstanding()
-                    + ". The Map Editor stayed open with your unsaved edits."
-            );
-        }
         try
         {
             current.MapEditor.Save();
-        }
-        catch (Exception e)
-        {
-            throw new InvalidOperationException(PatcherLog.Reason(e, useBaseException: true));
         }
         finally
         {

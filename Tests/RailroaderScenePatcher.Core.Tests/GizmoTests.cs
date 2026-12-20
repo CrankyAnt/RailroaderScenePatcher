@@ -74,7 +74,7 @@ static class GizmoTests
                     new SceneObservation(
                         Box,
                         Target,
-                        "board",
+                        FamilyId.LocationSign,
                         Box.Active,
                         NotNull(Scene.Read(Box).Placement).Position,
                         Box.Rotation,

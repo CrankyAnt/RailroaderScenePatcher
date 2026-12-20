@@ -10,20 +10,25 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
+internal enum EditKind
+{
+    Move,
+    Rotate,
+    Follow,
+    Activity,
+    Binding,
+    PadLength,
+    MarkerId,
+    Coverage,
+    BellSound,
+    Segments,
+    TrackLocation,
+    Wreck,
+    Duplicate,
+}
+
 internal static class SupportedEdits
 {
-    internal const string Move = "Move",
-        Rotate = "Rotate",
-        Follow = "Follow a track",
-        Activity = "Activity",
-        Binding = "Set track binding",
-        PadLength = "Set pad length",
-        MarkerId = ReplacementMarkerIdState.SetMarkerId,
-        Coverage = "Edit crossing coverage",
-        BellSound = "Set crossing bell sound",
-        Segments = "Set construction segments",
-        TrackLocation = "Set track location",
-        Wreck = "Set whether the cars start derailed";
     internal const int NumericMode = 0,
         GizmoMode = 1,
         SnapMode = 2,
@@ -34,20 +39,36 @@ internal static class SupportedEdits
     internal static string? ModeTip(int mode, string? description, string? modeBlock, string? fieldBlock) =>
         EditReasons.Tooltip(description, modeBlock ?? (mode == NumericMode ? fieldBlock : null));
 
+    internal static string NameOf(EditKind kind) =>
+        kind switch
+        {
+            EditKind.Move => "Move",
+            EditKind.Rotate => "Rotate",
+            EditKind.Follow => "Follow a track",
+            EditKind.Activity => "Activity",
+            EditKind.Binding => "Set track binding",
+            EditKind.PadLength => "Set pad length",
+            EditKind.MarkerId => ReplacementMarkerIdState.SetMarkerId,
+            EditKind.Coverage => "Edit crossing coverage",
+            EditKind.BellSound => "Set crossing bell sound",
+            EditKind.Segments => "Set construction segments",
+            EditKind.TrackLocation => "Set track location",
+            EditKind.Wreck => "Set whether the cars start derailed",
+            EditKind.Duplicate => DuplicateState.Label,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
     internal sealed class Edit
     {
-        internal Edit(string key, string name, Refusal? refusal)
+        internal Edit(EditKind kind, Refusal? refusal, string? name = null)
         {
-            Key = key;
-            Name = name;
+            Kind = kind;
+            Name = name ?? NameOf(kind);
             Code = refusal?.Code ?? RefusalCode.None;
             Reason = EditReasons.Shown(refusal);
         }
 
-        internal Edit(string key, string name, RefusalCode code)
-            : this(key, name, Refusal.Of(code)) { }
-
-        internal string Key { get; }
+        internal EditKind Kind { get; }
         internal string Name { get; }
         internal RefusalCode Code { get; }
         internal string? Reason { get; }
@@ -78,8 +99,6 @@ internal static class SupportedEdits
         FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
 
     internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
-
-    internal static bool HoldsBinding(string family) => FamilyDescriptors.ByName(family)?.HoldsBinding == true;
 
     internal static bool FollowsGroup(SceneObservation? entry) => entry?.FollowsTrackGroup == true;
 
@@ -123,15 +142,14 @@ internal static class SupportedEdits
             ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack) : null);
         var edits = new List<Edit>
         {
-            new Edit(Move, Move, move),
-            new Edit(Rotate, Rotate, move),
-            new Edit(Follow, Follow, move),
+            new Edit(EditKind.Move, move),
+            new Edit(EditKind.Rotate, move),
+            new Edit(EditKind.Follow, move),
         };
         var enabled = live?.Enabled ?? entry.Enabled;
         edits.Add(
             new Edit(
-                Activity,
-                enabled ? "Disable" : "Enable",
+                EditKind.Activity,
                 own
                     ?? (
                         controller ? new Refusal(RefusalCode.ControllerNoActivity)
@@ -144,43 +162,42 @@ internal static class SupportedEdits
                     )
                     ?? ForEnable(live?.ActivitySwitched, enabled)
                     ?? (enabled ? live?.DisableProblem : null)
-                    ?? ObjectOperations.ActivityRefusal(!enabled, FollowsGroup(entry))
+                    ?? ObjectOperations.ActivityRefusal(!enabled, FollowsGroup(entry)),
+                enabled ? "Disable" : "Enable"
             )
         );
         if (starter)
         {
-            edits.Add(new Edit(TrackLocation, TrackLocation, RefusalCode.None));
-            edits.Add(new Edit(MarkerId, MarkerId, live?.MarkerIdReason));
-            edits.Add(new Edit(Wreck, Wreck, StarterPlacements.WreckRefusal(live?.Starters, entry.SetupReaders)));
+            edits.Add(new Edit(EditKind.TrackLocation, null));
+            edits.Add(new Edit(EditKind.MarkerId, live?.MarkerIdReason));
+            edits.Add(new Edit(EditKind.Wreck, StarterPlacements.WreckRefusal(live?.Starters, entry.SetupReaders)));
             return InScene(WithDuplicate(edits, entry, live), live);
         }
         if (HoldsSegments(entry, live))
         {
-            edits.Add(new Edit(Segments, Segments, RefusalCode.None));
+            edits.Add(new Edit(EditKind.Segments, null));
             return InScene(WithDuplicate(edits, entry, live), live);
         }
         if (coverage)
         {
-            edits.Add(new Edit(Coverage, Coverage, RefusalCode.None));
-            edits.Add(new Edit(BellSound, BellSound, live?.BellSoundReason));
+            edits.Add(new Edit(EditKind.Coverage, null));
+            edits.Add(new Edit(EditKind.BellSound, live?.BellSoundReason));
         }
         if (HoldsBinding(entry.FamilyId))
             edits.Add(
                 new Edit(
-                    Binding,
-                    Binding,
+                    EditKind.Binding,
                     editable && EditsBinding(structure)
                         ? null
                         : own ?? entry.Refusal ?? new Refusal(RefusalCode.Structure, entry.Operations)
                 )
             );
         if (structure == CrossingPadScene.Structure)
-            edits.Add(new Edit(PadLength, PadLength, own));
+            edits.Add(new Edit(EditKind.PadLength, own));
         if (EditsBinding(structure))
             edits.Add(
                 new Edit(
-                    MarkerId,
-                    MarkerId,
+                    EditKind.MarkerId,
                     own
                         ?? (
                             ObjectOperations.TakesMarkerId(entry.Identity)
@@ -199,26 +216,20 @@ internal static class SupportedEdits
 
     static List<Edit> WithDuplicate(List<Edit> edits, SceneObservation entry, Live? live)
     {
-        edits.Add(
-            new Edit(
-                DuplicateState.Label,
-                DuplicateState.Label,
-                live?.DuplicateReason ?? DuplicateState.ReasonRefusal(entry, null)
-            )
-        );
+        edits.Add(new Edit(EditKind.Duplicate, live?.DuplicateReason ?? DuplicateState.ReasonRefusal(entry, null)));
         return edits;
     }
 
     static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live? live) =>
         live?.Present == false
-            ? edits.Select(edit => new Edit(edit.Key, edit.Name, RefusalCode.Scene)).ToArray()
+            ? edits.Select(edit => new Edit(edit.Kind, new Refusal(RefusalCode.Scene), edit.Name)).ToArray()
             : edits;
 
-    internal static string? ReasonOf(IEnumerable<Edit>? edits, string key) =>
-        edits?.FirstOrDefault(edit => edit.Key == key)?.Reason;
+    internal static Edit? Find(IEnumerable<Edit>? edits, EditKind kind) =>
+        edits?.FirstOrDefault(edit => edit.Kind == kind);
 
     internal static string? ModeReason(IEnumerable<Edit>? edits, int mode) =>
-        ReasonOf(edits, mode == FollowMode ? Follow : Move);
+        Find(edits, mode == FollowMode ? EditKind.Follow : EditKind.Move)?.Reason;
 
     internal static string? ModeBlock(IEnumerable<Edit>? edits, int mode, bool keepsNumeric) =>
         mode == NumericMode && keepsNumeric ? null : ModeReason(edits, mode);
@@ -317,7 +328,7 @@ internal static class ObjectOperations
             ? verdict.Reason ?? ""
             : null;
 
-    internal static Refusal? GroupInspectionOnlyRefusal(SceneObjectVerdict? verdict, string family)
+    internal static Refusal? GroupInspectionOnlyRefusal(SceneObjectVerdict? verdict, FamilyId family)
     {
         if (verdict?.Disposition == GroupDisposition.Group)
             return null;
@@ -327,22 +338,19 @@ internal static class ObjectOperations
                 reason,
                 ReasonLabel.NotEditableAsGroup
             );
-        return NotYetSupported(verdict?.Reason ?? "this " + family.ToLowerInvariant());
+        return NotYetSupported(verdict?.Reason ?? "this " + family.ToFamilyName()?.ToLowerInvariant());
     }
 
-    internal static Refusal? InspectionOnlyRefusal(string family, bool supportedKind) =>
-        supportedKind || SceneFamilies.Parse(family) == FamilyId.BridgeConstruction
+    internal static Refusal? InspectionOnlyRefusal(FamilyId family, bool supportedKind) =>
+        supportedKind || family == FamilyId.BridgeConstruction
             ? null
-            : NotYetSupported("Objects listed under " + family);
+            : NotYetSupported("Objects listed under " + family.ToFamilyName());
 
     internal static Refusal? SpanInspectionOnlyRefusal(bool controllerHolds) =>
-        InspectionOnlyRefusal(SceneFamilies.TrackSpan, controllerHolds);
+        InspectionOnlyRefusal(FamilyId.TrackSpan, controllerHolds);
 
     internal static bool RefusedEquipment(FamilyId family, Refusal? refusal) =>
         (family == FamilyId.CrossingMast || family == FamilyId.CrossingBell) && refusal != null;
-
-    internal static bool RefusedEquipment(string family, Refusal? refusal) =>
-        RefusedEquipment(SceneFamilies.Parse(family), refusal);
 
     internal static Refusal? SharedPathRefusal(int holders) =>
         holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;

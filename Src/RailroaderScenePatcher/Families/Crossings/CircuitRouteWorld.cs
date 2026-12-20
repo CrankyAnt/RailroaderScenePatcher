@@ -22,12 +22,12 @@ internal static class CircuitRouteWorld
     internal static ProposedIsland Propose(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses)
     {
         var pads = ReadPads(route, controller, poses);
-        var atPad = IslandProposal.Propose(route, pads, null, null);
+        var atPad = IslandProposal.Propose(route, pads, null);
         if (atPad != null)
             return new ProposedIsland(atPad);
         var roads = ReadRoads(route, controller, poses);
         return new ProposedIsland(
-            IslandProposal.Propose(route, null, roads, null),
+            IslandProposal.Propose(route, null, roads),
             (pads == null ? CrossingSurfaces.Pads : CrossingSurfaces.None)
                 | (roads == null ? CrossingSurfaces.Roads : CrossingSurfaces.None)
         );

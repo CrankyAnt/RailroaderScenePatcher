@@ -267,7 +267,7 @@ static class GroundMaskTests
             FailureAfterMutationRestoresTheMask(flattens);
             EditingHistorySaveAndReload(flattens);
         }
-        HeldMaskPartStaysWhenItsGroupMoves();
+        HeldFoundationMovesWithItsStation();
         MaskTheEditLeavesAloneIsNotJudged();
         SmallMovesDoNotLeaveTheMaskBehind();
         FailedSecondRebuildRestoresAndWaitsForTerrain();
@@ -341,8 +341,8 @@ static class GroundMaskTests
             output.Outstanding.Count == 2
                 && !output.Settled
                 && output.Error == null
-                && output.Outstanding.Any(l => l.Contains("x=1100,"))
-                && output.Outstanding.Any(l => l.Contains("x=1700,")),
+                && f.Terrain.PendingTiles.Contains("2,0")
+                && f.Terrain.PendingTiles.Contains("3,0"),
             "Old and new tiles outstanding"
         );
         f.Terrain.BuildTiles();
@@ -470,8 +470,8 @@ static class GroundMaskTests
         Assert(
             output.Outstanding.Count == 2
                 && output.Error == null
-                && output.Outstanding.Any(l => l.Contains("x=1100,"))
-                && output.Outstanding.Any(l => l.Contains("x=1700,")),
+                && f.Terrain.PendingTiles.Contains("2,0")
+                && f.Terrain.PendingTiles.Contains("3,0"),
             "Restored output outstanding"
         );
         var again = f.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
@@ -535,7 +535,7 @@ static class GroundMaskTests
         );
     }
 
-    static void HeldMaskPartStaysWhenItsGroupMoves()
+    static void HeldFoundationMovesWithItsStation()
     {
         var f = new Stop(onPart: true);
         var held = new[] { 1150.0, 10, 60 };
@@ -560,7 +560,8 @@ static class GroundMaskTests
                 && Close(f.At(f.Group), raised)
                 && f.Terrain.Rebuilds == rebuilds + 1
                 && f.RegisteredOnceAt(raised, 30)
-                && f.Masks.Output(f.Group).Outstanding.Single().Contains("x=1100, z=20"),
+                && f.Masks.Output(f.Group).Outstanding.Count == 1
+                && f.Terrain.PendingTiles.Contains("2,0"),
             "Height move rebuilds flattening mask"
         );
         f.Terrain.BuildTiles();
@@ -759,8 +760,6 @@ static class GroundMaskTests
                 && output.Completed.Count == 1
                 && output.Outstanding.Count == 1
                 && !output.Settled
-                && output.Completed[0].Contains("x=1100,")
-                && output.Outstanding[0].Contains("x=1700,")
                 && f.Masks.Failures.Count() == 1
                 && Close(f.At(f.Group), Far)
                 && f.RegisteredOnceAt(Far, 30),

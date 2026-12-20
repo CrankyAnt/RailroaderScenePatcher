@@ -12,7 +12,7 @@ class FakeInspectionScene : IInspectionScene
     public string[] Maps = { "map" };
     public List<SceneObservation> Objects = new List<SceneObservation>();
     public Dictionary<object, object>? Holders;
-    public Dictionary<object, string[]>? Below;
+    public Dictionary<object, FamilyId[]>? Below;
 
     public FakeInspectionScene() { }
 
@@ -42,7 +42,7 @@ class FakeInspectionScene : IInspectionScene
     public virtual object? HolderOf(object handle) =>
         Holders != null && Holders.TryGetValue(handle, out var holder) ? holder : null;
 
-    public virtual IReadOnlyList<string>? FamiliesBelow(object handle) =>
+    public virtual IReadOnlyList<FamilyId>? FamiliesBelow(object handle) =>
         Below != null && Below.TryGetValue(handle, out var families) ? families : null;
 }
 

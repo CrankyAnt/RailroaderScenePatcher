@@ -963,6 +963,17 @@ static class CanonicalSaveTests
                 && !Same("\"dependsOn\":[\"a\",\"b\"]", "\"dependsOn\":[\"b\",\"a\"]"),
             "Arrays compare in order"
         );
+        foreach (var comment in new[] { "\n// footer", "\n/* footer */ // end\n" })
+            Assert(
+                ScenePatchFile.SameContent(Text("\"n\":1"), Text("\"n\":1") + comment)
+                    && ScenePatchFile.Load(Text("\"n\":1") + comment) is ScenePatchFile,
+                "Comment after the closing brace ignored"
+            );
+        foreach (var second in new[] { "{}", "// footer\n1", "]" })
+            Assert(
+                ScenePatchFile.Load(Text("\"n\":1") + second) is UnreadableScenePatchFile,
+                "Second value after the closing brace refused"
+            );
         Assert(
             ScenePatchFile.SameContent(null, null)
                 && !ScenePatchFile.SameContent(null, Text("\"n\":1"))

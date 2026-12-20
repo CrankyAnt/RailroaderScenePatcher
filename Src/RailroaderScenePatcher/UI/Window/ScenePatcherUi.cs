@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
 using TMPro;
-using Track;
 using UI.Builder;
 using UnityEngine;
 using UnityEngine.UI;
@@ -149,6 +148,7 @@ internal sealed class ScenePatcherUi
     readonly Func<NativePresentation?> presentation;
     readonly Func<SceneObservation?> selectedRow;
     readonly Func<bool> inventoryStale;
+    readonly ITrackBindingScene trackBindings;
     readonly (
         string[] Placement,
         string[] Binding,
@@ -162,6 +162,7 @@ internal sealed class ScenePatcherUi
         Func<NativePresentation?> presentation,
         Func<SceneObservation?> selected,
         Func<bool> inventoryStale,
+        ITrackBindingScene trackBindings,
         (
             string[] Placement,
             string[] Binding,
@@ -174,6 +175,7 @@ internal sealed class ScenePatcherUi
         this.presentation = presentation;
         selectedRow = selected;
         this.inventoryStale = inventoryStale;
+        this.trackBindings = trackBindings;
         this.edits = edits;
     }
 
@@ -252,7 +254,8 @@ internal sealed class ScenePatcherUi
 
     internal static void AlignNumeric(RectTransform input)
     {
-        var text = input.GetComponent<TMP_InputField>()?.textComponent;
+        var field = input.GetComponent<TMP_InputField>();
+        var text = field == null ? null : field.textComponent;
         if (text != null)
             text.alignment = TextAlignmentOptions.Right;
     }
@@ -342,7 +345,9 @@ internal sealed class ScenePatcherUi
             .Height(height);
         if (!String.IsNullOrEmpty(full))
             line.Tooltip(title, full);
-        var text = line.GetComponent<TMP_Text>() ?? line.GetComponentInChildren<TMP_Text>(true);
+        var text = line.GetComponent<TMP_Text>();
+        if (text == null)
+            text = line.GetComponentInChildren<TMP_Text>(true);
         if (text == null)
             return line;
         var fitter = line.GetComponent<ContentSizeFitter>();
@@ -448,7 +453,8 @@ internal sealed class ScenePatcherUi
         string title,
         bool longForm,
         Action toggle,
-        bool divider = true
+        bool divider = true,
+        string? toggleTip = null
     )
     {
         if (divider)
@@ -467,7 +473,10 @@ internal sealed class ScenePatcherUi
                     headingText != null ? headingText.color : Color.white,
                     toggle,
                     heading,
-                    new TooltipInfo(title, longForm ? "Show short relative paths." : "Show full scene paths.")
+                    new TooltipInfo(
+                        title,
+                        toggleTip ?? (longForm ? "Show short relative paths." : "Show full scene paths.")
+                    )
                 );
                 row.Spacer();
             })
@@ -622,7 +631,7 @@ internal sealed class ScenePatcherUi
                 },
                 30
             );
-            return shown?.GetComponentInChildren<TMP_Text>(true);
+            return shown == null ? null : shown.GetComponentInChildren<TMP_Text>(true);
         }
         builder.HStack(row =>
         {
@@ -960,18 +969,17 @@ internal sealed class ScenePatcherUi
             || source == null
         )
             return;
-        var graph = Graph.Shared;
-        if (graph != null)
+        var graphAvailable = trackBindings.GraphAvailable;
+        if (graphAvailable)
         {
-            var segment = graph.GetSegment(marker.Segment);
-            if (segment != null && marker.Distance <= segment.GetLength() + 0.001)
+            if (trackBindings.SegmentReaches(marker.Segment, marker.Distance))
                 return;
         }
         else if (selected.MarkerLocationStatus != ReferenceStatus.Missing)
             return;
 
         Section(builder, "Track location proposal");
-        if (graph == null)
+        if (!graphAvailable)
         {
             PlainLabel(builder, "The track graph is unavailable. You can enter the track location manually.");
             return;
@@ -980,7 +988,7 @@ internal sealed class ScenePatcherUi
         BindingProposal proposal;
         try
         {
-            proposal = BindingProposal.Find(ProjectBinding(graph, point));
+            proposal = trackBindings.Propose(new double[] { point.x, point.y, point.z });
         }
         catch (Exception e)
         {
@@ -1017,17 +1025,6 @@ internal sealed class ScenePatcherUi
                     fields[2] = DisplayText.Number(at.Distance);
                     Presentation?.RequestRefresh();
                 }));
-        }
-    }
-
-    static IEnumerable<(TrackLocation Location, double Offset)> ProjectBinding(Graph graph, Vector3 point)
-    {
-        foreach (var segment in graph.EnabledSegments)
-        {
-            if (!graph.TryGetLocationFromPoint(segment, point, BindingProposal.LookupRadius, out var location))
-                continue;
-            var offset = Vector3.Distance(graph.GetPosition(location), point);
-            yield return (new TrackLocation(segment.id, "a", Math.Round(location.distance, 3)), offset);
         }
     }
 }

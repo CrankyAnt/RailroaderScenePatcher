@@ -155,9 +155,9 @@ internal sealed class PartCullingHost : ICullingHost
     }
 
     static Vector3 Scene(IReadOnlyList<double> map, Transform owner) =>
-        NativeInventory.ScenePosition(
+        SceneCoordinates.ToScene(
             new Vector3((float)map[0], (float)map[1], (float)map[2]),
-            NativeInventory.MovesWithOrigin(owner)
+            SceneCoordinates.MovesWithOrigin(owner)
         );
 
     public object? Register(
@@ -249,7 +249,7 @@ internal sealed class PartCullingHost : ICullingHost
         var index = held.Token.Index;
         if (spheres == null || index < 0 || index >= spheres.Length)
             return null;
-        var map = NativeInventory.MapPosition(spheres[index].position, NativeInventory.MovesWithOrigin(owner));
+        var map = SceneCoordinates.ToMap(spheres[index].position, SceneCoordinates.MovesWithOrigin(owner));
         return new double[] { map.x, map.y, map.z, spheres[index].radius };
     }
 

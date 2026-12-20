@@ -100,10 +100,10 @@ public sealed class GroundMasks : IDisposable
         foreach (var mask in Observe(scope))
         {
             var was = before?.FirstOrDefault(b => b.Id == mask.Id);
-            if (was != null && Same(was, mask) && Stale(mask) == Stale(was))
+            if (was != null && Same(was, mask) && FaultOf(mask) == FaultOf(was))
                 continue;
             changed.Add(mask.Id);
-            if (mask.Enabled && Stale(mask) != null)
+            if (mask.Enabled && FaultOf(mask) != MaskFault.None)
             {
                 world.Rebuild(scope, mask.Id);
                 foreach (var registration in mask.Registrations)
@@ -115,15 +115,12 @@ public sealed class GroundMasks : IDisposable
                 foreach (var registration in was.Registrations.Concat(mask.Registrations))
                     output.Track(target, registration.Centre.ToArray());
         }
-        var difference =
+        var stale =
             changed.Count == 0
                 ? null
-                : Observe(scope)
-                    .Where(mask => changed.Contains(mask.Id))
-                    .Select(Stale)
-                    .FirstOrDefault(found => found != null);
-        if (difference != null)
-            throw new InvalidOperationException("The ground mask did not follow: " + difference);
+                : Observe(scope).FirstOrDefault(mask => changed.Contains(mask.Id) && FaultOf(mask) != MaskFault.None);
+        if (stale != null)
+            throw new InvalidOperationException("The ground mask did not follow: " + Describe(stale));
     }
 
     static bool Same(GroundMaskState was, GroundMaskState now)
@@ -131,6 +128,7 @@ public sealed class GroundMasks : IDisposable
         if (
             was.Enabled != now.Enabled
             || was.MissingKeys != now.MissingKeys
+            || was.Modifiers != now.Modifiers
             || was.Registrations.Count != now.Registrations.Count
         )
             return false;
@@ -148,35 +146,57 @@ public sealed class GroundMasks : IDisposable
     static bool SameAxis(IReadOnlyList<double>? a, IReadOnlyList<double>? b) =>
         a == null ? b == null : b != null && Turn(a, b) <= AxisToleranceDegrees;
 
-    static string? Stale(GroundMaskState mask)
+    enum MaskFault
     {
-        if (mask.MissingKeys != 0)
-            return "the terrain system has lost a registration for the ground mask on " + mask.Holder;
-        if (!mask.Enabled)
-            return mask.Registrations.Count == 0
-                ? null
-                : "the disabled ground mask on " + mask.Holder + " still has a registration";
-        if (mask.Registrations.Count != mask.Modifiers)
-            return "the ground mask on "
+        None,
+        LostRegistration,
+        StillRegistered,
+        WrongCount,
+        WrongCenter,
+        WrongHeight,
+        WrongRotation,
+    }
+
+    static string Describe(GroundMaskState mask) =>
+        FaultOf(mask) switch
+        {
+            MaskFault.LostRegistration => "the terrain system has lost a registration for the ground mask on "
+                + mask.Holder,
+            MaskFault.StillRegistered => "the disabled ground mask on " + mask.Holder + " still has a registration",
+            MaskFault.WrongCount => "the ground mask on "
                 + mask.Holder
                 + " has "
                 + mask.Registrations.Count
                 + " registrations instead of "
-                + mask.Modifiers;
+                + mask.Modifiers,
+            MaskFault.WrongCenter => "the ground mask has the wrong center on " + mask.Holder,
+            MaskFault.WrongHeight => "the ground mask has the wrong height on " + mask.Holder,
+            MaskFault.WrongRotation => "the ground mask has the wrong rotation on " + mask.Holder,
+            _ => "",
+        };
+
+    static MaskFault FaultOf(GroundMaskState mask)
+    {
+        if (mask.MissingKeys != 0)
+            return MaskFault.LostRegistration;
+        if (!mask.Enabled)
+            return mask.Registrations.Count == 0 ? MaskFault.None : MaskFault.StillRegistered;
+        if (mask.Registrations.Count != mask.Modifiers)
+            return MaskFault.WrongCount;
         foreach (var registration in mask.Registrations)
         {
             if (Flat(registration.Centre, mask.Expected ?? mask.Centre) > CentreTolerance)
-                return "the ground mask has the wrong center on " + mask.Holder;
+                return MaskFault.WrongCenter;
             if (
                 mask.Flattens
                 && mask.Expected != null
                 && Math.Abs(registration.Centre[1] - mask.Expected[1]) > CentreTolerance
             )
-                return "the ground mask has the wrong height on " + mask.Holder;
+                return MaskFault.WrongHeight;
             if (!SameAxis(registration.Axis, mask.Axis))
-                return "the ground mask has the wrong rotation on " + mask.Holder;
+                return MaskFault.WrongRotation;
         }
-        return null;
+        return MaskFault.None;
     }
 
     static double Distance(bool withHeight, IReadOnlyList<double> a, IReadOnlyList<double> b) =>

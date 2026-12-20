@@ -36,7 +36,7 @@ class Scene : TestSceneBase, IInspectionScene
 
     public virtual object? HolderOf(object handle) => null;
 
-    public virtual IReadOnlyList<string>? FamiliesBelow(object handle) => null;
+    public virtual IReadOnlyList<FamilyId>? FamiliesBelow(object handle) => null;
 
     public override IEnumerable<string> MapIds => Maps;
     public string[] Maps = { "map", "layer" };
@@ -337,7 +337,7 @@ static class LocalWorldTests
             "Re-entry reconciles the absolute map placement under the current origin without accumulating an offset"
         );
         Assert(
-            !again.Outcomes["absent"].Applied && NotNull(again.Outcomes["absent"].Error).Contains("already failed"),
+            !again.Outcomes["absent"].Applied && again.Outcomes["absent"].Failure == FailureKind.AlreadyFailed,
             "A failure is not retried automatically within the retained load"
         );
         var guarded = Peer(0, out var guardedBoard);
@@ -351,7 +351,7 @@ static class LocalWorldTests
         guardedPeer.Enter("w");
         var retry = NotNull(guardedPeer.Apply(Doc(Item("other", "board")), "pack"));
         Assert(
-            !retry.Outcomes["other"].Applied && NotNull(retry.Outcomes["other"].Error).Contains("Cleanup"),
+            !retry.Outcomes["other"].Applied && retry.Outcomes["other"].Failure == FailureKind.Blocked,
             "Unverified cleanup stays guarded through retained-world re-entry"
         );
     }
@@ -591,7 +591,7 @@ static class CoreEngineTests
         scene.FailRestore = false;
         result = engine.Apply(Doc(Item("other", "p")));
         Assert(
-            !result.Outcomes["other"].Applied && NotNull(result.Outcomes["other"].Error).Contains("Cleanup"),
+            !result.Outcomes["other"].Applied && result.Outcomes["other"].Failure == FailureKind.Blocked,
             "Unverified cleanup guards the target"
         );
         engine = new PatchEngine(scene);

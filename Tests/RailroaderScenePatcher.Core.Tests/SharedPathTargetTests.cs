@@ -7,6 +7,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -230,7 +231,7 @@ static class SharedPathTargetTests
         {
             var outcome = new PatchEngine(scene).Apply(Doc(Item("bad", Shared, key))).Outcomes["bad"];
             Check(
-                !outcome.Applied && NotNull(outcome.Error).Contains("Invalid or unsupported target"),
+                !outcome.Applied && outcome.Failure == FailureKind.Refused,
                 name + " is an invalid target: " + outcome.Error
             );
         }
@@ -298,7 +299,7 @@ static class SharedPathTargetTests
             new SceneObservation(
                 box,
                 identity,
-                "object",
+                FamilyId.SceneObject,
                 box.Active,
                 new[] { box.X + scene.Origin, box.Position[1], box.Position[2] },
                 box.Rotation,
@@ -370,15 +371,15 @@ static class SharedPathTargetTests
     {
         var map = new BaseMapFixture();
         var listed = map.Objects.Where(o => o.Listed).ToArray();
-        var shared = listed.GroupBy(o => o.Path + "\n" + o.Family).Where(g => g.Count() > 1).ToArray();
-        var kinds = shared.SelectMany(g => g).GroupBy(o => NotNull(o.Family)).ToDictionary(g => g.Key, g => g.Count());
+        var shared = listed.GroupBy(o => o.Path + "\n" + o.FamilyId).Where(g => g.Count() > 1).ToArray();
+        var kinds = shared.SelectMany(g => g).GroupBy(o => o.FamilyId).ToDictionary(g => g.Key, g => g.Count());
         foreach (
             var family in new[]
             {
-                "Location sign",
-                "Generic track marker",
-                "Crossing pad marker",
-                SceneObjectRules.Family,
+                FamilyId.LocationSign,
+                FamilyId.TrackMarker,
+                FamilyId.CrossingPad,
+                FamilyId.SceneObject,
             }
         )
             Check(
@@ -387,10 +388,10 @@ static class SharedPathTargetTests
             );
         foreach (var o in shared.SelectMany(g => g))
         {
-            var key = TargetKeys.KindOf(o.Components, o.Family == SceneObjectRules.Family);
+            var key = TargetKeys.KindOf(o.Components, o.FamilyId == FamilyId.SceneObject);
             var expected =
-                o.Family == "Location sign" ? TargetKeyKind.MapPosition
-                : o.Family == SceneObjectRules.Family ? TargetKeyKind.PadMarkerId
+                o.FamilyId == FamilyId.LocationSign ? TargetKeyKind.MapPosition
+                : o.FamilyId == FamilyId.SceneObject ? TargetKeyKind.PadMarkerId
                 : TargetKeyKind.MarkerId;
             Check(key == expected, o.Path + " is keyed by " + expected + ", not " + key);
         }

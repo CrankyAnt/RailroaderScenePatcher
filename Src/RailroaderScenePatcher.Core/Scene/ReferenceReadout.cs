@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -241,8 +240,6 @@ public static class ReferenceReadout
     public static ReferenceStatus Current(ReferenceStatus status, bool stale) =>
         stale ? ReferenceStatus.Unverified : status;
 
-    internal static object FingerprintItem(object? value) => value ?? JValue.CreateNull();
-
     static string Suffix(ReferenceStatus status)
     {
         switch (status)
@@ -308,14 +305,6 @@ public sealed class HierarchyReference
     public int? ConstructionState { get; }
     public string? ConstructionStateName { get; }
     public ConstructionCondition? ConstructionCondition { get; }
-    internal JArray Fingerprint =>
-        new JArray(
-            Target.Text,
-            (int)Kind,
-            ReferenceReadout.FingerprintItem(Field),
-            ReferenceReadout.FingerprintItem(ConstructionState),
-            ReferenceReadout.FingerprintItem(ConstructionCondition is { } condition ? (int)condition : null)
-        );
 
     internal bool SameFingerprint(HierarchyReference? other) =>
         other != null
@@ -544,20 +533,6 @@ public sealed class ObservedReference
             _ => "None",
         };
     }
-
-    internal JArray Fingerprint =>
-        new JArray(
-            (int)Role,
-            ReferenceReadout.FingerprintItem(Circuit),
-            ReferenceReadout.FingerprintItem(SpanRole.HasValue ? (int)SpanRole.Value : (int?)null),
-            (int)Status,
-            (int)Kind,
-            ReferenceReadout.FingerprintItem(Id),
-            ReferenceReadout.FingerprintItem(Location?.ToString()),
-            ReferenceReadout.FingerprintItem(Target?.Text),
-            (int)Absence,
-            IsBinding
-        );
 
     internal bool SameFingerprint(ObservedReference? other) =>
         other != null

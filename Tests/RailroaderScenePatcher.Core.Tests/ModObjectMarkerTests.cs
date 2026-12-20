@@ -24,11 +24,11 @@ static class ModObjectMarkerTests
     static readonly string[] FreeIdOnly = { "Mfree" };
     static readonly BaseMapFixture Map = new BaseMapFixture();
 
-    static BaseMapObject Fixture(string path, string family)
+    static BaseMapObject Fixture(string path, FamilyId family)
     {
         var found = Map.Objects.Where(o => o.Listed && o.Path == path).ToArray();
         Assert(
-            found.Length == 1 && found[0].Family == family,
+            found.Length == 1 && found[0].FamilyId == family,
             "The base-game map fixture lists " + path + " once as a " + family
         );
         return found[0];
@@ -144,7 +144,7 @@ static class ModObjectMarkerTests
         {
             Milepost = milepost;
             Markers = milepost ? new FakeMilepostWorld() : new FakeMarkerWorld();
-            var fixture = milepost ? Fixture(PostPath, "Milepost") : Fixture(SignPath, "Generic track marker");
+            var fixture = milepost ? Fixture(PostPath, FamilyId.Milepost) : Fixture(SignPath, FamilyId.TrackMarker);
             Source = new FakeMarker
             {
                 Id = SecondDraw,
@@ -509,8 +509,13 @@ static class ModObjectMarkerTests
             var (id, reason) in new[]
             {
                 ((string?)null, ModObjects.NeedsMarkerId),
-                (SecondDraw, ReplacementMarkerIds.UsedBy(SecondDraw, SignPath)),
-                (FirstDraw, ReplacementMarkerIds.UsedBy(FirstDraw, "World/Large Scenery/Alarka Signs/Yard Limit")),
+                (SecondDraw, ReplacementMarkerIds.UsedBy(SecondDraw, new MarkerIdUser(SignPath)).Text),
+                (
+                    FirstDraw,
+                    ReplacementMarkerIds
+                        .UsedBy(FirstDraw, new MarkerIdUser("World/Large Scenery/Alarka Signs/Yard Limit"))
+                        .Text
+                ),
             }
         )
         {
@@ -598,7 +603,7 @@ static class ModObjectMarkerTests
             .Outcomes[key];
         Assert(
             !refused.Applied
-                && refused.Error == ReplacementMarkerIds.UsedBy("Mtwin", World.TwinPath)
+                && refused.Error == ReplacementMarkerIds.UsedBy("Mtwin", new MarkerIdUser(World.TwinPath)).Text
                 && taken.Builder.BuiltWith.Count == 0
                 && taken.Own(taken.Twin) == "Sjdl|b|30",
             "Instance's own ID is refused before build"
@@ -609,7 +614,7 @@ static class ModObjectMarkerTests
     {
         const string Group = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)",
             Whistle = Group + "/Whistle Sign E";
-        var fixture = Fixture(Whistle, "Generic track marker");
+        var fixture = Fixture(Whistle, FamilyId.TrackMarker);
         var world = new World(false);
         world.LayTrack();
         var sign = new FakeMarker

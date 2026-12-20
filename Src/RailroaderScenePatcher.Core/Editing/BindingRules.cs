@@ -128,3 +128,10 @@ public sealed class BindingProposal
         );
     }
 }
+
+public interface ITrackBindingScene
+{
+    bool GraphAvailable { get; }
+    bool SegmentReaches(string segment, double distance);
+    BindingProposal Propose(double[] mapPosition);
+}

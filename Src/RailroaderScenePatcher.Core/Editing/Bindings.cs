@@ -612,9 +612,31 @@ public interface ITrackMarkerWorld : IDisableRefusal
     string MarkerId(object marker);
     void SetMarkerId(object marker, string id);
     void UnregisterOwn(object marker);
-    IReadOnlyList<string> IdUsers(string id, object except);
+    IReadOnlyList<MarkerIdUser> IdUsers(string id, object except);
     IEnumerable<string>? MapObjectIds { get; }
     bool IsModObject(object marker);
+}
+
+public readonly struct MarkerIdUser(string? marker)
+{
+    const string ForeignOwner = "an object that is not a scene marker";
+
+    public string? Marker => marker;
+    public bool IsMarker => marker != null;
+    public string Name => marker ?? ForeignOwner;
+}
+
+public enum MarkerIdProblemKind
+{
+    Taken,
+    MapObjectsUnknown,
+    Unusable,
+}
+
+public sealed class MarkerIdProblem(MarkerIdProblemKind kind, string text)
+{
+    public MarkerIdProblemKind Kind => kind;
+    public string Text => text;
 }
 
 public static class ReplacementMarkerIds
@@ -628,7 +650,6 @@ public static class ReplacementMarkerIds
     public const string NotAString = "The replacement ID must be a string.";
     public const string NotSupported = "Only supported scene markers can have a replacement ID.";
     public const string Offer = "Set a replacement ID for one of these markers.";
-    public const string ForeignOwner = "an object that is not a scene marker";
 
     public static string? Problem(string? id)
     {
@@ -646,21 +667,30 @@ public static class ReplacementMarkerIds
                 + ", which the game uses for its own track registrations. Choose an ID without that prefix.";
     }
 
-    public static string UsedBy(string id, string user) =>
-        "Replacement ID "
-        + id
-        + " is already used by "
-        + (user == ForeignOwner ? user : "the scene marker " + user)
-        + ". Choose an ID that no other scene marker uses.";
+    public static MarkerIdProblem UsedBy(string id, MarkerIdUser user) =>
+        new(
+            MarkerIdProblemKind.Taken,
+            "Replacement ID "
+                + id
+                + " is already used by "
+                + (user.IsMarker ? "the scene marker " + user.Name : user.Name)
+                + ". Choose an ID that no other scene marker uses."
+        );
 
-    public static string UsedByMapObject(string id) =>
-        "The map already contains an object with ID " + id + ". " + WindowGuidance.ChooseAnotherId;
+    public static MarkerIdProblem UsedByMapObject(string id) =>
+        new(
+            MarkerIdProblemKind.Taken,
+            "The map already contains an object with ID " + id + ". " + WindowGuidance.ChooseAnotherId
+        );
 
-    public static string MapObjectsUnknown(string id) =>
-        "The game hasn't loaded the map objects yet. Scene Patcher couldn't check whether any of them use the replacement ID "
-        + id
-        + ". "
-        + WindowGuidance.TryAfterMapLoaded;
+    public static MarkerIdProblem MapObjectsUnknown(string id) =>
+        new(
+            MarkerIdProblemKind.MapObjectsUnknown,
+            "The game hasn't loaded the map objects yet. Scene Patcher couldn't check whether any of them use the replacement ID "
+                + id
+                + ". "
+                + WindowGuidance.TryAfterMapLoaded
+        );
 
     public static string DependentRefusal(IReadOnlyList<string> dependents) =>
         "This marker's replacement ID can't be cleared because "
@@ -674,7 +704,7 @@ public static class ReplacementMarkerIds
         + id
         + " is used by more than one modification. A replacement ID must identify one marker in its scene patch file.";
 
-    internal static string ClearRefusal(string id, string user, ObjectState state)
+    internal static string ClearRefusal(string id, MarkerIdUser user, ObjectState state)
     {
         var settings = new List<string>();
         var steps = new List<string>();
@@ -693,7 +723,7 @@ public static class ReplacementMarkerIds
         return "Marker ID "
             + id
             + " is also used by "
-            + user
+            + user.Name
             + ", so this marker's "
             + DisplayText.List(settings)
             + (settings.Count == 1 ? " needs" : " need")
@@ -702,11 +732,13 @@ public static class ReplacementMarkerIds
             + ", or click Remove modification.";
     }
 
-    internal static string? CheckUse(SceneTargetHandler scene, object target, string id) =>
-        scene == null || !scene.SupportsMarkerId ? NotSupported : scene.MarkerIdRefusal(target, id);
+    internal static readonly MarkerIdProblem Unsupported = new(MarkerIdProblemKind.Unusable, NotSupported);
 
-    internal static string? CheckNewUse(SceneTargetHandler scene, object source, string id) =>
-        scene == null || !scene.SupportsMarkerId ? NotSupported : scene.NewMarkerIdRefusal(source, id);
+    internal static MarkerIdProblem? CheckUse(SceneTargetHandler scene, object target, string id) =>
+        scene == null || !scene.SupportsMarkerId ? Unsupported : scene.MarkerIdRefusal(target, id);
+
+    internal static MarkerIdProblem? CheckNewUse(SceneTargetHandler scene, object source, string id) =>
+        scene == null || !scene.SupportsMarkerId ? Unsupported : scene.NewMarkerIdRefusal(source, id);
 
     public static string GeneratedPrefix => IdPrefix.Current + IdPrefix.Separator;
     public const string GeneratedCodeLetter = "M",
@@ -718,12 +750,12 @@ public static class ReplacementMarkerIds
         "The game hasn't loaded the map objects yet, so the patcher can't check whether they use the generated ID. "
         + WindowGuidance.TryAfterMapLoaded;
 
-    public static string? Generate(Func<int, int> next, Func<string, string?> refusal, out string? reason) =>
+    public static string? Generate(Func<int, int> next, Func<string, MarkerIdProblem?> refusal, out string? reason) =>
         Generate(next, refusal, GeneratedCodeLetter, out reason);
 
     internal static string? Generate(
         Func<int, int> next,
-        Func<string, string?> refusal,
+        Func<string, MarkerIdProblem?> refusal,
         string codeLetter,
         out string? reason
     )
@@ -744,14 +776,10 @@ public static class ReplacementMarkerIds
                 reason = null;
                 return id;
             }
-            if (refused == MapObjectsUnknown(id))
+            if (refused.Kind != MarkerIdProblemKind.Taken)
             {
-                reason = GeneratedMapObjectsUnknown;
-                return null;
-            }
-            if (!refused.Contains(id))
-            {
-                reason = refused;
+                reason =
+                    refused.Kind == MarkerIdProblemKind.MapObjectsUnknown ? GeneratedMapObjectsUnknown : refused.Text;
                 return null;
             }
         }

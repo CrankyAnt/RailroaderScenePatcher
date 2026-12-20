@@ -192,7 +192,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     {
         try
         {
-            var failure = new IOException(Session.FailSave(error), error);
+            var failure = WithoutPaths(Session.FailSave(error));
             PatcherLog.Error(
                 "The Map Editor couldn't complete the save for ["
                     + Session.ScenePatchFileKey
@@ -206,9 +206,11 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch
         {
-            return error;
+            return WithoutPaths(PatcherLog.Reason(error, useBaseException: true));
         }
     }
+
+    static IOException WithoutPaths(string message) => new(PatcherLog.WithoutAbsolutePaths(message));
 
     bool IMapEditorEvents.IsDirty()
     {

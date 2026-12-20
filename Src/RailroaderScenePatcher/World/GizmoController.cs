@@ -424,8 +424,8 @@ public sealed class GizmoController : SceneGizmoBase
     {
         SceneCoordinates.RequireShared();
         var map = new Vector3((float)placement.Position[0], (float)placement.Position[1], (float)placement.Position[2]);
-        var world = NativeInventory.MarkPosition(map);
-        if ((NativeInventory.MapPosition(world, true) - map).sqrMagnitude > .0001f)
+        var world = SceneCoordinates.ToScene(map);
+        if ((SceneCoordinates.ToMap(world, true) - map).sqrMagnitude > .0001f)
             throw new InvalidOperationException("The map position changed when converted to a scene position and back");
         return world;
     }

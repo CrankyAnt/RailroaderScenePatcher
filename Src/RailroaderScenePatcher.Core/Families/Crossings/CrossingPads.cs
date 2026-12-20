@@ -150,15 +150,15 @@ public sealed class CrossingPadScene : MarkerTargetHandler
 
     public override string? DerivedProblem(object target, ObjectState desired)
     {
-        var problem = base.DerivedProblem(target, desired);
-        if (problem != GeneratedGeometry.CurvesChanged)
+        var problem = StateEditor.DerivedProblem(target, desired);
+        if (problem is not { CurvesChanged: true })
         {
             unsettled.Remove(target);
-            return problem;
+            return problem?.Text;
         }
         var curves = padWorld.SourceCurves(target);
         if (unsettled.TryGetValue(target, out var seen) && seen == curves)
-            return problem;
+            return problem.Text;
         unsettled.Remove(target);
         unsettled.Add(target, curves);
         return null;
@@ -174,8 +174,6 @@ public sealed class CrossingPadScene : MarkerTargetHandler
 
     sealed class GeneratedGeometry : MarkerConsumer
     {
-        internal const string CurvesChanged =
-            "the track curves the pad follows have changed since its geometry was generated";
         readonly ICrossingPadWorld world;
 
         internal GeneratedGeometry(ICrossingPadWorld world)
@@ -191,9 +189,27 @@ public sealed class CrossingPadScene : MarkerTargetHandler
                 world.Generate(target);
         }
 
-        public override string? Problem(object target, bool resolvable, bool following, bool checkRecordedCurves)
+        public override ConsumerProblem? Problem(
+            object target,
+            bool resolvable,
+            bool following,
+            bool checkRecordedCurves
+        )
         {
             var geometry = world.Geometry(target);
+            if (Mismatch(target, geometry, resolvable) is { } mismatch)
+                return new ConsumerProblem(mismatch);
+            var checkCurves = resolvable && (following || (checkRecordedCurves && geometry.Curves != null));
+            return checkCurves && (geometry.Curves == null || CurvesDiffer(target, geometry))
+                ? new ConsumerProblem(
+                    "the track curves the pad follows have changed since its geometry was generated",
+                    curvesChanged: true
+                )
+                : null;
+        }
+
+        string? Mismatch(object target, PadGeometry geometry, bool resolvable)
+        {
             if (!resolvable)
                 return geometry.Generated
                     ? "the pad still has generated geometry even though the patcher can't find the marker's location on the track"
@@ -212,9 +228,6 @@ public sealed class CrossingPadScene : MarkerTargetHandler
                 return "the game built the pad with a different length";
             if (!geometry.CullingAligned)
                 return "the pad's culling sphere does not follow its generated geometry";
-            var checkCurves = following || (checkRecordedCurves && geometry.Curves != null);
-            if (checkCurves && (geometry.Curves == null || CurvesDiffer(target, geometry)))
-                return CurvesChanged;
             return null;
         }
 

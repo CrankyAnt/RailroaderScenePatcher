@@ -51,6 +51,7 @@ public sealed class PerformanceEntry : IModEntryPoint, IWorldLifecycle
         var current = observer;
         if (current != null)
             current.Unloaded();
+        ProbeHarmony.RemoveResolver();
         var created = host;
         if (created != null)
             UnityEngine.Object.Destroy(created);
@@ -65,6 +66,12 @@ public static class ProbeHarmony
     {
         modDirectory = directory;
         AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+    }
+
+    public static void RemoveResolver()
+    {
+        AppDomain.CurrentDomain.AssemblyResolve -= Resolve;
+        modDirectory = null;
     }
 
     static Assembly? Resolve(object sender, ResolveEventArgs e)

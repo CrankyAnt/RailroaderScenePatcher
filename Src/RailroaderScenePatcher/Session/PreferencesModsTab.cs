@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Railroader;
 using TMPro;
@@ -56,7 +57,7 @@ internal static class PreferencesModsTab
                 e
             );
         }
-        var settings = new ModSettings(new SettingsFile(path), gameSession);
+        var settings = new ModSettings(new DiskSettings(path), gameSession);
         option = new DebugOption(settings, available);
         return settings;
     }
@@ -200,54 +201,5 @@ internal static class PreferencesModsTab
             },
             ExpandableStyle.SectionHeader
         );
-    }
-}
-
-internal sealed class SettingsFile : ISettingsStore
-{
-    readonly string? path;
-
-    internal SettingsFile(string? path)
-    {
-        this.path = path;
-    }
-
-    public string? Read()
-    {
-        if (path == null)
-            return null;
-        try
-        {
-            return File.ReadAllText(path);
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-    }
-
-    public void Write(string text)
-    {
-        if (path == null)
-            throw new InvalidOperationException("the patcher's mod folder is unknown");
-        var temporary = path + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, text);
-            if (File.Exists(path))
-                File.Replace(temporary, path, null);
-            else
-                File.Move(temporary, path);
-        }
-        catch
-        {
-            try
-            {
-                if (File.Exists(temporary))
-                    File.Delete(temporary);
-            }
-            catch { }
-            throw;
-        }
     }
 }

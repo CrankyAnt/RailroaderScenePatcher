@@ -107,10 +107,12 @@ internal sealed class CameraRoute
             );
     }
 
-    double Slope(int i, int k)
+    double Tangent(int point, int leg, int k)
     {
-        int a = Math.Max(0, i - 1),
-            b = Math.Min(t.Length - 1, i + 1);
+        if (v[leg].SequenceEqual(v[leg + 1]))
+            return 0;
+        int a = Math.Max(0, point - 1),
+            b = Math.Min(t.Length - 1, point + 1);
         return (v[b][k] - v[a][k]) / (t[b] - t[a]);
     }
 
@@ -133,8 +135,8 @@ internal sealed class CameraRoute
         {
             double p0 = v[i][k],
                 p1 = v[i + 1][k],
-                m0 = Slope(i, k) * h,
-                m1 = Slope(i + 1, k) * h;
+                m0 = Tangent(i, i, k) * h,
+                m1 = Tangent(i + 1, i, k) * h;
             value[k] = (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m1;
             if (k == 0 || k == 2)
             {

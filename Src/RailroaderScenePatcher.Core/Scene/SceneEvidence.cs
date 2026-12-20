@@ -286,8 +286,8 @@ public sealed class SceneTraits
     public bool SmallProp { get; set; }
     IHierarchyNode? source;
     bool signKindRead;
-    string? signKind;
-    public string? SignKind
+    SceneKind? signKind;
+    public SceneKind? SignKind
     {
         get
         {
@@ -410,10 +410,6 @@ public static class TraitRules
         DockReach = 3,
         TrackReach = 10,
         CarriedLength = 4;
-    public const string FlagStops = "Flag stops",
-        Depots = "Depots",
-        LampPosts = "Lamp posts",
-        Spotlights = "Spotlights";
     public static readonly IReadOnlyList<string> LoadingKinds = Array.AsReadOnly(
         new[]
         {
@@ -430,13 +426,13 @@ public static class TraitRules
         RepairKinds =  { "RepairTrack" };
 
     public static SceneClass Lights(SceneTraits t) =>
-        SceneClassification.Class(SceneObjectCategories.Lights, t.Renderers == 0 ? Spotlights : LampPosts);
+        SceneClassification.Class(SceneCategory.Lights, t.Renderers == 0 ? SceneKind.Spotlights : SceneKind.LampPosts);
 
     public static SceneClass? Station(SceneTraits t) =>
         t.StationProp || t.Clock || t.NameBoard
             ? SceneClassification.Class(
-                SceneObjectCategories.Stations,
-                t.StationProp && t.SmallProp ? FlagStops : Depots
+                SceneCategory.Stations,
+                t.StationProp && t.SmallProp ? SceneKind.FlagStops : SceneKind.Depots
             )
             : null;
 
@@ -459,10 +455,7 @@ public static class TraitRules
             && box.Height >= BoardLow
             && box.Height <= BoardHigh
         )
-            return (
-                SceneClassification.Class(SceneObjectCategories.Signs, t.SignKind ?? SceneClassification.OtherSigns),
-                "single board"
-            );
+            return (SceneClassification.Class(SceneCategory.Signs, t.SignKind ?? SceneKind.OtherSigns), "single board");
         var loading = t.Nearest(LoadingKinds) <= LoadingReach;
         if (
             t.Collider
@@ -473,20 +466,20 @@ public static class TraitRules
         )
             return t.Nearest(LoadingKinds) <= DockReach
                 ? (
-                    SceneClassification.Class(SceneObjectCategories.LoadingDocks, null),
+                    SceneClassification.Class(SceneCategory.LoadingDocks, null),
                     "low walkable collider on a loading span"
                 )
-                : (SceneClassification.Class(SceneObjectCategories.Platform, null), "low walkable collider");
+                : (SceneClassification.Class(SceneCategory.Platform, null), "low walkable collider");
         if (t.Nearest(PassengerKinds) <= PassengerReach)
-            return (SceneClassification.Class(SceneObjectCategories.Stations, Depots), "passenger stop span");
+            return (SceneClassification.Class(SceneCategory.Stations, SceneKind.Depots), "passenger stop span");
         if (t.Nearest(RepairKinds) <= RepairReach)
-            return (SceneClassification.Class(SceneObjectCategories.TracksideProps, null), "repair track span");
+            return (SceneClassification.Class(SceneCategory.TracksideProps, null), "repair track span");
         if (loading)
-            return (SceneClassification.Class(SceneObjectCategories.IndustryProps, null), "loading span");
+            return (SceneClassification.Class(SceneCategory.IndustryProps, null), "loading span");
         if (t.CarriedTrack >= CarriedLength)
             return (SceneObjectRules.BridgeClass(BridgeKind.Rail), "carries track");
         if (t.Track <= TrackReach)
-            return (SceneClassification.Class(SceneObjectCategories.TracksideProps, null), "beside the track");
-        return (SceneClassification.Class(SceneObjectCategories.OtherProps, null), "away from the track");
+            return (SceneClassification.Class(SceneCategory.TracksideProps, null), "beside the track");
+        return (SceneClassification.Class(SceneCategory.OtherProps, null), "away from the track");
     }
 }

@@ -3,15 +3,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using RailroaderScenePatcher.Core.Editing;
-using RailroaderScenePatcher.Core.Families;
-using RailroaderScenePatcher.Core.Families.Crossings;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
 public sealed class SceneClass
 {
-    internal SceneClass(string category, string? kind, bool recognised = true, BridgeKind bridge = BridgeKind.None)
+    internal SceneClass(
+        SceneCategory category,
+        SceneKind? kind,
+        bool recognised = true,
+        BridgeKind bridge = BridgeKind.None
+    )
     {
         Category = category;
         Kind = kind;
@@ -19,69 +21,61 @@ public sealed class SceneClass
         Bridge = bridge;
     }
 
-    public string Category { get; }
-    public string? Kind { get; }
+    public SceneCategory Category { get; }
+    public string CategoryName => SceneObjectCategories.Name(Category);
+    public SceneKind? Kind { get; }
     public bool Recognised { get; }
     internal BridgeKind Bridge { get; }
 
-    public override string ToString() => Kind == null ? Category : Category + " / " + Kind;
+    public override string ToString() => SceneObjectKinds.Listed(Category, Kind);
 }
 
 public static class SceneFamilies
 {
-    public const string SceneObject = SceneObjectRules.Family,
-        ChildObject = SceneObjectRules.ChildFamily,
+    public const string SceneObject = "Scene object",
+        ChildObject = "Child object",
         TrackMarker = "Generic track marker",
         Milepost = "Milepost",
         LocationSign = "Location sign",
-        CrossingController = ObjectMarkingGeometry.ControllerFamily,
+        CrossingController = "Grade crossing controller",
         CrossingPad = "Crossing pad marker",
-        CrossingMast = ExistingEquipmentScene.MastFamily,
-        CrossingBell = ExistingEquipmentScene.BellFamily,
+        CrossingMast = "Crossing mast",
+        CrossingBell = "Crossing bell",
         TrackSpan = "Track span",
-        Bridge = SceneObjectCategories.BridgeFamily,
-        BridgeConstruction = SceneObjectCategories.ConstructionFamily,
-        SpawnPoint = SpawnPoints.Family,
-        StarterPlacement = StarterPlacements.Family,
-        StationMapIcon = StationMapIconRules.Family;
-    public static readonly IReadOnlyList<string> Crossing = Array.AsReadOnly(
-        new[] { CrossingController, CrossingMast, CrossingBell, CrossingPad, TrackSpan }
+        Bridge = "Bridge",
+        BridgeConstruction = "Bridge construction scenery",
+        SpawnPoint = "Spawn point",
+        StarterPlacement = "Starter placement marker",
+        StationMapIcon = "Station map icon",
+        CrossingObject = "Crossing without signals";
+    public static readonly IReadOnlyList<FamilyId> Crossing = Array.AsReadOnly(
+        new[]
+        {
+            FamilyId.CrossingController,
+            FamilyId.CrossingMast,
+            FamilyId.CrossingBell,
+            FamilyId.CrossingPad,
+            FamilyId.TrackSpan,
+        }
     );
 
-    public static string? Name(FamilyId family) => family.ToFamilyName();
-
-    public static FamilyId Parse(string family) => FamilyDescriptors.ByName(family)?.Id ?? FamilyId.None;
-
-    public static string? OfMarker(string? markerType, bool crossingPad) =>
-        crossingPad ? CrossingPad
-        : markerType == null || markerType == "Generic" ? TrackMarker
-        : null;
+    public static FamilyId OfMarker(string? markerType, bool crossingPad) =>
+        crossingPad ? FamilyId.CrossingPad
+        : markerType == null || markerType == "Generic" ? FamilyId.TrackMarker
+        : FamilyId.None;
 }
 
 public static class SceneClassification
 {
-    public const string TrackMarker = "Track marker",
-        SpawnPoint = SceneFamilies.SpawnPoint,
-        StarterPlacement = "Starter placement",
-        StationMapIcon = SceneFamilies.StationMapIcon;
-    public const string Mileposts = "Mileposts";
-    public const string LocationSigns = "Location signs",
-        OtherSigns = "Other signs";
-    public const string ProtectedCrossings = "Crossings with signals",
-        UnprotectedCrossings = "Crossings without signals";
-    public const string LakeSurfaces = "Lake surfaces",
-        StoragePiles = "Storage piles",
-        LogPonds = "Log ponds";
     public const string LocPrefix = "Loc:";
 
-    public static SceneClass Class(string category, string? kind) =>
-        new SceneClass(category, kind, category != SceneObjectCategories.Unclassified);
+    public static SceneClass Class(SceneCategory category, SceneKind? kind, BridgeKind bridge = BridgeKind.None) =>
+        new SceneClass(category, kind, category != SceneCategory.Unclassified, bridge);
 
-    internal static SceneClass Fallback(IHierarchyNode? node, string family, SceneTraits? traits)
+    internal static SceneClass Fallback(IHierarchyNode? node, FamilyId family, SceneTraits? traits)
     {
-        if (SceneFamilies.Parse(family) == FamilyId.TrackMarker)
-            return (node == null ? null : SceneObjectRules.MarkerSign(node)) ?? Class(TrackMarker, null);
-        return (traits == null ? null : TraitRules.Decide(traits).Class)
-            ?? Class(SceneObjectCategories.Unclassified, null);
+        if (family == FamilyId.TrackMarker)
+            return (node == null ? null : SceneObjectRules.MarkerSign(node)) ?? Class(SceneCategory.TrackMarker, null);
+        return (traits == null ? null : TraitRules.Decide(traits).Class) ?? Class(SceneCategory.Unclassified, null);
     }
 }

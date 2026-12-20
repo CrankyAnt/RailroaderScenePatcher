@@ -1038,21 +1038,12 @@ public static class ObjectMarkingGeometry
         return WorldRibbonGeometry.Hull(all);
     }
 
-    public const string ControllerFamily = "Grade crossing controller";
+    public static bool FramesWhole(FamilyId family) => FamilyDescriptors.ById(family)?.FramesWhole == true;
 
-    public static bool FramesWhole(string family) => FamilyDescriptors.ByName(family)?.FramesWhole == true;
-
-    public static bool BelongsInWholeFrame(string family, IEnumerable<string>? families)
-    {
-        var id = SceneFamilies.Parse(family);
-        return (id != FamilyId.CrossingController && id != FamilyId.CrossingObject)
-            || families == null
-            || !families.Any(f =>
-            {
-                var member = SceneFamilies.Parse(f);
-                return member == FamilyId.TrackMarker || member == FamilyId.TrackSpan;
-            });
-    }
+    public static bool BelongsInWholeFrame(FamilyId family, IEnumerable<FamilyId>? families) =>
+        family is not (FamilyId.CrossingController or FamilyId.CrossingObject)
+        || families == null
+        || !families.Any(member => member is FamilyId.TrackMarker or FamilyId.TrackSpan);
 
     public static ScreenPoint MarkerScreen(bool inFront, double x, double y, ScreenRect rect) =>
         inFront ? new ScreenPoint(x, y) : new ScreenPoint(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);

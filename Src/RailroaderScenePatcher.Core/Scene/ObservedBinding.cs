@@ -61,5 +61,12 @@ public sealed class ObservedBinding
     public static ObservedBinding Sentence(string text, string? caption = null) =>
         new("", Array.Empty<ObservedValue>(), caption, text);
 
+    internal static bool Same(ObservedBinding a, ObservedBinding b) =>
+        a.Group == b.Group
+        && a.Caption == b.Caption
+        && a.Text == b.Text
+        && a.Values.Select(value => (value.Key, value.Value))
+            .SequenceEqual(b.Values.Select(value => (value.Key, value.Value)));
+
     public override string ToString() => Line;
 }

@@ -57,7 +57,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         SceneCapabilities capabilities,
         NativePatchDiagnostics diagnostics,
         TrackMarkerFamily? markerWorld,
-        TrackMarkerScene? markerScene
+        TrackMarkerScene? markerScene,
+        ModObjectWorld modObjects
     )
     {
         internal PatchEngine Engine { get; } = engine;
@@ -69,8 +70,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         internal PatchRuntime Runtime { get; private set; } =
             new PatchRuntime(engine, diagnostics, Version, Application.version);
 
+        internal ModObjectWorld ModObjects { get; } = modObjects;
+
         internal ReentryResult Reenter()
         {
+            ModObjects.Enter();
             var reentry = Engine.Reenter();
             Runtime = new PatchRuntime(Engine, Diagnostics, Version, Application.version);
             return reentry;
@@ -143,7 +147,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         outstandingUntil;
     object? worldEditActionTarget,
         attachedMapEditor,
-        refusedMapEditor,
         outstandingOwner,
         terrainFor,
         followedOf,
@@ -280,6 +283,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => presentation,
             () => Selected,
             () => inventory?.IsStale == true,
+            new NativeTrackBindings(),
             (
                 Placement: placementFields,
                 Binding: binding,
@@ -401,13 +405,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             (
                 EndMark: at => CoverageRoutes.EndMark(trackPoses, at),
                 Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner, trackPoses),
-                Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route, ranges, owner, trackPoses)
+                Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route, ranges, owner, trackPoses),
+                Routes: CrossingDetectionTrack.Routes
             )
         );
         var blocks = (
             Edit: (Func<string?>)EditBlock,
             Starter: (Func<string?>)StarterEditBlock,
-            Unavailable: (Func<string, string?>)(edit => Inspector.EditUnavailable(edit))
+            Unavailable: (Func<EditKind, string?>)(edit => Inspector.EditUnavailable(edit))
         );
         var markerIds = new ReplacementMarkerIdPanel(
             ui,
@@ -502,7 +507,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     EndWorldEditAction();
                 },
                 TrackTerrain: TrackEditTerrain,
-                WorldClick: () => inputRouter?.WorldClick
+                WorldClick: () =>
+                {
+                    var router = inputRouter;
+                    return router == null ? null : router.WorldClick;
+                }
             )
         );
         var padBinding = new PadBindingController(
@@ -585,6 +594,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         );
     }
 
+    static string? WorldInputProblemOf(PointerInputRouter? router) => router == null ? null : router.WorldInputProblem;
+
     InspectorSnapshot Snapshot() =>
         new InspectorSnapshot(
             new InspectorSnapshot.SaveState(
@@ -631,7 +642,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     FollowsTracks: trackPoses != null
                 ),
                 selectionProblem,
-                inputRouter?.WorldInputProblem
+                WorldInputProblemOf(inputRouter)
             )
         );
 
@@ -750,7 +761,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             )
         );
 
-    internal void Initialize(IModContext value)
+    internal void Initialize()
     {
         EnsureCollaborators();
         Outliner.LoadStoredWidth();
@@ -775,7 +786,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         try
         {
             inMapEditor = ModScenePatchFiles.IsMapEditor;
-            var parts = PrepareRuntime(value);
+            var parts = PrepareRuntime();
             if (inMapEditor)
             {
                 inventory = NewInventory(parts.Native);
@@ -804,7 +815,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 }
                 catch (Exception e)
                 {
-                    inputRouter?.Release();
+                    var router = inputRouter;
+                    if (router != null)
+                        router.Release();
                     inputRouter = null;
                     Report(
                         "inspection-input",
@@ -875,7 +888,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
     }
 
-    internal PreparedRuntime PrepareRuntime(IModContext value)
+    internal PreparedRuntime PrepareRuntime()
     {
         EnsureCollaborators();
         if (prepared != null)
@@ -883,12 +896,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         inMapEditor = ModScenePatchFiles.IsMapEditor;
         var native = new NativeInventory(() => scene != null);
         OutlinerGrouping.Scene = new OutlinerScene();
+        var modObjects = new ModObjectWorld();
         var capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native)
         {
             MapPatches = ModScenePatchFiles.MapPatchIds,
             Keys = TargetKeyCache.Of,
             Resolved = target => TargetKeyCache.Of(target),
-            ModObjectWorld = new ModObjectWorld(),
+            ModObjectWorld = modObjects,
         };
         var early = new FamilyRegistrationContext(capabilities, trackPlaced)
         {
@@ -905,13 +919,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             capabilities,
             new NativePatchDiagnostics(Report),
             early.MarkerWorld,
-            early.MarkerScene
+            early.MarkerScene,
+            modObjects
         );
     }
 
-    internal MarkerCheckWatch BeforeMarkerCheck(IModContext value, Track.TrackMarker marker)
+    internal MarkerCheckWatch BeforeMarkerCheck(Track.TrackMarker marker)
     {
-        var parts = PrepareRuntime(value);
+        var parts = PrepareRuntime();
         if (markerChecksFinished)
             return MarkerCheckWatch.None;
         if (parts.MarkerWorld == null)
@@ -938,9 +953,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         });
     }
 
-    internal int BeforeNewGameStart(IModContext value)
+    internal int BeforeNewGameStart()
     {
-        var parts = PrepareRuntime(value);
+        var parts = PrepareRuntime();
         var applied = 0;
         foreach (var mod in ModScenePatchFiles.Discover())
         {
@@ -1192,7 +1207,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         Interaction.ClearSnap();
         Detach();
         attachedMapEditor = found;
-        refusedMapEditor = null;
         presentationSnapshot = null;
         presentationFailed = false;
         if (found == null)
@@ -1200,7 +1214,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         Present();
         if (MapEditorEditingHooks.Installation.HasFailed)
         {
-            refusedMapEditor = found;
             editingStatus = MapEditorEditingHooks.Installation.Reason;
             return;
         }
@@ -1233,7 +1246,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         catch (Exception e)
         {
-            refusedMapEditor = found;
             editingStatus = "Editing unavailable: " + PatcherLog.Reason(e, useBaseException: true);
         }
     }
@@ -1880,8 +1892,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             CancelGizmo();
         SyncInputRegions();
         Duplicate.Tick(open);
-        var inspectionClick = inputRouter?.InspectionClick;
-        var worldClick = inputRouter?.WorldClick;
+        var router = inputRouter;
+        var inspectionClick = router == null ? null : router.InspectionClick;
+        var worldClick = router == null ? null : router.WorldClick;
         if (
             openWindow != null
             && !Requests.Busy
@@ -2205,7 +2218,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             scenePatchFileInspection,
             String.Join("\n", diagnostics),
             selectionProblem?.Text,
-            inputRouter?.WorldInputProblem,
+            WorldInputProblemOf(inputRouter),
             pending?.Purpose,
             pending?.Source?.Label,
             pending?.Problem,
@@ -2399,7 +2412,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         presentation?.Dispose();
         presentation = null;
         attachedMapEditor = null;
-        refusedMapEditor = null;
         presentationSnapshot = null;
         Detach();
         Interaction.Selection?.Cancel();
@@ -2478,18 +2490,31 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (released)
             return;
         released = true;
-        ReleaseParts();
+        var modObjects = prepared?.ModObjects;
+        modObjects?.Enter();
+        try
+        {
+            ReleaseParts();
+        }
+        finally
+        {
+            modObjects?.Leave();
+        }
     }
 
     void ReleaseParts()
     {
-        worldOverlay?.Release();
+        var overlay = worldOverlay;
+        if (overlay != null)
+            overlay.Release();
         worldOverlay = null;
         presentation?.Dispose();
         presentation = null;
         attachedMapEditor = null;
         Detach();
-        inputRouter?.Release();
+        var router = inputRouter;
+        if (router != null)
+            router.Release();
         inputRouter = null;
         collaborators?.Interaction.Release();
         prepared?.Capabilities.Dispose();
@@ -2863,7 +2888,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             if (inspectOnly && candidate.Observation != null)
                 InspectObservation(candidate.Observation);
             var picked = selection.Confirmed;
-            CrossingConnections.HandleConfirmedPick(candidate, picked);
+            CrossingConnections.HandleConfirmedPick(picked);
             var fillsBinding = false;
             if (
                 !snapping
@@ -2884,7 +2909,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Interaction.PickTrack(picked);
                 binding[0] = segment;
                 PadBinding.UseFields();
-                PlaceAtClick(candidate, segment);
+                PlaceAtClick(picked, segment);
             }
             if (Inspector.ActiveTab == InspectorTab.Connections && !fillsBinding)
                 EndWorldEditAction();
@@ -2903,7 +2928,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
     }
 
-    void PlaceAtClick(SpatialCandidate candidate, string segment)
+    void PlaceAtClick(ConfirmedSelection picked, string segment)
     {
         const string action = "Select track location";
         if (trackPoses == null)
@@ -2918,7 +2943,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         try
         {
-            var (at, found) = Interaction.Locate(candidate, segment);
+            var (at, found) = Interaction.Locate(picked, segment);
             if (!found)
             {
                 feedback.Refuse(
@@ -3595,19 +3620,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             inventoryCheckClock.Restart();
             if (!refreshing.AdvanceRefresh(() => inventoryCheckClock.Elapsed.TotalMilliseconds < budget))
                 return;
-            var after = afterSteppedRefresh;
-            afterSteppedRefresh = null;
-            initialSteppedRefresh = false;
-            FinishInspectPostSteps(refreshing);
-            after?.Invoke();
-            presentation?.RequestRefresh();
+            CompleteRefresh(refreshing);
         }
         catch (Exception e)
         {
-            afterSteppedRefresh = null;
-            initialSteppedRefresh = false;
-            AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true));
-            presentation?.RequestRefresh();
+            FailRefresh(e);
         }
     }
 
@@ -3618,28 +3635,41 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         try
         {
             refreshing.FinishSteppedRefresh();
-            var after = afterSteppedRefresh;
-            afterSteppedRefresh = null;
-            initialSteppedRefresh = false;
-            FinishInspectPostSteps(refreshing);
-            after?.Invoke();
-            presentation?.RequestRefresh();
+            CompleteRefresh(refreshing);
         }
         catch (Exception e)
         {
-            afterSteppedRefresh = null;
-            initialSteppedRefresh = false;
-            AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true));
-            presentation?.RequestRefresh();
+            FailRefresh(e);
         }
+    }
+
+    void CompleteRefresh(SceneInventory refreshing)
+    {
+        var after = afterSteppedRefresh;
+        ForgetSteppedRefresh();
+        FinishInspectPostSteps(refreshing);
+        after?.Invoke();
+        presentation?.RequestRefresh();
+    }
+
+    void FailRefresh(Exception e)
+    {
+        ForgetSteppedRefresh();
+        AddMapEditorDiagnostic(PatcherLog.Reason(e, useBaseException: true));
+        presentation?.RequestRefresh();
+    }
+
+    void ForgetSteppedRefresh()
+    {
+        afterSteppedRefresh = null;
+        initialSteppedRefresh = false;
     }
 
     void CancelSteppedRefresh()
     {
         if (initialSteppedRefresh)
             filled = false;
-        initialSteppedRefresh = false;
-        afterSteppedRefresh = null;
+        ForgetSteppedRefresh();
         inventory?.CancelRefresh();
     }
 
@@ -3724,10 +3754,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 );
                 return;
             }
-            var map = (entry.Family == StarterPlacements.Family ? null : Interaction.Selection?.FrameMiddle(entry))
-                ?? NativeInventory.MapPosition(target.transform);
+            var map = (entry.FamilyId == FamilyId.StarterPlacement ? null : Interaction.Selection?.FrameMiddle(entry))
+                ?? SceneCoordinates.MapPosition(target.transform);
             var point = FocusTarget.Point(
-                entry.Family,
+                entry.FamilyId,
                 new double[] { map.x, map.y, map.z },
                 TrackPoints(entry),
                 out var refusal
@@ -3753,7 +3783,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         if (trackPoses == null || !(entry?.Handle is GameObject target) || target == null)
             return null;
-        if (entry.Family != StarterPlacements.Family)
+        if (entry.FamilyId != FamilyId.StarterPlacement)
             return null;
         var point = NativeTrackPoses.MarkerPoint(target);
         return point == null ? Array.Empty<double[]>() : new[] { point };
@@ -3812,7 +3842,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     double[]? InspectedTrackPoint()
     {
-        if (Selected == null || Selected.Family != StarterPlacements.Family)
+        if (Selected == null || Selected.FamilyId != FamilyId.StarterPlacement)
             return null;
         if (trackPointFrame != Time.frameCount || !ReferenceEquals(trackPointOf, Selected.Handle))
         {
@@ -3841,14 +3871,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     string? FocusUnavailable()
     {
-        if (Selected == null || Selected.Family != StarterPlacements.Family)
+        if (Selected == null || Selected.FamilyId != FamilyId.StarterPlacement)
             return null;
         return InspectedTrackPoint() == null ? trackPointMissing : null;
     }
 
     internal static void JumpTo(Vector3 position)
     {
-        var selector = CameraSelector.shared ?? throw new InvalidOperationException("Native camera unavailable");
+        var selector = CameraSelector.shared;
+        if (selector == null)
+            throw new InvalidOperationException("Native camera unavailable");
         selector.JumpToPoint(position, Quaternion.identity, CameraSelector.CameraIdentifier.Strategy);
     }
 }

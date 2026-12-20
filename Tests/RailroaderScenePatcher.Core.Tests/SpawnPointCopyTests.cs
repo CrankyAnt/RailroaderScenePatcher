@@ -28,7 +28,7 @@ static class SpawnPointCopyTests
 
     static readonly BaseMapFixture Map = new BaseMapFixture();
     static readonly string[] MapSpawns = Map
-        .Objects.Where(o => o.Listed && o.Family == SpawnPoints.Family)
+        .Objects.Where(o => o.Listed && o.FamilyId == FamilyId.SpawnPoint)
         .Select(o => o.Path)
         .OrderBy(p => p, StringComparer.Ordinal)
         .ToArray();
@@ -204,6 +204,10 @@ static class SpawnPointCopyTests
         FailureToRemoveAPlacementReportsIncompleteCleanup();
         AMissingOriginalFallsBackToTheFirstMapSpawnPoint();
         NoCopyIsTheFallbackSourceOfAnother();
+        OutsideChangesReachTheCopies();
+        AFailedOutsideChangeRestoresTheCopies();
+        ARefusedOutsideChangeLeavesTheCopyUntilItIsCorrectedOrRemoved();
+        AFailedReplacementRestoresTheEarlierCopy();
         Console.WriteLine("PASS: spawn point copies");
     }
 
@@ -500,6 +504,231 @@ static class SpawnPointCopyTests
                     && NotNull(world.At(Made)).Priority == -6
                     && NotNull(world.At(Made)).Radius == 3,
                 "Copy takes teleport name, lower priority, and fallback radius"
+            );
+        }
+    }
+
+    static string Named(string name) => ModObject(Key, Alarka, ",\"teleportName\":\"" + name + "\"");
+
+    static PatchEditingSession Loaded(World world, string patch, out Store store) =>
+        Loaded(world, patch, out store, out _);
+
+    static PatchEditingSession Loaded(World world, string patch, out Store store, out NativeMapEditor editor)
+    {
+        world.Engine.Apply(patch, Mod);
+        store = new Store { Patch = patch };
+        editor = new NativeMapEditor();
+        var session = new PatchEditingSession(world.Engine, editor, store, LoadedMod.PatcherId, Mod);
+        editor.Session = session;
+        return session;
+    }
+
+    static Outcome Accept(PatchEditingSession session, bool import)
+    {
+        session.CheckFileVersion();
+        if (!import)
+            return session.UseFileVersion(session.ObservedVersion);
+        Assert(session.OpenImport().Applied, "Overview opens");
+        return session.ApplyImport();
+    }
+
+    static void OutsideChangesReachTheCopies()
+    {
+        var other = ModObject(Key, Rhodo, ",\"teleportName\":\"First\"");
+        foreach (var import in new[] { true, false })
+        foreach (
+            var (name, before, after, copy, source) in new (string, string, string, string?, string?)[]
+            {
+                ("added", "", Named("First"), "First", Alarka),
+                ("renamed", Named("First"), Named("Second"), "Second", Alarka),
+                ("name cleared", Named("First"), ModObject(Key, Alarka), ModObjects.NameOf(Made), Alarka),
+                ("removed", Named("First"), "", null, null),
+                ("made from another source", Named("First"), other, "First", Rhodo),
+            }
+        )
+        {
+            var world = new World();
+            var session = Loaded(world, Doc(before), out var store);
+            store.Patch = Doc(after);
+            var told = 0;
+            session.ModObjectsChanged = () => told++;
+            var accepted = Accept(session, import);
+            Assert(
+                accepted.Applied
+                    && world.Copy?.Name == copy
+                    && (source == null || ReferenceEquals(world.BuiltFrom.Last(), world.At(source)))
+                    && !session.Outstanding(false).Contains(PatchEditingSession.PatchData)
+                    && told == 1,
+                name + " outside: the copies match the file, import: " + import + ", " + accepted.Error
+            );
+            if (import)
+                Assert(
+                    NotNull(session.LastImport).Changes == 1 && NotNull(session.LastImport).NotApplied.Count == 0,
+                    name + " outside: the result counts the change"
+                );
+        }
+    }
+
+    static void AFailedOutsideChangeRestoresTheCopies()
+    {
+        var moved =
+            "\"move-rhodo\":{\"target\":"
+            + Target(Rhodo)
+            + ","
+            + FixedPlacement(new[] { 5210.0, 650, -3100 }, Upright)
+            + ",\"dependsOn\":[]}";
+        foreach (var failing in new[] { moved, ModObject("mod-object-rhodo", Rhodo) })
+        foreach (
+            var (name, before, after) in new[]
+            {
+                ("added", "", Named("First")),
+                ("renamed", Named("First"), Named("Second")),
+                ("removed", Named("First"), ""),
+            }
+        )
+        {
+            var world = new World();
+            var session = Loaded(world, Doc(before), out var store);
+            var text = session.ScenePatchFileText;
+            store.Patch = Doc(new[] { after, failing }.Where(item => item.Length != 0).ToArray());
+            var first = world.Copy;
+            world.Spawns.InterceptSetPlacement = (target, _) =>
+            {
+                if (ReferenceEquals(target, first))
+                    return false;
+                world.Spawns.InterceptSetPlacement = null;
+                throw new InvalidOperationException("injected failure before placement");
+            };
+            var failed = Accept(session, true);
+            Assert(
+                !failed.Applied
+                    && failed.Failure == FailureKind.Restored
+                    && world.Spawns.InterceptSetPlacement == null
+                    && session.ScenePatchFileText == text
+                    && world.Copy?.Name == (before.Length == 0 ? null : "First")
+                    && (world.Copy == null || Near(world.Spawns.ToMap(world.Copy.Position), AtBryson)),
+                name + " outside: a failed import restores the copies: " + failed.Error
+            );
+        }
+    }
+
+    static void ARefusedOutsideChangeLeavesTheCopyUntilItIsCorrectedOrRemoved()
+    {
+        string Waiting(string entry) =>
+            entry
+                .Replace("\"dependsOn\":[]", "\"dependsOn\":[\"gone\"]")
+                .Replace(FixedPlacement(AtBryson, Upright), FixedPlacement(new[] { 4600.0, 12, 5400 }, Upright));
+        var other = ModObject(Key, Rhodo, ",\"teleportName\":\"Second\"");
+        foreach (var import in new[] { true, false })
+        foreach (var importNext in new[] { true, false })
+        foreach (
+            var (name, refused) in new[]
+            {
+                ("invalid name", Named("Bryson/Yard")),
+                ("missing prerequisite", Waiting(Named("Second"))),
+                ("missing prerequisite and another source", Waiting(other)),
+                ("invalid name and another source", other.Replace("Second", "Bryson/Yard")),
+            }
+        )
+        foreach (
+            var (next, corrected, copy, source) in new (string, string?, string?, string?)[]
+            {
+                ("remove all", null, null, null),
+                ("removed outside", "", null, null),
+                ("corrected", Named("Second"), "Second", Alarka),
+                ("corrected from another source", other, "Second", Rhodo),
+                ("back as it was", Named("First"), "First", Alarka),
+            }
+        )
+        {
+            var world = new World();
+            var session = Loaded(world, Doc(Named("First")), out var store);
+            var first = world.Copy;
+            store.Patch = Doc(refused);
+            var accepted = Accept(session, import);
+            var line = name + ", import: " + import + ", then " + next + ", import: " + importNext + ": ";
+            Assert(
+                accepted.Applied
+                    && ReferenceEquals(world.Copy, first)
+                    && first?.Name == "First"
+                    && Near(world.Spawns.ToMap(first.Position), AtBryson)
+                    && session.NotApplied(Id((string?)Modifications(session)[Key]?["target"]?["path"] ?? "")) != null,
+                line + "the copy stays as it was and the modification counts as refused: " + accepted.Error
+            );
+            if (corrected != null)
+                store.Patch = Doc(corrected);
+            var outcome =
+                corrected == null
+                    ? session.RemoveAll(EmptyFileChoice.Keep, ShownFile.Version(session))
+                    : Accept(session, importNext);
+            Assert(
+                outcome.Applied
+                    && world.Copy?.Name == copy
+                    && world.Marks.Count == (copy == null ? 0 : 1)
+                    && (source == null || ReferenceEquals(world.BuiltFrom.Last(), world.At(source)))
+                    && Modifications(session).Count == (copy == null ? 0 : 1)
+                    && (copy == null || session.NotApplied(Id(ModObjects.Path(source ?? "", Mod, Key))) == null),
+                line + "the world is as the file says: " + outcome.Error + " " + world.Copy?.Name
+            );
+        }
+    }
+
+    static void AFailedReplacementRestoresTheEarlierCopy()
+    {
+        var invalid = ModObject("mod-object-invalid", Rhodo, ",\"teleportName\":\"A/B\"");
+        foreach (var import in new[] { true, false })
+        {
+            var world = new World();
+            var session = Loaded(world, Doc(Named("First")), out var store, out var editor);
+            var edited = session.SetTeleportName(Id(Made), "Edited", null);
+            Assert(edited.Applied && world.Copy?.Name == "Edited", "An edit precedes the replacement");
+            var text = session.ScenePatchFileText;
+            var outstanding = session.Outstanding(false);
+            var first = world.Copy;
+            store.Patch = Doc(ModObject(Key, Rhodo, ",\"teleportName\":\"Second\""), invalid);
+            world.Spawns.InterceptSetPlacement = (target, _) =>
+            {
+                if (ReferenceEquals(target, first))
+                    return false;
+                world.Spawns.InterceptSetPlacement = null;
+                throw new InvalidOperationException("injected failure before placement");
+            };
+            Outcome Use()
+            {
+                session.CheckFileVersion();
+                if (!import)
+                    return session.UseFileVersion(session.ObservedVersion);
+                Assert(session.OpenImport().Applied, "Overview opens");
+                foreach (var conflict in NotNull(session.Import).Conflicts)
+                    session.ChooseImportVersion(conflict.Number, true);
+                return session.ApplyImport();
+            }
+            var failed = Use();
+            Assert(
+                !failed.Applied
+                    && world.Spawns.InterceptSetPlacement == null
+                    && world.Marks.Count == 1
+                    && world.Copy?.Name == "Edited"
+                    && ReferenceEquals(world.BuiltFrom.Last(), world.At(Alarka))
+                    && session.ScenePatchFileText == text
+                    && session.Outstanding(false).SequenceEqual(outstanding)
+                    && session.NotApplied(Id(Made)) == null,
+                "A failed replacement restores the copy and the file, import: " + import + ": " + failed.Error
+            );
+            editor.Undo();
+            Assert(world.Copy?.Name == "First", "The earlier edit can still be undone, import: " + import);
+            editor.Redo();
+            var second = Use();
+            Assert(
+                second.Applied
+                    && world.Marks.Count == 1
+                    && world.Copy?.Name == "Second"
+                    && ReferenceEquals(world.BuiltFrom.Last(), world.At(Rhodo))
+                    && session.NotApplied(Id(ModObjects.Path(Rhodo, Mod, "mod-object-invalid"))) != null,
+                "A second try works and the refused modification doesn't block it, import: "
+                    + import
+                    + ": "
+                    + second.Error
             );
         }
     }

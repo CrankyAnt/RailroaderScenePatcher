@@ -20,7 +20,7 @@ internal sealed class FamilyObservationContext
         Action<Action> read,
         Component[] components,
         Dictionary<UnityEngine.Object, List<HierarchyReference>> incoming,
-        string family
+        FamilyId family
     )
     {
         Read = read;
@@ -37,7 +37,7 @@ internal sealed class FamilyObservationContext
     internal Component[] Components { get; }
     internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; }
     internal GradeCrossingController? Controller { get; set; }
-    internal string Family { get; }
+    internal FamilyId Family { get; }
     internal Func<GameObject, Refusal?>? GroupRefusal { get; set; }
 }
 
@@ -45,10 +45,10 @@ internal sealed class FamilyObservationDetails
 {
     internal string? Structure,
         Operations,
-        Category,
-        Kind,
         StorageName,
         GroupMoveRefusal;
+    internal SceneCategory? Category;
+    internal SceneKind? Kind;
     internal string? PadMarkerId;
     internal string? DisplayName,
         OriginalPadMarkerId,
@@ -61,6 +61,7 @@ internal sealed class FamilyObservationDetails
     internal bool HoldsTrackMarkers,
         Crossbuck,
         PatcherOwnedSpan,
+        BatchedLake,
         SkipStandardSharedPathCheck;
     internal string[]? ConstructionIds;
     internal List<ObservedBinding> Bindings { get; } = new List<ObservedBinding>();

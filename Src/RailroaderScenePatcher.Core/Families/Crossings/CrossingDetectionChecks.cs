@@ -66,20 +66,67 @@ public sealed class DetectionRouteCache : IDetectionTrack
     }
 }
 
+public enum DetectionFaultKind
+{
+    MissingSpan,
+    UnreadSpan,
+    MissingSegment,
+    LowerEndOutsideSegment,
+    UpperEndOutsideSegment,
+    NoRoute,
+}
+
+public sealed class DetectionFault(
+    int circuit,
+    CircuitRole role,
+    DetectionFaultKind kind,
+    double? segmentLength = null,
+    DetectionSpan? span = null,
+    string? reason = null
+)
+{
+    public int Circuit { get; } = circuit;
+    public CircuitRole Role { get; } = role;
+    public DetectionFaultKind Kind { get; } = kind;
+    public double? SegmentLength { get; } = segmentLength;
+    public string? SpanId { get; } = span?.Id;
+    public TrackLocation? Lower { get; } = span?.Lower;
+    public TrackLocation? Upper { get; } = span?.Upper;
+    public string? Reason { get; } = reason ?? span?.Error;
+
+    internal static bool Same(DetectionFault a, DetectionFault b) =>
+        a.Circuit == b.Circuit
+        && a.Role == b.Role
+        && a.Kind == b.Kind
+        && ObservedNumbers.Same(a.SegmentLength, b.SegmentLength)
+        && a.SpanId == b.SpanId
+        && SameLocation(a.Lower, b.Lower)
+        && SameLocation(a.Upper, b.Upper)
+        && a.Reason == b.Reason;
+
+    static bool SameLocation(TrackLocation? a, TrackLocation? b) =>
+        a == null || b == null
+            ? a == b
+            : a.Segment == b.Segment && a.End == b.End && ObservedNumbers.Same(a.Distance, b.Distance);
+}
+
 public sealed class DetectionFindings
 {
     internal DetectionFindings(
+        IEnumerable<DetectionFault> faults,
         IEnumerable<InspectionProblem> problems,
         IEnumerable<string> information,
         IEnumerable<string> notes
     )
     {
+        Faults = faults.ToArray();
         ProblemDetails = problems.ToArray();
         Problems = ProblemDetails.Select(problem => problem.Text).ToArray();
         Information = information.ToArray();
         Notes = notes.ToArray();
     }
 
+    public IReadOnlyList<DetectionFault> Faults { get; }
     public IReadOnlyList<InspectionProblem> ProblemDetails { get; }
     public IReadOnlyList<string> Problems { get; }
     public IReadOnlyList<string> Information { get; }
@@ -119,6 +166,7 @@ public static class CircuitSpanChecks
         bool lastDetecting
     )
     {
+        var found = new List<DetectionFault>();
         var existing = new List<string>();
         var faults = new List<string>();
         var notes = new List<string>();
@@ -127,13 +175,17 @@ public static class CircuitSpanChecks
         {
             var span = spans[i];
             var role = CircuitCoverage.Roles[i];
+            void Found(DetectionFaultKind kind, double? segmentLength = null, string? reason = null) =>
+                found.Add(new DetectionFault(index, (CircuitRole)i, kind, segmentLength, span, reason));
             if (span == null)
             {
+                Found(DetectionFaultKind.MissingSpan);
                 existing.Add(CircuitSpanProblems.MissingSpan(named, index, role));
                 continue;
             }
             if (span.Error != null || span.Lower is not { } lower || span.Upper is not { } upper)
             {
+                Found(DetectionFaultKind.UnreadSpan);
                 notes.Add(
                     "The patcher couldn't read "
                         + CircuitSpanProblems.SpanName(named, index, role, span.Id)
@@ -153,15 +205,23 @@ public static class CircuitSpanChecks
                 segments
             );
             if (unresolved != null)
+            {
+                Found(DetectionFaultKind.MissingSegment);
                 existing.Add(unresolved);
+            }
             if (segments == null || track == null)
                 continue;
             try
             {
-                faults.AddRange(SpanFaults(name, role, span.Id, lower, upper, segments, track));
+                faults.AddRange(
+                    SpanFaults(name, role, span.Id, lower, upper, segments, track, (kind, length) =>
+                        Found(kind, length)
+                    )
+                );
             }
             catch (Exception e)
             {
+                Found(DetectionFaultKind.UnreadSpan, reason: PatcherLog.Reason(e, useBaseException: true));
                 notes.Add(Unavailable(CircuitSpanProblems.SpanName(name, role, span.Id), e));
             }
         }
@@ -170,6 +230,7 @@ public static class CircuitSpanChecks
             var reason =
                 " The patcher can't edit this controller's crossing coverage. " + refusal.ToString().TrimEnd('.') + ".";
             return new DetectionFindings(
+                found,
                 Enumerable.Empty<InspectionProblem>(),
                 existing.Concat(faults).Select(f => f + reason),
                 notes
@@ -181,7 +242,7 @@ public static class CircuitSpanChecks
                 fault + " " + CircuitSpanProblems.Recovery(named, lastDetecting),
                 InspectionProblemKind.CrossingDetection
             ));
-        return new DetectionFindings(problems, Enumerable.Empty<string>(), notes);
+        return new DetectionFindings(found, problems, Enumerable.Empty<string>(), notes);
     }
 
     static List<string> SpanFaults(
@@ -191,7 +252,8 @@ public static class CircuitSpanChecks
         TrackLocation lower,
         TrackLocation upper,
         ISet<string> segments,
-        IDetectionTrack track
+        IDetectionTrack track,
+        Action<DetectionFaultKind, double?> fault
     )
     {
         var name = CircuitSpanProblems.SpanName(circuit, role, id);
@@ -207,6 +269,12 @@ public static class CircuitSpanChecks
             var at = end.Value;
             if (!Measurable(at, segments, track, out var length) || Valid(at.Distance, length))
                 continue;
+            fault(
+                ReferenceEquals(at, lower)
+                    ? DetectionFaultKind.LowerEndOutsideSegment
+                    : DetectionFaultKind.UpperEndOutsideSegment,
+                length
+            );
             found.Add(
                 name
                     + " has its "
@@ -221,10 +289,13 @@ public static class CircuitSpanChecks
         if (!Measurable(lower, segments, track, out _) || !Measurable(upper, segments, track, out _))
             return found;
         if (!track.HasRoute(lower, upper))
+        {
+            fault(DetectionFaultKind.NoRoute, null);
             found.Add(
                 name
                     + " has no connected track between its ends. The game treats this span as zero length, so it can't detect trains."
             );
+        }
         return found;
     }
 

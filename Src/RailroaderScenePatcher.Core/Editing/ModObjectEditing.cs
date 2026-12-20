@@ -225,7 +225,7 @@ internal static class ModObjectOperations
             next ?? MarkerIdRandom.Next,
             candidate =>
                 drawn.Contains(candidate)
-                    ? ReplacementMarkerIds.Shared(candidate)
+                    ? new MarkerIdProblem(MarkerIdProblemKind.Taken, ReplacementMarkerIds.Shared(candidate))
                     : MarkerIdClaims.Refusal(candidate, file, other) ?? scene.NewMarkerIdRefusal(source, candidate),
             out var reason
         );

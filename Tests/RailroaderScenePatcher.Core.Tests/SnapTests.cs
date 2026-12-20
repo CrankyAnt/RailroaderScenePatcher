@@ -96,7 +96,7 @@ static class SnapTests
                     new SceneObservation(
                         Box,
                         ObjectId,
-                        "object",
+                        FamilyId.SceneObject,
                         Box.Active,
                         new[] { Box.X + Scene.Origin, Box.Position[1], Box.Position[2] },
                         Box.Rotation,

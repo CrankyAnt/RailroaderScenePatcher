@@ -92,9 +92,8 @@ sealed class FakeMilepostWorld : FakeMarkerWorld
             post.Text,
             post.Rendered ?? "",
             post.Model,
-            OriginCache.TryGetValue(post.Prefix, out var origin)
-                ? MilepostState.CachedAs(origin == null ? null : NameOf(origin))
-                : MilepostState.NotCached,
+            OriginCache.TryGetValue(post.Prefix, out var origin),
+            origin == null ? null : new MilepostOrigin(origin, NameOf(origin)),
             m.Active
         );
     }

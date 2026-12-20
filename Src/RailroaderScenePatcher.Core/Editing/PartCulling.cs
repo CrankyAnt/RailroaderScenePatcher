@@ -351,7 +351,6 @@ public sealed class CullingPlan
             plan.regions.Add(region);
             return new Sphere(region.Id, region.Centre, region.Radius, owner, culler);
         }
-        var escaped = new HashSet<object>(ByIdentity.Instance);
         var handed = new Dictionary<PlanCuller, List<KeyValuePair<object, string?>>>();
         List<KeyValuePair<object, string?>> Follows(PlanCuller culler)
         {
@@ -381,7 +380,6 @@ public sealed class CullingPlan
                 var region = Region(culler, CullerKind.GameObject, listed);
                 gates[listed] = region.Id;
                 gateSpheres[listed] = region;
-                escaped.Add(listed);
                 Follows(culler).Add(new KeyValuePair<object, string?>(listed, region.Id));
             }
         }
@@ -433,7 +431,6 @@ public sealed class CullingPlan
                 }
             if (follows == 0 && first < 0)
                 continue;
-            escaped.Add(part);
             string id;
             if (simpleAt.TryGetValue(part, out var own))
                 id = own.Id;
@@ -503,7 +500,6 @@ public sealed class CullingPlan
                 if (follows < 0)
                 {
                     regions[part] = Region(culler, CullerKind.Renderer, part);
-                    escaped.Add(part);
                     Follows(culler).Add(new KeyValuePair<object, string?>(part, regions[part].Id));
                 }
                 else

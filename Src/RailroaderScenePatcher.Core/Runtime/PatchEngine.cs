@@ -482,8 +482,10 @@ public sealed class PatchEngine
 
     sealed class TargetRecord
     {
-        internal TargetIdentity? Identity;
+        internal TargetIdentity? Identity,
+            Source;
         internal ObjectState? Underlying;
+        internal JObject? StandsAs;
         internal bool AwaitingRelease,
             AwaitingRemoval;
         internal IReadOnlyList<string> Remaining = Array.Empty<string>();
@@ -794,6 +796,9 @@ public sealed class PatchEngine
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
                     .ToDictionary(c => c.Key, c => MarkerIdClaims.OtherFile(c.Key, c.Value), StringComparer.Ordinal);
             var entries = Entries(scenePatchFile.Modifications);
+            if (marker != null)
+                foreach (var id in entries.Keys.ToArray())
+                    entries[id] = StarterTrackOnly(entries[id]);
             var run = new RunContext(entries, outcomes)
             {
                 FileKey = scenePatchFileKey,
@@ -806,7 +811,12 @@ public sealed class PatchEngine
                     marker != null || (early == null && inspectedTargets == null && !retryFailures) ? json : null,
                 SharedClaims = SharedClaimKeys(entries.Values),
             };
-            Plan(scenePatchFile.Modifications, scenePatchFileKey, markerConflicts);
+            Plan(
+                scenePatchFile.Modifications,
+                scenePatchFileKey,
+                markerConflicts,
+                retryFailures ? entries.Keys.ToArray() : null
+            );
             if (marker != null)
             {
                 var selected = EarlyMarkerEntry(run, marker, nativeTarget, otherTargets, out var unavailable);
@@ -879,34 +889,101 @@ public sealed class PatchEngine
         return result;
     }
 
-    internal void Plan(JObject modifications, string owner, IReadOnlyDictionary<string, string>? markerConflicts = null)
+    internal void Plan(
+        JObject modifications,
+        string owner,
+        IReadOnlyDictionary<string, string>? markerConflicts = null,
+        ICollection<string>? retried = null
+    )
     {
         if (!scene.UsesPlannedState)
             return;
-        var desired = new Dictionary<object, ObjectState>(ByIdentity.Instance);
-        foreach (var entry in Entries(modifications))
+        var entries = Entries(modifications);
+        var moves = entries
+            .Where(entry => entry.Value["starterPlacement"] != null)
+            .Select(entry => entry.Key)
+            .Where(id => RefusedBeforehand(modifications, id, owner, markerConflicts) == null)
+            .ToList();
+        for (var settled = false; !settled; )
         {
-            if (
-                entry.Value["starterPlacement"] == null
-                || (
-                    markerConflicts != null && MarkerIdClaims.Declarations(entry.Value).Any(markerConflicts.ContainsKey)
-                )
-            )
-                continue;
-            try
-            {
-                var parsed = Parse(entry.Value, owner, entry.Key);
-                var target = ResolveUnique(parsed.Identity);
-                desired[target] = desired.TryGetValue(target, out var before)
-                    ? Overlay(before, parsed.State)
-                    : parsed.State;
-            }
-            catch (InvalidOperationException) { }
+            scene.Plan(Moves(entries, moves, owner));
+            var refused = new Dictionary<string, bool>(StringComparer.Ordinal);
+            settled =
+                moves.RemoveAll(id => WillBeRefused(id, entries, owner, retried ?? Array.Empty<string>(), refused))
+                == 0;
         }
-        scene.Plan(desired);
+    }
+
+    Dictionary<object, ObjectState> Moves(
+        SortedDictionary<string, JObject> entries,
+        IEnumerable<string> moves,
+        string owner
+    )
+    {
+        var desired = new Dictionary<object, ObjectState>(ByIdentity.Instance);
+        foreach (var id in moves)
+        {
+            var parsed = Parse(entries[id], owner, id);
+            var target = ResolveUnique(parsed.Identity);
+            desired[target] = desired.TryGetValue(target, out var before)
+                ? Overlay(before, parsed.State)
+                : parsed.State;
+        }
+        return desired;
+    }
+
+    bool WillBeRefused(
+        string id,
+        SortedDictionary<string, JObject> entries,
+        string owner,
+        ICollection<string> retried,
+        Dictionary<string, bool> refused
+    )
+    {
+        if (refused.TryGetValue(id, out var known))
+            return known;
+        try
+        {
+            var parsed = Parse(entries[id], owner, id);
+            if (
+                (!retried.Contains(id) && failed.ContainsKey(FailedKey(owner, id)))
+                || parsed.Dependencies.Any(dep => WillBeRefused(dep, entries, owner, retried, refused))
+            )
+                return refused[id] = true;
+            if (parsed.Source != null && StandingModObject(owner, id) == null)
+                return refused[id] = false;
+            var target = ResolveUnique(parsed.Identity);
+            if (IsUnsafe(target))
+                return refused[id] = true;
+            if (parsed.Dependencies.Length == 0)
+            {
+                Preflight(target, parsed.State.MarkerId);
+                CheckRelationships(target, Evaluate(RecordedState(target, parsed.State).LeavingActivity()));
+            }
+            else if (parsed.State.Starter != null)
+                CheckRelationships(target, new ObjectState(null, null, null, null, parsed.State.Starter));
+            return refused[id] = false;
+        }
+        catch (Exception)
+        {
+            return refused[id] = true;
+        }
     }
 
     internal void Unplan() => scene.Plan(null);
+
+    static JObject StarterTrackOnly(JObject entry)
+    {
+        if (
+            entry["active"]?.Type != JTokenType.Boolean
+            || entry["starterPlacement"] is not JObject starter
+            || starter["track"] == null
+        )
+            return entry;
+        var withoutActivity = (JObject)entry.DeepClone();
+        withoutActivity.Remove("active");
+        return withoutActivity;
+    }
 
     static bool RelatedMarkerPath(string? a, string? b)
     {
@@ -1283,6 +1360,8 @@ public sealed class PatchEngine
             {
                 Observe("mutation", run.FileKey, id, identity.Path);
                 scene.Apply(resolved, state);
+                if (builtNow == null)
+                    NameStanding(parsed, resolved);
 #if SCENE_PATCHER_FAULTS
                 FaultInjection.TripAfterMutation();
 #endif
@@ -1401,16 +1480,36 @@ public sealed class PatchEngine
         return built;
     }
 
+    internal object? StandingModObject(string scenePatchFileKey, string id) =>
+        BuiltFor(scenePatchFileKey).TryGetValue(id, out var built) ? built : null;
+
     void CheckNewMarkerId(object template, string id)
     {
-        if (ReplacementMarkerIds.CheckNewUse(scene, template, id) is string refused)
-            throw Invalid(refused, kind: RefusalKind.InvalidId);
+        if (ReplacementMarkerIds.CheckNewUse(scene, template, id) is { } refused)
+            throw Invalid(refused.Text, kind: RefusalKind.InvalidId);
     }
 
-    internal object Build(Modification parsed, ModObjectSource copy, string scenePatchFileKey)
+    internal JObject? StandsAs(object modObject) => TryRecord(modObject, out var record) ? record.StandsAs : null;
+
+    internal void SetStandsAs(object modObject, JObject? modifications) => Record(modObject).StandsAs = modifications;
+
+    internal TargetIdentity? BuiltAs(object modObject) => TryRecord(modObject, out var record) ? record.Identity : null;
+
+    internal IReadOnlyList<object> StandingModObjects(string scenePatchFileKey) =>
+        BuiltFor(scenePatchFileKey).Values.ToArray();
+
+    internal IReadOnlyDictionary<string, Outcome> Failures => new Dictionary<string, Outcome>(failed);
+
+    internal void RestoreFailures(IReadOnlyDictionary<string, Outcome> failures)
     {
-        var builder = ModObjects.Scene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
-        var modHost = builder as ModObjectHost;
+        failed.Clear();
+        foreach (var failure in failures)
+            failed.Add(failure.Key, failure.Value);
+    }
+
+    (object Template, string Path, TargetMatch Match) SourceOf(Modification parsed, ModObjectSource copy)
+    {
+        var modHost = ModObjects.Scene(scene) as ModObjectHost;
         var sources = Matches(copy.Identity);
         var sourceMatch = MatchOf(sources);
         SourceInstance? instead = null;
@@ -1424,12 +1523,18 @@ public sealed class PatchEngine
                 i?.Handle != null && !ModObjects.Within(i.Path) && !IsBuilt(i.Handle)
             );
         }
-        var (template, templatePath) =
-            sourceMatch == TargetMatch.Unique ? (sources[0], copy.Identity.Path)
-            : instead != null ? (instead.Handle, instead.Path)
+        return sourceMatch == TargetMatch.Unique ? (sources[0], copy.Identity.Path, sourceMatch)
+            : instead != null ? (instead.Handle, instead.Path, sourceMatch)
             : throw new InvalidOperationException(
                 sourceMatch == TargetMatch.Missing ? ModObjects.SourceMissing : ModObjects.SourceAmbiguous
             );
+    }
+
+    internal object Build(Modification parsed, ModObjectSource copy, string scenePatchFileKey)
+    {
+        var builder = ModObjects.Scene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+        var modHost = builder as ModObjectHost;
+        var (template, templatePath, sourceMatch) = SourceOf(parsed, copy);
         var placement = Evaluate(parsed.State).Placement ?? throw Invalid(ModObjects.NeedsPlacement);
         var markerId = parsed.State.MarkerId;
         string? sceneMarkerId = null;
@@ -1486,6 +1591,7 @@ public sealed class PatchEngine
         standingRoots[ModObjects.MarkOf(root) ?? throw new InvalidOperationException(ModObjects.TargetShape)] = root;
         BuiltFor(scenePatchFileKey)[parsed.Id] = built;
         Track(parsed.Identity, built);
+        Record(built).Source = copy.Identity;
         try
         {
             Prepare(parsed, built, template);
@@ -1573,6 +1679,16 @@ public sealed class PatchEngine
             );
         if (parsed.TeleportName != null)
             Name(built, parsed.TeleportName);
+    }
+
+    void NameStanding(Modification parsed, object modObject)
+    {
+        if (
+            parsed.Source != null
+            && ModObjects.TakesTeleportName(parsed.Identity.Structure)
+            && (parsed.TeleportName != null || ModObjects.Host(scene)?.SupportsNames == true)
+        )
+            Name(modObject, parsed.TeleportName);
     }
 
     internal void Name(object modObject, string? name)
@@ -1701,6 +1817,7 @@ public sealed class PatchEngine
     static bool StillApplied(ObjectState desired, ObjectState? actual) =>
         actual != null
         && (desired.MarkerId == null || desired.MarkerId == actual.MarkerId)
+        && (!desired.Active.HasValue || desired.Active == actual.Active)
         && (desired.Marker == null || MarkerBinding.Same(desired.Marker, actual.Marker))
         && (
             desired.Placement == null
@@ -1964,14 +2081,62 @@ public sealed class PatchEngine
             && scene.IsCrossingPad(target)
         )
             throw Invalid(CrossingPadScene.PlacementRefusal, RefusalCode.PadFollowsTrack);
+        if (
+            modification.Source is { } copy
+            && TryRecord(target, out var record)
+            && record.Source is { } source
+            && !TargetIdentity.SameObject(source, copy.Identity)
+        )
+            SourceOf(modification, copy);
+    }
+
+    internal string? RefusedBeforehand(
+        JObject modifications,
+        string key,
+        string owner,
+        IReadOnlyDictionary<string, string>? markerConflicts = null
+    )
+    {
+        return InvalidReason(modifications, key, owner, Check, Check);
+
+        void Check(string id, SortedDictionary<string, JObject> entries, HashSet<ClaimKey> shared, string file)
+        {
+            var parsed = ValidateDefinition(id, entries, shared, file);
+            if (
+                markerConflicts != null
+                && MarkerIdClaims.Declarations(entries[id]).FirstOrDefault(markerConflicts.ContainsKey) is { } taken
+            )
+                throw Invalid(markerConflicts[taken], kind: RefusalKind.InvalidId);
+            if (parsed.Source is { } copy)
+            {
+                if (StandingModObject(file, id) is { } standing)
+                    CheckModificationPlacement(standing, parsed);
+                else
+                    SourceOf(parsed, copy);
+            }
+            else if (
+                !ModObjects.Within(parsed.Identity.Path)
+                || MatchOf(Matches(parsed.Identity)) != TargetMatch.Missing
+            )
+                CheckModificationPlacement(ResolveUnique(parsed.Identity), parsed);
+        }
+    }
+
+    static Modification ValidateDefinition(
+        string id,
+        SortedDictionary<string, JObject> entries,
+        HashSet<ClaimKey> shared,
+        string owner
+    )
+    {
+        var parsed = Parse(entries[id], owner, id);
+        var addition = ClaimKeys(entries[id]).FirstOrDefault(shared.Contains);
+        return addition.Id == null ? parsed : throw Invalid(SharedAddition(addition));
     }
 
     void ValidateEntry(string id, SortedDictionary<string, JObject> entries, HashSet<ClaimKey> shared, string owner)
     {
-        var parsed = Parse(entries[id], owner, id);
-        var addition = ClaimKeys(entries[id]).FirstOrDefault(shared.Contains);
-        if (addition.Id != null)
-            throw Invalid(SharedAddition(addition));
+        var parsed = ValidateDefinition(id, entries, shared, owner);
         CheckModificationPlacement(ResolveUnique(parsed.Identity), parsed);
     }
 
@@ -2015,36 +2180,58 @@ public sealed class PatchEngine
         return effective[id] = result;
     }
 
-    internal string? NotAppliedReason(JObject modifications, string key, string owner)
+    internal string? NotAppliedReason(JObject modifications, string key, string owner) =>
+        InvalidReason(modifications, key, owner, ValidateEntry);
+
+    internal string? NotBuiltReason(JObject modifications, string key, string owner) =>
+        InvalidReason(modifications, key, owner, (id, entries, shared, file) =>
+            ValidateDefinition(id, entries, shared, file)
+        );
+
+    string? InvalidReason(
+        JObject modifications,
+        string key,
+        string owner,
+        Action<string, SortedDictionary<string, JObject>, HashSet<ClaimKey>, string> validate,
+        Action<string, SortedDictionary<string, JObject>, HashSet<ClaimKey>, string>? validateDependency = null
+    )
     {
         var entries = Entries(modifications);
         if (!entries.ContainsKey(key))
             return null;
         try
         {
-            ValidateEntry(key, entries, SharedClaimKeys(entries.Values), owner);
+            validate(key, entries, SharedClaimKeys(entries.Values), owner);
         }
         catch (InvalidOperationException e)
         {
             return ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "");
         }
-        return IneffectiveReason(modifications, key, owner);
+        return DependencyProblem(
+            key,
+            entries,
+            SharedClaimKeys(entries.Values),
+            owner,
+            new List<string>(),
+            validateDependency ?? ValidateEntry
+        );
     }
 
     internal string? IneffectiveReason(JObject modifications, string key, string owner)
     {
         var entries = Entries(modifications);
         return entries.ContainsKey(key)
-            ? DependencyProblem(key, entries, SharedClaimKeys(entries.Values), owner, new List<string>())
+            ? DependencyProblem(key, entries, SharedClaimKeys(entries.Values), owner, new List<string>(), ValidateEntry)
             : null;
     }
 
-    string? DependencyProblem(
+    static string? DependencyProblem(
         string id,
         SortedDictionary<string, JObject> entries,
         HashSet<ClaimKey> shared,
         string owner,
-        List<string> chain
+        List<string> chain,
+        Action<string, SortedDictionary<string, JObject>, HashSet<ClaimKey>, string> validate
     )
     {
         chain.Add(id);
@@ -2069,7 +2256,7 @@ public sealed class PatchEngine
                     return "dependency " + dependency + " is missing from the scene patch file";
                 try
                 {
-                    ValidateEntry(dependency, entries, shared, owner);
+                    validate(dependency, entries, shared, owner);
                 }
                 catch (InvalidOperationException e)
                 {
@@ -2079,7 +2266,7 @@ public sealed class PatchEngine
                         + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "")
                         + ")";
                 }
-                if (DependencyProblem(dependency, entries, shared, owner, chain) is string deeper)
+                if (DependencyProblem(dependency, entries, shared, owner, chain, validate) is string deeper)
                     return deeper;
             }
             return null;

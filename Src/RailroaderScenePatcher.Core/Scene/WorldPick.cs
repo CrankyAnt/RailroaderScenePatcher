@@ -419,8 +419,6 @@ public sealed class WorldPickShield
     public bool Captured { get; private set; }
     public event Action? ChoiceEnded;
 
-    public WorldPickShield() { }
-
     internal WorldPickShield(Action resolutionFailed)
     {
         this.resolutionFailed = resolutionFailed;

@@ -76,7 +76,7 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage
         Root = root ?? throw new ArgumentNullException(nameof(root));
         this.files = files ?? new DiskFiles();
         this.patchWritten = patchWritten;
-        this.pause = pause ?? (milliseconds => System.Threading.Thread.Sleep(milliseconds));
+        this.pause = pause ?? SafeFileWriter.Sleep;
     }
 
     public string Root { get; }
@@ -102,13 +102,13 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage
     public void WriteScenePatchFile(string text)
     {
         files.CreateDirectory(Path.GetDirectoryName(PatchPath));
-        Publish(PatchPath, text);
+        SafeFileWriter.Write(files, PatchPath, text, pause);
         Announce(text);
     }
 
     public void WriteModInfo(string text)
     {
-        Publish(InfoPath, text);
+        SafeFileWriter.Write(files, InfoPath, text, pause);
     }
 
     public void DeleteScenePatchFile()
@@ -192,45 +192,4 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage
     }
 
     public bool VersionBackupExists(string path) => path != null && files.Exists(path);
-
-    void Publish(string path, string text)
-    {
-        var pending = path + ".saving";
-        try
-        {
-            if (files.Exists(pending))
-                files.Delete(pending);
-            files.Write(pending, Utf8.GetBytes(text));
-            TakePlace(pending, path);
-        }
-        catch
-        {
-            try
-            {
-                if (files.Exists(pending))
-                    files.Delete(pending);
-            }
-            catch { }
-            throw;
-        }
-    }
-
-    void TakePlace(string pending, string path)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                if (files.Exists(path))
-                    files.Replace(pending, path);
-                else
-                    files.Move(pending, path);
-                return;
-            }
-            catch (IOException) when (attempt < ReplaceAttempts)
-            {
-                pause(50 * attempt);
-            }
-        }
-    }
 }

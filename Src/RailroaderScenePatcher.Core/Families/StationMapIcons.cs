@@ -10,8 +10,7 @@ namespace RailroaderScenePatcher.Core.Families;
 
 public static class StationMapIconRules
 {
-    public const string Family = "Station map icon",
-        Component = "UI.Map.MapIcon",
+    public const string Component = "UI.Map.MapIcon",
         Structure = "station-map-icon-v1",
         RequiredVersion = "0.5.0";
     public const string Operations =
@@ -20,8 +19,7 @@ public static class StationMapIconRules
 
     public const double WorldIconHeight = 40;
 
-    public static bool ShowsMapIcon(SceneObservation observation) =>
-        observation != null && observation.Family == Family;
+    public static bool ShowsMapIcon(SceneObservation observation) => observation?.FamilyId == FamilyId.StationMapIcon;
 
     public static ScreenRect? WorldIcon(ClipPoint place, ScreenRect view, double aspect)
     {

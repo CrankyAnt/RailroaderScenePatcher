@@ -126,16 +126,19 @@ public sealed class ConfirmedSelection
     public SelectionIdentity Identity { get; }
     public SelectionIdentity? Source { get; }
     public IReadOnlyList<string> MapIds { get; }
+    public IReadOnlyList<double>? ClickedPoint { get; }
 
     internal ConfirmedSelection(
         SelectionIdentity identity,
         SelectionIdentity? source,
         SelectionCandidate owner,
-        string[] maps
+        string[] maps,
+        IReadOnlyList<double>? clickedPoint
     )
     {
         Identity = identity;
         Source = source;
+        ClickedPoint = clickedPoint;
         this.owner = owner;
         MapIds = Array.AsReadOnly((string[])maps.Clone());
     }
@@ -178,16 +181,19 @@ public sealed class PendingSelection
 
     public bool InspectOnly { get; set; }
     bool crossingSetup;
+    Dictionary<SelectionCandidate, IReadOnlyList<double>?> clickedPoints = new();
 
     public void Offer(
         IEnumerable<SelectionCandidate> hits,
         bool isCrossingSetup = false,
-        IEnumerable<SelectionCandidate>? currentBindings = null
+        IEnumerable<SelectionCandidate>? currentBindings = null,
+        Func<SelectionCandidate, IReadOnlyList<double>?>? clickedPoint = null
     )
     {
         if (!IsPending)
             return;
         Offers = Array.AsReadOnly(hits.Where(c => c != null && c.Identity.Kind == Kind).ToArray());
+        clickedPoints = Offers.Distinct().ToDictionary(offer => offer, offer => clickedPoint?.Invoke(offer));
         crossingSetup = isCrossingSetup && Kind == SelectionKind.SceneObject;
         Candidate = Offers.Count == 1 ? Offers[0] : null;
         Highlight = null;
@@ -297,7 +303,13 @@ public sealed class PendingSelection
             return Refuse(
                 "The map changed while you were selecting in the world. " + WindowGuidance.CancelAndStartAgain
             );
-        Confirmed = new ConfirmedSelection(candidate.Identity, Source?.Identity, Source ?? candidate, maps);
+        Confirmed = new ConfirmedSelection(
+            candidate.Identity,
+            Source?.Identity,
+            Source ?? candidate,
+            maps,
+            clickedPoints.TryGetValue(candidate, out var point) ? point : null
+        );
         End();
         return true;
     }

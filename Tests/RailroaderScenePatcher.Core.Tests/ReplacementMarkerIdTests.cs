@@ -256,8 +256,11 @@ static class ReplacementMarkerIdTests
             "Exhausted attempts fail"
         );
         Assert(
-            ReplacementMarkerIds.Generate(Draws("SP_Mfree01"), _ => ReplacementMarkerIds.NotSupported, out reason)
-                == null
+            ReplacementMarkerIds.Generate(
+                Draws("SP_Mfree01"),
+                _ => new MarkerIdProblem(MarkerIdProblemKind.Unusable, ReplacementMarkerIds.NotSupported),
+                out reason
+            ) == null
                 && reason == ReplacementMarkerIds.NotSupported,
             "Unsupported target stops"
         );

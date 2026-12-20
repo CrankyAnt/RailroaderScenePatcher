@@ -199,8 +199,8 @@ static class CrossbuckTests
                 && bucks.All(v =>
                     v.Disposition == GroupDisposition.Group
                     && v.Crossbuck
-                    && v.Category == SceneObjectCategories.GradeCrossing
-                    && v.Kind == SceneClassification.UnprotectedCrossings
+                    && v.Category == SceneCategory.GradeCrossing
+                    && v.Kind == SceneKind.CrossingsWithoutSignals
                 ),
             "Ten crossbucks classified under Grade crossing, without signals"
         );
@@ -212,13 +212,10 @@ static class CrossbuckTests
         Check(
             !verdicts.Any(v =>
                 v.Crossbuck
-                && (
-                    v.Disposition == GroupDisposition.InspectionOnly
-                    || v.Category != SceneObjectCategories.GradeCrossing
-                )
+                && (v.Disposition == GroupDisposition.InspectionOnly || v.Category != SceneCategory.GradeCrossing)
             )
-                && At(verdicts, Nantahala + "/Sign-Crossing0 (1)")?.Category == SceneObjectCategories.GradeCrossing
-                && At(verdicts, Own + "/Sign-Crossing0 (2)")?.Category == SceneObjectCategories.GradeCrossing,
+                && At(verdicts, Nantahala + "/Sign-Crossing0 (1)")?.Category == SceneCategory.GradeCrossing
+                && At(verdicts, Own + "/Sign-Crossing0 (2)")?.Category == SceneCategory.GradeCrossing,
             "All crossbuck paths stand under Grade crossing"
         );
         Check(
@@ -720,7 +717,7 @@ static class CrossbuckTests
         var row = new SceneObservation(
             buck,
             Identity,
-            SceneObjectRules.Family,
+            FamilyId.SceneObject,
             true,
             new double[] { 1, 2, 3 },
             new double[] { 0, 0, 0, 1 },
@@ -728,7 +725,7 @@ static class CrossbuckTests
             Array.Empty<string>(),
             Array.Empty<string>(),
             "Move this crossbuck",
-            new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true }
+            new SceneObservationDetails { Category = SceneCategory.GradeCrossing, Crossbuck = true }
         );
         var copied = NotNull(JObject.Parse(PatchEditingSession.CopyId(MapIds, row))["target"]);
         Check(

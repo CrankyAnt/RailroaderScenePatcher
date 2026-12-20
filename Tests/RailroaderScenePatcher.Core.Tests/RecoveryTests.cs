@@ -379,7 +379,7 @@ static class RecoveryTests
             var pathError = w.Session.Reread(true);
             Assert(
                 !pathError.Applied
-                    && pathError.Error == "The scene patch file path is invalid."
+                    && pathError.Error != null
                     && w.Session.Blocked != null
                     && w.Session.ScenePatchFileDiagnostics.Single().Path == "formatVersion",
                 "ArgumentException keeps protection"

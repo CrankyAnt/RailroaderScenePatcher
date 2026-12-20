@@ -288,7 +288,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         );
         var map = new Vector3((float)pose.Position[0], (float)pose.Position[1], (float)pose.Position[2]);
         return new System.Collections.Generic.KeyValuePair<Vector3, Quaternion>(
-            NativeInventory.MarkPosition(map),
+            SceneCoordinates.ToScene(map),
             new Quaternion(
                 (float)pose.Rotation[0],
                 (float)pose.Rotation[1],

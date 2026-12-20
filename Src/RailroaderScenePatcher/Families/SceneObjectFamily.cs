@@ -166,7 +166,8 @@ internal sealed class SceneObjectFamily : ModFamily
                     details.Dependencies.Add("Moving the pile rebuilds its logs and collider at the new position.");
                 }
             });
-        if (!hasPile && pondCount != 0 && firstPond is { } pond)
+        var pond = firstPond;
+        if (!hasPile && pondCount != 0 && pond != null)
             context.Read(() =>
             {
                 var self = pond.gameObject == go;
@@ -183,7 +184,10 @@ internal sealed class SceneObjectFamily : ModFamily
                     details.Dependencies.Add("Moving the log pond updates where it lays out its logs.");
             });
         if (hasLakeSurface)
-            details.Dependencies.Add(InventoryPresentationState.LakeSurfaceDependency(GroupWorld.BatchedLake(go)));
+        {
+            details.BatchedLake = GroupWorld.BatchedLake(go);
+            details.Dependencies.Add(InventoryPresentationState.LakeSurfaceDependency(details.BatchedLake));
+        }
         details.IndustryStorage = new IndustryStorage(link, logPond, logPondsBelow, hasPile ? 0 : pileCount);
         details.Bindings.AddRange(details.IndustryStorage.Bindings);
         context.Read(() =>
@@ -226,9 +230,8 @@ internal sealed class SceneObjectFamily : ModFamily
             }
             if (types.Contains(Core.Scene.InteractiveBindings.KeyValueObject))
             {
-                bindings.Add(
-                    new SavedStatesBinding(components.OfType<GlobalKeyValueObject>().FirstOrDefault()?.globalObjectId)
-                );
+                var keyValue = components.OfType<GlobalKeyValueObject>().FirstOrDefault();
+                bindings.Add(new SavedStatesBinding(keyValue == null ? null : keyValue.globalObjectId));
                 holders++;
             }
             foreach (var text in components.OfType<TextMeshPro>())
@@ -264,7 +267,11 @@ internal sealed class SceneObjectFamily : ModFamily
 
     static Tuple<StorageLink, string>? PileStorage(GameObject pile)
     {
-        var scenery = pile == null ? null : (BulkScenery)pile.GetComponent<Pile>() ?? pile.GetComponent<LogPond>();
+        if (pile == null)
+            return null;
+        BulkScenery? scenery = pile.GetComponent<Pile>();
+        if (scenery == null)
+            scenery = pile.GetComponent<LogPond>();
         if (scenery == null)
             return null;
         if (storageByScenery == null)

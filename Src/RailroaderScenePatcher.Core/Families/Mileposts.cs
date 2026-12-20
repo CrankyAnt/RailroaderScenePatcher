@@ -8,12 +8,16 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families;
 
+public sealed class MilepostOrigin(object milepost, string name)
+{
+    public object Milepost { get; } = milepost ?? throw new ArgumentNullException(nameof(milepost));
+    public string Name { get; } = name;
+
+    internal static bool Same(MilepostOrigin? a, MilepostOrigin? b) => ReferenceEquals(a?.Milepost, b?.Milepost);
+}
+
 public sealed class MilepostState
 {
-    public const string NotCached = "not cached";
-
-    public static string CachedAs(string? origin) => "cached as " + (origin ?? "no origin milepost");
-
     public MilepostState(
         string? prefix,
         bool origin,
@@ -21,7 +25,8 @@ public sealed class MilepostState
         string? text,
         string renderedText,
         string model,
-        string originCache,
+        bool originCached,
+        MilepostOrigin? cachedOrigin,
         bool activeInHierarchy
     )
     {
@@ -31,7 +36,8 @@ public sealed class MilepostState
         Text = text;
         RenderedText = renderedText;
         Model = model;
-        OriginCache = originCache;
+        OriginCached = originCached;
+        CachedOrigin = cachedOrigin;
         ActiveInHierarchy = activeInHierarchy;
     }
 
@@ -41,7 +47,8 @@ public sealed class MilepostState
     public string? Text { get; }
     public string RenderedText { get; }
     public string Model { get; }
-    public string OriginCache { get; }
+    public bool OriginCached { get; }
+    public MilepostOrigin? CachedOrigin { get; }
     public bool ActiveInHierarchy { get; }
 
     public string? Difference(MilepostState? before)
@@ -60,10 +67,12 @@ public sealed class MilepostState
             return "rendered text " + before.RenderedText + " -> " + RenderedText;
         if (Model != before.Model)
             return "model changed";
-        if (OriginCache != before.OriginCache)
-            return "origin cache for " + Prefix + " " + before.OriginCache + " -> " + OriginCache;
+        if (OriginCached != before.OriginCached || !MilepostOrigin.Same(CachedOrigin, before.CachedOrigin))
+            return "origin cache for " + Prefix + " " + before.CacheText + " -> " + CacheText;
         return null;
     }
+
+    string CacheText => OriginCached ? "cached as " + (CachedOrigin?.Name ?? "no origin milepost") : "not cached";
 }
 
 public sealed class MilepostScene : MarkerTargetHandler
@@ -135,7 +144,8 @@ public sealed class MilepostScene : MarkerTargetHandler
 
         public override void Refresh(object target, bool resolvable, bool following, bool explicitApply) { }
 
-        public override string? Problem(object target, bool resolvable, bool following, bool explicitApply) => null;
+        public override ConsumerProblem? Problem(object target, bool resolvable, bool following, bool explicitApply) =>
+            null;
 
         public override string? Restored(object target, object captured) =>
             readMilepost(target).Difference((MilepostState)captured);

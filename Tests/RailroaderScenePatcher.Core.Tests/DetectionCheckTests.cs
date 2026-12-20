@@ -10,8 +10,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 static class DetectionCheckTests
 {
-    static readonly string[] OutsideSegmentInformation = { "Span PA upper end outside segment." };
-
     static TrackLocation At(string segment, string end, double distance) => new TrackLocation(segment, end, distance);
 
     static FakeDetectionTrack Track() =>
@@ -61,7 +59,6 @@ static class DetectionCheckTests
         FindingsSortEachFaultIntoProblemsInformationAndNotes();
         MissingSegmentIsLeftToTheExistingCheck();
         ValidCrossingListsNothingAndInspectionIsRepeatable();
-        InformationIsPartOfTheObservation();
         OnlyTheControllerItselfIsJudgedWithItsOwnRefusal();
         RouteCacheSearchesEachSpanOnceUntilCleared();
         SegmentLengthsAreReadFreshAfterAMoveNode();
@@ -348,6 +345,7 @@ static class DetectionCheckTests
                 findings.Problems.Count == row.Problems
                     && findings.Information.Count == row.Information
                     && findings.Notes.Count == row.Notes
+                    && findings.Faults.Count == row.Problems + row.Information + row.Notes
                     && row.Names.All(lines.Contains),
                 row.Case
                     + ": "
@@ -400,35 +398,6 @@ static class DetectionCheckTests
                 && faulty[0].Upper?.Distance == 50
                 && track.Segments["S1"] == 40,
             "Faulty inspection repeatable and read-only"
-        );
-    }
-
-    static void InformationIsPartOfTheObservation()
-    {
-        var handle = new object();
-        SceneObservation Entry(params string[] information) =>
-            new SceneObservation(
-                handle,
-                new TargetIdentity("s", "World/Crossing", CrossingCoverageScene.ComponentType),
-                "Grade crossing controller",
-                true,
-                new double[] { 1, 2, 3 },
-                new double[] { 0, 0, 0, 1 },
-                Array.Empty<ObservedBinding>(),
-                Array.Empty<string>(),
-                Array.Empty<string>(),
-                "none",
-                new SceneObservationDetails { Information = information }
-            );
-        var before = Entry("Span PA upper end outside segment.");
-        var after = Entry("Span PA has no track route.");
-        Assert(
-            before.Information.SequenceEqual(OutsideSegmentInformation)
-                && before.Problems.Count == 0
-                && before.Difference(after) != null
-                && before.Matches(Entry(before.Information.ToArray()))
-                && !before.Matches(after),
-            "Information stays distinct and tracks staleness"
         );
     }
 

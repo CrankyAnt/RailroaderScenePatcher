@@ -46,6 +46,7 @@ static class InspectionTests
     static readonly string[] ChangedDependencies = { "d2" };
     static readonly string[] ComparedNotes = { "n1" };
     static readonly string[] ChangedNotes = { "n2" };
+    static readonly string[] TwoNotes = { "n1", "n2" };
     static readonly string[] ComparedInformation = { "i1" };
     static readonly string[] ChangedInformation = { "i2" };
     static readonly string[] ComparedRuntimeState = { "r1" };
@@ -66,7 +67,7 @@ static class InspectionTests
         object? handle,
         string path,
         string comp,
-        string family,
+        FamilyId family,
         bool active,
         IReadOnlyList<double>? pos,
         string[]? bindings = null,
@@ -77,7 +78,8 @@ static class InspectionTests
         bool? enabled = null,
         string[]? notes = null,
         string? only = null,
-        string? displayName = null
+        string? displayName = null,
+        string[]? referrers = null
     ) =>
         new SceneObservation(
             handle ?? new object(),
@@ -97,11 +99,15 @@ static class InspectionTests
                 Notes = notes,
                 InspectionOnly = only,
                 DisplayName = displayName,
+                HierarchyDependencies = referrers?.Select(name => new HierarchyReference(
+                    new TargetIdentity("scene", name, "c"),
+                    HierarchyReferenceKind.Referrer
+                )),
             }
         );
 
     static SceneObservation Thing(object handle, string path, bool active = true) =>
-        Obs(handle, path, "Marker", "Generic track marker", active, null);
+        Obs(handle, path, "Marker", FamilyId.TrackMarker, active, null);
 
     static SceneObservation Changed(SceneObservation o) => Thing(o.Handle, o.Identity.Path, !o.Active);
 
@@ -118,6 +124,22 @@ static class InspectionTests
         }
     }
 
+    static DetectionFindings OutsideItsSegment(double upper) =>
+        CircuitSpanChecks.Findings(
+            0,
+            CircuitKey.Native("PI"),
+            new[]
+            {
+                new DetectionSpan("PA", new TrackLocation("S2", "a", 10), new TrackLocation("S1", "a", 30)),
+                new DetectionSpan("PI", new TrackLocation("S1", "a", 10), new TrackLocation("S1", "a", upper)),
+                new DetectionSpan("PB", new TrackLocation("S1", "a", 20), new TrackLocation("S2", "a", 30)),
+            },
+            new HashSet<string>(StringComparer.Ordinal) { "S1", "S2" },
+            new FakeDetectionTrack().Segment("S1", 40).Segment("S2", 200),
+            null,
+            lastDetecting: false
+        );
+
     static void CompletePass(SceneInventory inv)
     {
         var p = inv.CompletedPasses;
@@ -131,7 +153,19 @@ static class InspectionTests
         var b = box = new Box { X = 7 };
         s.Objects["p"] = new List<object> { b };
         s.Observations = () =>
-            new[] { Obs(b, "p", "Culler", "Board", true, b.Position, bindings?.Invoke(), ops: "Fixed placement") };
+            new[]
+            {
+                Obs(
+                    b,
+                    "p",
+                    "Culler",
+                    FamilyId.LocationSign,
+                    true,
+                    b.Position,
+                    bindings?.Invoke(),
+                    ops: "Fixed placement"
+                ),
+            };
         var inv = new SceneInventory(s);
         inv.Refresh();
         return inv;
@@ -163,7 +197,7 @@ static class InspectionTests
 
     static SceneObservation GroupRow(
         string path,
-        string family,
+        FamilyId family,
         string? group = null,
         bool separate = false,
         TargetIdentity? identity = null,
@@ -204,10 +238,10 @@ static class InspectionTests
         foreach (var row in rows)
         {
             var scene = Fixture();
-            scene.Objects.Add(GroupRow(Group, SceneFamilies.SceneObject));
+            scene.Objects.Add(GroupRow(Group, FamilyId.SceneObject));
             foreach (var part in row.Parts)
                 scene.Objects.Add(
-                    GroupRow(part, SceneFamilies.ChildObject, Group, separate: row.SeparateShed && part == Shed)
+                    GroupRow(part, FamilyId.ChildObject, Group, separate: row.SeparateShed && part == Shed)
                 );
             var inventory = new SceneInventory(scene);
             inventory.Refresh();
@@ -226,13 +260,13 @@ static class InspectionTests
     {
         var rows = new (string Case, SceneObservation Row, string? Home)[]
         {
-            ("a part in its group", GroupRow("World/Yard/Shed", SceneFamilies.ChildObject, "World/Yard"), "World/Yard"),
+            ("a part in its group", GroupRow("World/Yard/Shed", FamilyId.ChildObject, "World/Yard"), "World/Yard"),
             (
                 "a separate part",
-                GroupRow("World/Yard/Shed", SceneFamilies.ChildObject, "World/Yard", separate: true),
+                GroupRow("World/Yard/Shed", FamilyId.ChildObject, "World/Yard", separate: true),
                 "World/Yard"
             ),
-            ("an object on its own", GroupRow("World/Yard", SceneFamilies.SceneObject), null),
+            ("an object on its own", GroupRow("World/Yard", FamilyId.SceneObject), null),
         };
         foreach (var row in rows)
             Check(row.Row.HomeGroup == row.Home, "Home group, " + row.Case + ": " + row.Row.HomeGroup);
@@ -253,7 +287,7 @@ static class InspectionTests
         {
             var observed = GroupRow(
                 Path,
-                SceneFamilies.CrossingPad,
+                FamilyId.CrossingPad,
                 identity: row.Target,
                 details: new SceneObservationDetails { OriginalPadMarkerId = row.Original, MarkerId = row.Marker }
             );
@@ -272,7 +306,7 @@ static class InspectionTests
                 null,
                 "World/Board",
                 "Culler",
-                "Location sign",
+                FamilyId.LocationSign,
                 false,
                 new double[] { 12, 2, 3 },
                 deps: BoardDependencies
@@ -283,7 +317,7 @@ static class InspectionTests
                 null,
                 "World/Sign",
                 "Marker",
-                "Generic track marker",
+                FamilyId.TrackMarker,
                 true,
                 new double[] { 14, 2, 3 },
                 bindings: SignBindings,
@@ -310,7 +344,7 @@ static class InspectionTests
             originalBoard.Handle,
             originalBoard.Identity.Path,
             originalBoard.Identity.Component,
-            originalBoard.Family,
+            originalBoard.FamilyId,
             true,
             originalBoard.Position,
             originalBoard.Bindings.ToArray(),
@@ -344,7 +378,7 @@ static class InspectionTests
                 null,
                 originalBoard.Identity.Path,
                 originalBoard.Identity.Component,
-                originalBoard.Family,
+                originalBoard.FamilyId,
                 false,
                 originalBoard.Position,
                 originalBoard.Bindings.ToArray(),
@@ -460,7 +494,7 @@ static class InspectionTests
     sealed class Part
     {
         public required string Name;
-        public string? Family;
+        public FamilyId Family;
         public bool Gone,
             Active = true;
         public Part? Refers;
@@ -513,7 +547,8 @@ static class InspectionTests
                         family,
                         p.Active,
                         null,
-                        deps: referrers.TryGetValue(p, out var found) ? found.ToArray() : null
+                        deps: referrers.TryGetValue(p, out var found) ? found.ToArray() : null,
+                        referrers: found?.ToArray()
                     )
             );
         }
@@ -536,9 +571,9 @@ static class InspectionTests
                 new[]
                 {
                     widget = new Part { Name = "Widget" },
-                    sign = new Part { Name = "Sign", Family = "Generic track marker" },
+                    sign = new Part { Name = "Sign", Family = FamilyId.TrackMarker },
                     holder = new Part { Name = "Holder", Refers = sign },
-                    board = new Part { Name = "Board", Family = "Location sign" },
+                    board = new Part { Name = "Board", Family = FamilyId.LocationSign },
                 }
             );
             inv = new SceneInventory(s);
@@ -609,7 +644,7 @@ static class InspectionTests
         inv.AdvanceFreshnessCheck(() => true);
         Check(inv.IsStale, "Value change marks stale");
         parts = StepParts(0, out inv, out widget, out sign, out holder, out board);
-        parts.Parts.Add(new Part { Name = "Late", Family = "Generic track marker" });
+        parts.Parts.Add(new Part { Name = "Late", Family = FamilyId.TrackMarker });
         inv.CheckFreshness();
         Check(inv.IsStale && !String.IsNullOrEmpty(inv.StaleReason), "Added candidate marks stale");
         parts = StepParts(0, out inv, out widget, out sign, out holder, out board);
@@ -652,7 +687,7 @@ static class InspectionTests
         new SceneObservation(
             handle,
             new TargetIdentity("BushnellWhittier-MapManager", path, "Track.TrackMarker", CrossingPadScene.Structure),
-            SceneFamilies.CrossingPad,
+            FamilyId.CrossingPad,
             true,
             new double[] { 1, 2, 3 },
             new double[] { 0, 0, 0, 1 },
@@ -773,10 +808,12 @@ static class InspectionTests
         scene.Objects["p"] = new List<object> { box };
         object handle = box;
         scene.Observations = () =>
-            new[] { Obs(handle, "p", "Culler", "Board", true, box.Position, ops: "Fixed placement") };
+            new[] { Obs(handle, "p", "Culler", FamilyId.LocationSign, true, box.Position, ops: "Fixed placement") };
         var inv = new SceneInventory(scene);
         Check(
-            Refused(() => inv.Pin(Obs(handle, "p", "Culler", "Board", true, box.Position, ops: "Fixed placement"))),
+            Refused(() =>
+                inv.Pin(Obs(handle, "p", "Culler", FamilyId.LocationSign, true, box.Position, ops: "Fixed placement"))
+            ),
             "Unscanned refuses Pin"
         );
         inv.Refresh();
@@ -1005,10 +1042,11 @@ static class InspectionTests
                 bell,
                 "World/Crossing Bell",
                 "Audio.IntegerLoopingPlayer",
-                "Crossing bell",
+                FamilyId.CrossingBell,
                 active,
                 null,
                 deps: new[] { dep },
+                referrers: new[] { dep },
                 runtime: new[] { "Crossing Bell [Audio.IntegerLoopingPlayer] enabled=" + on }
             );
         SceneObservation Referenced(string[]? runtime, bool serialized = true) =>
@@ -1016,10 +1054,11 @@ static class InspectionTests
                 bell,
                 "World/Bell",
                 "Audio.Player",
-                "Crossing bell",
+                FamilyId.CrossingBell,
                 true,
                 null,
                 deps: serialized ? BellReferenceDependency : null,
+                referrers: serialized ? BellReferenceDependency : null,
                 runtime: runtime
             );
         SceneObservation Post(double x, string binding = "Marker segment=S1; end=A; distance=10") =>
@@ -1027,7 +1066,7 @@ static class InspectionTests
                 post,
                 "World/Mile Posts/T-60",
                 "Helpers.MilePost",
-                "Milepost",
+                FamilyId.Milepost,
                 true,
                 new[] { x, 633.25, 441.5 },
                 new[] { binding }
@@ -1038,13 +1077,20 @@ static class InspectionTests
                 signal,
                 "Crossing/Signal 1/Signal 1",
                 "Lamp",
-                "Crossing light",
+                FamilyId.CrossingMast,
                 ActivityApartFromCulling.InHierarchy(on.Select((a, i) => Link(a, culled[i]))),
                 null,
                 runtime: new[] { "Culled object active=" + on[1] }
             );
         SceneObservation Origin(object handle, string path, double[] scenePosition, double[] offset, bool moves) =>
-            Obs(handle, path, "Component", "Family", true, MapOrigin.Position(scenePosition, offset, moves));
+            Obs(
+                handle,
+                path,
+                "Component",
+                FamilyId.SceneObject,
+                true,
+                MapOrigin.Position(scenePosition, offset, moves)
+            );
         double[] none = new double[3],
             shifted =  { -1500, 0, 500 };
         var cases = new (string Name, SceneObservation Before, SceneObservation After, bool Stale)[]
@@ -1121,13 +1167,13 @@ static class InspectionTests
                 && !BindingRules.Listed("Generic", false, true)
                 && BindingRules.Listed("Generic", false, false)
                 && BindingRules.Listed("Crossing", false, false)
-                && SceneFamilies.OfMarker("Generic", false) == "Generic track marker"
-                && SceneFamilies.OfMarker("Crossing", true) == "Crossing pad marker"
-                && SceneFamilies.OfMarker("Generic", true) == "Crossing pad marker",
+                && SceneFamilies.OfMarker("Generic", false) == FamilyId.TrackMarker
+                && SceneFamilies.OfMarker("Crossing", true) == FamilyId.CrossingPad
+                && SceneFamilies.OfMarker("Generic", true) == FamilyId.CrossingPad,
             "Binding Need/Listed/Family"
         );
         foreach (var other in new[] { "Signal", "Crossing", "Flare", "PassengerStop" })
-            Check(SceneFamilies.OfMarker(other, false) == null, "Unclaimed " + other);
+            Check(SceneFamilies.OfMarker(other, false) == FamilyId.None, "Unclaimed " + other);
     }
 
     sealed class TargetedScene : SceneTargetHandler, IInspectionScene
@@ -1150,7 +1196,7 @@ static class InspectionTests
 
         public object? HolderOf(object handle) => null;
 
-        public IReadOnlyList<string>? FamiliesBelow(object handle) => null;
+        public IReadOnlyList<FamilyId>? FamiliesBelow(object handle) => null;
 
         public override Capability Capability => Inner.Capability;
 
@@ -1173,7 +1219,7 @@ static class InspectionTests
         var b = box = new Box { X = 7 };
         scene.Inner.Objects["p"] = new List<object> { b };
         scene.Inner.Observations = () =>
-            new[] { Obs(b, "p", "Culler", "Board", true, b.Position, ops: "Fixed placement") };
+            new[] { Obs(b, "p", "Culler", FamilyId.LocationSign, true, b.Position, ops: "Fixed placement") };
         return scene;
     }
 
@@ -1366,7 +1412,7 @@ static class InspectionTests
             other = new object(),
             span = new object();
         SceneObservation Of(object handle, string path, string binding) =>
-            Obs(handle, path, "Component", "Family", true, null, bindings: new[] { binding });
+            Obs(handle, path, "Component", FamilyId.SceneObject, true, null, bindings: new[] { binding });
         var scene = new RelatedScene();
         scene.All.AddRange(
             new[]
@@ -1445,7 +1491,7 @@ static class InspectionTests
             string path = "World/Obj",
             string comp = "Comp",
             string structure = "struct",
-            string family = "Scene object",
+            FamilyId family = FamilyId.SceneObject,
             string? groupPath = "World/Group",
             bool separatePart = false,
             bool active = true,
@@ -1471,7 +1517,12 @@ static class InspectionTests
             string[]? runtime = null,
             bool? enabled = null,
             string storage = "Logs",
-            SetupReader[]? readers = null
+            SetupReader[]? readers = null,
+            Refusal? refusal = null,
+            DetectionFault[]? faults = null,
+            InspectionFact[]? facts = null,
+            bool batched = false,
+            bool crossbuck = false
         ) =>
             new SceneObservation(
                 handle,
@@ -1528,10 +1579,21 @@ static class InspectionTests
                     Enabled = enabled ?? true,
                     Storage = storage,
                     SetupReaders = readers ?? twoCars,
+                    Refusal = refusal ?? new Refusal(RefusalCode.Structure, "first wording"),
+                    DetectionFaults = faults ?? OutsideItsSegment(50).Faults,
+                    Facts = facts,
+                    BatchedLake = batched,
+                    Crossbuck = crossbuck,
                 }
             );
 
         var baseline = Make();
+        Assert(
+            new[] { 50.0, 55 }.All(upper =>
+                OutsideItsSegment(upper).Faults.Single().Kind == DetectionFaultKind.UpperEndOutsideSegment
+            ),
+            "Both span ends lie outside the same segment"
+        );
         var variants = new (string Name, SceneObservation Candidate, bool ExpectMatch)[]
         {
             (
@@ -1554,18 +1616,60 @@ static class InspectionTests
             ("path", Make(path: "World/Other"), false),
             ("component", Make(comp: "Other"), false),
             ("structure", Make(structure: "other"), false),
-            ("family", Make(family: "Other"), false),
+            ("family", Make(family: FamilyId.ChildObject), false),
             ("groupPath", Make(groupPath: null), false),
             ("separatePart", Make(separatePart: true), false),
             ("active", Make(active: false), false),
             ("padLength", Make(padLength: 5.0), false),
             ("rotation", Make(rot: TurnedComparedRotation), false),
             ("bindings", Make(bindings: ChangedBindings), false),
-            ("dependencies", Make(deps: ChangedDependencies), false),
-            ("operations", Make(ops: "Other"), false),
-            ("notes", Make(notes: ChangedNotes), false),
+            (
+                "other wording",
+                Make(
+                    deps: ChangedDependencies,
+                    ops: "Other",
+                    notes: ChangedNotes,
+                    info: ChangedInformation,
+                    probDetails: new[]
+                    {
+                        new InspectionProblem("P2", InspectionProblemKind.MarkerBinding, readsWhenDisabled: true),
+                    }
+                ),
+                true
+            ),
+            ("refusal", Make(refusal: new Refusal(RefusalCode.SharedPath, "first wording")), false),
+            ("refusal reason", Make(refusal: new Refusal(RefusalCode.Structure, "second reason")), false),
+            (
+                "a scene field became unreadable",
+                Make(facts: new[] { new InspectionFact(InspectionFactKind.UnreadSceneFields, "1") }),
+                false
+            ),
+            (
+                "a check failed",
+                Make(facts: new[] { new InspectionFact(InspectionFactKind.CheckUnavailable, "read failed") }),
+                false
+            ),
+            (
+                "a marker segment stopped resolving",
+                Make(facts: new[] { new InspectionFact(InspectionFactKind.MarkerSegment, "S1", "false") }),
+                false
+            ),
+            ("one more note", Make(notes: TwoNotes), false),
+            ("a span end moved on its segment", Make(faults: OutsideItsSegment(55).Faults.ToArray()), false),
+            ("batched lake", Make(batched: true), false),
+            ("crossbuck", Make(crossbuck: true), false),
+            ("no detection faults", Make(faults: Array.Empty<DetectionFault>()), false),
+            (
+                "another detection fault",
+                Make(faults: new[] { new DetectionFault(0, CircuitRole.Island, DetectionFaultKind.MissingSpan, 40) }),
+                false
+            ),
+            (
+                "another segment length",
+                Make(faults: new[] { new DetectionFault(0, CircuitRole.Island, DetectionFaultKind.NoRoute, 41) }),
+                false
+            ),
             ("inspectionOnly", Make(only: "Read only"), false),
-            ("information", Make(info: ChangedInformation), false),
             ("markerId", Make(markerId: "MK2"), false),
             ("markerIdStatus", Make(markerIdStatus: ReferenceStatus.Ambiguous), false),
             ("markerLocation", Make(markerLoc: new TrackLocation("S2", "a", 12.5)), false),
@@ -1643,7 +1747,7 @@ static class InspectionTests
             new SceneObservation(
                 handle,
                 new TargetIdentity("scene", "World/Obj", "Comp"),
-                "Scene object",
+                FamilyId.SceneObject,
                 true,
                 ComparedPosition,
                 ComparedRotation,

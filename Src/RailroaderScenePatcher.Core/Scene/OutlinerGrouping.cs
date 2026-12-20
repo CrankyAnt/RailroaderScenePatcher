@@ -56,7 +56,7 @@ internal static class OutlinerGrouping
         public override string ToString() => Scene + "\n" + Path;
     }
 
-    sealed class Unit(string key, string label, SceneObservation? row, bool context, string category, string? kind)
+    sealed class Unit(string key, string label, SceneObservation? row, bool context, SceneClass kind)
     {
         internal readonly string Key = key;
         internal readonly OutlineNode Node = new()
@@ -67,9 +67,10 @@ internal static class OutlinerGrouping
             Context = context,
         };
         internal readonly SceneObservation? Row = row;
-        internal readonly string Category = category;
-        internal string? Kind = kind,
-            Place;
+        internal readonly SceneCategory Category = kind.Category;
+        internal readonly BridgeKind Bridge = kind.Bridge;
+        internal SceneKind? Kind = kind.Kind;
+        internal string? Place;
         internal IReadOnlyList<Unit> Members = Array.Empty<Unit>();
         internal ScenePath? Crossing;
         internal string? CrossingPadMarkerId;
@@ -89,10 +90,11 @@ internal static class OutlinerGrouping
         internal SceneObservation? Member => Members.Count == 0 ? null : Members[0];
     }
 
-    internal readonly struct ShownGrouping(string category, string? kind, string? place)
+    internal readonly struct ShownGrouping(SceneCategory category, SceneKind? kind, string? place, BridgeKind bridge)
     {
-        internal string Category { get; } = category;
-        internal string? Kind { get; } = kind;
+        internal SceneCategory Category { get; } = category;
+        internal BridgeKind Bridge { get; } = bridge;
+        internal SceneKind? Kind { get; } = kind;
         internal string? Place { get; } = place;
     }
 
@@ -136,11 +138,9 @@ internal static class OutlinerGrouping
         {
             var label = row == null ? ModObjects.NameOf(at.Path) : OwnName(row);
             var kind =
-                row == null
-                    ? SceneClassification.Class(SceneObjectCategories.Unclassified, null)
-                    : ClassOf(GroupIndex, row);
+                row == null ? SceneClassification.Class(SceneCategory.Unclassified, null) : ClassOf(GroupIndex, row);
             var padSuffix = row?.Identity.PadMarkerId == null ? "" : "\n" + row.Identity.PadMarkerId;
-            var unit = new Unit(at + padSuffix, label, row, context, kind.Category, kind.Kind);
+            var unit = new Unit(at + padSuffix, label, row, context, kind);
             Units.Add(unit);
             if (!ByPath.ContainsKey(at))
                 ByPath[at] = unit;
@@ -149,7 +149,7 @@ internal static class OutlinerGrouping
     }
 
     static IReadOnlyList<OutlineNode>? lastTops;
-    static HashSet<string> kindCategories = new(StringComparer.Ordinal);
+    static HashSet<SceneCategory> kindCategories = new();
     static IReadOnlyList<SceneObservation>? wholeFrom;
     static BuildContext? wholeContext;
     static bool wholeDiagnostics;
@@ -227,9 +227,11 @@ internal static class OutlinerGrouping
                 .GroupBy(e =>
                 {
                     var kind = ClassOf(e);
+                    var byFamily = kind.Category == SceneCategory.GradeCrossing || kind.Kind == null;
                     return (
                         kind.Category,
-                        Kind: kind.Category == SceneObjectCategories.GradeCrossing ? e.Family : kind.Kind ?? e.Family
+                        Kind: byFamily ? null : kind.Kind,
+                        Family: byFamily ? e.FamilyId : FamilyId.None
                     );
                 })
                 .Where(kind => kind.Any(e => ModObjects.IsRootPath(e.Identity.Path)))
@@ -531,6 +533,18 @@ internal static class OutlinerGrouping
         groupIndex = new GroupIndex();
     }
 
+    internal static void WorldUnloaded()
+    {
+        InvalidatePlaces();
+        lastTops = null;
+        modObjectNames = new();
+        crossingNames = new(StringComparer.Ordinal);
+        wholeTrackPoint = null;
+        wholeCrossings = null;
+        wholeListed = null;
+        InventoryPresentationState.SharedPathNames = new Dictionary<SceneObservation, string>();
+    }
+
     static bool HasPosition(SceneObservation e) => e.Position != null && e.Position.Count >= 3;
 
     static bool Finite(double x, double z) =>
@@ -804,7 +818,7 @@ internal static class OutlinerGrouping
         var crossing = CanJoinCrossing(e) ? ModObjects.NameOf(ModObjects.ParentOf(e.Identity.Path) ?? "") : null;
         var text = String.Join(
             " ",
-            new[] { found?.Category, found?.Kind, crossing }
+            new[] { found?.CategoryName, found?.Kind is { } known ? SceneObjectKinds.Name(known) : null, crossing }
                 .Concat(place?.Names ?? Array.Empty<string>())
                 .Where(s => !String.IsNullOrEmpty(s))
         );
@@ -963,7 +977,7 @@ internal static class OutlinerGrouping
         foreach (var u in whole.Units)
         {
             var kind = kindCategories.Contains(u.Category) ? u.Kind : null;
-            var line = kind == null ? u.Category : u.Category + " / " + kind;
+            var line = SceneObjectKinds.Listed(u.Category, kind);
             void Walk(OutlineNode node)
             {
                 if (node.Row != null && !lines.ContainsKey(node.Row))
@@ -1059,13 +1073,13 @@ internal static class OutlinerGrouping
         result.GroupIndex = groupIndex;
         result.Listed = tops.Sum(t => t.Count);
         result.Unplaced = tops.Where(t =>
-                t.Placeless || (t.Level == OutlineLevel.Category && t.Label == SceneObjectCategories.Unclassified)
+                t.Placeless || (t.Level == OutlineLevel.Category && t.Category == SceneCategory.Unclassified)
             )
             .Sum(t => t.Count);
         if (diagnostics)
         {
             result.CatchAll.AddRange(
-                units.Where(u => u.Place == null || u.Category == SceneObjectCategories.Unclassified).Select(Describe)
+                units.Where(u => u.Place == null || u.Category == SceneCategory.Unclassified).Select(Describe)
             );
             result.Violations.AddRange(OutlineTree.Violations(tops, placeView, places.All.Select(p => p.Name)));
         }
@@ -1130,7 +1144,8 @@ internal static class OutlinerGrouping
             result.Shown[node.Row] = new ShownGrouping(
                 unit.Category,
                 kindCategories.Contains(unit.Category) ? unit.Kind : null,
-                unit.Place
+                unit.Place,
+                unit.Bridge
             );
         foreach (var child in node.Children)
             Remember(result, child, unit);
@@ -1249,8 +1264,8 @@ internal static class OutlinerGrouping
                 else if (numberedCrossings.TryGetValue(u.Key, out var name))
                     u.Node.Label = name;
             }
-            if (u.Category == SceneObjectCategories.GradeCrossing)
-                u.Kind = SceneObjectRules.CrossingKind(u.Row?.Family ?? CrossingObjectScene.Family);
+            if (u.Category == SceneCategory.GradeCrossing)
+                u.Kind = SceneObjectRules.CrossingKind(u.Row?.FamilyId ?? FamilyId.CrossingObject);
             if (b.Diagnostics && u.Row?.InspectionOnly != null)
                 b.Result.InspectionOnlyRows.Add(
                     u.Node.Label
@@ -1259,7 +1274,7 @@ internal static class OutlinerGrouping
                         + ") ["
                         + u.Row.Family
                         + "] under "
-                        + u.Category
+                        + SceneObjectCategories.Name(u.Category)
                         + ": "
                         + u.Row.LabeledInspectionOnly
                 );
@@ -1316,8 +1331,7 @@ internal static class OutlinerGrouping
             lines.Add(InventoryPresentationState.PartOf(item, groupPath));
         else if (item.FamilyId == FamilyId.SceneObject)
         {
-            var railBridge =
-                item.Bridge == BridgeKind.Rail || (shown?.Kind ?? item.Kind) == SceneObjectCategories.RailBridges;
+            var railBridge = item.Bridge == BridgeKind.Rail || shown?.Bridge == BridgeKind.Rail;
             lines.Add(
                 InventoryPresentationState.GroupLine(
                     InventoryPresentationState.TrackSide(
@@ -1332,7 +1346,7 @@ internal static class OutlinerGrouping
             lines.Add(InventoryPresentationState.PartOf(item, crossing.Label));
         if (shown is { } listed)
         {
-            lines.Add(listed.Category + (listed.Kind == null ? "" : " / " + listed.Kind));
+            lines.Add(SceneObjectKinds.Listed(listed.Category, listed.Kind));
             if (listed.Place != null)
                 lines.Add("Place: " + listed.Place);
         }
@@ -1408,7 +1422,10 @@ internal static class OutlinerGrouping
                 + ". Search: '"
                 + search
                 + "'. Categories with kind subfolders: {"
-                + String.Join(", ", kindCategories.OrderBy(k => k, StringComparer.Ordinal))
+                + String.Join(
+                    ", ",
+                    kindCategories.Select(SceneObjectCategories.Name).OrderBy(k => k, StringComparer.Ordinal)
+                )
                 + "}. Top-level object counts: ["
                 + tops
                 + "]"
@@ -1659,8 +1676,7 @@ internal static class OutlinerGrouping
                 ModObjects.NameOf(ModObjects.Plain(crossing.Crossing.Path)),
                 own?.Row,
                 false,
-                SceneObjectCategories.GradeCrossing,
-                null
+                SceneClassification.Class(SceneCategory.GradeCrossing, null)
             )
             {
                 Members = crossing.Members,

@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
@@ -92,16 +91,16 @@ public sealed class StarterSetups
             : StarterUse.Unused;
     }
 
-    public string? Family(object? marker, string? otherwise, bool sharesSetupHolder = false)
+    public FamilyId Family(object? marker, FamilyId otherwise, bool sharesSetupHolder = false)
     {
         switch (Use(marker))
         {
             case StarterUse.Used:
-                return StarterPlacements.Family;
+                return FamilyId.StarterPlacement;
             case StarterUse.Unused:
-                return null;
+                return FamilyId.None;
             default:
-                return sharesSetupHolder && Readable ? null : otherwise;
+                return sharesSetupHolder && Readable ? FamilyId.None : otherwise;
         }
     }
 
@@ -408,14 +407,10 @@ public sealed class SetupReader
         && a.Count == b.Count
         && a.Wreck == b.Wreck
         && a.Cars.SequenceEqual(b.Cars, StringComparer.Ordinal);
-
-    internal JArray Fingerprint => new(Setup, Index, Count, new JArray(Cars), Wreck);
 }
 
 public static class StarterPlacements
 {
-    public const string Family = "Starter placement marker";
-
     public static string Unreadable(string? error) => UnreadableReason(error);
 
     public static string UnreadableReason(string? error) =>
@@ -516,8 +511,7 @@ public sealed class StarterPlacementScene : MarkerTargetHandler
         if (desired != null)
             foreach (var pair in desired)
             {
-                var location = pair.Value?.Starter?.Track?.Location;
-                if (location == null)
+                if (pair.Value?.Starter?.Track?.Location is not { } location)
                     continue;
                 try
                 {
@@ -565,18 +559,20 @@ public sealed class StarterPlacementScene : MarkerTargetHandler
         {
             try
             {
-                var reader = starterWorld.Setups().Reader(starterWorld.Marker(target), out _);
+                var marker = starterWorld.Marker(target);
+                planned.Remove(marker);
+                var reader = starterWorld.Setups().Reader(marker, out _);
                 if (reader != null && reader.Wreck != captured.Wreck.Value)
                     starterWorld.SetWreck(reader, captured.Wreck.Value);
-                wreck = starterWorld.Setups().Reader(starterWorld.Marker(target), out _)?.Wreck == captured.Wreck.Value;
+                wreck = starterWorld.Setups().Reader(marker, out _)?.Wreck == captured.Wreck.Value;
             }
             catch (Exception)
             {
                 wreck = false;
             }
         }
-        var marker = StateEditor.Restore(target, captured.Marker);
-        return wreck && marker;
+        var restored = StateEditor.Restore(target, captured.Marker);
+        return wreck && restored;
     }
 
     public override ObjectState Read(object target)
@@ -633,8 +629,14 @@ public sealed class StarterPlacementScene : MarkerTargetHandler
             StateEditor.CheckRelationships(target, Own(state, null));
             return;
         }
+        CheckStarter(starterWorld.Marker(target), starter, starter.Track?.Location);
+        if (starter.Track != null || state.MarkerId != null || state.HasPlacement || state.Active != null)
+            StateEditor.CheckRelationships(target, Own(state, starter.Track));
+    }
+
+    void CheckStarter(object marker, StarterSetting starter, TrackLocation? location)
+    {
         var setups = starterWorld.Setups();
-        var marker = starterWorld.Marker(target);
         var reader = setups.ReaderRefusal(marker, out var refusal);
         if (reader == null)
             throw new InvalidPatchDefinitionException(refusal.Detail, refusalCode: refusal.Code);
@@ -645,21 +647,16 @@ public sealed class StarterPlacementScene : MarkerTargetHandler
                     + ", but the car placement that reads this marker is "
                     + StarterPlacements.CarPlacementLabel(reader)
             );
-        var track = starter.Track;
-        if (track == null)
-        {
-            if (state.MarkerId != null || state.HasPlacement || state.Active != null)
-                StateEditor.CheckRelationships(target, Own(state, null));
+        if (starter.Track == null)
             return;
-        }
-        var location = track.Location ?? throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
+        if (location == null)
+            throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
         var unresolved = StateEditor.Unresolved(location);
         if (unresolved != null)
             throw new InvalidPatchDefinitionException(unresolved);
         var problem = CutProblem(setups, reader, marker, location);
         if (problem != null)
             throw new InvalidPatchDefinitionException(problem);
-        StateEditor.CheckRelationships(target, Own(state, track));
     }
 
     string? CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location)

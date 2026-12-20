@@ -274,6 +274,42 @@ static class MarkerGroupTests
         public void Dispose() => World.Dispose();
     }
 
+    static void AGroupDependencyKeepsTheNumbersOfTheMarker()
+    {
+        const string literal = "4451.000";
+        var f = new Fixture();
+        var text = Doc(
+            SceneMod(
+                    "speed",
+                    SceneName,
+                    SpeedPath,
+                    "Track.TrackMarker",
+                    TrackMarkerScene.Structure,
+                    new[] { 4451.0, 11, 5256 }
+                )
+                .Replace("[4451,", "[" + literal + ",")
+        );
+        f.Engine.Apply(text, "author/pack");
+        var store = new Store { Patch = text };
+        var editor = new NativeMapEditor();
+        var session = new PatchEditingSession(f.Engine, editor, store, LoadedMod.PatcherId, "author/pack");
+        editor.Session = session;
+        JToken? Dependencies() =>
+            JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"]?["speed"]?["dependsOn"];
+        Assert(
+            session.Edit(GroupId(), new Placement(Shifted, Identity), null).Applied
+                && NotNull(Dependencies()).HasValues
+                && NotNull(session.ScenePatchFileText).Contains(literal),
+            "Adding the group dependency keeps the number as written"
+        );
+        Assert(
+            session.Remove(GroupId()).Applied
+                && !NotNull(Dependencies()).HasValues
+                && NotNull(session.ScenePatchFileText).Contains(literal),
+            "Removing the group dependency keeps the number as written"
+        );
+    }
+
     static void AHandWrittenGroupModificationChangesOnlyTheGroup()
     {
         foreach (
@@ -760,6 +796,7 @@ static class MarkerGroupTests
         EachMarkerKeepsItsTrackBinding();
         RotatingTheGroupTurnsItsPartsAboutTheGroup();
         HistorySaveReloadAndRemoval();
+        AGroupDependencyKeepsTheNumbersOfTheMarker();
         FixedMarkerPlacementSurvivesSaveAndReload();
         AnInactiveMarkerKeepsItsOwnOrbit();
         AMarkerStaysEditableInItsOwnFamily();

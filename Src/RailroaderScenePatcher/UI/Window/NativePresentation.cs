@@ -858,7 +858,25 @@ internal sealed class NativePresentation : IDisposable
         content = build;
         closed = onClosed;
         access = nativeUi;
-        compact = new CompactWindowController(this);
+        compact = new CompactWindowController(
+            isDisposed: () => disposed,
+            isOpen: () => IsOpen,
+            repairMode: () => RepairMode,
+            lockReason: () => LockReason,
+            scale: () => scale,
+            panelBounds: () => PanelBounds,
+            windowFrame: () => WindowGeometry.WindowFrame(MainWindow.NativeWindow),
+            mainWindowRect: () => (RectTransform)MainWindow.transform,
+            findResizer: () => MainWindow.GetComponentInChildren<global::UI.Common.PanelResizer>(true),
+            outlinerView: () => OutlinerView,
+            clearFocus: ClearFocus,
+            closeHelp: CloseHelp,
+            requestRefresh: RequestRefresh,
+            invalidateBounds: InvalidateBounds,
+            resetDetailsPlaced: ResetDetailsPlaced,
+            placeSecondaryWindowsBeside: PlaceSecondaryWindowsBeside,
+            tryAddTitleIcon: TryAddTitleIcon
+        );
         var manager = WindowManager.Shared;
         if (
             manager == null
@@ -1035,8 +1053,9 @@ internal sealed class NativePresentation : IDisposable
         var children = Enumerable.Range(0, strip.childCount).Select(i => strip.GetChild(i)).ToArray();
         bool IsIcon(Transform child) =>
             child.GetComponent<Button>() != null && child.GetComponentsInChildren<TMP_Text>(true).Length == 0;
-        var template = children.FirstOrDefault(child => IsIcon(child) && child.gameObject.activeInHierarchy)
-            ?? children.FirstOrDefault(IsIcon);
+        var template = children.FirstOrDefault(child => IsIcon(child) && child.gameObject.activeInHierarchy);
+        if (template == null)
+            template = children.FirstOrDefault(IsIcon);
         if (template == null)
             throw new InvalidOperationException("the button bar has no icon button to copy");
         var bytes = System.IO.File.ReadAllBytes(IconPath);
@@ -1086,8 +1105,9 @@ internal sealed class NativePresentation : IDisposable
             button.onClick = new Button.ButtonClickedEvent();
             button.onClick.AddListener(EntryClicked);
             button.interactable = true;
-            var tooltip = clone.GetComponentInChildren<global::UI.Tooltips.UITooltipProvider>(true)
-                ?? clone.AddComponent<global::UI.Tooltips.UITooltipProvider>();
+            var tooltip = clone.GetComponentInChildren<global::UI.Tooltips.UITooltipProvider>(true);
+            if (tooltip == null)
+                tooltip = clone.AddComponent<global::UI.Tooltips.UITooltipProvider>();
             tooltip.DynamicTooltipInfo = () => new TooltipInfo(entryCaption, entryReason);
             var images = clone.GetComponentsInChildren<Image>(true);
             var icons = images.Where(image => image != button.targetGraphic).ToArray();
@@ -1633,7 +1653,8 @@ internal sealed class NativePresentation : IDisposable
             }
         try
         {
-            pointerTooltip = access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared)?.transform;
+            var callout = access.TooltipCallout(global::UI.Tooltips.UITooltipController.Shared);
+            pointerTooltip = callout == null ? null : callout.transform;
         }
         catch
         {
@@ -1800,7 +1821,8 @@ internal sealed class NativePresentation : IDisposable
     {
         try
         {
-            if (ShownMapEditor() is not { } native)
+            var native = ShownMapEditor();
+            if (native == null)
                 return null;
             var whole = WindowGeometry.Bounds((RectTransform)native.transform);
             var titleBar = native
@@ -1832,7 +1854,8 @@ internal sealed class NativePresentation : IDisposable
     {
         try
         {
-            return ShownMapEditor() is { } native ? WindowGeometry.Bounds((RectTransform)native.transform) : Rect.zero;
+            var native = ShownMapEditor();
+            return native == null ? Rect.zero : WindowGeometry.Bounds((RectTransform)native.transform);
         }
         catch
         {

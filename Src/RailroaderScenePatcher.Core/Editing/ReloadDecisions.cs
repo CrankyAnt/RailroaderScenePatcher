@@ -12,6 +12,26 @@ public enum ReloadChoice
     Discard,
 }
 
+public interface ITerrainEdits
+{
+    int UnsavedTiles { get; }
+    void Save();
+}
+
+public sealed class ReloadStop
+{
+    internal ReloadStop(string? problem, SaveReport? writes = null)
+    {
+        Message =
+            "Reload canceled. "
+            + (writes == null ? problem : ScenePatchFile.WithoutFinalPeriod(problem ?? "") + ". " + writes.WriteStatus);
+        Writes = writes;
+    }
+
+    public string Message { get; }
+    public SaveReport? Writes { get; }
+}
+
 public readonly struct SaveCheck
 {
     readonly string? reason;
@@ -57,7 +77,8 @@ internal readonly struct ReloadState(
     bool canSaveForReload,
     string? saveRefusal,
     string? incompleteOperation,
-    FileVersionState versionState
+    FileVersionState versionState,
+    bool historyUnrecovered
 )
 {
     internal IReadOnlyList<string> Outstanding => outstanding;
@@ -65,10 +86,14 @@ internal readonly struct ReloadState(
     internal string? SaveRefusal => saveRefusal;
     internal string? IncompleteOperation => incompleteOperation;
     internal FileVersionState VersionState => versionState;
+    internal bool HistoryUnrecovered => historyUnrecovered;
 }
 
 internal static class ReloadAdvisor
 {
+    internal const string SaveThenDiscard =
+        "If you haven't saved your latest changes, click Cancel and save them. The map data stays listed as unsaved after that Save, because the patcher can't check the Undo history. Then open this prompt again and click Discard and Reload.";
+
     internal static (string Caption, string Reason) EntryStatus(bool open, string? reloadRequirement) =>
         reloadRequirement != null
             ? ("Scene Patcher: reload", reloadRequirement)
@@ -82,6 +107,7 @@ internal static class ReloadAdvisor
                 ? warning + " " + FilePanelState.Reason(FilePanelState.Kind.Repair)
             : !state.CanSaveForReload ? warning + " Choose which version of the scene patch file to keep before saving."
             : changes == null ? warning
+            : state.HistoryUnrecovered ? warning + " " + SaveThenDiscard
             : "Click Save and Reload to save changes to the " + changes + " before reloading. " + warning;
         return "Reload the Map Editor? Reloading clears the Map Editor's Undo and Redo history. "
             + choices

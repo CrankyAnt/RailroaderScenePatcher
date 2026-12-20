@@ -37,9 +37,9 @@ internal sealed class PlacingGhost
         var ghost = root;
         if (ghost == null)
             return;
-        var scene = NativeInventory.ScenePosition(
+        var scene = SceneCoordinates.ToScene(
             new Vector3((float)map[0], (float)map[1], (float)map[2]),
-            NativeInventory.MovesWithOrigin(from.transform)
+            SceneCoordinates.MovesWithOrigin(from.transform)
         );
         ghost.transform.SetPositionAndRotation(scene, rotation);
         if (!ghost.activeSelf)
@@ -144,7 +144,7 @@ internal sealed class PlacingGhost
             var curves = CrossingAccess.GetCurves(pad);
             if (curves == null || curves.Count == 0)
                 return false;
-            var offset = -NativeInventory.MapPosition(pad.transform);
+            var offset = -SceneCoordinates.MapPosition(pad.transform);
             for (var i = 0; i < curves.Count; i++)
                 curves[i] = curves[i].OffsetBy(offset);
             var mesh = CurveMeshGenerator.GenerateMeshAlongCurves(

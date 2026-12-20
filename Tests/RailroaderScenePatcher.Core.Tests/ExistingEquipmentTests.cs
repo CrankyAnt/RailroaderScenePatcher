@@ -212,7 +212,7 @@ static class ExistingEquipmentTests
                     bell ? ExistingEquipmentScene.BellComponent : ExistingEquipmentScene.MastComponent,
                     bell ? ExistingEquipmentScene.BellStructure : ExistingEquipmentScene.MastStructure
                 ),
-                bell ? ExistingEquipmentScene.BellFamily : ExistingEquipmentScene.MastFamily,
+                bell ? FamilyId.CrossingBell : FamilyId.CrossingMast,
                 state.Active == true,
                 NotNull(state.Placement).Position,
                 NotNull(state.Placement).Rotation,

@@ -86,7 +86,7 @@ static class FailureRecoveryTests
             new SceneObservation(
                 box,
                 new TargetIdentity("s", path, "c"),
-                "Board",
+                FamilyId.LocationSign,
                 box.Active,
                 box.Position.ToArray(),
                 box.Rotation.ToArray(),

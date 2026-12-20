@@ -46,6 +46,14 @@ internal sealed class CrossingDetectionTrack : IDetectionTrack, ICircuitTrack
 
     internal static void Invalidate() => cache?.Clear();
 
+    internal static void WorldUnloaded()
+    {
+        if (subscribed != null)
+            subscribed.NodeDidChange -= NodeChanged;
+        subscribed = null;
+        cache = null;
+    }
+
     static void NodeChanged(TrackNode node)
     {
         Invalidate();

@@ -24,15 +24,15 @@ public static class HelperIcons
         Halo = 1.3,
         HaloAlpha = .8;
 
-    public static HelperIcon For(string family, bool light, bool framedColliders) =>
-        family == SpawnPoints.Family ? HelperIcon.SpawnPoint
-        : family == ExistingEquipmentScene.BellFamily ? HelperIcon.CrossingBell
+    public static HelperIcon For(FamilyId family, bool light, bool framedColliders) =>
+        family == FamilyId.SpawnPoint ? HelperIcon.SpawnPoint
+        : family == FamilyId.CrossingBell ? HelperIcon.CrossingBell
         : light && !framedColliders ? HelperIcon.LightOnly
         : HelperIcon.Generic;
 
-    public static HelperIcon? ForFamily(string family) =>
-        family == SpawnPoints.Family ? HelperIcon.SpawnPoint
-        : family == ExistingEquipmentScene.BellFamily ? HelperIcon.CrossingBell
+    public static HelperIcon? ForFamily(FamilyId family) =>
+        family == FamilyId.SpawnPoint ? HelperIcon.SpawnPoint
+        : family == FamilyId.CrossingBell ? HelperIcon.CrossingBell
         : (HelperIcon?)null;
 
     public static double Aspect(HelperIcon icon) => Art(icon).Width / Units;

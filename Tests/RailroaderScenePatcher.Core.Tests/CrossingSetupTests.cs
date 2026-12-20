@@ -30,7 +30,7 @@ static class CrossingSetupTests
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) =>
         Math.Abs(Math.Abs(a.Zip(b, (x, y) => x * y).Sum()) - 1) < 1e-6;
 
-    static TargetIdentity ControllerId(string path = Crossing) =>
+    internal static TargetIdentity ControllerId(string path = Crossing) =>
         new TargetIdentity(SceneName, path, CrossingCoverageScene.ComponentType, CrossingCoverageScene.Structure);
 
     static readonly TargetIdentity Mast1Id = new TargetIdentity(
@@ -58,7 +58,7 @@ static class CrossingSetupTests
 
     static Outcome ApplyOne(Fixture f, string item) => f.Engine.Apply(Doc(item)).Outcomes.Values.Single();
 
-    sealed class Crossings : FakeCrossingWorld
+    internal sealed class Crossings : FakeCrossingWorld
     {
         readonly FakeGroupWorld groups;
         public FakeCrossingWorld Inner => this;
@@ -166,7 +166,7 @@ static class CrossingSetupTests
         }
     }
 
-    sealed class Fixture : IDisposable
+    internal sealed class Fixture : IDisposable
     {
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly Crossings Crossings;

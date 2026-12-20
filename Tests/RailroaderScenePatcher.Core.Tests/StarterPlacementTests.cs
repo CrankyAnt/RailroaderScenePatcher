@@ -50,10 +50,10 @@ static class StarterPlacementTests
         {
             foreach (var (marker, enabled, segment, resolves) in Markers)
             {
-                var family = Setups.Family(marker, "Generic track marker");
-                if (family == null)
+                var family = Setups.Family(marker, FamilyId.TrackMarker);
+                if (family == FamilyId.None)
                     continue;
-                var starter = family == StarterPlacements.Family;
+                var starter = family == FamilyId.StarterPlacement;
                 var bindings = new List<string>
                 {
                     "Marker ID=" + marker.Name + "; type=Generic",
@@ -132,13 +132,13 @@ static class StarterPlacementTests
         Check(
             unreadable.Error == "placements unavailable"
                 && unreadable.Use(Wreck) == StarterUse.None
-                && unreadable.Family(Wreck, "Generic track marker") == "Generic track marker",
+                && unreadable.Family(Wreck, FamilyId.TrackMarker) == FamilyId.TrackMarker,
             "Unreadable setups keep markers in own family"
         );
         var inventory = Refresh(unreadable, (Wreck, false, "", false), (Sign, true, "S2", true));
         Check(
             inventory.Entries.Count == 2
-                && inventory.Entries.All(e => e.Family == "Generic track marker")
+                && inventory.Entries.All(e => e.FamilyId == FamilyId.TrackMarker)
                 && new StarterSetups(null).Error == null
                 && new StarterSetups(null).Reading(Wreck, "Generic", false).Note == null,
             "Unreadable setups list markers in their own family while readable setups add no note"
@@ -159,7 +159,7 @@ static class StarterPlacementTests
         Check(
             !inventory.Entries.Any(e => ReferenceEquals(e.Handle, Retired))
                 && !inventory.Search("starter-old").Any()
-                && inventory.Entries.Count(e => e.Family == StarterPlacements.Family) == 3
+                && inventory.Entries.Count(e => e.FamilyId == FamilyId.StarterPlacement) == 3
                 && wreck.InspectionOnly == null
                 && wreck.SetupReaders.Count == 1,
             "Inventory excludes unused markers and lists each used marker once as editable"
@@ -199,23 +199,23 @@ static class StarterPlacementTests
         foreach (var used in new[] { Wreck, Shed, Hopper })
             Check(
                 setups.Use(used) == StarterUse.Used
-                    && setups.Family(used, "Generic track marker") == StarterPlacements.Family,
+                    && setups.Family(used, FamilyId.TrackMarker) == FamilyId.StarterPlacement,
                 "Active setup marker gets Starter family"
             );
         var cases = new[]
         {
-            (setups, Retired, false, (StarterUse?)StarterUse.Unused, (string?)null),
-            (setups, Sign, false, (StarterUse?)StarterUse.None, "Generic track marker"),
-            (setups, Retired, true, null, (string?)null),
-            (setups, Sign, true, null, (string?)null),
-            (setups, Wreck, true, null, StarterPlacements.Family),
-            (StarterSetups.Unreadable("x"), Sign, true, null, "Generic track marker"),
+            (setups, Retired, false, (StarterUse?)StarterUse.Unused, FamilyId.None),
+            (setups, Sign, false, (StarterUse?)StarterUse.None, FamilyId.TrackMarker),
+            (setups, Retired, true, null, FamilyId.None),
+            (setups, Sign, true, null, FamilyId.None),
+            (setups, Wreck, true, null, FamilyId.StarterPlacement),
+            (StarterSetups.Unreadable("x"), Sign, true, null, FamilyId.TrackMarker),
         };
         foreach (var (s, marker, shares, use, family) in cases)
         {
             if (use != null)
                 Check(s.Use(marker) == use.Value, "Use matches");
-            Check(s.Family(marker, "Generic track marker", sharesSetupHolder: shares) == family, "Family matches");
+            Check(s.Family(marker, FamilyId.TrackMarker, sharesSetupHolder: shares) == family, "Family matches");
         }
     }
 }

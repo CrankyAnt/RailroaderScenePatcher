@@ -16,9 +16,7 @@ internal static class TeleportNameField
     internal const string EmptyNote = "Without a teleport name, players must use the full object name with /tp.";
 
     internal static bool Shows(SceneObservation selected) =>
-        selected != null
-        && selected.Family == SceneFamilies.SpawnPoint
-        && ModObjects.IsRootPath(selected.Identity.Path);
+        selected != null && selected.FamilyId == FamilyId.SpawnPoint && ModObjects.IsRootPath(selected.Identity.Path);
 
     internal static string Value(SceneObservation selected) => SpawnPoints.TeleportName(selected) ?? "";
 

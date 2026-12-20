@@ -45,6 +45,7 @@ static class MultipleModTests
         CompetingMarkerIdsFailBeforeEitherApplies();
         APartMarkerIdClaimsTheSameIdAsAReplacement();
         EditorChecksApplicableAndUnsavedDeclarations();
+        ImportRefusesAnIdOfAnotherFile();
         PrerequisitesOrderOperationsIndependentOfArrayOrder();
         OverlapFromSeveralModsDoesNotBlockApplication();
         FailuresStayInsideTheirScenePatchFileOrOperation();
@@ -255,6 +256,43 @@ static class MultipleModTests
                 && result.All(f => NotNull(f.Result).Outcomes.Values.Single().Error?.Contains("Mshared") == true),
             "Part marker ID and replacement ID conflict"
         );
+    }
+
+    static void ImportRefusesAnIdOfAnotherFile()
+    {
+        foreach (var otherTarget in new[] { "second", "absent" })
+        {
+            const string owner = "a/edited";
+            var (_, first, _, caps) = TwoMarkerWorld();
+            var engine = new PatchEngine(caps)
+            {
+                AdditionalMarkerClaimSources = () =>
+                    new[]
+                    {
+                        LoadedMod.Read("b/other", Info("Other", Patcher), Doc(MarkerId(otherTarget, "SP_Maaaaaa"))),
+                    },
+            };
+            var store = new Store { Patch = Doc() };
+            var session = new PatchEditingSession(engine, new NativeMapEditor(), store, scenePatchFileKey: owner);
+            store.Patch = Doc(MarkerId("first", "SP_Maaaaaa"));
+            session.CheckFileVersion();
+            var before = session.ScenePatchFileText;
+            Check(session.OpenImport().Applied, "Overview opens");
+            var refused = session.ApplyImport();
+            Check(
+                !refused.Applied
+                    && refused.Failure == FailureKind.Refused
+                    && first.Id == "Mfirst"
+                    && session.ScenePatchFileText == before,
+                "Import refuses an ID that another file declares for " + otherTarget
+            );
+            store.Patch = Doc(MarkerId("first", "SP_Mbbbbbb"));
+            session.CheckFileVersion();
+            Check(
+                session.OpenImport().Applied && session.ApplyImport().Applied && first.Id == "SP_Mbbbbbb",
+                "Import applies a free ID"
+            );
+        }
     }
 
     static void EditorChecksApplicableAndUnsavedDeclarations()

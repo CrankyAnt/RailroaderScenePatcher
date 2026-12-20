@@ -35,10 +35,6 @@ public sealed class WholeMove
         return world.Observe(group);
     }
 
-    internal Placement PartInMap(object group, Placement recorded) => holds.InMap(world, group, recorded);
-
-    internal Placement RecordPart(object group, Placement inMap) => holds.Recorded(world, group, inMap);
-
     internal bool At(object group, Placement placement) =>
         GroupChecks.SamePlacement(world.Observe(group).Root.Placement, placement);
 

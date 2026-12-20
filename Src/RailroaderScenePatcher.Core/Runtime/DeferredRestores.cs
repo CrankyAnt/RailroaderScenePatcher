@@ -85,14 +85,8 @@ public static class DeferredRestoreRule
             return false;
         if (saved.All(id => id != null && onTrack(id)))
             return false;
-        var native = Families.ConstructionSegments.Of(saved.Where(id => id != null));
-        bool OnTrack(ConstructionSegments s) => s.Ids.All(id => id != null && onTrack(id));
-        var applied = settings.LastOrDefault(s =>
-            s != null
-            && !s.IsDetached
-            && s.Ids.Count > 0
-            && (Families.ConstructionSegments.Same(s, native) || OnTrack(s))
+        return settings.Any(s =>
+            s != null && !s.IsDetached && s.Ids.Count > 0 && s.Ids.All(id => id != null && onTrack(id))
         );
-        return applied != null && OnTrack(applied);
     }
 }

@@ -336,7 +336,7 @@ internal sealed class InventoryPresentationState
             .Where(entry =>
                 entry.GroupPath == null
                 && !entry.SeparatePart
-                && SceneObjectRules.InFamilies(entry.Family)
+                && SceneObjectRules.InFamilies(entry.FamilyId)
                 && entry.Identity.Scene == part.Identity.Scene
                 && entry.Identity.Path == path
             )
@@ -464,7 +464,7 @@ internal sealed class InventoryPresentationState
         SceneObservation? group,
         bool stale = false,
         bool standsAlone = false,
-        string? listedCategory = null
+        SceneCategory? listedCategory = null
     )
     {
         var isPart = selected.GroupPath != null && !standsAlone;
@@ -496,7 +496,7 @@ internal sealed class InventoryPresentationState
 
     internal static string UseInGame(
         bool part,
-        string? category,
+        SceneCategory? category,
         string? storage,
         IndustryStorage facts,
         bool standsAlone = false
@@ -504,13 +504,19 @@ internal sealed class InventoryPresentationState
 
     internal static string UseInGame(
         bool part,
-        string? category,
+        SceneCategory? category,
         string? storage,
         bool holdsPiles,
         bool standsAlone = false
     ) => UseOf(part, category, storage, holdsPiles, standsAlone).Text;
 
-    static InGameUse UseOf(bool part, string? category, string? storage, IndustryStorage facts, bool standsAlone) =>
+    static InGameUse UseOf(
+        bool part,
+        SceneCategory? category,
+        string? storage,
+        IndustryStorage facts,
+        bool standsAlone
+    ) =>
         facts.ShowsLogPond
             ? new InGameUse(
                 "The log pond displays "
@@ -519,16 +525,16 @@ internal sealed class InventoryPresentationState
             )
             : UseOf(part, category, facts.Link != null ? storage : null, facts.Piles > 0, standsAlone);
 
-    static InGameUse UseOf(bool part, string? category, string? storage, bool holdsPiles, bool standsAlone)
+    static InGameUse UseOf(bool part, SceneCategory? category, string? storage, bool holdsPiles, bool standsAlone)
     {
         if (storage != null)
             return new InGameUse("Displays " + storage + ". Moving or disabling it does not change industry storage.");
-        if (!part && !standsAlone && category == SceneObjectCategories.GradeCrossing)
+        if (!part && !standsAlone && category == SceneCategory.GradeCrossing)
             return new InGameUse(CrossbuckUse);
         if (
-            category != SceneObjectCategories.IndustryProps
-            && category != SceneObjectCategories.LoadingDocks
-            && category != SceneObjectCategories.StorageDisplay
+            category != SceneCategory.IndustryProps
+            && category != SceneCategory.LoadingDocks
+            && category != SceneCategory.StorageDisplay
         )
             return InGameUse.Of(
                 standsAlone ? DecorativeUse.Object
@@ -606,15 +612,15 @@ internal sealed class InventoryPresentationState
             _ => entry.Family,
         };
 
-    internal static bool TrackSide(ComplexKind kind, string? category, BridgeKind bridge) =>
+    internal static bool TrackSide(ComplexKind kind, SceneCategory? category, BridgeKind bridge) =>
         kind == ComplexKind.GradeCrossingSetup
         || kind == ComplexKind.RailBridgeConstruction
         || (
             kind == ComplexKind.SceneObject
             && (
-                category == SceneObjectCategories.GradeCrossing
-                || category == SceneObjectCategories.Stations
-                || (category == SceneObjectCategories.Bridge && bridge == BridgeKind.Rail)
+                category == SceneCategory.GradeCrossing
+                || category == SceneCategory.Stations
+                || (category == SceneCategory.Bridge && bridge == BridgeKind.Rail)
             )
         );
 

@@ -16,7 +16,7 @@ On the **Object** tab, **Use in the game** shows how the game uses the inspected
 
 - **New game** appears on an active point if it has the highest known priority and the game can start there without a start setup. When several active points share that priority, the start can use any of them. A point whose priority the patcher can't read may take precedence. If the map declares native spawns, the game starts at a native spawn. If the patcher can't read the native spawns, it reports that uncertainty.
 - **Rescue**: the game moves a stuck player to the nearest active spawn point.
-- **Teleport**: the `/tp` console command lists each active spawn point by its object name and takes the player there.
+- **Teleport**: the `/tp` console command lists each active spawn point by its object name and takes the player there. If several active points have the same name, the command goes to the one with the highest priority. If several of them share that priority, any of these can win. The comparison ignores case by the rules of your system's language. The tab names the points that the command can go to.
 - **Start setup** names each active setup that uses the point, by its identifier or, if it has none, its object name. A setup applied to a company with no cars and no balance yet uses its named point even if it is disabled. If the map also declares native spawns, the tab names the setup without predicting which spawn the game uses.
 
 The game reads the point's position and rotation each time it uses it. In Railroader 0.6.3, `/tp alarka` went to the moved Alarka point. A new East Whittier company without native spawns began at the moved point named by its start setup. Removing the modification restored that company's start to the map's position.

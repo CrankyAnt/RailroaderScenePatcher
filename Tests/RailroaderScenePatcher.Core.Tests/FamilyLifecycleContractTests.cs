@@ -56,8 +56,86 @@ static class FamilyLifecycleContractTests
         var rows = Rows();
         foreach (var row in rows)
             Verify(row);
+        EachFamilyAcceptsOnlyItsOwnEdits(rows);
         Console.WriteLine("PASS: family lifecycle contract (" + rows.Length + " handlers)");
     }
+
+    static void EachFamilyAcceptsOnlyItsOwnEdits(ContractRow[] rows)
+    {
+        const string Placement = "{\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]}}",
+            Disable = "{\"active\":false}",
+            Detach = "{\"relationships\":{\"trackMarker\":{\"detach\":true}}}",
+            Segments = "{\"relationships\":{\"constructionSegments\":{\"segments\":[\"S-ela\"]}}}",
+            Bell = "{\"relationships\":{\"crossingBell\":\"none\"}}",
+            MarkerId = "{\"markerId\":\"Mnew1\"}",
+            PadLength = "{\"padLength\":12}",
+            Coverage =
+                "{\"relationships\":{\"crossingCoverage\":{\"circuits\":{\"T1I\":{"
+                + "\"approachA\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":308},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":550}},"
+                + "\"island\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":292},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":308}},"
+                + "\"approachB\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":292},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":50}}}}}}}";
+        var edits = new[] { Placement, Disable, Detach, Segments, Bell, MarkerId, PadLength, Coverage };
+        foreach (
+            var (family, accepted, reasoned) in new (string Family, string[] Accepted, (string, RefusalCode)[] Codes)[]
+            {
+                ("LocationSigns", new[] { Placement, Disable }, NoCodes),
+                ("BridgeScene", new[] { Placement, Disable }, NoCodes),
+                ("SceneObjects", new[] { Placement, Disable }, NoCodes),
+                ("SceneObjects (rail bridge)", new[] { Placement, Disable, Segments }, NoCodes),
+                ("ChildObjects", new[] { Placement, Disable }, NoCodes),
+                ("SpawnPointScene", new[] { Placement, Disable }, NoCodes),
+                ("StationMapIconScene", new[] { Placement, Disable }, NoCodes),
+                ("MilepostScene", new[] { Placement, Disable, Detach, MarkerId }, NoCodes),
+                ("TrackMarkerScene", new[] { Placement, Disable, Detach, MarkerId }, NoCodes),
+                (
+                    "CrossingPadScene",
+                    new[] { Disable, MarkerId, PadLength },
+                    new[] { (Placement, RefusalCode.PadFollowsTrack) }
+                ),
+                ("StarterPlacementScene", new[] { Placement, Disable, MarkerId }, NoCodes),
+                (
+                    "ConstructionSceneryScene",
+                    new[] { Placement, Segments },
+                    new[] { (Disable, RefusalCode.ControllerNoActivity) }
+                ),
+                ("ExistingEquipmentScene (Mast)", new[] { Placement, Disable }, NoCodes),
+                ("ExistingEquipmentScene (Bell)", new[] { Placement, Disable }, NoCodes),
+                ("CrossingObjectScene", new[] { Placement }, new[] { (Disable, RefusalCode.CrossingObjectActivity) }),
+                (
+                    "CrossingCoverageScene",
+                    new[] { Placement, Bell, Coverage },
+                    new[] { (Disable, RefusalCode.CrossingNoActivity) }
+                ),
+            }
+        )
+        foreach (var edit in edits)
+        {
+            var w = rows.Single(row => row.Name == family).Create();
+            var modification = JObject.Parse("{" + w.Mod("m", "[]") + "}").Properties().Single();
+            modification.Value = new JObject(
+                ((JObject)modification.Value)
+                    .Properties()
+                    .Where(member => member.Name == "target" || member.Name == "dependsOn")
+                    .Concat(JObject.Parse(edit).Properties())
+            );
+            var outcome = new PatchEngine(w.Handler).Apply(Doc(modification.ToString())).Outcomes["m"];
+            var expected = accepted.Contains(edit);
+            Assert(
+                outcome.Applied == expected
+                    && (expected || outcome.Failure == FailureKind.Refused && w.IsSerialized())
+                    && reasoned.All(reason => reason.Item1 != edit || outcome.RefusalCode == reason.Item2),
+                family
+                    + (expected ? " accepts " : " refuses ")
+                    + edit
+                    + ": "
+                    + outcome.RefusalCode
+                    + " "
+                    + outcome.Error
+            );
+        }
+    }
+
+    static readonly (string, RefusalCode)[] NoCodes = Array.Empty<(string, RefusalCode)>();
 
     static void Verify(ContractRow row)
     {
@@ -223,6 +301,47 @@ static class FamilyLifecycleContractTests
         }
     }
 
+    static ContractWorld SceneObjectWorld(string path, string[]? segments)
+    {
+        const string scene = "BushnellWhittier-MapManager";
+        var world = new FakeGroupWorld();
+        var group = new FakeGroup();
+        world.Objects[path] = new List<object> { group };
+        world.Graph["S-ela"] = 1;
+        if (segments != null)
+            world.SegmentsOf[group] = segments;
+        world.SetActive(group, true);
+        world.Mutations = 0;
+        double[] serialized =  { 100, 10, 20 },
+            moved =  { 1110, 10, 20 };
+        var target = new TargetIdentity(scene, path, SceneObjects.ComponentType, SceneObjects.Structure);
+        return new ContractWorld
+        {
+            Handler = new SceneObjects(world),
+            Target = target,
+            Mod = (id, deps) =>
+                WrapDeps(
+                    SceneMod(id, scene, path, SceneObjects.ComponentType, SceneObjects.Structure, moved, Upright),
+                    deps
+                ),
+            Edit = s => s.Edit(target, new Placement(moved, Upright), null),
+            IsSerialized = () => Near(group.Position, serialized) && group.Active,
+            IsEdited = () => Near(group.Position, new[] { 110.0, 10, 20 }) && group.Active,
+            InjectPreflightRefusal = () => world.Refused = Refusal.Custom("group scene unloaded"),
+            InjectRestoredFailure = () => world.ThrowAfterPlacement = true,
+            InjectIncompleteCleanup = () =>
+            {
+                world.LeavePartBehind = true;
+                world.KeepPartBehind = true;
+            },
+            UnblockCleanup = () =>
+            {
+                world.KeepPartBehind = false;
+                group.Parts[0].Offset = new[] { 0.0, 0, 5 };
+            },
+        };
+    }
+
     static ContractRow[] Rows() => new[] { new ContractRow("LocationSigns", () =>
             {
                 const string path = "World/Signs/Loc: Whittier",
@@ -309,52 +428,7 @@ static class FamilyLifecycleContractTests
                         bridge.Colliders[0].Offset = SteelOffset;
                     },
                 };
-            }), new ContractRow("SceneObjects", () =>
-            {
-                const string path = "World/Large Scenery/Bryson/Bryson House Track",
-                    scene = "BushnellWhittier-MapManager";
-                var world = new FakeGroupWorld();
-                var group = new FakeGroup();
-                world.Objects[path] = new List<object> { group };
-                world.SetActive(group, true);
-                world.Mutations = 0;
-                double[] serialized =  { 100, 10, 20 },
-                    moved =  { 1110, 10, 20 };
-                var target = new TargetIdentity(scene, path, SceneObjects.ComponentType, SceneObjects.Structure);
-                return new ContractWorld
-                {
-                    Handler = new SceneObjects(world),
-                    Target = target,
-                    Mod = (id, deps) =>
-                        WrapDeps(
-                            SceneMod(
-                                id,
-                                scene,
-                                path,
-                                SceneObjects.ComponentType,
-                                SceneObjects.Structure,
-                                moved,
-                                Upright
-                            ),
-                            deps
-                        ),
-                    Edit = s => s.Edit(target, new Placement(moved, Upright), null),
-                    IsSerialized = () => Near(group.Position, serialized) && group.Active,
-                    IsEdited = () => Near(group.Position, new[] { 110.0, 10, 20 }) && group.Active,
-                    InjectPreflightRefusal = () => world.Refused = Refusal.Custom("group scene unloaded"),
-                    InjectRestoredFailure = () => world.ThrowAfterPlacement = true,
-                    InjectIncompleteCleanup = () =>
-                    {
-                        world.LeavePartBehind = true;
-                        world.KeepPartBehind = true;
-                    },
-                    UnblockCleanup = () =>
-                    {
-                        world.KeepPartBehind = false;
-                        group.Parts[0].Offset = new[] { 0.0, 0, 5 };
-                    },
-                };
-            }), new ContractRow("ChildObjects", () =>
+            }), new ContractRow("SceneObjects", () => SceneObjectWorld("World/Large Scenery/Bryson/Bryson House Track", null)), new ContractRow("SceneObjects (rail bridge)", () => SceneObjectWorld("World/Large Scenery/Bryson/Bridge 1", ElaBSegments)), new ContractRow("ChildObjects", () =>
             {
                 var f = new ChildObjectTests.Fixture();
                 const string path = "World/Large Scenery/Whittier/Whittier Saw Mill/Jetty",
@@ -879,21 +953,12 @@ static class FamilyLifecycleContractTests
                 };
             }), new ContractRow("CrossingCoverageScene", () =>
             {
-                const string path = "World/Roads Bryson/Grade Crossing - Main",
-                    scene = "BushnellWhittier";
-                var world = new FakeCrossingWorld();
-                var crossing = new FakeCrossing();
-                var a = world.Span("Pa", "Sold", 10, 120);
-                var i = world.Span("Pi", "Sold", 120, 140);
-                var b = world.Span("Pb", "Sold", 140, 250);
-                crossing.Circuits.Add(new FakeCircuit { Spans = new[] { a, i, b } });
-                world.Objects[path] = new List<object> { crossing };
-                var target = new TargetIdentity(
-                    scene,
-                    path,
-                    CrossingCoverageScene.ComponentType,
-                    CrossingCoverageScene.Structure
-                );
+                var f = new CrossingSetupTests.Fixture();
+                var world = f.Crossings;
+                var crossing = f.Crossing;
+                var bells = new CrossingBellChoiceTests.FakeBellWorld();
+                bells.Selected[f.Controller] = CrossingBellChoice.Default;
+                var target = CrossingSetupTests.ControllerId();
                 var selected = CircuitCoverage.Tracks(
                     new SpanRange(new TrackLocation("Snew", "a", 308), new TrackLocation("Snew", "a", 550)),
                     new SpanRange(new TrackLocation("Snew", "a", 292), new TrackLocation("Snew", "a", 308)),
@@ -901,27 +966,32 @@ static class FamilyLifecycleContractTests
                 );
                 return new ContractWorld
                 {
-                    Handler = new CrossingCoverageScene(world, Capability.Unchecked),
+                    Handler = new CrossingCoverageScene(
+                        world,
+                        Capability.Unchecked,
+                        new WholeMove(f.World, f.Holds),
+                        bellChoice: bells
+                    ),
                     Target = target,
                     Mod = (id, deps) =>
                         "\""
                         + id
                         + "\":{\"target\":{\"scene\":\""
-                        + scene
+                        + target.Scene
                         + "\",\"path\":\""
-                        + path
+                        + target.Path
                         + "\",\"component\":\""
                         + CrossingCoverageScene.ComponentType
                         + "\",\"structure\":\""
                         + CrossingCoverageScene.Structure
-                        + "\"},\"relationships\":{\"crossingCoverage\":{\"circuits\":{\"Pi\":{"
+                        + "\"},\"relationships\":{\"crossingCoverage\":{\"circuits\":{\"T1I\":{"
                         + "\"approachA\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":308},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":550}},"
                         + "\"island\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":292},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":308}},"
                         + "\"approachB\":{\"from\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":292},\"to\":{\"segment\":\"Snew\",\"end\":\"a\",\"distance\":50}}}}}},\"dependsOn\":"
                         + deps
                         + "}",
-                    Edit = s => s.Cover(target, "Pi", selected),
-                    IsSerialized = () => crossing.Circuits[0].Spans.SequenceEqual(new[] { a, i, b }),
+                    Edit = s => s.Cover(target, "T1I", selected),
+                    IsSerialized = () => crossing.Circuits[0].Spans.SequenceEqual(f.NativeSpans),
                     IsEdited = () =>
                         crossing.Circuits[0].Spans.All(s => s.Range.From.Segment == "Snew")
                         && crossing.Circuits[0].Spans.Length == 3,
@@ -937,7 +1007,7 @@ static class FamilyLifecycleContractTests
                         world.StickyDestroy = false;
                         foreach (var s in world.Graph.Values.Where(v => v.Owned).ToList())
                             world.Graph.Remove(s.Id);
-                        crossing.Circuits[0].Spans = new[] { a, i, b };
+                        crossing.Circuits[0].Spans = f.NativeSpans;
                     },
                 };
             }) };

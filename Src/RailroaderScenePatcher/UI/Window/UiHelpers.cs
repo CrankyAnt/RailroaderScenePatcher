@@ -34,7 +34,11 @@ internal static class InactiveStyle
 internal static class UiComponents
 {
     internal static T Ensure<T>(this GameObject go)
-        where T : Component => go.GetComponent<T>() ?? go.AddComponent<T>();
+        where T : Component
+    {
+        Component? found = go.GetComponent<T>();
+        return found == null ? go.AddComponent<T>() : (T)found;
+    }
 
     internal static T Ensure<T>(this Component c)
         where T : Component => c.gameObject.Ensure<T>();

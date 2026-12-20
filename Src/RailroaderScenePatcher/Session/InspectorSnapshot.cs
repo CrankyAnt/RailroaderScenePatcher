@@ -143,23 +143,15 @@ internal sealed class InspectorSnapshot(
             return reason == null ? "Click Save to write " + writes + "." : "Unsaved " + writes + ". " + reason;
         }
 
-        static string? SaveFailure(SaveReport? save)
-        {
-            if (save?.Error == null)
-                return null;
-            var completed =
-                save.Completed.Count == 0
-                    ? "none"
-                    : String.Join(", ", save.Completed.Select(PatchEditingSession.DisplayItem));
-            var outstanding = String.Join(", ", save.Outstanding.Select(PatchEditingSession.DisplayItem));
-            return "The last Save failed: "
-                + save.Error
-                + " Completed: "
-                + completed
-                + ". Still to save: "
-                + outstanding
-                + ". Your edits are still in the editor. Fix the problem and click Save again.";
-        }
+        static string? SaveFailure(SaveReport? save) =>
+            save?.Error == null
+                ? null
+                : "The last Save failed: "
+                    + ScenePatchFile.WithoutFinalPeriod(save.Error)
+                    + ". "
+                    + save.WriteStatus
+                    + " "
+                    + WindowGuidance.FixAndSaveAgain;
     }
 
     internal sealed class InspectedState(

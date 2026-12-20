@@ -54,7 +54,8 @@ internal sealed class CrossingConnectionsPanel(
     (
         Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark,
         Func<CircuitRoute, GameObject?, ProposedIsland> Propose,
-        Func<CircuitRoute, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<CircuitWarning>> Warnings
+        Func<CircuitRoute, IReadOnlyList<SpanRange>, GameObject?, IReadOnlyList<CircuitWarning>> Warnings,
+        Func<ICircuitTrack> Routes
     ) track
 )
 {
@@ -259,31 +260,10 @@ internal sealed class CrossingConnectionsPanel(
             return Array.Empty<(SceneObservation?, string?, string?, string?)>();
         try
         {
-            return scene
-                .CircuitSpanReferences(crossing.Handle, key, map)
-                .Select(span =>
-                {
-                    var component = span.Handle as Component;
-                    var entry =
-                        component == null
-                            ? null
-                            : inventory()
-                                ?.Entries.FirstOrDefault(e =>
-                                    ReferenceEquals(e.Handle, component.gameObject)
-                                    && e.Family == SceneFamilies.TrackSpan
-                                );
-                    var path =
-                        component == null
-                            ? null
-                            : component.gameObject.scene.name + "/" + SceneHierarchy.PathOf(component.transform);
-                    return (
-                        entry,
-                        entry == null ? component?.name : InventoryPresentationState.Name(entry),
-                        path,
-                        (string?)span.Id
-                    );
-                })
-                .ToArray();
+            return LiveSceneReads.CoverageSpans(
+                scene.CircuitSpanReferences(crossing.Handle, key, map),
+                inventory()?.Entries ?? Array.Empty<SceneObservation>()
+            );
         }
         catch (Exception)
         {
@@ -455,17 +435,18 @@ internal sealed class CrossingConnectionsPanel(
                 else
                     state.Details.Add(key);
             },
-            divider: false
+            divider: false,
+            toggleTip: expanded ? "Hide the circuit's details." : "Show the circuit's details."
         );
         if (expanded)
             DrawCircuitDetails(builder, crossing, key, value);
     }
 
-    static ICircuitRoutes? LiveRoutes()
+    ICircuitRoutes? LiveRoutes()
     {
         try
         {
-            return CrossingDetectionTrack.Routes();
+            return track.Routes();
         }
         catch (Exception)
         {
@@ -480,7 +461,7 @@ internal sealed class CrossingConnectionsPanel(
         return length == null ? caption : caption + " (" + ReferenceReadout.Metres(Math.Round(length.Value, 2)) + ")";
     }
 
-    static string? SpansSummary(IReadOnlyList<SpanRange>? ranges)
+    string? SpansSummary(IReadOnlyList<SpanRange>? ranges)
     {
         if (ranges == null || ranges.Count == 0)
             return null;
@@ -551,15 +532,18 @@ internal sealed class CrossingConnectionsPanel(
     {
         var equipment = inventory()
             ?.Entries.Where(entry =>
-                (entry.Family == SceneFamilies.CrossingMast || entry.Family == SceneFamilies.CrossingBell)
-                && entry.Handle is GameObject part
-                && ReferenceEquals(CrossingEquipmentWorld.ControllerOf(part), crossing.Handle)
+                (entry.FamilyId == FamilyId.CrossingMast || entry.FamilyId == FamilyId.CrossingBell)
+                && LiveSceneReads.BelongsTo(entry, crossing)
             )
             .ToArray()
             ?? Array.Empty<SceneObservation>();
         var title = ModObjects.IsRootPath(crossing.Identity.Path) ? "Crossing equipment" : "Map equipment";
-        ui.DisclosureSection(builder, title + " (" + equipment.Length + ")", state.EquipmentOpen, () =>
-            state.EquipmentOpen = !state.EquipmentOpen
+        ui.DisclosureSection(
+            builder,
+            title + " (" + equipment.Length + ")",
+            state.EquipmentOpen,
+            () => state.EquipmentOpen = !state.EquipmentOpen,
+            toggleTip: state.EquipmentOpen ? "Hide the crossing's equipment." : "Show the crossing's equipment."
         );
         if (!state.EquipmentOpen)
             return;
@@ -569,7 +553,7 @@ internal sealed class CrossingConnectionsPanel(
             var lights = (entry.MastParts & MastParts.Lights) != 0;
             var gate = (entry.MastParts & MastParts.Gate) != 0;
             var label =
-                entry.Family == SceneFamilies.CrossingBell ? "Bell"
+                entry.FamilyId == FamilyId.CrossingBell ? "Bell"
                 : lights && gate ? "Lights and gate"
                 : lights ? "Lights"
                 : gate ? "Gate"
@@ -726,7 +710,7 @@ internal sealed class CrossingConnectionsPanel(
         var owner = selected()?.Handle as GameObject;
         try
         {
-            draft.Pick(start, at, CrossingDetectionTrack.Routes(), route => track.Propose(route, owner));
+            draft.Pick(start, at, track.Routes(), route => track.Propose(route, owner));
         }
         catch (Exception e)
         {
@@ -739,7 +723,7 @@ internal sealed class CrossingConnectionsPanel(
             feedback.Report(CoveragePlace, NextStep());
     }
 
-    internal void HandleConfirmedPick(SpatialCandidate candidate, ConfirmedSelection? picked)
+    internal void HandleConfirmedPick(ConfirmedSelection? picked)
     {
         if (!(choosing is CoveragePick pick))
             return;
@@ -752,7 +736,7 @@ internal sealed class CrossingConnectionsPanel(
             return;
         coveragePick = picked;
         preparedCoverage = null;
-        var at = ClickedLocation(candidate, picked);
+        var at = ClickedLocation(picked);
         if (at == null)
             return;
         if (pick != CoveragePick.Island)
@@ -765,7 +749,7 @@ internal sealed class CrossingConnectionsPanel(
         }
     }
 
-    TrackLocation? ClickedLocation(SpatialCandidate candidate, ConfirmedSelection picked)
+    TrackLocation? ClickedLocation(ConfirmedSelection picked)
     {
         const string action = "Track location from the click";
         if (!worldInteraction.TrackGraph)
@@ -784,7 +768,7 @@ internal sealed class CrossingConnectionsPanel(
         }
         try
         {
-            var (at, found) = worldInteraction.Locate(candidate, segment);
+            var (at, found) = worldInteraction.Locate(picked, segment);
             if (!found)
                 throw new InvalidOperationException(
                     "the patcher couldn't find the point you clicked on the segment's curve"
@@ -831,7 +815,7 @@ internal sealed class CrossingConnectionsPanel(
     {
         try
         {
-            draft.Open(value, CrossingDetectionTrack.Routes());
+            draft.Open(value, track.Routes());
         }
         catch (Exception e)
         {
@@ -1220,12 +1204,7 @@ internal sealed class CrossingConnectionsPanel(
                 CircuitFault? problem;
                 try
                 {
-                    problem = draft.TryValue(
-                        target.IsAddition,
-                        CrossingDetectionTrack.Routes(),
-                        out value,
-                        out var fault
-                    )
+                    problem = draft.TryValue(target.IsAddition, track.Routes(), out value, out var fault)
                         ? null
                         : fault;
                 }

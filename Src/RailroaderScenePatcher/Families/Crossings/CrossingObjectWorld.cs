@@ -40,7 +40,7 @@ internal sealed class CrossingObjectWorld : ModFamily, ICrossingObjectWorld
         var go = target.gameObject;
         details.Structure = Structure;
         details.Operations = ObjectOperations.CrossingObjectOperations;
-        details.Category = SceneObjectCategories.GradeCrossing;
+        details.Category = SceneCategory.GradeCrossing;
         details.SkipStandardSharedPathCheck = true;
         context.Read(() =>
         {

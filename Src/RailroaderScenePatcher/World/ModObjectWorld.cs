@@ -34,56 +34,77 @@ internal sealed class ModObjectWorld : ModObjectHost
     public override bool SupportsPads => true;
     public override bool SupportsMasts => true;
     public override bool SupportsNames => true;
-    static readonly HashSet<GameObject> standing = new HashSet<GameObject>();
-    static readonly HashSet<GameObject> bridgeCopies = new HashSet<GameObject>();
+
+    sealed class Index
+    {
+        internal readonly HashSet<GameObject> Standing = new HashSet<GameObject>();
+        internal readonly HashSet<GameObject> BridgeCopies = new HashSet<GameObject>();
+        internal readonly Dictionary<GameObject, GameObject> Sources = new Dictionary<GameObject, GameObject>();
+        internal readonly Dictionary<GameObject, string> PathNames = new Dictionary<GameObject, string>();
+    }
+
+    static Index? loaded;
+    readonly Index index = new Index();
     readonly Dictionary<GameObject, GameObject> mastControllers = new Dictionary<GameObject, GameObject>();
 
-    internal static bool IsModObject(GameObject go) => go != null && standing.Contains(go);
+    internal ModObjectWorld() => Enter();
 
-    internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && bridgeCopies.Contains(go);
+    internal void Enter() => loaded = index;
 
-    static readonly Dictionary<GameObject, GameObject> sources = new Dictionary<GameObject, GameObject>();
+    internal void Leave()
+    {
+        if (ReferenceEquals(loaded, index))
+            loaded = null;
+    }
+
+    internal static void WorldUnloaded() => loaded = null;
+
+    internal static bool IsModObject(GameObject go) => go != null && loaded?.Standing.Contains(go) == true;
+
+    internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && loaded?.BridgeCopies.Contains(go) == true;
 
     internal static GameObject? SourceOf(GameObject go) =>
-        go != null && sources.TryGetValue(go, out var source) && source != null ? source : null;
+        go != null && loaded != null && loaded.Sources.TryGetValue(go, out var source) && source != null
+            ? source
+            : null;
 
-    static void Record(GameObject made, GameObject from)
+    void Record(GameObject made, GameObject from)
     {
-        foreach (var gone in sources.Keys.Where(go => go == null).ToArray())
-            sources.Remove(gone);
+        foreach (var gone in index.Sources.Keys.Where(go => go == null).ToArray())
+            index.Sources.Remove(gone);
         var source = SourceOf(from);
-        sources[made] = source != null ? source : from;
+        index.Sources[made] = source != null ? source : from;
     }
 
     internal static bool Within(GameObject go)
     {
         for (var t = go == null ? null : go.transform; t != null; t = t.parent)
-            if (standing.Contains(t.gameObject))
+            if (loaded?.Standing.Contains(t.gameObject) == true)
                 return true;
         return false;
     }
 
-    static readonly Dictionary<GameObject, string> pathNames = new Dictionary<GameObject, string>();
-
     internal static string PathName(Transform t) =>
-        pathNames.Count != 0 && pathNames.TryGetValue(t.gameObject, out var name) ? name : t.name;
+        loaded is { PathNames.Count: not 0 } && loaded.PathNames.TryGetValue(t.gameObject, out var name)
+            ? name
+            : t.name;
 
     public override void Name(object modObject, string? name)
     {
         var made = modObject as GameObject;
-        if (made == null || !standing.Contains(made))
+        if (made == null || !index.Standing.Contains(made))
             throw new InvalidOperationException("The patcher can only rename a mod object it built.");
-        pathNames.Keys.Where(go => go == null).ToList().ForEach(go => pathNames.Remove(go));
-        if (!pathNames.TryGetValue(made, out var pathName))
+        index.PathNames.Keys.Where(go => go == null).ToList().ForEach(go => index.PathNames.Remove(go));
+        if (!index.PathNames.TryGetValue(made, out var pathName))
             pathName = made.name;
         if (name == null || name == pathName)
         {
-            pathNames.Remove(made);
+            index.PathNames.Remove(made);
             made.name = pathName;
         }
         else
         {
-            pathNames[made] = pathName;
+            index.PathNames[made] = pathName;
             made.name = name;
         }
         NativeSceneObjects.Invalidate();
@@ -192,7 +213,7 @@ internal sealed class ModObjectWorld : ModObjectHost
                     count,
                     CrossingCoverageScene.Structure
                 );
-                var position = NativeInventory.MapPosition(go.transform);
+                var position = SceneCoordinates.MapPosition(go.transform);
                 yield return (identity, new double[] { position.x, position.y, position.z });
             }
         }
@@ -216,7 +237,7 @@ internal sealed class ModObjectWorld : ModObjectHost
             Checked(placement.Position[1]),
             Checked(placement.Position[2])
         );
-        var at = NativeInventory.ScenePosition(map, NativeInventory.MovesWithOrigin(controller.transform));
+        var at = SceneCoordinates.ToScene(map, SceneCoordinates.MovesWithOrigin(controller.transform));
         var made = UnityEngine.Object.Instantiate(from, Holder(), true);
         try
         {
@@ -241,8 +262,8 @@ internal sealed class ModObjectWorld : ModObjectHost
                 throw new InvalidOperationException(problem);
             made.SetActive(GroupWorld.RegisterCrossingMast(controller, made));
             Physics.SyncTransforms();
-            standing.RemoveWhere(go => go == null);
-            standing.Add(made);
+            index.Standing.RemoveWhere(go => go == null);
+            index.Standing.Add(made);
             Record(made, from);
             foreach (var retired in mastControllers.Keys.Where(go => go == null).ToArray())
                 mastControllers.Remove(retired);
@@ -307,9 +328,9 @@ internal sealed class ModObjectWorld : ModObjectHost
         );
         var rotation = CopyRotation(placement);
         var bridge = identity.Structure == BridgeScene.Structure;
-        var scene = NativeInventory.ScenePosition(
+        var scene = SceneCoordinates.ToScene(
             map,
-            NativeInventory.MovesWithOrigin(parent != null ? parent : from.transform)
+            SceneCoordinates.MovesWithOrigin(parent != null ? parent : from.transform)
         );
         GameObject? made = null;
         try
@@ -364,13 +385,13 @@ internal sealed class ModObjectWorld : ModObjectHost
                 throw new InvalidOperationException(
                     "The mod object ended up at a different scene path than requested."
                 );
-            standing.RemoveWhere(go => go == null);
-            standing.Add(made);
+            index.Standing.RemoveWhere(go => go == null);
+            index.Standing.Add(made);
             Record(made, from);
             if (bridge)
             {
-                bridgeCopies.RemoveWhere(go => go == null);
-                bridgeCopies.Add(made);
+                index.BridgeCopies.RemoveWhere(go => go == null);
+                index.BridgeCopies.Add(made);
             }
             NativeSceneObjects.Invalidate();
             return made;
@@ -861,16 +882,16 @@ internal sealed class ModObjectWorld : ModObjectHost
     {
         if (modObject is GameObject held)
         {
-            standing.Remove(held);
-            bridgeCopies.Remove(held);
+            index.Standing.Remove(held);
+            index.BridgeCopies.Remove(held);
         }
         var made = modObject as GameObject;
         if (made != null)
         {
-            pathNames.Remove(made);
-            sources.Remove(made);
+            index.PathNames.Remove(made);
+            index.Sources.Remove(made);
         }
-        standing.RemoveWhere(go => go == null);
+        index.Standing.RemoveWhere(go => go == null);
         if (made == null)
             return;
         if (mastControllers.TryGetValue(made, out var controller))

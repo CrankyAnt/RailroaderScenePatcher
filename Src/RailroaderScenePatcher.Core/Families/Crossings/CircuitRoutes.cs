@@ -186,7 +186,7 @@ public sealed class CircuitRoute
         var text =
             $"{subject} turns back at the switch where segment {turn.Before} meets segment {turn.Next}. No train can run "
             + $"from one branch of a switch onto the other.{action}";
-        return new CircuitFault(CircuitFaultKind.TurnsBack, text, turn.Before, turn.Next);
+        return new CircuitFault(CircuitFaultKind.TurnsBack, text);
     }
 
     static string? Other(RouteSegment segment, string? node) => segment.NodeA == node ? segment.NodeB : segment.NodeA;
@@ -322,18 +322,14 @@ public enum CircuitFaultKind
 
 public sealed class CircuitFault
 {
-    internal CircuitFault(CircuitFaultKind kind, string text, params string[] segments)
+    internal CircuitFault(CircuitFaultKind kind, string text)
     {
         Kind = kind;
         Text = text;
-        Segments = segments ?? Array.Empty<string>();
     }
 
     public CircuitFaultKind Kind { get; }
     internal string Text { get; }
-    public IReadOnlyList<string> Segments { get; }
-    public IReadOnlyList<string> Expected { get; internal set; } = Array.Empty<string>();
-    public string? Role { get; internal set; }
     internal StatusTone Tone =>
         Kind switch
         {
@@ -464,30 +460,34 @@ public static class IslandProposal
     internal const double ShortestRoute = 2 * ApproachRoom + MinimumLength;
     const double SmallestSine = 0.17;
 
+    internal static (RoutePad Pad, double Along)? NearestPad(CircuitRoute route, IEnumerable<RoutePad>? pads)
+    {
+        var nearest = (pads ?? Enumerable.Empty<RoutePad>())
+            .Select(p => (Pad: p, Along: route.Coordinate(p.At)))
+            .Where(p => p.Along != null)
+            .OrderBy(p => p.Pad.Away)
+            .FirstOrDefault();
+        return nearest.Along is double along ? (nearest.Pad, along) : null;
+    }
+
+    internal static RoadCrossing? NearestRoad(CircuitRoute route, IEnumerable<RoadCrossing>? roads) =>
+        (roads ?? Enumerable.Empty<RoadCrossing>())
+            .Where(r => r.Along >= 0 && r.Along <= route.Length)
+            .OrderBy(r => r.Away)
+            .FirstOrDefault();
+
     public static IslandSpan? Propose(
         CircuitRoute? route,
         IEnumerable<RoutePad>? pads,
-        IEnumerable<RoadCrossing>? roads,
-        TrackLocation? click
+        IEnumerable<RoadCrossing>? roads
     )
     {
         if (route == null)
             return null;
-        var pad = (pads ?? Enumerable.Empty<RoutePad>())
-            .Select(p => new { Pad = p, Along = route.Coordinate(p.At) })
-            .Where(p => p.Along != null)
-            .OrderBy(p => p.Pad.Away)
-            .FirstOrDefault();
-        if (pad?.Along is double padAlong)
-            return Fit(route, padAlong, pad.Pad.Width + PadMargin, IslandBasis.Pad);
-        var road = (roads ?? Enumerable.Empty<RoadCrossing>())
-            .Where(r => r.Along >= 0 && r.Along <= route.Length)
-            .OrderBy(r => r.Away)
-            .FirstOrDefault();
-        if (road != null)
-            return Fit(route, road.Along, road.Footprint + RoadMargin, IslandBasis.Road);
-        var clicked = click == null ? null : route.Coordinate(click);
-        return clicked == null ? null : Fit(route, clicked.Value, ClickLength, IslandBasis.Click);
+        if (NearestPad(route, pads) is { } pad)
+            return Fit(route, pad.Along, pad.Pad.Width + PadMargin, IslandBasis.Pad);
+        var road = NearestRoad(route, roads);
+        return road == null ? null : Fit(route, road.Along, road.Footprint + RoadMargin, IslandBasis.Road);
     }
 
     public static IslandSpan? Fit(
@@ -596,10 +596,7 @@ public static class CircuitSpans
             "The game couldn't find connected track for "
                 + CircuitCoverage.RoleCaption(role)
                 + ". Check that the track is connected, then pick the start and the end again."
-        )
-        {
-            Role = role,
-        };
+        );
 
     internal static bool TryDerive(
         CircuitRoute? route,
@@ -675,13 +672,8 @@ public static class CircuitSpans
                         + " instead of "
                         + String.Join(", ", expected)
                         + ". The game chooses the shortest path between the ends of a span. Pick the "
-                        + "start or end again. Choose a point on the path the game uses or before the other track joins it.",
-                    searched.ToArray()
-                )
-                {
-                    Role = CircuitCoverage.Roles[role],
-                    Expected = expected.ToArray(),
-                };
+                        + "start or end again. Choose a point on the path the game uses or before the other track joins it."
+                );
         }
         if (fault != null)
             return false;

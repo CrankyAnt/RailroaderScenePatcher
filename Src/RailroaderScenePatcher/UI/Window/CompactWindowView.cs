@@ -614,7 +614,8 @@ internal sealed class CompactWindowView(
         {
             var countRect = ScenePatcherUi.Line(row, initial, "Objects", labelTip, ScenePatcherUi.RowHeight);
             countRect.EqualFlexibleWidth(0);
-            countLine = countRect.GetComponent<TMP_Text>() ?? countRect.GetComponentInChildren<TMP_Text>(true);
+            var countText = countRect.GetComponent<TMP_Text>();
+            countLine = countText == null ? countRect.GetComponentInChildren<TMP_Text>(true) : countText;
             var toggle = ui.Button(row, open ? "Hide outliner" : "Show outliner", () =>
                 ui.LivePresentation.ToggleCompactOutliner()
             );

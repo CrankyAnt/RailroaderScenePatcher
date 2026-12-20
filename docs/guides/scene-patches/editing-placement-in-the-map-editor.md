@@ -188,9 +188,11 @@ In **Scene Patcher**, click **Reload Map Editor...**. The confirmation warns tha
 - **Discard and Reload** discards unsaved work. Anything written during a partial Save stays on disk.
 - **Reload** appears when all work is saved.
 
-If Save fails, the native map editor stays open and reports the completed and outstanding writes.
+If Save fails, the native map editor stays open and reports the completed and outstanding writes. The game saves terrain per tile, so the report can list some terrain tiles as written and the others as still to save. If Scene Patcher can't tell whether part of the terrain data was written, the report says so.
 
-If the file needs a version choice or repair, choose between discarding unsaved work and canceling. To save during **Version choice**, first click **Use file version** or **Keep editor version**. During **Repair**, first correct the file outside Scene Patcher, or click **Keep editor version**. If you keep the editor version, the backup must also succeed. If a native history error leaves the save state uncertain, check the confirmation for the work it still treats as unsaved.
+If the file needs a version choice or repair, choose between discarding unsaved work and canceling. To save during **Version choice**, first click **Use file version** or **Keep editor version**. During **Repair**, first correct the file outside Scene Patcher, or click **Keep editor version**. If you keep the editor version, the backup must also succeed.
+
+If Undo or Redo stopped because of an error, **Save and Reload** isn't available. Click **Cancel** and save your changes. After that Save, the confirmation still lists the map data as unsaved, because Scene Patcher can't check the Undo history. Then open the confirmation again and click **Discard and Reload**.
 
 Reload opens the requested map definition. For the same map, Scene Patcher records the camera's ground location in map coordinates and returns there when the editor and camera are ready. The request survives mod replacement in the same process, expires after five minutes, and clears if you open another map. Scene Patcher checks that the camera settled at the saved horizontal location before reporting arrival. Choose your object and camera angle again after reloading. The native Undo/Redo history starts over.
 

@@ -147,7 +147,12 @@ static class StarterTrackLocationTests
         OmittedAndSetTrackLocations();
         InvalidPlacementsAndReaderMismatchesAreRefused();
         ObjectPlacementAndActivityLeaveTheTrackLocation();
+        FollowingLeavesTheStarterSetting();
         CutsAreJudgedWithTheScenePatchFilesOtherStarterPlacements();
+        ARefusedMoveKeepsItsPlaceOccupied();
+        AMoveWaitsForNoPlaceThatARefusedModificationKeeps();
+        AnInvalidModificationIsNotRepairedEarly();
+        ARepairAppliesBeforeTheGameChecksTheMarker();
         DuplicateIdsAndNativeFailures();
         ConvergenceRollbackAndCleanupBlock();
         EditingHistoryRemovalAndSave();
@@ -195,7 +200,8 @@ static class StarterTrackLocationTests
                 && world.Registrations(shed).Count == 0
                 && !shed.Active
                 && NotNull(read.Starter).Setup == "ewh-steam"
-                && NotNull(NotNull(NotNull(read.Starter).Track).Location).Display == "S2 / a / 80",
+                && NotNull(NotNull(NotNull(read.Starter).Track).Location)
+                    is { Segment: "S2", End: "a", Distance: 80.0 },
             "Starter placements apply, preserve omitted markers and object state, keep disabled unregistered, and read back"
         );
     }
@@ -313,6 +319,47 @@ static class StarterTrackLocationTests
         }
     }
 
+    static void FollowingLeavesTheStarterSetting()
+    {
+        foreach (var stops in new[] { false, true })
+        {
+            var (world, _, _, hopper, scene) = Setup();
+            var tracks = new FakeTrackScene();
+            tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
+            var capabilities = new SceneCapabilities(() => world.MapIds) { Tracks = tracks };
+            capabilities.Add(scene);
+            var store = new Store();
+            var mapEditor = new NativeMapEditor();
+            var session = new PatchEditingSession(new PatchEngine(capabilities), mapEditor, store);
+            mapEditor.Session = session;
+            if (stops)
+                Check(session.Follow(Hopper, FollowAnchor.Endpoint("N1")).Applied, "Fixture follows");
+            Check(
+                session.PlaceStarter(Hopper, new TrackLocation("S2", "a", 80)).Applied
+                    && session.SetStarterWreck(Hopper, true).Applied,
+                "Fixture sets the starter placement"
+            );
+            var changed = stops ? session.StopFollowing(Hopper) : session.Follow(Hopper, FollowAnchor.Endpoint("N1"));
+            Check(
+                changed.Applied
+                    && Entry(world, hopper) == "S2|a|80"
+                    && session.StarterWreck(Hopper) == true
+                    && mapEditor.Save() == null,
+                "Placement change leaves the starter setting, stops: " + stops
+            );
+            var (fresh, _, _, freshHopper, freshScene) = Setup();
+            var reloaded = new SceneCapabilities(() => fresh.MapIds) { Tracks = tracks };
+            reloaded.Add(freshScene);
+            var loaded = new PatchEngine(reloaded).Apply(NotNull(store.Patch));
+            Check(
+                loaded.Outcomes.Values.Single().Applied
+                    && Entry(fresh, freshHopper) == "S2|a|80"
+                    && NotNull(freshScene.Read(freshHopper).Starter).Wreck == true,
+                "Reload applies the kept starter setting, stops: " + stops
+            );
+        }
+    }
+
     static void CutsAreJudgedWithTheScenePatchFilesOtherStarterPlacements()
     {
         foreach (var keys in new[] { new[] { "a-hopper", "b-shed" }, new[] { "b-hopper", "a-shed" } })
@@ -358,6 +405,141 @@ static class StarterTrackLocationTests
                 && !engine3.Apply(Doc(Starter("in", HopperPath, At("S1", "a", 78)))).Outcomes["in"].Applied,
             "Later patch judges against applied location"
         );
+    }
+
+    static void ARefusedMoveKeepsItsPlaceOccupied()
+    {
+        foreach (var keys in new[] { new[] { "a-hopper", "b-shed" }, new[] { "b-hopper", "a-shed" } })
+        foreach (
+            var (shedTo, wreckTo) in new (string, string?)[]
+            {
+                (At("Sclosed", "a", 40), null),
+                (At("S2", "a", 90), At("S1", "a", 2)),
+                (At("S1", "a", 50), At("S1", "a", 2)),
+            }
+        )
+        {
+            var (world, wreck, shed, hopper, scene) = Setup();
+            var engine = new PatchEngine(scene);
+            string File(string shedAt) =>
+                Doc(
+                    new[]
+                    {
+                        Starter(keys[0], HopperPath, At("S2", "a", 50)),
+                        Starter(keys[1], ShedPath, shedAt),
+                        wreckTo == null ? null : Starter("c-wreck", WreckPath, wreckTo),
+                    }
+                        .OfType<string>()
+                        .ToArray()
+                );
+            var result = engine.Apply(File(shedTo));
+            var shedMoves = shedTo == At("S2", "a", 90);
+            Check(
+                result.Outcomes[keys[0]].Applied == shedMoves
+                    && result.Outcomes[keys[1]].Applied == shedMoves
+                    && Entry(world, hopper) == (shedMoves ? "S2|a|50" : "S2|a|90")
+                    && shed.Distance == (shedMoves ? 90 : 50)
+                    && Entry(world, wreck) == "S1|a|50",
+                "A move into a place that stays occupied is refused: " + keys[0] + " " + shedTo
+            );
+            engine.Reenter();
+            Check(
+                engine.Apply(File(At("S2", "a", 90))).Outcomes[keys[0]].Applied && Entry(world, hopper) == "S2|a|50",
+                "The move applies after the correction"
+            );
+        }
+    }
+
+    static void AMoveWaitsForNoPlaceThatARefusedModificationKeeps()
+    {
+        string Depends(string entry, string on) => entry.Replace("\"dependsOn\":[]", "\"dependsOn\":[\"" + on + "\"]");
+        foreach (var keys in new[] { new[] { "a-hopper", "b-shed" }, new[] { "b-hopper", "a-shed" } })
+        foreach (
+            var (name, needs, extra) in new (string, string?, string?)[]
+            {
+                ("no prerequisite", null, null),
+                ("missing prerequisite", "gone", null),
+                ("refused prerequisite", "c-wreck", Starter("c-wreck", WreckPath, At("Sclosed", "a", 40))),
+                (
+                    "prerequisite of a refused prerequisite",
+                    "d-wreck",
+                    Depends(Starter("d-wreck", WreckPath, At("S1", "a", 80)), "gone")
+                ),
+                ("working prerequisite", "c-wreck", Starter("c-wreck", WreckPath, At("S1", "a", 80))),
+            }
+        )
+        {
+            var (world, _, shed, hopper, scene) = Setup();
+            var move = Starter(keys[1], ShedPath, At("S2", "a", 90));
+            var result = new PatchEngine(scene).Apply(
+                Doc(
+                    new[]
+                    {
+                        Starter(keys[0], HopperPath, At("S2", "a", 50)),
+                        needs == null ? move : Depends(move, needs),
+                        extra,
+                    }
+                        .OfType<string>()
+                        .ToArray()
+                )
+            );
+            var moves = name == "no prerequisite" || name == "working prerequisite";
+            Check(
+                result.Outcomes[keys[0]].Applied == moves
+                    && result.Outcomes[keys[1]].Applied == moves
+                    && Entry(world, hopper) == (moves ? "S2|a|50" : "S2|a|90")
+                    && shed.Distance == (moves ? 90 : 50),
+                name + ", " + keys[0] + ": " + Entry(world, hopper) + " and " + shed.Distance
+            );
+        }
+    }
+
+    static void ARepairAppliesBeforeTheGameChecksTheMarker()
+    {
+        foreach (var activity in new[] { "", ",\"active\":false", ",\"active\":true" })
+        {
+            var (world, _, _, hopper, scene) = Setup();
+            world.UnregisterOwn(hopper);
+            hopper.Segment = "Sgone";
+            var engine = new PatchEngine(scene);
+            var json = Doc(Starter("repair", HopperPath, At("S2", "a", 80), extra: activity));
+            var early = RuntimeRuns.Early(engine, json, "fixture", Hopper, hopper);
+            Check(
+                early?.Outcomes.TryGetValue("repair", out var repair) == true
+                    && repair.Applied
+                    && hopper.Active
+                    && Entry(world, hopper) == "S2|a|80",
+                "The track is repaired before the check and the marker stays as it is"
+                    + activity
+                    + ": "
+                    + early?.EarlyRouteUnavailable
+            );
+            var loaded = engine.Apply(json, "fixture").Outcomes["repair"];
+            Check(
+                loaded.Applied && hopper.Segment == "S2" && hopper.Active != activity.Contains("false"),
+                "The normal load sets the activity" + activity + ": " + loaded.Error
+            );
+        }
+    }
+
+    static void AnInvalidModificationIsNotRepairedEarly()
+    {
+        foreach (var extra in new[] { ",\"active\":\"false\"", ",\"active\":null", ",\"active\":0" })
+        {
+            var (world, _, _, hopper, scene) = Setup();
+            world.UnregisterOwn(hopper);
+            hopper.Segment = "Sgone";
+            var engine = new PatchEngine(scene);
+            var json = Doc(Starter("repair", HopperPath, At("S2", "a", 80), extra: extra));
+            var early = RuntimeRuns.Early(engine, json, "fixture", Hopper, hopper);
+            Check(
+                early?.Outcomes.ContainsKey("repair") != true
+                    && hopper.Segment == "Sgone"
+                    && !engine.Apply(json, "fixture").Outcomes["repair"].Applied
+                    && hopper.Segment == "Sgone",
+                "An invalid modification changes nothing at either moment" + extra
+            );
+        }
     }
 
     static void DuplicateIdsAndNativeFailures()

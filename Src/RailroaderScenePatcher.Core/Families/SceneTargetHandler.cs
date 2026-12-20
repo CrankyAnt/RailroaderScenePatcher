@@ -121,13 +121,13 @@ public abstract class SceneTargetHandler
 
     public virtual bool SupportsMarkerId => false;
 
-    public virtual IReadOnlyList<string> MarkerIdUsers(object target, string id) => Array.Empty<string>();
+    public virtual IReadOnlyList<MarkerIdUser> MarkerIdUsers(object target, string id) => Array.Empty<MarkerIdUser>();
 
     public virtual bool RewritesRegistration(object target, ObjectState state) => false;
 
-    public virtual string? MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.NotSupported;
+    public virtual MarkerIdProblem? MarkerIdRefusal(object target, string id) => ReplacementMarkerIds.Unsupported;
 
-    public virtual string? NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.NotSupported;
+    public virtual MarkerIdProblem? NewMarkerIdRefusal(object source, string id) => ReplacementMarkerIds.Unsupported;
 
     internal virtual void PreflightMarkerId(object target, string id) => Preflight(target);
 

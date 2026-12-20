@@ -87,6 +87,42 @@ static class FileImportTests
         FileChangedAgainRefusesApply();
         TargetMovedAwayFromEditedObjectConflicts();
         TopLevelChangesAreListed();
+        RemoveAllTakesWhatImportCouldNotApply();
+        ImportKeepsTheNumbersOfOtherEdits();
+    }
+
+    static void RemoveAllTakesWhatImportCouldNotApply()
+    {
+        var w = new World(Doc(Item("a", "p", 110)), "p");
+        w.Outside(Doc(Item("a", "p", 110) + "," + Item("left", "missing", 140)));
+        Assert(w.Session.OpenImport().Applied && w.Session.ApplyImport().Applied, "Fixture import");
+        Assert(
+            w.Session.RemoveAll(EmptyFileChoice.Keep, w.Session.ObservedVersion).Applied
+                && w.Session.ModificationCount == 0
+                && w.Boxes["p"].X == 0,
+            "Remove all also removes an imported modification without an object"
+        );
+        w.History.Undo();
+        Assert(w.Session.ModificationCount == 2 && w.X("p") == 110, "Undo returns both modifications");
+        w.History.Redo();
+        Assert(w.Session.ModificationCount == 0 && w.Boxes["p"].X == 0, "Redo removes both again");
+    }
+
+    static void ImportKeepsTheNumbersOfOtherEdits()
+    {
+        const string literal = "110.01234567890123456789";
+        var first = Item("a", "p", 110).Replace("[110,", "[" + literal + ",");
+        var w = new World(Doc(first), "p", "r");
+        Assert(w.Session.Edit(Target("p"), null, false).Applied, "Fixture edit");
+        w.Outside(Doc(first + "," + Item("b", "r", 140)));
+        Assert(
+            w.Session.OpenImport().Applied
+                && w.Session.ApplyImport().Applied
+                && w.History.Save() == null
+                && NotNull(w.Store.Patch).Contains(literal)
+                && NotNull(w.Store.Patch).Contains("\"active\": false"),
+            "Import keeps the text of a number that the modder didn't change"
+        );
     }
 
     static void FileChangedAgainRefusesApply()

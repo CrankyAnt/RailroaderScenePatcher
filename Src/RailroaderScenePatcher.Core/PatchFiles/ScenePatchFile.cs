@@ -44,8 +44,9 @@ internal sealed class PreservingJson
                     new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error }
                 )
             );
-            if (reader.Read())
-                throw new JsonReaderException("Additional content after the JSON value");
+            while (reader.Read())
+                if (reader.TokenType != JsonToken.Comment)
+                    throw new JsonReaderException("Additional content after the JSON value");
         }
         var numbers =
             result.Root.Type == JTokenType.Object || result.Root.Type == JTokenType.Array
@@ -203,6 +204,13 @@ internal sealed class PreservingJson
         if (IsNumber(a) || IsNumber(b))
             return IsNumber(a) && IsNumber(b) && Number(a) == Number(b);
         return a.Type == b.Type && JToken.DeepEquals(a, b);
+    }
+
+    internal static JObject Copy(JObject source)
+    {
+        var copy = (JObject)source.DeepClone();
+        KeepLiterals(source, copy);
+        return copy;
     }
 
     internal static void KeepLiterals(JToken? old, JToken value)

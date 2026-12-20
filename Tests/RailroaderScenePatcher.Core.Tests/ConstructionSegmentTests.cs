@@ -169,6 +169,31 @@ static class ConstructionSegmentTests
         );
     }
 
+    static void AnUnsortedSegmentListIsSavedOnce()
+    {
+        var f = Split();
+        var text = Doc(Segments("repair", Bryson, "{\"segments\":[\"S-bryson-b\",\"S-bryson-a\"]}"));
+        f.Engine.Apply(text);
+        var store = new Store { Patch = text };
+        var mapEditor = new NativeMapEditor();
+        var session = new PatchEditingSession(f.Engine, mapEditor, store);
+        mapEditor.Session = session;
+        bool Outstanding() => session.Outstanding(false).Contains(PatchEditingSession.PatchData);
+        Assert(!Outstanding(), "An unsorted list is Saved as read");
+        Assert(
+            session
+                .Edit(GroupId(Almond), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null)
+                .Applied
+                && Outstanding()
+                && mapEditor.Save() == null
+                && !Outstanding()
+                && session.VersionState == FileVersionState.None,
+            "A Save that sorts the list leaves nothing to save"
+        );
+        var writes = store.PatchWrites;
+        Assert(mapEditor.Save() == null && store.PatchWrites == writes, "A second Save writes nothing");
+    }
+
     internal static RailBridgeTests.Bridges Split()
     {
         var f = new RailBridgeTests.Bridges();
@@ -190,6 +215,7 @@ static class ConstructionSegmentTests
         RepairInScenePatchEditing();
         FileRoutesRefuseADetach();
         StaleRefusalLeavesAMissingTargetIncomplete();
+        AnUnsortedSegmentListIsSavedOnce();
         ElaControllerPlacementAndSegmentsAreIndependent();
         Console.WriteLine("PASS: construction segments");
     }
@@ -378,7 +404,9 @@ static class ConstructionSegmentTests
         Assert(
             repair.Applied
                 && Now() == "S-bryson-a,S-bryson-b"
-                && NotNull(session.ConstructionSegmentsOf(GroupId(Bryson))).Display == "S-bryson-a, S-bryson-b"
+                && NotNull(session.ConstructionSegmentsOf(GroupId(Bryson))).Ids is { Count: 2 } ids
+                && ids.Contains("S-bryson-a")
+                && ids.Contains("S-bryson-b")
                 && session.HasConstructionSegments(GroupId(Bryson)),
             "Repair to both halves applies and reads back"
         );
@@ -453,11 +481,36 @@ static class ConstructionSegmentTests
                 what + " is refused before mutation while other modifications apply"
             );
         }
-        var native = Split();
-        var back = native.Engine.Apply(Doc(Segments("native", Bryson, "{\"segments\":[\"S-bryson\"]}")));
+        var stale = Doc(Segments("stale", Bryson, "{\"segments\":[\"S-bryson\"]}"));
+        foreach (var repaired in new[] { false, true })
+        {
+            var f = Split();
+            if (repaired)
+                Assert(
+                    f.Engine.Apply(
+                            Doc(Segments("repair", Bryson, "{\"segments\":[\"S-bryson-a\",\"S-bryson-b\"]}")),
+                            "a/repair"
+                        )
+                        .Outcomes["repair"]
+                        .Applied,
+                    "Another mod repairs the bridge"
+                );
+            var writes = f.World.SegmentWrites;
+            var refused = f.Engine.Apply(stale, "b/stale").Outcomes["stale"];
+            Assert(
+                !refused.Applied
+                    && refused.Failure == FailureKind.Refused
+                    && refused.Error?.Contains("S-bryson") == true
+                    && f.World.SegmentWrites == writes
+                    && f.World.SegmentsOf[f.Bridge1].Length == (repaired ? 2 : 1),
+                "A file that names the split segment is refused, repaired: " + repaired
+            );
+        }
+        var whole = Split();
+        whole.World.Graph["S-bryson"] = 1;
         Assert(
-            back.Outcomes["native"].Applied && native.World.SegmentWrites == 0,
-            "Native set is accepted as it stands"
+            whole.Engine.Apply(stale).Outcomes["stale"].Applied && whole.World.SegmentWrites == 0,
+            "A list whose segments exist is accepted as it stands"
         );
     }
 

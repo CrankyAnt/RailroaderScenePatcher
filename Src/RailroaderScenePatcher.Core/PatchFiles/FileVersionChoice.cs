@@ -438,9 +438,11 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
     )
     {
         var outcome = new Outcome();
-        var snapshots = new List<(object Target, object Snapshot)>();
+        var snapshots = new List<(TargetIdentity Identity, object Target, object Snapshot)>();
+        ModObjectChanges? modObjects = null;
         var original = document?.Copy();
         var mutationStarted = false;
+        var failures = engine.Failures;
         try
         {
             var shown = VerifyShownVersion(shownVersion, checkFileVersion);
@@ -456,9 +458,17 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 scene.Preflight(resolved);
                 engine.GuardMutation(target, resolved, context, null);
                 if (!snapshots.Any(pair => ReferenceEquals(pair.Target, resolved)))
-                    snapshots.Add((resolved, scene.Capture(resolved)));
+                    snapshots.Add((target, resolved, scene.Capture(resolved)));
             }
-            var current = document ?? throw new InvalidOperationException("The scene patch file is unavailable");
+            if (document is not { } current || original == null)
+                throw new InvalidOperationException("The scene patch file is unavailable");
+            var changes = modObjects = new ModObjectChanges(
+                engine,
+                scenePatchFileKey,
+                original.Modifications,
+                loaded.Modifications,
+                true
+            );
             foreach (var item in current.Items)
             {
                 try
@@ -527,7 +537,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     throw new FileRefusal(
                         "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeFileVersion
                     );
-                if (isNotApplied(property.Name))
+                if (isNotApplied(property.Name) || changes.Keeps(target))
                     continue;
                 scene.Preflight(resolved);
                 mutationStarted = true;
@@ -543,18 +553,37 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 throw new FileRefusal(
                     "The file changed while the choice was being applied. " + WindowGuidance.ReviewUpdatedChoice
                 );
+            mutationStarted = true;
+            changes.RemoveLeaving();
+            changes.Rename();
+            var application = engine.ApplyFileVersion(text, scenePatchFileKey);
+            changes.RequireStanding(key =>
+                application.Outcomes.TryGetValue(key, out var applied)
+                    ? (applied.Applied ? null : applied.Error ?? "")
+                    : application.Error ?? ""
+            );
+            changes.Confirm();
             ClearAfterImport();
             adoptFile(loaded, text);
-            LastVersionApplication = engine.ApplyFileVersion(text, scenePatchFileKey);
+            LastVersionApplication = application;
             versionGeneration++;
             outcome.Applied = true;
         }
         catch (Exception e)
         {
             restoreDocument(original);
+            engine.RestoreFailures(failures);
             var unverified = false;
-            foreach (var snapshot in mutationStarted ? snapshots : Enumerable.Empty<(object Target, object Snapshot)>())
+            var lost = new List<string>();
+            modObjects?.RemoveAdded(e, lost);
+            foreach (
+                var snapshot in mutationStarted
+                    ? snapshots
+                    : Enumerable.Empty<(TargetIdentity Identity, object Target, object Snapshot)>()
+            )
             {
+                if (modObjects?.Removed(snapshot.Identity) == true)
+                    continue;
                 var restored = false;
                 try
                 {
@@ -567,6 +596,8 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     unverified = true;
                 }
             }
+            modObjects?.RebuildRemoved(lost);
+            unverified |= lost.Count != 0;
             Refused(outcome, e, "Check the scene patch file and its targets. " + WindowGuidance.ClickRefresh);
             if (unverified)
             {

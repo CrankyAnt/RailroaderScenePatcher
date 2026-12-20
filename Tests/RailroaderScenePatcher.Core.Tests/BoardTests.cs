@@ -42,12 +42,10 @@ static class BoardTests
             && board.Keys.All(k => world.MaskStore.ContainsKey(k) && Near(world.MaskStore[k], board.Position));
     }
 
-    static bool flattening;
-
     static (FakeBoardWorld, FakeBoard, LocationSigns, PatchEngine) Setup()
     {
         var world = new FakeBoardWorld();
-        var board = world.Add(new FakeBoard { Flattens = flattening });
+        var board = world.Add(new FakeBoard());
         world.BuildTiles();
         var boards = new LocationSigns(world);
         return (world, board, boards, new PatchEngine(boards));
@@ -69,28 +67,6 @@ static class BoardTests
         FailedEditWaitsForRestoredOutput();
         SaveRaisesMinimumForPatternBoards();
         FileVersionReportsInvalidBoardRotation();
-        FlatteningBoardMovesWithItsMask();
-    }
-
-    static void FlatteningBoardMovesWithItsMask()
-    {
-        flattening = true;
-        try
-        {
-            var (world, board, boards, _) = Setup();
-            Assert(
-                FakeBoardWorld.Facts(board).FlattensHeight && boards.Refusal(board) == null,
-                "Flattening board is not refused"
-            );
-            PlacementMovesBoardAndItsRegistrations();
-            TerrainOutputFollowsTheEdit();
-            ModdedBoardFollowsHistoryAndRemoval();
-            SaveRaisesMinimumForPatternBoards();
-        }
-        finally
-        {
-            flattening = false;
-        }
     }
 
     static void FileVersionReportsInvalidBoardRotation()

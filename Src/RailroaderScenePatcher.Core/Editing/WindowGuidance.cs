@@ -22,6 +22,7 @@ public static class WindowGuidance
     public const string ReloadMapEditor = "Reload the Map Editor.";
     public const string ReviewUpdatedChoice = "Review the updated choice before continuing.";
     public const string SaveStillAvailable = "Save is still available.";
+    public const string FixAndSaveAgain = "Fix the problem and click Save again.";
     public const string UseSpecificTarget =
         "Use a more specific path or component so the target matches only one object.";
     internal const string RefreshAction = "Click Refresh";

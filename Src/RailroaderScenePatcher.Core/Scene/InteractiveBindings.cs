@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
@@ -21,10 +20,7 @@ internal abstract class InteractiveBinding
 
     internal abstract string Label { get; }
     internal abstract string Value { get; }
-    internal abstract JArray Fingerprint { get; }
     internal abstract bool SameFingerprint(InteractiveBinding other);
-
-    private protected static JValue Token(string? text) => text == null ? JValue.CreateNull() : new JValue(text);
 }
 
 internal sealed class ToggleBinding : InteractiveBinding
@@ -39,7 +35,6 @@ internal sealed class ToggleBinding : InteractiveBinding
     internal string? Key { get; }
     internal override string Label => "Toggle";
     internal override string Value => Name + (Key == null ? ", no key" : ", key " + Key);
-    internal override JArray Fingerprint => new(nameof(ToggleBinding), (int)Kind, Token(Key));
 
     internal override bool SameFingerprint(InteractiveBinding other) =>
         other is ToggleBinding toggle && toggle.Kind == Kind && toggle.Key == Key;
@@ -72,7 +67,6 @@ internal sealed class SavedStatesBinding : InteractiveBinding
     internal string? Id { get; }
     internal override string Label => "Saved states";
     internal override string Value => Id == null ? "no id" : "id " + Id;
-    internal override JArray Fingerprint => new(nameof(SavedStatesBinding), Token(Id));
 
     internal override bool SameFingerprint(InteractiveBinding other) =>
         other is SavedStatesBinding saved && saved.Id == Id;
@@ -93,7 +87,6 @@ internal sealed class NameTextBinding : InteractiveBinding
     internal string Text { get; }
     internal override string Label => "Name text";
     internal override string Value => Text;
-    internal override JArray Fingerprint => new(nameof(NameTextBinding), Text);
 
     internal override bool SameFingerprint(InteractiveBinding other) =>
         other is NameTextBinding name && name.Text == Text;
@@ -133,9 +126,6 @@ internal sealed class InteractiveBindings
     }
 
     internal IReadOnlyList<string> Lines => Fields.Select(pair => pair.Key + "=" + pair.Value).ToArray();
-
-    internal JArray Fingerprint =>
-        new(new JArray(Owned.Select(binding => binding.Fingerprint)), SavedStatesBelow, TogglesBelow);
 
     internal bool SameFingerprint(InteractiveBindings other) => ChangedField(other) == null;
 

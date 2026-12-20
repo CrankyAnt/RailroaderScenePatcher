@@ -72,7 +72,7 @@ internal static class MarkerIdClaims
         + ". "
         + WindowGuidance.ChooseAnotherId;
 
-    internal static string? Refusal(
+    internal static MarkerIdProblem? Refusal(
         string? id,
         HashSet<string> local,
         IReadOnlyDictionary<string, List<PatchSource>> other
@@ -81,8 +81,10 @@ internal static class MarkerIdClaims
         if (id == null)
             return null;
         if (local.Contains(id))
-            return ReplacementMarkerIds.Shared(id);
-        return other.TryGetValue(id, out var sources) ? OtherFile(id, sources) : null;
+            return new MarkerIdProblem(MarkerIdProblemKind.Taken, ReplacementMarkerIds.Shared(id));
+        return other.TryGetValue(id, out var sources)
+            ? new MarkerIdProblem(MarkerIdProblemKind.Taken, OtherFile(id, sources))
+            : null;
     }
 
     internal static string Conflict(string id, IReadOnlyList<PatchSource> sources) =>

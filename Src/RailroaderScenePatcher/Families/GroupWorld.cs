@@ -563,6 +563,13 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     static Dictionary<GameObject, GameSwitch>? switchTargets;
     static int switchTargetsFrame = -1;
 
+    internal static void WorldUnloaded()
+    {
+        switchTargets = null;
+        loadedSwitchesScenes = null;
+        loadedSwitches.Clear();
+    }
+
     static Dictionary<GameObject, GameSwitch> SwitchTargets()
     {
         if (switchTargets != null && switchTargetsFrame == Time.frameCount)

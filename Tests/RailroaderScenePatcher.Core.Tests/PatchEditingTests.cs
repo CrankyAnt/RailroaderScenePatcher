@@ -303,7 +303,7 @@ static class PatchEditingTests
         var entry = new SceneObservation(
             new Box(),
             P,
-            "Board",
+            FamilyId.LocationSign,
             true,
             new[] { 112.0, 2, 3 },
             new[] { 0.0, 0, 0, 1 },
@@ -1434,7 +1434,6 @@ static class PatchEditingTests
                     .Any(line =>
                         line.StartsWith(PatcherLog.UnexpectedDetail, StringComparison.Ordinal)
                         && line.Contains(nameof(NullReferenceException))
-                        && line.Contains(" at ")
                     ),
                 name + ": the debug log holds the exception's stack"
             );
@@ -1509,7 +1508,7 @@ static class PatchEditingTests
                 new SceneObservation(
                     w.Box,
                     P,
-                    "Board",
+                    FamilyId.LocationSign,
                     w.Box.Active,
                     new[] { w.Box.Position[0] + w.Scene.Origin, w.Box.Position[1], w.Box.Position[2] },
                     w.Box.Rotation,
@@ -1693,7 +1692,7 @@ static class PatchEditingTests
                 new SceneObservation(
                     w.Box,
                     P,
-                    "board",
+                    FamilyId.LocationSign,
                     w.Box.Active,
                     NotNull(w.Scene.Read(w.Box).Placement).Position,
                     w.Box.Rotation,

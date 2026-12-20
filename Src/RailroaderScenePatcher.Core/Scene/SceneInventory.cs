@@ -22,7 +22,7 @@ public interface IInspectionScene
     bool Present(object handle);
     IEnumerable<UnlistedRule?> CheckedObjects();
     object? HolderOf(object handle);
-    IReadOnlyList<string>? FamiliesBelow(object handle);
+    IReadOnlyList<FamilyId>? FamiliesBelow(object handle);
 }
 
 public static class MapOrigin
@@ -68,14 +68,14 @@ public static class MapOrigin
 public static class FocusTarget
 {
     public static double[]? Point(
-        string family,
+        FamilyId family,
         IReadOnlyList<double>? mapPosition,
         IReadOnlyList<double[]>? trackPositions,
         out string? refusal
     )
     {
         refusal = null;
-        if (family != StarterPlacements.Family)
+        if (family != FamilyId.StarterPlacement)
             return mapPosition?.ToArray();
         var found = (trackPositions ?? Array.Empty<double[]>())
             .Where(p => p != null && p.Length == 3 && p.All(v => !Double.IsNaN(v) && !Double.IsInfinity(v)))
@@ -109,9 +109,9 @@ public static class DiscoveryWalk
         Func<T, bool> loaded,
         Func<T, bool> read,
         Action afterReads,
-        Func<T, string?> family,
+        Func<T, FamilyId> family,
         Action beforeObservations,
-        Func<T, string, SceneObservation?> observe
+        Func<T, FamilyId, SceneObservation?> observe
     )
     {
         var found = find();
@@ -130,14 +130,14 @@ public static class DiscoveryWalk
             yield return null;
         }
         afterReads();
-        var candidates = new List<KeyValuePair<T, string>>();
+        var candidates = new List<KeyValuePair<T, FamilyId>>();
         foreach (var component in all)
         {
             if (loaded(component))
             {
-                var name = family(component);
-                if (name != null)
-                    candidates.Add(new KeyValuePair<T, string>(component, name));
+                var id = family(component);
+                if (id != FamilyId.None)
+                    candidates.Add(new KeyValuePair<T, FamilyId>(component, id));
             }
             yield return null;
         }
@@ -168,10 +168,13 @@ public sealed class SceneObservationDetails
     public string? InspectionOnly { get; set; }
     internal ReasonLabel InspectionOnlyLabel { get; set; }
     internal string? GroupMoveRefusal { get; set; }
+    public IEnumerable<DetectionFault>? DetectionFaults { get; set; }
+    public IEnumerable<InspectionFact>? Facts { get; set; }
+    public bool BatchedLake { get; set; }
     public string? DisplayName { get; set; }
     public string? GroupPath { get; set; }
-    public string? Category { get; set; }
-    public string? Kind { get; set; }
+    public SceneCategory? Category { get; set; }
+    public SceneKind? Kind { get; set; }
     public string? HolderPath { get; set; }
     public string? Storage { get; set; }
     public BridgeKind Bridge { get; set; }
@@ -277,12 +280,16 @@ public sealed class SceneObservation
     internal string? LabeledInspectionOnly =>
         InspectionOnly == null ? null : EditReasons.Labeled(InspectionOnlyLabel, InspectionOnly);
     internal string? GroupMoveRefusal { get; }
+    public IReadOnlyList<DetectionFault> DetectionFaults { get; }
+    public IReadOnlyList<InspectionFact> Facts { get; }
+    public bool BatchedLake { get; }
     public string? GroupPath { get; }
     public bool SeparatePart { get; }
     public string? SeparateFrom { get; }
     public string? HomeGroup => GroupPath ?? SeparateFrom;
-    public string? Category { get; }
-    public string? Kind { get; }
+    public SceneCategory? Category { get; }
+    public string? CategoryName => Category is { } category ? SceneObjectCategories.Name(category) : null;
+    public SceneKind? Kind { get; }
     public BridgeKind Bridge { get; }
     public bool HoldsTrackMarkers { get; }
     public string? HolderPath { get; }
@@ -302,7 +309,7 @@ public sealed class SceneObservation
     public SceneObservation(
         object handle,
         TargetIdentity identity,
-        string family,
+        FamilyId family,
         bool active,
         IEnumerable<double> position,
         IEnumerable<double> rotation,
@@ -356,6 +363,9 @@ public sealed class SceneObservation
         InspectionOnly = d.InspectionOnly;
         InspectionOnlyLabel = d.InspectionOnlyLabel;
         GroupMoveRefusal = d.GroupMoveRefusal;
+        DetectionFaults = Array.AsReadOnly((d.DetectionFaults ?? Array.Empty<DetectionFault>()).ToArray());
+        Facts = Array.AsReadOnly((d.Facts ?? Array.Empty<InspectionFact>()).ToArray());
+        BatchedLake = d.BatchedLake;
         var noted = (d.Notes ?? Array.Empty<string>()).ToArray();
         var findings = problems
             .Select(text => new InspectionProblem(text))
@@ -373,8 +383,8 @@ public sealed class SceneObservation
         Notes = Array.AsReadOnly(noted);
         Handle = handle ?? throw new ArgumentNullException(nameof(handle));
         Identity = identity ?? throw new ArgumentNullException(nameof(identity));
-        Family = family;
-        FamilyId = SceneFamilies.Parse(family);
+        Family = family.ToFamilyName() ?? "";
+        FamilyId = family;
         Active = active;
         DisplayName = d.DisplayName ?? identity.Path.Substring(identity.Path.LastIndexOf('/') + 1);
         Position = Array.AsReadOnly(position.ToArray());
@@ -430,7 +440,7 @@ public sealed class SceneObservation
             return "position";
         if (!Rotation.SequenceEqual(other.Rotation))
             return "rotation";
-        if (Family != other.Family)
+        if (FamilyId != other.FamilyId)
             return "family";
         if (SeparatePart != other.SeparatePart || GroupPath != other.GroupPath)
             return "group membership";
@@ -473,16 +483,37 @@ public sealed class SceneObservation
             if (!part.Value[0].SequenceEqual(part.Value[1]))
                 return ChangedLine(part.Key, part.Value[0], part.Value[1]);
         }
-        return UnseenChange(other)
-            ?? (JToken.DeepEquals(ReferenceFingerprint, other.ReferenceFingerprint) ? "identity" : "references");
+        return UnseenChange(other) ?? (SameReferences(other) ? "identity" : "references");
     }
 
     string? UnseenChange(SceneObservation other) =>
-        (GroupMoveRefusal != other.GroupMoveRefusal ? "group placement refusal" : null)
+        (SameRefusal(other) ? null : "supported edits")
+        ?? (BatchedLake != other.BatchedLake ? "lake surface" : null)
+        ?? (SameDetectionFaults(other) ? null : "crossing detection")
+        ?? (ObservedNumbers.Same(Facts, other.Facts, InspectionFact.Same) ? null : "check results")
         ?? IndustryStorage.ChangedField(other.IndustryStorage)
         ?? GroundMaskHolders.ChangedField(GroundMask, other.GroundMask)
         ?? Interactive.ChangedField(other.Interactive)
         ?? (SameReaders(other) ? null : "setup readers");
+
+    bool SameRefusal(SceneObservation other) =>
+        Refusal?.Code == other.Refusal?.Code
+        && Refusal?.Detail == other.Refusal?.Detail
+        && Refusal?.Label == other.Refusal?.Label
+        && Operations == null == (other.Operations == null)
+        && InspectionOnly == other.InspectionOnly
+        && InspectionOnlyLabel == other.InspectionOnlyLabel
+        && GroupMoveRefusal == other.GroupMoveRefusal;
+
+    bool SameDetectionFaults(SceneObservation other) =>
+        ObservedNumbers.Same(DetectionFaults, other.DetectionFaults, DetectionFault.Same);
+
+    bool SameMarkerBindings(SceneObservation other) =>
+        MarkerNote == null == (other.MarkerNote == null)
+        && ObservedNumbers.Same(BindingsWithoutNote, other.BindingsWithoutNote, ObservedBinding.Same);
+
+    IReadOnlyList<ObservedBinding> BindingsWithoutNote =>
+        MarkerNote == null ? MarkerBindings : MarkerBindings.Take(MarkerBindings.Count - 1).ToArray();
 
     bool SameReaders(SceneObservation other) =>
         ObservedNumbers.Same(SetupReaders, other.SetupReaders, SetupReader.Same);
@@ -493,72 +524,7 @@ public sealed class SceneObservation
         return part + ": " + (line.Length > 160 ? line.Substring(0, 160) + "..." : line);
     }
 
-    static object Json(object? value) => value ?? JValue.CreateNull();
-
-    JArray ReferenceFingerprint =>
-        new JArray(
-            Json(MarkerId),
-            (int)MarkerIdStatus,
-            Json(MarkerLocation?.ToString()),
-            (int)MarkerLocationStatus,
-            Json(MarkerSegmentLength),
-            new JArray(ConnectionReferences.Select(r => r.Fingerprint)),
-            new JArray(DependencyReferences.Select(r => r.Fingerprint)),
-            new JArray(HierarchyDependencies.Select(r => r.Fingerprint)),
-            new JArray(coverageReferences.Select(r => r.Fingerprint)),
-            new JArray(ProblemDetails.Select(problem => (int)problem.Kind))
-        );
     IReadOnlyList<string> ShownBindings => Bindings.Concat(Interactive.Lines).ToArray();
-    JArray StorageFingerprint =>
-        new JArray(
-            IndustryStorage.Link != null,
-            Json(IndustryStorage.Link?.IndustryComponentId),
-            Json(IndustryStorage.Link?.LoadId),
-            IndustryStorage.LogPond,
-            IndustryStorage.LogPondsBelow,
-            IndustryStorage.Piles
-        );
-    JToken MaskFingerprint =>
-        GroundMask == null
-            ? JValue.CreateNull()
-            : new JArray(
-                GroundMask.Self,
-                new JArray(GroundMask.Names),
-                GroundMask.Flattens,
-                GroundMask.Parts,
-                GroundMask.Group
-            );
-    string? fingerprint;
-    internal string Fingerprint =>
-        fingerprint
-        ?? (
-            fingerprint = new JArray(
-                Identity.Scene,
-                Identity.Path,
-                Identity.Component,
-                (object?)Identity.Structure ?? JValue.CreateNull(),
-                Family,
-                Json(GroupPath),
-                SeparatePart,
-                Active,
-                Json(PadLength),
-                new JArray(Rotation),
-                new JArray(MarkerBindings.Select(binding => binding.Line)),
-                new JArray(SetupReaders.Select(reader => reader.Fingerprint)),
-                new JArray(OtherBindings.Select(binding => binding.Line)),
-                Interactive.Fingerprint,
-                StorageFingerprint,
-                MaskFingerprint,
-                new JArray(Dependencies),
-                new JArray(Problems),
-                Json(Operations),
-                new JArray(Notes),
-                Json(LabeledInspectionOnly),
-                Json(GroupMoveRefusal),
-                new JArray(Information),
-                ReferenceFingerprint
-            ).ToString(Newtonsoft.Json.Formatting.None)
-        );
 
     static bool SameNullableDouble(double? a, double? b) => a is double x ? b is double y && x.Equals(y) : b == null;
 
@@ -581,9 +547,6 @@ public sealed class SceneObservation
                 return false;
         return true;
     }
-
-    static bool SameLines(IReadOnlyList<ObservedBinding> a, IReadOnlyList<ObservedBinding> b) =>
-        ObservedNumbers.Same(a, b, (x, y) => String.Equals(x.Line, y.Line, StringComparison.Ordinal));
 
     static bool SameObservedReferences(IReadOnlyList<ObservedReference> a, IReadOnlyList<ObservedReference> b)
     {
@@ -610,40 +573,44 @@ public sealed class SceneObservation
         if (a.Count != b.Count)
             return false;
         for (var i = 0; i < a.Count; i++)
-            if (a[i].Kind != b[i].Kind)
+            if (a[i].Kind != b[i].Kind || a[i].ReadsWhenDisabled != b[i].ReadsWhenDisabled)
                 return false;
         return true;
     }
 
-    bool SameFingerprint(SceneObservation other) =>
+    bool SameContent(SceneObservation other) =>
         Identity.Scene == other.Identity.Scene
         && Identity.Path == other.Identity.Path
         && Identity.Component == other.Identity.Component
         && Identity.Structure == other.Identity.Structure
-        && Family == other.Family
+        && FamilyId == other.FamilyId
         && GroupPath == other.GroupPath
         && SeparatePart == other.SeparatePart
         && Active == other.Active
         && SameNullableDouble(PadLength, other.PadLength)
-        && Operations == other.Operations
-        && LabeledInspectionOnly == other.LabeledInspectionOnly
-        && GroupMoveRefusal == other.GroupMoveRefusal
-        && MarkerId == other.MarkerId
+        && Crossbuck == other.Crossbuck
+        && BatchedLake == other.BatchedLake
+        && SameRefusal(other)
+        && SameDoubles(Rotation, other.Rotation)
+        && SameMarkerBindings(other)
+        && SameReaders(other)
+        && ObservedNumbers.Same(OtherBindings, other.OtherBindings, ObservedBinding.Same)
+        && Interactive.SameFingerprint(other.Interactive)
+        && IndustryStorage.Same(other.IndustryStorage)
+        && GroundMaskHolders.Same(GroundMask, other.GroundMask)
+        && SameDetectionFaults(other)
+        && ObservedNumbers.Same(Facts, other.Facts, InspectionFact.Same)
+        && Dependencies.Count == other.Dependencies.Count
+        && Notes.Count == other.Notes.Count
+        && Information.Count == other.Information.Count
+        && SameReferences(other);
+
+    bool SameReferences(SceneObservation other) =>
+        MarkerId == other.MarkerId
         && MarkerIdStatus == other.MarkerIdStatus
         && MarkerLocationStatus == other.MarkerLocationStatus
         && SameNullableDouble(MarkerSegmentLength, other.MarkerSegmentLength)
         && ObservedReference.SameLocation(MarkerLocation, other.MarkerLocation)
-        && SameDoubles(Rotation, other.Rotation)
-        && SameLines(MarkerBindings, other.MarkerBindings)
-        && SameReaders(other)
-        && SameLines(OtherBindings, other.OtherBindings)
-        && Interactive.SameFingerprint(other.Interactive)
-        && IndustryStorage.Same(other.IndustryStorage)
-        && GroundMaskHolders.Same(GroundMask, other.GroundMask)
-        && SameStrings(Dependencies, other.Dependencies)
-        && SameStrings(Problems, other.Problems)
-        && SameStrings(Notes, other.Notes)
-        && SameStrings(Information, other.Information)
         && SameObservedReferences(ConnectionReferences, other.ConnectionReferences)
         && SameObservedReferences(DependencyReferences, other.DependencyReferences)
         && SameHierarchyReferences(HierarchyDependencies, other.HierarchyDependencies)
@@ -651,7 +618,7 @@ public sealed class SceneObservation
         && SameProblemKinds(ProblemDetails, other.ProblemDetails);
 
     public bool Matches(SceneObservation? current) =>
-        current != null && ReferenceEquals(Handle, current.Handle) && SamePosition(current) && SameFingerprint(current);
+        current != null && ReferenceEquals(Handle, current.Handle) && SamePosition(current) && SameContent(current);
 
     public bool MatchesItself(string? text) =>
         String.IsNullOrEmpty(text) || SearchText.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -668,8 +635,8 @@ public sealed class SceneObservation
                     Identity.Scene,
                     Identity.Path,
                     GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path),
-                    Category,
-                    Kind,
+                    CategoryName,
+                    Kind is { } kind ? SceneObjectKinds.Name(kind) : null,
                     MarkerId,
                     InventoryPresentationState.RowMark(this),
                 }.Where(s => !String.IsNullOrEmpty(s))
@@ -1098,7 +1065,7 @@ public sealed class SceneInventory
             var current = comparison.SameObjectObservations[i];
             var padBindingChanged =
                 current != null
-                && expected.Family == SceneFamilies.CrossingPad
+                && expected.FamilyId == FamilyId.CrossingPad
                 && !TrackLocation.Same(expected.MarkerLocation, current.MarkerLocation);
             if (allowRetry && padBindingChanged)
                 return true;

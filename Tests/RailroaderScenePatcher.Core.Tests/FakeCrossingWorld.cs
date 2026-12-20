@@ -256,7 +256,7 @@ sealed class FakeCrossingInspection : FakeInspectionScene
                         CrossingCoverageScene.ComponentType,
                         CrossingCoverageScene.Structure
                     ),
-                    "Grade crossing controller",
+                    FamilyId.CrossingController,
                     true,
                     world.Position(c),
                     world.Rotation(c),

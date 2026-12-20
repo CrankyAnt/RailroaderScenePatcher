@@ -22,7 +22,7 @@ internal sealed class ReplacementMarkerIdPanel(
     Func<MapEditorAttachment?> attachment,
     EditFeedback feedback,
     EditSubmit edit,
-    (Func<string?> Edit, Func<string?> Starter, Func<string, string?> Unavailable) blocks,
+    (Func<string?> Edit, Func<string?> Starter, Func<EditKind, string?> Unavailable) blocks,
     (
         Action<SceneObservation> Select,
         Action<InspectorTab> ShowTab,
@@ -38,7 +38,7 @@ internal sealed class ReplacementMarkerIdPanel(
         internal readonly object? Handle = handle;
         internal readonly int Frame = frame;
         internal string? Underlying;
-        internal IReadOnlyList<string> Sharers = Array.Empty<string>();
+        internal IReadOnlyList<MarkerIdUser> Sharers = Array.Empty<MarkerIdUser>();
     }
 
     readonly string[] markerIdFields = { "" };
@@ -125,7 +125,7 @@ internal sealed class ReplacementMarkerIdPanel(
     }
 
     internal string? MarkerIdBlock() =>
-        blocks.Unavailable(SupportedEdits.MarkerId)
+        blocks.Unavailable(EditKind.MarkerId)
         ?? InspectedBlock()
         ?? (SupportsReplacementId ? null : ReplacementMarkerIdState.MarkerIdUnavailable(false, null, 0, false));
 
@@ -191,15 +191,15 @@ internal sealed class ReplacementMarkerIdPanel(
         }
     }
 
-    void DrawSharers(UIPanelBuilder builder, string id, IReadOnlyList<string> sharers)
+    void DrawSharers(UIPanelBuilder builder, string id, IReadOnlyList<MarkerIdUser> sharers)
     {
-        foreach (var name in sharers)
+        foreach (var sharer in sharers)
         {
-            var entry = SharerEntry(name, id);
+            var entry = SharerEntry(sharer, id);
             var shown =
                 entry != null ? ReferenceReadout.SceneObject(entry.Identity, ReferenceStatus.Observed)
-                : name == ReplacementMarkerIds.ForeignOwner ? name
-                : ReferenceReadout.SceneObjectPath(name, ReferenceStatus.Unverified);
+                : sharer.IsMarker ? ReferenceReadout.SceneObjectPath(sharer.Name, ReferenceStatus.Unverified)
+                : sharer.Name;
             ScenePatcherUi.HRow(builder, row =>
             {
                 ScenePatcherUi
@@ -214,23 +214,23 @@ internal sealed class ReplacementMarkerIdPanel(
                         EditReasons.Tooltip(
                             "Inspect this scene marker. On its Connections tab, you can give it the replacement ID instead.",
                             entry != null ? null
-                                : name == ReplacementMarkerIds.ForeignOwner
-                                    ? "This registration belongs to an object that isn't a scene marker."
-                                : "The patcher couldn't match this registration to a supported scene marker in the outliner."
+                                : sharer.IsMarker
+                                    ? "The patcher couldn't match this registration to a supported scene marker in the outliner."
+                                : "This registration belongs to an object that isn't a scene marker."
                         )
                     );
             });
         }
     }
 
-    SceneObservation? SharerEntry(string name, string id)
+    SceneObservation? SharerEntry(MarkerIdUser sharer, string id)
     {
         var matches = inventory()
             ?.Entries.Where(e =>
                 ObjectOperations.TakesMarkerId(e.Identity)
                 && !ReferenceEquals(e.Handle, selected()?.Handle)
                 && e.MarkerId == id
-                && e.Identity.Scene + "/" + e.Identity.Path == name
+                && e.Identity.Scene + "/" + e.Identity.Path == sharer.Marker
             )
             .Take(2)
             .ToArray();

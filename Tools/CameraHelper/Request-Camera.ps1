@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+#Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
 # <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json

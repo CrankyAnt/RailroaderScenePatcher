@@ -166,6 +166,7 @@ static class ModObjectTests
         RemoveTakesTheModObjectAndItsLaterEdits();
         RemovingACopyRespectsOutsideDependents();
         HistoryRefusesToRemoveACopyThatAnImportedPartEditNeeds();
+        OutsideChangesReachACopyWithItsParts();
         AMovedStationKeepsItsKeyAndTarget();
         PlacedModObjectsKeepTheirNumbers();
         CanonicalSaveOrdersAModObject();
@@ -560,7 +561,7 @@ static class ModObjectTests
         public void Remove(object modObject) { }
     }
 
-    static SceneObservation Observed(object handle, TargetIdentity identity, string family) =>
+    static SceneObservation Observed(object handle, TargetIdentity identity, FamilyId family) =>
         new SceneObservation(
             handle,
             identity,
@@ -590,7 +591,7 @@ static class ModObjectTests
             var scene = new SceneCapabilities(
                 () => world.MapIds,
                 new FakeInspectionScene(
-                    new[] { Observed(world.Controller, elaId, SceneFamilies.BridgeConstruction) },
+                    new[] { Observed(world.Controller, elaId, FamilyId.BridgeConstruction) },
                     world.MapIds.ToArray()
                 )
             )
@@ -609,13 +610,13 @@ static class ModObjectTests
             editor.Session = session;
             return (session, () => builder.Builds);
         }
-        (PatchEditingSession Session, Func<int> Builds) SceneObject(params string[] below)
+        (PatchEditingSession Session, Func<int> Builds) SceneObject(params FamilyId[] below)
         {
             var inspection = new FakeInspectionScene();
             var world = new Loaded(inspection);
             inspection.Maps = world.World.MapIds.ToArray();
-            inspection.Objects.Add(Observed(world.Building, Id(Station), SceneFamilies.SceneObject));
-            inspection.Below = new Dictionary<object, string[]> { [world.Building] = below };
+            inspection.Objects.Add(Observed(world.Building, Id(Station), FamilyId.SceneObject));
+            inspection.Below = new Dictionary<object, FamilyId[]> { [world.Building] = below };
             return (Session(world, out _, out _), () => world.Builder.Builds);
         }
         var rows = new (
@@ -628,13 +629,13 @@ static class ModObjectTests
             ("Ela Bridge Scenery is refused", Ela, elaId, true),
             (
                 "A scene object holding a crossing pad is refused",
-                () => SceneObject(SceneFamilies.SceneObject, SceneFamilies.CrossingPad),
+                () => SceneObject(FamilyId.SceneObject, FamilyId.CrossingPad),
                 Id(Station),
                 true
             ),
             (
                 "A scene object holding only copied families is placed",
-                () => SceneObject(SceneFamilies.SceneObject, SceneFamilies.ChildObject),
+                () => SceneObject(FamilyId.SceneObject, FamilyId.ChildObject),
                 Id(Station),
                 false
             ),
@@ -798,7 +799,6 @@ static class ModObjectTests
                     Position = (double[])placement.Position.Clone(),
                     Rotation = (double[])placement.Rotation.Clone(),
                     Masks = from.Masks,
-                    Flattens = from.Flattens,
                     Parent = from.Parent,
                 }
             );
@@ -1388,6 +1388,73 @@ static class ModObjectTests
                     && session.IncompleteOperation == null,
                 line + ": the removal applies once nothing outside names the removed entries: " + retried.Error
             );
+        }
+    }
+
+    static void OutsideChangesReachACopyWithItsParts()
+    {
+        const string mod = "author/pack",
+            key = "mod-object-depot";
+        var made = ModObjects.Path("Depot", mod, key);
+        static string Entry(string id, string path, double x, string extra = "", string deps = "") =>
+            "\""
+            + id
+            + "\":{\"target\":{\"scene\":\"s\",\"path\":\""
+            + path
+            + "\",\"component\":\"c\"},\"placement\":"
+            + FixedPlacement(new[] { x, 6, 3 }, "[0,0,0,1]")
+            + extra
+            + ",\"dependsOn\":["
+            + deps
+            + "]}";
+        static string From(string source) =>
+            ",\"source\":{\"scene\":\"s\",\"path\":\"" + source + "\",\"component\":\"c\"}";
+        var copy = Entry(key, made, 400, From("Depot"));
+        var clock = Entry("clock", made + "/Clock", 401, deps: "\"" + key + "\"");
+        var other = Entry("other", "Other", 150);
+        var sourceless = Entry("mod-object-gone", ModObjects.Path("Gone", mod, "mod-object-gone"), 300, From("Gone"));
+        foreach (
+            var (before, after, fails, clockAt, notApplied) in new (string, string, bool, double?, string?)[]
+            {
+                (Doc(), Doc(copy, clock), false, 401, null),
+                (Doc(copy, clock), Doc(), false, null, null),
+                (Doc(copy, clock), Doc(other), true, 401, null),
+                (Doc(copy), Doc(clock, other), false, null, "clock"),
+                (Doc(), Doc(sourceless, other), false, null, "mod-object-gone"),
+            }
+        )
+        {
+            var scene = new PlainScene { Maps = new[] { "map" } };
+            foreach (var path in new[] { "Depot", "Depot/Clock", "Other" })
+                scene.Objects[path] = new List<object>
+                {
+                    new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } },
+                };
+            var engine = new PatchEngine(scene);
+            engine.Apply(before, mod);
+            var store = new Store { Patch = before };
+            var session = new PatchEditingSession(engine, new NativeMapEditor(), store, LoadedMod.PatcherId, mod);
+            store.Patch = after;
+            session.CheckFileVersion();
+            Assert(session.OpenImport().Applied, "Overview opens");
+            if (fails)
+                scene.FailingTarget = scene.Objects["Other"][0];
+            var result = session.ApplyImport();
+            scene.FailingTarget = null;
+            var part = scene.Objects.TryGetValue(made + "/Clock", out var found) ? (Box)found.Single() : null;
+            Assert(
+                result.Applied == !fails && part?.X + scene.Origin == clockAt,
+                "The part edit matches the accepted file: " + result.Error
+            );
+            if (result.Applied)
+                Assert(
+                    NotNull(session.LastImport).NotApplied.Select(entry => entry.Key).SingleOrDefault() == notApplied
+                        && NotNull(session.LastImport).Changes
+                            == NotNull(JObject.Parse(after)["modifications"])
+                                .Concat(NotNull(JObject.Parse(before)["modifications"]))
+                                .Count() - (notApplied == null ? 0 : 1),
+                    "Import counts what it applied"
+                );
         }
     }
 

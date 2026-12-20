@@ -429,6 +429,13 @@ static class MilepostTests
             !outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup && !world.OriginCache.ContainsKey("T"),
             "dropped origin cache fails verification"
         );
+        (world, t46, _, scene) = Setup();
+        world.OriginCache["T"] = t46;
+        var twin = new FakeMarker { Id = "twin" };
+        world.Objects.Values.Single(found => found.Contains(t46)).Add(twin);
+        world.AfterPlacement = () => world.OriginCache["T"] = twin;
+        outcome = new PatchEngine(scene).Apply(Doc(Item("move", Place(1025)))).Outcomes["move"];
+        Assert(!outcome.Applied, "another milepost at the same path isn't the cached origin");
     }
 
     static void PreflightRefusalLeavesTheSceneUnchanged()

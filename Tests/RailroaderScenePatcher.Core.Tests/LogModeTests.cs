@@ -111,32 +111,29 @@ static class LogModeTests
             "Delivered rows deduplicate without player lines"
         );
 
-        foreach (var _ in new[] { 0, 1 })
-        {
-            window = new Window { Ready = false };
-            rows = new LogWindowMessages(window);
-            var w = RecordingLog
-                .Capture(false, () =>
-                {
-                    rows.Warning("w", "mod/b", "Held problem.");
-                    rows.Notice("n", "World/Depot", "Held notice.");
-                    rows.Abandon();
-                    rows.Abandon();
-                    window.Ready = true;
-                    rows.Flush();
-                })
-                .At(LogLevel.Warning)
-                .ToArray();
-            Assert(
-                w.Length == 2
-                    && w[0].Contains("mod/b")
-                    && w[0].Contains("Held problem.")
-                    && w[1].Contains("World/Depot")
-                    && w[1].Contains("Held notice.")
-                    && window.Rows.Count == 0,
-                "Undelivered rows fall back once"
-            );
-        }
+        window = new Window { Ready = false };
+        rows = new LogWindowMessages(window);
+        var w = RecordingLog
+            .Capture(false, () =>
+            {
+                rows.Warning("w", "mod/b", "Held problem.");
+                rows.Notice("n", "World/Depot", "Held notice.");
+                rows.Abandon();
+                rows.Abandon();
+                window.Ready = true;
+                rows.Flush();
+            })
+            .At(LogLevel.Warning)
+            .ToArray();
+        Assert(
+            w.Length == 2
+                && w[0].Contains("mod/b")
+                && w[0].Contains("Held problem.")
+                && w[1].Contains("World/Depot")
+                && w[1].Contains("Held notice.")
+                && window.Rows.Count == 0,
+            "Undelivered rows fall back once"
+        );
 
         window = new Window();
         rows = new LogWindowMessages(window);

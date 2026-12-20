@@ -205,6 +205,7 @@ static class BindingTests
         GizmoGestureKeepsTheBinding();
         PhysicalSnapKeepsTheBinding();
         GenericMarkerInsideCrossingIsEditable();
+        ATrackUpdateWaitsForThePrerequisite();
         Console.WriteLine(
             "PASS: track-marker relationship set, replacement, detachment, omission, refusal, restoration and scene patch editing"
         );
@@ -302,6 +303,78 @@ static class BindingTests
                 (bind?.RefusalCode ?? RefusalCode.None) == row.Code,
                 "Shape refusal keeps its code, " + row.Case + ": " + bind?.RefusalCode
             );
+        }
+    }
+
+    static void ATrackUpdateWaitsForThePrerequisite()
+    {
+        static string Entry(string id, string path, string placement, string prerequisite = "") =>
+            "\""
+            + id
+            + "\":{\"target\":{\"scene\":\"s\",\"path\":\""
+            + path
+            + "\",\"component\":\"Track.TrackMarker\",\"structure\":\""
+            + TrackMarkerScene.Structure
+            + "\"},"
+            + placement
+            + ",\"dependsOn\":["
+            + (prerequisite.Length == 0 ? "" : "\"" + prerequisite + "\"")
+            + "]}";
+        var off = FixedPlacement(new[] { 1030.0, 1, 2 });
+        foreach (
+            var (prerequisite, entry, refused, follows) in new (string, string?, bool, bool)[]
+            {
+                ("absent", null, false, false),
+                ("untargeted", Entry("untargeted", "Nowhere", off), false, false),
+                ("failed", Entry("failed", "Other", off), true, false),
+                ("effective", Entry("effective", "Other", off), false, true),
+            }
+        )
+        {
+            var world = new PlacementCheckedMarkerWorld();
+            world.Segments["S377"] = new List<double> { 30 };
+            var sign = new FakeMarker
+            {
+                Id = "Msign",
+                Segment = "S377",
+                End = "a",
+                Distance = 7,
+            };
+            var other = new FakeMarker
+            {
+                Id = "Mother",
+                Segment = "S377",
+                End = "a",
+                Distance = 9,
+                Pattern = refused ? "unsupported pattern" : null,
+            };
+            world.Objects["Sign"] = new List<object> { sign };
+            world.Objects["Other"] = new List<object> { other };
+            world.Load(sign);
+            world.Load(other);
+            var tracks = new FakeTrackScene();
+            tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
+            var capabilities = new SceneCapabilities(() => world.MapIds) { Tracks = tracks };
+            capabilities.Add(new TrackMarkerScene(world, Capability.Unchecked));
+            var text = Doc(
+                new[] { entry, Entry("follow", "Sign", FollowingPlacementJson(TrackNodeAnchor("N1")), prerequisite) }
+                    .OfType<string>()
+                    .ToArray()
+            );
+            var engine = new PatchEngine(capabilities);
+            var loaded = engine.Apply(text);
+            Assert(loaded.Outcomes["follow"].Applied == follows, prerequisite + ": fixture loads");
+            var session = new PatchEditingSession(engine, new NativeMapEditor(), new Store { Patch = text });
+            var at = sign.Position[0];
+            for (var check = 1; check <= 3; check++)
+            {
+                tracks.Poses["node:N1"] = new TrackPose(new[] { 1050.0 + 10 * check, 1, 2 }, new[] { 0.0, 0, 0, 1 });
+                var updates = session.ReconcileFollowingAndPads();
+                Assert(
+                    updates.Count == (follows ? 1 : 0) && sign.Position[0] == at + (follows ? 10 * check : 0),
+                    prerequisite + ": track update " + check
+                );
+            }
         }
     }
 
@@ -1702,7 +1775,7 @@ static class BindingTests
             return new SceneObservation(
                 handle,
                 new TargetIdentity(scene, "World/Signs/Speed", "Track.TrackMarker"),
-                "Generic track marker",
+                FamilyId.TrackMarker,
                 false,
                 Array.Empty<double>(),
                 Array.Empty<double>(),
@@ -1747,7 +1820,7 @@ static class BindingTests
             return new SceneObservation(
                 new object(),
                 new TargetIdentity(scene, "World/Large Scenery/Bryson/Bryson Signs/Yard Limit", "Track.TrackMarker"),
-                "Generic track marker",
+                FamilyId.TrackMarker,
                 false,
                 Array.Empty<double>(),
                 Array.Empty<double>(),
@@ -1769,7 +1842,8 @@ static class BindingTests
         Assert(
             yard.DependencyReferences[0].Status == ReferenceStatus.Missing
                 && yard.DependencyReferences[1].Status == ReferenceStatus.Observed
-                && yard.Difference(Scan(new HashSet<string>(graph) { "z5w8si" })) == "references"
+                && Scan(new HashSet<string>(graph) { "z5w8si" }).DependencyReferences[0].Status
+                    == ReferenceStatus.Observed
                 && yard.MarkerId == "Mg6m"
                 && yard.BoundSegmentIds.Single() == "z5w8si"
                 && yard.DuplicateMarkerId

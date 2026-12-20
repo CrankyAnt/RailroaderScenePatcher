@@ -270,7 +270,7 @@ internal sealed class OutlinerPanel(
 
     internal double[]? TrackPoint(SceneObservation entry)
     {
-        var point = FocusTarget.Point(entry.Family, null, session.TrackPoints(entry), out _);
+        var point = FocusTarget.Point(entry.FamilyId, null, session.TrackPoints(entry), out _);
         return point != null && point.Length >= 3 ? new[] { point[0], point[2] } : null;
     }
 

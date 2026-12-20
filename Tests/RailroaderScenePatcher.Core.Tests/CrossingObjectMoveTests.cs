@@ -297,7 +297,7 @@ static class CrossingObjectMoveTests
         public bool Active(object crossing) => ((Node)crossing).Active;
     }
 
-    sealed class Builder : ModObjectHost, ITrackPoseScene
+    internal sealed class Builder : ModObjectHost, ITrackPoseScene
     {
         readonly Tree tree;
 
@@ -308,7 +308,9 @@ static class CrossingObjectMoveTests
 
         public override bool SupportsPads => true;
 
-        public TrackPose TrackPose(FollowAnchor anchor) => throw new NotSupportedException();
+        public TrackPose? Pose;
+
+        public TrackPose TrackPose(FollowAnchor anchor) => Pose ?? throw new NotSupportedException();
 
         public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);
 
@@ -415,15 +417,17 @@ static class CrossingObjectMoveTests
 
         public override bool Restore(object target, object snapshot) => true;
 
-        public override IReadOnlyList<string> MarkerIdUsers(object target, string id) =>
-            tree.All.Where(n => n.PadId == id).Select(n => n.Path).ToList();
+        public override IReadOnlyList<MarkerIdUser> MarkerIdUsers(object target, string id) =>
+            tree.All.Where(n => n.PadId == id).Select(n => new MarkerIdUser(n.Path)).ToList();
 
         public override bool RewritesRegistration(object target, ObjectState state) => false;
 
-        public override string? MarkerIdRefusal(object target, string id) => null;
+        public override MarkerIdProblem? MarkerIdRefusal(object target, string id) => null;
 
-        public override string? NewMarkerIdRefusal(object source, string id) =>
-            tree.All.Any(n => n.PadId == id) ? "The marker ID is taken" : null;
+        public override MarkerIdProblem? NewMarkerIdRefusal(object source, string id) =>
+            tree.All.Any(n => n.PadId == id)
+                ? new MarkerIdProblem(MarkerIdProblemKind.Taken, "The marker ID is taken")
+                : null;
     }
 
     internal sealed class Inspection : FakeInspectionScene
@@ -449,7 +453,7 @@ static class CrossingObjectMoveTests
                 return new SceneObservation(
                     n,
                     CrossingObjectScene.Identity(Scene, n.Path, Shared(n)),
-                    CrossingObjectScene.Family,
+                    FamilyId.CrossingObject,
                     n.Active,
                     at.Position,
                     at.Rotation,
@@ -457,7 +461,7 @@ static class CrossingObjectMoveTests
                     Array.Empty<string>(),
                     Array.Empty<string>(),
                     "Move the whole crossing",
-                    new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing }
+                    new SceneObservationDetails { Category = SceneCategory.GradeCrossing }
                 );
             if (n.Crossbuck)
                 return new SceneObservation(
@@ -469,7 +473,7 @@ static class CrossingObjectMoveTests
                         SceneObjects.Structure,
                         Shared(NotNull(n.Parent))
                     ),
-                    SceneFamilies.SceneObject,
+                    FamilyId.SceneObject,
                     n.Active,
                     at.Position,
                     at.Rotation,
@@ -477,12 +481,12 @@ static class CrossingObjectMoveTests
                     Array.Empty<string>(),
                     Array.Empty<string>(),
                     "Move this crossbuck",
-                    new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true }
+                    new SceneObservationDetails { Category = SceneCategory.GradeCrossing, Crossbuck = true }
                 );
             return new SceneObservation(
                 n,
                 new TargetIdentity(Scene, n.Path, "Track.TrackMarker", CrossingPadScene.Structure),
-                SceneFamilies.CrossingPad,
+                FamilyId.CrossingPad,
                 n.Active,
                 at.Position,
                 at.Rotation,
@@ -522,6 +526,7 @@ static class CrossingObjectMoveTests
         public readonly SceneCapabilities Scene;
         public readonly CrossingObjectScene Crossing;
         public readonly PatchEngine Engine;
+        internal readonly Builder Tracks;
 
         public Fixture(bool wholeMove = true)
         {
@@ -594,7 +599,7 @@ static class CrossingObjectMoveTests
                     return crossing;
                 })
                 .ToArray();
-            var builder = new Builder(Tree);
+            var builder = Tracks = new Builder(Tree);
             Scene = new SceneCapabilities(() => Tree.MapIds, new Inspection(Tree))
             {
                 ModObjectWorld = builder,
@@ -706,6 +711,7 @@ static class CrossingObjectMoveTests
         CrossingsAtASharedPathMoveOneAtATime();
         ADuplicatedCrossingMovesAndRotatesAsAWhole();
         RefusalsAndAFailureLeaveTheCrossingAsItWas();
+        AFollowingCrossingMovesOnceWhenTheTrackMoves();
         HistorySaveAndReload();
         TheNodeEditIsPinnedToTheInventory();
         TheGizmoMovesTheWholeCrossing();
@@ -959,6 +965,44 @@ static class CrossingObjectMoveTests
                 && Near(Tree.World(fresh.Alarka).Position, Home),
             "Reloaded duplicate matches edits without moving source"
         );
+    }
+
+    static void AFollowingCrossingMovesOnceWhenTheTrackMoves()
+    {
+        var f = new Fixture();
+        f.Remember();
+        var session = f.Session(out _, out _);
+        f.Tracks.Pose = new TrackPose(Home, Identity);
+        Assert(
+            session.Follow(CrossingId(), FollowAnchor.At(new TrackLocation("Nnew", "a", 5))).Applied,
+            "The crossing follows a track it can read"
+        );
+        Assert(
+            session.ReconcileFollowingAndPads().Count == 0 && Near(Fixture.Where(f.Alarka), Home),
+            "The new following crossing already sits at the track"
+        );
+        var padBefore = Tree.World(f.Pad).Position;
+        var mutations = f.Tree.Mutations;
+        var moved = new[] { 1645.0, 9, 1226 };
+        f.Tracks.Pose = new TrackPose(moved, Identity);
+        var reconciled = session.ReconcileFollowingAndPads();
+        Assert(
+            reconciled.Count == 1
+                && reconciled[0].Value.Applied
+                && Near(Fixture.Where(f.Alarka), moved)
+                && f.Together(f.Alarka, moved, Identity),
+            "Moving the track moves the crossing and its crossbucks once"
+        );
+        Assert(
+            Near(Tree.World(f.Pad).Position, padBefore) && f.Pad.Binding == "Nnew/a/5" && f.Pad.PadId == "Malk",
+            "The pad and its track binding stay"
+        );
+        var mutationsAfterMove = f.Tree.Mutations;
+        Assert(
+            session.ReconcileFollowingAndPads().Count == 0 && f.Tree.Mutations == mutationsAfterMove,
+            "A second reconciliation with the same track moves nothing"
+        );
+        Assert(mutationsAfterMove > mutations, "The track move wrote the crossing");
     }
 
     static void RefusalsAndAFailureLeaveTheCrossingAsItWas()

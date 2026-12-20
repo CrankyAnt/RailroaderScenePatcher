@@ -230,9 +230,10 @@ static class DeferredRestoreTests
             },
             new Row
             {
-                Name = "A later file that sets the saved, missing set passes the check and wins, so nothing waits",
+                Name =
+                    "A later file that sets the saved, missing set is refused, so the earlier repair stays and waits",
                 Mods = new[] { Mod("a", repair), Mod("b", Doc("map", Repair("same", Bryson, "S-bryson"))) },
-                Defer = false,
+                Defer = true,
             },
             new Row
             {

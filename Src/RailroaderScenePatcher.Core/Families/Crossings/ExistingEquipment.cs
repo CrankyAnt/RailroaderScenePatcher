@@ -166,8 +166,6 @@ public sealed class ExistingEquipmentScene : PartTargetHandler
     public const string MastComponent = "Track.KeyValueLampMaterialController",
         BellComponent = "Audio.IntegerLoopingPlayer",
         GateComponent = "RollingStock.Controls.KeyValueBoolAnimator";
-    public const string MastFamily = "Crossing mast",
-        BellFamily = "Crossing bell";
     public const string RequiredVersion = "0.5.0";
     readonly FamilyId familyId;
     readonly string component,

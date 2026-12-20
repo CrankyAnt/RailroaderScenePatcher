@@ -121,30 +121,30 @@ internal sealed class DuplicateState
     internal const string HeldMarkers =
         "The new mod object would reuse the original track markers' IDs. The game registers each ID only once, so the new markers would replace the originals on the track.";
 
-    internal static string NoCopyForm(string family) =>
+    internal static string NoCopyForm(FamilyId family) =>
         "Scene Patcher can't save or apply a mod object made from a " + Lower(family) + ".";
 
-    internal static string HeldNoCopyForm(string family) =>
+    internal static string HeldNoCopyForm(FamilyId family) =>
         "It contains a " + Lower(family) + ". Scene Patcher can't save or apply a mod object made from it.";
 
-    static string Lower(string family) =>
-        String.IsNullOrEmpty(family) ? "object" : Char.ToLowerInvariant(family[0]) + family.Substring(1);
+    static string Lower(FamilyId family) =>
+        family.ToFamilyName() is { } name ? Char.ToLowerInvariant(name[0]) + name.Substring(1) : "object";
 
-    internal static string HoldsRisk(string family) =>
-        Marked.Contains(family, StringComparer.Ordinal) ? HeldMarkers
-        : family == SceneFamilies.StarterPlacement ? StarterMarker
-        : family == SceneFamilies.BridgeConstruction ? ConstructionController
+    internal static string HoldsRisk(FamilyId family) =>
+        Marked.Contains(family) ? HeldMarkers
+        : family == FamilyId.StarterPlacement ? StarterMarker
+        : family == FamilyId.BridgeConstruction ? ConstructionController
         : HeldNoCopyForm(family);
 
-    internal static string OwnRisk(string family) =>
-        family == SceneFamilies.BridgeConstruction ? ConstructionController : NoCopyForm(family);
+    internal static string OwnRisk(FamilyId family) =>
+        family == FamilyId.BridgeConstruction ? ConstructionController : NoCopyForm(family);
 
     internal static bool IsCrossingSource(SceneObservation source) =>
-        source.Family == SceneFamilies.CrossingController || source.Family == CrossingObjectScene.Family;
+        source.FamilyId == FamilyId.CrossingController || source.FamilyId == FamilyId.CrossingObject;
 
     internal static IEnumerable<string> ContentsNotices(SceneObservation source)
     {
-        if (source.Family == SceneFamilies.CrossingMast)
+        if (source.FamilyId == FamilyId.CrossingMast)
         {
             yield return "The mod object keeps the mast's lights and any gate.";
             yield break;
@@ -154,19 +154,19 @@ internal sealed class DuplicateState
             yield return "The mod object starts without detection.";
     }
 
-    static readonly string[] Copied =
+    static readonly FamilyId[] Copied =
     {
-        SceneFamilies.SceneObject,
-        SceneFamilies.ChildObject,
-        SceneFamilies.StationMapIcon,
-        SceneFamilies.LocationSign,
-        SceneFamilies.Bridge,
-        SceneFamilies.SpawnPoint,
+        FamilyId.SceneObject,
+        FamilyId.ChildObject,
+        FamilyId.StationMapIcon,
+        FamilyId.LocationSign,
+        FamilyId.Bridge,
+        FamilyId.SpawnPoint,
     };
-    static readonly string[] Marked = { SceneFamilies.TrackMarker, SceneFamilies.Milepost, SceneFamilies.CrossingPad };
-    static readonly string[] CrossingHolds = Copied
+    static readonly FamilyId[] Marked = { FamilyId.TrackMarker, FamilyId.Milepost, FamilyId.CrossingPad };
+    static readonly FamilyId[] CrossingHolds = Copied
         .Concat(SceneFamilies.Crossing)
-        .Concat(new[] { SceneFamilies.TrackMarker })
+        .Concat(new[] { FamilyId.TrackMarker })
         .ToArray();
 
     internal static string EmptyHeading(string? crossingNodeLabel) =>
@@ -193,7 +193,7 @@ internal sealed class DuplicateState
         ?? (!sourceExists ? Gone : null)
         ?? (checkPending ? "Wait for the scene check to finish." : null);
 
-    internal static Refusal? ReasonRefusal(SceneObservation? selected, IEnumerable<string?>? familiesBelow)
+    internal static Refusal? ReasonRefusal(SceneObservation? selected, IEnumerable<FamilyId>? familiesBelow)
     {
         if (selected == null)
             return null;
@@ -221,8 +221,8 @@ internal sealed class DuplicateState
                             : new Refusal(RefusalCode.Structure, selected.Operations)
                     );
             return Holding(
-                (familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family =>
-                    family != null && !CrossingHolds.Contains(family, StringComparer.Ordinal)
+                (familiesBelow ?? Enumerable.Empty<FamilyId>()).FirstOrDefault(family =>
+                    family != FamilyId.None && !CrossingHolds.Contains(family)
                 )
             );
         }
@@ -233,21 +233,18 @@ internal sealed class DuplicateState
                         ? new Refusal(RefusalCode.State)
                         : new Refusal(RefusalCode.Structure, selected.Operations)
                 );
-        if (
-            !Copied.Contains(selected.Family, StringComparer.Ordinal)
-            && !Marked.Contains(selected.Family, StringComparer.Ordinal)
-        )
-            return Refusal.Custom(OwnRisk(selected.Family));
+        if (!Copied.Contains(selected.FamilyId) && !Marked.Contains(selected.FamilyId))
+            return Refusal.Custom(OwnRisk(selected.FamilyId));
         return Holding(
-            (familiesBelow ?? Enumerable.Empty<string>()).FirstOrDefault(family =>
-                family != null && family != selected.Family && !Copied.Contains(family, StringComparer.Ordinal)
+            (familiesBelow ?? Enumerable.Empty<FamilyId>()).FirstOrDefault(family =>
+                family != FamilyId.None && family != selected.FamilyId && !Copied.Contains(family)
             )
         );
     }
 
-    static Refusal? Holding(string? family) => family == null ? null : Refusal.Custom(HoldsRisk(family));
+    static Refusal? Holding(FamilyId family) => family == FamilyId.None ? null : Refusal.Custom(HoldsRisk(family));
 
-    internal static string? Reason(SceneObservation? selected, IEnumerable<string?>? familiesBelow)
+    internal static string? Reason(SceneObservation? selected, IEnumerable<FamilyId>? familiesBelow)
     {
         var refusal = ReasonRefusal(selected, familiesBelow);
         return EditReasons.Shown(refusal);

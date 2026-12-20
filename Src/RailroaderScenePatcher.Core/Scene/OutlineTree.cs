@@ -23,12 +23,13 @@ internal sealed class OutlineNode
     internal SceneObservation? Row;
     internal bool Context;
     internal int Count;
+    internal SceneCategory? Category;
     internal readonly List<OutlineNode> Children = new();
 }
 
 internal sealed class OutlineEntry
 {
-    internal OutlineEntry(OutlineNode node, string category, string? kind, string? place)
+    internal OutlineEntry(OutlineNode node, SceneCategory category, SceneKind? kind, string? place)
     {
         Node = node;
         Category = category;
@@ -37,8 +38,8 @@ internal sealed class OutlineEntry
     }
 
     internal OutlineNode Node { get; }
-    internal string Category { get; }
-    internal string? Kind { get; }
+    internal SceneCategory Category { get; }
+    internal SceneKind? Kind { get; }
     internal string? Place { get; }
 }
 
@@ -89,12 +90,12 @@ internal static class OutlineTree
         }
     }
 
-    internal static HashSet<string> KindCategories(IEnumerable<OutlineEntry> all)
+    internal static HashSet<SceneCategory> KindCategories(IEnumerable<OutlineEntry> all)
     {
-        var found = new HashSet<string>(StringComparer.Ordinal);
+        var found = new HashSet<SceneCategory>();
         foreach (var category in all.Where(e => e.Kind != null).GroupBy(e => e.Category))
         {
-            var kinds = category.GroupBy(e => e.Kind, StringComparer.OrdinalIgnoreCase).ToArray();
+            var kinds = category.GroupBy(e => e.Kind).ToArray();
             if (kinds.Length >= 2 && kinds.Where(k => k.Count() >= 2).Sum(k => k.Count()) * 2 >= category.Count())
                 found.Add(category.Key);
         }
@@ -127,8 +128,8 @@ internal static class OutlineTree
             .OrderBy(n => n.Label, NaturalComparer.Instance)
             .ThenBy(n => n.Key, StringComparer.Ordinal);
 
-    static IEnumerable<IGrouping<string, OutlineEntry>> ByCategoryName(IEnumerable<OutlineEntry> entries) =>
-        entries.GroupBy(e => e.Category, StringComparer.Ordinal).OrderBy(g => g.Key, NaturalComparer.Instance);
+    static IEnumerable<IGrouping<SceneCategory, OutlineEntry>> ByCategoryName(IEnumerable<OutlineEntry> entries) =>
+        entries.GroupBy(e => e.Category).OrderBy(g => SceneObjectCategories.Name(g.Key), NaturalComparer.Instance);
 
     static IEnumerable<IGrouping<string?, OutlineEntry>> ByPlaceName(IEnumerable<OutlineEntry> entries) =>
         entries.GroupBy(e => e.Place, StringComparer.OrdinalIgnoreCase);
@@ -150,42 +151,46 @@ internal static class OutlineTree
 
     static IEnumerable<OutlineNode> Kinds(
         string key,
-        string category,
+        SceneCategory category,
         IEnumerable<OutlineEntry> entries,
-        HashSet<string> kindCategories,
+        HashSet<SceneCategory> kindCategories,
         Func<string, IEnumerable<OutlineEntry>, IEnumerable<OutlineNode>> make
     ) =>
         !kindCategories.Contains(category)
             ? make(key, entries)
             : entries
-                .GroupBy(e => e.Kind, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(e => e.Kind)
                 .Select(kind =>
                 {
+                    var name = kind.Key is { } known ? SceneObjectKinds.Name(known) : null;
                     var kindKey = key + "/" + KindKey + kind.Key;
-                    return Folder(kindKey, kind.Key ?? "Unspecified kind", OutlineLevel.Kind, make(kindKey, kind));
+                    return Folder(kindKey, name ?? "Unspecified kind", OutlineLevel.Kind, make(kindKey, kind));
                 })
                 .OrderBy(folder => folder.Label, NaturalComparer.Instance);
 
     static OutlineNode CategoryFolder(
         string parentKey,
-        IGrouping<string, OutlineEntry> category,
-        HashSet<string> kindCategories,
+        IGrouping<SceneCategory, OutlineEntry> category,
+        HashSet<SceneCategory> kindCategories,
         Func<string, IEnumerable<OutlineEntry>, IEnumerable<OutlineNode>> make
     )
     {
-        var key = parentKey + CategoryKey + category.Key;
-        return Folder(
-            key,
-            category.Key,
-            OutlineLevel.Category,
-            Kinds(key, category.Key, category, kindCategories, make)
-        );
+        var name = SceneObjectCategories.Name(category.Key);
+        var key = parentKey + CategoryKey + name;
+        var folder = Folder(key, name, OutlineLevel.Category, Kinds(key, category.Key, category, kindCategories, make));
+        folder.Category = category.Key;
+        return folder;
     }
 
-    internal static List<OutlineNode> ByCategory(IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories) =>
-        ByCategoryName(entries).Select(category => CategoryFolder("", category, kindCategories, Places)).ToList();
+    internal static List<OutlineNode> ByCategory(
+        IEnumerable<OutlineEntry> entries,
+        HashSet<SceneCategory> kindCategories
+    ) => ByCategoryName(entries).Select(category => CategoryFolder("", category, kindCategories, Places)).ToList();
 
-    internal static List<OutlineNode> ByPlace(IEnumerable<OutlineEntry> entries, HashSet<string> kindCategories) =>
+    internal static List<OutlineNode> ByPlace(
+        IEnumerable<OutlineEntry> entries,
+        HashSet<SceneCategory> kindCategories
+    ) =>
         ByPlaceName(entries)
             .OrderBy(place => place.Key == null ? 1 : 0)
             .ThenBy(place => place.Key ?? NoPlaceLabel, NaturalComparer.Instance)

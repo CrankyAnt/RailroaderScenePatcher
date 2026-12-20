@@ -30,7 +30,7 @@ sealed class FakePadInspection : FakeInspectionScene
                 return new SceneObservation(
                     m,
                     new TargetIdentity("BushnellWhittier", o.Key, "Track.TrackMarker", CrossingPadScene.Structure),
-                    "Crossing pad marker",
+                    FamilyId.CrossingPad,
                     m.Active,
                     world.Position(m),
                     world.Rotation(m),

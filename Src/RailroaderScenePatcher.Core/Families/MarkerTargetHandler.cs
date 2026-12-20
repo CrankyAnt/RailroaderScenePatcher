@@ -15,8 +15,14 @@ internal abstract class MarkerConsumer
 {
     public abstract object Capture(object target);
     public abstract void Refresh(object target, bool resolvable, bool following, bool explicitApply);
-    public abstract string? Problem(object target, bool resolvable, bool following, bool explicitApply);
+    public abstract ConsumerProblem? Problem(object target, bool resolvable, bool following, bool explicitApply);
     public abstract string? Restored(object target, object captured);
+}
+
+internal sealed class ConsumerProblem(string text, bool curvesChanged = false)
+{
+    internal string Text => text;
+    internal bool CurvesChanged => curvesChanged;
 }
 
 internal sealed class MarkerStateEditor
@@ -62,16 +68,15 @@ internal sealed class MarkerStateEditor
         this.consumer = consumer;
     }
 
-    internal string? NewMarkerIdRefusal(object source, string id)
+    internal MarkerIdProblem? NewMarkerIdRefusal(object source, string id)
     {
         var problem = ReplacementMarkerIds.Problem(id);
         if (problem != null)
-            return problem;
+            return new MarkerIdProblem(MarkerIdProblemKind.Unusable, problem);
         if (id != world.MarkerId(source))
             return Unavailable(source, id);
-        var user = world.IdHolders(source)?.Holders.FirstOrDefault(h => ReferenceEquals(h.Handle, source))?.Name
-            ?? ReplacementMarkerIds.ForeignOwner;
-        return ReplacementMarkerIds.UsedBy(id, user);
+        var user = world.IdHolders(source)?.Holders.FirstOrDefault(h => ReferenceEquals(h.Handle, source))?.Name;
+        return ReplacementMarkerIds.UsedBy(id, new MarkerIdUser(user));
     }
 
     static string Refused(MarkerIdHolders holders, object target) =>
@@ -80,24 +85,23 @@ internal sealed class MarkerStateEditor
     static InvalidOperationException Mismatched(MarkerIdHolders holders, object target, string difference) =>
         new InvalidOperationException(holders.Mismatch(target, difference) + " " + ReplacementMarkerIds.Offer);
 
-    internal IReadOnlyList<string> IdUsers(object target, string id) =>
-        world.IdUsers(id, target) ?? Array.Empty<string>();
+    internal IReadOnlyList<MarkerIdUser> IdUsers(object target, string id) =>
+        world.IdUsers(id, target) ?? Array.Empty<MarkerIdUser>();
 
     internal bool RewritesRegistration(object target, ObjectState state) =>
         state != null
         && (state.Active.HasValue || state.Marker != null || state.Follows || world.DependentProblem(target) != null);
 
-    internal string? MarkerIdRefusal(object target, string id) => Unavailable(target, id);
+    internal MarkerIdProblem? MarkerIdRefusal(object target, string id) => Unavailable(target, id);
 
-    string? Unavailable(object target, string id)
+    MarkerIdProblem? Unavailable(object target, string id)
     {
         var problem = ReplacementMarkerIds.Problem(id);
         if (problem != null)
-            return problem;
+            return new MarkerIdProblem(MarkerIdProblemKind.Unusable, problem);
         var users = world.IdUsers(id, target);
-        var user = users.Count == 0 ? null : users[0];
-        if (user != null)
-            return ReplacementMarkerIds.UsedBy(id, user);
+        if (users.Count != 0)
+            return ReplacementMarkerIds.UsedBy(id, users[0]);
         var mapObjects = world.MapObjectIds;
         if (mapObjects == null)
             return ReplacementMarkerIds.MapObjectsUnknown(id);
@@ -184,7 +188,7 @@ internal sealed class MarkerStateEditor
         {
             var unavailable = MarkerIdRefusal(target, state.MarkerId);
             if (unavailable != null)
-                throw new InvalidPatchDefinitionException(unavailable, kind: RefusalKind.InvalidId);
+                throw new InvalidPatchDefinitionException(unavailable.Text, kind: RefusalKind.InvalidId);
             renames = state.MarkerId != world.MarkerId(target);
         }
         var dependent = renames || Changes(target, state) ? null : world.DependentProblem(target);
@@ -348,7 +352,7 @@ internal sealed class MarkerStateEditor
         && heldBefore == world.GroupActivity(target)?.Held
         && !Resolvable(before);
 
-    internal string? DerivedProblem(object target, ObjectState desired) =>
+    internal ConsumerProblem? DerivedProblem(object target, ObjectState desired) =>
         consumer?.Problem(target, Resolvable(world.Location(target)), desired.Placement?.Following != null, true);
 
     internal bool Restore(object target, object snapshot)
@@ -494,7 +498,7 @@ internal sealed class MarkerStateEditor
         return Coherence(target, false, acceptPeerBucket: markerId != null)
             ?? world.DependentProblem(target)
             ?? GroupProblem(target)
-            ?? consumer?.Problem(target, Resolvable(location), following, explicitApply);
+            ?? consumer?.Problem(target, Resolvable(location), following, explicitApply)?.Text;
     }
 
     string? GroupProblem(object target)
@@ -591,14 +595,17 @@ public abstract class MarkerTargetHandler : SceneTargetHandler
     public override IEnumerable<string> MapIds => StateEditor.MapIds;
     public override Capability Capability { get; }
 
-    public override IReadOnlyList<string> MarkerIdUsers(object target, string id) => StateEditor.IdUsers(target, id);
+    public override IReadOnlyList<MarkerIdUser> MarkerIdUsers(object target, string id) =>
+        StateEditor.IdUsers(target, id);
 
     public override bool RewritesRegistration(object target, ObjectState state) =>
         StateEditor.RewritesRegistration(target, state);
 
-    public override string? MarkerIdRefusal(object target, string id) => StateEditor.MarkerIdRefusal(target, id);
+    public override MarkerIdProblem? MarkerIdRefusal(object target, string id) =>
+        StateEditor.MarkerIdRefusal(target, id);
 
-    public override string? NewMarkerIdRefusal(object source, string id) => StateEditor.NewMarkerIdRefusal(source, id);
+    public override MarkerIdProblem? NewMarkerIdRefusal(object source, string id) =>
+        StateEditor.NewMarkerIdRefusal(source, id);
 
     protected virtual bool GenericMarker => false;
 
@@ -651,5 +658,5 @@ public abstract class MarkerTargetHandler : SceneTargetHandler
         Masks.Restore(target, () => StateEditor.Restore(target, snapshot));
 
     public override string? DerivedProblem(object target, ObjectState desired) =>
-        StateEditor.DerivedProblem(target, desired);
+        StateEditor.DerivedProblem(target, desired)?.Text;
 }

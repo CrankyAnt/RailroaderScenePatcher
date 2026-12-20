@@ -844,7 +844,7 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld
         TrackGraphAccess.RemoveOwnNamedLocation(Graph(), marker);
     }
 
-    public IReadOnlyList<string> IdUsers(string id, object except)
+    public IReadOnlyList<MarkerIdUser> IdUsers(string id, object except)
     {
         var excluded =
             except is GameObject exceptObject && exceptObject != null ? exceptObject.GetComponent<TrackMarker>() : null;
@@ -855,7 +855,7 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld
             .Distinct()
             .Select(Name)
             .OrderBy(n => n, StringComparer.Ordinal)
-            .ToList();
+            .ToList<string?>();
         foreach (var bucket in TrackGraphAccess.NamedLocationsBySegmentId(Graph()))
         {
             var entries = bucket.Value;
@@ -864,11 +864,11 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld
             var holder = named.ObjectValue as Component;
             if (holder != null && ReferenceEquals(holder, excluded))
                 continue;
-            var name = holder is TrackMarker ? Name(holder.gameObject) : ReplacementMarkerIds.ForeignOwner;
+            var name = holder is TrackMarker ? Name(holder.gameObject) : null;
             if (!users.Contains(name))
                 users.Add(name);
         }
-        return users;
+        return users.Select(name => new MarkerIdUser(name)).ToList();
     }
 
     public IEnumerable<string>? MapObjectIds

@@ -346,6 +346,9 @@ internal sealed class PatchImportCoordinator(
     static readonly Dictionary<string, string> SettingLabels = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["target"] = "target",
+        [ModObjects.SourceMember] = "source",
+        [ModObjects.DestinationControllerMember] = "crossing controller",
+        [ModObjects.TeleportNameMember] = "teleport name",
         ["placement"] = "placement",
         ["active"] = "activity",
         ["dependsOn"] = "dependencies",
@@ -356,6 +359,7 @@ internal sealed class PatchImportCoordinator(
         [ModObjects.PartTrackLocationsMember] = "pad track bindings",
         ["trackMarker"] = "track binding",
         ["crossingCoverage"] = "crossing coverage",
+        [CrossingBellChoice.Member] = "bell sound",
         ["constructionSegments"] = "construction segments",
     };
 
@@ -458,7 +462,9 @@ internal sealed class PatchImportCoordinator(
         ScenePatchFile? original,
         Action<ScenePatchFile?> setDocument,
         Action<string> adoptSavedText,
-        Action<string> markReapplied
+        Action<string> markReapplied,
+        Action<string, JObject?, string> markRefused,
+        Action modObjectsChanged
     )
     {
         var outcome = new Outcome();
@@ -473,8 +479,9 @@ internal sealed class PatchImportCoordinator(
             outcome.Error = overview.ApplyRefusal;
             return outcome;
         }
-        var snapshots = new List<(object Target, object Snapshot, ObjectState? Before)>();
+        var snapshots = new List<(TargetIdentity Identity, object Target, object Snapshot, ObjectState? Before)>();
         var mutationStarted = false;
+        ModObjectChanges? modObjects = null;
         var scene = engine.Scene;
         try
         {
@@ -506,7 +513,7 @@ internal sealed class PatchImportCoordinator(
                     continue;
                 var mine = Entry(editor, key);
                 if (!SameEntry(mine, Entry(merged.Modifications, key)))
-                    merged.Replace(key, (JObject?)mine?.DeepClone());
+                    merged.Replace(key, mine == null ? null : PreservingJson.Copy(mine));
             }
             var changed = UnionKeys(editor, merged.Modifications)
                 .Where(key => !SameEntry(Entry(editor, key), Entry(merged.Modifications, key)))
@@ -574,14 +581,12 @@ internal sealed class PatchImportCoordinator(
                 {
                     before = null;
                 }
-                snapshots.Add((target.Resolved, scene.Capture(target.Resolved), before));
+                snapshots.Add((target.Identity, target.Resolved, scene.Capture(target.Resolved), before));
             }
             var modifications = merged.Modifications;
-            var notApplied = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var key in affected)
-                if (engine.NotAppliedReason(modifications, key, scenePatchFileKey) is { } reason)
-                    notApplied[key] = reason;
-            engine.Plan(modifications, scenePatchFileKey);
+            var changes = modObjects = new ModObjectChanges(engine, scenePatchFileKey, editor, modifications, false);
+            CheckNewMarkerIds(editor, modifications, changed);
+            engine.Plan(modifications, scenePatchFileKey, retried: affected);
             try
             {
                 foreach (var key in changed)
@@ -601,25 +606,16 @@ internal sealed class PatchImportCoordinator(
                     object owner;
                     try
                     {
-                        owner = engine.ResolveUnique(PatchEngine.ParseTarget(item["target"] as JObject));
+                        var identity = PatchEngine.ParseTarget(item["target"] as JObject);
+                        if (changes.Leaves(identity) || changes.Keeps(identity))
+                            continue;
+                        owner = engine.ResolveUnique(identity);
                     }
                     catch (InvalidOperationException)
                     {
                         continue;
                     }
-                    try
-                    {
-                        engine.CheckRelationships(owner, state);
-                    }
-                    catch (InvalidOperationException e)
-                    {
-                        throw new InvalidOperationException(
-                            "Modification "
-                                + key
-                                + " cannot be applied: "
-                                + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "")
-                        );
-                    }
+                    CheckRelationships(key, owner, state);
                 }
             }
             finally
@@ -627,20 +623,70 @@ internal sealed class PatchImportCoordinator(
                 engine.Unplan();
             }
             setDocument(merged);
-            foreach (var target in targets)
+            void Apply(TargetIdentity identity, object resolved, ObjectState desired)
             {
-                var desired = engine.Desired(modifications, target.Resolved, scenePatchFileKey);
-                PatchEditingSession.CheckEffectiveCoverage(engine, target.Resolved, desired.Coverage);
-                engine.GuardMutation(target.Identity, target.Resolved, context, null);
+                PatchEditingSession.CheckEffectiveCoverage(engine, resolved, desired.Coverage);
+                engine.GuardMutation(identity, resolved, context, null);
                 mutationStarted = true;
                 PatchEditingSession.ApplyAndVerify(
                     scene,
-                    target.Resolved,
+                    resolved,
                     desired,
                     tripFault: true,
-                    failureMessage: "The patcher couldn't verify the changes to " + target.Identity.Path + "."
+                    failureMessage: "The patcher couldn't verify the changes to " + identity.Path + "."
                 );
             }
+            ObjectState Desired(object resolved) => engine.Desired(modifications, resolved, scenePatchFileKey);
+            mutationStarted = changes.Removes;
+            changes.RemoveLeaving();
+            foreach (
+                var target in targets.Where(target =>
+                    !changes.Leaves(target.Identity) && !changes.Keeps(target.Identity)
+                )
+            )
+                Apply(target.Identity, target.Resolved, Desired(target.Resolved));
+            changes.Rename();
+            var notApplied = changes.Build(affected, (modification, built) =>
+            {
+                mutationStarted = true;
+                scene.Preflight(built);
+                engine.Underlying(built);
+                CheckRelationships(modification.Id, built, modification.State);
+                Apply(modification.Identity, built, Desired(built));
+            });
+            if (changes.Added().Any())
+                foreach (var key in affected)
+                {
+                    PatchEngine.Modification modification;
+                    object resolved;
+                    try
+                    {
+                        if (Entry(modifications, key) is not { } item)
+                            continue;
+                        modification = PatchEngine.Parse(item, scenePatchFileKey, key);
+                        if (changes.Keeps(modification.Identity))
+                            continue;
+                        resolved = engine.ResolveUnique(modification.Identity);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        continue;
+                    }
+                    scene.Preflight(resolved);
+                    engine.Underlying(resolved);
+                    var desired = Desired(resolved);
+                    if (PatchEditingSession.Same(scene.Read(resolved), desired))
+                        continue;
+                    CheckRelationships(key, resolved, modification.State);
+                    Apply(modification.Identity, resolved, desired);
+                }
+            foreach (var key in affected)
+                if (
+                    !notApplied.ContainsKey(key)
+                    && engine.NotAppliedReason(modifications, key, scenePatchFileKey) is { } reason
+                )
+                    notApplied[key] = reason;
+            changes.Confirm();
             adoptSavedText(text);
             var fileChoices = overview.Conflicts.Where(c => c.UseFile == true).ToList();
             foreach (var key in fileKeys)
@@ -655,8 +701,10 @@ internal sealed class PatchImportCoordinator(
                 overview.Conflicts.Count - fileChoices.Count,
                 notApplied.Select(entry => new KeyValuePair<string, string?>(entry.Key, entry.Value)).ToArray()
             );
-            foreach (var key in changed)
-                if (!notApplied.ContainsKey(key))
+            foreach (var key in affected)
+                if (notApplied.TryGetValue(key, out var reason))
+                    markRefused(key, Entry(modifications, key), reason);
+                else
                     markReapplied(key);
             outcome.Applied = true;
         }
@@ -666,8 +714,11 @@ internal sealed class PatchImportCoordinator(
             var incomplete = new List<string>();
             if (mutationStarted)
             {
+                modObjects?.RemoveAdded(e, incomplete);
                 foreach (var snapshot in snapshots)
                 {
+                    if (modObjects?.Removed(snapshot.Identity) == true)
+                        continue;
                     if (
                         !PatchEditingSession.TryRestoreAndDescribe(
                             engine,
@@ -682,6 +733,7 @@ internal sealed class PatchImportCoordinator(
                     )
                         incomplete.AddRange(left);
                 }
+                modObjects?.RebuildRemoved(incomplete);
             }
             var reason = ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e) ?? "") + ".";
             if (incomplete.Count > 0)
@@ -706,6 +758,43 @@ internal sealed class PatchImportCoordinator(
             FaultInjection.EndAttempt();
         }
 #endif
+        if (mutationStarted && modObjects?.Any == true)
+            modObjectsChanged();
         return outcome;
     }
+
+    void CheckRelationships(string key, object target, ObjectState state)
+    {
+        try
+        {
+            engine.CheckRelationships(target, state);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw NotApplicable(key, PatcherLog.Reason(e));
+        }
+    }
+
+    void CheckNewMarkerIds(JObject editor, JObject merged, IEnumerable<string> changed)
+    {
+        Dictionary<string, List<PatchSource>>? other = null;
+        foreach (var key in changed)
+        {
+            if (Entry(merged, key) is not { } item)
+                continue;
+            var known = Entry(editor, key) is { } mine ? MarkerIdClaims.Declarations(mine) : Enumerable.Empty<string>();
+            foreach (var id in MarkerIdClaims.Declarations(item).Except(known, StringComparer.Ordinal))
+            {
+                other ??= engine.OtherMarkerIdClaims(scenePatchFileKey);
+                if (other.TryGetValue(id, out var sources))
+                    throw NotApplicable(key, MarkerIdClaims.OtherFile(id, sources));
+            }
+        }
+    }
+
+    static InvalidOperationException NotApplicable(string key, string? reason) =>
+        new InvalidOperationException(CannotApply(key, reason));
+
+    internal static string CannotApply(string key, string? reason) =>
+        "Modification " + key + " cannot be applied: " + ScenePatchFile.WithoutFinalPeriod(reason ?? "");
 }

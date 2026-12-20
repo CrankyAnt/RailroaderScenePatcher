@@ -1589,6 +1589,7 @@ internal sealed class Observation : MonoBehaviour
             var pointer = new PointerEventData(system) { position = Input.mousePosition };
             var hits = new List<RaycastResult>();
             system.RaycastAll(pointer, hits);
+            var hovered = hits.Where(h => h.gameObject != null).Select(h => h.gameObject).FirstOrDefault();
             var selected = system.currentSelectedGameObject;
             var data = new JObject
             {
@@ -1599,7 +1600,8 @@ internal sealed class Observation : MonoBehaviour
                 ["frame"] = Time.frameCount,
                 ["mouse"] = new JArray(Input.mousePosition.x, Input.mousePosition.y),
                 ["screen"] = new JArray(Screen.width, Screen.height),
-                ["hovered"] = selected == null ? null : PathOf(selected.transform),
+                ["hovered"] = hovered == null ? null : PathOf(hovered.transform),
+                ["selected"] = selected == null ? null : PathOf(selected.transform),
             };
             data["hits"] = new JArray(
                 hits.Where(h => h.gameObject != null)
@@ -2038,14 +2040,15 @@ internal sealed class Observation : MonoBehaviour
                 var row = InventoryRow(handle, t);
                 row["evidenceKind"] = "inventory-row";
                 row["listed"] = true;
-                row["reason"] = null;
+                row["reason"] = entry.InspectionOnly;
                 row["path"] = identity.Path;
                 row["scene"] = identity.Scene;
                 row["name"] = entry.DisplayName;
                 row["patcherActive"] = entry.Active;
                 row["family"] = entry.Family;
-                row["category"] = entry.Category;
-                row["kind"] = identity.Structure;
+                row["category"] = entry.CategoryName;
+                row["kind"] = entry.Kind is { } kind ? SceneObjectKinds.Name(kind) : null;
+                row["structure"] = identity.Structure;
                 row["place"] = null;
                 var mapPosition = new JArray();
                 foreach (var v in entry.Position)

@@ -54,16 +54,28 @@ internal static class TrackMarkerAccess
 
     internal static void RequireSpanBounds() => MemberCheck.Require(hasSpanBounds, typeof(TrackSpan), "_lower/_upper");
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static SerializableLocation SerializedLocation(TrackMarker marker)
+    {
+        MemberCheck.Require(hasMarkerLocation, typeof(TrackMarker), "_location");
+        return ReadSerializedLocation(marker);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static SerializableLocation ReadSerializedLocation(TrackMarker marker)
     {
         if (marker == null)
             throw new ArgumentNullException(nameof(marker));
         return marker._location;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void SetSerializedLocation(TrackMarker marker, SerializableLocation value)
+    {
+        MemberCheck.Require(hasMarkerLocation, typeof(TrackMarker), "_location");
+        ReadSetSerializedLocation(marker, value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void ReadSetSerializedLocation(TrackMarker marker, SerializableLocation value)
     {
         if (marker == null)
             throw new ArgumentNullException(nameof(marker));
@@ -90,24 +102,42 @@ internal static class TrackMarkerAccess
     internal static void InvokeLocationChanged(TrackMarker? marker) =>
         (LocationChangedHandlers(marker) as Action)?.Invoke();
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static SerializableLocation SpanLower(TrackSpan span)
+    {
+        MemberCheck.Require(hasSpanBounds, typeof(TrackSpan), "_lower/_upper");
+        return ReadSpanLower(span);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static SerializableLocation ReadSpanLower(TrackSpan span)
     {
         if (span == null)
             throw new ArgumentNullException(nameof(span));
         return span._lower;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static SerializableLocation SpanUpper(TrackSpan span)
+    {
+        MemberCheck.Require(hasSpanBounds, typeof(TrackSpan), "_lower/_upper");
+        return ReadSpanUpper(span);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static SerializableLocation ReadSpanUpper(TrackSpan span)
     {
         if (span == null)
             throw new ArgumentNullException(nameof(span));
         return span._upper;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void SetSpanBounds(TrackSpan span, SerializableLocation lower, SerializableLocation upper)
+    {
+        MemberCheck.Require(hasSpanBounds, typeof(TrackSpan), "_lower/_upper");
+        ReadSetSpanBounds(span, lower, upper);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void ReadSetSpanBounds(TrackSpan span, SerializableLocation lower, SerializableLocation upper)
     {
         if (span == null)
             throw new ArgumentNullException(nameof(span));
@@ -121,29 +151,70 @@ internal static class TrackMarkerAccess
     [MethodImpl(MethodImplOptions.NoInlining)]
     static TrackMarker? ReadRelativeMarker(TrackRelativePosition relative) => relative._marker;
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static Transform? TargetTransform(TrackRelativePosition relative) => relative.targetTransform;
+    internal static Transform? TargetTransform(TrackRelativePosition relative)
+    {
+        MemberCheck.Require(hasRelativeMembers, typeof(TrackRelativePosition), "targetTransform");
+        return ReadTargetTransform(relative);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static Vector3 TargetOffset(TrackRelativePosition relative) => relative.targetOffset;
+    static Transform? ReadTargetTransform(TrackRelativePosition relative) => relative.targetTransform;
+
+    internal static Vector3 TargetOffset(TrackRelativePosition relative)
+    {
+        MemberCheck.Require(hasRelativeMembers, typeof(TrackRelativePosition), "targetOffset");
+        return ReadTargetOffset(relative);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static float TargetAngle(TrackRelativePosition relative) => relative.targetAngle;
+    static Vector3 ReadTargetOffset(TrackRelativePosition relative) => relative.targetOffset;
+
+    internal static float TargetAngle(TrackRelativePosition relative)
+    {
+        MemberCheck.Require(hasRelativeMembers, typeof(TrackRelativePosition), "targetAngle");
+        return ReadTargetAngle(relative);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool SnapToTerrain(TrackRelativePosition relative) => relative.snapToTerrain;
+    static float ReadTargetAngle(TrackRelativePosition relative) => relative.targetAngle;
 
-    internal static bool FollowsTrackGroup(TrackRelativePosition? relative) =>
-        relative != null && ReadFollowsTrackGroup(relative);
+    internal static bool SnapToTerrain(TrackRelativePosition relative)
+    {
+        MemberCheck.Require(hasRelativeMembers, typeof(TrackRelativePosition), "snapToTerrain");
+        return ReadSnapToTerrain(relative);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool ReadSnapToTerrain(TrackRelativePosition relative) => relative.snapToTerrain;
+
+    internal static bool FollowsTrackGroup(TrackRelativePosition? relative)
+    {
+        if (relative == null)
+            return false;
+        MemberCheck.Require(hasRelativeMembers, typeof(TrackRelativePosition), "targetActiveFollowsTrackGroup");
+        return ReadFollowsTrackGroup(relative);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool ReadFollowsTrackGroup(TrackRelativePosition relative) => relative.targetActiveFollowsTrackGroup;
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool Observing(TrackRelativePosition relative) => relative._observing;
+    internal static bool Observing(TrackRelativePosition relative)
+    {
+        MemberCheck.Require(hasRelativeMembers, typeof(TrackRelativePosition), "_observing");
+        return ReadObserving(relative);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static string? ObservedGroupId(TrackRelativePosition relative) => relative._observedGroupId;
+    static bool ReadObserving(TrackRelativePosition relative) => relative._observing;
+
+    internal static string? ObservedGroupId(TrackRelativePosition relative)
+    {
+        MemberCheck.Require(hasRelativeMembers, typeof(TrackRelativePosition), "_observedGroupId");
+        return ReadObservedGroupId(relative);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string? ReadObservedGroupId(TrackRelativePosition relative) => relative._observedGroupId;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static Action<bool>? SetTargetActiveCallback(TrackRelativePosition relative) => relative._setTargetActive;

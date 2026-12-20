@@ -76,6 +76,7 @@ internal sealed class InspectorLayout(
     RectTransform? refreshButton,
         windowHelpButton;
     string? teleportNameEntry;
+    string teleportNameShown = "";
     TargetIdentity? teleportNameFor;
     TMP_Text?[]? gizmoPlacement;
     GameObject? gizmoDragMessage,
@@ -385,7 +386,7 @@ internal sealed class InspectorLayout(
                     groupNode != null
                         ? (groupNode.Point == null ? "This crossing has no position." : null)
                         : EditReasons.Focus(selected != null, Inspected.FocusUnavailable);
-                var starter = selected != null && selected.Family == StarterPlacements.Family;
+                var starter = selected != null && selected.FamilyId == FamilyId.StarterPlacement;
                 ui.Button(row, "Focus", () =>
                     {
                         if (selected != null)
@@ -759,8 +760,7 @@ internal sealed class InspectorLayout(
 
     string SelectionProblemMarkup =>
         World.SelectionProblem is { } problem ? ScenePatcherUi.ToneMarkup(problem.Text, problem.Tone) : "";
-    string? HoldWarning =>
-        Inspected.Selected?.Handle is GameObject held ? GroupWorld.HoldWarning(held, FollowsGroup) : null;
+    string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected, FollowsGroup);
     bool FollowsGroup => SupportedEdits.FollowsGroup(Inspected.Selected);
 
     internal void DrawOrigin(UIPanelBuilder builder, bool withCategory = false)
@@ -810,24 +810,23 @@ internal sealed class InspectorLayout(
         if (Inspected.Selected is not { } selected)
             return;
         var identity = selected.Identity;
-        if (teleportNameFor == null || !TargetIdentity.SameObject(teleportNameFor, identity))
-        {
-            teleportNameFor = identity;
-            teleportNameEntry = TeleportNameField.Value(selected);
-        }
+        var teleportName = TeleportNameField.Value(selected);
+        if (
+            teleportNameFor == null
+            || !TargetIdentity.SameObject(teleportNameFor, identity)
+            || teleportNameEntry == teleportNameShown
+            || teleportNameEntry?.Trim() == teleportName
+        )
+            teleportNameEntry = teleportName;
+        teleportNameFor = identity;
+        teleportNameShown = teleportName;
         var block = Inspected.ModObject == false ? TeleportNameField.OtherMod : Save.EditBlock;
         ScenePatcherUi.FieldLabel(builder, TeleportNameField.Label);
         builder.HStack(row =>
         {
             if (block != null)
                 ScenePatcherUi
-                    .Line(
-                        row,
-                        ScenePatcherUi.Literal(TeleportNameField.Value(selected)),
-                        TeleportNameField.Label,
-                        block,
-                        30
-                    )
+                    .Line(row, ScenePatcherUi.Literal(teleportName), TeleportNameField.Label, block, 30)
                     .FlexibleWidth();
             else
             {
@@ -927,7 +926,7 @@ internal sealed class InspectorLayout(
             foreach (var note in selected.Notes)
                 ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(note));
         }
-        if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.Family))
+        if (selected.InspectionOnly == null && SceneObjectRules.InFamilies(selected.FamilyId))
         {
             ScenePatcherUi.Section(builder, "Use in the game");
             ScenePatcherUi.PlainLabel(
@@ -947,13 +946,13 @@ internal sealed class InspectorLayout(
         }
         if (TeleportNameField.Shows(selected))
             DrawTeleportName(builder);
-        if (selected.Family == SpawnPoints.Family)
+        if (selected.FamilyId == FamilyId.SpawnPoint)
         {
             ScenePatcherUi.Section(builder, "Use in the game");
             foreach (
                 var use in SpawnPoints.Uses(
                     selected.OtherBindings,
-                    SpawnPointFamily.NativeSpawnCount(),
+                    LiveSceneReads.NativeSpawnCount,
                     SpawnPoints.Rank(selected, Inspected.Inventory?.Entries)
                 )
             )
@@ -988,7 +987,7 @@ internal sealed class InspectorLayout(
         ScenePatcherUi.FieldLabel(builder, "Supported edits");
         foreach (var line in SupportedEdits.Lines(InspectedEdits()))
             ScenePatcherUi.PlainLabel(builder, line);
-        if (ObjectOperations.RefusedEquipment(selected.Family, selected.Refusal))
+        if (ObjectOperations.RefusedEquipment(selected.FamilyId, selected.Refusal))
             ui.ActionRow(
                 builder,
                 new[]
@@ -1002,7 +1001,7 @@ internal sealed class InspectorLayout(
                 },
                 null
             );
-        if (selected.Family == StarterPlacements.Family)
+        if (selected.FamilyId == FamilyId.StarterPlacement)
             DrawUsedBy(builder, selected);
         ScenePatcherUi.Section(builder, "Identity");
         ScenePatcherUi.PlainLabel(
@@ -1138,8 +1137,8 @@ internal sealed class InspectorLayout(
 
     internal static string EnabledText(SceneObservation selected)
     {
-        var own = OwnActivity(selected);
-        var switchedOff = selected.Handle is GameObject shown && GroupWorld.OffThroughProgression(shown);
+        var own = LiveSceneReads.OwnActivity(selected);
+        var switchedOff = LiveSceneReads.SwitchedOffByProgression(selected);
         return own
             ? (
                 switchedOff ? GameSwitchActivity.SwitchedOffByGame
@@ -1185,10 +1184,10 @@ internal sealed class InspectorLayout(
         var target = selected.Handle as GameObject;
         var live = new SupportedEdits.Live
         {
-            Present = selected.Handle is GameObject,
-            Enabled = OwnActivity(selected),
+            Present = selected.Handle is GameObject presentTarget && presentTarget != null,
+            Enabled = LiveSceneReads.OwnActivity(selected),
             HoldsConstructionSegments = Inspected.HoldsConstructionSegments,
-            Starters = NativeSceneObjects.Starters,
+            Starters = LiveSceneReads.Starters,
             DuplicateReason = DuplicatePanel.RuleRefusal(selected),
         };
         if (Inspected.Editable && target != null)
@@ -1196,12 +1195,12 @@ internal sealed class InspectorLayout(
             live.SharedTarget = SharedTarget(selected);
             live.ActivitySwitched =
                 selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup()
-                    ? GroupWorld.ActivityProblemRefusal(target)
+                    ? LiveSceneReads.ActivityProblem(selected)
                 : selected.Identity.Structure == ExistingEquipmentScene.MastStructure
                 || selected.Identity.Structure == ExistingEquipmentScene.BellStructure
                     ? Inspected.ActivityRefusal
                 : null;
-            live.DisableProblem = GroupWorld.DisableProblemRefusal(target);
+            live.DisableProblem = LiveSceneReads.DisableProblem(selected);
         }
         if (
             target != null
@@ -1227,9 +1226,9 @@ internal sealed class InspectorLayout(
         return SupportedEdits.Of(selected, live);
     }
 
-    string? Unavailable(string edit) => SupportedEdits.ReasonOf(InspectedEdits(), edit);
+    string? Unavailable(EditKind edit) => SupportedEdits.Find(InspectedEdits(), edit)?.Reason;
 
-    internal string? EditUnavailable(string edit)
+    internal string? EditUnavailable(EditKind edit)
     {
         Fresh();
         return Unavailable(edit);
@@ -1248,10 +1247,10 @@ internal sealed class InspectorLayout(
         if (Inspected.Selected is not { } selected)
             return;
         var edits = InspectedEdits();
-        var moveBlock = SupportedEdits.ReasonOf(edits, SupportedEdits.Move);
+        var moveBlock = SupportedEdits.Find(edits, EditKind.Move)?.Reason;
         if (moveBlock != null)
             placementMode = SupportedEdits.NumericMode;
-        if (selected.Family == StarterPlacements.Family)
+        if (selected.FamilyId == FamilyId.StarterPlacement)
         {
             var point = Inspected.TrackPoint;
             ScenePatcherUi
@@ -1322,7 +1321,7 @@ internal sealed class InspectorLayout(
                     var modeBlock = SupportedEdits.ModeBlock(
                         edits,
                         i,
-                        !ObjectOperations.RefusedEquipment(selected.Family, selected.Refusal)
+                        !ObjectOperations.RefusedEquipment(selected.FamilyId, selected.Refusal)
                     );
                     segments
                         .AddSegment(
@@ -1344,9 +1343,9 @@ internal sealed class InspectorLayout(
             true
         );
         var block = moveBlock ?? Save.EditBlock;
-        if (placementMode == 0)
+        if (placementMode == SupportedEdits.NumericMode)
             PlacementRows(block, ValueTip);
-        else if (placementMode == 1)
+        else if (placementMode == SupportedEdits.GizmoMode)
         {
             builder.AddSegmentedControlCompact(
                 tools =>
@@ -1401,7 +1400,7 @@ internal sealed class InspectorLayout(
                     + "</style>"
             );
         }
-        else if (placementMode == 2)
+        else if (placementMode == SupportedEdits.SnapMode)
         {
             var offered = World.ChoosingSnap && World.Pending is { } offer ? act.Find(offer.Candidate) : null;
             ScenePatcherUi.Field(
@@ -1556,7 +1555,7 @@ internal sealed class InspectorLayout(
                 ui.LivePresentation.Action(() =>
                     act.Edit(
                         BellSoundPlace,
-                        SupportedEdits.BellSound,
+                        SupportedEdits.NameOf(EditKind.BellSound),
                         SessionEdits.SetCrossingBell(identity, options[index].Identifier)
                     )
                 )();
@@ -1573,7 +1572,7 @@ internal sealed class InspectorLayout(
             ? option.Name + " (" + option.Identifier + ")"
             : option.Name;
 
-    string NoBinding() => Unavailable(SupportedEdits.Binding) ?? ObjectOperations.NoTrackBinding;
+    string NoBinding() => Unavailable(EditKind.Binding) ?? ObjectOperations.NoTrackBinding;
 
     internal string BindingUnavailable()
     {
@@ -1581,7 +1580,7 @@ internal sealed class InspectorLayout(
         return NoBinding();
     }
 
-    internal bool HoldsBinding => Inspected.Selected is { } selected && SupportedEdits.HoldsBinding(selected.Family);
+    internal bool HoldsBinding => Inspected.Selected is { } selected && SupportedEdits.HoldsBinding(selected.FamilyId);
     internal string? CoveragePickBlock =>
         ChoiceBlock ?? Save.EditBlock ?? (World.SelectionAvailable ? null : "World selection is unavailable.");
 
@@ -1662,7 +1661,7 @@ internal sealed class InspectorLayout(
     {
         if (Inspected.Selected?.Identity is not { } identity)
             return;
-        var block = Save.EditBlock ?? Unavailable(SupportedEdits.PadLength);
+        var block = Save.EditBlock ?? Unavailable(EditKind.PadLength);
         var canClear = false;
         if (block == null)
             canClear = Inspected.HasPadLength;
@@ -1885,7 +1884,7 @@ internal sealed class InspectorLayout(
             ui.ReferenceField(builder, reference);
         markerIdPanel.Draw(builder, selected);
         ScenePatcherUi.Section(builder, "Starting cars");
-        var wreckBlock = Unavailable(SupportedEdits.Wreck) ?? block;
+        var wreckBlock = Unavailable(EditKind.Wreck) ?? block;
         var identity = selected.Identity;
         var wreckRow = builder
             .HStack(row =>
@@ -2522,10 +2521,10 @@ internal sealed class InspectorLayout(
             case InspectorTab.Placement:
                 if (IsPad)
                     return Array.Empty<UiAct>();
-                block = (selected == null ? null : Unavailable(SupportedEdits.Move)) ?? block;
+                block = (selected == null ? null : Unavailable(EditKind.Move)) ?? block;
                 if (selected != null && SupportedEdits.PlacementModes(selected).Count == 0)
                     return Array.Empty<UiAct>();
-                if (placementMode == 0)
+                if (placementMode == SupportedEdits.NumericMode)
                 {
                     return new[]
                     {
@@ -2561,9 +2560,9 @@ internal sealed class InspectorLayout(
                         default(UiAct),
                     };
                 }
-                if (placementMode == 1)
+                if (placementMode == SupportedEdits.GizmoMode)
                     return Array.Empty<UiAct>();
-                if (placementMode == 2)
+                if (placementMode == SupportedEdits.SnapMode)
                 {
                     var unavailable = block ?? (World.SnapAvailable ? null : "Snapping is unavailable.");
                     var unprepared = unavailable
@@ -2702,8 +2701,8 @@ internal sealed class InspectorLayout(
             }
             default:
             {
-                var enabled = OwnActivity(selected);
-                var activity = selected == null ? null : Unavailable(SupportedEdits.Activity);
+                var enabled = LiveSceneReads.OwnActivity(selected);
+                var activity = selected == null ? null : Unavailable(EditKind.Activity);
                 var acts = new[]
                 {
                     ScenePatcherUi.Slot(
@@ -2941,18 +2940,6 @@ internal sealed class InspectorLayout(
             ? EditReasons.ControllerNoClearActivity
         : ObjectOperations.EditsCoverage(Inspected.Selected?.Identity) ? EditReasons.CrossingNoClearActivity
         : null;
-
-    internal static bool OwnActivity(SceneObservation? observation)
-    {
-        return observation?.Handle is GameObject target
-            && target != null
-            && (
-                SceneObjectRules.InFamilies(observation.Family)
-                || observation.Family == ExistingEquipmentScene.MastFamily
-                    ? observation.Enabled
-                    : GroupWorld.ProgressionEnabled(target) ?? target.activeSelf
-            );
-    }
 
     static double[] EnteredRotation(double x, double y, double z)
     {

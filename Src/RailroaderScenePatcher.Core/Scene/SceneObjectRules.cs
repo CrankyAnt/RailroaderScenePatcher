@@ -165,33 +165,120 @@ public sealed class SceneObjectVerdict
     public string Path { get; }
     public GroupDisposition Disposition { get; }
     public string? Reason { get; }
-    public string? Category { get; internal set; }
-    public string? Kind { get; internal set; }
+    public SceneCategory? Category { get; internal set; }
+    public SceneKind? Kind { get; internal set; }
     public BridgeKind Bridge { get; internal set; }
     public bool Crossbuck { get; internal set; }
     public string? PadMarkerId { get; internal set; }
     public bool HoldsTrackMarkers { get; internal set; }
 }
 
+public enum SceneCategory
+{
+    Stations,
+    Platform,
+    Lights,
+    Signs,
+    GradeCrossing,
+    Bridge,
+    StorageDisplay,
+    Water,
+    IndustryProps,
+    LoadingDocks,
+    TracksideProps,
+    OtherProps,
+    Unclassified,
+    TrackMarker,
+    TrackSpan,
+    SpawnPoint,
+    StarterPlacement,
+    StationMapIcon,
+}
+
+public enum SceneKind
+{
+    Depots,
+    FlagStops,
+    LampPosts,
+    Spotlights,
+    Mileposts,
+    LocationSigns,
+    StationSigns,
+    YardLimitSigns,
+    CtcSigns,
+    SpeedSigns,
+    TextSigns,
+    PaintedSigns,
+    WhistleSigns,
+    OtherSigns,
+    CrossingsWithSignals,
+    CrossingsWithoutSignals,
+    RailBridges,
+    RoadBridges,
+    LakeSurfaces,
+    StoragePiles,
+    LogPonds,
+}
+
+public static class SceneObjectKinds
+{
+    public static string Name(SceneKind kind) =>
+        kind switch
+        {
+            SceneKind.Depots => "Depots",
+            SceneKind.FlagStops => "Flag stops",
+            SceneKind.LampPosts => "Lamp posts",
+            SceneKind.Spotlights => "Spotlights",
+            SceneKind.Mileposts => "Mileposts",
+            SceneKind.LocationSigns => "Location signs",
+            SceneKind.StationSigns => "Station signs",
+            SceneKind.YardLimitSigns => "Yard limit signs",
+            SceneKind.CtcSigns => "CTC signs",
+            SceneKind.SpeedSigns => "Speed signs",
+            SceneKind.TextSigns => "Text signs",
+            SceneKind.PaintedSigns => "Painted signs",
+            SceneKind.WhistleSigns => "Whistle signs",
+            SceneKind.OtherSigns => "Other signs",
+            SceneKind.CrossingsWithSignals => "Crossings with signals",
+            SceneKind.CrossingsWithoutSignals => "Crossings without signals",
+            SceneKind.RailBridges => "Rail bridges",
+            SceneKind.RoadBridges => "Road bridges",
+            SceneKind.LakeSurfaces => "Lake surfaces",
+            SceneKind.StoragePiles => "Storage piles",
+            SceneKind.LogPonds => "Log ponds",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
+    internal static string Listed(SceneCategory category, SceneKind? kind) =>
+        SceneObjectCategories.Name(category) + (kind is { } known ? " / " + Name(known) : "");
+}
+
 public static class SceneObjectCategories
 {
-    public const string Stations = "Stations",
-        Platform = "Platform",
-        Lights = "Lights",
-        Signs = "Signs",
-        GradeCrossing = "Grade crossing",
-        Bridge = "Bridge",
-        StorageDisplay = "Storage display",
-        Water = "Water",
-        IndustryProps = "Industry props",
-        LoadingDocks = "Loading docks",
-        TracksideProps = "Trackside props",
-        OtherProps = "Other props",
-        Unclassified = "Unclassified";
-    public const string RailBridges = "Rail bridges",
-        RoadBridges = "Road bridges";
-    public const string BridgeFamily = "Bridge",
-        ConstructionFamily = "Bridge construction scenery";
+    public static string Name(SceneCategory category) =>
+        category switch
+        {
+            SceneCategory.Stations => "Stations",
+            SceneCategory.Platform => "Platform",
+            SceneCategory.Lights => "Lights",
+            SceneCategory.Signs => "Signs",
+            SceneCategory.GradeCrossing => "Grade crossing",
+            SceneCategory.Bridge => "Bridge",
+            SceneCategory.StorageDisplay => "Storage display",
+            SceneCategory.Water => "Water",
+            SceneCategory.IndustryProps => "Industry props",
+            SceneCategory.LoadingDocks => "Loading docks",
+            SceneCategory.TracksideProps => "Trackside props",
+            SceneCategory.OtherProps => "Other props",
+            SceneCategory.Unclassified => "Unclassified",
+            SceneCategory.TrackMarker => "Track marker",
+            SceneCategory.TrackSpan => SceneFamilies.TrackSpan,
+            SceneCategory.SpawnPoint => SceneFamilies.SpawnPoint,
+            SceneCategory.StarterPlacement => "Starter placement",
+            SceneCategory.StationMapIcon => SceneFamilies.StationMapIcon,
+            _ => throw new ArgumentOutOfRangeException(nameof(category)),
+        };
+
     internal static readonly IReadOnlyList<string> WithoutFunction = Array.AsReadOnly(
         new[] { "World/Large Scenery/Almond/Cube" }
     );
@@ -199,10 +286,7 @@ public static class SceneObjectCategories
 
 public static class SceneObjectRules
 {
-    public const string Family = "Scene object",
-        ChildFamily = "Child object";
-
-    public static bool InFamilies(string family) => family == Family || family == ChildFamily;
+    public static bool InFamilies(FamilyId family) => family is FamilyId.SceneObject or FamilyId.ChildObject;
 
     public const string WorldRoot = "World";
     public const string MapLabels = "Map Labels",
@@ -428,7 +512,7 @@ public static class SceneObjectRules
                 )
             )
                 continue;
-            var found = ClassOf(verdict.Node, Family, false, evidence);
+            var found = ClassOf(verdict.Node, FamilyId.SceneObject, false, evidence);
             if (found.Recognised || verdict.Disposition == GroupDisposition.Group)
             {
                 verdict.Category = found.Category;
@@ -441,42 +525,27 @@ public static class SceneObjectRules
     }
 
     public static SceneClass ClassOf(IHierarchyNode? node, ISceneEvidence? evidence = null) =>
-        ClassOf(node, Family, false, evidence);
+        ClassOf(node, FamilyId.SceneObject, false, evidence);
 
     internal static SceneClass? BridgeClass(BridgeKind bridge) =>
         bridge switch
         {
-            BridgeKind.Rail => new SceneClass(
-                SceneObjectCategories.Bridge,
-                SceneObjectCategories.RailBridges,
-                bridge: bridge
-            ),
-            BridgeKind.Road => new SceneClass(
-                SceneObjectCategories.Bridge,
-                SceneObjectCategories.RoadBridges,
-                bridge: bridge
-            ),
+            BridgeKind.Rail => new SceneClass(SceneCategory.Bridge, SceneKind.RailBridges, bridge: bridge),
+            BridgeKind.Road => new SceneClass(SceneCategory.Bridge, SceneKind.RoadBridges, bridge: bridge),
             _ => null,
         };
 
     public static SceneClass ClassOf(SceneObservation row, IHierarchyNode? node, ISceneEvidence? evidence = null) =>
-        row.Category != null
-            ? SceneClassification.Class(row.Category, row.Kind)
+        row.Category is { } category
+            ? SceneClassification.Class(category, row.Kind, row.Bridge)
             : BridgeClass(row.Bridge)
-                ?? ClassOf(node, row.Family, row.HolderPath != null || row.PatcherOwnedSpan, evidence);
+                ?? ClassOf(node, row.FamilyId, row.HolderPath != null || row.PatcherOwnedSpan, evidence);
 
     public const string TextSynchronizer = "Helpers.TextSynchronizer";
     public const string CircleMask = "Map.Runtime.MaskComponents.CircleMapMask";
     const string StorageSynchronizer = "Scenery.BulkIndustryStorageSynchronizer",
         Light = "UnityEngine.Light";
-    const string StationSigns = "Station signs",
-        YardLimitSigns = "Yard limit signs",
-        CtcSigns = "CTC signs";
-    const string SpeedSigns = "Speed signs",
-        TextSigns = "Text signs",
-        PaintedSigns = "Painted signs",
-        WhistleSigns = "Whistle signs",
-        TextRenderer = "TMPro.TextMeshPro";
+    const string TextRenderer = "TMPro.TextMeshPro";
 
     public static bool LocationSign(IHierarchyNode node) =>
         node.Components.Contains(RendererCuller)
@@ -486,12 +555,12 @@ public static class SceneObjectRules
     static SceneClass? OwnSign(IHierarchyNode node)
     {
         if (LocationSign(node))
-            return SceneClassification.Class(SceneObjectCategories.Signs, SceneClassification.LocationSigns);
+            return SceneClassification.Class(SceneCategory.Signs, SceneKind.LocationSigns);
         var own = node.Components;
         if (own.Contains(TextSynchronizer) && !String.IsNullOrWhiteSpace(node.SynchronizedText))
         {
             if (!own.Contains(Marker) && !HoldsGroundMask(own))
-                return SceneClassification.Class(SceneObjectCategories.Signs, StationSigns);
+                return SceneClassification.Class(SceneCategory.Signs, SceneKind.StationSigns);
             if (
                 own.Contains(Marker)
                 && node.MarkerType == "Generic"
@@ -499,7 +568,7 @@ public static class SceneObjectRules
                 && !HoldsGroundMask(own)
                 && Int32.TryParse(node.SynchronizedText, NumberStyles.None, CultureInfo.InvariantCulture, out _)
             )
-                return SceneClassification.Class(SceneObjectCategories.Signs, SpeedSigns);
+                return SceneClassification.Class(SceneCategory.Signs, SceneKind.SpeedSigns);
         }
         return own.Contains(Marker) && node.MarkerType == "Generic" ? MarkerSign(node) : null;
     }
@@ -516,25 +585,25 @@ public static class SceneObjectRules
             return null;
         var painted = !types.Contains(TextRenderer);
         if (painted && node.Parent != null && Crossing(node.Parent))
-            return SceneClassification.Class(SceneObjectCategories.Signs, WhistleSigns);
+            return SceneClassification.Class(SceneCategory.Signs, SceneKind.WhistleSigns);
         return SceneClassification.Class(
-            SceneObjectCategories.Signs,
-            WordKind(node) ?? (painted ? PaintedSigns : TextSigns)
+            SceneCategory.Signs,
+            WordKind(node) ?? (painted ? SceneKind.PaintedSigns : SceneKind.TextSigns)
         );
     }
 
-    static readonly (string Kind, string[] Words)[] SignWords =
+    static readonly (SceneKind Kind, string[] Words)[] SignWords =
     {
-        (StationSigns, new[] { "station", "sign" }),
-        (YardLimitSigns, new[] { "yard", "limit" }),
-        (CtcSigns, new[] { "ctc" }),
+        (SceneKind.StationSigns, new[] { "station", "sign" }),
+        (SceneKind.YardLimitSigns, new[] { "yard", "limit" }),
+        (SceneKind.CtcSigns, new[] { "ctc" }),
     };
     static readonly Regex WordBreak = new Regex(
         "[^A-Za-z]+|(?<=[a-z])(?=[A-Z])",
         RegexOptions.Compiled | RegexOptions.CultureInvariant
     );
 
-    internal static string? WordKind(IHierarchyNode node)
+    internal static SceneKind? WordKind(IHierarchyNode node)
     {
         var texts = new List<string>();
         var names = new List<string>();
@@ -554,7 +623,7 @@ public static class SceneObjectRules
             CollectBoardStrings(child, texts, names);
     }
 
-    static string? WordKind(IEnumerable<string> strings)
+    static SceneKind? WordKind(IEnumerable<string> strings)
     {
         foreach (var s in strings)
         {
@@ -566,9 +635,9 @@ public static class SceneObjectRules
         return null;
     }
 
-    static SceneClass? StationMarker(IHierarchyNode? node, string family, ISceneEvidence? evidence)
+    static SceneClass? StationMarker(IHierarchyNode? node, FamilyId family, ISceneEvidence? evidence)
     {
-        if (family != SceneFamilies.TrackMarker || node == null || evidence == null)
+        if (family != FamilyId.TrackMarker || node == null || evidence == null)
             return null;
         var traits = SceneTraits.Of(node, evidence, relations: false);
         return traits.StationProp ? TraitRules.Station(traits) : null;
@@ -578,25 +647,25 @@ public static class SceneObjectRules
     {
         var own = node.Components;
         if (own.Contains(CrossingController))
-            return SceneClassification.Class(SceneObjectCategories.GradeCrossing, null);
+            return SceneClassification.Class(SceneCategory.GradeCrossing, null);
         if (own.Contains(LakeSurface))
-            return SceneClassification.Class(SceneObjectCategories.Water, SceneClassification.LakeSurfaces);
+            return SceneClassification.Class(SceneCategory.Water, SceneKind.LakeSurfaces);
         return BridgeClass(BridgeOf(node)) ?? OwnSign(node);
     }
 
-    static SceneClass? FamilyClass(string family, bool crossingSpan)
+    static SceneClass? FamilyClass(FamilyId family, bool crossingSpan)
     {
-        var descriptor = FamilyDescriptors.ByName(family);
+        var descriptor = FamilyDescriptors.ById(family);
         if (descriptor == null)
             return null;
         if (descriptor.Id == FamilyId.TrackSpan)
             return SceneClassification.Class(
-                crossingSpan ? SceneObjectCategories.GradeCrossing : SceneFamilies.TrackSpan,
+                crossingSpan ? SceneCategory.GradeCrossing : SceneCategory.TrackSpan,
                 null
             );
         return descriptor.SceneCategory == null
             ? null
-            : SceneClassification.Class(descriptor.SceneCategory, descriptor.SceneKind);
+            : SceneClassification.Class(descriptor.SceneCategory.Value, descriptor.SceneKind);
     }
 
     public static SceneClass? SeparatePartClass(SceneClass? complex, SceneClass? own) =>
@@ -604,18 +673,18 @@ public static class SceneObjectRules
 
     public static SceneClass ClassOf(
         IHierarchyNode? node,
-        string family,
+        FamilyId family,
         bool crossingSpan,
         ISceneEvidence? evidence = null
     )
     {
         var unpatched = node == null ? null : UnpatchedState.Of(node);
         var found = OwnOrFallbackClass(unpatched, family, crossingSpan, evidence);
-        if (found.Category != SceneObjectCategories.GradeCrossing || found.Kind != null || unpatched == null)
+        if (found.Category != SceneCategory.GradeCrossing || found.Kind != null || unpatched == null)
             return found;
         return SceneClassification.Class(
-            SceneObjectCategories.GradeCrossing,
-            Signalled(unpatched) ? SceneClassification.ProtectedCrossings : SceneClassification.UnprotectedCrossings
+            SceneCategory.GradeCrossing,
+            Signalled(unpatched) ? SceneKind.CrossingsWithSignals : SceneKind.CrossingsWithoutSignals
         );
     }
 
@@ -636,7 +705,7 @@ public static class SceneObjectRules
 
     static SceneClass OwnOrFallbackClass(
         IHierarchyNode? node,
-        string family,
+        FamilyId family,
         bool crossingSpan,
         ISceneEvidence? evidence
     )
@@ -651,23 +720,23 @@ public static class SceneObjectRules
         var types = SerializedTypes(node);
         var scenery = InFamilies(family);
         if (scenery && types.Contains(LogPond))
-            return SceneClassification.Class(SceneObjectCategories.StorageDisplay, SceneClassification.LogPonds);
+            return SceneClassification.Class(SceneCategory.StorageDisplay, SceneKind.LogPonds);
         if (scenery && (types.Contains(StoragePile) || types.Contains(StorageSynchronizer)))
-            return SceneClassification.Class(SceneObjectCategories.StorageDisplay, SceneClassification.StoragePiles);
+            return SceneClassification.Class(SceneCategory.StorageDisplay, SceneKind.StoragePiles);
         if (node.Components.Contains(Light) || scenery && HoldsOnlyLights(node))
             return TraitRules.Lights(SceneTraits.Of(node, evidence, relations: false));
         if (scenery)
         {
             var parent = node.Parent;
             if (parent != null && Unprotected(parent) && Crossbuck(node))
-                return SceneClassification.Class(SceneObjectCategories.GradeCrossing, null);
+                return SceneClassification.Class(SceneCategory.GradeCrossing, null);
             var signs = node.Children.Where(child => child.Serialized).Select(OwnSign).ToArray();
             if (signs.Length != 0 && signs.All(sign => sign != null))
             {
                 var kinds = signs.Select(sign => sign?.Kind).Distinct().ToArray();
                 return SceneClassification.Class(
-                    SceneObjectCategories.Signs,
-                    kinds.Length == 1 ? kinds[0] : SceneClassification.OtherSigns
+                    SceneCategory.Signs,
+                    kinds.Length == 1 ? kinds[0] : SceneKind.OtherSigns
                 );
             }
         }
@@ -692,17 +761,15 @@ public static class SceneObjectRules
             );
     }
 
-    public static string CrossingKind(string family) =>
-        family == SceneFamilies.CrossingController
-            ? SceneClassification.ProtectedCrossings
-            : SceneClassification.UnprotectedCrossings;
+    public static SceneKind CrossingKind(FamilyId family) =>
+        family == FamilyId.CrossingController ? SceneKind.CrossingsWithSignals : SceneKind.CrossingsWithoutSignals;
 
     public static bool SpanListed(bool serialized, bool patcherOwned, bool crossingHeld) =>
         serialized || patcherOwned || crossingHeld;
 
     public const string CrossingCoverageRoot = "CrankyAnt Scene Patcher crossing coverage";
 
-    public static bool SpanWithoutRow(SceneObservation? row) => row?.Family == SceneFamilies.TrackSpan;
+    public static bool SpanWithoutRow(SceneObservation? row) => row?.FamilyId == FamilyId.TrackSpan;
 
     static IEnumerable<(IHierarchyNode, string)> Roots(IHierarchyNode category, string categoryPath)
     {
@@ -958,8 +1025,8 @@ public static class SceneObjectRules
                 verdicts.Add(
                     new SceneObjectVerdict(child, at, GroupDisposition.Group)
                     {
-                        Category = SceneObjectCategories.GradeCrossing,
-                        Kind = SceneClassification.UnprotectedCrossings,
+                        Category = SceneCategory.GradeCrossing,
+                        Kind = SceneKind.CrossingsWithoutSignals,
                         Crossbuck = true,
                         PadMarkerId = pad,
                     }

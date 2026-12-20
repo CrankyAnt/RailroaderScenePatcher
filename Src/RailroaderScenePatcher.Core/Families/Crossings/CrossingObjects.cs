@@ -25,7 +25,6 @@ public sealed class CrossingObjectScene : SceneTargetHandler
     public const string Structure = "crossing-object-v1",
         ComponentType = "UnityEngine.Transform",
         RequiredVersion = "0.5.0";
-    public const string Family = "Crossing without signals";
     public const string NoEdits =
         "You can't edit this crossing as a whole. Edit its crossbucks and crossing pads separately.";
     public const string NoRelationships =
@@ -76,7 +75,7 @@ public sealed class CrossingObjectScene : SceneTargetHandler
             )
             .ToArray();
         var crossings = new Dictionary<object, List<string>>();
-        foreach (var pad in members.Where(e => e.Family == SceneFamilies.CrossingPad))
+        foreach (var pad in members.Where(e => e.FamilyId == FamilyId.CrossingPad))
         {
             var holder = holderOf == null ? below : holderOf(pad.Handle);
             if (holder == null)

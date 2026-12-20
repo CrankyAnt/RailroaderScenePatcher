@@ -51,9 +51,9 @@ static class ModObjectCrossingTests
         return null;
     }
 
-    static void InFixture(string path, string family) =>
+    static void InFixture(string path, FamilyId family) =>
         Assert(
-            Map.Objects.Count(o => o.Listed && o.Path == path && o.Family == family) == 1,
+            Map.Objects.Count(o => o.Listed && o.Path == path && o.FamilyId == family) == 1,
             "The base-game map fixture lists " + path + " once as a " + family
         );
 
@@ -415,9 +415,9 @@ static class ModObjectCrossingTests
 
     internal static void Run()
     {
-        InFixture(CrossingPath, SceneFamilies.CrossingController);
+        InFixture(CrossingPath, FamilyId.CrossingController);
         foreach (var pad in PadNames)
-            InFixture(CrossingPath + "/" + pad, SceneFamilies.CrossingPad);
+            InFixture(CrossingPath + "/" + pad, FamilyId.CrossingPad);
         ADuplicatedCrossingStartsWithItsOwnEmptyDetection();
         DetectionOfTheDuplicateTriggersOnlyTheDuplicate();
         EditsOfTheDuplicatePreviewAsTheyApply();
@@ -754,7 +754,7 @@ static class ModObjectCrossingTests
                 ("[\"Mnew1\",7,\"Mnew3\"]", ModObjects.PartMarkerIdsShape),
                 (
                     "[\"Mnew1\",\"Mpad2\",\"Mnew3\"]",
-                    ReplacementMarkerIds.UsedBy("Mpad2", CrossingPath + "/Crossing Pad 2")
+                    ReplacementMarkerIds.UsedBy("Mpad2", new MarkerIdUser(CrossingPath + "/Crossing Pad 2")).Text
                 ),
             }
         )
@@ -1162,7 +1162,7 @@ static class ModObjectCrossingTests
         new SceneObservation(
             new object(),
             new TargetIdentity(Scene, path, SceneObjects.ComponentType, SceneObjects.Structure, padMarkerId),
-            SceneObjectRules.Family,
+            FamilyId.SceneObject,
             true,
             new double[] { 0, 0, 0 },
             Upright,
@@ -1170,14 +1170,14 @@ static class ModObjectCrossingTests
             Array.Empty<string>(),
             Array.Empty<string>(),
             "Fixed placement",
-            new SceneObservationDetails { Category = SceneObjectCategories.GradeCrossing, Crossbuck = true }
+            new SceneObservationDetails { Category = SceneCategory.GradeCrossing, Crossbuck = true }
         );
 
     static SceneObservation PadRow(string path, string markerId, string? replacedBy = null) =>
         new SceneObservation(
             new object(),
             PadId(path),
-            SceneFamilies.CrossingPad,
+            FamilyId.CrossingPad,
             true,
             new double[] { 0, 0, 0 },
             Upright,

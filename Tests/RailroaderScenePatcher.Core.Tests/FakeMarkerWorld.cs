@@ -108,7 +108,7 @@ sealed class FakeMarkerInspection : FakeInspectionScene
                 return new SceneObservation(
                     m,
                     new TargetIdentity("BushnellWhittier", o.Key, "Track.TrackMarker", TrackMarkerScene.Structure),
-                    "Generic track marker",
+                    FamilyId.TrackMarker,
                     m.Active,
                     world.Position(m),
                     world.Rotation(m),
@@ -497,13 +497,14 @@ class FakeMarkerWorld : ITrackMarkerWorld
                 bucket.Remove(m.Id);
     }
 
-    public IReadOnlyList<string> IdUsers(string id, object except)
+    public IReadOnlyList<MarkerIdUser> IdUsers(string id, object except)
     {
         var users = Objects
             .SelectMany(o =>
                 o.Value.Cast<FakeMarker>().Where(m => m.Id == id && !ReferenceEquals(m, except)).Select(m => o.Key)
             )
             .OrderBy(n => n, StringComparer.Ordinal)
+            .Select(n => new MarkerIdUser(n))
             .ToList();
         foreach (var bucket in Buckets.Values)
             if (
@@ -512,9 +513,9 @@ class FakeMarkerWorld : ITrackMarkerWorld
                 && !(entry.owner is FakeMarker owner && Objects.Values.Any(v => v.Contains(owner)))
             )
                 users.Add(
-                    entry.owner is FakeMarker named && Unloaded.TryGetValue(named, out var name)
-                        ? name
-                        : ReplacementMarkerIds.ForeignOwner
+                    new MarkerIdUser(
+                        entry.owner is FakeMarker named && Unloaded.TryGetValue(named, out var name) ? name : null
+                    )
                 );
         return users;
     }

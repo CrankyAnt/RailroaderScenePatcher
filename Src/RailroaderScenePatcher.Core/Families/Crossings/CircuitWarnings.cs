@@ -14,22 +14,106 @@ public enum CircuitWarningKind
     NotChecked,
 }
 
+public enum UncheckedCircuitPart
+{
+    None,
+    IslandOffRoute,
+    ApproachOffRoute,
+    Pads,
+    Roads,
+    PadsAndRoads,
+    LightsWarningTime,
+    Circuit,
+}
+
 public sealed class CircuitWarning
 {
-    internal CircuitWarning(CircuitWarningKind kind, string text)
+    internal CircuitWarning(CircuitWarningKind kind)
     {
         Kind = kind;
-        Text = text;
     }
 
     public CircuitWarningKind Kind { get; }
-    internal string Text { get; }
+    public UncheckedCircuitPart Unchecked { get; internal set; }
+    internal string? Reason { get; set; }
+    internal (double From, double To) Island { get; set; }
     public (double From, double To)? MissedPad { get; internal set; }
     public (double From, double To)? MissedRoad { get; internal set; }
-    public string? Role { get; internal set; }
+    public CircuitRole Role { get; internal set; }
     public double Length { get; internal set; }
     public double Needed { get; internal set; }
+    internal double WarningTime { get; set; }
     public int LineSpeed { get; internal set; }
+    internal bool TrackSetsSpeed { get; set; }
+
+    internal string Text =>
+        Kind switch
+        {
+            CircuitWarningKind.IslandMisses => MissesText,
+            CircuitWarningKind.ApproachShort => ShortText,
+            _ => UncheckedText,
+        };
+
+    string RoleCaption => CircuitCoverage.RoleCaption(CircuitCoverage.Key(Role));
+
+    string MissesText =>
+        "The island span ("
+        + Range(Island)
+        + " along the circuit route) doesn't cover "
+        + String.Join(
+            " or ",
+            new[]
+            {
+                MissedPad is { } pad ? "the crossing pad (" + Range(pad) + ")" : null,
+                MissedRoad is { } road ? "the road (" + Range(road) + ")" : null,
+            }.Where(part => part != null)
+        )
+        + ". The gates can rise while a car stands on that part of the road. Move or resize the island span to cover it.";
+
+    string ShortText =>
+        RoleCaption
+        + " is "
+        + Meters(Length)
+        + " long. It needs another "
+        + Meters(Needed - Length)
+        + ". A train at line speed travels "
+        + Meters(Needed)
+        + " during the lights warning time of "
+        + DisplayText.Number(Math.Round(WarningTime, 1))
+        + " s. The check uses "
+        + LineSpeed
+        + " mph "
+        + (
+            TrackSetsSpeed
+                ? "because it's the lowest speed limit on the span."
+                : "as the default for track without a speed limit of its own."
+        )
+        + " At that speed, the crossing warns too late. To extend this approach span, click "
+        + (Role == CircuitRole.ApproachA ? "Pick start" : "Pick end")
+        + ", click the track farther from the crossing, then click Confirm.";
+
+    string UncheckedText =>
+        Unchecked switch
+        {
+            UncheckedCircuitPart.IslandOffRoute =>
+                "The island span doesn't lie on the circuit route, so the patcher didn't check whether it covers the crossing pad and the road.",
+            UncheckedCircuitPart.ApproachOffRoute => RoleCaption
+                + " doesn't lie on the circuit route, so the patcher didn't check whether it's long enough.",
+            UncheckedCircuitPart.Pads => Unread("crossing pads"),
+            UncheckedCircuitPart.Roads => Unread("roads"),
+            UncheckedCircuitPart.PadsAndRoads => Unread("crossing pads and roads"),
+            UncheckedCircuitPart.LightsWarningTime =>
+                "The patcher couldn't read the crossing's lights warning time, so it didn't check whether the approach spans are long enough.",
+            _ => "The patcher couldn't check this circuit for warnings: " + Reason,
+        };
+
+    static string Unread(string what) =>
+        "The patcher couldn't read the " + what + ", so it didn't check whether the island span covers them.";
+
+    static string Range((double From, double To) at) =>
+        DisplayText.Number(Math.Round(at.From, 1)) + " to " + Meters(at.To);
+
+    static string Meters(double value) => DisplayText.Number(Math.Round(value, 1)) + " m";
 }
 
 public static class CircuitWarnings
@@ -49,82 +133,36 @@ public static class CircuitWarnings
         var found = new List<CircuitWarning>();
         var island = Stretch(route, ranges[1]);
         if (island == null)
-            found.Add(
-                Unchecked(
-                    "The island span doesn't lie on the circuit route, so the patcher didn't check whether it covers the crossing pad and the road."
-                )
-            );
+            found.Add(Unchecked(UncheckedCircuitPart.IslandOffRoute));
         else
         {
             if (pads == null || roads == null)
                 found.Add(
                     Unchecked(
-                        "The patcher couldn't read the "
-                            + (
-                                roads != null ? "crossing pads"
-                                : pads != null ? "roads"
-                                : "crossing pads and roads"
-                            )
-                            + ", so it didn't check whether the island span covers them."
+                        roads != null ? UncheckedCircuitPart.Pads
+                        : pads != null ? UncheckedCircuitPart.Roads
+                        : UncheckedCircuitPart.PadsAndRoads
                     )
                 );
-            var missed = new List<string>();
-            (double From, double To)? missedPad = null,
-                missedRoad = null;
-            var pad = (pads ?? Enumerable.Empty<RoutePad>())
-                .Select(p => new { Pad = p, Along = route.Coordinate(p.At) })
-                .Where(p => p.Along != null)
-                .OrderBy(p => p.Pad.Away)
-                .FirstOrDefault();
-            if (pad is { Along: double along } && !Covers(island.Value, along, pad.Pad.Width))
-            {
-                missedPad = Extent(along, pad.Pad.Width);
-                missed.Add("the crossing pad (" + Range(missedPad.Value.From, missedPad.Value.To) + ")");
-            }
-            var road = (roads ?? Enumerable.Empty<RoadCrossing>())
-                .Where(r => r.Along >= 0 && r.Along <= route.Length)
-                .OrderBy(r => r.Away)
-                .FirstOrDefault();
+            var missed = new CircuitWarning(CircuitWarningKind.IslandMisses) { Island = island.Value };
+            if (IslandProposal.NearestPad(route, pads) is { } pad && !Covers(island.Value, pad.Along, pad.Pad.Width))
+                missed.MissedPad = Extent(pad.Along, pad.Pad.Width);
+            var road = IslandProposal.NearestRoad(route, roads);
             if (road != null && !Covers(island.Value, road.Along, road.Footprint))
-            {
-                missedRoad = Extent(road.Along, road.Footprint);
-                missed.Add("the road (" + Range(missedRoad.Value.From, missedRoad.Value.To) + ")");
-            }
-            if (missed.Count > 0)
-                found.Add(
-                    new CircuitWarning(
-                        CircuitWarningKind.IslandMisses,
-                        "The island span ("
-                            + Range(island.Value.From, island.Value.To)
-                            + " along the circuit route) doesn't cover "
-                            + String.Join(" or ", missed)
-                            + ". The gates can rise while a car stands on that part of the road. Move or resize the island span to cover it."
-                    )
-                    {
-                        MissedPad = missedPad,
-                        MissedRoad = missedRoad,
-                    }
-                );
+                missed.MissedRoad = Extent(road.Along, road.Footprint);
+            if (missed.MissedPad != null || missed.MissedRoad != null)
+                found.Add(missed);
         }
         if (lightsWarningTime is not double time)
-            found.Add(
-                Unchecked(
-                    "The patcher couldn't read the crossing's lights warning time, so it didn't check whether the approach spans are long enough."
-                )
-            );
+            found.Add(Unchecked(UncheckedCircuitPart.LightsWarningTime));
         else if (time > 0)
         {
-            foreach (var role in new[] { 0, 2 })
+            foreach (var role in new[] { CircuitRole.ApproachA, CircuitRole.ApproachB })
             {
-                var approach = Stretch(route, ranges[role]);
+                var approach = Stretch(route, ranges[(int)role]);
                 if (approach == null)
                 {
-                    found.Add(
-                        Unchecked(
-                            CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role])
-                                + " doesn't lie on the circuit route, so the patcher didn't check whether it's long enough."
-                        )
-                    );
+                    found.Add(Unchecked(UncheckedCircuitPart.ApproachOffRoute, role));
                     continue;
                 }
                 var length = approach.Value.To - approach.Value.From;
@@ -138,34 +176,14 @@ public static class CircuitWarnings
                 if (length >= needed - Tolerance)
                     continue;
                 found.Add(
-                    new CircuitWarning(
-                        CircuitWarningKind.ApproachShort,
-                        CircuitCoverage.RoleCaption(CircuitCoverage.Roles[role])
-                            + " is "
-                            + Meters(length)
-                            + " long. It needs another "
-                            + Meters(needed - length)
-                            + ". A train at line speed travels "
-                            + Meters(needed)
-                            + " during the lights warning time of "
-                            + DisplayText.Number(Math.Round(time, 1))
-                            + " s. The check uses "
-                            + speed
-                            + " mph "
-                            + (
-                                ownLimit
-                                    ? "because it's the lowest speed limit on the span."
-                                    : "as the default for track without a speed limit of its own."
-                            )
-                            + " At that speed, the crossing warns too late. To extend this approach span, click "
-                            + (role == 0 ? "Pick start" : "Pick end")
-                            + ", click the track farther from the crossing, then click Confirm."
-                    )
+                    new CircuitWarning(CircuitWarningKind.ApproachShort)
                     {
-                        Role = CircuitCoverage.Roles[role],
+                        Role = role,
                         Length = length,
                         Needed = needed,
+                        WarningTime = time,
                         LineSpeed = speed,
+                        TrackSetsSpeed = ownLimit,
                     }
                 );
             }
@@ -174,9 +192,10 @@ public static class CircuitWarnings
     }
 
     internal static CircuitWarning CheckFailed(string reason) =>
-        Unchecked("The patcher couldn't check this circuit for warnings: " + reason);
+        new CircuitWarning(CircuitWarningKind.NotChecked) { Unchecked = UncheckedCircuitPart.Circuit, Reason = reason };
 
-    static CircuitWarning Unchecked(string text) => new CircuitWarning(CircuitWarningKind.NotChecked, text);
+    static CircuitWarning Unchecked(UncheckedCircuitPart part, CircuitRole role = CircuitRole.Island) =>
+        new CircuitWarning(CircuitWarningKind.NotChecked) { Unchecked = part, Role = role };
 
     static (double From, double To)? Stretch(CircuitRoute route, SpanRange range)
     {
@@ -191,8 +210,4 @@ public static class CircuitWarnings
         island.From <= center - width / 2 + Tolerance && island.To >= center + width / 2 - Tolerance;
 
     static (double From, double To) Extent(double center, double width) => (center - width / 2, center + width / 2);
-
-    static string Range(double from, double to) => DisplayText.Number(Math.Round(from, 1)) + " to " + Meters(to);
-
-    static string Meters(double value) => DisplayText.Number(Math.Round(value, 1)) + " m";
 }

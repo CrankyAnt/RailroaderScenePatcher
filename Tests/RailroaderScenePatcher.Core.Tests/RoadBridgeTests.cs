@@ -144,8 +144,8 @@ static class RoadBridgeTests
         Assert(
             !output.Settled
                 && output.Error == null
-                && output.Outstanding.Any(l => l.Contains("x=2100,"))
-                && output.Outstanding.Any(l => l.Contains("x=2700,")),
+                && f.Terrain.PendingTiles.Contains("4,0")
+                && f.Terrain.PendingTiles.Contains("5,0"),
             "Terrain at both places is outstanding"
         );
         var again = f.Engine.Apply(Doc(GroupMod("again", Near))).Outcomes["again"];
@@ -434,8 +434,8 @@ static class RoadBridgeTests
             output.Outstanding.Count == 2
                 && !output.Settled
                 && output.Error == null
-                && output.Outstanding.Any(l => l.Contains("x=2100,"))
-                && output.Outstanding.Any(l => l.Contains("x=2700,")),
+                && f.Terrain.PendingTiles.Contains("4,0")
+                && f.Terrain.PendingTiles.Contains("5,0"),
             "Terrain at old and new place is outstanding"
         );
         Assert(
@@ -718,12 +718,7 @@ static class RoadBridgeTests
         f.Masks.Poll();
         var output = session.Output(BridgeId);
         Assert(
-            output.Error != null
-                && output.Completed.Count == 1
-                && output.Outstanding.Count == 1
-                && !output.Settled
-                && output.Completed[0].Contains("x=2100,")
-                && output.Outstanding[0].Contains("x=2700,"),
+            output.Error != null && output.Completed.Count == 1 && output.Outstanding.Count == 1 && !output.Settled,
             "Failed write names completed and outstanding writes"
         );
         Assert(

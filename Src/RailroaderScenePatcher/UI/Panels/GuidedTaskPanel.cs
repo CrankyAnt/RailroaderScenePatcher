@@ -39,7 +39,7 @@ internal sealed class GuidedTaskPanel(
         Action<InspectorTab> ShowTab,
         Func<FeedbackView> FeedbackView,
         Func<string?> ChoiceBlock,
-        Func<string, string?> Unavailable,
+        Func<EditKind, string?> Unavailable,
         Func<string> BindingUnavailable,
         Func<string[], double[]?, SceneObservation?, Placement?> EnteredPlacement
     ) inspector,
@@ -213,18 +213,17 @@ internal sealed class GuidedTaskPanel(
         switch (kind)
         {
             case GuidedTaskKind.Placement:
-                return inspector.Unavailable(SupportedEdits.Move);
+                return inspector.Unavailable(EditKind.Move);
             case GuidedTaskKind.Snap:
-                return inspector.Unavailable(SupportedEdits.Move)
-                    ?? (worldInteraction.Snap == null ? SnapUnavailable : null);
+                return inspector.Unavailable(EditKind.Move) ?? (worldInteraction.Snap == null ? SnapUnavailable : null);
             case GuidedTaskKind.Activity:
-                return inspector.Unavailable(SupportedEdits.Activity);
+                return inspector.Unavailable(EditKind.Activity);
             case GuidedTaskKind.StarterPlacement:
                 return IsStarter ? null : "This object is not a starter placement marker.";
             case GuidedTaskKind.Wreck:
                 return StarterPlacements.WreckTaskReason(
                     IsStarter,
-                    NativeSceneObjects.Starters,
+                    LiveSceneReads.Starters,
                     current.SetupReaders.ToArray()
                 );
             case GuidedTaskKind.MarkerId:
@@ -234,7 +233,7 @@ internal sealed class GuidedTaskPanel(
                     return "A crossing pad can't be detached. Disable it on the Object tab to hide it.";
                 if (IsStarter)
                     return StarterPlacements.NoDetach;
-                return current.Identity.Structure != TrackMarkerScene.Structure ? inspector.BindingUnavailable() : null;
+                return GuidedTaskState.BindingTaskBlock(current, inspector.BindingUnavailable);
             default:
                 return GuidedTaskState.BindingTaskBlock(current, inspector.BindingUnavailable);
         }
@@ -264,7 +263,7 @@ internal sealed class GuidedTaskPanel(
                     throw new InvalidOperationException(NoPlacement);
                 var flag =
                     kind == GuidedTaskKind.Activity
-                        ? InspectorLayout.OwnActivity(current)
+                        ? LiveSceneReads.OwnActivity(current)
                         : kind == GuidedTaskKind.Wreck && reads.CurrentWreck();
                 guidedBefore =
                     kind == GuidedTaskKind.Placement || kind == GuidedTaskKind.Snap
@@ -502,7 +501,6 @@ internal sealed class GuidedTaskPanel(
     void SetFlag(bool value)
     {
         guidedFlag = value;
-        guidedFields[0] = YesNo(value);
     }
 
     void UsePicked()
@@ -677,6 +675,8 @@ internal sealed class GuidedTaskPanel(
             feedback.Refuse(GuidedPlace, "Review", block);
             return;
         }
+        if (guided.Kind == GuidedTaskKind.Activity || guided.Kind == GuidedTaskKind.Wreck)
+            guidedFields[0] = YesNo(guidedFlag);
         guided.SetValues(guidedFields);
         guidedSnap = worldInteraction.PreparedSnap;
         guided.Review();

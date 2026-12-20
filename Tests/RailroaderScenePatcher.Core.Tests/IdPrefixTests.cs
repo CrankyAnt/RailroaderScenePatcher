@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
 static class IdPrefixTests
@@ -17,6 +19,7 @@ static class IdPrefixTests
             DebugLoggingAndThePrefixShareTheFile();
             TheDebugOptionDrivesDebugMode();
             UnsavedValuesLastForTheGameSession();
+            AFailedWriteKeepsTheSettingsFile();
         }
         finally
         {
@@ -197,6 +200,54 @@ static class IdPrefixTests
                 && (int)NotNull(JObject.Parse(shared.Text)["someoneElse"]) == 3,
             "Resetting the prefix removes only its key"
         );
+    }
+
+    static void AFailedWriteKeepsTheSettingsFile()
+    {
+        const string before = "{\"someoneElse\":3}";
+        var name = ModSettings.FileName;
+        foreach (
+            var (problem, files) in new[]
+            {
+                ("the write stops midway", new FaultyFiles { FailWrite = name }),
+                ("the file stays in use", new FaultyFiles { FailReplace = name }),
+                ("the file is read-only", new FaultyFiles { FailReplace = name, RefuseReplace = true }),
+            }
+        )
+        {
+            var folder = Directory.CreateTempSubdirectory("scene-patcher-settings-").FullName;
+            try
+            {
+                var path = Path.Combine(folder, name);
+                File.WriteAllText(path, before);
+                var session = new SettingsSession();
+                DebugOption Load() =>
+                    new(new ModSettings(new DiskSettings(path, files, _ => { }), session), available: true);
+                var option = Load();
+                RecordingLog.Capture(false, () => option.Set(true));
+                Assert(
+                    option.On
+                        && option.SaveFailed
+                        && File.ReadAllText(path) == before
+                        && Directory.GetFiles(folder).Length == 1,
+                    "The old file stays when " + problem
+                );
+                files.FailWrite = files.FailReplace = null;
+                option.Set(true);
+                Assert(
+                    !option.SaveFailed
+                        && StoredOn(File.ReadAllText(path))
+                        && (int)NotNull(JObject.Parse(File.ReadAllText(path))["someoneElse"]) == 3
+                        && Directory.GetFiles(folder).Length == 1
+                        && Load().On,
+                    "A later save works after " + problem
+                );
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 
     static void TheDebugOptionDrivesDebugMode()

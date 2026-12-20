@@ -61,15 +61,13 @@ internal static class SceneHierarchy
         var q = new Quaternion(Checked(rotation[0]), Checked(rotation[1]), Checked(rotation[2]), Checked(rotation[3]));
         if (Math.Abs(Quaternion.Dot(q, q) - 1f) > 0.001f)
             throw new InvalidOperationException("Rotation must be a unit quaternion.");
-        var moves = floatingOriginOnly || NativeInventory.MovesWithOrigin(transform);
+        var moves = floatingOriginOnly || SceneCoordinates.MovesWithOrigin(transform);
         if (!floatingOriginOnly && moves && requireSharedWhenMoving)
             SceneCoordinates.RequireShared();
         var scene = floatingOriginOnly
             ? SceneCoordinates.CheckedScene(map)
-            : SceneCoordinates.Finite(NativeInventory.ScenePosition(map, moves));
-        var roundTrip = floatingOriginOnly
-            ? SceneCoordinates.CheckedMap(scene)
-            : NativeInventory.MapPosition(scene, moves);
+            : SceneCoordinates.Finite(SceneCoordinates.ToScene(map, moves));
+        var roundTrip = floatingOriginOnly ? SceneCoordinates.CheckedMap(scene) : SceneCoordinates.ToMap(scene, moves);
         if ((roundTrip - map).sqrMagnitude > 0.0001f)
             throw new InvalidOperationException(
                 "Converting the position to scene coordinates and back changed the map coordinates."
@@ -173,6 +171,8 @@ internal static class SceneHierarchy
 
     static Dictionary<string, List<GameObject>>? located;
     static int locatedFrame = -1;
+
+    internal static void WorldUnloaded() => located = null;
 
     static IReadOnlyList<GameObject> Everywhere(string scene, string path)
     {

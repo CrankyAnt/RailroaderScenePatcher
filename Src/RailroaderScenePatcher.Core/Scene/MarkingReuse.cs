@@ -131,9 +131,9 @@ public readonly struct MarkingKey : IEquatable<MarkingKey>
     readonly object handle;
     readonly IReadOnlyList<object>? parts,
         uncut;
-    readonly string family;
+    readonly FamilyId family;
 
-    public MarkingKey(object handle, IReadOnlyList<object>? parts, IReadOnlyList<object>? uncut, string family)
+    public MarkingKey(object handle, IReadOnlyList<object>? parts, IReadOnlyList<object>? uncut, FamilyId family)
     {
         this.handle = handle;
         this.parts = parts;
@@ -143,7 +143,7 @@ public readonly struct MarkingKey : IEquatable<MarkingKey>
 
     public bool Equals(MarkingKey other) =>
         ReferenceEquals(handle, other.handle)
-        && string.Equals(family, other.family, StringComparison.Ordinal)
+        && family == other.family
         && Same(parts, other.parts)
         && Same(uncut, other.uncut);
 
@@ -158,7 +158,7 @@ public readonly struct MarkingKey : IEquatable<MarkingKey>
         unchecked
         {
             var hash = handle == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(handle);
-            hash = hash * 31 + (family == null ? 0 : StringComparer.Ordinal.GetHashCode(family));
+            hash = hash * 31 + (int)family;
             hash = hash * 31 + (parts?.Count ?? -1);
             return hash * 31 + (uncut?.Count ?? -1);
         }

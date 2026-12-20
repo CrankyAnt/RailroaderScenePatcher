@@ -40,14 +40,27 @@ static class RecoveryCoverageTests
                     new SceneObservation(
                         f.Crossing,
                         Crossing,
-                        "Crossing",
+                        FamilyId.CrossingController,
                         true,
                         new double[] { 5, 0, 7 },
                         new double[] { 0, 0, 0, 1 },
                         Array.Empty<ObservedBinding>(),
-                        new[] { "Owned spans " + OwnedAnywhere(f) },
                         Array.Empty<string>(),
-                        "Crossing coverage"
+                        Array.Empty<string>(),
+                        "Crossing coverage",
+                        new SceneObservationDetails
+                        {
+                            CoverageReferences = f
+                                .World.Graph.Values.Where(span => span.Owned)
+                                .Select(span =>
+                                    ObservedReference.ForId(
+                                        ReferenceRole.SpanId,
+                                        ReferenceKind.Span,
+                                        span.Id,
+                                        ReferenceStatus.Observed
+                                    )
+                                ),
+                        }
                     ),
                 },
         };

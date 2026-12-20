@@ -408,7 +408,7 @@ foreach ($file in $modFiles) {
 
 # 4. No source-scraping C# tests: forbid File.ReadAllText/ReadAllLines/ReadLines scanning Src/ inside Tests/**/*.cs.
 $fileReadPattern = [regex]::new('\bFile\s*\.\s*(ReadAllText|ReadAllLines|ReadLines)\s*\(', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-$srcScanPattern = [regex]::new('["''][^"'']*(\bSrc[/\\]|^Src$|\*\.cs)["'']|Path\s*\.\s*Combine\s*\([^;]*["'']Src["'']', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+$srcScanPattern = [regex]::new('["''][^"'']*(\bSrc[/\\][^"'']*|^Src$|\*\.cs)["'']|Path\s*\.\s*Combine\s*\([^;]*["'']Src["'']', [Text.RegularExpressions.RegexOptions]::CultureInvariant)
 $selfPositiveScrape = 'var root = Path.Combine(baseDir, "Src"); var text = File.ReadAllText(Path.Combine(root, "Foo.cs"));'
 $selfNegativeScrape = 'var text = File.ReadAllText(Path.Combine(tempDir, "scene-patches.json"));'
 if (-not ($fileReadPattern.IsMatch($selfPositiveScrape) -and $srcScanPattern.IsMatch($selfPositiveScrape))) {
@@ -416,6 +416,14 @@ if (-not ($fileReadPattern.IsMatch($selfPositiveScrape) -and $srcScanPattern.IsM
 }
 if ($fileReadPattern.IsMatch($selfNegativeScrape) -and $srcScanPattern.IsMatch($selfNegativeScrape)) {
     Fail 'The source-scraping test check failed its negative self-test'
+}
+$selfPositiveLiteralScrape = 'var text = File.ReadAllText("Src/RailroaderScenePatcher/UI/Window/InspectorLayout.cs");'
+$selfNegativeLiteralScrape = 'var text = File.ReadAllText("Tests/data/Src.txt");'
+if (-not ($fileReadPattern.IsMatch($selfPositiveLiteralScrape) -and $srcScanPattern.IsMatch($selfPositiveLiteralScrape))) {
+    Fail 'The source-scraping test check failed its positive self-test on a literal Src/ path'
+}
+if ($fileReadPattern.IsMatch($selfNegativeLiteralScrape) -and $srcScanPattern.IsMatch($selfNegativeLiteralScrape)) {
+    Fail 'The source-scraping test check failed its negative self-test on a literal path'
 }
 
 if ($testFiles.Count -le 20) {

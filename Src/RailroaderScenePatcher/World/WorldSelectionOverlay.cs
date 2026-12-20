@@ -427,7 +427,7 @@ internal sealed class WorldSelectionOverlay(
         );
     }
 
-    HelperIcon IconOf(string family, GameObject go)
+    HelperIcon IconOf(FamilyId family, GameObject go)
     {
         var kept = colliders[go];
         return HelperIcons.For(family, kept.Light, kept.Framing.Count != 0);
@@ -442,9 +442,9 @@ internal sealed class WorldSelectionOverlay(
             : SceneCoordinates.ToScene(candidate.Position, origin);
 
     object? familiesFrom;
-    readonly Dictionary<GameObject, List<string>> families = new Dictionary<GameObject, List<string>>();
+    readonly Dictionary<GameObject, List<FamilyId>> families = new Dictionary<GameObject, List<FamilyId>>();
 
-    List<string>? FamiliesOf(GameObject go)
+    List<FamilyId>? FamiliesOf(GameObject go)
     {
         var snapshot = entries?.Invoke();
         if (!ReferenceEquals(snapshot, familiesFrom))
@@ -453,17 +453,17 @@ internal sealed class WorldSelectionOverlay(
             families.Clear();
             if (snapshot != null)
                 foreach (var o in snapshot)
-                    if (o?.Handle is GameObject owner && owner != null && o.Family != null)
+                    if (o?.Handle is GameObject owner && owner != null)
                     {
                         if (!families.TryGetValue(owner, out var list))
-                            families[owner] = list = new List<string>();
-                        list.Add(o.Family);
+                            families[owner] = list = new List<FamilyId>();
+                        list.Add(o.FamilyId);
                     }
         }
         return go != null && families.TryGetValue(go, out var found) ? found : null;
     }
 
-    IEnumerable<string> FamiliesBetween(Renderer renderer, GameObject go)
+    IEnumerable<FamilyId> FamiliesBetween(Renderer renderer, GameObject go)
     {
         for (var t = renderer.transform; t != null && t != go.transform; t = t.parent)
         {
@@ -501,8 +501,8 @@ internal sealed class WorldSelectionOverlay(
     Renderer[] ListRenderers(GameObject go)
     {
         var own = go.GetComponentsInChildren<Renderer>(true);
-        var whole = FamiliesOf(go)?.FirstOrDefault(ObjectMarkingGeometry.FramesWhole);
-        if (whole != null)
+        var whole = FamiliesOf(go)?.FirstOrDefault(ObjectMarkingGeometry.FramesWhole) ?? FamilyId.None;
+        if (whole != FamilyId.None)
             own = own.Where(renderer =>
                     renderer != null && ObjectMarkingGeometry.BelongsInWholeFrame(whole, FamiliesBetween(renderer, go))
                 )
@@ -1136,7 +1136,7 @@ internal sealed class WorldSelectionOverlay(
             || go == null
         )
             return null;
-        var key = KeyOf(candidate, go, observation.Family);
+        var key = KeyOf(candidate, go, observation.FamilyId);
         if (!geometry.TryGet(key, out var kept) || !kept.Holds(go, origin, candidate.Position))
         {
             if (!measure && (passAt - SceneCoordinates.ToScene(candidate.Position, origin)).sqrMagnitude > 500f * 500f)
@@ -1186,7 +1186,7 @@ internal sealed class WorldSelectionOverlay(
             }
             if (
                 !hasPad
-                && PadFamilies.Contains(members[k].Row.Family)
+                && members[k].Row.FamilyId == FamilyId.CrossingPad
                 && member.Choice.Handle is GameObject pad
                 && pad != null
             )
@@ -2126,7 +2126,7 @@ internal sealed class WorldSelectionOverlay(
     const int GeometryLimit = 20000;
     readonly KeptGeometry<Geometry> geometry = new KeptGeometry<Geometry>(GeometryLimit);
 
-    static MarkingKey KeyOf(SpatialCandidate candidate, GameObject go, string family) =>
+    static MarkingKey KeyOf(SpatialCandidate candidate, GameObject go, FamilyId family) =>
         new MarkingKey(go, candidate.Parts, candidate.UncutParts, family);
 
     bool lastMoves;
@@ -2192,7 +2192,7 @@ internal sealed class WorldSelectionOverlay(
         if (candidate.Parts != null)
             renderers = PartsOnly(renderers, ref outlines, candidate.Parts);
         var ground =
-            PadFamilies.Contains(observation.Family) || NativeSceneObjects.OfferedOnlyByGroup(observation)
+            observation.FamilyId == FamilyId.CrossingPad || NativeSceneObjects.OfferedOnlyByGroup(observation)
                 ? null
                 : (Func<double, double, double?>)GroundAt;
         var boxes = new List<ObjectMarkingBox>();
@@ -2298,7 +2298,7 @@ internal sealed class WorldSelectionOverlay(
                 Point(SceneCoordinates.ToScene(candidate.Position, origin)),
                 boxes,
                 Basis(t),
-                ObjectMarkingGeometry.FramesWhole(observation.Family)
+                ObjectMarkingGeometry.FramesWhole(observation.FamilyId)
             ),
             waits,
             moves,
@@ -2414,14 +2414,14 @@ internal sealed class WorldSelectionOverlay(
                     return null;
                 if (!OnScreen(MarkerAt(anchor), null, null))
                     return null;
-                var farKey = KeyOf(candidate, go, observation.Family);
+                var farKey = KeyOf(candidate, go, observation.FamilyId);
                 if (!geometry.TryGet(farKey, out var farKept) || !farKept.Holds(go, origin, candidate.Position))
-                    return ObjectAt(anchor, icon: HelperIcons.ForFamily(observation.Family));
+                    return ObjectAt(anchor, icon: HelperIcons.ForFamily(observation.FamilyId));
             }
             var decisions = observing ? new FrameDecisions() : null;
             Renderer[]? renderers = null;
             Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
-            var key = KeyOf(candidate, go, observation.Family);
+            var key = KeyOf(candidate, go, observation.FamilyId);
             if (
                 fresh
                 || observing
@@ -2477,7 +2477,7 @@ internal sealed class WorldSelectionOverlay(
                         frameDistance,
                         Basis(go.transform)
                     );
-                    icon = IconOf(observation.Family, go);
+                    icon = IconOf(observation.FamilyId, go);
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
                     if (helper.Frame is { } helperFrame && helper.Outline is { } helperOutline)
                         (anchor, frame) = VisibleFrame(
@@ -2618,12 +2618,6 @@ internal sealed class WorldSelectionOverlay(
         projected.y = Screen.height - projected.y;
         return projected;
     }
-
-    static readonly HashSet<string> PadFamilies = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "Crossing pad marker",
-        "Crossing pad",
-    };
 
     static Vector3 MarkerOn(Camera camera, WorldPoint? marker, Rect rect)
     {

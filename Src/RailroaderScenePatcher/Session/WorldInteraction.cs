@@ -135,13 +135,16 @@ internal sealed class WorldInteraction(
         PickedTrackSelection = null;
     }
 
-    internal (TrackLocation? At, bool Found) Locate(SpatialCandidate candidate, string segment)
-    {
-        if (Selection is not { } selection || poses() is not { } graph)
-            return (null, false);
-        var point = selection.ClickedPoint(candidate);
-        return point == null ? (null, false) : (graph.Nearest(segment, SceneCoordinates.ToScene(point.Value)), true);
-    }
+    internal (TrackLocation? At, bool Found) Locate(ConfirmedSelection picked, string segment) =>
+        picked.ClickedPoint is { } point && poses() is { } graph
+            ? (
+                graph.Nearest(
+                    segment,
+                    SceneCoordinates.ToScene(new Vector3((float)point[0], (float)point[1], (float)point[2]))
+                ),
+                true
+            )
+            : (null, false);
 
     internal GizmoController OpenGizmo(GameObject root) => Gizmo = root.AddComponent<GizmoController>();
 

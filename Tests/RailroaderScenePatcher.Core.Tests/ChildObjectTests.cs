@@ -134,7 +134,7 @@ static class ChildObjectTests
                 return new SceneObservation(
                     Group,
                     GroupId,
-                    SceneObjectRules.Family,
+                    FamilyId.SceneObject,
                     root.Active == true,
                     rootPlacement.Position,
                     rootPlacement.Rotation,
@@ -154,7 +154,7 @@ static class ChildObjectTests
             return new SceneObservation(
                 part,
                 new TargetIdentity(SceneName, path, ChildObjects.ComponentType, ChildObjects.Structure),
-                SceneObjectRules.ChildFamily,
+                FamilyId.ChildObject,
                 active,
                 placement.Position,
                 placement.Rotation,
@@ -225,6 +225,7 @@ static class ChildObjectTests
         PartEditChangesOnlyThatPart();
         OwnPlacementMovesWithTheGroup();
         FollowingPartKeepsItsPlaceWhenTheGroupMoves();
+        ACancelledPreviewKeepsThePartFollowing();
         GroupAndPartInOneFileInEitherKeyOrder();
         GroupAndPartInTwoModsInEitherLoadOrder();
         SeparatePlacementSurvivesSaveAndReload();
@@ -660,6 +661,51 @@ static class ChildObjectTests
             session.ReconcileFollowingAndPads().Single().Value.Applied
                 && Near(f.MapOf(f.Jetty).Position, new[] { 1140.0, 10, 30 }),
             "Following part follows its track after the group move: " + Final(f)
+        );
+    }
+
+    static void ACancelledPreviewKeepsThePartFollowing()
+    {
+        var f = new Fixture();
+        var track = new OneTrack();
+        f.Scene.Tracks = track;
+        var (_, mapEditor, session) = Session(f);
+        Assert(
+            session.Edit(PartId("Jetty"), new Placement(JettyTarget, JettyTurn), null).Applied
+                && session.Follow(PartId("Jetty"), FollowAnchor.At(new TrackLocation("S1", "a", 10))).Applied,
+            "Part follows track"
+        );
+        var file = session.ScenePatchFileText;
+        var steps = mapEditor.UndoGroups.Count;
+        var inventory = new SceneInventory(f.Scene);
+        inventory.Refresh();
+        var gesture = new PlacementGesture(
+            f.Engine,
+            session,
+            PartId("Jetty"),
+            inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Jetty)))
+        );
+        Assert(
+            gesture.Preview(new Placement(new[] { 1200.0, 10, 30 }, Identity)).Applied && gesture.Cancel().Applied,
+            "Preview cancels"
+        );
+        Assert(
+            Near(f.MapOf(f.Jetty).Position, JettyTarget)
+                && session.ScenePatchFileText == file
+                && mapEditor.UndoGroups.Count == steps,
+            "Cancel returns the part and leaves file and history"
+        );
+        Assert(
+            session.Edit(GroupId, new Placement(GroupTarget, GroupTurn), null).Applied
+                && Near(f.MapOf(f.Jetty).Position, JettyTarget)
+                && SameTurn(f.MapOf(f.Jetty).Rotation, JettyTurn),
+            "The part stays at its track when its group moves after the cancel: " + Final(f)
+        );
+        track.Pose = new TrackPose(new[] { 1135.0, 10, 30 }, Identity);
+        Assert(
+            session.ReconcileFollowingAndPads().Single().Value.Applied
+                && Near(f.MapOf(f.Jetty).Position, new[] { 1140.0, 10, 30 }),
+            "The part follows its track after the cancel: " + Final(f)
         );
     }
 

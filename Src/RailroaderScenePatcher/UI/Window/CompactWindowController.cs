@@ -9,9 +9,37 @@ using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Window;
 
-internal sealed class CompactWindowController
+internal delegate RectTransform? TitleIconFactory(
+    WindowManager manager,
+    Transform parent,
+    string problemLabel,
+    string name,
+    Sprite sprite,
+    Action click,
+    Func<TooltipInfo> tip,
+    out Image? glyphImage
+);
+
+internal sealed class CompactWindowController(
+    Func<bool> isDisposed,
+    Func<bool> isOpen,
+    Func<bool> repairMode,
+    Func<string?> lockReason,
+    Func<float> scale,
+    Func<Rect> panelBounds,
+    Func<Vector2> windowFrame,
+    Func<RectTransform> mainWindowRect,
+    Func<global::UI.Common.PanelResizer?> findResizer,
+    Func<ScrollRect?> outlinerView,
+    Action clearFocus,
+    Action closeHelp,
+    Action requestRefresh,
+    Action invalidateBounds,
+    Action resetDetailsPlaced,
+    Action placeSecondaryWindowsBeside,
+    TitleIconFactory tryAddTitleIcon
+)
 {
-    readonly NativePresentation host;
     internal bool Compact { get; private set; }
     internal bool OutlinerShown { get; private set; } = true;
     internal int OutlinerRows { get; private set; } = CompactWindowLayout.OutlinerRows;
@@ -39,16 +67,11 @@ internal sealed class CompactWindowController
     Vector2 outlinerViewportBase;
     float outlinerSnappedOffset;
 
-    internal CompactWindowController(NativePresentation host)
-    {
-        this.host = host;
-    }
-
     internal bool HasDraggedPlacement => compactPlacement.Dragged != null;
 
     internal void AddIcon(WindowManager manager, Transform parent)
     {
-        TitleIcon = host.TryAddTitleIcon(
+        TitleIcon = tryAddTitleIcon(
             manager,
             parent,
             "Compact window",
@@ -60,7 +83,7 @@ internal sealed class CompactWindowController
                     Compact ? "Full window" : "Compact window",
                     EditReasons.Tooltip(
                         Compact ? "Show the full window again." : "Switch to the compact side rail.",
-                        host.LockReason
+                        lockReason()
                     )
                 ),
             out compactGlyph
@@ -111,11 +134,11 @@ internal sealed class CompactWindowController
 
     internal void Toggle()
     {
-        if (host.Disposed || !host.IsOpen || host.RepairMode || afterRelease.Pending)
+        if (isDisposed() || !isOpen() || repairMode() || afterRelease.Pending)
             return;
         Defer(() =>
         {
-            if (host.Disposed || !host.IsOpen || host.RepairMode)
+            if (isDisposed() || !isOpen() || repairMode())
                 return;
             if (Compact)
                 Exit();
@@ -127,9 +150,9 @@ internal sealed class CompactWindowController
 
     internal void ToggleOutliner()
     {
-        if (host.Disposed || !Compact || !host.IsOpen)
+        if (isDisposed() || !Compact || !isOpen())
             return;
-        var current = host.PanelBounds;
+        var current = panelBounds();
         if (current.height > 0)
             Remember(current.height);
         OutlinerShown = !OutlinerShown;
@@ -141,15 +164,15 @@ internal sealed class CompactWindowController
             }
             catch { }
         }
-        var frame = WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
+        var frame = windowFrame();
         var targetHeight = OutlinerShown
             ? (expandedHeight > 0 ? expandedHeight : DefaultHeight(true, frame.y))
             : (collapsedHeight > 0 ? collapsedHeight : DefaultHeight(false, frame.y));
-        targetHeight = Mathf.Clamp(targetHeight, MinimumSize().y * host.Scale, Screen.height);
+        targetHeight = Mathf.Clamp(targetHeight, MinimumSize().y * scale(), Screen.height);
         var width =
             current.width > 0
                 ? Mathf.Min(current.width, Screen.width)
-                : Mathf.Min((CompactWindowLayout.Width + frame.x) * host.Scale, Screen.width);
+                : Mathf.Min((CompactWindowLayout.Width + frame.x) * scale(), Screen.width);
         var x =
             current.width > 0
                 ? Mathf.Clamp(current.x, 0, Mathf.Max(0, Screen.width - width))
@@ -161,14 +184,14 @@ internal sealed class CompactWindowController
             Mathf.Max(0, Screen.height - targetHeight)
         );
         PlaceRect(new Rect(x, y, width, targetHeight));
-        host.RequestRefresh();
+        requestRefresh();
         Switched?.Invoke(State() + "; reason=" + (OutlinerShown ? "show outliner" : "hide outliner"));
     }
 
     void Enter()
     {
-        host.ClearFocus();
-        fullCanvas = CompactWindowLayout.ToCanvas(WindowGeometry.ToArea(host.PanelBounds), host.Scale);
+        clearFocus();
+        fullCanvas = CompactWindowLayout.ToCanvas(WindowGeometry.ToArea(panelBounds()), scale());
         string? record;
         try
         {
@@ -181,7 +204,7 @@ internal sealed class CompactWindowController
         fullRecord.Keep(record);
         try
         {
-            resizer = host.MainWindow.GetComponentInChildren<global::UI.Common.PanelResizer>(true);
+            resizer = findResizer();
             if (resizer != null)
             {
                 fullResizerMinimum = resizer.minSize;
@@ -193,17 +216,17 @@ internal sealed class CompactWindowController
             resizer = null;
         }
         Compact = true;
-        host.CloseHelp();
+        closeHelp();
         PlaceDefaultOrDragged();
         if (compactGlyph != null)
             compactGlyph.sprite = ModeGlyph(false);
-        host.RequestRefresh();
+        requestRefresh();
     }
 
     void NoticeDrag()
     {
-        var bounds = host.PanelBounds;
-        if (!compactPlacement.Observe(WindowGeometry.ToArea(bounds), host.Scale, Input.GetMouseButton(0)))
+        var bounds = panelBounds();
+        if (!compactPlacement.Observe(WindowGeometry.ToArea(bounds), scale(), Input.GetMouseButton(0)))
             return;
         Remember(bounds.height);
     }
@@ -219,7 +242,7 @@ internal sealed class CompactWindowController
     internal void Exit()
     {
         NoticeDrag();
-        host.ClearFocus();
+        clearFocus();
         Compact = false;
         if (resizer != null)
         {
@@ -234,20 +257,20 @@ internal sealed class CompactWindowController
         {
             var place = CompactWindowLayout.RestoredFull(
                 fullCanvas,
-                host.Scale,
+                scale(),
                 NativePresentation.MinimumWidth,
                 NativePresentation.MinimumHeight,
                 Screen.width,
                 Screen.height
             );
-            WindowGeometry.Place((RectTransform)host.MainWindow.transform, WindowGeometry.FromArea(place));
+            WindowGeometry.Place(mainWindowRect(), WindowGeometry.FromArea(place));
         }
         RestoreFullRecord();
         ResetSecondaryWindows();
         if (compactGlyph != null)
             compactGlyph.sprite = ModeGlyph(true);
-        host.InvalidateBounds();
-        host.RequestRefresh();
+        invalidateBounds();
+        requestRefresh();
     }
 
     internal void ForgetLayout()
@@ -259,16 +282,16 @@ internal sealed class CompactWindowController
 
     internal void ClampLayout()
     {
-        if (compactScale != host.Scale)
+        if (compactScale != scale())
         {
-            var ratio = compactScale > 0 ? host.Scale / compactScale : 1;
+            var ratio = compactScale > 0 ? scale() / compactScale : 1;
             expandedHeight *= ratio;
             collapsedHeight *= ratio;
-            var least = MinimumSize() * host.Scale;
-            var kept = compactPlacement.AfterScaleChange(host.Scale, least.x, least.y, Screen.width, Screen.height);
+            var least = MinimumSize() * scale();
+            var kept = compactPlacement.AfterScaleChange(scale(), least.x, least.y, Screen.width, Screen.height);
             if (kept is PanelPlacement.Area dragged)
             {
-                compactScale = host.Scale;
+                compactScale = scale();
                 PlaceRect(WindowGeometry.FromArea(dragged));
             }
             else
@@ -276,7 +299,7 @@ internal sealed class CompactWindowController
             Switched?.Invoke(State() + "; reason=ui scale");
             return;
         }
-        var current = host.PanelBounds;
+        var current = panelBounds();
         if (current.width <= 0 || current.height <= 0)
             return;
         if (PanelPlacement.Within(WindowGeometry.ToArea(current), Screen.width, Screen.height) is not { } inside)
@@ -316,17 +339,17 @@ internal sealed class CompactWindowController
             move?.Invoke();
         }
         if (secondaryReset.Tick(buttonDown))
-            host.PlaceSecondaryWindowsBeside();
+            placeSecondaryWindowsBeside();
         if (!Compact)
             return;
-        if (!host.IsOpen)
+        if (!isOpen())
         {
             Exit();
             Switched?.Invoke(State() + "; reason=closed elsewhere");
             return;
         }
         RestoreFullRecord();
-        if (compactScale == host.Scale)
+        if (compactScale == scale())
             NoticeDrag();
         FollowOutlinerRows();
         TrimOutlinerToWholeRows();
@@ -339,29 +362,25 @@ internal sealed class CompactWindowController
             Game.GlobalPreferences.SetString("window." + SessionDetailsWindow.WindowIdentifier, "");
         }
         catch { }
-        host.ResetDetailsPlaced();
+        resetDetailsPlaced();
         secondaryReset.Request();
     }
 
     void FollowOutlinerRows()
     {
-        var bounds = host.PanelBounds;
+        var bounds = panelBounds();
         if (!OutlinerShown || bounds.height <= 0)
             return;
-        var rows = CompactWindowLayout.OutlinerRowsFor(
-            bounds.height,
-            DefaultHeight(true, WindowGeometry.WindowFrame(host.MainWindow.NativeWindow).y),
-            host.Scale
-        );
+        var rows = CompactWindowLayout.OutlinerRowsFor(bounds.height, DefaultHeight(true, windowFrame().y), scale());
         if (rows == OutlinerRows)
             return;
         OutlinerRows = rows;
-        host.RequestRefresh();
+        requestRefresh();
     }
 
     void TrimOutlinerToWholeRows()
     {
-        var view = host.OutlinerView;
+        var view = outlinerView();
         if (view == null || !OutlinerShown)
             return;
         var viewport = view.viewport;
@@ -397,18 +416,18 @@ internal sealed class CompactWindowController
         new Vector2(
             CompactWindowLayout.Width,
             OutlinerShown ? CompactWindowLayout.ExpandedLeastContent : CompactWindowLayout.CollapsedContent
-        ) + WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
+        ) + windowFrame();
 
     float DefaultHeight(bool outlinerShown, float frameY) =>
         Mathf.Min(
             Screen.height,
             ((outlinerShown ? CompactWindowLayout.ExpandedLeastContent : CompactWindowLayout.CollapsedContent) + frameY)
-                * host.Scale
+                * scale()
         );
 
     void PlaceDefaultOrDragged()
     {
-        compactScale = host.Scale;
+        compactScale = scale();
         if (compactPlacement.Dragged is PanelPlacement.Area dragged)
         {
             var width = Mathf.Min(dragged.Width, Screen.width);
@@ -418,9 +437,9 @@ internal sealed class CompactWindowController
             PlaceRect(new Rect(x, y, width, height));
             return;
         }
-        var frame = WindowGeometry.WindowFrame(host.MainWindow.NativeWindow);
+        var frame = windowFrame();
         var place = CompactWindowLayout.DefaultPlace(
-            (CompactWindowLayout.Width + frame.x) * host.Scale,
+            (CompactWindowLayout.Width + frame.x) * scale(),
             DefaultHeight(OutlinerShown, frame.y),
             Screen.width,
             Screen.height
@@ -430,14 +449,14 @@ internal sealed class CompactWindowController
 
     void PlaceRect(Rect rect)
     {
-        compactPlacement.Placed(WindowGeometry.ToArea(rect), host.Scale);
-        WindowGeometry.Place((RectTransform)host.MainWindow.transform, rect);
-        host.InvalidateBounds();
+        compactPlacement.Placed(WindowGeometry.ToArea(rect), scale());
+        WindowGeometry.Place(mainWindowRect(), rect);
+        invalidateBounds();
     }
 
     internal string State()
     {
-        var bounds = host.PanelBounds;
+        var bounds = panelBounds();
         return "mode="
             + (Compact ? "compact" : "full")
             + "; outliner="
@@ -451,7 +470,7 @@ internal sealed class CompactWindowController
             + " x "
             + Mathf.RoundToInt(bounds.height)
             + ") px; scale="
-            + DisplayText.Number(host.Scale);
+            + DisplayText.Number(scale());
     }
 
     internal void Dispose()

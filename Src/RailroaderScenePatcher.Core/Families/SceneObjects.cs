@@ -188,7 +188,6 @@ public sealed class PartHolds
     readonly Dictionary<object, object> groups = new(ByIdentity.Instance);
     readonly Dictionary<object, Placement> serialized = new(ByIdentity.Instance);
     readonly HashSet<object> tops = new(ByIdentity.Instance);
-    readonly HashSet<object> trackFollowers = new(ByIdentity.Instance);
     readonly HashSet<object> separate = new(ByIdentity.Instance);
     readonly Dictionary<object, Placement> references = new(ByIdentity.Instance);
 
@@ -198,7 +197,7 @@ public sealed class PartHolds
 
     internal Placement? SerializedOf(object part) => serialized.TryGetValue(part, out var placement) ? placement : null;
 
-    internal bool Follows(object? part) => part != null && trackFollowers.Contains(part);
+    internal bool Follows(object? part) => part != null && Of(part)?.Following != null;
 
     internal void Set(
         object part,
@@ -215,11 +214,13 @@ public sealed class PartHolds
             groups.Remove(part);
             serialized.Remove(part);
             tops.Remove(part);
-            trackFollowers.Remove(part);
             separate.Remove(part);
             return;
         }
-        held[part] = new Placement((double[])frameRelative.Position.Clone(), (double[])frameRelative.Rotation.Clone());
+        held[part] = new Placement((double[])frameRelative.Position.Clone(), (double[])frameRelative.Rotation.Clone())
+        {
+            Following = frameRelative.Following,
+        };
         if (group != null)
             groups[part] = group;
         if (scene != null)
@@ -230,10 +231,6 @@ public sealed class PartHolds
             tops.Add(part);
         else
             tops.Remove(part);
-        if (frameRelative.Following != null)
-            trackFollowers.Add(part);
-        else
-            trackFollowers.Remove(part);
         if (separatePart)
             separate.Add(part);
         else
@@ -326,7 +323,7 @@ public sealed class PartHolds
         foreach (var pair in Below(world, above))
         {
             var placement =
-                trackFollowers.Contains(pair.Key) || separate.Contains(pair.Key)
+                pair.Value.Following != null || separate.Contains(pair.Key)
                     ? pair.Value
                     : InMap(world, groups.TryGetValue(pair.Key, out var frame) ? frame : above, pair.Value);
             if (tops.Contains(pair.Key))

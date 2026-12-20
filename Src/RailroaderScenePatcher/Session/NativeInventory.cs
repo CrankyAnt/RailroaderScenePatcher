@@ -50,6 +50,12 @@ internal sealed class NativeInventory : IInspectionScene
         this.locationSignAvailable = locationSignAvailable;
     }
 
+    internal static void WorldUnloaded()
+    {
+        lastDiscovery = null;
+        LastReferrers = null;
+    }
+
     public IEnumerable<string> MapIds => ModScenePatchFiles.MapIds();
 
     public SceneObservation? Observe(object handle, TargetIdentity identity)
@@ -64,22 +70,22 @@ internal sealed class NativeInventory : IInspectionScene
         if (component == null)
             return null;
         var family = NativeSceneObjects.FamilyOf(component);
-        return family == null ? null : Observe(component, family, discovery, null);
+        return family == FamilyId.None ? null : Observe(component, family, discovery, null);
     }
 
     public object? HolderOf(object handle) =>
         handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
 
-    public IReadOnlyList<string>? FamiliesBelow(object handle) => FamiliesBelowOf(handle);
+    public IReadOnlyList<FamilyId>? FamiliesBelow(object handle) => FamiliesBelowOf(handle);
 
-    internal static string[]? FamiliesBelowOf(object? handle)
+    internal static FamilyId[]? FamiliesBelowOf(object? handle)
     {
         if (!(handle is GameObject go) || go == null)
             return null;
         return go.GetComponentsInChildren<Component>(true)
             .Where(c => c != null && !(c is Transform))
             .Select(NativeSceneObjects.FamilyOf)
-            .OfType<string>()
+            .Where(family => family != FamilyId.None)
             .Distinct()
             .ToArray();
     }
@@ -112,7 +118,7 @@ internal sealed class NativeInventory : IInspectionScene
             if (!SceneHierarchy.Loaded(component))
                 continue;
             var family = NativeSceneObjects.FamilyOf(component);
-            if (family != null)
+            if (family != FamilyId.None)
                 found.Add(Observe(component, family, discovery, null));
         }
         return found;
@@ -127,8 +133,6 @@ internal sealed class NativeInventory : IInspectionScene
 
     internal static Vector3 ScenePosition(Vector3 map, bool movesWithOrigin) =>
         SceneCoordinates.ToScene(map, movesWithOrigin);
-
-    internal static Vector3 MarkPosition(Vector3 map) => SceneCoordinates.ToScene(map);
 
     internal static Component? Parent(Component c, string type)
     {
@@ -212,7 +216,7 @@ internal sealed class NativeInventory : IInspectionScene
             yield return step;
     }
 
-    static SceneObservation Observe(Component target, string family, Discovery discovery, WalkLookups? walk) =>
+    static SceneObservation Observe(Component target, FamilyId family, Discovery discovery, WalkLookups? walk) =>
         new ObjectObservation(target, family, discovery, walk).Observe();
 
     static bool OwnedByPatcher(object owner) => owner.GetType().Assembly == typeof(NativeInventory).Assembly;
@@ -381,6 +385,8 @@ internal sealed class NativeInventory : IInspectionScene
         internal Dictionary<GameObject, string> Culled { get; } = new();
         internal HashSet<GameObject> Hidden { get; } = new();
         internal int ScanErrors { get; private set; }
+        internal int UnreadVisibility { get; private set; }
+        internal int UnreadFields => ScanErrors + UnreadVisibility;
         internal string? ReferrerError { get; private set; }
         internal bool FieldWalkComplete { get; private set; } = true;
         internal ReferenceScan? MarkerReferrers { get; private set; }
@@ -405,7 +411,10 @@ internal sealed class NativeInventory : IInspectionScene
                 {
                     shows = CullingAccess.IsVisible(switcher);
                 }
-                catch { }
+                catch (Exception)
+                {
+                    UnreadVisibility++;
+                }
                 foreach (var item in switched)
                     if (item is GameObject listed && listed != null)
                     {
@@ -636,7 +645,7 @@ internal sealed class NativeInventory : IInspectionScene
                 : new Editability(null, details.Structure, details.Operations, details.Refusal);
         }
 
-        internal static Editability WithoutFamily(string family)
+        internal static Editability WithoutFamily(FamilyId family)
         {
             var only = ObjectOperations.InspectionOnlyRefusal(family, false);
             return new Editability(only, null, only?.LabeledDetail, only);
@@ -654,7 +663,7 @@ internal sealed class NativeInventory : IInspectionScene
     sealed class ObjectObservation
     {
         readonly Component target;
-        readonly string family;
+        readonly FamilyId family;
         readonly Discovery discovery;
         readonly WalkLookups? walk;
         readonly GameObject go;
@@ -676,6 +685,8 @@ internal sealed class NativeInventory : IInspectionScene
         readonly List<ObservedReference> connectionReferences = new(),
             dependencyReferences = new();
         readonly List<DetectionCircuit> detection = new();
+        readonly List<DetectionFault> detectionFaults = new();
+        readonly List<InspectionFact> facts = new();
         bool enabled,
             followsTrackGroup;
         string[]? constructionIds;
@@ -690,7 +701,7 @@ internal sealed class NativeInventory : IInspectionScene
         TargetIdentity? keyed;
         double[]? gamePosition;
 
-        internal ObjectObservation(Component target, string family, Discovery discovery, WalkLookups? walk)
+        internal ObjectObservation(Component target, FamilyId family, Discovery discovery, WalkLookups? walk)
         {
             this.target = target;
             this.family = family;
@@ -700,7 +711,7 @@ internal sealed class NativeInventory : IInspectionScene
             goTransform = go.transform;
             goScene = go.scene.name;
             goPath = SceneHierarchy.PathOf(goTransform);
-            modFamily = ModFamilyRegistry.TryGet(SceneFamilies.Parse(family), out var registered) ? registered : null;
+            modFamily = ModFamilyRegistry.TryGet(family, out var registered) ? registered : null;
             enabled = ActivityApartFromCulling.Enabled(
                 GroupWorld.OwnActivity(go),
                 discovery.Culled.ContainsKey(go),
@@ -713,13 +724,23 @@ internal sealed class NativeInventory : IInspectionScene
         {
             var scan = HierarchyScan.Of(go, target, components);
             ListHierarchy(scan.Containers);
-            if (discovery.ScanErrors != 0)
+            if (discovery.SegmentIds == null)
+                facts.Add(new InspectionFact(InspectionFactKind.TrackGraphUnavailable, discovery.GraphError));
+            if (discovery.UnreadFields != 0)
+            {
+                facts.Add(
+                    new InspectionFact(
+                        InspectionFactKind.UnreadSceneFields,
+                        discovery.UnreadFields.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
                 notes.Add(
                     "The patcher couldn't read "
-                        + discovery.ScanErrors
-                        + (discovery.ScanErrors == 1 ? " field" : " fields")
+                        + discovery.UnreadFields
+                        + (discovery.UnreadFields == 1 ? " field" : " fields")
                         + " in the scene. Dependencies and Runtime state may not list every object that refers to this one."
                 );
+            }
             var marker = scan.OwnMarker;
             if (marker != null)
             {
@@ -791,6 +812,9 @@ internal sealed class NativeInventory : IInspectionScene
                     InspectionOnly = edit.InspectionOnly?.Detail,
                     InspectionOnlyLabel = edit.InspectionOnly?.Label ?? ReasonLabel.None,
                     GroupMoveRefusal = details?.GroupMoveRefusal,
+                    DetectionFaults = detectionFaults,
+                    Facts = facts,
+                    BatchedLake = details?.BatchedLake == true,
                     DisplayName = displayName,
                     GroupPath = groupPath,
                     Category = details?.Category,
@@ -846,11 +870,17 @@ internal sealed class NativeInventory : IInspectionScene
             }
         }
 
-        void NoteUnavailable(Exception e) =>
-            notes.Add(
-                "The patcher couldn't complete one of the checks for this object: "
-                    + PatcherLog.Reason(e, useBaseException: true)
-            );
+        void NoteUnavailable(Exception e)
+        {
+            var reason = PatcherLog.Reason(e, useBaseException: true);
+            facts.Add(new InspectionFact(InspectionFactKind.CheckUnavailable, reason));
+            notes.Add("The patcher couldn't complete one of the checks for this object: " + reason);
+        }
+
+        static string? Flag(bool? value) =>
+            value == null ? null
+            : value.Value ? "true"
+            : "false";
 
         void ListHierarchy(List<Transform>? containers)
         {
@@ -927,7 +957,10 @@ internal sealed class NativeInventory : IInspectionScene
                 var reading = NativeSceneObjects.StarterReading(marker, kind, isPad);
                 var need = BindingRules.NeedAt(reading.Need, goPath);
                 if (reading.Note != null)
+                {
+                    facts.Add(new InspectionFact(InspectionFactKind.CheckUnavailable, reading.Note));
                     notes.Add(reading.Note);
+                }
                 var follows = relative != null && TrackMarkerAccess.FollowsTrackGroup(relative);
                 var storedLocation = TrackMarkerAccess.SerializedLocation(marker);
                 markerLocation = StoredLocation(storedLocation);
@@ -961,6 +994,7 @@ internal sealed class NativeInventory : IInspectionScene
             if (length != null)
                 values.Add(("segment length", Text(length.Value), FieldKind.Number));
             markerBindings.Add(ObservedBinding.Of("Marker", values.ToArray()));
+            facts.Add(new InspectionFact(InspectionFactKind.MarkerSegment, segment, Flag(resolves)));
             var problem = BindingRules.MarkerProblem(need, enabled, segment, resolves);
             if (problem != null)
                 problems.Add(problem);
@@ -1010,6 +1044,7 @@ internal sealed class NativeInventory : IInspectionScene
         {
             var segment = location.segmentId ?? "";
             var resolves = discovery.SegmentIds == null ? (bool?)null : discovery.SegmentIds.Contains(segment);
+            facts.Add(new InspectionFact(InspectionFactKind.SpanEnd, role, segment, Flag(resolves)));
             var problem = BindingRules.Problem(BindingNeed.Required, true, role, segment, resolves);
             if (problem != null)
                 problems.Add(new InspectionProblem(problem, InspectionProblemKind.SpanBinding));
@@ -1130,6 +1165,14 @@ internal sealed class NativeInventory : IInspectionScene
                     {
                         NoteUnavailable(e);
                     }
+                    facts.Add(
+                        new InspectionFact(
+                            InspectionFactKind.Circuit,
+                            index.ToString(CultureInfo.InvariantCulture),
+                            key?.Owner,
+                            key?.Id
+                        )
+                    );
                     var spans = new DetectionSpan?[CircuitCoverage.Roles.Count];
                     foreach (CircuitRole circuitRole in Enum.GetValues(typeof(CircuitRole)))
                     {
@@ -1435,6 +1478,7 @@ internal sealed class NativeInventory : IInspectionScene
                     problems.AddRange(findings.ProblemDetails);
                     notes.AddRange(findings.Notes);
                     information.AddRange(findings.Information);
+                    detectionFaults.AddRange(findings.Faults);
                 }
             });
         }

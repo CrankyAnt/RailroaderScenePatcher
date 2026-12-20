@@ -47,6 +47,7 @@ internal static class SceneryAccess
         && MemberCheck.Field<BulkIndustryStorageSynchronizer>("loadId", typeof(string));
     static readonly bool hasPhotoMarker = MemberCheck.Field<BuilderPhotoController>("marker", typeof(TrackMarker));
     static readonly bool hasPropModel = MemberCheck.Field<PropInstance>("_model", typeof(GameObject));
+    static readonly bool hasPropDefinition = MemberCheck.Field<PropInstance>("_definition", typeof(PropDefinition));
 
     static readonly Tuple<Type, FieldInfo>[] drivenFields = ResolveDrivenFields();
     static readonly Type[] animatorTypes = SceneObjectRules
@@ -203,11 +204,23 @@ internal static class SceneryAccess
         loadId = sync.loadId;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static GameObject? PropModel(PropInstance prop) => prop._model;
+    internal static GameObject? PropModel(PropInstance prop)
+    {
+        MemberCheck.Require(hasPropModel, typeof(PropInstance), "_model");
+        return ReadPropModel(prop);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static PropDefinition? PropDefinition(PropInstance prop) => prop._definition;
+    static GameObject? ReadPropModel(PropInstance prop) => prop._model;
+
+    internal static PropDefinition? PropDefinition(PropInstance prop)
+    {
+        MemberCheck.Require(hasPropDefinition, typeof(PropInstance), "_definition");
+        return ReadPropDefinition(prop);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static PropDefinition? ReadPropDefinition(PropInstance prop) => prop._definition;
 
     internal static bool IsPropModel(Transform? t)
     {

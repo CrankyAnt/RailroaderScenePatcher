@@ -20,8 +20,8 @@ public sealed class FamilyDescriptor
         string? structure = null,
         string? minimumVersion = null,
         bool matchesComponentWithoutStructure = false,
-        string? sceneCategory = null,
-        string? sceneKind = null,
+        SceneCategory? sceneCategory = null,
+        SceneKind? sceneKind = null,
         bool framesWhole = false,
         bool holdsBinding = false,
         bool usesTrackPoint = false,
@@ -52,8 +52,8 @@ public sealed class FamilyDescriptor
     public string? Structure { get; }
     public string? MinimumVersion { get; }
     public bool MatchesComponentWithoutStructure { get; }
-    public string? SceneCategory { get; }
-    public string? SceneKind { get; }
+    public SceneCategory? SceneCategory { get; }
+    public SceneKind? SceneKind { get; }
     public bool FramesWhole { get; }
     public bool HoldsBinding { get; }
     public bool UsesTrackPoint { get; }
@@ -101,8 +101,8 @@ public static class FamilyDescriptors
                 MilepostScene.Structure,
                 MilepostScene.RequiredVersion,
                 matchesComponentWithoutStructure: true,
-                sceneCategory: SceneObjectCategories.Signs,
-                sceneKind: SceneClassification.Mileposts,
+                sceneCategory: SceneCategory.Signs,
+                sceneKind: SceneKind.Mileposts,
                 holdsBinding: true
             ),
             new FamilyDescriptor(
@@ -110,8 +110,8 @@ public static class FamilyDescriptors
                 SceneFamilies.LocationSign,
                 LocationSigns.CullerType,
                 LocationSigns.Structure,
-                sceneCategory: SceneObjectCategories.Signs,
-                sceneKind: SceneClassification.LocationSigns
+                sceneCategory: SceneCategory.Signs,
+                sceneKind: SceneKind.LocationSigns
             ),
             new FamilyDescriptor(
                 FamilyId.CrossingController,
@@ -120,7 +120,7 @@ public static class FamilyDescriptors
                 CrossingCoverageScene.Structure,
                 CrossingCoverageScene.RequiredVersion,
                 matchesComponentWithoutStructure: true,
-                sceneCategory: SceneObjectCategories.GradeCrossing,
+                sceneCategory: SceneCategory.GradeCrossing,
                 framesWhole: true
             ),
             new FamilyDescriptor(
@@ -129,7 +129,7 @@ public static class FamilyDescriptors
                 TargetKeys.MarkerComponent,
                 CrossingPadScene.Structure,
                 CrossingPadScene.RequiredVersion,
-                sceneCategory: SceneObjectCategories.GradeCrossing,
+                sceneCategory: SceneCategory.GradeCrossing,
                 holdsBinding: true,
                 crossingRank: 4,
                 isCrossingEquipment: true
@@ -140,7 +140,7 @@ public static class FamilyDescriptors
                 ExistingEquipmentScene.MastComponent,
                 ExistingEquipmentScene.MastStructure,
                 ExistingEquipmentScene.RequiredVersion,
-                sceneCategory: SceneObjectCategories.GradeCrossing,
+                sceneCategory: SceneCategory.GradeCrossing,
                 crossingRank: 0,
                 isCrossingEquipment: true
             ),
@@ -150,7 +150,7 @@ public static class FamilyDescriptors
                 ExistingEquipmentScene.BellComponent,
                 ExistingEquipmentScene.BellStructure,
                 ExistingEquipmentScene.RequiredVersion,
-                sceneCategory: SceneObjectCategories.GradeCrossing,
+                sceneCategory: SceneCategory.GradeCrossing,
                 crossingRank: 2,
                 isCrossingEquipment: true
             ),
@@ -161,8 +161,8 @@ public static class FamilyDescriptors
                 CullerTypes.RendererCuller,
                 BridgeScene.Structure,
                 VersionRequirement.Delivery,
-                sceneCategory: SceneObjectCategories.Bridge,
-                sceneKind: SceneObjectCategories.RailBridges
+                sceneCategory: SceneCategory.Bridge,
+                sceneKind: SceneKind.RailBridges
             ),
             new FamilyDescriptor(
                 FamilyId.BridgeConstruction,
@@ -171,8 +171,8 @@ public static class FamilyDescriptors
                 ConstructionSceneryScene.Structure,
                 ConstructionSegmentRule.RequiredVersion,
                 matchesComponentWithoutStructure: true,
-                sceneCategory: SceneObjectCategories.Bridge,
-                sceneKind: SceneObjectCategories.RailBridges
+                sceneCategory: SceneCategory.Bridge,
+                sceneKind: SceneKind.RailBridges
             ),
             new FamilyDescriptor(
                 FamilyId.SpawnPoint,
@@ -181,7 +181,7 @@ public static class FamilyDescriptors
                 SpawnPoints.Structure,
                 SpawnPoints.RequiredVersion,
                 matchesComponentWithoutStructure: true,
-                sceneCategory: SceneClassification.SpawnPoint
+                sceneCategory: SceneCategory.SpawnPoint
             ),
             new FamilyDescriptor(
                 FamilyId.StarterPlacement,
@@ -189,7 +189,7 @@ public static class FamilyDescriptors
                 TargetKeys.MarkerComponent,
                 StarterPlacementScene.Structure,
                 StarterPlacementScene.RequiredVersion,
-                sceneCategory: SceneClassification.StarterPlacement,
+                sceneCategory: SceneCategory.StarterPlacement,
                 usesTrackPoint: true
             ),
             new FamilyDescriptor(
@@ -199,25 +199,21 @@ public static class FamilyDescriptors
                 StationMapIconRules.Structure,
                 StationMapIconRules.RequiredVersion,
                 matchesComponentWithoutStructure: true,
-                sceneCategory: SceneClassification.StationMapIcon
+                sceneCategory: SceneCategory.StationMapIcon
             ),
             new FamilyDescriptor(
                 FamilyId.CrossingObject,
-                CrossingObjectScene.Family,
+                SceneFamilies.CrossingObject,
                 CrossingObjectScene.ComponentType,
                 CrossingObjectScene.Structure,
                 CrossingObjectScene.RequiredVersion,
-                sceneCategory: SceneObjectCategories.GradeCrossing,
+                sceneCategory: SceneCategory.GradeCrossing,
                 framesWhole: true
             ),
         }
     );
 
     static readonly FamilyDescriptor?[] IndexedById = BuildIdIndex();
-    static readonly Dictionary<string, FamilyDescriptor> IndexedByName = All.ToDictionary(
-        d => d.Name,
-        StringComparer.Ordinal
-    );
     static readonly Dictionary<string, FamilyDescriptor> IndexedByStructure = BuildStructureIndex();
     static readonly Dictionary<string, FamilyDescriptor> IndexedByUnstructuredComponent = All.Where(d =>
             d.MatchesComponentWithoutStructure && d.MinimumVersion != null
@@ -248,9 +244,6 @@ public static class FamilyDescriptors
         var index = (int)id;
         return index > 0 && index < IndexedById.Length ? IndexedById[index] : null;
     }
-
-    public static FamilyDescriptor? ByName(string? name) =>
-        name == null || name.Length == 0 || !IndexedByName.TryGetValue(name, out var descriptor) ? null : descriptor;
 
     public static FamilyDescriptor? ByStructure(string? structure) =>
         structure == null || structure.Length == 0 || !IndexedByStructure.TryGetValue(structure, out var descriptor)

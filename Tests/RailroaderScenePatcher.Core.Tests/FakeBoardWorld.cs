@@ -20,8 +20,7 @@ sealed class FakeBoard
         ParentsActive = true,
         Culler = true,
         CullerEnabled = true,
-        MaskEnabled = true,
-        Flattens;
+        MaskEnabled = true;
     public int Masks = 1;
     public string? Unexpected;
     public object Parent = new object();
@@ -127,7 +126,6 @@ sealed class FakeBoardWorld : FakeTargetWorld<BoardObservation>, ITerrainWorld
             b.CullerEnabled,
             b.Masks,
             b.MaskEnabled,
-            b.Flattens,
             b.Unexpected,
             b.Parent
         );

@@ -12,10 +12,11 @@ namespace RailroaderScenePatcher.Core.Families;
 
 public sealed class ConstructionSegments
 {
-    ConstructionSegments(IReadOnlyList<string> ids, bool detached)
+    ConstructionSegments(IReadOnlyList<string> ids, bool detached, bool observed = false)
     {
         Ids = ids;
         IsDetached = detached;
+        IsObserved = observed;
     }
 
     public static readonly ConstructionSegments Detached = new ConstructionSegments(Array.Empty<string>(), true);
@@ -23,8 +24,11 @@ public sealed class ConstructionSegments
     public static ConstructionSegments Of(IEnumerable<string> ids) =>
         new ConstructionSegments((ids ?? throw new ArgumentNullException(nameof(ids))).ToArray(), false);
 
+    internal static ConstructionSegments Observed(IEnumerable<string> ids) => new(ids.ToArray(), false, true);
+
     public IReadOnlyList<string> Ids { get; }
     public bool IsDetached { get; }
+    internal bool IsObserved { get; }
     public IReadOnlyList<string> Sorted => Ids.OrderBy(id => id, StringComparer.Ordinal).ToArray();
     public string Display =>
         IsDetached ? "detached"
@@ -83,7 +87,7 @@ public static class ConstructionSegmentRule
         if (desired.IsDetached)
             throw new InvalidPatchDefinitionException(NoDetach);
         var native = world.NativeConstructionSegments(target);
-        if (native != null && ConstructionSegments.Same(desired, ConstructionSegments.Of(native)))
+        if (desired.IsObserved && native != null && ConstructionSegments.Same(desired, ConstructionSegments.Of(native)))
             return;
         foreach (var id in desired.Sorted)
         {
@@ -98,7 +102,7 @@ public static class ConstructionSegmentRule
     public static ConstructionSegments? Read(IConstructionSegmentWorld? world, object target)
     {
         var ids = world?.ConstructionSegments(target);
-        return ids == null ? null : ConstructionSegments.Of(ids);
+        return ids == null ? null : ConstructionSegments.Observed(ids);
     }
 
     public static void Apply(IConstructionSegmentWorld? world, object target, ConstructionSegments? desired)

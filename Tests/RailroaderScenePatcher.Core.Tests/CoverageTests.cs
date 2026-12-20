@@ -25,6 +25,8 @@ static class CoverageTests
         ScenePatchFileDistinguishesOmittedSelectedAndDetached();
         ExplicitAlternativeTransfersDetectionAndRetainsCoverage();
         DetachStopsDetectionAndKeepsOthers();
+        AFileKeepsACircuitThatDetects();
+        OnlyACircuitOnConnectedTrackCountsAsDetecting();
         RepetitionAndReplacementKeepOneOwnedSet();
         UnresolvedAndObsoleteReferencesChangeNothing();
         MapMismatchRejectsWholeScenePatchFile();
@@ -375,6 +377,98 @@ static class CoverageTests
                 && f.NewRouteDetectsBothWays,
             "Selected plus detach applies together"
         );
+    }
+
+    static void AFileKeepsACircuitThatDetects()
+    {
+        foreach (
+            var (name, circuits, lost, refused) in new (string, string, string[], bool)[]
+            {
+                ("the other circuit lost its track", Detached("P6id"), new[] { "Sold" }, true),
+                ("the other circuit has its track", Detached("P6id"), Array.Empty<string>(), false),
+                ("the lost circuit is detached", Detached("Pipr"), new[] { "Sold" }, false),
+                ("the lost circuit gets new tracks", Tracks("Pipr") + "," + Detached("P6id"), new[] { "Sold" }, false),
+                ("no circuit has its track", Detached("P6id"), new[] { "Sold", "Sother" }, false),
+            }
+        )
+        {
+            var f = new Fixture();
+            foreach (var segment in lost)
+                f.World.Segments.Remove(segment);
+            var outcome = ApplyOne(f, Cover("detach", circuits), "detach");
+            Assert(
+                refused
+                    ? !outcome.Applied
+                        && outcome.Failure == FailureKind.Refused
+                        && f.World.Mutations == 0
+                        && f.Native
+                        && f.RetainedDetectsBothWays
+                    : outcome.Applied,
+                "Detach from a file when " + name + ": " + outcome.Error
+            );
+        }
+    }
+
+    static void OnlyACircuitOnConnectedTrackCountsAsDetecting()
+    {
+        string Route(string circuit) =>
+            "\""
+            + circuit
+            + "\":{\"approachA\":{\"from\":"
+            + Loc("Snew", 308)
+            + ",\"to\":"
+            + Loc("Sspur", 550)
+            + "},\"island\":{\"from\":"
+            + Loc("Sspur", 292)
+            + ",\"to\":"
+            + Loc("Snew", 308)
+            + "},\"approachB\":{\"from\":"
+            + Loc("Sspur", 292)
+            + ",\"to\":"
+            + Loc("Snew", 50)
+            + "}}";
+        foreach (var connected in new[] { true, false })
+        foreach (var route in new[] { "repeated application", "import", "file version" })
+        foreach (
+            var (kept, before, after, segment) in new (string, string, string, string)[]
+            {
+                (
+                    "reselected circuit",
+                    Cover("cover", Route("Pipr")),
+                    Cover("cover", Route("Pipr") + "," + Detached("P6id")),
+                    "Sspur"
+                ),
+                (
+                    "added circuit",
+                    Cover("cover", Detached("Pipr"), additions: Route("spur")),
+                    Cover("cover", Detached("Pipr") + "," + Detached("P6id"), additions: Route("spur")),
+                    "Sspur"
+                ),
+                ("map circuit", "", Cover("cover", Detached("P6id")), "Sold"),
+            }
+        )
+        {
+            var f = new Fixture();
+            f.World.Segments["Sspur"] = new List<double> { 600 };
+            var store = new Store { Patch = Doc(before) };
+            var engine = new PatchEngine(f.Scene);
+            var loaded = engine.Apply(store.Patch);
+            var session = new PatchEditingSession(engine, new NativeMapEditor(), store);
+            if (!connected)
+                f.World.Disconnected.Add(segment);
+            store.Patch = Doc(after);
+            session.CheckFileVersion();
+            var applied =
+                route == "repeated application" ? engine.Apply(store.Patch).Outcomes["cover"].Applied
+                : route == "import" ? session.OpenImport().Applied && session.ApplyImport().Applied
+                : session.UseFileVersion(session.ObservedVersion).Applied
+                    && NotNull(session.LastVersionApplication).Outcomes["cover"].Applied;
+            var working = f.Crossing.Circuits.Count(c => c.Spans.All(f.World.Covers));
+            Assert(
+                loaded.Outcomes.Values.All(o => o.Applied) && applied == connected && working > 0,
+                kept + ", connected: " + connected + ", " + route + ": applied " + applied + ", working " + working
+            );
+        }
     }
 
     static void RepetitionAndReplacementKeepOneOwnedSet()

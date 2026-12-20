@@ -3,6 +3,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Railroader;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.Session;
@@ -57,7 +58,7 @@ internal static class TargetKeyCache
         var marker = go.GetComponent<Track.TrackMarker>();
         if (marker != null)
             markerId = marker.id;
-        var map = NativeInventory.MapPosition(go.transform);
+        var map = SceneCoordinates.MapPosition(go.transform);
         if (Single.IsNaN(map.x) || Single.IsNaN(map.z) || Single.IsInfinity(map.x) || Single.IsInfinity(map.z))
             return null;
         return new TargetKey(String.IsNullOrEmpty(markerId) ? null : markerId, new double[] { map.x, map.z });

@@ -462,7 +462,7 @@ internal static class NamedTargets
             )
         ),
         NamedTarget.Mod(
-            "RailroaderScenePatcher.UI.Outliner.OutlinerScene",
+            "RailroaderScenePatcher.Session.OutlinerScene",
             "ReadUnlisted",
             MethodShape.Static(
                 "System.Void",
@@ -556,7 +556,7 @@ internal static class NamedTargets
             MethodShape.Static(
                 $"{CoreType}Scene.SceneObservation",
                 $"{UnityType}Component",
-                "System.String",
+                $"{CoreType}Scene.FamilyId",
                 $"{ModType}Session.NativeInventory+Discovery",
                 $"{ModType}Session.NativeInventory+WalkLookups"
             )
@@ -682,8 +682,8 @@ internal static class NamedTargets
         ),
         NamedTarget.Core(
             "RailroaderScenePatcher.Core.Scene.SceneObservation",
-            "get_Fingerprint",
-            MethodShape.Instance("System.String")
+            "Matches",
+            MethodShape.Instance("System.Boolean", $"{CoreType}Scene.SceneObservation")
         ),
         NamedTarget.Core(
             "RailroaderScenePatcher.Core.Scene.SceneInventory",
@@ -779,7 +779,7 @@ internal static class NamedTargets
             MethodShape.Static(
                 $"System.Collections.Generic.List`1<{CoreType}Scene.OutlineNode>",
                 $"System.Collections.Generic.IEnumerable`1<{CoreType}Scene.OutlineEntry>",
-                "System.Collections.Generic.HashSet`1<System.String>"
+                $"System.Collections.Generic.HashSet`1<{CoreType}Scene.SceneCategory>"
             )
         ),
         NamedTarget.Core(
@@ -788,7 +788,7 @@ internal static class NamedTargets
             MethodShape.Static(
                 $"System.Collections.Generic.List`1<{CoreType}Scene.OutlineNode>",
                 $"System.Collections.Generic.IEnumerable`1<{CoreType}Scene.OutlineEntry>",
-                "System.Collections.Generic.HashSet`1<System.String>"
+                $"System.Collections.Generic.HashSet`1<{CoreType}Scene.SceneCategory>"
             )
         ),
         NamedTarget.Mod(
@@ -1100,7 +1100,8 @@ internal static class NamedTargets
                 "System.Void",
                 "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
                 "System.String",
-                "System.Collections.Generic.IReadOnlyDictionary`2<System.String, System.String>"
+                "System.Collections.Generic.IReadOnlyDictionary`2<System.String, System.String>",
+                "System.Collections.Generic.ICollection`1<System.String>"
             )
         ),
     ];

@@ -162,7 +162,7 @@ internal sealed class PatcherLifecycle
                     + PatcherLog.ReportToAuthor
             );
         if (!state.Initialized)
-            state.Initialize(Context);
+            state.Initialize();
         else
             state.ApplyScenePatchFiles();
     }
@@ -172,7 +172,9 @@ internal sealed class PatcherLifecycle
 
     static Tuple<Map.Runtime.MapManager, object> AttemptIdentity()
     {
-        var manager = Map.Runtime.MapManager.Instance ?? throw new InvalidOperationException("Map manager unavailable");
+        var manager = Map.Runtime.MapManager.Instance;
+        if (manager == null)
+            throw new InvalidOperationException("Map manager unavailable");
         return Tuple.Create(manager, (object)Track.Graph.Shared);
     }
 
@@ -183,7 +185,7 @@ internal sealed class PatcherLifecycle
         var behaviour = host.AddComponent<PatcherBehaviour>();
         try
         {
-            behaviour.PrepareRuntime(Context);
+            behaviour.PrepareRuntime();
         }
         catch
         {
@@ -227,7 +229,7 @@ internal sealed class PatcherLifecycle
                 return MarkerCheckWatch.Because(
                     "The patcher couldn't prepare to apply changes before the world finished loading: " + binding.Error
                 );
-            return state.BeforeMarkerCheck(Context, marker);
+            return state.BeforeMarkerCheck(marker);
         }
         catch (Exception e)
         {
@@ -254,7 +256,7 @@ internal sealed class PatcherLifecycle
                 );
                 return;
             }
-            var applied = state.BeforeNewGameStart(Context);
+            var applied = state.BeforeNewGameStart();
             if (applied > 0)
                 PatcherLog.Debug(
                     applied
@@ -288,7 +290,12 @@ internal sealed class PatcherLifecycle
         finally
         {
             NativeSceneObjects.WorldUnloaded();
-            RailroaderScenePatcher.Families.Crossings.CrossingDetectionTrack.Invalidate();
+            GroupWorld.WorldUnloaded();
+            ModObjectWorld.WorldUnloaded();
+            SceneHierarchy.WorldUnloaded();
+            NativeInventory.WorldUnloaded();
+            RailroaderScenePatcher.Core.Scene.OutlinerGrouping.WorldUnloaded();
+            RailroaderScenePatcher.Families.Crossings.CrossingDetectionTrack.WorldUnloaded();
         }
     }
 

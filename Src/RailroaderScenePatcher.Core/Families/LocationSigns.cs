@@ -20,7 +20,6 @@ public sealed class BoardFacts
         bool cullerEnabled,
         int masks,
         bool maskEnabled,
-        bool flattensHeight,
         string? unexpectedDependency,
         object? parent
     )
@@ -33,7 +32,6 @@ public sealed class BoardFacts
         CullerEnabled = cullerEnabled;
         Masks = masks;
         MaskEnabled = maskEnabled;
-        FlattensHeight = flattensHeight;
         UnexpectedDependency = unexpectedDependency;
         Parent = parent;
     }
@@ -46,7 +44,6 @@ public sealed class BoardFacts
     public bool CullerEnabled { get; }
     public int Masks { get; }
     public bool MaskEnabled { get; }
-    public bool FlattensHeight { get; }
     public string? UnexpectedDependency { get; }
     public object? Parent { get; }
 }

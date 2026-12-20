@@ -395,7 +395,7 @@ public sealed class CrossingCoverage
         && coverage.Attached(key)
         && (!coverage.circuits.Any(c => c.Key != key && coverage.Attached(c.Key)) || coverage.OthersLostTrack(key));
 
-    bool Attached(CircuitKey circuit) => this[circuit] is { Kind: not CircuitKind.Detached };
+    internal bool Attached(CircuitKey circuit) => this[circuit] is { Kind: not CircuitKind.Detached };
 
     internal bool OthersLostTrack(CircuitKey circuit)
     {
@@ -866,7 +866,28 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
             throw new InvalidOperationException(
                 "Detaching every circuit would leave the crossing without detection. Keep or select coverage for at least one circuit."
             );
+        if (allowNative)
+            return;
+        var observed = Observed(target, baseline);
+        if (
+            observed.Circuits.Any(c => observed.Attached(c.Key) && !observed.LostTrack.Contains(c.Key))
+            && !effective.Circuits.Any(c => HasTrack(baseline, c.Key, c.Value))
+        )
+            throw new InvalidOperationException(
+                "This change would leave the crossing unable to detect trains. Keep a working circuit or select tracks for another circuit first."
+            );
     }
+
+    bool HasTrack(Baseline baseline, CircuitKey circuit, CircuitCoverage coverage) =>
+        coverage.Kind switch
+        {
+            CircuitKind.Detached => false,
+            CircuitKind.Native => baseline
+                .Circuits.First(c => c.Key == circuit)
+                .Original?.OfType<object>()
+                .All(world.Covers) == true,
+            _ => coverage.Ranges?.All(range => Unresolved(range) == null && world.Connected(range)) == true,
+        };
 
     CrossingCoverage Effective(object target, Baseline baseline, CrossingCoverage coverage) =>
         coverage.Complete ? coverage : CrossingCoverage.Overlay(Observed(target, baseline), coverage) ?? coverage;

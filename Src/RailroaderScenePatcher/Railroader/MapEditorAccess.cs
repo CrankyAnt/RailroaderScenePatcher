@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
+using Cameras;
 using Core;
 using Game;
 using Game.MapEditor;
@@ -47,8 +48,20 @@ internal static class MapEditorAccess
         && MemberCheck.Field<TransformGizmo>("_controller", typeof(TransformGizmoController));
     static readonly bool hasBoxSelect = CheckBoxSelect();
     static readonly bool hasWorldTools = CheckWorldTools();
-    static readonly bool hasRestoreState = MemberCheck.Field<RestoreNotifier>("_state");
+    static readonly bool hasRestoreState = CheckRestoreState();
     static readonly bool hasEnablePriority = MemberCheck.Property<GameBehaviour>("EnablePriority", typeof(int));
+    static readonly bool hasWindowField = MemberCheck.Field<MapEditorController>("_window", typeof(MapEditorWindow));
+    static readonly bool hasRefreshWindowSelection = MemberCheck.Method<MapEditorController>(
+        "RefreshWindowSelection",
+        typeof(void)
+    );
+    static readonly bool hasCurrentCamera = MemberCheck.Field<CameraSelector>(
+        "_currentCamera",
+        typeof(ICameraSelectable)
+    );
+    static readonly bool hasCameraBusyFields =
+        MemberCheck.Field<CameraSelector>("_initializationScope", typeof(ProgressScope))
+        && MemberCheck.Field<CameraSelector>("_pendingJump", typeof((JumpTarget, CameraSelector.CameraIdentifier?)?));
     static readonly bool hasTrackSnapRadius = MemberCheck.Field(
         typeof(MapEditorController).Assembly.GetType("Game.MapEditor.TrackClickPicker", false),
         "SnapRadius",
@@ -130,8 +143,13 @@ internal static class MapEditorAccess
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static bool UpgradedOnLoad(MapEditor editor) => editor._upgradedOnLoad;
 
-    internal static MapEditorWindow? WindowOf(MapEditorController? controller) =>
-        controller == null ? null : ReadWindow(controller);
+    internal static MapEditorWindow? WindowOf(MapEditorController? controller)
+    {
+        if (controller == null)
+            return null;
+        MemberCheck.Require(hasWindowField, typeof(MapEditorController), "_window");
+        return ReadWindow(controller);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static MapEditorWindow? ReadWindow(MapEditorController controller) => controller._window;
@@ -198,8 +216,10 @@ internal static class MapEditorAccess
 
     internal static void RefreshWindowSelection(MapEditorController? controller)
     {
-        if (controller != null)
-            CallRefreshWindowSelection(controller);
+        if (controller == null)
+            return;
+        MemberCheck.Require(hasRefreshWindowSelection, typeof(MapEditorController), "RefreshWindowSelection");
+        CallRefreshWindowSelection(controller);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -234,11 +254,18 @@ internal static class MapEditorAccess
     {
         if (selector == null)
             return false;
+        MemberCheck.Require(hasCurrentCamera, typeof(CameraSelector), "_currentCamera");
         var camera = ReadCurrentCamera(selector);
         return camera is UnityEngine.Object unityCamera ? unityCamera != null : camera != null;
     }
 
-    internal static bool IsCameraBusy(CameraSelector? selector) => selector == null || ReadCameraBusy(selector);
+    internal static bool IsCameraBusy(CameraSelector? selector)
+    {
+        if (selector == null)
+            return true;
+        MemberCheck.Require(hasCameraBusyFields, typeof(CameraSelector), "_initializationScope/_pendingJump");
+        return ReadCameraBusy(selector);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static object? ReadCurrentCamera(CameraSelector selector) => selector._currentCamera;
@@ -254,13 +281,25 @@ internal static class MapEditorAccess
     }
 
     internal static bool IsRestoreInProgress(RestoreNotifier? notifier) =>
-        notifier != null && hasRestoreState && ReadRestoreStateName(notifier) == "InProgress";
+        notifier != null && hasRestoreState && ReadRestoreInProgress(notifier);
 
     internal static bool IsRestoreComplete(RestoreNotifier? notifier) =>
-        notifier == null || (hasRestoreState && ReadRestoreStateName(notifier) == "Complete");
+        notifier == null || (hasRestoreState && ReadRestoreComplete(notifier));
+
+    static bool CheckRestoreState()
+    {
+        var state = MemberCheck.FieldType<RestoreNotifier>("_state");
+        return state is { IsEnum: true }
+            && Enum.GetUnderlyingType(state) == typeof(int)
+            && Enum.GetName(state, (int)RestoreNotifier.State.InProgress) == nameof(RestoreNotifier.State.InProgress)
+            && Enum.GetName(state, (int)RestoreNotifier.State.Complete) == nameof(RestoreNotifier.State.Complete);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static string ReadRestoreStateName(RestoreNotifier notifier) => notifier._state.ToString();
+    static bool ReadRestoreInProgress(RestoreNotifier notifier) => notifier._state == RestoreNotifier.State.InProgress;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool ReadRestoreComplete(RestoreNotifier notifier) => notifier._state == RestoreNotifier.State.Complete;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static int EnablePriorityOf(GameBehaviour behaviour) => behaviour.EnablePriority;

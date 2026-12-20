@@ -132,33 +132,10 @@ internal sealed class DuplicatePanel(
         }
     }
 
-    SceneObservation? CrossingNodeSource()
-    {
-        var node = selected() == null ? outliner.CrossingNode : null;
-        if (
-            node?.Identity == null
-            || !(node.Member?.Handle is GameObject member)
-            || member == null
-            || member.transform.parent == null
-        )
-            return null;
-        var crossing = member.transform.parent.gameObject;
-        var at = NativeInventory.MapPosition(crossing.transform);
-        var turn = crossing.transform.rotation;
-        return new SceneObservation(
-            crossing,
-            node.Identity,
-            CrossingObjectScene.Family,
-            crossing.activeInHierarchy,
-            new double[] { at.x, at.y, at.z },
-            new double[] { turn.x, turn.y, turn.z, turn.w },
-            Array.Empty<ObservedBinding>(),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            null,
-            new SceneObservationDetails { DisplayName = node.Label }
-        );
-    }
+    SceneObservation? CrossingNodeSource() =>
+        selected() == null && outliner.CrossingNode is { Identity: { } identity, Member: { } member } node
+            ? LiveSceneReads.CrossingAround(member, identity, node.Label)
+            : null;
 
     internal SpatialCandidate? CrossingNodeFrame()
     {
@@ -185,7 +162,7 @@ internal sealed class DuplicatePanel(
             observed.Details,
             crossing,
             parts: Handles(m => true),
-            uncutParts: Handles(m => m.Family == SceneFamilies.CrossingPad)
+            uncutParts: Handles(m => m.FamilyId == FamilyId.CrossingPad)
         );
     }
 
@@ -305,7 +282,7 @@ internal sealed class DuplicatePanel(
     }
 
     static string SourceName(SceneObservation source) =>
-        source.Family == CrossingObjectScene.Family ? source.DisplayName : OutlinerGrouping.RowName(source);
+        source.FamilyId == FamilyId.CrossingObject ? source.DisplayName : OutlinerGrouping.RowName(source);
 
     internal bool AskBeforeOutlinerSelection(object target, string name, Action select)
     {
@@ -374,20 +351,10 @@ internal sealed class DuplicatePanel(
         var crossing = DuplicateState.IsCrossingSource(source);
         foreach (var notice in DuplicateState.ContentsNotices(source))
             Notice(builder, notice);
-        if (source.Handle is GameObject root && root != null && inventory() is { } current)
+        if (inventory() is { } current)
         {
-            var excluded = crossing ? ModObjectWorld.NotHeld(root) : new List<GameObject>();
-            var parts = current
-                .Entries.Where(entry =>
-                    entry.Handle is GameObject part
-                    && part != null
-                    && part != root
-                    && part.transform.IsChildOf(root.transform)
-                    && (!crossing || entry.Family != SceneFamilies.TrackSpan)
-                    && !excluded.Any(left => left != null && part.transform.IsChildOf(left.transform))
-                )
-                .ToArray();
-            if (parts.Length > 0)
+            var parts = LiveSceneReads.PartsOfCopy(source, crossing, current.Entries);
+            if (parts.Count > 0)
             {
                 ScenePatcherUi.FieldLabel(builder, "Parts included");
                 var labels = crossing

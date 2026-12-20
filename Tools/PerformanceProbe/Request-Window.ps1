@@ -47,7 +47,7 @@ while ([DateTime]::UtcNow -lt $until) {
 if (!$v) { throw "No result within $($DurationSeconds + $MarginSeconds) s after the probe picked the request up (see the Player log for '[GameTest PerformanceProbe]'): $result" }
 if ($v.status -cne 'complete') { throw "Window $($v.status): $($v.error) $(@($v.errors) -join ' | ') ($result)" }
 $ms = @($v.frames | Select-Object -Skip 1 | ForEach-Object { $_[2] * 1000.0 / $v.frequency } | Sort-Object)
-$pick = { param($q) if ($ms.Count) { $ms[[Math]::Min($ms.Count - 1, [int][Math]::Floor($q * $ms.Count))] } else { 0 } }
+$pick = { param($q) if ($ms.Count) { $ms[[Math]::Max(0, [int][Math]::Ceiling($q * $ms.Count) - 1)] } else { 0 } }
 # A probe build with per-method totals counts every call; an older build only the calls it kept.
 $totals = $v.ContainsKey('methods') ? @($v.methods) : $null
 $timedCalls = $totals -ne $null ? ($totals | ForEach-Object { [long]$_.calls } | Measure-Object -Sum).Sum : @($v.calls).Count

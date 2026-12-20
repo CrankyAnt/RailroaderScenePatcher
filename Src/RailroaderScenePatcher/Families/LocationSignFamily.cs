@@ -103,7 +103,6 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>
             cull != null && cull.enabled,
             masks.Length,
             masks.Length != 0 && masks.All(m => m.enabled),
-            masks.Any(m => m.flattenHeightmap),
             Unexpected(board, cull, masks),
             board.transform.parent
         );

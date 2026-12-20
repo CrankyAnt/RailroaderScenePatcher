@@ -100,8 +100,16 @@ internal static class CullingAccess
             token.Manager._needsUpdate.Add(token);
     }
 
+    internal static CullingManager.Token? Token(RendererCuller? culler)
+    {
+        if (culler == null)
+            return null;
+        MemberCheck.Require(hasRendererToken, typeof(RendererCuller), "_cullingToken");
+        return ReadToken(culler);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static CullingManager.Token? Token(RendererCuller? culler) => culler != null ? culler._cullingToken : null;
+    static CullingManager.Token? ReadToken(RendererCuller? culler) => culler != null ? culler._cullingToken : null;
 
     internal static void RefreshRenderer(RendererCuller? culler)
     {
@@ -118,16 +126,34 @@ internal static class CullingAccess
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void SetRenderers(RendererCuller culler, Renderer[] renderers) => culler._cullRenderers = renderers;
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static CullingManagerName ManagerName(RendererCuller culler) => culler.cullingManagerName;
+    internal static CullingManagerName ManagerName(RendererCuller culler)
+    {
+        MemberCheck.Require(hasRendererHost, typeof(RendererCuller), "cullingManagerName");
+        return ReadManagerName(culler);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool IsVisible(RendererCuller culler) =>
-        culler._cullingState == RendererCuller.CullingState.Visible;
+    static CullingManagerName ReadManagerName(RendererCuller culler) => culler.cullingManagerName;
+
+    internal static bool IsVisible(RendererCuller culler)
+    {
+        MemberCheck.Require(hasRendererHost, typeof(RendererCuller), "_cullingState");
+        return ReadIsVisible(culler);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static CullingManager.Token? Token(GameObjectCuller? culler) =>
-        culler != null ? culler._cullingToken : null;
+    static bool ReadIsVisible(RendererCuller culler) => culler._cullingState == RendererCuller.CullingState.Visible;
+
+    internal static CullingManager.Token? Token(GameObjectCuller? culler)
+    {
+        if (culler == null)
+            return null;
+        MemberCheck.Require(hasSwitcherToken, typeof(GameObjectCuller), "_cullingToken");
+        return ReadToken(culler);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static CullingManager.Token? ReadToken(GameObjectCuller? culler) => culler != null ? culler._cullingToken : null;
 
     internal static void RefreshSwitcher(GameObjectCuller? culler)
     {
@@ -135,19 +161,42 @@ internal static class CullingAccess
             culler.RequestUpdateCullingPosition();
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static CullingManagerName ManagerName(GameObjectCuller culler) => culler.cullingManagerName;
+    internal static CullingManagerName ManagerName(GameObjectCuller culler)
+    {
+        MemberCheck.Require(hasSwitcherHost, typeof(GameObjectCuller), "cullingManagerName");
+        return ReadManagerName(culler);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool IsDistanceBandMode(GameObjectCuller culler) =>
+    static CullingManagerName ReadManagerName(GameObjectCuller culler) => culler.cullingManagerName;
+
+    internal static bool IsDistanceBandMode(GameObjectCuller culler)
+    {
+        MemberCheck.Require(hasSwitcherHost, typeof(GameObjectCuller), "cullingMode");
+        return ReadIsDistanceBandMode(culler);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool ReadIsDistanceBandMode(GameObjectCuller culler) =>
         culler.cullingMode == GameObjectCuller.CullingMode.DistanceBand;
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool IsVisible(GameObjectCuller culler) =>
-        culler._cullingState == GameObjectCuller.CullingState.Visible;
+    internal static bool IsVisible(GameObjectCuller culler)
+    {
+        MemberCheck.Require(hasSwitcherState, typeof(GameObjectCuller), "_cullingState");
+        return ReadIsVisible(culler);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool IsNotVisible(GameObjectCuller culler) =>
+    static bool ReadIsVisible(GameObjectCuller culler) => culler._cullingState == GameObjectCuller.CullingState.Visible;
+
+    internal static bool IsNotVisible(GameObjectCuller culler)
+    {
+        MemberCheck.Require(hasSwitcherState, typeof(GameObjectCuller), "_cullingState");
+        return ReadIsNotVisible(culler);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool ReadIsNotVisible(GameObjectCuller culler) =>
         culler._cullingState == GameObjectCuller.CullingState.NotVisible;
 
     internal static CullingGroup? Group(SimpleCuller? culler) =>

@@ -115,7 +115,32 @@ static class SelectionTests
         UnresolvedSceneTargets();
         ReplacementChoices();
         ConfirmationFindsOneIdentity();
+        ConfirmationKeepsTheClickedPoint();
         Console.WriteLine("PASS: selection tests");
+    }
+
+    static void ConfirmationKeepsTheClickedPoint()
+    {
+        var scene = new FindingCandidates();
+        SelectionCandidate near = Graph(SelectionKind.TrackSegment, "S1"),
+            far = Graph(SelectionKind.TrackSegment, "S2");
+        scene.Items.AddRange(new[] { near, far });
+        foreach (var fromList in new[] { false, true })
+        {
+            var camera = 10.0;
+            var pending = new PendingSelection(scene, SelectionKind.TrackSegment, "Pick");
+            pending.Offer(fromList ? new[] { far, near } : new[] { near }, clickedPoint: hit =>
+                new[] { camera, ReferenceEquals(hit, near) ? 1 : 2, 0 }
+            );
+            camera = 500;
+            if (fromList)
+                pending.Choose(near);
+            Check(
+                pending.Confirm()
+                    && NotNull(NotNull(pending.Confirmed).ClickedPoint).SequenceEqual(new[] { 10.0, 1, 0 }),
+                "Confirm keeps the point of the click after the camera moves, from a list: " + fromList
+            );
+        }
     }
 
     static void AChoiceAmongSeveralOffersIsExplicit()

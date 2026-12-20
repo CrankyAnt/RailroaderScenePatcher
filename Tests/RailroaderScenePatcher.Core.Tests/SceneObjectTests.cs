@@ -207,7 +207,7 @@ static class SceneObjectTests
                 ReferenceEquals(bridge.Node, deck)
                     && bridge.Disposition == GroupDisposition.Group
                     && bridge.Bridge == kind
-                    && (bridge.Kind == SceneObjectCategories.RailBridges) == (kind == BridgeKind.Rail),
+                    && (bridge.Kind == SceneKind.RailBridges) == (kind == BridgeKind.Rail),
                 name + ": bridge kind " + bridge.Bridge + ", category " + bridge.Category + " / " + bridge.Kind
             );
             var parts = SceneObjectRules.Parts(verdicts).Where(p => p.Disposition == PartDisposition.Part).ToArray();

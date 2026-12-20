@@ -119,7 +119,7 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
 
     public object? HolderOf(object handle) => inspection?.HolderOf(handle);
 
-    public IReadOnlyList<string>? FamiliesBelow(object handle) => inspection?.FamiliesBelow(handle);
+    public IReadOnlyList<FamilyId>? FamiliesBelow(object handle) => inspection?.FamiliesBelow(handle);
 
     public override bool IsLive(object target, TargetIdentity identity) =>
         Live != null && target != null && Live(target, identity);
@@ -250,16 +250,18 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
 
     internal override void PreflightMarkerId(object target, string id) => Owner(target).PreflightMarkerId(target, id);
 
-    public override string? MarkerIdRefusal(object target, string id) =>
+    public override MarkerIdProblem? MarkerIdRefusal(object target, string id) =>
         ReplacementMarkerIds.CheckUse(Owner(target), target, id);
 
-    public override IReadOnlyList<string> MarkerIdUsers(object target, string id) =>
-        Owner(target) is { SupportsMarkerId: true } owner ? owner.MarkerIdUsers(target, id) : Array.Empty<string>();
+    public override IReadOnlyList<MarkerIdUser> MarkerIdUsers(object target, string id) =>
+        Owner(target) is { SupportsMarkerId: true } owner
+            ? owner.MarkerIdUsers(target, id)
+            : Array.Empty<MarkerIdUser>();
 
     public override bool RewritesRegistration(object target, ObjectState state) =>
         Owner(target) is { SupportsMarkerId: true } owner && owner.RewritesRegistration(target, state);
 
-    public override string? NewMarkerIdRefusal(object source, string id) =>
+    public override MarkerIdProblem? NewMarkerIdRefusal(object source, string id) =>
         ReplacementMarkerIds.CheckNewUse(
             TryOwner(source, out var owner) ? owner : capabilities.FirstOrDefault(h => h.SupportsMarkerId),
             source,

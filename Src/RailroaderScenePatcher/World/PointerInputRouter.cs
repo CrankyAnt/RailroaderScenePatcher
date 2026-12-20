@@ -81,16 +81,12 @@ public sealed class PointerInputRouter : MonoBehaviour
 
     sealed class Regions
     {
-        internal Regions(RectTransform toggle, RectTransform panel, RectTransform drag)
+        internal Regions(RectTransform drag)
         {
-            Toggle = toggle;
-            Panel = panel;
             Drag = drag;
             DragImage = drag.GetComponent<Image>();
         }
 
-        internal RectTransform Toggle { get; }
-        internal RectTransform Panel { get; }
         internal RectTransform Drag { get; }
         internal Image DragImage { get; }
     }
@@ -116,10 +112,7 @@ public sealed class PointerInputRouter : MonoBehaviour
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 32760;
         canvas.scaleFactor = 1;
-        var toggleRegion = Region(root.transform, "Scene Patcher button", layer);
-        var panelRegion = Region(root.transform, "Scene Patcher panel", layer);
-        var dragRegion = Region(root.transform, "Scene Patcher pointer capture", layer);
-        regions = new Regions(toggleRegion, panelRegion, dragRegion);
+        regions = new Regions(Region(root.transform, "Scene Patcher pointer capture", layer));
         InitializeNativeWindow();
         WorldInputHooks.Acquire();
         worldHooks = true;
@@ -241,8 +234,6 @@ public sealed class PointerInputRouter : MonoBehaviour
         var shield = inspectShield;
         if (canvasRoot == null || regions == null || shield == null)
             return;
-        Place(regions.Toggle, toggle, false);
-        Place(regions.Panel, panel, false);
         Place(
             regions.Drag,
             new Rect(0, 0, Screen.width, Screen.height),

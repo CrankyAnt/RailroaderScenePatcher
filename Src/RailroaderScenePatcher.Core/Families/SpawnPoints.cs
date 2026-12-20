@@ -13,8 +13,7 @@ namespace RailroaderScenePatcher.Core.Families;
 
 public static class SpawnPoints
 {
-    public const string Family = "Spawn point",
-        Component = "Character.SpawnPoint",
+    public const string Component = "Character.SpawnPoint",
         Structure = "spawn-point-v1",
         RequiredVersion = VersionRequirement.Delivery;
     public const string Operations =
@@ -44,9 +43,9 @@ public static class SpawnPoints
 
     public static string? TeleportName(SceneObservation entry)
     {
-        if (entry == null || entry.Family != Family || !ModObjects.IsRootPath(entry.Identity.Path))
+        if (entry == null || entry.FamilyId != FamilyId.SpawnPoint || !ModObjects.IsRootPath(entry.Identity.Path))
             return null;
-        var name = Values(entry.OtherBindings, Group, NameKey).FirstOrDefault();
+        var name = Name(entry.OtherBindings);
         return String.IsNullOrEmpty(name) || name == ModObjects.NameOf(entry.Identity.Path) ? null : name;
     }
 
@@ -72,20 +71,72 @@ public static class SpawnPoints
         var others = entries
             .Where(entry =>
                 entry != null
-                && entry.Family == Family
+                && entry.FamilyId == FamilyId.SpawnPoint
                 && entry.Active
                 && !ReferenceEquals(entry, selected)
                 && entry.Identity.Path != selected.Identity.Path
             )
-            .Select(entry => Priority(entry.OtherBindings))
+            .Select(entry => (Entry: entry, Priority: Priority(entry.OtherBindings)))
             .ToArray();
         return new SpawnRank(
             true,
-            others.Count(other => other == priority),
-            others.Count(other => other > priority),
-            others.Count(other => other == null)
-        );
+            others.Count(other => other.Priority == priority),
+            others.Count(other => other.Priority > priority),
+            others.Count(other => other.Priority == null)
+        )
+        {
+            Teleport = Teleport(selected, priority.Value, others),
+        };
     }
+
+    static string? Teleport(
+        SceneObservation selected,
+        int priority,
+        IEnumerable<(SceneObservation Entry, int? Priority)> others
+    )
+    {
+        if (Name(selected.OtherBindings) is not { } name)
+            return null;
+        var comparer = CultureInfo.CurrentCulture.CompareInfo;
+        var namesakes = others
+            .Where(other => comparer.Compare(Name(other.Entry.OtherBindings), name, CompareOptions.IgnoreCase) == 0)
+            .ToArray();
+        var highest = Math.Max(priority, namesakes.Max(other => other.Priority) ?? priority);
+        var rivals = namesakes.Where(other => other.Priority == null || other.Priority == highest).ToArray();
+        if (rivals.Length == 0)
+            return null;
+        var paths = rivals.Select(other => other.Entry.Identity.Path).ToList();
+        if (priority == highest)
+            paths.Insert(0, "this spawn point");
+        var last = paths[paths.Count - 1];
+        var start = "the /tp console command with the name " + name;
+        return (
+                paths.Count == 1
+                    ? start
+                        + " goes to "
+                        + last
+                        + ", because that active spawn point has the same name and a higher priority."
+                    : start
+                        + " can go to "
+                        + String.Join(", ", paths.Take(paths.Count - 1))
+                        + " or "
+                        + last
+                        + ". "
+                        + (
+                            rivals.Any(other => other.Priority == null)
+                                ? "These active spawn points have the same name, and the patcher couldn't read every priority. "
+                                : "These active spawn points have the same name and the same priority. "
+                        )
+                        + (paths.Count == 2 ? "Either can win." : "Any of them can win.")
+            )
+            + (
+                ModObjects.IsRootPath(selected.Identity.Path)
+                    ? " To teleport to this spawn point, set a different teleport name."
+                    : ""
+            );
+    }
+
+    static string? Name(IEnumerable<ObservedBinding> bindings) => Values(bindings, Group, NameKey).FirstOrDefault();
 
     static string Count(int count, string one) =>
         count.ToString(CultureInfo.InvariantCulture) + " " + one + (count == 1 ? "" : "s");
@@ -99,7 +150,7 @@ public static class SpawnPoints
         rank ??= SpawnRank.Alone;
         var active = rank.Active;
         var lines = bindings.ToArray();
-        var name = Values(lines, Group, NameKey).FirstOrDefault() ?? "its object name";
+        var name = Name(lines) ?? "its object name";
         var priority = Values(lines, Group, PriorityKey).FirstOrDefault();
         var uses = new List<string>();
         if (active && priority != null && rank.HigherPriority == 0 && nativeSpawns.GetValueOrDefault() == 0)
@@ -142,11 +193,12 @@ public static class SpawnPoints
                 : "Rescue: the game moves a stuck player to the closest active spawn point. This spawn point is disabled, so the game skips it."
         );
         uses.Add(
-            active
+            rank.Teleport != null ? "Teleport: " + rank.Teleport
+            : active
                 ? "Teleport: the /tp console command lists this spawn point as "
                     + name
                     + " and teleports you to its position."
-                : "Teleport: the /tp console command lists only active spawn points. This spawn point is disabled, so the command doesn't list it."
+            : "Teleport: the /tp console command lists only active spawn points. This spawn point is disabled, so the command doesn't list it."
         );
         var setups = Values(lines, SetupGroup, SetupKey).ToArray();
         var disabledToo = " This also applies when this spawn point is disabled.";
@@ -208,6 +260,7 @@ public sealed class SpawnRank
     public int SamePriority { get; }
     public int HigherPriority { get; }
     public int UnreadPriority { get; }
+    internal string? Teleport { get; set; }
 }
 
 public sealed class SpawnPointScene : PlacementTargetHandler<ObjectState>

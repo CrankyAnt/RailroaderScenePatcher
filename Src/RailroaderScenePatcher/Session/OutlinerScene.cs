@@ -7,10 +7,10 @@ using Model.Ops;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
-using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.Railroader;
 using UnityEngine;
 
-namespace RailroaderScenePatcher.UI.Outliner;
+namespace RailroaderScenePatcher.Session;
 
 internal sealed class OutlinerScene : IOutlinerScene
 {
@@ -72,7 +72,7 @@ internal sealed class OutlinerScene : IOutlinerScene
             var key = TargetKeyCache.Known(at.gameObject);
             if (key?.MapPosition == null)
                 continue;
-            var now = NativeInventory.MapPosition(at);
+            var now = SceneCoordinates.MapPosition(at);
             if (!Finite(now.x, now.z))
                 return null;
             double dx = now.x - key.MapPosition[0],
@@ -141,9 +141,9 @@ internal sealed class OutlinerScene : IOutlinerScene
                 any = true;
             }
         }
-        var map = NativeInventory.MapPosition(
+        var map = SceneCoordinates.ToMap(
             any ? bounds.center : go.transform.position,
-            NativeInventory.MovesWithOrigin(go.transform)
+            SceneCoordinates.MovesWithOrigin(go.transform)
         );
         return !Finite(map.x, map.z) ? null : new double[] { map.x, map.z };
     }

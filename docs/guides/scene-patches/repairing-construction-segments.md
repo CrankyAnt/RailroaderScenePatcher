@@ -18,7 +18,7 @@ When you split a segment, the game replaces it with two segments with new IDs. R
 
 Deleting a construction segment of `Bridge 1` at Bryson left the bridge parts visible and caused an error at world load. Splitting a segment caused the game to report `Error during DidRestore of Bridge 1 (Game.Mow.TrackConstructionScenery)` at each load until the repair.
 
-The game normally updates construction before Scene Patcher applies scene patch files. If a construction segment is missing and a scene patch supplies a valid set on the loaded track, Scene Patcher can delay the update to the frame after it applies the files. It checks the sets in load order and uses the last one that passes. A set that matches the map's own segments also passes the check and can leave the game error in place.
+The game normally updates construction before Scene Patcher applies scene patch files. If a construction segment is missing and a scene patch supplies a valid set on the loaded track, Scene Patcher can delay the update to the frame after it applies the files. It checks the sets in load order and uses the last one that passes. A set with a missing segment doesn't pass the check.
 
 In Railroader 0.6.3, repairing `Bridge 1` removed the `DidRestore` error in a new game, a loaded save, and the Map Editor. A repair blocked by `dependsOn` left the game error after Scene Patcher reported the failed load. When a replacement segment was missing, the game reported its own error before Scene Patcher refused the repair.
 
