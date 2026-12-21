@@ -1384,7 +1384,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         catch (Exception e)
         {
             PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e));
-            blockedState = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataSuffix;
+            blockedState = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataState;
             return;
         }
         var refused = scenePatchFileError;
@@ -1423,9 +1423,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     string? blockedState;
     public string? Blocked =>
-        blockedState != null && blockedKind == RefusalKind.ProtectedFile
-            ? blockedState + PatchFileVersionAndRecovery.ProtectedGuidance
-            : blockedState;
+        blockedState == null ? null
+        : blockedKind == RefusalKind.ProtectedFile ? blockedState + PatchFileVersionAndRecovery.ProtectedGuidance
+        : blockedState + PatchFileVersionAndRecovery.MetadataGuidance;
     public string? BlockedState => blockedState;
     RefusalKind blockedKind;
 

@@ -379,10 +379,15 @@ internal sealed class InventoryPresentationState
     internal const string StaleNotice =
         "The window may be out of date, including values marked (not checked). " + WindowGuidance.ClickRefresh;
 
-    internal static string Notice(SceneInventory? inventory, bool definitionsStale)
+    internal static string Notice(SceneInventory? inventory, bool definitionsStale, string? editBlock)
     {
         if (inventory != null && !inventory.IsStale && !definitionsStale)
-            return "The outliner is up to date. You can inspect and edit objects.";
+            return "The outliner is up to date. "
+                + (
+                    editBlock == null
+                        ? "You can inspect and edit objects."
+                        : "You can inspect objects but not edit them. " + editBlock
+                );
         var refuses = inventory == null || inventory.IsStale;
         return (
                 inventory == null ? "inspection is unavailable"

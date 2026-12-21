@@ -159,7 +159,7 @@ internal sealed class ModObjectChanges
         (entry["dependsOn"] as JArray)?.Where(d => d.Type == JTokenType.String).Select(d => (string?)d).OfType<string>()
         ?? Enumerable.Empty<string>();
 
-    static List<string> InDependencyOrder(JObject modifications)
+    internal static List<string> InDependencyOrder(JObject modifications)
     {
         var entries = PatchEngine.Entries(modifications);
         var order = new List<string>();

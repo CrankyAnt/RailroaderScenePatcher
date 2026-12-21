@@ -2,16 +2,42 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Families.Crossings;
 
+public sealed class PadShape(IEnumerable<(IReadOnlyList<double> Position, IReadOnlyList<float> Vertices)> pieces)
+{
+    readonly (IReadOnlyList<double> Position, IReadOnlyList<float> Vertices)[] pieces = pieces.ToArray();
+
+    public bool Matches(PadShape? other) =>
+        ReferenceEquals(this, other)
+        || other != null
+            && pieces.Length == other.pieces.Length
+            && pieces
+                .Zip(other.pieces, (a, b) =>
+                    PlacementMath.Near(a.Position, b.Position) && NearVertices(a.Vertices, b.Vertices)
+                )
+                .All(near => near);
+
+    static bool NearVertices(IReadOnlyList<float> a, IReadOnlyList<float> b)
+    {
+        if (a.Count != b.Count)
+            return false;
+        for (var i = 0; i < a.Count; i++)
+            if (!(Math.Abs((double)a[i] - b[i]) <= PlacementMath.PositionTolerance))
+                return false;
+        return true;
+    }
+}
+
 public sealed class PadGeometry
 {
     public PadGeometry(
-        string? signature,
+        PadShape? shape,
         TrackLocation? source,
         double[]? origin,
         bool cullingAligned,
@@ -20,7 +46,7 @@ public sealed class PadGeometry
         double? length = null
     )
     {
-        Signature = signature;
+        Shape = shape;
         Source = source;
         Origin = origin;
         CullingAligned = cullingAligned;
@@ -29,8 +55,8 @@ public sealed class PadGeometry
         Length = length;
     }
 
-    public string? Signature { get; }
-    public bool Generated => Signature != null;
+    public PadShape? Shape { get; }
+    public bool Generated => Shape != null;
     public TrackLocation? Source { get; }
     public IReadOnlyList<double>? Origin { get; }
     public bool CullingAligned { get; }
@@ -243,12 +269,9 @@ public sealed class CrossingPadScene : MarkerTargetHandler
         {
             var before = (PadGeometry)captured;
             var after = world.Geometry(target);
-            if (before.Generated && after.Signature != before.Signature)
-                return "the regenerated pad geometry "
-                    + (after.Signature ?? "none")
-                    + " differs from the captured geometry "
-                    + before.Signature;
-            return null;
+            return before.Shape is { } shape && !shape.Matches(after.Shape)
+                ? "the regenerated pad geometry differs from the captured geometry"
+                : null;
         }
     }
 }

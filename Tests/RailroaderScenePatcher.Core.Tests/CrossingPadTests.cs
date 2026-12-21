@@ -150,7 +150,7 @@ static class CrossingPadTests
             + (e.HoldsMarker ? "" : "|foreign");
     }
 
-    static string Mesh(FakePadWorld world, FakeMarker pad) => world.Geometry(pad).Signature ?? "none";
+    static string Mesh(FakePadWorld world, FakeMarker pad) => world.MeshText(pad);
 
     public static void Run()
     {
@@ -170,6 +170,7 @@ static class CrossingPadTests
         PadsComposeWithGenericMarkers();
         PreflightRefusalChangesNothing();
         GenerationFailureRestoresCapturedState();
+        ARestoredPadMayDifferOnlyByTheRoundingOfAWorldMove();
         EditingRebindUndoRedoAndRemoval();
         APinnedPadEditGoesStaleWhenTheMarkerChanges();
         SavedPadBindingsRegenerateWithoutPlacement();
@@ -722,6 +723,40 @@ static class CrossingPadTests
             !outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup && outcome.Remaining.Count > 0,
             "Failed binding restore reported as incomplete cleanup"
         );
+    }
+
+    static void ARestoredPadMayDifferOnlyByTheRoundingOfAWorldMove()
+    {
+        foreach (
+            var (line, rebuilt, restored) in new (string, Func<PadPiece[], PadPiece[]>, bool)[]
+            {
+                ("the same mesh", pieces => pieces, true),
+                (
+                    "a mesh rounded for another world origin",
+                    pieces => pieces.Select(piece => piece.Displaced(-0.001).Reshaped(0.001f, 0.001f)).ToArray(),
+                    true
+                ),
+                (
+                    "a pad farther along the track",
+                    pieces => pieces.Select(piece => piece.Reshaped(0.1f, 0.1f)).ToArray(),
+                    false
+                ),
+                ("a longer pad", pieces => pieces.Select(piece => piece.Reshaped(0, 0.1f)).ToArray(), false),
+                ("a pad with a missing piece", pieces => pieces.Take(1).ToArray(), false),
+                ("a pad with a displaced piece", pieces => new[] { pieces[0], pieces[1].Displaced(0.1) }, false),
+            }
+        )
+        {
+            var (world, _, _, scene) = Setup();
+            var engine = new PatchEngine(scene);
+            world.EmptyGenerate = true;
+            world.Rebuilt = rebuilt;
+            var outcome = engine.Apply(Doc(Binding("rebind", At("Sj7c", "a", 186.9477)))).Outcomes["rebind"];
+            Assert(
+                outcome.Failure == (restored ? FailureKind.Restored : FailureKind.IncompleteCleanup),
+                "After a refused edit, " + line + " counts as restored: " + restored
+            );
+        }
     }
 
     static void EditingRebindUndoRedoAndRemoval()

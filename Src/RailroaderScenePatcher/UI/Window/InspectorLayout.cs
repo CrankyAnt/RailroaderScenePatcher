@@ -322,7 +322,11 @@ internal sealed class InspectorLayout(
                     InventoryWord,
                     filePanel.Locked
                         ? FilePanelState.Reason(filePanel.Kind)
-                        : InventoryPresentationState.Notice(Inspected.Inventory, Inspected.ScenePatchFilesStale)
+                        : InventoryPresentationState.Notice(
+                            Inspected.Inventory,
+                            Inspected.ScenePatchFilesStale,
+                            Save.FileBlock
+                        )
                 );
                 DrawLamp(
                     row,

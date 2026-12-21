@@ -19,6 +19,7 @@ public static class WindowGuidance
     public const string RecheckBeforeEditing = "Click Recheck or reload the Map Editor before editing it again.";
     public const string RecheckBeforeFileVersion =
         "Click Recheck or reload the Map Editor before using the file version.";
+    public const string OpenRecoveryOptions = "Open Session details for recovery options.";
     public const string ReloadMapEditor = "Reload the Map Editor.";
     public const string ReviewUpdatedChoice = "Review the updated choice before continuing.";
     public const string SaveStillAvailable = "Save is still available.";

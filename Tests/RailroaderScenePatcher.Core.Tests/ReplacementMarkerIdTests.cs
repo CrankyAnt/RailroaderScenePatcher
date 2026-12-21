@@ -49,6 +49,11 @@ static class ReplacementMarkerIdTests
         ScenePatchEditingAppliesUndoesRemovesAndSaves();
         ReplacementIdAppliesBeforeFollowingPlacement();
         DependentEditsLoadAfterTheReplacementId();
+        UseFileVersionFollowsTheDependencyOnTheReplacementId();
+        AFailedUseFileVersionRestoresTheRepairedPair();
+        ARefusedImportOfTheRepairedPairChangesNothing();
+        RemoveAllAndItsHistoryFollowTheDependencyOnTheReplacementId();
+        ARetainedWorldTakesTheChangedPair();
         SettingTheUnderlyingIdIsAClear();
         StaleDependencyLeavesWithTheSetting();
         OwnDependenciesStayWhenTheReplacementEntriesLeave();
@@ -898,6 +903,169 @@ static class ReplacementMarkerIdTests
                 fresh.Engine.Apply(NotNull(w.Store.Patch)).Outcomes.Values.All(o => o.Applied)
                     && fresh.Registrations() == w.Registrations(),
                 "Reload applies replacement ID before dependent edit"
+            );
+        }
+    }
+
+    static string RepairedPair(bool prerequisiteFirst, string id = "Mg6m-yard", double distance = 40)
+    {
+        var (yardKey, speedKey) = prerequisiteFirst ? ("m-yard", "n-speed") : ("n-yard", "m-speed");
+        var yard = Item(yardKey, YardPath, "\"markerId\":\"" + id + "\"");
+        var speed = Item(
+                speedKey,
+                SpeedPath,
+                "\"relationships\":{\"trackMarker\":{\"segment\":\"Nnew\",\"end\":\"a\",\"distance\":" + distance + "}}"
+            )
+            .Replace("\"dependsOn\":[]", "\"dependsOn\":[\"" + yardKey + "\"]");
+        return prerequisiteFirst ? yard + "," + speed : speed + "," + yard;
+    }
+
+    static (FakeMarkerIdWorld World, Store Store, PatchEditingSession Session, PatchEngine Engine) Loaded(string text)
+    {
+        var w = new FakeMarkerIdWorld();
+        var engine = new PatchEngine(w.Capabilities);
+        Assert(
+            engine.Apply(text, "author/pack").Outcomes.Values.All(o => o.Applied),
+            "Loading applies every modification of " + text
+        );
+        var store = new Store { Patch = text };
+        var session = new PatchEditingSession(engine, w.MapEditor, store, LoadedMod.PatcherId, "author/pack");
+        w.MapEditor.Session = session;
+        return (w, store, session, engine);
+    }
+
+    static Outcome UseFile(PatchEditingSession session)
+    {
+        session.CheckFileVersion();
+        return session.UseFileVersion(session.ObservedVersion);
+    }
+
+    static void UseFileVersionFollowsTheDependencyOnTheReplacementId()
+    {
+        foreach (var first in new[] { true, false })
+        {
+            var other = Item("z-other", UnrelatedPath, "\"active\":false");
+            var pair = Doc(RepairedPair(first), other);
+            foreach (
+                var (change, before, after) in new[]
+                {
+                    (
+                        "another modification changes",
+                        pair,
+                        Doc(RepairedPair(first), Item("z-other", UnrelatedPath, FakeMarkerIdWorld.Fix(1070)))
+                    ),
+                    ("the replacement ID changes", pair, Doc(RepairedPair(first, id: "Mg6m-new"), other)),
+                    ("the binding changes", pair, Doc(RepairedPair(first, distance: 50), other)),
+                    ("the pair leaves", pair, Doc(other)),
+                    ("the pair is new", Doc(other), pair),
+                }
+            )
+            {
+                var line = "Prerequisite first: " + first + ", " + change;
+                var (w, store, session, _) = Loaded(before);
+                store.Patch = after;
+                var taken = UseFile(session);
+                Assert(
+                    taken.Applied && w.Registrations() == Loaded(after).World.Registrations(),
+                    line + ": the scene matches a fresh load: " + taken.Error
+                );
+            }
+        }
+    }
+
+    static void AFailedUseFileVersionRestoresTheRepairedPair()
+    {
+        foreach (var first in new[] { true, false })
+        foreach (var otherKey in new[] { "a-other", "z-other" })
+        {
+            var line = "Prerequisite first: " + first + ", " + otherKey;
+            var other = Item(otherKey, UnrelatedPath, FakeMarkerIdWorld.Fix(1065));
+            var (w, store, session, _) = Loaded(
+                otherKey == "a-other" ? Doc(other, RepairedPair(first)) : Doc(RepairedPair(first), other)
+            );
+            var before = SceneState(w);
+            var editorVersion = session.ScenePatchFileText;
+            store.Patch = Doc(Item(otherKey, UnrelatedPath, FakeMarkerIdWorld.Fix(1070)));
+            var fail = true;
+            w.Markers.OnSetPlacement = marker =>
+            {
+                if (!fail || !ReferenceEquals(marker, w.Unrelated))
+                    return;
+                fail = false;
+                throw new InjectedFailureException("placement injected");
+            };
+            Assert(
+                !UseFile(session).Applied
+                    && !fail
+                    && SceneState(w) == before
+                    && session.ScenePatchFileText == editorVersion,
+                line + ": a failure restores the scene and the editor version"
+            );
+            Assert(
+                NoMarkerLocked(session) && UseFile(session).Applied,
+                line + ": no object stays locked and the next attempt applies"
+            );
+        }
+    }
+
+    static bool NoMarkerLocked(PatchEditingSession session) =>
+        new[] { YardPath, SpeedPath, UnrelatedPath }.All(path => !session.CleanupUnverified(Marker(path)));
+
+    static string SceneState(FakeMarkerIdWorld w) =>
+        w.Registrations()
+        + String.Concat(new[] { w.Speed, w.Yard, w.Unrelated }.Select(m => " " + String.Join(",", m.Position)));
+
+    static void ARefusedImportOfTheRepairedPairChangesNothing()
+    {
+        var (w, store, session, _) = Loaded(Doc(Item("z-other", UnrelatedPath, FakeMarkerIdWorld.Fix(1065))));
+        var before = SceneState(w);
+        var editorVersion = session.ScenePatchFileText;
+        store.Patch = Doc(
+            RepairedPair(prerequisiteFirst: true),
+            Item("z-other", UnrelatedPath, FakeMarkerIdWorld.Fix(1070))
+        );
+        session.CheckFileVersion();
+        Assert(session.OpenImport().Applied, "The import of the repaired pair opens");
+        var imported = session.ApplyImport();
+        Assert(
+            !imported.Applied && NotNull(imported.Error).Contains("Mg6m"),
+            "The import of the repaired pair is refused for the duplicate marker ID: " + imported.Error
+        );
+        Assert(
+            SceneState(w) == before && session.ScenePatchFileText == editorVersion && NoMarkerLocked(session),
+            "The refused import leaves the scene, the bindings and the editor version as they were"
+        );
+    }
+
+    static void RemoveAllAndItsHistoryFollowTheDependencyOnTheReplacementId()
+    {
+        foreach (var first in new[] { true, false })
+        {
+            var line = "Prerequisite first: " + first;
+            var (w, _, session, _) = Loaded(Doc(RepairedPair(first)));
+            var repaired = w.Registrations();
+            session.CheckFileVersion();
+            var removed = session.RemoveAll(EmptyFileChoice.Keep, session.ObservedVersion);
+            var underlying = new FakeMarkerIdWorld().Registrations();
+            Assert(removed.Applied && w.Registrations() == underlying, line + ": all removed: " + removed.Error);
+            w.MapEditor.Undo();
+            Assert(w.Registrations() == repaired && session.IncompleteOperation == null, line + ": Undo");
+            w.MapEditor.Redo();
+            Assert(w.Registrations() == underlying && session.IncompleteOperation == null, line + ": Redo");
+        }
+    }
+
+    static void ARetainedWorldTakesTheChangedPair()
+    {
+        foreach (var first in new[] { true, false })
+        {
+            var (w, _, _, engine) = Loaded(Doc(RepairedPair(first)));
+            var after = Doc(RepairedPair(first, id: "Mg6m-new", distance: 50));
+            engine.Reenter();
+            Assert(
+                engine.Apply(after, "author/pack").Outcomes.Values.All(o => o.Applied)
+                    && w.Registrations() == Loaded(after).World.Registrations(),
+                "Prerequisite first: " + first + ": the retained world matches a fresh load"
             );
         }
     }

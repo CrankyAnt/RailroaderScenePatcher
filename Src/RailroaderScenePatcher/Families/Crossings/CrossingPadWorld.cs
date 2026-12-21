@@ -25,15 +25,15 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
 {
     sealed class Record
     {
-        internal Record(string signature, TrackLocation? source, double[] origin, double length)
+        internal Record(PadShape shape, TrackLocation? source, double[] origin, double length)
         {
-            Signature = signature;
+            Shape = shape;
             Source = source;
             Origin = origin;
             Length = length;
         }
 
-        internal string Signature { get; }
+        internal PadShape Shape { get; }
         internal TrackLocation? Source { get; }
         internal double[] Origin { get; }
         internal double Length { get; }
@@ -43,17 +43,17 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
 
     sealed class Seen
     {
-        internal Seen(Renderer[] renderers, string signature)
+        internal Seen(Renderer[] renderers, PadShape shape)
         {
             Renderers = renderers;
-            Signature = signature;
+            Shape = shape;
         }
 
         internal Renderer[] Renderers { get; }
-        internal string Signature { get; }
+        internal PadShape Shape { get; }
     }
 
-    readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> signatures =
+    readonly ConditionalWeakTable<TrackCurveMeshBuilder, Seen> shapes =
         new ConditionalWeakTable<TrackCurveMeshBuilder, Seen>();
     readonly ConditionalWeakTable<TrackCurveMeshBuilder, Record> records =
         new ConditionalWeakTable<TrackCurveMeshBuilder, Record>();
@@ -341,12 +341,12 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
     public PadGeometry Geometry(object target)
     {
         var builder = Builder(target);
-        var signature = Signature(builder);
+        var shape = Shape(builder);
         Record? record = null;
-        if (signature != null && records.TryGetValue(builder, out var known) && known.Signature == signature)
+        if (shape != null && records.TryGetValue(builder, out var known) && known.Shape.Matches(shape))
             record = known;
         return new PadGeometry(
-            signature,
+            shape,
             record?.Source,
             record?.Origin,
             CullingAligned(builder),
@@ -356,72 +356,48 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
         );
     }
 
-    string? Signature(TrackCurveMeshBuilder builder)
+    PadShape? Shape(TrackCurveMeshBuilder builder)
     {
         var generated = CrossingAccess.Renderers(builder);
         if (generated == null || generated.Length == 0)
             return null;
         if (
-            signatures.TryGetValue(builder, out var seen)
+            shapes.TryGetValue(builder, out var seen)
             && ReferenceEquals(seen.Renderers, generated)
             && generated.All(r => r != null)
         )
-            return seen.Signature;
-        var signature = Compute(generated);
-        signatures.Remove(builder);
-        signatures.Add(builder, new Seen(generated, signature));
-        return signature;
+            return seen.Shape;
+        var shape = Read(generated);
+        shapes.Remove(builder);
+        shapes.Add(builder, new Seen(generated, shape));
+        return shape;
     }
 
-    string Compute(Renderer[] generated)
-    {
-        var text = new StringBuilder();
-        foreach (var renderer in generated)
-        {
-            if (renderer == null)
-                throw new InvalidOperationException("A generated pad renderer is missing");
-            var mesh = MeshOf(renderer);
-            if (mesh == null)
-                throw new InvalidOperationException("A generated pad renderer has no mesh");
-            if (!mesh.isReadable)
-                throw new InvalidOperationException(
-                    "The patcher can't verify the pad's geometry because it can't read the generated mesh"
-                );
-            ulong hash = 14695981039346656037UL;
-            foreach (var v in mesh.vertices)
-            foreach (var f in new[] { v.x, v.y, v.z })
-            foreach (var b in BitConverter.GetBytes(f))
+    PadShape Read(Renderer[] generated) =>
+        new PadShape(
+            generated.Select(renderer =>
             {
-                hash ^= b;
-                hash *= 1099511628211UL;
-            }
-            var at = Position(renderer.gameObject);
-            var bounds = mesh.bounds;
-            text.Append(mesh.vertexCount.ToString(CultureInfo.InvariantCulture))
-                .Append(':')
-                .Append(hash.ToString("X16", CultureInfo.InvariantCulture))
-                .Append(':')
-                .Append(Round(bounds.center))
-                .Append(':')
-                .Append(Round(bounds.extents))
-                .Append('@')
-                .Append(Round(new Vector3((float)at[0], (float)at[1], (float)at[2])))
-                .Append(';');
-        }
-        return text.ToString();
-    }
+                if (renderer == null)
+                    throw new InvalidOperationException("A generated pad renderer is missing");
+                var mesh = MeshOf(renderer);
+                if (mesh == null)
+                    throw new InvalidOperationException("A generated pad renderer has no mesh");
+                if (!mesh.isReadable)
+                    throw new InvalidOperationException(
+                        "The patcher can't verify the pad's geometry because it can't read the generated mesh"
+                    );
+                return (
+                    (IReadOnlyList<double>)Position(renderer.gameObject),
+                    (IReadOnlyList<float>)mesh.vertices.SelectMany(v => new[] { v.x, v.y, v.z }).ToArray()
+                );
+            })
+        );
 
     static Mesh? MeshOf(Renderer? renderer)
     {
         var filter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
         return filter != null ? filter.sharedMesh : null;
     }
-
-    static string Round(Vector3 v) =>
-        String.Join(
-            ",",
-            new[] { v.x, v.y, v.z }.Select(x => Math.Round(x, 2).ToString("0.00", CultureInfo.InvariantCulture))
-        );
 
     static string Millimetres(Vector3 v) =>
         String.Join(
@@ -551,12 +527,12 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
             var length = PadLength(target);
             throw new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
         }
-        var signature = Signature(builder);
+        var shape = Shape(builder);
         records.Remove(builder);
-        if (signature != null)
+        if (shape != null)
             records.Add(
                 builder,
-                new Record(signature, Location(target), Position(target), PadLength(target))
+                new Record(shape, Location(target), Position(target), PadLength(target))
                 {
                     Curves = SourceCurves(target),
                     CurveToken = CurveToken(target),

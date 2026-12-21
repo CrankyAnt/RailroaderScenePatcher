@@ -51,8 +51,8 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
     internal const string ProtectedState = ". The scene patch file is protected from overwrite.";
     internal const string ProtectedGuidance =
         " Correct it outside Scene Patcher and click Read again, or click Start fresh to back up and replace it.";
-    internal const string MetadataSuffix =
-        ". You can't edit or save the scene patch file. Correct Info.json outside Scene Patcher and read it again.";
+    internal const string MetadataState = ". You can't edit or save the scene patch file.";
+    internal const string MetadataGuidance = " Correct Info.json outside Scene Patcher and read it again.";
     internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
     internal const string ChangedSinceShown =
         "The file changed while you were choosing a version. " + WindowGuidance.ReviewUpdatedChoice;
@@ -454,12 +454,12 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 throw new InvalidOperationException(refusal);
             var scene = engine.Scene;
             var context = scene.MapIds.ToArray();
-            void Capture(TargetIdentity target, object resolved)
+            void Capture(TargetIdentity target, object resolved, int restoredAt)
             {
                 scene.Preflight(resolved);
                 engine.GuardMutation(target, resolved, context, null);
                 if (!snapshots.Any(pair => ReferenceEquals(pair.Target, resolved)))
-                    snapshots.Add((target, resolved, scene.Capture(resolved)));
+                    snapshots.Insert(restoredAt, (target, resolved, scene.Capture(resolved)));
             }
             if (document is not { } current || original == null)
                 throw new InvalidOperationException("The scene patch file is unavailable");
@@ -470,11 +470,15 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 loaded.Modifications,
                 true
             );
-            foreach (var item in current.Items)
+            var currentEntries = PatchEngine.Entries(current.Modifications);
+            var currentOrder = ModObjectChanges.InDependencyOrder(current.Modifications);
+            var loadedEntries = PatchEngine.Entries(loaded.Modifications);
+            foreach (var key in currentOrder)
             {
+                var item = currentEntries[key];
                 try
                 {
-                    PatchEngine.Parse(item, scenePatchFileKey, ScenePatchFile.Key(item));
+                    PatchEngine.Parse(item, scenePatchFileKey, key);
                 }
                 catch (InvalidOperationException)
                 {
@@ -495,29 +499,29 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     throw new FileRefusal(
                         "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeFileVersion
                     );
-                if (isNotApplied(ScenePatchFile.Key(item)))
+                if (isNotApplied(key))
                     continue;
-                Capture(target, resolved);
+                Capture(target, resolved, snapshots.Count);
             }
-            foreach (var item in loaded.Items)
+            foreach (var key in ModObjectChanges.InDependencyOrder(loaded.Modifications))
             {
                 try
                 {
-                    var target = PatchEngine.ParseTarget(item["target"] as JObject);
+                    var target = PatchEngine.ParseTarget(loadedEntries[key]["target"] as JObject);
                     var resolved = engine.ResolveUnique(target);
                     if (engine.IsUnsafe(resolved))
                         continue;
-                    Capture(target, resolved);
+                    Capture(target, resolved, 0);
                 }
                 catch (Exception) { }
             }
-            foreach (var property in current.Modifications.Properties().ToArray())
+            foreach (var key in Enumerable.Reverse(currentOrder))
             {
-                if (!(property.Value is JObject item))
+                if (current.Modifications[key] is not JObject item)
                     continue;
                 try
                 {
-                    PatchEngine.Parse(item, scenePatchFileKey, property.Name);
+                    PatchEngine.Parse(item, scenePatchFileKey, key);
                 }
                 catch (InvalidOperationException)
                 {
@@ -538,11 +542,11 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     throw new FileRefusal(
                         "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeFileVersion
                     );
-                if (isNotApplied(property.Name) || changes.Keeps(target))
+                if (isNotApplied(key) || changes.Keeps(target))
                     continue;
                 scene.Preflight(resolved);
                 mutationStarted = true;
-                revertEntry(target, resolved, property.Name, item);
+                revertEntry(target, resolved, key, item);
             }
             if (
                 (

@@ -719,13 +719,11 @@ static class FamilyLifecycleContractTests
                     IsSerialized = () =>
                         pad.Segment == "Sj7c"
                         && Math.Abs(pad.Distance - 185.9477) < 1e-6
-                        && NotNull(world.Geometry(pad).Signature)
-                            .StartsWith("Sj7c|a|185.9477", StringComparison.Ordinal),
+                        && world.MeshText(pad).StartsWith("Sj7c|a|185.9477", StringComparison.Ordinal),
                     IsEdited = () =>
                         pad.Segment == "Sj7c"
                         && Math.Abs(pad.Distance - 186.9477) < 1e-6
-                        && NotNull(world.Geometry(pad).Signature)
-                            .StartsWith("Sj7c|a|186.9477", StringComparison.Ordinal),
+                        && world.MeshText(pad).StartsWith("Sj7c|a|186.9477", StringComparison.Ordinal),
                     InjectPreflightRefusal = () => pad.Pattern = "unsupported pad",
                     InjectRestoredFailure = () => world.FailGenerate = true,
                     InjectIncompleteCleanup = () => world.StaleCulling = true,

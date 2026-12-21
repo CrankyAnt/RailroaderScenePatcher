@@ -79,10 +79,14 @@ internal sealed class InspectorSnapshot(
             FooterEditBlock = blocks.Footer,
             CopyIdRefusal = attachment?.Session.CopyIdRefusal,
             IncompleteOperation = attachment?.Session.IncompleteOperation,
-            Fault = attachment?.Fault.Text;
+            Fault = attachment?.Fault.Text,
+            FileBlock = attachment?.Session.BlockedState is { } blocked
+                ? blocked + " " + WindowGuidance.OpenRecoveryOptions
+                : null;
         internal readonly WindowLock WindowLock = blocks.WindowLock;
         internal readonly bool Attached = attachment != null,
-            SaveAvailable = attachment != null && attachment.Session.SaveRefusal == null,
+            SaveAvailable =
+                attachment != null && attachment.Session.SaveRefusal == null && attachment.Session.Blocked == null,
             Repair = attachment?.Session.VersionState == FileVersionState.Repair;
         internal readonly FileVersionSnapshot? FileVersion = attachment?.Session.FileVersionSnapshot;
         internal (string Stamp, int Modifications) Change =>
@@ -121,7 +125,13 @@ internal sealed class InspectorSnapshot(
                 var outstanding = attachment.Session.Outstanding(attachment.NativeDirty);
                 return (
                     outstanding.Count != 0,
-                    SaveNotice(outstanding, attachment.Session.VersionState, attachment.Session.VersionFileMissing)
+                    FileBlock != null
+                        ? (outstanding.Count == 0 ? "" : SaveWrites(outstanding) + " ") + FileBlock
+                        : SaveNotice(
+                            outstanding,
+                            attachment.Session.VersionState,
+                            attachment.Session.VersionFileMissing
+                        )
                 );
             }
             catch (Exception e)
@@ -139,9 +149,13 @@ internal sealed class InspectorSnapshot(
                 : "Resolve the scene patch file issue before saving.";
             if (outstanding.Count == 0)
                 return reason ?? "No changes to save.";
-            var writes = PatchEditingSession.OutstandingWriteList(outstanding);
-            return reason == null ? "Click Save to write " + writes + "." : "Unsaved " + writes + ". " + reason;
+            return reason == null
+                ? SaveWrites(outstanding)
+                : "Unsaved " + PatchEditingSession.OutstandingWriteList(outstanding) + ". " + reason;
         }
+
+        static string SaveWrites(IReadOnlyList<string> outstanding) =>
+            "Click Save to write " + PatchEditingSession.OutstandingWriteList(outstanding) + ".";
 
         static string? SaveFailure(SaveReport? save) =>
             save?.Error == null

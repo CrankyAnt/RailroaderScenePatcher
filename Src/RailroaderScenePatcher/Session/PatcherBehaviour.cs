@@ -2998,7 +2998,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     string? FooterEditBlock() =>
         EditingBlock()
-        ?? (attachment?.Session.Blocked is { } blocked ? blocked + " Open Session details for recovery options." : null)
+        ?? (attachment?.Session.Blocked is { } blocked ? blocked + " " + WindowGuidance.OpenRecoveryOptions : null)
         ?? (Alive(Selected) ? null : DuplicateState.Gone);
 
     string? StarterEditBlock() => StarterBlock() ?? severalModifications;
@@ -3020,8 +3020,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     string? ObjectEditBlock() =>
         attachment == null ? (String.IsNullOrEmpty(editingStatus) ? "Editing is unavailable." : editingStatus)
         : FilePanel.Locked ? FilePanelState.Reason(FilePanel.Kind)
-        : attachment.Session.Blocked != null
-            ? attachment.Session.Blocked + " Open Session details for recovery options."
+        : attachment.Session.Blocked != null ? attachment.Session.Blocked + " " + WindowGuidance.OpenRecoveryOptions
         : Interaction.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
         : IsStarter && StarterBlock() is string starterBlock ? starterBlock
         : ObjectOperations.InspectorEditBlock(Editable, Selected)

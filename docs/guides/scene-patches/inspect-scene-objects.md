@@ -37,7 +37,7 @@ The full and compact windows keep their own positions and sizes across UI-scale 
 
 Click **Refresh** to reread the loaded scene, the edited mod's supplied definitions, and the stored target identities. This updates what you can inspect. To apply, repair, or save changes, use the action for that task.
 
-Above the outliner, **Refresh** sits beside the inventory and save status lamps. **Current** and **Saved** are green. **Stale**, **Paused**, **Unsaved**, and **Blocked** are amber. Check each lamp's tooltip for the reason. If file trouble paused inspection, resolve it before editing.
+Above the outliner, **Refresh** sits beside the inventory and save status lamps. **Current** and **Saved** are green. **Stale**, **Paused**, **Unsaved**, and **Blocked** are amber. Check each lamp's tooltip for the reason. While the scene patch file is protected, the save lamp doesn't show **Saved**. It shows **Blocked**, or **Unsaved** if there are changes to save. If file trouble paused inspection, resolve it before editing.
 
 Above the inspector are **Select in world**, **Focus**, **Clear**, and **Copy ID**. Click **Clear** to end inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay. Selecting the inspected row normally does the same. In guided **Values** or **Review**, use either action to cancel a pending world choice and keep your target and draft. If no choice is pending, the footer or tooltip explains why. To cancel the guided task, click **Inspector**.
 

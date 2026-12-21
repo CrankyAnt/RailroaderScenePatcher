@@ -10,13 +10,25 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
+sealed class PadPiece(IReadOnlyList<double> position, IReadOnlyList<float> vertices)
+{
+    public IReadOnlyList<double> Position { get; } = position;
+    public IReadOnlyList<float> Vertices { get; } = vertices;
+
+    public PadPiece Displaced(double x) => new PadPiece(new[] { Position[0] + x, Position[1], Position[2] }, Vertices);
+
+    public PadPiece Reshaped(float start, float end) =>
+        new PadPiece(Position, Vertices.Select((v, i) => i % 3 != 0 ? v : v + (i == 0 ? start : end)).ToArray());
+}
+
 sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
 {
     sealed class Mesh
     {
-        public string? Signature,
+        public string? Text,
             Curves,
             Token;
+        public PadShape? Shape;
         public TrackLocation? Source;
         public double[]? Origin;
         public bool CullingAligned = true;
@@ -63,7 +75,22 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
         return Objects.TryGetValue(identity.Path, out var found) ? found : new List<object>();
     }
 
-    string? Signature(FakeMarker m, TrackLocation? preview = null)
+    public Func<PadPiece[], PadPiece[]>? Rebuilt;
+
+    public string MeshText(FakeMarker pad) => meshes.TryGetValue(pad, out var mesh) ? mesh.Text ?? "none" : "none";
+
+    PadShape? Shape(FakeMarker m, TrackLocation? preview = null)
+    {
+        if (Text(m, preview) == null || (preview ?? Location(m)) is not { } at)
+            return null;
+        var side = (at.Segment + (Shapes.TryGetValue(at.Segment, out var bent) ? bent : "")).Sum(c => c);
+        var (start, end) = ((float)(at.Distance - PadLength(m) / 2), (float)(at.Distance + PadLength(m) / 2));
+        PadPiece Board(float x) => new PadPiece(Position(m), new[] { start, 0, side + x, end, 0, side + x });
+        var pieces = new[] { Board(0), Board(1.5f) };
+        return new PadShape((Rebuilt?.Invoke(pieces) ?? pieces).Select(piece => (piece.Position, piece.Vertices)));
+    }
+
+    string? Text(FakeMarker m, TrackLocation? preview = null)
     {
         var loc = preview ?? Location(m);
         if (loc == null || SegmentLengths(loc.Segment).Count == 0 || loc.Distance > SegmentLengths(loc.Segment)[0])
@@ -79,18 +106,18 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
     public string? SourceCurves(object target) => Curves((FakeMarker)target);
 
     string? Curves(FakeMarker m) =>
-        Signature(m) == null
+        Text(m) == null
             ? null
             : m.Segment + ":" + (Shapes.TryGetValue(NotNull(m.Segment), out var bent) ? bent : "original");
 
-    public void Generated(FakeMarker m) => meshes[m] = new Mesh { Signature = Signature(m) };
+    public void Generated(FakeMarker m) => meshes[m] = new Mesh { Text = Text(m), Shape = Shape(m) };
 
     public PadGeometry Geometry(object target)
     {
         var m = (FakeMarker)target;
         return meshes.TryGetValue(m, out var mesh)
             ? new PadGeometry(
-                mesh.Signature,
+                mesh.Shape,
                 mesh.Source,
                 mesh.Origin,
                 mesh.CullingAligned,
@@ -112,17 +139,18 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
             FailGenerate = false;
             throw new InvalidOperationException("generation injected");
         }
-        var signature = EmptyGenerate ? null : Signature(m);
+        var text = EmptyGenerate ? null : Text(m);
         EmptyGenerate = false;
         meshes[m] = new Mesh
         {
-            Signature = signature,
-            Source = signature == null ? null : Location(m),
-            Origin = signature == null ? null : Position(m),
+            Text = text,
+            Shape = text == null ? null : Shape(m),
+            Source = text == null ? null : Location(m),
+            Origin = text == null ? null : Position(m),
             CullingAligned = !StaleCulling,
             Length = PadLength(m),
-            Curves = signature == null ? null : Curves(m),
-            Token = signature == null || TokenUnavailable ? null : Curves(m),
+            Curves = text == null ? null : Curves(m),
+            Token = text == null || TokenUnavailable ? null : Curves(m),
         };
     }
 
@@ -146,7 +174,8 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
             world.Generations++;
             world.meshes[pad] = new Mesh
             {
-                Signature = world.Signature(pad, location),
+                Text = world.Text(pad, location),
+                Shape = world.Shape(pad, location),
                 Source = location,
                 CullingAligned = true,
             };

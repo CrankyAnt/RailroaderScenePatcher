@@ -188,7 +188,7 @@ internal sealed class DuplicateState
         bool checkPending
     ) =>
         rule
-        ?? (sessionBlocked != null ? sessionBlocked + " Open Session details for recovery options." : null)
+        ?? (sessionBlocked != null ? sessionBlocked + " " + WindowGuidance.OpenRecoveryOptions : null)
         ?? editBlock
         ?? (!sourceExists ? Gone : null)
         ?? (checkPending ? "Wait for the scene check to finish." : null);
