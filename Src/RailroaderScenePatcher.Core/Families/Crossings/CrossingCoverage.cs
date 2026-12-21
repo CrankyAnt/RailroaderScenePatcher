@@ -127,7 +127,12 @@ public readonly struct CircuitKey : IEquatable<CircuitKey>
 
 public static class CircuitSpanProblems
 {
-    internal static string Recovery(CircuitKey? circuit, bool lastDetecting) =>
+    internal static string Title(CircuitKey? circuit, string? name, int index) =>
+        circuit is { IsAddition: true } addition
+            ? ReferenceReadout.Circuit(addition)
+            : name ?? "Circuit " + (index + 1).ToString(CultureInfo.InvariantCulture);
+
+    internal static string Recovery(CircuitKey? circuit, string title, bool lastDetecting) =>
         circuit is { IsAddition: true } addition
             ? RecoveryStart
                 + "detection addition "
@@ -135,17 +140,7 @@ public static class CircuitSpanProblems
                 + ", then click Edit detection addition. Select other tracks for this addition"
                 + (lastDetecting ? "." : " or delete it.")
             : RecoveryStart
-                + (
-                    circuit is { } native
-                        ? "circuit "
-                            + ReferenceReadout.Id(
-                                ReferenceKind.Span,
-                                native.Id,
-                                ReferenceStatus.Observed,
-                                captionNamesKind: true
-                            )
-                        : "the circuit named in this message"
-                )
+                + title
                 + ", then click Edit circuit. Select tracks for this circuit"
                 + (lastDetecting ? "." : " or detach it.");
 
@@ -157,15 +152,14 @@ public static class CircuitSpanProblems
         new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
 
     internal static string? UnresolvedFault(
-        CircuitKey circuit,
+        string title,
         string role,
-        string? span,
         string lower,
         string upper,
         ISet<string>? segments
     )
     {
-        var name = SpanName(circuit, role, span);
+        var name = Sentence(SpanName(title, role));
         if (String.IsNullOrWhiteSpace(lower) || String.IsNullOrWhiteSpace(upper))
             return name + " has an end with no track segment assigned.";
         if (segments == null)
@@ -185,22 +179,17 @@ public static class CircuitSpanProblems
                 + ".";
     }
 
-    public static string MissingSpan(CircuitKey? circuit, int index, string role) =>
-        RoleName(circuit, index, role) + " has no detection span.";
+    public static string MissingSpan(CircuitKey? circuit, string? name, int index, string role) =>
+        Title(circuit, name, index) + " has no " + Lower(CircuitCoverage.RoleCaption(role)) + " span.";
 
-    internal static string SpanName(CircuitKey circuit, string role, string? span) => SpanName(circuit, 0, role, span);
+    internal static string SpanName(string title, string role) =>
+        "the " + Lower(CircuitCoverage.RoleCaption(role)) + " span of " + title;
 
-    internal static string SpanName(CircuitKey? circuit, int index, string role, string? span) =>
-        RoleName(circuit, index, role) + " " + ReferenceReadout.Id(ReferenceKind.Span, span, ReferenceStatus.Observed);
+    internal static string Sentence(string text) =>
+        text.Length == 0 ? text : Char.ToUpperInvariant(text[0]) + text.Substring(1);
 
-    static string RoleName(CircuitKey? circuit, int index, string role) =>
-        (
-            circuit is { } key
-                ? ReferenceReadout.Circuit(key)
-                : "Circuit " + (index + 1).ToString(CultureInfo.InvariantCulture)
-        )
-        + " "
-        + CircuitCoverage.RoleCaption(role);
+    static string Lower(string caption) =>
+        caption.Length == 0 ? caption : Char.ToLowerInvariant(caption[0]) + caption.Substring(1);
 
     public static string Unknown(string? graphError) =>
         "The patcher couldn't check whether the circuit spans are valid because it couldn't read the track: "
@@ -637,6 +626,11 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
             .Select(span => (span, span == null ? null : world.SpanId(span)))
             .ToArray();
     }
+
+    public IReadOnlyList<(CircuitKey Key, object? Island)>? MapIslands(object target) =>
+        baselines.TryGetValue(target, out var known)
+            ? known.Circuits.Select(circuit => (circuit.Key, circuit.Original?[1])).ToArray()
+            : null;
 
     public const string NoCircuits = "The crossing has no circuits";
 

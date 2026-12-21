@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
@@ -58,9 +59,11 @@ public sealed class SaveReport
         IEnumerable<string> completed,
         IEnumerable<string> outstanding,
         string? error,
-        IEnumerable<string>? uncertain = null
+        IEnumerable<string>? uncertain = null,
+        bool correctable = false
     )
     {
+        Correctable = correctable;
         Completed = completed.ToArray();
         Outstanding = outstanding.ToArray();
         Uncertain = uncertain?.ToArray() ?? Array.Empty<string>();
@@ -71,6 +74,7 @@ public sealed class SaveReport
     public IReadOnlyList<string> Outstanding { get; }
     public IReadOnlyList<string> Uncertain { get; }
     public string? Error { get; }
+    public bool Correctable { get; }
     public string WriteStatus =>
         (
             Completed.Count != 0
@@ -268,7 +272,7 @@ internal static class DependencyMetadata
     static PreservingJson Read(string? info)
     {
         if (info == null)
-            throw new InvalidOperationException("The mod's Info.json is missing");
+            throw new SaveRefusalException("The mod's Info.json is missing");
         PreservingJson json;
         try
         {
@@ -276,10 +280,10 @@ internal static class DependencyMetadata
         }
         catch (Exception e) when (e is JsonException || e is ArgumentException)
         {
-            throw new InvalidOperationException("The mod's Info.json is unreadable: " + e.Message);
+            throw new SaveRefusalException("The mod's Info.json is unreadable: " + e.Message);
         }
         if (!(json.Root is JObject) || !json.Exact)
-            throw new InvalidOperationException("The mod's Info.json cannot be rewritten without changing its content");
+            throw new SaveRefusalException("The mod's Info.json cannot be rewritten without changing its content");
         return json;
     }
 
@@ -295,11 +299,11 @@ internal static class DependencyMetadata
         if (root["dependencies"] == null)
             root["dependencies"] = new JObject();
         if (!(root["dependencies"] is JObject dependencies))
-            throw new InvalidOperationException("The dependencies field in Info.json is not an object");
+            throw new SaveRefusalException("The dependencies field in Info.json is not an object");
         if (dependencies["required"] == null)
             dependencies["required"] = new JArray();
         if (!(dependencies["required"] is JArray required) || required.Any(x => x.Type != JTokenType.String))
-            throw new InvalidOperationException(
+            throw new SaveRefusalException(
                 "The required field under dependencies in Info.json is not a list of strings"
             );
         return required;
@@ -316,7 +320,7 @@ internal static class DependencyMetadata
             )
                 continue;
             if (found != null)
-                throw new InvalidOperationException("Info.json lists " + modId + " more than once");
+                throw new SaveRefusalException("Info.json lists " + modId + " more than once");
             found = (token, text);
         }
         return found;
@@ -366,12 +370,18 @@ internal static class DependencyMetadata
                 var op = Operators.FirstOrDefault(o => text.StartsWith(o, StringComparison.Ordinal)) ?? "";
                 constraints.Add(new KeyValuePair<string, string>(op, text.Substring(op.Length).Trim()));
             }
-            if (constraints.Any(c => c.Key != "<" && c.Key != "<=" && Number(c.Value) >= need))
+            int Bound(string value) =>
+                TryNumber(value, out var bound)
+                    ? bound
+                    : throw new SaveRefusalException(
+                        "Info.json constrains " + modId + " to '" + value + "', which is not a mod version"
+                    );
+            if (constraints.Any(c => c.Key != "<" && c.Key != "<=" && Bound(c.Value) >= need))
                 return null;
             var kept = constraints.Where(c => c.Key != ">=" && c.Key != ">").ToList();
-            var excluding = kept.FirstOrDefault(c => !Satisfies(need, c.Key, Number(c.Value)));
+            var excluding = kept.FirstOrDefault(c => !Satisfies(need, c.Key, Bound(c.Value)));
             if (excluding.Value != null)
-                throw new InvalidOperationException(
+                throw new SaveRefusalException(
                     "Info.json constrains "
                         + modId
                         + " to "
@@ -394,15 +404,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public const string NativeData = "native map data",
         PatchData = "scene patch file",
         Metadata = "dependency metadata",
-        TerrainData = "terrain data",
-        WrittenTerrain = "some terrain tiles",
-        UnwrittenTerrain = "the other terrain tiles";
+        TerrainData = "terrain data";
     public const string ImportSaveRefusal = "An import is open in Scene Patcher. Click Import or Cancel first.";
     public const string FollowingPlacementVersion = "0.5.0";
     public const string DetectionIdCodeLetter = "P";
     public const string SeveralModifications =
         "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
     const string RemoveAllName = "Remove all modifications";
+
+    public static string TerrainTiles(int count) =>
+        count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " terrain tile" : " terrain tiles");
 
     public static string DisplayItem(string item) =>
         item == NativeData ? "map data"
@@ -519,7 +530,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public string? BackupPreview => versionRecovery.BackupPreview;
     public bool CanStartFresh => versionRecovery.CanStartFresh(Blocked != null, scenePatchFile != null);
     public IReadOnlyList<ScenePatchFileDiagnostic> ScenePatchFileDiagnostics =>
-        versionRecovery.ScenePatchFileDiagnostics;
+        versionRecovery.ScenePatchFileDiagnostics.Any(d => Outdated(d.Modification))
+            ? versionRecovery.ScenePatchFileDiagnostics.Where(d => !Outdated(d.Modification)).ToArray()
+            : versionRecovery.ScenePatchFileDiagnostics;
+
+    public bool Outdated(ModificationEntry? refused) =>
+        refused != null
+        && scenePatchFile != null
+        && Blocked == null
+        && VersionState == FileVersionState.None
+        && !refused.HeldBy(scenePatchFile.Modifications);
+
     public ScenePatchFileResult? LastReread => versionRecovery.LastReread;
     public string? LastBackup => versionRecovery.LastBackup;
     public bool FreshStartPending => versionRecovery.FreshStartPending;
@@ -1197,18 +1218,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         var check = CheckBeforeSave();
         if (!check.Allowed)
-            return new ReloadStop(check.Reason);
+            return new ReloadStop(check.Reason, correctable: true);
         if (!CanSaveForReload)
-            return new ReloadStop(SaveRefusal);
+            return new ReloadStop(SaveRefusal, correctable: true);
         if (unrecovered != null)
-            return new ReloadStop(unrecovered + " " + ReloadAdvisor.SaveThenDiscard);
+            return new ReloadStop(unrecovered + " " + ReloadAdvisor.SaveThenDiscard, correctable: true);
         var completed = new List<string>();
         var outstanding = new List<string>();
         var unknown = new List<string>();
-        ReloadStop Stopped(string? problem) =>
+        ReloadStop Stopped(string? problem, bool correctable) =>
             new ReloadStop(
-                problem,
-                new SaveReport(completed, outstanding.Concat(Outstanding(nativeDirty())), problem, unknown)
+                new SaveReport(completed, outstanding.Concat(Outstanding(nativeDirty())), problem, unknown, correctable)
             );
         var edited = terrain.UnsavedTiles;
         try
@@ -1227,17 +1247,19 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 left = terrain.UnsavedTiles;
             }
             catch { }
-            if (left < edited)
+            if (left is { } unwritten && unwritten < edited)
             {
-                completed.Add(WrittenTerrain);
-                outstanding.Add(UnwrittenTerrain);
+                completed.Add(TerrainTiles(edited - unwritten));
+                if (unwritten > 0)
+                    outstanding.Add(TerrainTiles(unwritten));
             }
             else
                 unknown.Add(TerrainData);
-            return Stopped(PatcherLog.Reason(e, useBaseException: true));
+            return Stopped(PatcherLog.Reason(e, useBaseException: true), SaveFailures.Correctable(e));
         }
         var earlier = LastSave;
         string? problem = null;
+        var correctable = false;
         try
         {
             save();
@@ -1245,14 +1267,20 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         catch (Exception e)
         {
             problem = PatcherLog.Reason(e, useBaseException: true);
+            correctable = SaveFailures.Correctable(e);
         }
         if (LastSave is { } last && !ReferenceEquals(last, earlier))
         {
             completed.AddRange(last.Completed);
-            problem = last.Error ?? problem;
+            if (last.Error != null)
+            {
+                problem = last.Error;
+                correctable = last.Correctable;
+            }
         }
-        problem ??= ExitWarning(nativeDirty());
-        return problem == null ? null : Stopped(problem);
+        if (problem == null && ExitWarning(nativeDirty()) is { } unsaved)
+            return Stopped(unsaved, correctable: false);
+        return problem == null ? null : Stopped(problem, correctable);
     }
 
     public ReloadStop? Reload(
@@ -1273,13 +1301,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     return stop;
             }
             else if (choice != ReloadChoice.Discard)
-                return new ReloadStop("The decision was not recognized.");
+                return new ReloadStop("The decision was not recognized.", correctable: false);
             reload();
             return null;
         }
         catch (Exception e)
         {
-            return new ReloadStop(PatcherLog.Reason(e));
+            return new ReloadStop(PatcherLog.Reason(e), SaveFailures.Correctable(e));
         }
     }
 
@@ -4378,7 +4406,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             {
                 versionRecovery.CheckReplacement();
             }
-            catch (Exception e)
+            catch (Exception e) when (SaveFailures.Correctable(e))
             {
                 var reason = PatcherLog.Reason(e) ?? "";
                 return SaveCheck.Refuse(
@@ -4398,7 +4426,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             DependencyMetadata.Raise(storage.ReadModInfo(), patcherId, MinimumPatcherVersion);
             return SaveCheck.Allow;
         }
-        catch (Exception e)
+        catch (Exception e) when (SaveFailures.Correctable(e))
         {
             return SaveCheck.Refuse("The patcher dependency was not written: " + PatcherLog.Reason(e));
         }
@@ -4409,7 +4437,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         written.Clear();
         var check = CheckBeforeSave();
         if (!check.Allowed)
-            throw new InvalidOperationException(check.Reason);
+            throw new SaveRefusalException(check.Reason);
         if (scenePatchFile == null)
             return;
         if (HasPendingEmptyFileCleanup)
@@ -4453,7 +4481,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             {
                 CheckFileVersion();
                 if (!CanSaveForReload)
-                    throw new InvalidOperationException(SaveRefusal);
+                    throw new SaveRefusalException(SaveRefusal ?? "");
             }
             var text = scenePatchFile.Serialize();
             storage.WriteScenePatchFile(text);
@@ -4516,7 +4544,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public string FailSave(Exception error)
     {
-        LastSave = new SaveReport(written, Outstanding(true), PatcherLog.Reason(error));
+        LastSave = new SaveReport(
+            written,
+            Outstanding(true),
+            PatcherLog.Reason(error),
+            correctable: SaveFailures.Correctable(error)
+        );
         return (PatcherLog.Reason(error) ?? "").TrimEnd('.')
             + ". "
             + LastSave.WriteStatus

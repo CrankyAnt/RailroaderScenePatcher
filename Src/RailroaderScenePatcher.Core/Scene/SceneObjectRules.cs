@@ -800,9 +800,12 @@ public static class SceneObjectRules
     public static bool GroupHolder(IHierarchyNode? node) =>
         node != null
         && !node.HasFamily
-        && node.Children.Count > 1
+        && MapChildren(node).Count() > 1
         && node.Components.All(type => type == TransformType)
-        && node.Children.All(child => !child.HasFamily && child.Components.Contains(RendererCuller));
+        && MapChildren(node).All(child => !child.HasFamily && child.Components.Contains(RendererCuller));
+
+    static IEnumerable<IHierarchyNode> MapChildren(IHierarchyNode node) =>
+        node.Children.Where(child => !child.PatcherOwned);
 
     public sealed class Exclusion
     {
@@ -928,7 +931,8 @@ public static class SceneObjectRules
     static bool Crossbuck(IHierarchyNode node) => !node.HasFamily && node.Components.Contains(RendererCuller);
 
     static bool Unprotected(IHierarchyNode node) =>
-        node.Children.Any(Pad) && node.Children.All(child => Pad(child) || MarkerObject(child) || Crossbuck(child));
+        MapChildren(node).Any(Pad)
+        && MapChildren(node).All(child => Pad(child) || MarkerObject(child) || Crossbuck(child));
 
     static bool Crossing(IHierarchyNode node) => Protected(node) || Unprotected(node);
 
@@ -962,8 +966,8 @@ public static class SceneObjectRules
 
     static bool CrossingGroupHolder(IHierarchyNode node) =>
         !node.HasFamily
-        && node.Children.Any(Crossing)
-        && node.Children.All(child => Crossing(child) || RoadStructure(child));
+        && MapChildren(node).Any(Crossing)
+        && MapChildren(node).All(child => Crossing(child) || RoadStructure(child));
 
     static void Candidate(IHierarchyNode node, string path, List<SceneObjectVerdict> verdicts)
     {

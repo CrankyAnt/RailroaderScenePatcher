@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.IO;
+using System.Text;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
@@ -79,6 +81,18 @@ public sealed class EditingFault
 
     public void Fail(EditingFailure failure, string detail = "", string? subject = null)
     {
+        var line = Record(failure, detail, subject) + " " + PatcherLog.ReportToAuthor;
+        written.Error(line, line);
+    }
+
+    public void Refuse(EditingFailure failure, string detail)
+    {
+        var line = Record(failure, detail, null);
+        written.Warning(line, line);
+    }
+
+    string Record(EditingFailure failure, string detail, string? subject)
+    {
         var text = Describe(failure, detail);
         if (failure != EditingFailure.HistoryError)
             Text = text;
@@ -89,13 +103,26 @@ public sealed class EditingFault
             && !sentence.EndsWith("?", StringComparison.Ordinal)
         )
             sentence += ".";
-        var line = (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence + " " + PatcherLog.ReportToAuthor;
-        written.Error(line, line);
+        return (String.IsNullOrEmpty(subject) ? "" : subject + ": ") + sentence;
     }
 
     public void Clear()
     {
         Text = null;
+    }
+}
+
+public sealed class SaveRefusalException(string message, Exception? cause = null)
+    : InvalidOperationException(message, cause);
+
+public static class SaveFailures
+{
+    public static bool Correctable(Exception? error)
+    {
+        for (var at = error; at != null; at = at.InnerException)
+            if (at is SaveRefusalException or IOException or UnauthorizedAccessException or DecoderFallbackException)
+                return true;
+        return false;
     }
 }
 

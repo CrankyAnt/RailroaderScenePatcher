@@ -599,7 +599,8 @@ public sealed class ScenePatchFile : ScenePatchFileReading
                             property.Path,
                             "Modification " + property.Name + " won't apply. " + WithoutFinalPeriod(e.Message),
                             "Check target, placement, active, relationships, and dependsOn in the format reference. Correct invalid values outside Scene Patcher. Keep any content that needs a newer patcher",
-                            property.Value
+                            property.Value,
+                            modification: new ModificationEntry(property.Name, (JObject)property.Value)
                         )
                     );
                 }

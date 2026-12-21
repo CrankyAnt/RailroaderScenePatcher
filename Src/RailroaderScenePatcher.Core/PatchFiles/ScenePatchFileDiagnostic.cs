@@ -21,7 +21,8 @@ public sealed class ScenePatchFileDiagnostic
         bool truncated,
         string message,
         string? expected,
-        string? technicalDetail
+        string? technicalDetail,
+        ModificationEntry? modification
     )
     {
         Path = path;
@@ -32,6 +33,7 @@ public sealed class ScenePatchFileDiagnostic
         Message = message;
         Expected = expected;
         TechnicalDetail = technicalDetail;
+        Modification = modification;
     }
 
     public string Path { get; }
@@ -42,6 +44,7 @@ public sealed class ScenePatchFileDiagnostic
     public string Message { get; }
     public string? Expected { get; }
     public string? TechnicalDetail { get; }
+    internal ModificationEntry? Modification { get; }
 
     internal static ScenePatchFileDiagnostic Create(
         string? text,
@@ -51,7 +54,8 @@ public sealed class ScenePatchFileDiagnostic
         JToken? token = null,
         int line = 0,
         string? technicalDetail = null,
-        bool unreadable = false
+        bool unreadable = false,
+        ModificationEntry? modification = null
     )
     {
         var start = token is IJsonLineInfo info && info.HasLineInfo() ? info.LineNumber : line;
@@ -93,6 +97,16 @@ public sealed class ScenePatchFileDiagnostic
             && start + Math.Min(FragmentLines, span) - 1 >= lines.Length
         )
             fragment += "\n" + EndOfFile;
-        return new ScenePatchFileDiagnostic(path ?? "", start, end, fragment, cut, message, expected, technicalDetail);
+        return new ScenePatchFileDiagnostic(
+            path ?? "",
+            start,
+            end,
+            fragment,
+            cut,
+            message,
+            expected,
+            technicalDetail,
+            modification
+        );
     }
 }

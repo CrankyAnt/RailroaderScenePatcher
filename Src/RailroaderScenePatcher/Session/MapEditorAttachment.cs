@@ -132,22 +132,29 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     bool IMapEditorEvents.AllowSaveClick()
     {
         SaveCheck check;
+        var unexpected = false;
         try
         {
             check = Session.CheckBeforeSave();
         }
         catch (Exception e)
         {
+            unexpected = true;
             check = SaveCheck.Refuse(
                 "The patcher couldn't check the scene patch file before saving: "
                     + PatcherLog.Reason(e, useBaseException: true)
+            );
+            PatcherLog.Error(
+                "Save refused for " + FileLabel + ": " + check.Reason.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor,
+                e
             );
         }
         if (check.Allowed)
             return true;
         try
         {
-            PatcherLog.Debug("Save refused for " + FileLabel + ": " + check.Reason);
+            if (!unexpected)
+                PatcherLog.Warning("Save refused for " + FileLabel + ": " + check.Reason);
             SaveRefused(check);
         }
         finally
@@ -193,15 +200,15 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         try
         {
             var failure = WithoutPaths(Session.FailSave(error));
-            PatcherLog.Error(
+            var line =
                 "The Map Editor couldn't complete the save for ["
-                    + Session.ScenePatchFileKey
-                    + "]. "
-                    + Session.LastSave?.WriteStatus
-                    + " "
-                    + PatcherLog.ReportToAuthor,
-                error
-            );
+                + Session.ScenePatchFileKey
+                + "]. "
+                + Session.LastSave?.WriteStatus;
+            if (Session.LastSave?.Correctable == true)
+                PatcherLog.Warning(line, error);
+            else
+                PatcherLog.Error(line + " " + PatcherLog.ReportToAuthor, error);
             return failure;
         }
         catch

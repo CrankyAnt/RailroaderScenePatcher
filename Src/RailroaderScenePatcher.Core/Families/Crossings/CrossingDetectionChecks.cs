@@ -163,7 +163,8 @@ public static class CircuitSpanChecks
         ISet<string>? segments,
         IDetectionTrack? track,
         Refusal? refusal,
-        bool lastDetecting
+        bool lastDetecting,
+        string? circuitName = null
     )
     {
         var found = new List<DetectionFault>();
@@ -171,6 +172,7 @@ public static class CircuitSpanChecks
         var faults = new List<string>();
         var notes = new List<string>();
         var named = circuit != null && !String.IsNullOrWhiteSpace(circuit.Value.Id) ? circuit : null;
+        var title = CircuitSpanProblems.Title(named, circuitName, index);
         for (var i = 0; i < spans.Count && i < CircuitCoverage.Roles.Count; i++)
         {
             var span = spans[i];
@@ -180,30 +182,18 @@ public static class CircuitSpanChecks
             if (span == null)
             {
                 Found(DetectionFaultKind.MissingSpan);
-                existing.Add(CircuitSpanProblems.MissingSpan(named, index, role));
+                existing.Add(CircuitSpanProblems.MissingSpan(named, circuitName, index, role));
                 continue;
             }
             if (span.Error != null || span.Lower is not { } lower || span.Upper is not { } upper)
             {
                 Found(DetectionFaultKind.UnreadSpan);
-                notes.Add(
-                    "The patcher couldn't read "
-                        + CircuitSpanProblems.SpanName(named, index, role, span.Id)
-                        + ": "
-                        + span.Error
-                );
+                notes.Add("The patcher couldn't read " + CircuitSpanProblems.SpanName(title, role) + ": " + span.Error);
                 continue;
             }
-            if (named is not { } name)
+            if (named == null)
                 continue;
-            var unresolved = CircuitSpanProblems.UnresolvedFault(
-                name,
-                role,
-                span.Id,
-                lower.Segment,
-                upper.Segment,
-                segments
-            );
+            var unresolved = CircuitSpanProblems.UnresolvedFault(title, role, lower.Segment, upper.Segment, segments);
             if (unresolved != null)
             {
                 Found(DetectionFaultKind.MissingSegment);
@@ -214,15 +204,13 @@ public static class CircuitSpanChecks
             try
             {
                 faults.AddRange(
-                    SpanFaults(name, role, span.Id, lower, upper, segments, track, (kind, length) =>
-                        Found(kind, length)
-                    )
+                    SpanFaults(title, role, lower, upper, segments, track, (kind, length) => Found(kind, length))
                 );
             }
             catch (Exception e)
             {
                 Found(DetectionFaultKind.UnreadSpan, reason: PatcherLog.Reason(e, useBaseException: true));
-                notes.Add(Unavailable(CircuitSpanProblems.SpanName(name, role, span.Id), e));
+                notes.Add(Unavailable(CircuitSpanProblems.SpanName(title, role), e));
             }
         }
         if (refusal != null)
@@ -239,16 +227,15 @@ public static class CircuitSpanChecks
         var problems = existing
             .Concat(faults)
             .Select(fault => new InspectionProblem(
-                fault + " " + CircuitSpanProblems.Recovery(named, lastDetecting),
+                fault + " " + CircuitSpanProblems.Recovery(named, title, lastDetecting),
                 InspectionProblemKind.CrossingDetection
             ));
         return new DetectionFindings(found, problems, Enumerable.Empty<string>(), notes);
     }
 
     static List<string> SpanFaults(
-        CircuitKey circuit,
+        string title,
         string role,
-        string? id,
         TrackLocation lower,
         TrackLocation upper,
         ISet<string> segments,
@@ -256,7 +243,7 @@ public static class CircuitSpanChecks
         Action<DetectionFaultKind, double?> fault
     )
     {
-        var name = CircuitSpanProblems.SpanName(circuit, role, id);
+        var name = CircuitSpanProblems.Sentence(CircuitSpanProblems.SpanName(title, role));
         var found = new List<string>();
         foreach (
             var end in new[]

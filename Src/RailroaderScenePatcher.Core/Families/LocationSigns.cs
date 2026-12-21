@@ -237,10 +237,10 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
                     + ". Select a board and click Retry on the Changes tab";
             var outstanding = output.Outstanding;
             return outstanding == 0
-                ? "No terrain output outstanding"
-                : "Terrain output outstanding at "
+                ? "Location signs: no ground or vegetation is waiting to be rebuilt"
+                : "Location signs: the game is still rebuilding the ground and vegetation at "
                     + outstanding
-                    + " position(s). The game is still regenerating terrain";
+                    + (outstanding == 1 ? " position" : " positions");
         }
     }
 

@@ -276,27 +276,9 @@ internal sealed class CrossingConnectionsPanel(
         var names = new Dictionary<CircuitKey, string>();
         if (current == null)
             return names;
-        var native = current
-            .Circuits.Where(c => c.Value.Kind != CircuitKind.Added)
-            .Select(c => (c.Key, Island: CoverageSpans(crossing, c.Key).ElementAtOrDefault(1)))
-            .ToArray();
-        for (var i = 0; i < native.Length; i++)
-        {
-            var (key, island) = native[i];
-            var duplicate =
-                island.Name == null
-                    ? Array.Empty<string?>()
-                    : native
-                        .Where(other => other.Key != key && other.Island.Name == island.Name)
-                        .Select(other => other.Island.Path)
-                        .ToArray();
-            var qualifier =
-                duplicate.Length == 0 ? null
-                : duplicate.Contains(island.Path) ? island.Path + " / " + island.Id
-                : island.Path;
-            names[key] = ReferenceReadout.Circuit(key, island.Name, qualifier, i + 1);
-        }
-        foreach (var circuit in current.Circuits.Where(c => c.Value.Kind == CircuitKind.Added))
+        if (coverageScene()?.MapIslands(crossing.Handle) is { } islands)
+            names = LiveSceneReads.CircuitNames(islands);
+        foreach (var circuit in current.Circuits.Where(c => !names.ContainsKey(c.Key)))
             names[circuit.Key] = ReferenceReadout.Circuit(circuit.Key);
         return names;
     }

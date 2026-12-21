@@ -59,7 +59,11 @@ public static class SpawnPoints
             ? value
             : (int?)null;
 
-    public static SpawnRank Rank(SceneObservation selected, IEnumerable<SceneObservation>? entries)
+    public static SpawnRank Rank(
+        SceneObservation selected,
+        IEnumerable<SceneObservation>? entries,
+        Func<SceneObservation, (string Name, string? Place)> listedName
+    )
     {
         if (selected == null)
             throw new ArgumentNullException(nameof(selected));
@@ -85,14 +89,15 @@ public static class SpawnPoints
             others.Count(other => other.Priority == null)
         )
         {
-            Teleport = Teleport(selected, priority.Value, others),
+            Teleport = Teleport(selected, priority.Value, others, listedName),
         };
     }
 
     static string? Teleport(
         SceneObservation selected,
         int priority,
-        IEnumerable<(SceneObservation Entry, int? Priority)> others
+        IEnumerable<(SceneObservation Entry, int? Priority)> others,
+        Func<SceneObservation, (string Name, string? Place)> listedName
     )
     {
         if (Name(selected.OtherBindings) is not { } name)
@@ -105,20 +110,29 @@ public static class SpawnPoints
         var rivals = namesakes.Where(other => other.Priority == null || other.Priority == highest).ToArray();
         if (rivals.Length == 0)
             return null;
-        var paths = rivals.Select(other => other.Entry.Identity.Path).ToList();
+        var listed = rivals.Select(other => listedName(other.Entry)).ToArray();
+        var selectedName = listedName(selected).Name;
+        var points = listed
+            .Select(other =>
+                other.Place != null
+                && (other.Name == selectedName || listed.Count(namesake => namesake.Name == other.Name) > 1)
+                    ? other.Name + " at " + other.Place
+                    : other.Name
+            )
+            .ToList();
         if (priority == highest)
-            paths.Insert(0, "this spawn point");
-        var last = paths[paths.Count - 1];
+            points.Insert(0, "this spawn point");
+        var last = points[points.Count - 1];
         var start = "the /tp console command with the name " + name;
         return (
-                paths.Count == 1
+                points.Count == 1
                     ? start
                         + " goes to "
                         + last
                         + ", because that active spawn point has the same name and a higher priority."
                     : start
                         + " can go to "
-                        + String.Join(", ", paths.Take(paths.Count - 1))
+                        + String.Join(", ", points.Take(points.Count - 1))
                         + " or "
                         + last
                         + ". "
@@ -127,7 +141,7 @@ public static class SpawnPoints
                                 ? "These active spawn points have the same name, and the patcher couldn't read every priority. "
                                 : "These active spawn points have the same name and the same priority. "
                         )
-                        + (paths.Count == 2 ? "Either can win." : "Any of them can win.")
+                        + (points.Count == 2 ? "Either can win." : "Any of them can win.")
             )
             + (
                 ModObjects.IsRootPath(selected.Identity.Path)

@@ -20,15 +20,23 @@ public interface ITerrainEdits
 
 public sealed class ReloadStop
 {
-    internal ReloadStop(string? problem, SaveReport? writes = null)
+    readonly bool correctableBeforeWriting;
+
+    internal ReloadStop(string? problem, bool correctable)
+    {
+        correctableBeforeWriting = correctable;
+        Message = "Reload canceled. " + problem;
+    }
+
+    internal ReloadStop(SaveReport writes)
     {
         Message =
-            "Reload canceled. "
-            + (writes == null ? problem : ScenePatchFile.WithoutFinalPeriod(problem ?? "") + ". " + writes.WriteStatus);
+            "Reload canceled. " + ScenePatchFile.WithoutFinalPeriod(writes.Error ?? "") + ". " + writes.WriteStatus;
         Writes = writes;
     }
 
     public string Message { get; }
+    public bool Correctable => Writes?.Correctable ?? correctableBeforeWriting;
     public SaveReport? Writes { get; }
 }
 

@@ -542,6 +542,7 @@ internal static class OutlinerGrouping
         wholeTrackPoint = null;
         wholeCrossings = null;
         wholeListed = null;
+        wholeNames = null;
         InventoryPresentationState.SharedPathNames = new Dictionary<SceneObservation, string>();
     }
 
@@ -866,6 +867,7 @@ internal static class OutlinerGrouping
         wholeTrackPoint = trackPoint;
         wholeCrossings = null;
         wholeListed = null;
+        wholeNames = null;
         var diagnostics = LogPending;
         var whole = Shape(new BuildContext(entries, entries, GroupIndexFor(entries), "", trackPoint, diagnostics));
         kindCategories = OutlineTree.KindCategories(whole.Units.Select(Entry));
@@ -923,6 +925,8 @@ internal static class OutlinerGrouping
     static Func<SceneObservation, double[]?>? wholeTrackPoint;
     static Dictionary<SceneObservation, CrossingHolder>? wholeCrossings;
     static Dictionary<SceneObservation, string>? wholeListed;
+    static Dictionary<SceneObservation, (string Name, string? Place)>? wholeNames;
+    static bool wholeNamesByPlace;
 
     static BuildContext? WholeOutlinerOf(IReadOnlyList<SceneObservation> entries)
     {
@@ -988,6 +992,49 @@ internal static class OutlinerGrouping
             Walk(u.Node);
         }
         return lines;
+    }
+
+    internal static (string Name, string? Place) ListedName(
+        IReadOnlyList<SceneObservation>? entries,
+        SceneObservation row
+    )
+    {
+        if (entries != null && WholeOutlinerOf(entries) is { } whole)
+        {
+            if (wholeNames == null || wholeNamesByPlace != ByPlace)
+            {
+                wholeNames = ListedNames(whole);
+                wholeNamesByPlace = ByPlace;
+            }
+            if (wholeNames.TryGetValue(row, out var found))
+                return found;
+        }
+        return (RowName(row), null);
+    }
+
+    static Dictionary<SceneObservation, (string Name, string? Place)> ListedNames(BuildContext whole)
+    {
+        var names = new Dictionary<SceneObservation, (string Name, string? Place)>();
+        void Walk(IReadOnlyList<OutlineNode> siblings, string? place)
+        {
+            var distinct = InventoryPresentationState.DistinctLabels(siblings);
+            foreach (var node in siblings)
+            {
+                var at =
+                    node.Level != OutlineLevel.Place ? place
+                    : node.Placeless ? null
+                    : node.Label;
+                if (node.Row != null && !names.ContainsKey(node.Row))
+                    names[node.Row] = (distinct.TryGetValue(node, out var shown) ? shown : node.Label, at);
+                Walk(node.Children, at);
+            }
+        }
+        var listed = whole.Units.Select(Entry);
+        Walk(
+            ByPlace ? OutlineTree.ByPlace(listed, kindCategories) : OutlineTree.ByCategory(listed, kindCategories),
+            null
+        );
+        return names;
     }
 
     static GroupNode? GroupNodeOf(Unit u)
@@ -1668,14 +1715,24 @@ internal static class OutlinerGrouping
             if (!crossingRows.ContainsKey(key))
                 crossingRows[key] = u;
         }
+        var crossingEntries = new Dictionary<(ScenePath, string?), SceneObservation>();
+        foreach (var e in b.Entries.Where(e => e.FamilyId == FamilyId.CrossingObject))
+        {
+            var key = (new ScenePath(e.Identity.Scene, e.Identity.Path), (string?)e.Identity.PadMarkerId);
+            if (!crossingEntries.ContainsKey(key))
+                crossingEntries[key] = e;
+        }
         foreach (var crossing in crossings.Values.Where(c => c.Members.Count >= 2))
         {
             crossingRows.TryGetValue((crossing.Crossing, crossing.PadMarkerId), out var own);
+            var row = own?.Row;
+            if (row == null)
+                crossingEntries.TryGetValue((crossing.Crossing, crossing.PadMarkerId), out row);
             var unit = new Unit(
                 CrossingNodeKey(crossing.Crossing.Scene, crossing.Crossing.Path, crossing.PadMarkerId),
                 ModObjects.NameOf(ModObjects.Plain(crossing.Crossing.Path)),
-                own?.Row,
-                false,
+                row,
+                own == null && row != null,
                 SceneClassification.Class(SceneCategory.GradeCrossing, null)
             )
             {

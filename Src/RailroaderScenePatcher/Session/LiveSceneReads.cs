@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
@@ -89,6 +90,22 @@ internal static class LiveSceneReads
             .ToArray();
     }
 
+    internal static Dictionary<CircuitKey, string> CircuitNames(
+        IEnumerable<(CircuitKey Key, object? Island)> circuits
+    ) =>
+        ReferenceReadout.NativeCircuits(
+            circuits
+                .Select(circuit =>
+                {
+                    var island = circuit.Island as Component;
+                    return (circuit.Key, island == null ? null : PathOf(island));
+                })
+                .ToArray()
+        );
+
+    static string PathOf(Component component) =>
+        component.gameObject.scene.name + "/" + SceneHierarchy.PathOf(component.transform);
+
     internal static (SceneObservation? Entry, string? Name, string? Path, string? Id)[] CoverageSpans(
         IReadOnlyList<(object? Handle, string? Id)> spans,
         IReadOnlyList<SceneObservation> entries
@@ -106,7 +123,7 @@ internal static class LiveSceneReads
                     return (
                         entry,
                         entry == null ? component.name : InventoryPresentationState.Name(entry),
-                        component.gameObject.scene.name + "/" + SceneHierarchy.PathOf(component.transform),
+                        PathOf(component),
                         span.Id
                     );
                 }

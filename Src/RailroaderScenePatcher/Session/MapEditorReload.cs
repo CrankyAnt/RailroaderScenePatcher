@@ -87,7 +87,10 @@ internal static class MapEditorReload
                 );
                 if (stop != null)
                 {
-                    current.Fault.Fail(EditingFailure.ReloadStopped, stop.Message);
+                    if (stop.Correctable)
+                        current.Fault.Refuse(EditingFailure.ReloadStopped, stop.Message);
+                    else
+                        current.Fault.Fail(EditingFailure.ReloadStopped, stop.Message);
                     ModalAlertController.Present(
                         "Reload stopped",
                         stop.Message

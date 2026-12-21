@@ -178,8 +178,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     readonly LastReadScenePatchFiles lastReadFiles = new LastReadScenePatchFiles();
     readonly System.Diagnostics.Stopwatch inventoryCheckClock = new System.Diagnostics.Stopwatch();
     readonly HashSet<string> reported = new HashSet<string>();
-    readonly List<string> diagnostics = new List<string>(),
-        editedDiagnostics = new List<string>();
+    readonly List<SessionDiagnostic> diagnostics = new List<SessionDiagnostic>();
     readonly InventoryPresentationState inventoryPresentation = new InventoryPresentationState();
     readonly EditFeedback feedback = new EditFeedback();
     readonly string[] placementFields = { "", "", "", "", "", "" };
@@ -894,7 +893,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (prepared != null)
             return prepared;
         inMapEditor = ModScenePatchFiles.IsMapEditor;
-        var native = new NativeInventory(() => scene != null);
+        var native = new NativeInventory(() => scene != null, () => crossingCoverageScene);
         OutlinerGrouping.Scene = new OutlinerScene();
         var modObjects = new ModObjectWorld();
         var capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native)
@@ -1062,7 +1061,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     {
                         var error = Describe(mod, item.Key + ": " + item.Value.Error);
                         if (item.Value.MapEditorOnly)
-                            EditedScenePatchFileDiagnostic(mod, error);
+                            EditedScenePatchFileDiagnostic(mod, error, result.EntryOf(item.Key));
                     }
                     else
                         ReconcileMarkerWarning(parts, mod, item.Key, item.Value);
@@ -1137,24 +1136,31 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     internal void ReportWorld(string message) => Report("world", message);
 
-    void AddMapEditorDiagnostic(string message)
+    sealed class SessionDiagnostic(string text, bool ofEditedMod = false, ModificationEntry? modification = null)
     {
-        if (inMapEditor && !diagnostics.Contains(message))
-            diagnostics.Add(message);
+        internal string Text { get; } = text;
+        internal bool OfEditedMod { get; } = ofEditedMod;
+        internal ModificationEntry? Modification { get; } = modification;
     }
 
-    void EditedScenePatchFileDiagnostic(LoadedMod mod, string message)
+    void AddMapEditorDiagnostic(string message, bool ofEditedMod = false, ModificationEntry? modification = null)
     {
-        AddMapEditorDiagnostic(message);
-        if (mod.EditTarget && inMapEditor)
-            editedDiagnostics.Add(message);
+        if (inMapEditor && !diagnostics.Any(known => known.Text == message))
+            diagnostics.Add(new SessionDiagnostic(message, ofEditedMod, modification));
     }
+
+    void EditedScenePatchFileDiagnostic(LoadedMod mod, string message, ModificationEntry? modification = null) =>
+        AddMapEditorDiagnostic(message, mod.EditTarget, mod.EditTarget ? modification : null);
+
+    string[] ShownDiagnostics() =>
+        diagnostics
+            .Where(diagnostic => attachment?.Session.Outdated(diagnostic.Modification) != true)
+            .Select(diagnostic => diagnostic.Text)
+            .ToArray();
 
     void ReplaceEditedDiagnostics(ScenePatchFileResult? applied)
     {
-        foreach (var message in editedDiagnostics)
-            diagnostics.Remove(message);
-        editedDiagnostics.Clear();
+        diagnostics.RemoveAll(diagnostic => diagnostic.OfEditedMod);
         if (applied == null)
             return;
         string mod;
@@ -1168,22 +1174,30 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         var messages =
             applied.Error != null
-                ? new[] { mod + " scene patch file not applied. " + EditReasons.Sentence(applied.Error) }
+                ? new[]
+                {
+                    (
+                        mod + " scene patch file not applied. " + EditReasons.Sentence(applied.Error),
+                        (ModificationEntry?)null
+                    ),
+                }
                 : applied
                     .Outcomes.Where(o => !o.Value.Applied)
-                    .Select(o => mod + "/" + o.Key + " not applied. " + EditReasons.Sentence(o.Value.Error));
-        foreach (var message in messages)
-        {
-            AddMapEditorDiagnostic(message);
-            editedDiagnostics.Add(message);
-        }
+                    .Select(o =>
+                        (
+                            mod + "/" + o.Key + " not applied. " + EditReasons.Sentence(o.Value.Error),
+                            applied.EntryOf(o.Key)
+                        )
+                    );
+        foreach (var (message, modification) in messages)
+            AddMapEditorDiagnostic(message, ofEditedMod: true, modification);
     }
 
     void Report(string key, string message, string originator = LoadedMod.PatcherId)
     {
         if (!reported.Add(key))
             return;
-        diagnostics.Add(message);
+        diagnostics.Add(new SessionDiagnostic(message));
         status = message;
         LogWindow.Warning(key, originator, message);
     }
@@ -1296,7 +1310,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     content =>
                         Inspector.DrawSession(
                             content,
-                            (status, scene?.Status, reloadRequirement, scenePatchFileInspection, diagnostics)
+                            (status, scene?.Status, reloadRequirement, scenePatchFileInspection, ShownDiagnostics())
                         ),
                     keepPosition: false
                 );
@@ -2133,13 +2147,15 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 else if (reported.Add("follow/" + item.Key + "/" + item.Value.Error))
                 {
                     diagnostics.Add(
-                        item.Key
-                            + (
-                                item.Value.UpdatesPadGeometry
-                                    ? " couldn't rebuild at its bound track location: "
-                                    : " couldn't follow its track: "
-                            )
-                            + item.Value.Error
+                        new SessionDiagnostic(
+                            item.Key
+                                + (
+                                    item.Value.UpdatesPadGeometry
+                                        ? " couldn't rebuild at its bound track location: "
+                                        : " couldn't follow its track: "
+                                )
+                                + item.Value.Error
+                        )
                     );
                     PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                 }
@@ -2216,7 +2232,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             feedback.Place?.Name,
             feedback.Result,
             scenePatchFileInspection,
-            String.Join("\n", diagnostics),
+            String.Join("\n", ShownDiagnostics()),
             selectionProblem?.Text,
             WorldInputProblemOf(inputRouter),
             pending?.Purpose,
@@ -2365,7 +2381,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         logWindow = null;
         reported.Clear();
         diagnostics.Clear();
-        editedDiagnostics.Clear();
         loadId = Guid.NewGuid().ToString("N");
         if (inventory != null)
         {

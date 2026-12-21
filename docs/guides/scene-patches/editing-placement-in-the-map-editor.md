@@ -188,7 +188,7 @@ In **Scene Patcher**, click **Reload Map Editor...**. The confirmation warns tha
 - **Discard and Reload** discards unsaved work. Anything written during a partial Save stays on disk.
 - **Reload** appears when all work is saved.
 
-If Save fails, the native map editor stays open and reports the completed and outstanding writes. The game saves terrain per tile, so the report can list some terrain tiles as written and the others as still to save. If Scene Patcher can't tell whether part of the terrain data was written, the report says so.
+If Save fails, the native map editor stays open and reports the completed and outstanding writes. The game saves terrain per tile, so the report can name how many terrain tiles were written and how many are still to save. If Scene Patcher can't tell whether part of the terrain data was written, the report says so.
 
 If the file needs a version choice or repair, choose between discarding unsaved work and canceling. To save during **Version choice**, first click **Use file version** or **Keep editor version**. During **Repair**, first correct the file outside Scene Patcher, or click **Keep editor version**. If you keep the editor version, the backup must also succeed.
 

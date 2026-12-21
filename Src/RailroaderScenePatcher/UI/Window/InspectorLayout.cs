@@ -953,7 +953,9 @@ internal sealed class InspectorLayout(
                 var use in SpawnPoints.Uses(
                     selected.OtherBindings,
                     LiveSceneReads.NativeSpawnCount,
-                    SpawnPoints.Rank(selected, Inspected.Inventory?.Entries)
+                    SpawnPoints.Rank(selected, Inspected.Inventory?.Entries, point =>
+                        OutlinerGrouping.ListedName(Inspected.Inventory?.Entries, point)
+                    )
                 )
             )
                 ScenePatcherUi.PlainLabel(builder, use);

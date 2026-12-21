@@ -80,6 +80,7 @@ static class RoadBridgeTests
     public static void Run()
     {
         InventoryListsEachRoadBridgeOnceWithItsParts();
+        PlacedModObjectsHideNoOtherRows();
         MoveCarriesMaskCullingAndColliders();
         PartMoveLeavesTheMaskOfTheRoot();
         DisabledMaskStaysUnregistered();
@@ -192,6 +193,49 @@ static class RoadBridgeTests
             !parts.Any(p => p.GroupPath == GovBridge && p.Path.Contains("Grade Crossing Setup")),
             "The grade-crossing setup is no part of the road bridge beside it"
         );
+    }
+
+    static void PlacedModObjectsHideNoOtherRows()
+    {
+        static Node PadCopy() =>
+            new Node("Crossing Pad [mod object crankyant:test mod-object-crossing-pad]")
+                .With(SceneObjectRules.PadBuilder, SceneObjectRules.Marker)
+                .Family()
+                .Solid()
+                .CopyOf(new Node("Crossing Pad").With(SceneObjectRules.PadBuilder, SceneObjectRules.Marker));
+        static Node SignCopy() =>
+            new Node("Sign [mod object crankyant:test mod-object-sign]")
+                .With(RendererCuller)
+                .Solid()
+                .CopyOf(new Node("Sign").With(RendererCuller));
+        static IEnumerable<string> Rows(IHierarchyNode world)
+        {
+            var verdicts = SceneObjectRules.Classify(world);
+            return verdicts
+                .Select(v => v.Path + " " + v.Disposition)
+                .Concat(SceneObjectRules.Parts(verdicts).Select(p => p.Path + " " + p.Disposition + " " + p.GroupPath));
+        }
+        var before = new HashSet<string>(Rows(World()), StringComparer.Ordinal);
+        foreach (
+            var (shape, parent, copy) in new (string, string, Func<Node>)[]
+            {
+                ("a crossing pad beside a road bridge and a grade-crossing setup", GovIsland, PadCopy),
+                ("a crossing pad among the road bridges of a folder", "World/Roads Dillsboro", PadCopy),
+                ("a sign among the road bridges of a folder", "World/Roads Dillsboro", SignCopy),
+            }
+        )
+        {
+            var world = World();
+            var holder = world;
+            foreach (var name in parent.Split('/').Skip(1))
+                holder = holder.Kids.Single(kid => kid.Name == name);
+            holder.Kids.Add(copy());
+            var missing = before.Except(Rows(world), StringComparer.Ordinal).ToArray();
+            Assert(
+                missing.Length == 0,
+                "A mod object placed as " + shape + " hides no other rows: " + String.Join("; ", missing)
+            );
+        }
     }
 
     const string SceneName = "BushnellWhittier-MapManager",

@@ -467,6 +467,10 @@ public sealed class ScenePatchFileResult
     public bool MapEditorOnly { get; internal set; }
     public string? EarlyRouteUnavailable { get; internal set; }
     public string? NotApplicable { get; internal set; }
+    internal JObject? Modifications { get; set; }
+
+    public ModificationEntry? EntryOf(string id) =>
+        Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
 }
 
 public sealed class PatchEngine
@@ -775,6 +779,7 @@ public sealed class PatchEngine
             result.MapEditorOnly = true;
             return result;
         }
+        result.Modifications = scenePatchFile.Modifications;
         try
         {
             var mapId = scenePatchFile.MapId;

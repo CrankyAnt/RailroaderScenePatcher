@@ -41,6 +41,7 @@ static class CoverageTests
         SaveAndReloadReproduceCoverageOnce();
         DependedCoverageKeepsItsLastEntry();
         UnresolvedDetectionSpanIsAControllerProblem();
+        CircuitsKeepTheMapIslandsTheyAreNamedAfter();
         CircuitKeysWrittenAsAdditionKeysAreRefused();
         CircuitsThatLostTheirTrackAreRepairedOneByOne();
         TheLastCircuitThatDetectsTrainsStaysWhileOthersLostTheirTrack();
@@ -197,11 +198,8 @@ static class CoverageTests
             "CircuitKey maps native, owned, and added circuits"
         );
         var segments = new HashSet<string>(GraphSegments, StringComparer.Ordinal);
-        Assert(
-            SpanProblems(pipr, "island", "Pipr", "S1", "S2", segments).Count == 0,
-            "Resolving span gives no problem"
-        );
-        var missing = SpanProblems(
+        Assert(SpanFaults(pipr, "island", "Pipr", "S1", "S2", segments).Length == 0, "Resolving span gives no problem");
+        var missing = SpanFaults(
             NotNull(CircuitKey.Of(selectedIsland, null)),
             "approachA",
             f.Rerouted.Spans[0].Id,
@@ -210,15 +208,12 @@ static class CoverageTests
             segments
         );
         Assert(
-            missing.Count == 1
-                && missing[0].Contains("Pipr")
-                && missing[0].Contains(f.Rerouted.Spans[0].Id)
-                && missing[0].Contains("Sgone"),
-            "Missing segment names circuit, span, and segment"
+            missing.SequenceEqual(new[] { Gone(CircuitRole.ApproachA, f.Rerouted.Spans[0].Id) }),
+            "Missing segment is a fault of the rerouted span"
         );
-        var empty = SpanProblems(pipr, "approachB", "P1db", "", "S2", segments);
-        Assert(empty.Count == 1 && empty[0].Contains("P1db"), "Empty end segment is a problem");
-        var addition = SpanProblems(
+        var empty = SpanFaults(pipr, "approachB", "P1db", "", "S2", segments);
+        Assert(empty.SequenceEqual(new[] { Gone(CircuitRole.ApproachB, "P1db") }), "Empty end segment is a problem");
+        var addition = SpanFaults(
             NotNull(CircuitKey.Of(added.Spans[1].Id, added.Addition)),
             "island",
             added.Spans[1].Id,
@@ -227,17 +222,20 @@ static class CoverageTests
             segments
         );
         Assert(
-            addition.Count == 1 && addition[0].Contains("siding"),
-            "Missing segment of an addition names the detection addition"
+            addition.SequenceEqual(new[] { Gone(CircuitRole.Island, added.Spans[1].Id) }),
+            "Missing segment is a fault of the added span"
         );
         Assert(
-            SpanProblems(pipr, "island", "Pipr", "S1", "S2", null).Count == 0
-                && SpanProblems(pipr, "island", "Pipr", "", "S2", null).Count == 1,
+            SpanFaults(pipr, "island", "Pipr", "S1", "S2", null).Length == 0
+                && SpanFaults(pipr, "island", "Pipr", "", "S2", null).Length == 1,
             "Missing graph checks only empty ends"
         );
     }
 
-    static IReadOnlyList<string> SpanProblems(
+    static (CircuitRole Role, DetectionFaultKind Kind, string? Span) Gone(CircuitRole role, string span) =>
+        (role, DetectionFaultKind.MissingSegment, span);
+
+    static (CircuitRole Role, DetectionFaultKind Kind, string? Span)[] SpanFaults(
         CircuitKey circuit,
         string role,
         string span,
@@ -253,7 +251,30 @@ static class CoverageTests
                     : new DetectionSpan("resolving", new TrackLocation("S1", "a", 0), new TrackLocation("S2", "a", 0))
             )
             .ToArray();
-        return CircuitSpanChecks.Findings(0, circuit, spans, segments, null, null, lastDetecting: false).Problems;
+        var findings = CircuitSpanChecks.Findings(0, circuit, spans, segments, null, null, lastDetecting: false);
+        Assert(findings.Problems.Count == findings.Faults.Count, "Every fault is a problem");
+        return findings.Faults.Select(x => (x.Role, x.Kind, x.SpanId)).ToArray();
+    }
+
+    static void CircuitsKeepTheMapIslandsTheyAreNamedAfter()
+    {
+        foreach (var (name, entry) in new[] { ("rerouted", Tracks("Pipr")), ("detached", Detached("Pipr")) })
+        {
+            var f = new Fixture();
+            var expected = new (CircuitKey, object?)[]
+            {
+                (CircuitKey.Native("Pipr"), f.OldSpans[1]),
+                (CircuitKey.Native("P6id"), f.Retained.Spans[1]),
+            };
+            Assert(ApplyOne(f, Cover("c", entry), "c").Applied, name + ": coverage applies");
+            Assert(
+                f.Scene.MapIslands(f.Crossing)?.SequenceEqual(expected) == true
+                    && !(
+                        f.Crossing.Circuits.Contains(f.Rerouted) && ReferenceEquals(f.Rerouted.Spans[1], f.OldSpans[1])
+                    ),
+                name + ": every circuit keeps its map island"
+            );
+        }
     }
 
     static void ScenePatchFileDistinguishesOmittedSelectedAndDetached()

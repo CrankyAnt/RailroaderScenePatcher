@@ -2008,8 +2008,8 @@ internal sealed class Observation : MonoBehaviour
                 source = "fresh";
                 const BindingFlags constructorFlags =
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-                var native = (IInspectionScene)
-                    nativeType.GetConstructors(constructorFlags).Single().Invoke(new object?[] { null });
+                var constructor = nativeType.GetConstructors(constructorFlags).Single();
+                var native = (IInspectionScene)constructor.Invoke(new object?[constructor.GetParameters().Length]);
                 inventory = new SceneInventory(native);
                 inventory.Refresh();
             }

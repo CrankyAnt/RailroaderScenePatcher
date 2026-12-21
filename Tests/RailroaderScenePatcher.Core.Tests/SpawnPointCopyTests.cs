@@ -207,6 +207,7 @@ static class SpawnPointCopyTests
         OutsideChangesReachTheCopies();
         AFailedOutsideChangeRestoresTheCopies();
         ARefusedOutsideChangeLeavesTheCopyUntilItIsCorrectedOrRemoved();
+        ARefusalBelongsToItsOwnEntryOnly();
         AFailedReplacementRestoresTheEarlierCopy();
         Console.WriteLine("PASS: spawn point copies");
     }
@@ -677,6 +678,41 @@ static class SpawnPointCopyTests
                 line + "the world is as the file says: " + outcome.Error + " " + world.Copy?.Name
             );
         }
+    }
+
+    static void ARefusalBelongsToItsOwnEntryOnly()
+    {
+        foreach (
+            var (name, step, refused) in new (string, Action<PatchEditingSession, NativeMapEditor>[], bool)[]
+            {
+                ("as read", Array.Empty<Action<PatchEditingSession, NativeMapEditor>>(), true),
+                ("removed", new[] { RemoveAll }, false),
+                ("removed and a valid copy with its key", new[] { RemoveAll, PlaceCopy }, false),
+                ("copy undone", new[] { RemoveAll, PlaceCopy, Undo }, false),
+                ("copy and removal undone", new[] { RemoveAll, PlaceCopy, Undo, Undo }, true),
+                ("removal redone", new[] { RemoveAll, Undo, Redo }, false),
+            }
+        )
+        {
+            var world = new World();
+            var session = Loaded(world, Doc(Named("Bryson/Yard")), out _, out var editor);
+            foreach (var act in step)
+                act(session, editor);
+            Assert(
+                session.ScenePatchFileDiagnostics.Count == (refused ? 1 : 0),
+                name + ": " + session.ScenePatchFileDiagnostics.Count + " refusals"
+            );
+        }
+
+        static void RemoveAll(PatchEditingSession session, NativeMapEditor editor) =>
+            Assert(session.RemoveAll(EmptyFileChoice.Keep, ShownFile.Version(session)).Applied, "Remove all applies");
+        static void PlaceCopy(PatchEditingSession session, NativeMapEditor editor)
+        {
+            Assert(session.PlaceModObject(Id(Alarka), new Placement(AtBryson, Upright)).Applied, "Copy is placed");
+            Assert(Modifications(session)[Key] != null, "Copy reuses the free key");
+        }
+        static void Undo(PatchEditingSession session, NativeMapEditor editor) => editor.Undo();
+        static void Redo(PatchEditingSession session, NativeMapEditor editor) => editor.Redo();
     }
 
     static void AFailedReplacementRestoresTheEarlierCopy()

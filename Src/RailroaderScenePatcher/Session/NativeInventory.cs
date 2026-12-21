@@ -44,10 +44,15 @@ internal sealed class NativeInventory : IInspectionScene
     static Discovery? lastDiscovery;
     internal static ReferenceScan? LastReferrers { get; private set; }
     readonly Func<bool>? locationSignAvailable;
+    readonly Func<CrossingCoverageScene?>? coverageScene;
 
-    internal NativeInventory(Func<bool>? locationSignAvailable = null)
+    internal NativeInventory(
+        Func<bool>? locationSignAvailable = null,
+        Func<CrossingCoverageScene?>? coverageScene = null
+    )
     {
         this.locationSignAvailable = locationSignAvailable;
+        this.coverageScene = coverageScene;
     }
 
     internal static void WorldUnloaded()
@@ -145,11 +150,11 @@ internal sealed class NativeInventory : IInspectionScene
         return null;
     }
 
-    public IEnumerable<SceneObservation> Discover() => Steps(locationSignAvailable, true).OfType<SceneObservation>();
+    public IEnumerable<SceneObservation> Discover() => Steps(true).OfType<SceneObservation>();
 
-    public IEnumerable<SceneObservation?> DiscoverInSteps() => Steps(locationSignAvailable, false);
+    public IEnumerable<SceneObservation?> DiscoverInSteps() => Steps(false);
 
-    static IEnumerable<SceneObservation?> Steps(Func<bool>? locationSignAvailable, bool whole)
+    IEnumerable<SceneObservation?> Steps(bool whole)
     {
         if (whole)
             NativeSceneObjects.Invalidate();
@@ -158,7 +163,7 @@ internal sealed class NativeInventory : IInspectionScene
         CrossingEquipmentWorld.InvalidateHolders();
         SceneObjectFamily.InvalidateStorage();
         SpawnPointFamily.InvalidateSetups();
-        var discovery = new Discovery(locationSignAvailable);
+        var discovery = new Discovery(locationSignAvailable, coverageScene);
         var walk = TrackMarkerFamily.ReferrerWalk(discovery.Record);
         NativeSceneObjects.RefreshPhotoMarkers();
         NativeSceneObjects.RefreshSeparateConstruction();
@@ -374,12 +379,14 @@ internal sealed class NativeInventory : IInspectionScene
         Component? lastOwner;
         TargetIdentity? lastOwnerIdentity;
 
-        internal Discovery(Func<bool>? locationSignAvailable)
+        internal Discovery(Func<bool>? locationSignAvailable, Func<CrossingCoverageScene?>? coverageScene)
         {
             LocationSignAvailable = locationSignAvailable;
+            CoverageScene = coverageScene;
         }
 
         internal Func<bool>? LocationSignAvailable { get; }
+        internal Func<CrossingCoverageScene?>? CoverageScene { get; }
         internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; } = new();
         internal Dictionary<UnityEngine.Object, List<HierarchyReference>> RuntimeHeld { get; } = new();
         internal Dictionary<GameObject, string> Culled { get; } = new();
@@ -552,15 +559,17 @@ internal sealed class NativeInventory : IInspectionScene
 
     sealed class DetectionCircuit
     {
-        internal DetectionCircuit(int index, CircuitKey? key, DetectionSpan?[] spans)
+        internal DetectionCircuit(int index, CircuitKey? key, string? name, DetectionSpan?[] spans)
         {
             Index = index;
             Key = key;
+            Name = name;
             Spans = spans;
         }
 
         internal int Index { get; }
         internal CircuitKey? Key { get; }
+        internal string? Name { get; }
         internal DetectionSpan?[] Spans { get; }
     }
 
@@ -1147,24 +1156,36 @@ internal sealed class NativeInventory : IInspectionScene
                     notes.Add(CircuitSpanProblems.Unknown(discovery.GraphError));
                 if (own && ModObjectWorld.IsModObject(go) && sets.Count == 0)
                     problems.Add(CircuitSpanProblems.NoDetectionProblem());
-                foreach (var set in sets)
+                var keys = new CircuitKey?[sets.Count];
+                var islands = new List<(CircuitKey Key, object? Island)>();
+                for (var i = 0; i < sets.Count; i++)
                 {
-                    CircuitKey? key = null;
+                    var set = sets[i];
                     try
                     {
                         var island = set == null ? null : set.island;
-                        key =
+                        keys[i] =
                             set == null
                                 ? null
                                 : CircuitKey.Of(
                                     island == null ? null : island.id,
                                     CrossingCoverageWorld.AdditionOf(set)
                                 );
+                        if (island != null && keys[i] is { IsAddition: false } native)
+                            islands.Add((native, island));
                     }
                     catch (Exception e)
                     {
                         NoteUnavailable(e);
                     }
+                }
+                var names = LiveSceneReads.CircuitNames(
+                    discovery.CoverageScene?.Invoke()?.MapIslands(controller.gameObject) ?? islands
+                );
+                foreach (var set in sets)
+                {
+                    var key = keys[index];
+                    var name = key is { } named && names.TryGetValue(named, out var found) ? found : null;
                     facts.Add(
                         new InspectionFact(
                             InspectionFactKind.Circuit,
@@ -1195,7 +1216,7 @@ internal sealed class NativeInventory : IInspectionScene
                             if (span == null)
                                 problems.Add(
                                     new InspectionProblem(
-                                        CircuitSpanProblems.MissingSpan(key, index, roleName),
+                                        CircuitSpanProblems.MissingSpan(key, name, index, roleName),
                                         InspectionProblemKind.CrossingDetection
                                     )
                                 );
@@ -1220,7 +1241,7 @@ internal sealed class NativeInventory : IInspectionScene
                         }
                     }
                     if (own)
-                        detection.Add(new DetectionCircuit(index, key, spans));
+                        detection.Add(new DetectionCircuit(index, key, name, spans));
                     index++;
                 }
             });
@@ -1473,7 +1494,8 @@ internal sealed class NativeInventory : IInspectionScene
                         discovery.SegmentIds,
                         track,
                         detectionRefusal,
-                        lastDetecting: detection.Count == 1
+                        lastDetecting: detection.Count == 1,
+                        circuitName: circuit.Name
                     );
                     problems.AddRange(findings.ProblemDetails);
                     notes.AddRange(findings.Notes);

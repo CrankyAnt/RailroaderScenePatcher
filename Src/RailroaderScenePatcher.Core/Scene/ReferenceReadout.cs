@@ -187,6 +187,39 @@ public static class ReferenceReadout
         return "Circuit at " + islandName + (qualifier == null ? "" : " (" + qualifier + ")");
     }
 
+    public static Dictionary<CircuitKey, string> NativeCircuits(
+        IReadOnlyList<(CircuitKey Key, string? IslandPath)> circuits
+    )
+    {
+        var islands = circuits
+            .Select(c =>
+                (
+                    c.Key,
+                    Name: c.IslandPath is { } path ? path.Substring(path.LastIndexOf('/') + 1) : null,
+                    Path: c.IslandPath
+                )
+            )
+            .ToArray();
+        var names = new Dictionary<CircuitKey, string>();
+        for (var i = 0; i < islands.Length; i++)
+        {
+            var (key, name, path) = islands[i];
+            var duplicate =
+                name == null
+                    ? Array.Empty<string?>()
+                    : islands
+                        .Where(other => other.Key != key && other.Name == name)
+                        .Select(other => other.Path)
+                        .ToArray();
+            var qualifier =
+                duplicate.Length == 0 ? null
+                : duplicate.Contains(path) ? path + " / " + key.Id
+                : path;
+            names[key] = Circuit(key, name, qualifier, i + 1);
+        }
+        return names;
+    }
+
     public static string Segments(ConstructionSegments? value, ReferenceStatus status)
     {
         if (value == null)

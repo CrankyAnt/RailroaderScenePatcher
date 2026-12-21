@@ -747,13 +747,13 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         if (versionBackup)
         {
             if (((IVersionBackupStorage)storage).VersionFingerprint() != backedVersionFingerprint)
-                throw new InvalidOperationException(
+                throw new SaveRefusalException(
                     "the file changed after its backup was written. Review the new file version before saving."
                 );
             return;
         }
         if (!((IVersionBackupStorage)storage).MatchesPatchBackup(backup))
-            throw new InvalidOperationException(
+            throw new SaveRefusalException(
                 "the original file or its backup changed after Start fresh. The patcher kept both. Reopen the Map Editor to read the scene patch file again."
             );
     }

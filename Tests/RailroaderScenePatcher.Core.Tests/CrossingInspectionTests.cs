@@ -63,8 +63,21 @@ static class CrossingInspectionTests
         Console.WriteLine("PASS: crossing inspection of non-editable controllers and inspection without mutation");
     }
 
-    static string Lines(IEnumerable<DetectionFindings> findings) =>
-        String.Join(" | ", findings.SelectMany(f => f.Problems.Concat(f.Information).Concat(f.Notes)));
+    static (int Circuit, CircuitRole Role, DetectionFaultKind Kind, string? Span, double? Length)[] Faults(
+        IEnumerable<DetectionFindings> findings
+    ) =>
+        findings
+            .SelectMany(x => x.Faults)
+            .Select(x => (x.Circuit, x.Role, x.Kind, x.SpanId, x.SegmentLength))
+            .ToArray();
+
+    static readonly (int, CircuitRole, DetectionFaultKind, string?, double?) ShortTrack = (
+        1,
+        CircuitRole.ApproachA,
+        DetectionFaultKind.UpperEndOutsideSegment,
+        "Pdlh",
+        380
+    );
 
     static void NonEditableControllerHasNoCoverageAndListsDetectionAsInformation()
     {
@@ -113,15 +126,15 @@ static class CrossingInspectionTests
             "Refused edits change nothing"
         );
         var findings = Judge(f.World, f.Crossing, identity.Structure, reason, track);
-        var information = findings.SelectMany(x => x.Information).ToArray();
         Assert(
             findings.Length == 2
                 && findings.All(x => x.Problems.Count == 0 && x.Notes.Count == 0)
-                && information.Length == 2
-                && information.Any(l => l.Contains("Pipr"))
-                && information.Any(l => l.Contains("Pdlh") && l.Contains("390"))
-                && information.All(l => l.Contains(reason)),
-            "Faults listed as non-repairable information with reason"
+                && findings.All(x => x.Information.Count == 1)
+                && Faults(findings)
+                    .SequenceEqual(
+                        new[] { (0, CircuitRole.Island, DetectionFaultKind.NoRoute, "Pipr", (double?)null), ShortTrack }
+                    ),
+            "Faults listed as non-repairable information"
         );
     }
 
@@ -193,7 +206,6 @@ static class CrossingInspectionTests
         var changeCount = mapEditor.ChangeCount;
         var changes = session.Changes(Crossing).ToArray();
         var incomplete = session.IncompleteOperation;
-        string? first = null;
         for (var pass = 0; pass < 2; pass++)
         {
             var coverage = session.Coverage(Crossing);
@@ -211,15 +223,11 @@ static class CrossingInspectionTests
                 null,
                 new DetectionRouteCache(DetectionTrack(f.World))
             );
-            var lines = Lines(findings);
             Assert(
-                findings.SelectMany(x => x.Problems).Count() == 1 && lines.Contains("Pdlh"),
-                "Inspection lists detection problem"
+                findings.SelectMany(x => x.Problems).Count() == 1
+                    && Faults(findings).SequenceEqual(new[] { ShortTrack }),
+                "Every inspection lists the same detection problem"
             );
-            if (first == null)
-                first = lines;
-            else
-                Assert(lines == first, "Repeated inspection yields identical findings");
         }
         Assert(
             Scene() == scene

@@ -323,9 +323,8 @@ static class ReloadDecisionTests
         const string patch = PatchEditingSession.PatchData,
             map = PatchEditingSession.NativeData,
             metadata = PatchEditingSession.Metadata,
-            ground = PatchEditingSession.TerrainData,
-            some = PatchEditingSession.WrittenTerrain,
-            others = PatchEditingSession.UnwrittenTerrain;
+            ground = PatchEditingSession.TerrainData;
+        var oneTile = PatchEditingSession.TerrainTiles(1);
         var none = Array.Empty<string>();
         foreach (
             var (name, fail, written, left, unknown, tiles) in new (
@@ -340,8 +339,8 @@ static class ReloadDecisionTests
                 (
                     "one terrain tile",
                     (_, t, on) => t.Locked = on ? 1 : 0,
-                    new[] { some },
-                    new[] { others, map, patch, metadata },
+                    new[] { oneTile },
+                    new[] { oneTile, map, patch, metadata },
                     none,
                     2
                 ),
