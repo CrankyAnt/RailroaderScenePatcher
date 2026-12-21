@@ -185,7 +185,7 @@ static class PatchEditingTests
         foreach (
             var info in new[]
             {
-                Info("{\"required\":[\"rr/game >=0.6.2\",\"crankyant/scene-patcher <0.1.0\"]}"),
+                Info("{\"required\":[\"rr/game >=0.6.3\",\"crankyant/scene-patcher <0.1.0\"]}"),
                 "{ not json",
                 Info("{\"required\":[\"crankyant/scene-patcher >=0.1.0\",\"crankyant/scene-patcher >=0.2.0\"]}"),
                 Info("[]"),
@@ -208,7 +208,7 @@ static class PatchEditingTests
                 "Dependency refusal precedes writes"
             );
         }
-        var missing = NewWorld(Doc(Mod("move-p", "p", Fixed(112))), info: Info("{\"required\":[\"rr/game >=0.6.2\"]}"));
+        var missing = NewWorld(Doc(Mod("move-p", "p", Fixed(112))), info: Info("{\"required\":[\"rr/game >=0.6.3\"]}"));
         Assert(
             missing.Session.CheckBeforeSave().Allowed
                 && missing.MapEditor.ClickSave() == null
@@ -759,7 +759,7 @@ static class PatchEditingTests
             "Save writes all three participants"
         );
         Assert(
-            Required(w).SequenceEqual(new[] { "rr/game >=0.6.2", "crankyant/scene-patcher >=0.1.0" })
+            Required(w).SequenceEqual(new[] { "rr/game >=0.6.3", "crankyant/scene-patcher >=0.1.0" })
                 && (string?)JObject.Parse(w.Store.Info)["version"] == "1.0.0"
                 && NotNull(w.Session.LastSave).Outstanding.Count == 0
                 && NotNull(w.Session.LastSave).Completed.Count == 3
@@ -981,8 +981,8 @@ static class PatchEditingTests
     {
         string Info(string minimum) =>
             new Store().Info.Replace(
-                "\"rr/game >=0.6.2\"",
-                "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=" + minimum + "\""
+                "\"rr/game >=0.6.3\"",
+                "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=" + minimum + "\""
             );
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         foreach (
@@ -1090,8 +1090,8 @@ static class PatchEditingTests
     {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
         var info = new Store().Info.Replace(
-            "\"rr/game >=0.6.2\"",
-            "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.0.1\""
+            "\"rr/game >=0.6.3\"",
+            "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.0.1\""
         );
         foreach (var target in new[] { "scene-patches.json", "Info.json" })
         {

@@ -78,7 +78,7 @@ static class RecoveryTests
         }
 
         public World(string patch)
-            : this(new Store { Patch = patch, Info = Info("rr/game >=0.6.2", Patcher) }) { }
+            : this(new Store { Patch = patch, Info = Info("rr/game >=0.6.3", Patcher) }) { }
 
         public Store Store => (Store)Storage;
     }
@@ -95,7 +95,7 @@ static class RecoveryTests
             Directory.CreateDirectory(Path.Combine(Root, "Data"));
             if (patch != null)
                 File.WriteAllBytes(PatchPath, patch);
-            File.WriteAllText(Path.Combine(Root, "Info.json"), info ?? Info("rr/game >=0.6.2", Patcher));
+            File.WriteAllText(Path.Combine(Root, "Info.json"), info ?? Info("rr/game >=0.6.3", Patcher));
         }
 
         public string PatchPath => Path.Combine(Root, "Data", "scene-patches.json");

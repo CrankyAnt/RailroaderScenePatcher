@@ -15,7 +15,7 @@ static class CanonicalSaveTests
         Q = new TargetIdentity("s", "q", "c");
     static readonly double[] Identity =  { 0.0, 0.0, 0.0, 1.0 },
         FinerPosition =  { 25702.98, 2.0, 13.0 };
-    static readonly string[] GameOnlyDependency =  { "rr/game >=0.6.2" },
+    static readonly string[] GameOnlyDependency =  { "rr/game >=0.6.3" },
         UnknownContentPaths =  { "futureRoot", "sourceMap.futureMap" },
         RotationLiteral =  { "0.7071068" };
     static readonly string[] SortedRootMembers =
@@ -68,8 +68,8 @@ static class CanonicalSaveTests
             Store.Patch = patch;
             if (patch != null)
                 Store.Info = Store.Info.Replace(
-                    "\"rr/game >=0.6.2\"",
-                    "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\""
+                    "\"rr/game >=0.6.3\"",
+                    "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
                 );
             var engine = new PatchEngine(Scene);
             if (patch != null)

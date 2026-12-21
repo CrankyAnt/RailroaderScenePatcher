@@ -5,6 +5,6 @@
   "version": "1.0.0",
   "assemblies": ["PerformanceProbe.dll"],
   "dependencies": {
-    "required": ["rr/game >=0.6.2"]
+    "required": ["rr/game >=0.6.3"]
   }
 }

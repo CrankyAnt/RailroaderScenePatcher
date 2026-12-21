@@ -298,7 +298,7 @@ static class ReloadDecisionTests
         var w = Edited();
         var info = w.Store.Info;
         w.Store.Info = info.Replace(
-            "\"rr/game >=0.6.2\"",
+            "\"rr/game >=0.6.3\"",
             "\"crankyant/scene-patcher >=0.1.0\",\"crankyant/scene-patcher >=0.2.0\""
         );
         var terrain = new Terrain(w, 1);

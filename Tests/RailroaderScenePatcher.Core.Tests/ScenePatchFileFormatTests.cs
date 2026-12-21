@@ -490,8 +490,8 @@ static class ScenePatchFileFormatTests
         var store = new Store { Patch = text };
         var mapEditor = new NativeMapEditor();
         store.Info = store.Info.Replace(
-            "\"rr/game >=0.6.2\"",
-            "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\""
+            "\"rr/game >=0.6.3\"",
+            "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
         );
         var session = new PatchEditingSession(engine, mapEditor, store);
         mapEditor.Session = session;

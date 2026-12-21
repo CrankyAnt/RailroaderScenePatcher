@@ -590,17 +590,17 @@ static class StarterWreckTests
             );
         }
         AssertMin(
-            "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}",
+            "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.3\"]}}",
             true,
             "crankyant/scene-patcher >=" + StarterPlacementScene.RequiredVersion
         );
         AssertMin(
-            "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}",
+            "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.3\"]}}",
             false,
             "crankyant/scene-patcher >=" + StarterPlacementScene.RequiredVersion
         );
         AssertMin(
-            "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.9.0\"]}}",
+            "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.9.0\"]}}",
             false,
             "crankyant/scene-patcher >=0.9.0",
             ">=" + StarterPlacementScene.RequiredVersion + "\""

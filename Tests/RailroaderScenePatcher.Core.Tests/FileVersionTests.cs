@@ -25,7 +25,7 @@ static class FileVersionTests
         );
 
     const string WithPatcher =
-        "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\"]}}";
+        "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\"]}}";
 
     static (Scene scene, Box box, ActionMapEditor history, PatchEditingSession session) Session(
         IStorage store,

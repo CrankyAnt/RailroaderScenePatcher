@@ -151,8 +151,8 @@ sealed class EditSessionWorld
             Store.Info = info;
         else if (patch != null)
             Store.Info = Store.Info.Replace(
-                "\"rr/game >=0.6.2\"",
-                "\"rr/game >=0.6.2\",\"crankyant/scene-patcher >=0.5.0\""
+                "\"rr/game >=0.6.3\"",
+                "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
             );
         Engine = new PatchEngine(Scene);
         if (patch != null)
@@ -169,7 +169,7 @@ class Store : IStorage
 {
     public string? Patch;
     public string Info =
-        "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.2\"]}}";
+        "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.3\"]}}";
     public bool FailPatch,
         FailInfo,
         FailRead;
