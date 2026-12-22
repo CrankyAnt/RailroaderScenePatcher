@@ -940,6 +940,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public IReadOnlyList<TargetIdentity> MastControllersAt(Placement? placement) =>
         ModObjectOperations.MastControllersAt(scene, placement);
 
+    public DuplicatePlacement DuplicatePlacementFrom(TargetIdentity source, Placement sourcePlacement) =>
+        DuplicatePlacement.For(engine, DuplicateSource(source) ?? source, sourcePlacement);
+
     public Outcome PlaceModObject(
         TargetIdentity inspectedObject,
         Placement? placement,
@@ -953,7 +956,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var outcome = new Outcome();
         try
         {
-            var (key, identity, value) = ModObjectOperations.PreparePlacement(
+            var (key, identity, value, padsOnTakenTrack) = ModObjectOperations.PreparePlacement(
                 Editable,
                 engine,
                 scenePatchFileKey,
@@ -967,12 +970,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 () => FileMarkerIds()
             );
             outcome.Target = identity;
-            outcome.ResolvedTarget = EstablishModObject(key, identity, value);
+            var built = EstablishModObject(key, identity, value);
+            var owned = DisablePadsOnTakenTrack(key, identity, built, padsOnTakenTrack);
+            outcome.ResolvedTarget = built;
             RecordStep(
                 name,
                 key,
-                (g, kg) => ReplayModObject(name, key, identity, null, NoParts, g, kg),
-                (step, g, kg) => ModObjectEffect(step, key, null, NoParts, g, kg)
+                (g, kg) => ReplayModObject(name, key, identity, null, owned, g, kg),
+                (step, g, kg) => ModObjectEffect(step, key, null, owned, g, kg)
             );
             outcome.Applied = true;
         }
@@ -983,6 +988,63 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (outcome.Applied || outcome.Failure == FailureKind.IncompleteCleanup)
             NotifyModObjectsChanged();
         return outcome;
+    }
+
+    IReadOnlyList<(string Key, int Generation)> DisablePadsOnTakenTrack(
+        string key,
+        TargetIdentity identity,
+        object built,
+        IReadOnlyList<int> pads
+    )
+    {
+        if (pads.Count == 0)
+            return NoParts;
+        var owned = new List<(string Key, int Generation)>();
+        try
+        {
+            var host = ModObjects.Host(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
+            var parts = host.PartMarkers(built);
+            foreach (var index in pads)
+            {
+                var relative = host.PartPath(built, parts[index])
+                    ?? throw new InvalidOperationException(ModObjects.Unavailable);
+                var pad = new TargetIdentity(
+                    identity.Scene,
+                    identity.Path + "/" + relative,
+                    TargetKeys.MarkerComponent,
+                    CrossingPadScene.Structure
+                );
+                if (
+                    CommitChange(
+                        new Outcome(),
+                        pad,
+                        null,
+                        existing => Edited(pad, null, false, existing),
+                        null,
+                        "place-",
+                        null
+                    ) is
+                    { } committed
+                )
+                    owned.Add((committed.Slot, imports.KeyGeneration(committed.Slot)));
+            }
+            return owned;
+        }
+        catch (Exception failure)
+        {
+            foreach (var part in owned)
+                Editable.Replace(part.Key, null);
+            Editable.Replace(key, null);
+            var cause = failure is AttemptFailure { Reason: { } reason }
+                ? new InvalidOperationException(reason)
+                : failure;
+            throw engine.CleanupFailedModObject(scenePatchFileKey, key, built, cause)
+                ?? new AttemptFailure(
+                    FailureKind.Restored,
+                    "The placement failed. Nothing was placed. Reason: ",
+                    cause
+                );
+        }
     }
 
     object EstablishModObject(string key, TargetIdentity identity, JObject value)
@@ -1562,6 +1624,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public bool HasActivityValue(TargetIdentity target) =>
         AnyEntryFor(target, item => item["active"] is { Type: not JTokenType.Null }, matchStructure: true);
 
+    public bool HoldsInactive(TargetIdentity target) =>
+        AnyEntryFor(
+            target,
+            item =>
+                item["active"] is { Type: JTokenType.Boolean } active
+                && !(bool)active
+                && NotAppliedOf(ScenePatchFile.Key(item)) == null,
+            matchStructure: true
+        );
+
     public bool IsChanged(TargetIdentity target) => AnyEntryFor(target, _ => true, matchStructure: true);
 
     internal Refusal? ActivityRefusal(TargetIdentity target) =>
@@ -1657,34 +1729,36 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             "Edit scene object",
             target,
             inspected,
-            existing =>
-            {
-                if (placement == null && active == null)
-                    throw new InvalidOperationException("Nothing to change");
-                if (placement != null)
-                    PatchEngine.CheckPlacement(placement.Position, placement.Rotation);
-                if (existing != null)
-                    PatchEngine.Parse(existing);
-                var following = existing == null ? null : PatchEngine.Parse(existing).State.Following;
-                var nextPlacement =
-                    placement != null
-                        ? (
-                            following != null
-                                ? PlacementJson(
-                                    FollowingPlacement.Relative(
-                                        following.Anchor,
-                                        TrackPose(following.Anchor),
-                                        placement.Position,
-                                        placement.Rotation
-                                    )
-                                )
-                                : FixedJson(Recorded(target, placement))
-                        )
-                        : (JObject?)existing?["placement"]?.DeepClone();
-                return WithPlacement(target, existing, nextPlacement, active);
-            },
+            existing => Edited(target, placement, active, existing),
             validateBeforeMutation
         );
+
+    JObject Edited(TargetIdentity target, Placement? placement, bool? active, JObject? existing)
+    {
+        if (placement == null && active == null)
+            throw new InvalidOperationException("Nothing to change");
+        if (placement != null)
+            PatchEngine.CheckPlacement(placement.Position, placement.Rotation);
+        if (existing != null)
+            PatchEngine.Parse(existing);
+        var following = existing == null ? null : PatchEngine.Parse(existing).State.Following;
+        var nextPlacement =
+            placement != null
+                ? (
+                    following != null
+                        ? PlacementJson(
+                            FollowingPlacement.Relative(
+                                following.Anchor,
+                                TrackPose(following.Anchor),
+                                placement.Position,
+                                placement.Rotation
+                            )
+                        )
+                        : FixedJson(Recorded(target, placement))
+                )
+                : (JObject?)existing?["placement"]?.DeepClone();
+        return WithPlacement(target, existing, nextPlacement, active);
+    }
 
     Placement Recorded(TargetIdentity target, Placement inMap) => scene.Recorded(engine.ResolveUnique(target), inMap);
 
@@ -3103,115 +3177,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var outcome = new Outcome();
         try
         {
-            var file = Editable;
-            var resolved = engine.ResolveUnique(target);
-            inspected?.Validate(scene, target, resolved);
-            outcome.ResolvedTarget = resolved;
-            if (engine.IsUnsafe(resolved))
-                throw engine.Guarded(
-                    resolved,
-                    "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing
+            if (
+                CommitChange(outcome, target, inspected, next, validateBeforeMutation, prefix, replacementId) is
+                { } committed
+            )
+                RecordStep(
+                    name,
+                    committed.Slot,
+                    (g, kg) => Replay(name, committed.Slot, target, committed.Existing, committed.Dependents, g, kg),
+                    (step, g, kg) => ReplayEffect(step, committed.Slot, committed.Existing, committed.Dependents, g, kg)
                 );
-            engine.Preflight(resolved, replacementId);
-            var own = Own(resolved);
-            if (own.Count > 1)
-                throw new InvalidOperationException(SeveralModifications);
-            var existing = own.Count == 0 ? null : own[0];
-            (string Key, string? Reason)? ineffective =
-                existing == null
-                    ? null
-                    : (
-                        Key: ScenePatchFile.Key(existing),
-                        Reason: engine.IneffectiveReason(
-                            file.Modifications,
-                            ScenePatchFile.Key(existing),
-                            scenePatchFileKey
-                        )
-                    );
-            JObject? value;
-            try
-            {
-                value = next(existing);
-            }
-            catch (InvalidPatchDefinitionException e) when (existing != null && e.IsUnsupportedContent)
-            {
-                throw new InvalidOperationException(
-                    "This version of Scene Patcher doesn't recognize some content in the modification. It keeps the modification intact and blocks editing and removal"
-                );
-            }
-            if (value != null && existing?[ModObjects.SourceMember] != null)
-            {
-                if (value[ModObjects.SourceMember] == null)
-                {
-                    foreach (var member in RebuiltModObjectMembers)
-                    {
-                        if (existing[member] is not { } kept)
-                            continue;
-                        if (value.Parent != null)
-                            value = (JObject)value.DeepClone();
-                        value[member] = kept.DeepClone();
-                    }
-                }
-                if (value[ModObjects.SourceMember] != null)
-                {
-                    foreach (var member in PartModObjectMembers)
-                    {
-                        if (existing[member] is not { } kept || value[member] != null)
-                            continue;
-                        if (value.Parent != null)
-                            value = (JObject)value.DeepClone();
-                        value[member] = kept.DeepClone();
-                    }
-                }
-            }
-            var under = engine.Underlying(resolved);
-            if (under?.Placement?.Frame != null && scene.MarkerGroup(resolved) != null)
-                under = under.At(scene.Recorded(resolved, under.Placement));
-            var normal = Normalised(existing, value, under);
-            outcome.Reverted =
-                !ReferenceEquals(normal, value)
-                || (value != null && normal != null && !PreservingJson.SameModification(normal, value));
-            value = ModObjectOperations.WithModObjectDependency(
-                file,
-                WithIdDependencies(normal, resolved, existing),
-                target
-            );
-            value = WithMarkerGroupDependency(value, resolved, existing);
-            if (value != null && ineffective is { Reason: { } reason } blocked)
-                throw new InvalidOperationException(
-                    "Modification "
-                        + blocked.Key
-                        + " is not effective because "
-                        + reason
-                        + ". Correct that first. Nothing was changed"
-                );
-            if (value != null && existing != null)
-            {
-                if (value.Parent != null)
-                    value = (JObject)value.DeepClone();
-                PreservingJson.KeepStoredPrecision(existing, value);
-            }
-            if (value == null ? existing == null : existing != null && PreservingJson.SameModification(existing, value))
-            {
-                outcome.Reverted = false;
-                outcome.Applied = true;
-                outcome.Unchanged = true;
-                return outcome;
-            }
-            var slot = existing == null ? NewId(target, prefix) : ScenePatchFile.Key(existing);
-            if (value != null)
-            {
-                if (value.Parent != null)
-                    value = (JObject)value.DeepClone();
-                PreservingJson.KeepLiterals(existing, value);
-            }
-            var priorDependents = Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation);
-            RecordStep(
-                name,
-                slot,
-                (g, kg) => Replay(name, slot, target, existing, priorDependents, g, kg),
-                (step, g, kg) => ReplayEffect(step, slot, existing, priorDependents, g, kg)
-            );
             outcome.Applied = true;
         }
         catch (Exception e)
@@ -3219,6 +3194,120 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             Fail(outcome, e);
         }
         return outcome;
+    }
+
+    (string Slot, JObject? Existing, List<RecordedEntry> Dependents)? CommitChange(
+        Outcome outcome,
+        TargetIdentity target,
+        InspectedTarget? inspected,
+        Func<JObject?, JObject?> next,
+        Action? validateBeforeMutation,
+        string prefix,
+        string? replacementId
+    )
+    {
+        var file = Editable;
+        var resolved = engine.ResolveUnique(target);
+        inspected?.Validate(scene, target, resolved);
+        outcome.ResolvedTarget = resolved;
+        if (engine.IsUnsafe(resolved))
+            throw engine.Guarded(
+                resolved,
+                "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing
+            );
+        engine.Preflight(resolved, replacementId);
+        var own = Own(resolved);
+        if (own.Count > 1)
+            throw new InvalidOperationException(SeveralModifications);
+        var existing = own.Count == 0 ? null : own[0];
+        (string Key, string? Reason)? ineffective =
+            existing == null
+                ? null
+                : (
+                    Key: ScenePatchFile.Key(existing),
+                    Reason: engine.IneffectiveReason(
+                        file.Modifications,
+                        ScenePatchFile.Key(existing),
+                        scenePatchFileKey
+                    )
+                );
+        JObject? value;
+        try
+        {
+            value = next(existing);
+        }
+        catch (InvalidPatchDefinitionException e) when (existing != null && e.IsUnsupportedContent)
+        {
+            throw new InvalidOperationException(
+                "This version of Scene Patcher doesn't recognize some content in the modification. It keeps the modification intact and blocks editing and removal"
+            );
+        }
+        if (value != null && existing?[ModObjects.SourceMember] != null)
+        {
+            if (value[ModObjects.SourceMember] == null)
+            {
+                foreach (var member in RebuiltModObjectMembers)
+                {
+                    if (existing[member] is not { } kept)
+                        continue;
+                    if (value.Parent != null)
+                        value = (JObject)value.DeepClone();
+                    value[member] = kept.DeepClone();
+                }
+            }
+            if (value[ModObjects.SourceMember] != null)
+            {
+                foreach (var member in PartModObjectMembers)
+                {
+                    if (existing[member] is not { } kept || value[member] != null)
+                        continue;
+                    if (value.Parent != null)
+                        value = (JObject)value.DeepClone();
+                    value[member] = kept.DeepClone();
+                }
+            }
+        }
+        var under = engine.Underlying(resolved);
+        if (under?.Placement?.Frame != null && scene.MarkerGroup(resolved) != null)
+            under = under.At(scene.Recorded(resolved, under.Placement));
+        var normal = Normalised(existing, value, under);
+        outcome.Reverted =
+            !ReferenceEquals(normal, value)
+            || (value != null && normal != null && !PreservingJson.SameModification(normal, value));
+        value = ModObjectOperations.WithModObjectDependency(
+            file,
+            WithIdDependencies(normal, resolved, existing),
+            target
+        );
+        value = WithMarkerGroupDependency(value, resolved, existing);
+        if (value != null && ineffective is { Reason: { } reason } blocked)
+            throw new InvalidOperationException(
+                "Modification "
+                    + blocked.Key
+                    + " is not effective because "
+                    + reason
+                    + ". Correct that first. Nothing was changed"
+            );
+        if (value != null && existing != null)
+        {
+            if (value.Parent != null)
+                value = (JObject)value.DeepClone();
+            PreservingJson.KeepStoredPrecision(existing, value);
+        }
+        if (value == null ? existing == null : existing != null && PreservingJson.SameModification(existing, value))
+        {
+            outcome.Reverted = false;
+            outcome.Unchanged = true;
+            return null;
+        }
+        var slot = existing == null ? NewId(target, prefix) : ScenePatchFile.Key(existing);
+        if (value != null)
+        {
+            if (value.Parent != null)
+                value = (JObject)value.DeepClone();
+            PreservingJson.KeepLiterals(existing, value);
+        }
+        return (slot, existing, Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation));
     }
 
     readonly HashSet<object> staleCaches = new HashSet<object>(ByIdentity.Instance);

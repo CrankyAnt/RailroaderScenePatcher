@@ -162,6 +162,7 @@ class FakeMarkerWorld : ITrackMarkerWorld
         FailRestoreLocation,
         SkipDependentRefresh;
     public Action<FakeMarker>? OnSetPlacement;
+    public Action<FakeMarker>? OnSetActive;
     public Dictionary<string, string?> Groups = new Dictionary<string, string?>
     {
         ["Sjdl"] = "alarka",
@@ -378,6 +379,7 @@ class FakeMarkerWorld : ITrackMarkerWorld
     {
         Mutations++;
         Activate((FakeMarker)target, active);
+        OnSetActive?.Invoke((FakeMarker)target);
     }
 
     void Activate(FakeMarker m, bool active)

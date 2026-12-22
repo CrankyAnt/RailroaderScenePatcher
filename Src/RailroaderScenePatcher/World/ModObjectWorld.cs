@@ -152,6 +152,17 @@ internal sealed class ModObjectWorld : ModObjectHost
             ? Pads(go).Select(m => (object)m.gameObject).ToArray()
             : Array.Empty<object>();
 
+    public override string? PartPath(object holder, object part)
+    {
+        if (holder is not GameObject root || root == null || part is not GameObject pad || pad == null)
+            return null;
+        var above = SceneHierarchy.PathOf(root.transform);
+        var path = SceneHierarchy.PathOf(pad.transform);
+        return pad.transform.IsChildOf(root.transform) && path.StartsWith(above + "/", StringComparison.Ordinal)
+            ? path.Substring(above.Length + 1)
+            : null;
+    }
+
     public override double[] PlacedPadPosition(object crossing, object pad, Placement placement)
     {
         var root = ((GameObject)crossing).transform;
@@ -676,6 +687,8 @@ internal sealed class ModObjectWorld : ModObjectHost
             throw new InvalidOperationException(ModObjects.PartMarkerIdCount(pads.Count, partMarkerIds.Count));
         for (var i = 0; i < pads.Count; i++)
         {
+            if (!pads[i].gameObject.activeSelf)
+                pads[i].gameObject.SetActive(true);
             pads[i].id = partMarkerIds[i];
             NativeMarkerLocation.Clear(pads[i]);
             ClearPadMesh(pads[i]);

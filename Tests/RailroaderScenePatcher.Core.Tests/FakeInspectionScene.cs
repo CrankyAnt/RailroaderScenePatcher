@@ -46,9 +46,14 @@ class FakeInspectionScene : IInspectionScene
         Below != null && Below.TryGetValue(handle, out var families) ? families : null;
 }
 
-class FakeTrackPoses : ITrackPoseScene
+class FakeTrackPoses : ITrackPoseScene, IContinuousTrack
 {
     public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
+    public HashSet<(string, string)> Joints = new HashSet<(string, string)>();
+
+    public bool Continues(string fromSegment, string toSegment, double within) =>
+        Joints.Contains((fromSegment, toSegment)) || Joints.Contains((toSegment, fromSegment));
+
     public TrackPose? DefaultPose;
     public Func<double[], TrackLocation?>? Lookup;
 

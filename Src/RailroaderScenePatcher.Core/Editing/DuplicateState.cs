@@ -262,7 +262,9 @@ internal sealed class DuplicateState
     internal DuplicateStep Step { get; private set; }
     internal bool Open => Step != DuplicateStep.None;
     internal SceneObservation? Source { get; private set; }
-    internal double[]? Ghost { get; private set; }
+    DuplicatePlacement? placing;
+    double[]? ghostPoint;
+    internal Placement? Ghost { get; private set; }
     internal object? Selecting { get; private set; }
     internal string? Message { get; private set; }
     Placement? pendingMastPlacement;
@@ -279,11 +281,12 @@ internal sealed class DuplicateState
         : Step == DuplicateStep.Blank ? new[] { PlaceLabel, CancelLabel }
         : Array.Empty<string>();
 
-    internal void Begin(SceneObservation? source)
+    internal void Begin(SceneObservation? source, DuplicatePlacement? placement)
     {
         if (source == null || Open)
             return;
         Source = source;
+        placing = placement ?? DuplicatePlacement.Kept(source.Rotation);
         Step = DuplicateStep.Blank;
         Message = null;
     }
@@ -302,7 +305,7 @@ internal sealed class DuplicateState
         if (Step != DuplicateStep.Placing)
             return false;
         Step = DuplicateStep.Blank;
-        Ghost = null;
+        ClearGhost();
         return true;
     }
 
@@ -338,8 +341,9 @@ internal sealed class DuplicateState
     {
         Step = DuplicateStep.None;
         Source = null;
+        placing = null;
         Message = null;
-        Ghost = null;
+        ClearGhost();
         Selecting = null;
         ClearMastChoices();
     }
@@ -377,10 +381,23 @@ internal sealed class DuplicateState
         Func<Placement, IReadOnlyList<TargetIdentity>>? mastControllers = null
     )
     {
-        if (Step != DuplicateStep.Placing || pointer == null || place == null || Source is not { } source)
+        if (
+            Step != DuplicateStep.Placing
+            || pointer == null
+            || place == null
+            || Source is not { } source
+            || placing is not { } rule
+        )
             return null;
         var at = pointer.Pointer;
-        Ghost = at == null ? null : pointer.MapPoint(at);
+        var ghost = at == null ? null : pointer.MapPoint(at);
+        if (ghost == null)
+            ClearGhost();
+        else if (Ghost == null || ghostPoint == null || !ghostPoint.SequenceEqual(ghost))
+        {
+            ghostPoint = ghost;
+            Ghost = rule.At(ghost);
+        }
         var click = pointer.WorldClick;
         if (click == null)
             return null;
@@ -390,7 +407,7 @@ internal sealed class DuplicateState
             Message = NoGround;
             return null;
         }
-        var placement = new Placement(point, source.Rotation.ToArray());
+        var placement = rule.At(point);
         if (source.Identity.Structure == ExistingEquipmentScene.MastStructure && mastControllers != null)
         {
             var nearest = mastControllers(placement);
@@ -399,7 +416,7 @@ internal sealed class DuplicateState
                 pendingMastPlacement = placement;
                 MastChoices = nearest;
                 Step = DuplicateStep.Blank;
-                Ghost = null;
+                ClearGhost();
                 Message = ModObjects.ChooseMastController;
                 return null;
             }
@@ -407,12 +424,18 @@ internal sealed class DuplicateState
         return CompletePlacement(place(source, placement));
     }
 
+    void ClearGhost()
+    {
+        Ghost = null;
+        ghostPoint = null;
+    }
+
     TargetIdentity? CompletePlacement(Outcome? outcome)
     {
         if (outcome == null || !outcome.Applied)
         {
             Step = DuplicateStep.Blank;
-            Ghost = null;
+            ClearGhost();
             Message = outcome?.Error ?? "Couldn't place the object.";
             if (outcome?.Failure == FailureKind.IncompleteCleanup)
             {

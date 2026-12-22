@@ -989,7 +989,18 @@ internal sealed class InspectorLayout(
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning));
         ScenePatcherUi.Field(builder, "Enabled", EnabledText(selected)).Tooltip("Enabled", EnabledTip);
         if (FollowsGroup)
-            ScenePatcherUi.Field(builder, "Track group", ObjectOperations.TrackGroup(Inspected.Editable));
+        {
+            var (enabled, toggleBlock, clearBlock) = ActivityActs(selected);
+            ScenePatcherUi.Field(
+                builder,
+                "Track group",
+                ObjectOperations.TrackGroup(
+                    Inspected.HoldsInactive && !enabled,
+                    enabled && toggleBlock == null,
+                    clearBlock == null
+                )
+            );
+        }
         ScenePatcherUi.FieldLabel(builder, "Supported edits");
         foreach (var line in SupportedEdits.Lines(InspectedEdits()))
             ScenePatcherUi.PlainLabel(builder, line);
@@ -2707,14 +2718,13 @@ internal sealed class InspectorLayout(
             }
             default:
             {
-                var enabled = LiveSceneReads.OwnActivity(selected);
-                var activity = selected == null ? null : Unavailable(EditKind.Activity);
+                var (enabled, toggleBlock, clearBlock) = ActivityActs(selected);
                 var acts = new[]
                 {
                     ScenePatcherUi.Slot(
                         enabled ? "Disable" : "Enable",
                         enabled ? "Disable this object." : "Enable this object.",
-                        activity ?? block,
+                        toggleBlock,
                         () =>
                         {
                             var enable = !enabled;
@@ -2730,7 +2740,7 @@ internal sealed class InspectorLayout(
                     ScenePatcherUi.Slot(
                         ClearActivity,
                         "Clear this mod's activity setting and restore the state the object would have without it.",
-                        block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue),
+                        clearBlock,
                         () =>
                             EditTarget(
                                 identity,
@@ -2938,6 +2948,16 @@ internal sealed class InspectorLayout(
                     },
                     "Picked segment"
                 )
+        );
+    }
+
+    (bool Enabled, string? ToggleBlock, string? ClearBlock) ActivityActs(SceneObservation? selected)
+    {
+        var block = selected == null ? "Inspect an object first." : Save.EditBlock;
+        return (
+            LiveSceneReads.OwnActivity(selected),
+            (selected == null ? null : Unavailable(EditKind.Activity)) ?? block,
+            block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue)
         );
     }
 

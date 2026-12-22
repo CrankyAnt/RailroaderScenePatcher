@@ -32,11 +32,11 @@ You can duplicate a whole group or one part. You can also duplicate station map 
 
 1. Click **Place**. A preview of the object follows the pointer over the ground, with the label **Left-click to place**. It disappears when you move the pointer over the window or away from the ground.
 
-   For a crossing, use the pads in the preview to line it up with the destination tracks. The pointer can be away from the visible parts because it moves the crossing's placement point. The preview leaves out the whistle signs. If a pad has no track nearby, Scene Patcher refuses placement.
+   For a crossing, point at the track where the road should cross it. The preview puts the source's pad nearest the crossing's placement point onto the nearest track within 25 meters of the pointer, and turns the crossing with that track. The crossing keeps the angle that the source has to its own track. Move the pointer along the track to choose where the road crosses. The preview leaves out the whistle signs. If a pad has no track within 25 meters, Scene Patcher refuses placement. If several pads land on the same track, Scene Patcher keeps the pad nearest the crossing's placement point enabled and disables the others. One Undo removes the crossing with its disabled pads. To use another pad, select it and click **Enable** on the **Object** tab. Then select the pad it replaces and click **Disable**.
 
    For a station map icon, the preview shows the map's icon.
 
-1. Left-click the ground to place the mod object where the preview stands. It keeps the source object's rotation.
+1. Left-click the ground to place the mod object where the preview stands. A crossing keeps the position and turn of its preview. Every other mod object keeps the source object's rotation.
 
    For a crossing mast, see [Duplicate a crossing mast](#duplicate-a-crossing-mast).
 

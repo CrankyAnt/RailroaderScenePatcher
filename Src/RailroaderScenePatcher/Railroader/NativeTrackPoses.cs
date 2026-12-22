@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry
+internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, IContinuousTrack
 {
     internal static ReferenceStatus FollowAnchorStatus(FollowAnchor anchor)
     {
@@ -107,6 +107,38 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry
             return null;
         var end = found.end == TrackSegment.End.A ? "a" : "b";
         return new TrackLocation(segment, end, Math.Round(found.distance, 3));
+    }
+
+    public bool Continues(string fromSegment, string toSegment, double within)
+    {
+        var shared = Graph.Shared;
+        if (shared == null)
+            throw new InvalidOperationException("The track graph is unavailable");
+        var from = shared.GetSegment(fromSegment);
+        if (from == null || shared.GetSegment(toSegment) == null)
+            return false;
+        var visited = new HashSet<TrackSegment> { from };
+        var reach = new Queue<(TrackSegment Segment, TrackNode? Node, float Walked)>();
+        reach.Enqueue((from, from.a, 0));
+        reach.Enqueue((from, from.b, 0));
+        while (reach.Count != 0)
+        {
+            var (segment, node, walked) = reach.Dequeue();
+            if (node == null || walked > within || shared.IsSwitch(node))
+                continue;
+            var joined = shared.SegmentsConnectedTo(node);
+            if (joined.Count != 2)
+                continue;
+            foreach (var next in joined)
+            {
+                if (next == null || ReferenceEquals(next, segment) || !visited.Add(next))
+                    continue;
+                if (next.id == toSegment)
+                    return true;
+                reach.Enqueue((next, next.GetOtherNode(node), walked + next.GetLength()));
+            }
+        }
+        return false;
     }
 
     public IReadOnlyList<double> SegmentLengths(string segmentId)

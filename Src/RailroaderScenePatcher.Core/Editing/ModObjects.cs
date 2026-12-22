@@ -32,6 +32,8 @@ public abstract class ModObjectHost : IModObjectScene
 
     public virtual IReadOnlyList<object> PartMarkers(object source) => Array.Empty<object>();
 
+    public virtual string? PartPath(object holder, object part) => null;
+
     public virtual object Build(
         TargetIdentity identity,
         object source,
@@ -140,6 +142,8 @@ public static class ModObjects
     public const string KeepsMarkerId = "A mod object keeps a marker ID of its own.";
     public const string NoPadTrack =
         "The game couldn't find track near the crossing pad. Place it closer to the track.";
+    public const string NoCrossingPadTrack =
+        "The game couldn't find track near a crossing pad. Click on a track at a place where each pad of the crossing has track within 25 meters.";
     public const string DestinationControllerMember = "destinationController";
     public const string NoMastController = "Place the mast within 100 m of a crossing controller.";
     public const string ChooseMastController =

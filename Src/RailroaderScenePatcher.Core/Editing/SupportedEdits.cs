@@ -384,8 +384,11 @@ internal static class ObjectOperations
     internal static Refusal? ActivityRefusal(bool enable, bool followsGroup) =>
         enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
 
-    internal static string TrackGroup(bool editable) =>
-        editable
-            ? "Activity follows the track group. Click Disable to keep the object inactive. Click Clear activity to return control to the track group."
-            : "Activity follows the track group.";
+    internal static string TrackGroup(bool heldInactive, bool canDisable, bool canClear) =>
+        (
+            heldInactive
+                ? "This mod keeps the object inactive."
+                : "Activity follows the track group."
+                    + (canDisable ? " Click Disable to keep the object inactive." : "")
+        ) + (canClear ? " Click Clear activity to return control to the track group." : "");
 }

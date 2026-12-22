@@ -110,10 +110,22 @@ static class ModObjectCrossingTests
                 ? pads.Select(p => (object)p.Value).ToArray()
                 : Array.Empty<object>();
 
+        public override string? PartPath(object holder, object part) =>
+            world.PadsOf.TryGetValue(holder, out var pads)
+                ? pads.Where(p => ReferenceEquals(p.Value, part)).Select(p => p.Key).FirstOrDefault()
+                : null;
+
         public override double[] PlacedPadPosition(object crossing, object pad, Placement placement)
         {
             var index = world.PadsOf[crossing].FindIndex(p => ReferenceEquals(p.Value, pad));
-            return new[] { placement.Position[0] + 4 * index, placement.Position[1], placement.Position[2] };
+            var first = world.FirstPad.TryGetValue(crossing, out var offset) ? offset : new double[3];
+            var turned = Turn(placement.Rotation, new[] { first[0] + 4 * index, first[1], first[2] });
+            return new[]
+            {
+                placement.Position[0] + turned[0],
+                placement.Position[1] + turned[1],
+                placement.Position[2] + turned[2],
+            };
         }
 
         public override object BuildCrossing(
@@ -262,6 +274,7 @@ static class ModObjectCrossingTests
         public readonly FakeCrossing Source = new FakeCrossing { Position = new double[] { 4387, 12, 5379 } };
         public readonly Dictionary<object, List<KeyValuePair<string, FakeMarker>>> PadsOf =
             new Dictionary<object, List<KeyValuePair<string, FakeMarker>>>();
+        public readonly Dictionary<object, double[]> FirstPad = new Dictionary<object, double[]>();
         public readonly CrossingObjects Unprotected;
         public readonly FakeCrossingObject Alarka = new FakeCrossingObject
         {
@@ -301,6 +314,7 @@ static class ModObjectCrossingTests
         }
 
         public readonly Builder Builder;
+        public readonly FakeTrackPoses Tracks = new FakeTrackPoses(TrackAt);
         public readonly PatchEngine Engine;
         public readonly FakeSpan[] NativeSpans;
 
@@ -343,7 +357,7 @@ static class ModObjectCrossingTests
             var scene = new SceneCapabilities(() => Crossings.MapIds)
             {
                 ModObjectWorld = Builder = new Builder(this),
-                Tracks = new FakeTrackPoses(TrackAt),
+                Tracks = Tracks,
             };
             scene.Add(new CrossingObjectScene(Unprotected, Capability.Unchecked));
             scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked));
@@ -429,6 +443,9 @@ static class ModObjectCrossingTests
         ASinglePadBindsOnPlace();
         ACrossingCopyBindsEachPadOnPlace();
         PlaceRefusesWhenAPadHasNoTrack();
+        ACrossingCopyStandsToTheClickedTrackAsItsSourceToItsOwn();
+        APadOnATrackThatAnotherPadTakesIsDisabledInThePlacementStep();
+        APlacementWhosePadCannotBeDisabledLeavesNothingBehind();
         ACrossingWithoutSignalsIsDuplicatedAsOneGroup();
         CrossingsAtOnePathAreToldApartByPadMarkerId();
         TheSuppliedDefinitionOfACopiedCrossingMatchesItsCopy();
@@ -986,6 +1003,345 @@ static class ModObjectCrossingTests
                 && world.Own(world.SourcePad(0)) == "Sjdl|a|10",
             "Refusal leaves patch and scene unchanged"
         );
+    }
+
+    static double[] Yaw(double degrees) =>
+        new[] { 0, Math.Sin(degrees * Math.PI / 360), 0, Math.Cos(degrees * Math.PI / 360) };
+
+    static double[] Turn(double[] q, double[] v)
+    {
+        double x = q[0],
+            y = q[1],
+            z = q[2],
+            w = q[3];
+        double tx = 2 * (y * v[2] - z * v[1]),
+            ty = 2 * (z * v[0] - x * v[2]),
+            tz = 2 * (x * v[1] - y * v[0]);
+        return new[]
+        {
+            v[0] + w * tx + (y * tz - z * ty),
+            v[1] + w * ty + (z * tx - x * tz),
+            v[2] + w * tz + (x * ty - y * tx),
+        };
+    }
+
+    static bool Near(double[] a, double[] b, double within) =>
+        Math.Sqrt(a.Zip(b, (x, y) => (x - y) * (x - y)).Sum()) < within;
+
+    sealed class PlacementRow
+    {
+        public required string Case;
+        public required bool Signals;
+        public double[] Rotation = Upright;
+        public double[] FirstPad = { 0, 0, 0 };
+        public double SourceHeading;
+        public double[] PadFromTrack = { 0, 0, 0 };
+        public string? Clicked;
+        public bool PadSource;
+        public required double[] Position;
+        public required double[] Expected;
+    }
+
+    static void ACrossingCopyStandsToTheClickedTrackAsItsSourceToItsOwn()
+    {
+        var track = new[] { 5201, 14.2, 5899 };
+        var rows = new[]
+        {
+            new PlacementRow
+            {
+                Case = "Crossing with signals and three pads, track at an angle",
+                Signals = true,
+                Clicked = "Sangle",
+                Position = track,
+                Expected = Yaw(60),
+            },
+            new PlacementRow
+            {
+                Case = "Track that runs the other way: the shorter turn",
+                Signals = true,
+                Clicked = "Sreverse",
+                Position = track,
+                Expected = Yaw(30),
+            },
+            new PlacementRow
+            {
+                Case = "Track at an angle to the other side",
+                Signals = true,
+                Clicked = "Sleft",
+                Position = track,
+                Expected = Yaw(-60),
+            },
+            new PlacementRow
+            {
+                Case = "Track in the same direction: no turn",
+                Signals = true,
+                Clicked = "Ssame",
+                Position = track,
+                Expected = Upright,
+            },
+            new PlacementRow
+            {
+                Case = "Curve: the direction at the clicked point",
+                Signals = true,
+                Clicked = "Scurve",
+                Position = track,
+                Expected = Yaw(20),
+            },
+            new PlacementRow
+            {
+                Case = "A tilted source keeps its tilt",
+                Signals = true,
+                Rotation = new[] { 0, 0, Math.Sin(5 * Math.PI / 360), Math.Cos(5 * Math.PI / 360) },
+                Clicked = "Sangle",
+                Position = track,
+                Expected = new[] { 0.021809693682668, 0.499524110790929, 0.037775497555895, 0.865201139495554 },
+            },
+            new PlacementRow
+            {
+                Case = "Source track at 30 degrees, source at 40, clicked track at 70",
+                Signals = true,
+                Rotation = Yaw(40),
+                SourceHeading = 30,
+                Clicked = "S70",
+                Position = track,
+                Expected = new[] { 0, 0.642787609686539, 0, 0.766044443118978 },
+            },
+            new PlacementRow
+            {
+                Case = "Crossing without signals whose pad lies 90 m from its root",
+                Signals = false,
+                FirstPad = new[] { 2.533, 0, -90.688 },
+                SourceHeading = -35.23,
+                PadFromTrack = new[] { 0.3, 0.1, 0 },
+                Clicked = "Ssame",
+                Position = new[] { 5251.490277786846, 14.3, 5974.365983586808 },
+                Expected = new[] { 0, 0.302619425118825, 0, 0.953111474876235 },
+            },
+            new PlacementRow
+            {
+                Case = "No track near the clicked point: the click and the source rotation",
+                Signals = true,
+                Position = AtNewSiding,
+                Expected = Upright,
+            },
+            new PlacementRow
+            {
+                Case = "A crossing pad keeps the click and the source rotation",
+                Signals = true,
+                PadSource = true,
+                Clicked = "Sangle",
+                Position = AtNewSiding,
+                Expected = Upright,
+            },
+        };
+        var headings = new Dictionary<string, double>
+        {
+            ["Sangle"] = 60,
+            ["Sreverse"] = 210,
+            ["Sleft"] = 300,
+            ["Ssame"] = 180,
+            ["Scurve"] = 20,
+            ["S70"] = 70,
+        };
+        foreach (var row in rows)
+        {
+            var world = new World();
+            object crossing = row.Signals ? world.Source : world.Alarka;
+            var root = row.Signals ? world.Source.Position : world.Alarka.Position;
+            world.FirstPad[crossing] = row.FirstPad;
+            var turned = Turn(row.Rotation, row.FirstPad);
+            var sourcePad = new[] { root[0] + turned[0], root[1] + turned[1], root[2] + turned[2] };
+            world.Tracks.Lookup = at =>
+                Near(at, sourcePad, 0.01) ? new TrackLocation("Ssource", "a", 10)
+                : row.Clicked != null && (Near(at, AtNewSiding, 25) || Near(at, track, 25))
+                    ? new TrackLocation(row.Clicked, "a", 35)
+                : null;
+            world.Tracks.Poses["Ssource|a|10"] = new TrackPose(
+                new[]
+                {
+                    sourcePad[0] - row.PadFromTrack[0],
+                    sourcePad[1] - row.PadFromTrack[1],
+                    sourcePad[2] - row.PadFromTrack[2],
+                },
+                Yaw(row.SourceHeading)
+            );
+            foreach (var heading in headings)
+                world.Tracks.Poses[heading.Key + "|a|35"] = new TrackPose(track, Yaw(heading.Value));
+            world.Tracks.Poses["Scurve|a|0"] = new TrackPose(track, Yaw(0));
+            world.Tracks.Poses["Scurve|a|70"] = new TrackPose(track, Yaw(40));
+            var session = world.Session(out _, out _);
+            var source =
+                row.PadSource ? PadId(CrossingPath + "/" + PadNames[0])
+                : row.Signals ? CrossingId(CrossingPath)
+                : CrossingObjectScene.Identity(Scene, AlarkaPath);
+            var placement = session
+                .DuplicatePlacementFrom(source, new Placement((double[])root.Clone(), (double[])row.Rotation.Clone()))
+                .At(AtNewSiding);
+            Assert(
+                Near(placement.Position, row.Position, 1e-9) && Near(placement.Rotation, row.Expected, 1e-9),
+                row.Case
+                    + ": expected "
+                    + String.Join(" ", row.Position.Concat(row.Expected))
+                    + ", got "
+                    + String.Join(" ", placement.Position.Concat(placement.Rotation))
+            );
+            if (row.Clicked == null || row.PadSource)
+                continue;
+            var placed = session.PlaceModObject(source, placement, null, null, Draws());
+            var made = NotNull(placed.Target);
+            var (position, rotation) = row.Signals
+                ? (world.Copy(made)?.Position, world.Copy(made)?.Rotation)
+                : (world.Group(made)?.Position, world.Group(made)?.Rotation);
+            Assert(
+                placed.Applied
+                    && position != null
+                    && rotation != null
+                    && position.SequenceEqual(placement.Position)
+                    && rotation.SequenceEqual(placement.Rotation)
+                    && (string?)NotNull(Item(session, made)[ModObjects.PartTrackLocationsMember])[0]?["segment"]
+                        == row.Clicked,
+                row.Case + ": the placed copy stands there with its pad on the clicked track: " + placed.Error
+            );
+        }
+    }
+
+    static void APadOnATrackThatAnotherPadTakesIsDisabledInThePlacementStep()
+    {
+        var rows = new (string Case, double[] FirstPad, string[] Tracks, int[] Disabled)[]
+        {
+            ("Three pads on one track", new double[] { 0, 0, 0 }, new[] { "Sone", "Sone", "Sone" }, new[] { 1, 2 }),
+            (
+                "Three pads on one track across a plain joint",
+                new double[] { 0, 0, 0 },
+                new[] { "Sone", "Sjoined", "Sjoined" },
+                new[] { 1, 2 }
+            ),
+            (
+                "Three pads on three tracks",
+                new double[] { 0, 0, 0 },
+                new[] { "Sone", "Stwo", "Sthree" },
+                Array.Empty<int>()
+            ),
+            ("Three pads on two tracks", new double[] { 0, 0, 0 }, new[] { "Sone", "Sone", "Stwo" }, new[] { 1 }),
+            (
+                "The pad nearest the placement point stays enabled",
+                new double[] { -8, 0, 0 },
+                new[] { "Sone", "Sone", "Sone" },
+                new[] { 0, 1 }
+            ),
+        };
+        foreach (var row in rows)
+        {
+            var world = new World();
+            world.FirstPad[world.Source] = row.FirstPad;
+            world.Tracks.Joints.Add(("Sone", "Sjoined"));
+            world.Tracks.Lookup = at =>
+            {
+                var index = (int)Math.Round((at[0] - AtNewSiding[0] - row.FirstPad[0]) / 4);
+                return index >= 0 && index < row.Tracks.Length && at[2] == AtNewSiding[2]
+                    ? new TrackLocation(row.Tracks[index], "a", 20 + index)
+                    : null;
+            };
+            var session = world.Session(out _, out var editor);
+            var before = session.ScenePatchFileText;
+            var placed = session.PlaceModObject(
+                CrossingId(CrossingPath),
+                new Placement(AtNewSiding, Upright),
+                null,
+                null,
+                Draws()
+            );
+            var made = NotNull(placed.Target);
+            string[] Disabled() =>
+                NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"])
+                    .Properties()
+                    .Select(p => (JObject)p.Value)
+                    .Where(v => v["active"]?.Type == JTokenType.Boolean && !(bool)NotNull(v["active"]))
+                    .Select(v => NotNull((string?)NotNull(v["target"])["path"]))
+                    .OrderBy(path => path, StringComparer.Ordinal)
+                    .ToArray();
+            var expected = row.Disabled.Select(i => made.Path + "/" + PadNames[i]).ToArray();
+            bool Stands() =>
+                PadNames
+                    .Select(
+                        (name, i) =>
+                            world.Pad(made.Path + "/" + name) is { } pad && pad.Active != row.Disabled.Contains(i)
+                    )
+                    .All(ok => ok);
+            Assert(
+                placed.Applied && Disabled().SequenceEqual(expected) && Stands(),
+                row.Case + ": the pads on a taken track are disabled, the others stay enabled: " + placed.Error
+            );
+            editor.Undo();
+            Assert(
+                world.Copy(made) == null && session.ScenePatchFileText == before,
+                row.Case + ": one Undo removes the copy and its disabled pads"
+            );
+            editor.Redo();
+            Assert(
+                world.Copy(made) != null && Disabled().SequenceEqual(expected) && Stands(),
+                row.Case + ": Redo brings back the copy with the same disabled pads"
+            );
+        }
+    }
+
+    static void APlacementWhosePadCannotBeDisabledLeavesNothingBehind()
+    {
+        const string reason = "injected pad failure";
+        var rows = new (string Case, bool Refused, int FailedCalls)[]
+        {
+            ("The game refuses the second disable", true, 0),
+            ("The second disable fails and the pad is restored", false, 1),
+            ("The second disable fails and the pad can't be restored", false, 3),
+        };
+        foreach (var row in rows)
+        {
+            var world = new World();
+            world.Tracks.Lookup = at => at[2] == AtNewSiding[2] ? new TrackLocation("Sother", "a", 20) : null;
+            var session = world.Session(out _, out var editor);
+            Assert(Place(world, session).Applied, row.Case + ": the crossing can be placed without the failure");
+            editor.Undo();
+            var before = session.ScenePatchFileText;
+            var objects = world.Pads.Objects.Count;
+            FakeMarker? first = null;
+            var failed = 0;
+            world.Pads.OnSetActive = pad =>
+            {
+                if (!pad.Active && first == null)
+                {
+                    first = pad;
+                    if (row.Refused)
+                        world.Pads.DisableRefused = Refusal.Custom(reason);
+                }
+                else if (!ReferenceEquals(pad, first) && failed < row.FailedCalls)
+                {
+                    failed++;
+                    pad.Active = false;
+                    world.Pads.Unregister(pad);
+                    throw new InjectedFailureException(reason);
+                }
+            };
+            var placed = Place(world, session);
+            var made = NotNull(placed.Target);
+            Assert(
+                first != null && failed == row.FailedCalls,
+                row.Case + ": the second disable fails after the first succeeded"
+            );
+            Assert(
+                !placed.Applied
+                    && placed.Failure == FailureKind.Restored
+                    && NotNull(placed.Error).Contains(reason)
+                    && session.ScenePatchFileText == before
+                    && world.Copy(made) == null
+                    && world.Pads.Objects.Count == objects
+                    && !editor.CanUndo
+                    && editor.CanRedo,
+                row.Case + ": file, world and history are as before Place: " + placed.Failure + ": " + placed.Error
+            );
+            world.Pads.OnSetActive = null;
+            world.Pads.DisableRefused = null;
+            Assert(Place(world, session).Applied, row.Case + ": the crossing can be placed again");
+        }
     }
 
     static void ACrossingWithoutSignalsIsDuplicatedAsOneGroup()

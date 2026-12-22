@@ -66,7 +66,12 @@ internal static class ModObjectOperations
         return ModObjects.NearestMastControllers(world, at.Position);
     }
 
-    internal static (string Key, TargetIdentity Identity, JObject Value) PreparePlacement(
+    internal static (
+        string Key,
+        TargetIdentity Identity,
+        JObject Value,
+        IReadOnlyList<int> PadsOnTakenTrack
+    ) PreparePlacement(
         ScenePatchFile document,
         PatchEngine engine,
         string scenePatchFileKey,
@@ -174,19 +179,21 @@ internal static class ModObjectOperations
                     parts.Select(part => (object)NewMarkerId(scene, part, next, drawn, file, other)).ToArray()
                 );
         }
+        IReadOnlyList<int> padsOnTakenTrack = Array.Empty<int>();
         if (ModObjects.HasCrossingPads(identity.Structure) && parts.Count != 0)
         {
             var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
             var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
-            var locations = new JArray();
-            foreach (var part in parts)
-            {
-                var location = tracks?.TrackAt(pads.PlacedPadPosition(holder, part, at));
-                if (location == null)
-                    throw new InvalidOperationException(ModObjects.NoPadTrack);
-                locations.Add(PatchEditingSession.LocationJson(location));
-            }
-            value[ModObjects.PartTrackLocationsMember] = locations;
+            var copyPads = CrossingCopyPads.At(pads, holder, parts, at);
+            var locations = new List<TrackLocation>();
+            foreach (var padAt in copyPads.Positions)
+                locations.Add(
+                    tracks?.TrackAt(padAt) ?? throw new InvalidOperationException(ModObjects.NoCrossingPadTrack)
+                );
+            value[ModObjects.PartTrackLocationsMember] = new JArray(
+                locations.Select(location => (object)PatchEditingSession.LocationJson(location)).ToArray()
+            );
+            padsOnTakenTrack = copyPads.OnTakenTrack(locations, tracks as IContinuousTrack);
         }
         value["placement"] = PatchEditingSession.FixedJson(at);
         var isPad = identity.Structure == CrossingPadScene.Structure;
@@ -207,7 +214,7 @@ internal static class ModObjectOperations
         }
         var destinationKey = ModObjectKey(document, destination);
         value["dependsOn"] = destinationKey == null ? new JArray() : new JArray(destinationKey);
-        return (key, identity, value);
+        return (key, identity, value, padsOnTakenTrack);
     }
 
     static string NewMarkerId(

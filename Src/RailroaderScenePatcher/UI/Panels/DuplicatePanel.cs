@@ -271,7 +271,14 @@ internal sealed class DuplicatePanel(
         if (subject == null || Open || Reason() != null)
             return;
         session.EndEdits();
-        duplicate.Begin(subject);
+        duplicate.Begin(
+            subject,
+            attachment()
+                ?.Session.DuplicatePlacementFrom(
+                    subject.Identity,
+                    new Placement(subject.Position.ToArray(), subject.Rotation.ToArray())
+                )
+        );
         ui.Presentation?.RequestRefresh();
     }
 
@@ -509,17 +516,17 @@ internal sealed class DuplicatePanel(
         );
         if (
             Placing
-            && duplicate.Ghost != null
+            && duplicate.Ghost is { } ghost
             && duplicate.Source is { } placing
             && !StationMapIconRules.ShowsMapIcon(placing)
         )
         {
-            var turn = placing.Rotation;
+            var turn = ghost.Rotation;
             try
             {
                 placingGhost.Show(
                     source,
-                    duplicate.Ghost,
+                    ghost.Position,
                     new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3])
                 );
             }
@@ -622,7 +629,7 @@ internal sealed class DuplicatePanel(
         if (
             duplicate.Source is { } placing
             && StationMapIconRules.ShowsMapIcon(placing)
-            && duplicate.Ghost is double[] ghost
+            && duplicate.Ghost?.Position is double[] ghost
             && placing.Handle is GameObject icon
             && icon != null
         )
