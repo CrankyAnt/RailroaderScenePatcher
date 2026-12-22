@@ -7,10 +7,14 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Cameras;
 using Helpers;
+using Map.Runtime;
+using Model.Database;
 using Newtonsoft.Json.Linq;
 using Railroader.Modding;
+using Track;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -154,16 +158,68 @@ sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge
 
     public SceneHit? Hit(CameraLens lens, double[] direction)
     {
-        var from = WorldTransformer.GameToWorld(new Vector3((float)lens.X, (float)lens.Y, (float)lens.Z));
-        var toward = new Vector3((float)direction[0], (float)direction[1], (float)direction[2]);
-        var skipped = LayerMask.GetMask("UI", "Map", "Character", "Ignore Raycast");
-        if (!Physics.Raycast(from, toward, out var hit, 20000f, ~skipped, QueryTriggerInteraction.Ignore))
-            return null;
-        var at = WorldTransformer.WorldToGame(hit.point);
-        var thing = hit.collider.transform;
+        var solid = Cast(lens, direction, out var ray, out var hit);
+        if (!solid || hit.collider.gameObject.layer == LayerMask.NameToLayer("Terrain"))
+        {
+            var thin = ThinThings.Find(
+                ray.origin,
+                ray.direction,
+                solid ? hit.distance : FarMeters,
+                LayerMask.GetMask(NotPointedAt) | LayerMask.GetMask("TransparentFX", "Water", "Track")
+            );
+            if (thin is { } found)
+                return Named(found.Thing, ray.GetPoint(found.Distance), found.Distance, true);
+        }
+        return solid ? Named(hit.collider.transform, hit.point, hit.distance, false) : null;
+    }
+
+    public SceneHit? SolidHit(CameraLens lens, double[] direction) =>
+        Cast(lens, direction, out _, out var hit)
+            ? Named(hit.collider.transform, hit.point, hit.distance, false)
+            : null;
+
+    static bool Cast(CameraLens lens, double[] direction, out Ray ray, out RaycastHit hit)
+    {
+        ray = new Ray(
+            WorldTransformer.GameToWorld(new Vector3((float)lens.X, (float)lens.Y, (float)lens.Z)),
+            new Vector3((float)direction[0], (float)direction[1], (float)direction[2])
+        );
+        return Physics.Raycast(
+            ray,
+            out hit,
+            FarMeters,
+            ~LayerMask.GetMask(NotPointedAt),
+            QueryTriggerInteraction.Ignore
+        );
+    }
+
+    static SceneHit Named(Transform thing, Vector3 point, float distance, bool byBox)
+    {
+        var at = WorldTransformer.WorldToGame(point);
         var parent = thing.parent;
         var name = parent == null ? thing.name : parent.name + "/" + thing.name;
-        return new SceneHit(name, at.x, at.y, at.z, hit.distance);
+        return new SceneHit(name, at.x, at.y, at.z, distance, byBox);
+    }
+
+    public void LoadSurroundings()
+    {
+        var map = MapManager.Instance;
+        if (map != null)
+            map.UpdateVisibleTilesForPosition(Selector().CurrentCameraPosition);
+    }
+
+    public string? Loading()
+    {
+        var map = MapManager.Instance;
+        if (map != null && (map.PendingInvalidationCount > 0 || !map.IsTerrainWorkIdle()))
+            return "ground";
+        var track = TrackObjectManager.Instance;
+        if (track != null && track.HasPendingWork)
+            return "track";
+        var assets = AssetPackManager.Shared;
+        return assets != null && AssetLoads?.GetValue(assets) is ICollection<Task> { Count: > 0 }
+            ? "buildings and other objects"
+            : null;
     }
 
     public CameraPicture Capture()
@@ -190,6 +246,12 @@ sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge
     }
 
     const int MaxPictureSide = 1280;
+    const float FarMeters = 20000f;
+    static readonly string[] NotPointedAt = { "UI", "Map", "Character", "Ignore Raycast" };
+    static readonly FieldInfo? AssetLoads = typeof(AssetPackManager).GetField(
+        "_pendingAssetLoads",
+        BindingFlags.Instance | BindingFlags.NonPublic
+    );
 }
 
 internal static class PictureScale

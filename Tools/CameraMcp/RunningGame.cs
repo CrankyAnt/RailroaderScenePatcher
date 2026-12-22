@@ -10,7 +10,7 @@ namespace CameraMcp;
 
 internal sealed class RunningGame
 {
-    static readonly Version MinimumHelper = new(2, 0, 0);
+    static readonly Version MinimumHelper = new(2, 1, 0);
     static readonly string[] HelperIdentifiers = ["crankyant/gametest-camera-helper", "crankyant/camera-helper"];
     static readonly string[] ModRoots = ["Mods", "ModDev"];
     static readonly Regex HomeArgument = new(

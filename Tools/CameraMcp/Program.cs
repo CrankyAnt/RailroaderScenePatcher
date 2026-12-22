@@ -14,6 +14,7 @@ var options = new McpServerOptions
         + "keyboard. Start with get_camera_view and picture: true to see the game, then use move_camera. Both find the "
         + "running game by themselves and say what to do when they can't reach it.",
     ToolCollection = [McpServerTool.Create(tools.GetCameraView), McpServerTool.Create(tools.MoveCamera)],
+    Filters = { Request = { CallToolFilters = { CameraTools.CheckArguments } } },
 };
 await using var transport = new StdioServerTransport("railroader-camera");
 await using var server = McpServer.Create(transport, options);

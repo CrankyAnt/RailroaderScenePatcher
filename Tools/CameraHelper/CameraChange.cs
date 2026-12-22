@@ -57,13 +57,14 @@ internal sealed class CameraLens
 
 internal sealed class SceneHit
 {
-    public SceneHit(string name, double x, double y, double z, double distance)
+    public SceneHit(string name, double x, double y, double z, double distance, bool byBox)
     {
         Name = name;
         X = x;
         Y = y;
         Z = z;
         Distance = distance;
+        ByBox = byBox;
     }
 
     public readonly string Name;
@@ -71,11 +72,14 @@ internal sealed class SceneHit
         Y,
         Z,
         Distance;
+    public readonly bool ByBox;
+    public string Whole => Name.Contains("/") ? Name.Substring(0, Name.LastIndexOf('/')) : Name;
 
     public JObject ToJson() =>
         new JObject
         {
             ["object"] = Name,
+            ["byBox"] = ByBox,
             ["x"] = X,
             ["y"] = Y,
             ["z"] = Z,

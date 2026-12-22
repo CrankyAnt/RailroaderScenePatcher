@@ -35,7 +35,7 @@ param(
     [Parameter(ParameterSetName = 'Change')][double]$Tilt,
     [Parameter(ParameterSetName = 'Change')][double]$Zoom,
     [string]$Picture,
-    [ValidateRange(2, 120)][int]$TimeoutSeconds = 15,
+    [ValidateRange(2, 120)][int]$TimeoutSeconds = 30,
     [string]$RequestDirectory,
     [string]$RunsRoot
 )

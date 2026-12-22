@@ -13,7 +13,9 @@ namespace CameraMcp;
 
 internal sealed class CameraTools
 {
-    const string PictureHelp = "Set to true to also get a picture of the game window, with its menus and windows.";
+    const string PictureHelp =
+        "Set to true to also get a picture of the game window, with its menus and windows. After a jump to a far place it "
+        + "waits up to 15 seconds for the surroundings; a note tells when something is still loading.";
     const string GameHelp =
         "Only needed when more than one game runs: the test home folder or the process id of the game.";
     static readonly string[] Compass =
@@ -47,11 +49,10 @@ internal sealed class CameraTools
             + "0 level, 90 straight down) and its distance to that point in metres."
     )]
     public Task<CallToolResult> GetCameraView(
-        RequestContext<CallToolRequestParams> context,
         [Description(PictureHelp)] bool picture = false,
         [Description(GameHelp)] string? game = null,
         CancellationToken cancel = default
-    ) => Run(context, game, _ => new JsonObject { ["action"] = "get", ["picture"] = picture }, cancel);
+    ) => Run(game, _ => new JsonObject { ["action"] = "get", ["picture"] = picture }, cancel);
 
     [McpServerTool(
         Name = "move_camera",
@@ -67,17 +68,16 @@ internal sealed class CameraTools
             + "The values apply in this order: centerX with centerY, or x, y, z; yaw, pitch, distance; right, forward, up; "
             + "turn; orbit; tilt; distanceFactor. yaw, pitch, orbit and tilt swing the camera around the point in the middle; "
             + "only turn keeps the camera in its place. Notes in the answer tell what the game limited, such as a camera "
-            + "that it lifted out of the ground.\n"
+            + "that it lifted out of the ground, and what solid thing hides the point you pointed at.\n"
             + "Example, to look closer and more from above at something at pixel 900, 430 of your last picture: "
-            + "{\"centerX\": 900, \"centerY\": 430, \"distanceFactor\": 0.4, \"tilt\": 15, \"picture\": true}\n"
-            + "After a jump to a far place the game loads the surroundings for some seconds. Ask for a new picture with "
-            + "get_camera_view if they are still missing."
+            + "{\"centerX\": 900, \"centerY\": 430, \"distanceFactor\": 0.4, \"tilt\": 15, \"picture\": true}"
     )]
     public Task<CallToolResult> MoveCamera(
-        RequestContext<CallToolRequestParams> context,
         [Description(
             "Brings what you see at this point of the last picture from this server to the middle of the screen: pixels "
-                + "from the left edge of that picture. Needs centerY."
+                + "from the left edge of that picture. Needs centerY. The answer names what you hit. A mast, sign or post "
+                + "without a collider is found by the box around it, up to 60 metres away and only with ground or sky behind it; "
+                + "otherwise you hit what is behind it. Trees and grass always let the point through."
         )]
             double? centerX = null,
         [Description("Goes with centerX: pixels from the top edge of the picture.")] double? centerY = null,
@@ -106,7 +106,6 @@ internal sealed class CameraTools
         CancellationToken cancel = default
     ) =>
         Run(
-            context,
             game,
             running =>
             {
@@ -161,16 +160,10 @@ internal sealed class CameraTools
         };
     }
 
-    async Task<CallToolResult> Run(
-        RequestContext<CallToolRequestParams> context,
-        string? game,
-        Func<RunningGame, JsonObject> build,
-        CancellationToken cancel
-    )
+    async Task<CallToolResult> Run(string? game, Func<RunningGame, JsonObject> build, CancellationToken cancel)
     {
         try
         {
-            RefuseUnknownArguments(context);
             var running = RunningGame.Find(game);
             var answer = await CameraRequest.Send(running, build(running), cancel);
             var content = new List<ContentBlock>();
@@ -188,23 +181,54 @@ internal sealed class CameraTools
         catch (Exception e)
             when (e is CameraProblemException or IOException or UnauthorizedAccessException or JsonException)
         {
-            return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = e.Message }] };
+            return Refusal(e.Message);
         }
     }
 
-    static void RefuseUnknownArguments(RequestContext<CallToolRequestParams> context)
+    static CallToolResult Refusal(string text) =>
+        new() { IsError = true, Content = [new TextContentBlock { Text = text }] };
+
+    public static McpRequestHandler<CallToolRequestParams, CallToolResult> CheckArguments(
+        McpRequestHandler<CallToolRequestParams, CallToolResult> next
+    ) =>
+        (context, cancel) =>
+            WrongArguments(context) is { } problem ? ValueTask.FromResult(Refusal(problem)) : next(context, cancel);
+
+    static string? WrongArguments(RequestContext<CallToolRequestParams> context)
     {
         if (context.MatchedPrimitive is not McpServerTool tool || context.Params?.Arguments is not { } given)
-            return;
+            return null;
         var known = tool.ProtocolTool.InputSchema.GetProperty("properties");
         var unknown = given.Keys.Where(name => !known.TryGetProperty(name, out _)).ToList();
         if (unknown.Count > 0)
-            throw new CameraProblemException(
-                $"Unknown: {string.Join(", ", unknown)}. This tool takes "
-                    + string.Join(", ", known.EnumerateObject().Select(p => p.Name))
-                    + "."
-            );
+            return $"Unknown: {string.Join(", ", unknown)}. This tool takes "
+                + string.Join(", ", known.EnumerateObject().Select(p => p.Name))
+                + ".";
+        var wrong = given
+            .Select(argument => (argument.Key, argument.Value, Kinds: Kinds(known.GetProperty(argument.Key))))
+            .Where(argument => !argument.Kinds.Contains(Kind(argument.Value)))
+            .Select(argument => $"{argument.Key} takes {Expected(argument.Kinds)}, not {argument.Value.GetRawText()}.")
+            .ToList();
+        return wrong.Count > 0 ? string.Join(" ", wrong) : null;
     }
+
+    static List<string?> Kinds(JsonElement property)
+    {
+        var type = property.GetProperty("type");
+        return type.ValueKind == JsonValueKind.Array
+            ? [.. type.EnumerateArray().Select(kind => kind.GetString())]
+            : [type.GetString()];
+    }
+
+    static string Kind(JsonElement value) =>
+        value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? "boolean"
+            : value.ValueKind.ToString().ToLowerInvariant();
+
+    static string Expected(List<string?> kinds) =>
+        kinds.Contains("number") ? "a number"
+        : kinds.Contains("boolean") ? "true or false"
+        : "text";
 
     static int Whole(JsonNode? value) => (int)Number(value);
 
@@ -242,7 +266,7 @@ internal sealed class CameraTools
         if (answer["centered"] is { } hit)
             text.AppendLine(
                 CultureInfo.InvariantCulture,
-                $"You pointed at: {(string?)hit["object"]}, at x={N(hit["x"])} y={N(hit["y"])} z={N(hit["z"])}."
+                $"You pointed at: {(string?)hit["object"]}, at x={N(hit["x"])} y={N(hit["y"])} z={N(hit["z"])}.{((bool?)hit["byBox"] == true ? " It was found by the box around it, so you may have pointed just beside it." : "")}"
             );
         foreach (var note in answer["adjusted"] as JsonArray ?? [])
             text.AppendLine(CultureInfo.InvariantCulture, $"Note: {(string?)note}.");

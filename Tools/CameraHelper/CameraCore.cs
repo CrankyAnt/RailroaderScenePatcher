@@ -73,6 +73,9 @@ internal interface ICameraBridge
     CameraReading Read();
     void Apply(CameraView view);
     SceneHit? Hit(CameraLens lens, double[] direction);
+    SceneHit? SolidHit(CameraLens lens, double[] direction);
+    void LoadSurroundings();
+    string? Loading();
     CameraPicture Capture();
 }
 
@@ -424,6 +427,8 @@ internal sealed class PresetStore
 
 internal sealed class CameraCommands
 {
+    const double InFrontMeters = 1.5,
+        SamePointMeters = 0.1;
     readonly ICameraBridge bridge;
     readonly PresetStore presets;
     readonly Func<DateTime> clock;
@@ -521,13 +526,48 @@ internal sealed class CameraCommands
         var reading = bridge.Read();
         var r = Describe("view", reading);
         r["requested"] = started.Requested.ToJson();
-        r["adjusted"] = new JArray(started.Notes.Concat(started.Differences(reading)));
-        if (started.Centered != null)
-            r["centered"] = started.Centered.ToJson();
+        var notes = started.Notes.Concat(started.Differences(reading)).ToList();
+        if (started.Centered is { } point)
+        {
+            r["centered"] = point.ToJson();
+            if (InFront(reading, point) is { } note)
+                notes.Add(note);
+        }
+        r["adjusted"] = new JArray(notes);
         if (started.Preset != null)
             r["preset"] = started.Preset;
         return r;
     }
+
+    string? InFront(CameraReading reading, SceneHit point)
+    {
+        var middle = reading.Strategy;
+        if (
+            !(reading.Lens is { } lens)
+            || Length(middle.X - point.X, middle.Y - point.Y, middle.Z - point.Z) > SamePointMeters
+        )
+            return null;
+        double x = point.X - lens.X,
+            y = point.Y - lens.Y,
+            z = point.Z - lens.Z,
+            away = Length(x, y, z);
+        var first = bridge.SolidHit(lens, new[] { x / away, y / away, z / away });
+        if (first == null || first.Distance > away - InFrontMeters || first.Whole == point.Whole)
+            return null;
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} is in front of what you pointed at: it is {1:0.#} m from the camera, and the point is {2:0.#} m away",
+            first.Name,
+            first.Distance,
+            away
+        );
+    }
+
+    static double Length(double x, double y, double z) => Math.Sqrt(x * x + y * y + z * z);
+
+    public void LoadSurroundings() => bridge.LoadSurroundings();
+
+    public string? Loading() => bridge.Loading();
 
     public CameraPicture Capture() => bridge.Capture();
 
@@ -560,6 +600,7 @@ internal sealed class RequestProcessor
 {
     public const double MaxAgeSeconds = 10;
     const double SettleSeconds = 0.3,
+        LoadSeconds = 15,
         PictureSeconds = 5;
     static readonly Dictionary<string, string[]> Arguments = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
@@ -591,8 +632,10 @@ internal sealed class RequestProcessor
         public readonly string Id;
         public readonly StartedView? Started;
         public readonly bool Picture;
-        public readonly DateTime Ready;
-        public DateTime? GiveUp;
+        public DateTime Ready;
+        public DateTime? LoadUntil,
+            GiveUp;
+        public string? Loading;
     }
 
     ViewRun? view;
@@ -613,6 +656,16 @@ internal sealed class RequestProcessor
             var result = v.Started == null ? commands.Get() : commands.Finish(v.Started);
             if (!v.Picture)
                 return result;
+            if (v.Loading != null)
+            {
+                var notes = result["adjusted"] as JArray ?? new JArray();
+                notes.Add(
+                    "the game is still loading the "
+                        + v.Loading
+                        + ", so things may be missing from the picture; take a new one in a few seconds"
+                );
+                result["adjusted"] = notes;
+            }
             try
             {
                 if (!capture)
@@ -847,12 +900,8 @@ internal sealed class RequestProcessor
         var r = route;
         if (r != null && r.Drive != "input")
             StepRoute(r, frame);
-        if (view is { } v && clock() >= v.Ready)
-        {
-            v.GiveUp ??= clock().AddSeconds(v.Picture ? PictureSeconds : 0);
-            if (clock() >= v.GiveUp)
-                FinishView(v, false);
-        }
+        if (view is { } v)
+            StepView(v);
         var p = path;
         if (p == null)
             return;
@@ -883,6 +932,37 @@ internal sealed class RequestProcessor
         {
             Abort("path step failed: " + e.Message);
         }
+    }
+
+    void StepView(ViewRun v)
+    {
+        try
+        {
+            if (v.Picture && v.GiveUp == null)
+                AwaitSurroundings(v);
+        }
+        catch (Exception e)
+        {
+            Abort("waiting for the surroundings failed: " + e.Message);
+            return;
+        }
+        if (clock() < v.Ready)
+            return;
+        v.GiveUp ??= clock().AddSeconds(v.Picture ? PictureSeconds : 0);
+        if (clock() >= v.GiveUp)
+            FinishView(v, false);
+    }
+
+    void AwaitSurroundings(ViewRun v)
+    {
+        if (v.LoadUntil == null)
+        {
+            commands.LoadSurroundings();
+            v.LoadUntil = clock().AddSeconds(LoadSeconds);
+        }
+        v.Loading = commands.Loading();
+        if (v.Loading != null && clock() < v.LoadUntil)
+            v.Ready = clock().AddSeconds(SettleSeconds);
     }
 
     public void Abort(string reason)
