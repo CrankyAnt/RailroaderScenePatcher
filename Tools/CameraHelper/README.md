@@ -80,7 +80,7 @@ A view is the point in the middle, the direction and the distance. Everything yo
 
 - The answer reports what the game limits: pitch and distance outside their range, and a camera that the game lifted out of the ground.
 - Pointing finds things with a collider, such as buildings, bridges, rails and the ground. It finds a mast, sign or post without one by the box around it, so a point just beside it may count too; the answer then says so (`centered.byBox` in the result file). That works up to 60 m from the camera, for things that the game draws, at most 2.5 m wide and 7 m long, with only ground or sky behind them. Otherwise the point goes through to what is behind, as it does with trees and grass. Check the name in the answer.
-- When something with a collider hides the point after pointing, a note names it. There is no note when the same call also moves the middle or turns, or for parts of the same object and ground behind ground.
+- When something with a collider hides the point after pointing, a note names it. A collider can be smaller than what you see: the top of a depot's roof hides a mast without a note. There is no note when the same call also moves the middle or turns, or for parts of the same object and ground behind ground.
 - After a far jump a picture waits up to 15 seconds for the ground, the track and the objects. If something is still loading then, a note says so. Without a picture nothing waits, and there may be nothing to point at yet.
 
 ## Request files
