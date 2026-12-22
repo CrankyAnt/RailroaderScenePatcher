@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -125,6 +126,8 @@ sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge
             var e = cam.transform.rotation.eulerAngles;
             r.EyeYaw = e.y;
             r.EyePitch = e.x > 180 ? e.x - 360 : e.x;
+            var at = WorldTransformer.WorldToGame(cam.transform.position);
+            r.Lens = new CameraLens(at.x, at.y, at.z, r.EyeYaw, r.EyePitch, cam.fieldOfView, cam.aspect);
         }
         return r;
     }
@@ -148,6 +151,76 @@ sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge
         )
             throw new InvalidOperationException("StrategyCameraController.Restore refused the view");
     }
+
+    public SceneHit? Hit(CameraLens lens, double[] direction)
+    {
+        var from = WorldTransformer.GameToWorld(new Vector3((float)lens.X, (float)lens.Y, (float)lens.Z));
+        var toward = new Vector3((float)direction[0], (float)direction[1], (float)direction[2]);
+        var skipped = LayerMask.GetMask("UI", "Map", "Character", "Ignore Raycast");
+        if (!Physics.Raycast(from, toward, out var hit, 20000f, ~skipped, QueryTriggerInteraction.Ignore))
+            return null;
+        var at = WorldTransformer.WorldToGame(hit.point);
+        var thing = hit.collider.transform;
+        var parent = thing.parent;
+        var name = parent == null ? thing.name : parent.name + "/" + thing.name;
+        return new SceneHit(name, at.x, at.y, at.z, hit.distance);
+    }
+
+    public CameraPicture Capture()
+    {
+        var screen = ScreenCapture.CaptureScreenshotAsTexture();
+        if (screen == null)
+            throw new InvalidOperationException("the game gave no picture of its window");
+        Texture2D? small = null;
+        try
+        {
+            var scale = Math.Min(1.0, MaxPictureSide / (double)Math.Max(screen.width, screen.height));
+            int width = (int)Math.Round(screen.width * scale),
+                height = (int)Math.Round(screen.height * scale);
+            small = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            small.SetPixels32(PictureScale.Reduce(screen.GetPixels32(), screen.width, screen.height, width, height));
+            return new CameraPicture(small.EncodeToJPG(90), width, height);
+        }
+        finally
+        {
+            UnityEngine.Object.Destroy(screen);
+            if (small != null)
+                UnityEngine.Object.Destroy(small);
+        }
+    }
+
+    const int MaxPictureSide = 1280;
+}
+
+internal static class PictureScale
+{
+    public static Color32[] Reduce(Color32[] source, int fromWidth, int fromHeight, int width, int height)
+    {
+        var result = new Color32[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            int top = y * fromHeight / height,
+                bottom = (y + 1) * fromHeight / height;
+            for (int x = 0; x < width; x++)
+            {
+                int left = x * fromWidth / width,
+                    right = (x + 1) * fromWidth / width;
+                int r = 0,
+                    g = 0,
+                    b = 0,
+                    count = (bottom - top) * (right - left);
+                for (int row = top; row < bottom; row++)
+                for (int i = row * fromWidth + left; i < row * fromWidth + right; i++)
+                {
+                    r += source[i].r;
+                    g += source[i].g;
+                    b += source[i].b;
+                }
+                result[y * width + x] = new Color32((byte)(r / count), (byte)(g / count), (byte)(b / count), 255);
+            }
+        }
+        return result;
+    }
 }
 
 internal sealed class CameraHelperBehaviour : MonoBehaviour
@@ -156,10 +229,11 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
     const int WindowId = 0x47434148;
     static readonly string[] ConfigFields = { "requestDirectory" };
     static readonly string[] AngleSteps = { "10% (36°)", "25% (90°)", "free" };
-    internal bool WorldLoaded;
     CameraCommands? commands;
     RequestProcessor? processor;
     string? logPath;
+    string title = "Camera helper (F8)";
+    bool capturing;
     float nextPoll,
         nextRead;
     bool shown;
@@ -185,27 +259,34 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
             () => DateTime.UtcNow
         );
         commands = created;
-        var config = Path.Combine(modDirectory, "CameraHelper.config.json");
         try
         {
-            if (File.Exists(config))
-            {
-                var c = JObject.Parse(File.ReadAllText(config));
-                if (!c.Properties().Select(p => p.Name).SequenceEqual(ConfigFields))
-                    throw new InvalidDataException("config fields must be exactly requestDirectory");
-                var dir = (string?)c["requestDirectory"];
-                if (dir == null || !Path.IsPathRooted(dir) || !Directory.Exists(dir))
-                    throw new DirectoryNotFoundException("request directory missing: " + dir);
-                processor = new RequestProcessor(Path.GetFullPath(dir), created, () => DateTime.UtcNow, Log);
-                Log("configured; requests in " + dir + "; presets in " + created.Presets.Path);
-            }
-            else
-                Log("no CameraHelper.config.json; script requests disabled, panel available (F8)");
+            var version = (string?)JObject.Parse(File.ReadAllText(Path.Combine(modDirectory, "Info.json")))["version"];
+            if (version == null)
+                throw new InvalidDataException("Info.json has no version");
+            title = "Camera helper " + version + " (F8)";
+            var dir = RequestDirectory(modDirectory);
+            processor = new RequestProcessor(dir, created, () => DateTime.UtcNow, Log, version);
+            Log("version " + version + " loaded; requests in " + dir + "; presets in " + created.Presets.Path);
         }
         catch (Exception e)
         {
             LogError("configuration failed, script requests disabled: " + e.Message);
         }
+    }
+
+    static string RequestDirectory(string modDirectory)
+    {
+        var config = Path.Combine(modDirectory, "CameraHelper.config.json");
+        if (!File.Exists(config))
+            return Directory.CreateDirectory(Path.Combine(modDirectory, "Requests")).FullName;
+        var c = JObject.Parse(File.ReadAllText(config));
+        if (!c.Properties().Select(p => p.Name).SequenceEqual(ConfigFields))
+            throw new InvalidDataException("config fields must be exactly requestDirectory");
+        var dir = (string?)c["requestDirectory"];
+        if (dir == null || !Path.IsPathRooted(dir) || !Directory.Exists(dir))
+            throw new DirectoryNotFoundException("request directory missing: " + dir);
+        return Path.GetFullPath(dir);
     }
 
     void Log(string message)
@@ -233,9 +314,16 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
         catch (Exception) { }
     }
 
+    internal void Loaded()
+    {
+        if (processor != null)
+            processor.WorldLoaded = true;
+    }
+
     internal void Unloaded()
     {
-        WorldLoaded = false;
+        if (processor != null)
+            processor.WorldLoaded = false;
         try
         {
             processor?.Abort("world unloaded");
@@ -248,11 +336,13 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
 
     void Update()
     {
-        if (processor != null && WorldLoaded)
+        if (processor != null)
         {
             try
             {
                 processor.Tick(Time.frameCount);
+                if (processor.PictureDue && !capturing)
+                    StartCoroutine(CaptureAfterDrawing(processor));
             }
             catch (Exception e)
             {
@@ -268,7 +358,7 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
                 FillFields();
             }
         }
-        if (processor != null && WorldLoaded && Time.unscaledTime >= nextPoll)
+        if (processor != null && Time.unscaledTime >= nextPoll)
         {
             nextPoll = Time.unscaledTime + 0.25f;
             try
@@ -288,9 +378,18 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
         UpdateShield();
     }
 
+    IEnumerator CaptureAfterDrawing(RequestProcessor due)
+    {
+        capturing = true;
+        yield return new WaitForEndOfFrame();
+        capturing = false;
+        if (due.PictureDue)
+            due.EndOfFrame();
+    }
+
     void LateUpdate()
     {
-        if (processor != null && WorldLoaded)
+        if (processor != null)
         {
             try
             {
@@ -336,9 +435,9 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
 
     void Run(string label, Func<JObject> action)
     {
-        if (processor != null && processor.PathRunning)
+        if (processor != null && processor.Busy)
         {
-            status = label + " ignored: a camera path or route is running";
+            status = label + " ignored: a camera request is running";
             return;
         }
         try
@@ -382,7 +481,7 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
             return;
         if (window.height <= 0)
             window = new Rect(12, Mathf.Max(12, Screen.height - 640), 340, 600);
-        window = GUILayout.Window(WindowId, window, Draw, "GameTest camera (F8)");
+        window = GUILayout.Window(WindowId, window, Draw, title);
         window.x = Mathf.Clamp(window.x, 0, Mathf.Max(0, Screen.width - window.width));
         window.y = Mathf.Clamp(window.y, 0, Mathf.Max(0, Screen.height - 40));
     }
@@ -435,15 +534,16 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
             FillFields();
         if (GUILayout.Button("Apply"))
             Run("apply", () =>
-                c.Set(
-                    new CameraView(
-                        Parse(fields[0], "x"),
-                        Parse(fields[1], "y"),
-                        Parse(fields[2], "z"),
-                        Parse(fields[3], "yaw"),
-                        Parse(fields[4], "pitch"),
-                        Parse(fields[5], "distance")
-                    )
+                c.Change(
+                    new CameraChange
+                    {
+                        X = Parse(fields[0], "x"),
+                        Y = Parse(fields[1], "y"),
+                        Z = Parse(fields[2], "z"),
+                        Yaw = Parse(fields[3], "yaw"),
+                        Pitch = Parse(fields[4], "pitch"),
+                        Distance = Parse(fields[5], "distance"),
+                    }
                 )
             );
         GUILayout.EndHorizontal();
@@ -461,33 +561,33 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
         }
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("Rotate left"))
-            Run("rotate left", () => c.Rotate(-AngleStep()));
+            Run("rotate left", () => c.Change(new CameraChange { Orbit = -AngleStep() }));
         if (GUILayout.Button("Rotate right"))
-            Run("rotate right", () => c.Rotate(AngleStep()));
+            Run("rotate right", () => c.Change(new CameraChange { Orbit = AngleStep() }));
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("Tilt up"))
-            Run("tilt up", () => c.Tilt(-AngleStep()));
+            Run("tilt up", () => c.Change(new CameraChange { Tilt = -AngleStep() }));
         if (GUILayout.Button("Tilt down"))
-            Run("tilt down", () => c.Tilt(AngleStep()));
+            Run("tilt down", () => c.Change(new CameraChange { Tilt = AngleStep() }));
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("Zoom in 10%"))
-            Run("zoom in 10%", () => c.Zoom(0.9));
+            Run("zoom in 10%", () => c.Change(new CameraChange { DistanceFactor = 0.9 }));
         if (GUILayout.Button("in 25%"))
-            Run("zoom in 25%", () => c.Zoom(0.75));
+            Run("zoom in 25%", () => c.Change(new CameraChange { DistanceFactor = 0.75 }));
         if (GUILayout.Button("out 10%"))
-            Run("zoom out 10%", () => c.Zoom(1.1));
+            Run("zoom out 10%", () => c.Change(new CameraChange { DistanceFactor = 1.1 }));
         if (GUILayout.Button("out 25%"))
-            Run("zoom out 25%", () => c.Zoom(1.25));
+            Run("zoom out 25%", () => c.Change(new CameraChange { DistanceFactor = 1.25 }));
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         GUILayout.Label("Move", GUILayout.Width(40));
         moveDistance = GUILayout.TextField(moveDistance, GUILayout.Width(60));
         if (GUILayout.Button("Forward"))
-            Run("move forward", () => c.Move(Parse(moveDistance, "move distance")));
+            Run("move forward", () => c.Change(new CameraChange { Forward = Parse(moveDistance, "move distance") }));
         if (GUILayout.Button("Back"))
-            Run("move back", () => c.Move(-Parse(moveDistance, "move distance")));
+            Run("move back", () => c.Change(new CameraChange { Forward = -Parse(moveDistance, "move distance") }));
         GUILayout.EndHorizontal();
         GUILayout.Space(4);
         GUILayout.BeginHorizontal();
@@ -510,7 +610,7 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
             if (GUILayout.Button(n))
             {
                 var name = n;
-                Run("preset " + name, () => c.Preset(name));
+                Run("preset " + name, () => c.Change(new CameraChange { Preset = name }));
                 FillFields();
             }
         GUILayout.EndScrollView();

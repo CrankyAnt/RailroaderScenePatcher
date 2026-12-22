@@ -1,63 +1,97 @@
 #Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the CameraHelper folder (cameraHelper.requestDirectory).
-#
-# Script control of the GameTest camera helper for the current GameTest run (started with -CameraHelper).
-#   Request-Camera.ps1 -Get
+# Script control of the camera helper. README.md explains the values.
+#   Request-Camera.ps1                       Shows the current view, as -Get does
+#   Request-Camera.ps1 -Right 5 -Orbit 90 -Tilt 10 -Zoom 0.5          Changes the view; combine any of the values
+#   Request-Camera.ps1 -Center 900,430 -PictureSize 1280,720          Brings that point of the current picture to the middle
 #   Request-Camera.ps1 -Set -X <x> -Y <y> -Z <z> -Yaw <deg> -Pitch <deg> -Distance <m>
 #   Request-Camera.ps1 -View 'camera x=4106.889 y=529 z=5269.223 yaw=70 pitch=20 distance=40'   (a "Copy view" line)
 #   Request-Camera.ps1 -Preset <name>        Request-Camera.ps1 -SavePreset <name>
-#   Request-Camera.ps1 -Rotate <deg>  -Tilt <deg>  -Zoom <factor>  -Move <m>
-# Coordinates are game coordinates of the strategy camera's ground target. Yaw is the view heading, pitch the
-# downward angle (game limits -30..90), distance the camera distance (game limits 1..500). -Zoom multiplies the
-# distance (0.9 = 10% closer). Every call prints the resulting view as one line and returns the result path.
-[CmdletBinding(DefaultParameterSetName = 'Get')]
+# -Picture <file.jpg> also saves a picture of the game window. Every call prints the resulting view as one line and
+# returns the path of the result file.
+# The request folder comes from -RequestDirectory; else from the current GameTest run (-RunsRoot, $GameTestDataRoot or
+# GAMETEST_DATAROOT); else from the one running game that has the camera helper in its test home.
+[CmdletBinding(DefaultParameterSetName = 'Change')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Get')][switch]$Get,
     [Parameter(Mandatory, ParameterSetName = 'Set')][switch]$Set,
-    [Parameter(Mandatory, ParameterSetName = 'Set')][double]$X,
-    [Parameter(Mandatory, ParameterSetName = 'Set')][double]$Y,
-    [Parameter(Mandatory, ParameterSetName = 'Set')][double]$Z,
-    [Parameter(Mandatory, ParameterSetName = 'Set')][double]$Yaw,
-    [Parameter(Mandatory, ParameterSetName = 'Set')][double]$Pitch,
-    [Parameter(Mandatory, ParameterSetName = 'Set')][double]$Distance,
+    [Parameter(Mandatory, ParameterSetName = 'Set')][Parameter(ParameterSetName = 'Change')][double]$X,
+    [Parameter(Mandatory, ParameterSetName = 'Set')][Parameter(ParameterSetName = 'Change')][double]$Y,
+    [Parameter(Mandatory, ParameterSetName = 'Set')][Parameter(ParameterSetName = 'Change')][double]$Z,
+    [Parameter(Mandatory, ParameterSetName = 'Set')][Parameter(ParameterSetName = 'Change')][double]$Yaw,
+    [Parameter(Mandatory, ParameterSetName = 'Set')][Parameter(ParameterSetName = 'Change')][double]$Pitch,
+    [Parameter(Mandatory, ParameterSetName = 'Set')][Parameter(ParameterSetName = 'Change')][double]$Distance,
     [Parameter(Mandatory, ParameterSetName = 'View')][string]$View,
-    [Parameter(Mandatory, ParameterSetName = 'Preset')][string]$Preset,
     [Parameter(Mandatory, ParameterSetName = 'SavePreset')][string]$SavePreset,
-    [Parameter(Mandatory, ParameterSetName = 'Rotate')][double]$Rotate,
-    [Parameter(Mandatory, ParameterSetName = 'Tilt')][double]$Tilt,
-    [Parameter(Mandatory, ParameterSetName = 'Zoom')][double]$Zoom,
-    [Parameter(Mandatory, ParameterSetName = 'Move')][double]$Move,
+    [Parameter(ParameterSetName = 'Change')][string]$Preset,
+    [Parameter(ParameterSetName = 'Change')][ValidateCount(2, 2)][double[]]$Center,
+    [Parameter(ParameterSetName = 'Change')][ValidateCount(2, 2)][ValidateRange(1, 100000)][double[]]$PictureSize,
+    [Parameter(ParameterSetName = 'Change')][double]$Right,
+    [Parameter(ParameterSetName = 'Change')][Alias('Move')][double]$Forward,
+    [Parameter(ParameterSetName = 'Change')][double]$Up,
+    [Parameter(ParameterSetName = 'Change')][double]$Turn,
+    [Parameter(ParameterSetName = 'Change')][Alias('Rotate')][double]$Orbit,
+    [Parameter(ParameterSetName = 'Change')][double]$Tilt,
+    [Parameter(ParameterSetName = 'Change')][double]$Zoom,
+    [string]$Picture,
     [ValidateRange(2, 120)][int]$TimeoutSeconds = 15,
+    [string]$RequestDirectory,
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
-if (!$deploy.ContainsKey('cameraHelper') -or !$deploy.cameraHelper.deployed) { throw 'The current run was started without -CameraHelper' }
-$dir = $deploy.cameraHelper.requestDirectory
 
-$body = [ordered]@{ schemaVersion = 1; id = [guid]::NewGuid().ToString('N'); issuedUtc = [DateTime]::UtcNow.ToString('o') }
-switch ($PSCmdlet.ParameterSetName) {
-    'Get' { $body.action = 'get' }
-    'Set' { $body.action = 'set'; $body.x = $X; $body.y = $Y; $body.z = $Z; $body.yaw = $Yaw; $body.pitch = $Pitch; $body.distance = $Distance }
-    'View' {
-        $values = @{}
-        foreach ($m in [regex]::Matches($View, '(?<k>[a-z]+)=(?<v>-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)')) { $values[$m.Groups['k'].Value] = [double]::Parse($m.Groups['v'].Value, [Globalization.CultureInfo]::InvariantCulture) }
-        $missing = @('x', 'y', 'z', 'yaw', 'pitch', 'distance' | Where-Object { !$values.ContainsKey($_) })
-        if ($missing.Count) { throw "View line lacks $($missing -join ', '): $View" }
-        $body.action = 'set'; foreach ($k in 'x', 'y', 'z', 'yaw', 'pitch', 'distance') { $body[$k] = $values[$k] }
-    }
-    'Preset' { $body.action = 'preset'; $body.name = $Preset }
-    'SavePreset' { $body.action = 'save-preset'; $body.name = $SavePreset }
-    'Rotate' { $body.action = 'rotate'; $body.degrees = $Rotate }
-    'Tilt' { $body.action = 'tilt'; $body.degrees = $Tilt }
-    'Zoom' { $body.action = 'zoom'; $body.factor = $Zoom }
-    'Move' { $body.action = 'move'; $body.distance = $Move }
+function Get-GameRequestDirectory {
+    $found = @(foreach ($game in Get-CimInstance Win32_Process -Filter "Name='Railroader.exe'") {
+        if ($game.CommandLine -notmatch '(?:^|\s)-homedir\s+(?:"([^"]+)"|(\S+))') { continue }
+        $gameHome = "$($Matches[1])$($Matches[2])"
+        foreach ($file in Get-ChildItem -Path "$gameHome\Mods\*\Info.json", "$gameHome\ModDev\*\Info.json" -ErrorAction SilentlyContinue) {
+            try { $info = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json } catch { continue }
+            if ($info.identifier -cne 'crankyant/gametest-camera-helper') { continue }
+            $config = Join-Path $file.DirectoryName 'CameraHelper.config.json'
+            if (Test-Path -LiteralPath $config) { (Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).requestDirectory }
+            else { Join-Path $file.DirectoryName 'Requests' }
+        }
+    })
+    if ($found.Count -ne 1) { throw "Found $($found.Count) running games with the camera helper in their test home. Start one, or pass -RequestDirectory." }
+    $found[0]
 }
+if (!$RequestDirectory) {
+    if ($RunsRoot -or $env:GAMETEST_DATAROOT -or (Get-Variable -Name GameTestDataRoot -ValueOnly -ErrorAction SilentlyContinue)) {
+        . (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
+        $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
+        $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
+        if (!$deploy.ContainsKey('cameraHelper') -or !$deploy.cameraHelper.deployed) { throw 'The current run was started without -CameraHelper' }
+        $RequestDirectory = $deploy.cameraHelper.requestDirectory
+    } else { $RequestDirectory = Get-GameRequestDirectory }
+}
+$dir = [IO.Path]::GetFullPath($RequestDirectory, $PWD.ProviderPath)
+if (!(Test-Path -LiteralPath $dir -PathType Container)) { throw "Request folder missing: $dir. Start the test game with the camera helper first." }
+
+$body = [ordered]@{ schemaVersion = 1; id = [guid]::NewGuid().ToString('N'); issuedUtc = [DateTime]::UtcNow.ToString('o'); action = 'view' }
+$fields = [ordered]@{
+    X = 'x'; Y = 'y'; Z = 'z'; Yaw = 'yaw'; Pitch = 'pitch'; Distance = 'distance'; Right = 'right'; Forward = 'forward'; Up = 'up'
+    Turn = 'turn'; Orbit = 'orbit'; Tilt = 'tilt'; Zoom = 'distanceFactor'; Preset = 'preset'
+}
+foreach ($name in $fields.Keys) { if ($PSBoundParameters.ContainsKey($name)) { $body[$fields[$name]] = $PSBoundParameters[$name] } }
+if ($Center) {
+    if (!$PictureSize) { throw 'Give -PictureSize with -Center: the width and height of the picture that you point at, such as -PictureSize 1280,720' }
+    $body.center = @{ x = $Center[0] / $PictureSize[0]; y = $Center[1] / $PictureSize[1] }
+}
+if ($View) {
+    $values = @{}
+    foreach ($m in [regex]::Matches($View, '(?<k>[a-z]+)=(?<v>-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)')) { $values[$m.Groups['k'].Value] = [double]::Parse($m.Groups['v'].Value, [Globalization.CultureInfo]::InvariantCulture) }
+    $missing = @('x', 'y', 'z', 'yaw', 'pitch', 'distance' | Where-Object { !$values.ContainsKey($_) })
+    if ($missing.Count) { throw "View line lacks $($missing -join ', '): $View" }
+    foreach ($k in 'x', 'y', 'z', 'yaw', 'pitch', 'distance') { $body[$k] = $values[$k] }
+}
+if ($SavePreset) { $body.action = 'save-preset'; $body.name = $SavePreset }
+elseif ($body.Count -eq 4) { $body.action = 'get' }
+if ($Picture) {
+    if ($SavePreset) { throw '-SavePreset takes no picture' }
+    $body.picture = $true
+}
+
 $id = $body.id
 $temp = Join-Path $dir "Camera-$id.tmp"
 $result = Join-Path $dir "Camera-$id.result.json"
@@ -69,8 +103,15 @@ while ([DateTime]::UtcNow -lt $until) {
     if (Test-Path -LiteralPath $result -PathType Leaf) { try { $v = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable -DateKind String; break } catch { } }
     Start-Sleep -Milliseconds 200
 }
-if (!$v) { throw "No answer within $TimeoutSeconds s (world loaded? see the Player log for '[GameTest CameraHelper]'): $result" }
+if (!$v) { throw "No answer within $TimeoutSeconds s (is the game loading? see CameraHelper.log beside the mod, or '[GameTest CameraHelper]' in the Player log): $result" }
 if ($v.status -cne 'ok') { throw "Camera request rejected: $($v.error) ($result)" }
-$note = if ($v.ContainsKey('adjusted') -and @($v.adjusted).Count) { ' (' + (@($v.adjusted) -join '; ') + ')' } else { '' }
+$notes = @(if ($v.ContainsKey('adjusted')) { $v.adjusted })
+if ($Picture) {
+    if ($v.ContainsKey('picture')) {
+        Move-Item -LiteralPath $v.picture.file -Destination $Picture -Force
+        $notes += "picture $($v.picture.width)x$($v.picture.height)"
+    } else { $notes += "no picture: $($v.pictureError)" }
+}
+$note = if ($notes.Count) { ' (' + ($notes -join '; ') + ')' } else { '' }
 '{0} [{1}{2}]{3}' -f $v.line, $v.camera, $(if ($v.followCar) { ", following $($v.followCar)" } else { '' }), $note
 $result

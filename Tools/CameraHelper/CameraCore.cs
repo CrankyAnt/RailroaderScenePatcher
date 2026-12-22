@@ -51,12 +51,29 @@ internal sealed class CameraReading
     public double[]? Eye;
     public double EyeYaw,
         EyePitch;
+    public CameraLens? Lens;
+}
+
+internal sealed class CameraPicture
+{
+    public CameraPicture(byte[] jpeg, int width, int height)
+    {
+        Jpeg = jpeg;
+        Width = width;
+        Height = height;
+    }
+
+    public readonly byte[] Jpeg;
+    public readonly int Width,
+        Height;
 }
 
 internal interface ICameraBridge
 {
     CameraReading Read();
     void Apply(CameraView view);
+    SceneHit? Hit(CameraLens lens, double[] direction);
+    CameraPicture Capture();
 }
 
 internal interface ICameraDriveBridge
@@ -177,19 +194,9 @@ internal static class CameraMath
         r.Pitch = Math.Min(MaxPitch, Math.Max(MinPitch, v.Pitch));
         r.Distance = Math.Min(MaxDistance, Math.Max(MinDistance, v.Distance));
         if (r.Pitch != v.Pitch)
-            adjusted?.Add(
-                "pitch clamped to "
-                    + MinPitch.ToString(CultureInfo.InvariantCulture)
-                    + ".."
-                    + MaxPitch.ToString(CultureInfo.InvariantCulture)
-            );
+            adjusted.Add("pitch clamped to " + N(MinPitch, "0") + ".." + N(MaxPitch, "0"));
         if (r.Distance != v.Distance)
-            adjusted?.Add(
-                "distance clamped to "
-                    + MinDistance.ToString(CultureInfo.InvariantCulture)
-                    + ".."
-                    + MaxDistance.ToString(CultureInfo.InvariantCulture)
-            );
+            adjusted.Add("distance clamped to " + N(MinDistance, "0") + ".." + N(MaxDistance, "0"));
         return r;
     }
 
@@ -199,24 +206,30 @@ internal static class CameraMath
         return v;
     }
 
-    public static CameraView Tilt(CameraView v, double degrees)
+    static double[] Look(double yaw, double pitch)
     {
-        v.Pitch += degrees;
-        return v;
+        double a = yaw * Math.PI / 180,
+            p = pitch * Math.PI / 180;
+        return new[] { Math.Sin(a) * Math.Cos(p), -Math.Sin(p), Math.Cos(a) * Math.Cos(p) };
     }
 
-    public static CameraView Zoom(CameraView v, double factor)
+    public static double[] Eye(CameraView v)
     {
-        v.Distance *= factor;
-        return v;
+        var look = Look(v.Yaw, v.Pitch);
+        return new[] { v.X - look[0] * v.Distance, v.Y - look[1] * v.Distance, v.Z - look[2] * v.Distance };
     }
 
-    public static CameraView Move(CameraView v, double distance)
+    public static CameraView Seen(double x, double y, double z, double yaw, double pitch, double distance)
     {
-        var a = v.Yaw * Math.PI / 180;
-        v.X += Math.Sin(a) * distance;
-        v.Z += Math.Cos(a) * distance;
-        return v;
+        var look = Look(yaw, pitch);
+        return new CameraView(
+            x + look[0] * distance,
+            y + look[1] * distance,
+            z + look[2] * distance,
+            yaw,
+            pitch,
+            distance
+        );
     }
 
     static string N(double d, string format) => d.ToString(format, CultureInfo.InvariantCulture);
@@ -331,8 +344,11 @@ internal sealed class PresetStore
     public CameraView Get(string name)
     {
         CheckName(name);
-        if (!Load().TryGetValue(name, out var o))
-            throw new KeyNotFoundException("no preset named '" + name + "'");
+        var all = Load();
+        if (!all.TryGetValue(name, out var o))
+            throw new KeyNotFoundException(
+                "no preset named '" + name + "'; there is " + (all.Count == 0 ? "none" : string.Join(", ", all.Keys))
+            );
         try
         {
             var v = new CameraView(
@@ -449,35 +465,26 @@ internal sealed class CameraCommands
 
     public JObject Get() => Describe("get", bridge.Read());
 
-    public JObject Set(CameraView target) => Apply("set", target);
+    public JObject Change(CameraChange change) => Finish(Begin(change));
 
-    public JObject Rotate(double degrees) => Apply("rotate", CameraMath.Rotate(bridge.Read().Strategy, degrees));
-
-    public JObject Tilt(double degrees) => Apply("tilt", CameraMath.Tilt(bridge.Read().Strategy, degrees));
-
-    public JObject Zoom(double factor)
+    public StartedView Begin(CameraChange change)
     {
-        if (!(factor > 0) || factor > 100 || !CameraMath.Finite(factor))
-            throw new InvalidDataException("zoom factor must be greater than 0 and at most 100");
-        return Apply("zoom", CameraMath.Zoom(bridge.Read().Strategy, factor));
-    }
-
-    public JObject Move(double distance) => Apply("move", CameraMath.Move(bridge.Read().Strategy, distance));
-
-    public JObject Preset(string name) => Apply("preset", presets.Get(name), name);
-
-    public JObject SavePreset(string name)
-    {
-        PresetStore.CheckName(name);
         var reading = bridge.Read();
-        presets.Save(name, reading.Strategy, clock());
-        var r = Describe("save-preset", reading);
-        r["preset"] = name;
-        return r;
-    }
-
-    JObject Apply(string action, CameraView requested, string? preset = null)
-    {
+        var notes = new List<string>();
+        var start = change.Preset == null ? Current(reading, notes) : presets.Get(change.Preset);
+        SceneHit? hit = null;
+        if (change.Center is { } point)
+        {
+            var lens = point.Lens ?? reading.Lens ?? throw new InvalidOperationException("the game has no main camera");
+            hit = bridge.Hit(lens, lens.Direction(point.FromLeft, point.FromTop))
+                ?? throw new InvalidOperationException(
+                    "center points at nothing: it is sky, or ground that the game hasn't loaded yet"
+                );
+            start.X = hit.X;
+            start.Y = hit.Y;
+            start.Z = hit.Z;
+        }
+        var requested = change.From(start);
         if (
             !CameraMath.Finite(
                 requested.X,
@@ -489,15 +496,48 @@ internal sealed class CameraCommands
             )
         )
             throw new InvalidDataException("view values must be finite numbers");
-        var adjusted = new List<string>();
-        var applied = CameraMath.Normalize(requested, adjusted);
+        if (!string.IsNullOrEmpty(reading.FollowCar))
+            notes.Add("the camera no longer follows car " + reading.FollowCar);
+        var applied = CameraMath.Normalize(requested, notes);
         bridge.Apply(applied);
-        var r = Describe(action, bridge.Read());
-        r["requested"] = requested.ToJson();
-        r["applied"] = applied.ToJson();
-        r["adjusted"] = new JArray(adjusted);
-        if (preset != null)
-            r["preset"] = preset;
+        return new StartedView(requested, applied, notes, hit, change.Preset);
+    }
+
+    CameraView Current(CameraReading reading, List<string> notes)
+    {
+        if (reading.Active == "Strategy" || !(reading.Lens is { } lens))
+            return reading.Strategy;
+        notes.Add("the strategy camera took over from the " + reading.Active + " camera");
+        var middle = bridge.Hit(lens, lens.Direction(0.5, 0.5));
+        var distance = Math.Min(
+            CameraMath.MaxDistance,
+            Math.Max(CameraMath.MinDistance, middle?.Distance ?? reading.Strategy.Distance)
+        );
+        return CameraMath.Seen(lens.X, lens.Y, lens.Z, lens.Yaw, lens.Pitch, distance);
+    }
+
+    public JObject Finish(StartedView started)
+    {
+        var reading = bridge.Read();
+        var r = Describe("view", reading);
+        r["requested"] = started.Requested.ToJson();
+        r["adjusted"] = new JArray(started.Notes.Concat(started.Differences(reading)));
+        if (started.Centered != null)
+            r["centered"] = started.Centered.ToJson();
+        if (started.Preset != null)
+            r["preset"] = started.Preset;
+        return r;
+    }
+
+    public CameraPicture Capture() => bridge.Capture();
+
+    public JObject SavePreset(string name)
+    {
+        PresetStore.CheckName(name);
+        var reading = bridge.Read();
+        presets.Save(name, reading.Strategy, clock());
+        var r = Describe("save-preset", reading);
+        r["preset"] = name;
         return r;
     }
 
@@ -512,26 +552,88 @@ internal sealed class CameraCommands
             ["eye"] = reading.Eye == null ? null : new JArray(reading.Eye),
             ["eyeYaw"] = reading.EyeYaw,
             ["eyePitch"] = reading.EyePitch,
+            ["lens"] = reading.Lens?.ToJson(),
         };
 }
 
 internal sealed class RequestProcessor
 {
     public const double MaxAgeSeconds = 10;
+    const double SettleSeconds = 0.3,
+        PictureSeconds = 5;
     static readonly Dictionary<string, string[]> Arguments = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["get"] = Array.Empty<string>(),
-        ["set"] = new[] { "distance", "pitch", "x", "y", "yaw", "z" },
-        ["preset"] = new[] { "name" },
+        ["view"] = Array.Empty<string>(),
         ["save-preset"] = new[] { "name" },
-        ["rotate"] = new[] { "degrees" },
-        ["tilt"] = new[] { "degrees" },
-        ["zoom"] = new[] { "factor" },
-        ["move"] = new[] { "distance" },
         ["path"] = new[] { "rotateDegrees", "rotateSteps", "stepSeconds", "zoomFactor", "zoomSteps" },
         ["route"] = new[] { "drive", "points" },
     };
+    static readonly Dictionary<string, string[]> OptionalArguments = new Dictionary<string, string[]>(
+        StringComparer.Ordinal
+    )
+    {
+        ["get"] = new[] { "picture" },
+        ["view"] = CameraChange.Fields.Concat(new[] { "picture" }).ToArray(),
+    };
     static readonly string[] CommonFields = { "action", "id", "issuedUtc", "schemaVersion" };
+
+    sealed class ViewRun
+    {
+        public ViewRun(string id, StartedView? started, bool picture, DateTime ready)
+        {
+            Id = id;
+            Started = started;
+            Picture = picture;
+            Ready = ready;
+        }
+
+        public readonly string Id;
+        public readonly StartedView? Started;
+        public readonly bool Picture;
+        public readonly DateTime Ready;
+        public DateTime? GiveUp;
+    }
+
+    ViewRun? view;
+
+    public bool PictureDue => view is { Picture: true } v && clock() >= v.Ready;
+
+    public void EndOfFrame()
+    {
+        if (view is { } v)
+            FinishView(v, v.Picture);
+    }
+
+    void FinishView(ViewRun v, bool capture)
+    {
+        view = null;
+        Answer(v.Id, () =>
+        {
+            var result = v.Started == null ? commands.Get() : commands.Finish(v.Started);
+            if (!v.Picture)
+                return result;
+            try
+            {
+                if (!capture)
+                    throw new InvalidOperationException("the game drew no frame; its window may be minimized");
+                var picture = commands.Capture();
+                var file = System.IO.Path.Combine(dir, "Camera-" + v.Id + ".jpg");
+                File.WriteAllBytes(file, picture.Jpeg);
+                result["picture"] = new JObject
+                {
+                    ["file"] = file,
+                    ["width"] = picture.Width,
+                    ["height"] = picture.Height,
+                };
+            }
+            catch (Exception e)
+            {
+                result["pictureError"] = e.Message;
+            }
+            return result;
+        });
+    }
 
     sealed class RouteRun
     {
@@ -680,7 +782,7 @@ internal sealed class RequestProcessor
 
     void StartRoute(string id, JObject q)
     {
-        var drive = Text(q, "drive");
+        var drive = JsonFields.Text(q, "drive");
         if (drive != "set" && drive != "input")
             throw new InvalidDataException("drive must be set or input");
         if (drive == "input" && !commands.CanDrive)
@@ -738,13 +840,19 @@ internal sealed class RequestProcessor
     }
 
     PathRun? path;
-    public bool PathRunning => path != null || route != null;
+    public bool Busy => path != null || route != null || view != null;
 
     public void Tick(int frame)
     {
         var r = route;
         if (r != null && r.Drive != "input")
             StepRoute(r, frame);
+        if (view is { } v && clock() >= v.Ready)
+        {
+            v.GiveUp ??= clock().AddSeconds(v.Picture ? PictureSeconds : 0);
+            if (clock() >= v.GiveUp)
+                FinishView(v, false);
+        }
         var p = path;
         if (p == null)
             return;
@@ -785,6 +893,11 @@ internal sealed class RequestProcessor
         var r = route;
         if (r != null)
             FinishRoute(r, "incomplete", reason);
+        if (view is { } v)
+        {
+            view = null;
+            Reject(v.Id, reason);
+        }
     }
 
     void FinishPath(PathRun p, string status, string? error)
@@ -862,11 +975,11 @@ internal sealed class RequestProcessor
 
     void StartPath(string id, JObject q)
     {
-        var degrees = Number(q, "rotateDegrees");
+        var degrees = JsonFields.Number(q, "rotateDegrees");
         var steps = Integer(q, "rotateSteps", 1, 720);
-        var factor = Number(q, "zoomFactor");
+        var factor = JsonFields.Number(q, "zoomFactor");
         var zoomSteps = Integer(q, "zoomSteps", 0, 100);
-        var stepSeconds = Number(q, "stepSeconds");
+        var stepSeconds = JsonFields.Number(q, "stepSeconds");
         if (Math.Abs(degrees) > 1440)
             throw new InvalidDataException("rotateDegrees must be within -1440..1440");
         if (!(factor > 0) || factor > 100)
@@ -897,9 +1010,18 @@ internal sealed class RequestProcessor
     readonly CameraCommands commands;
     readonly Func<DateTime> clock;
     readonly Action<string> log;
+    readonly string version;
+    public bool WorldLoaded;
 
-    public RequestProcessor(string directory, CameraCommands commands, Func<DateTime> clock, Action<string> log)
+    public RequestProcessor(
+        string directory,
+        CameraCommands commands,
+        Func<DateTime> clock,
+        Action<string> log,
+        string version
+    )
     {
+        this.version = version;
         dir = directory;
         this.commands = commands;
         this.clock = clock;
@@ -910,7 +1032,7 @@ internal sealed class RequestProcessor
 
     public int Poll()
     {
-        if (dir == null || !Directory.Exists(dir))
+        if (view != null || !Directory.Exists(dir))
             return 0;
         var files = Directory
             .GetFiles(dir, "Camera-*.request.json")
@@ -918,7 +1040,11 @@ internal sealed class RequestProcessor
             .ThenBy(f => f, StringComparer.Ordinal)
             .ToArray();
         foreach (var f in files)
+        {
             Handle(f);
+            if (view != null)
+                break;
+        }
         return files.Length;
     }
 
@@ -969,11 +1095,16 @@ internal sealed class RequestProcessor
             var action = q["action"]?.Type == JTokenType.String ? (string?)q["action"] : null;
             if (action == null || !Arguments.TryGetValue(action, out var args))
                 throw new InvalidDataException("unknown action; use " + string.Join(", ", Arguments.Keys));
-            var expected = CommonFields.Concat(args).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            var actual = q.Properties().Select(p => p.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            if (!actual.SequenceEqual(expected))
+            var required = CommonFields.Concat(args).ToArray();
+            var optional = OptionalArguments.TryGetValue(action, out var more) ? more : Array.Empty<string>();
+            var actual = q.Properties().Select(p => p.Name).ToArray();
+            if (required.Except(actual).Any() || actual.Except(required).Except(optional).Any())
                 throw new InvalidDataException(
-                    "fields for '" + action + "' must be exactly " + string.Join(", ", expected)
+                    "fields for '"
+                        + action
+                        + "' must be exactly "
+                        + string.Join(", ", required)
+                        + (optional.Length == 0 ? "" : ", with optionally " + string.Join(", ", optional))
                 );
             var schema = q["schemaVersion"];
             if (schema == null || schema.Type != JTokenType.Integer || (int)schema != 1)
@@ -993,6 +1124,8 @@ internal sealed class RequestProcessor
                 throw new InvalidDataException("issuedUtc must be an ISO 8601 UTC time ending in Z");
             if (Math.Abs((clock() - issued).TotalSeconds) > MaxAgeSeconds)
                 throw new InvalidDataException("stale request (issued " + (string?)issuedText + ")");
+            if (!WorldLoaded)
+                throw new InvalidOperationException("no world is loaded");
             var running = path;
             if (running != null)
                 throw new InvalidOperationException("busy: camera path " + running.Id + " is running");
@@ -1009,13 +1142,14 @@ internal sealed class RequestProcessor
                 StartRoute(id, q);
                 return;
             }
-            var result = Execute(action, q);
-            result["schemaVersion"] = 1;
-            result["status"] = "ok";
-            result["id"] = id;
-            result["utc"] = clock().ToString("o", CultureInfo.InvariantCulture);
-            Write(id, result);
-            log("request " + id + " " + action + " -> " + (string?)result["line"]);
+            var picture = JsonFields.Flag(q, "picture");
+            if (action == "view" || picture)
+            {
+                var started = action == "view" ? commands.Begin(CameraChange.FromJson(q)) : null;
+                view = new ViewRun(id, started, picture, clock().AddSeconds(started == null ? 0 : SettleSeconds));
+                return;
+            }
+            Answer(id, () => action == "get" ? commands.Get() : commands.SavePreset(JsonFields.Text(q, "name")));
         }
         catch (Exception e)
         {
@@ -1023,88 +1157,61 @@ internal sealed class RequestProcessor
                 e is System.Reflection.TargetInvocationException t && t.InnerException != null
                     ? t.InnerException.Message
                     : e.Message;
-            log("request " + (id ?? System.IO.Path.GetFileName(file)) + " rejected: " + message);
-            if (id != null && !File.Exists(ResultPath(id)))
-            {
-                try
-                {
-                    Write(
-                        id,
-                        new JObject
-                        {
-                            ["schemaVersion"] = 1,
-                            ["status"] = "rejected",
-                            ["id"] = id,
-                            ["error"] = message,
-                            ["utc"] = clock().ToString("o", CultureInfo.InvariantCulture),
-                        }
-                    );
-                }
-                catch (Exception w)
-                {
-                    log("could not write rejection for " + id + ": " + w.Message);
-                }
-            }
+            if (id == null)
+                log("request " + System.IO.Path.GetFileName(file) + " rejected: " + message);
+            else
+                Reject(id, message);
         }
     }
 
-    static double Number(JObject q, string name)
+    void Answer(string id, Func<JObject> action)
     {
-        var t = q[name];
-        if (t == null || (t.Type != JTokenType.Float && t.Type != JTokenType.Integer))
-            throw new InvalidDataException(name + " must be a number");
-        var d = (double)t;
-        if (!CameraMath.Finite(d))
-            throw new InvalidDataException(name + " must be finite");
-        return d;
-    }
-
-    static string Text(JObject q, string name)
-    {
-        var t = q[name];
-        if (t == null || t.Type != JTokenType.String)
-            throw new InvalidDataException(name + " must be a string");
-        return (string?)t ?? throw new InvalidDataException(name + " must be a string");
-    }
-
-    JObject Execute(string action, JObject q)
-    {
-        switch (action)
+        try
         {
-            case "get":
-                return commands.Get();
-            case "set":
-                return commands.Set(
-                    new CameraView(
-                        Number(q, "x"),
-                        Number(q, "y"),
-                        Number(q, "z"),
-                        Number(q, "yaw"),
-                        Number(q, "pitch"),
-                        Number(q, "distance")
-                    )
-                );
-            case "preset":
-                return commands.Preset(Text(q, "name"));
-            case "save-preset":
-                return commands.SavePreset(Text(q, "name"));
-            case "rotate":
-                return commands.Rotate(Number(q, "degrees"));
-            case "tilt":
-                return commands.Tilt(Number(q, "degrees"));
-            case "zoom":
-                return commands.Zoom(Number(q, "factor"));
-            case "move":
-                return commands.Move(Number(q, "distance"));
-            default:
-                throw new InvalidDataException("unknown action");
+            var result = action();
+            result["schemaVersion"] = 1;
+            result["status"] = "ok";
+            result["id"] = id;
+            result["utc"] = clock().ToString("o", CultureInfo.InvariantCulture);
+            Write(id, result);
+            log("request " + id + " " + (string?)result["action"] + " -> " + (string?)result["line"]);
+        }
+        catch (Exception e)
+        {
+            Reject(id, e.Message);
+        }
+    }
+
+    void Reject(string id, string message)
+    {
+        log("request " + id + " rejected: " + message);
+        if (File.Exists(ResultPath(id)))
+            return;
+        try
+        {
+            Write(
+                id,
+                new JObject
+                {
+                    ["schemaVersion"] = 1,
+                    ["status"] = "rejected",
+                    ["id"] = id,
+                    ["error"] = message,
+                    ["utc"] = clock().ToString("o", CultureInfo.InvariantCulture),
+                }
+            );
+        }
+        catch (Exception w)
+        {
+            log("could not write rejection for " + id + ": " + w.Message);
         }
     }
 
     void Write(string id, JObject value)
     {
-        using (var f = new FileStream(ResultPath(id), FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-        using (var w = new StreamWriter(f, new UTF8Encoding(false)))
-            w.Write(value.ToString(Formatting.None));
+        value["helperVersion"] = version;
+        var temp = ResultPath(id) + ".tmp";
+        File.WriteAllText(temp, value.ToString(Formatting.None), new UTF8Encoding(false));
+        File.Move(temp, ResultPath(id));
     }
 }

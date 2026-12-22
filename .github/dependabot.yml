@@ -7,6 +7,7 @@ updates:
       - /Tests/RailroaderScenePatcher.Core.Tests
       - /Tools/AudioCapture
       - /Tools/CameraHelper
+      - /Tools/CameraMcp
       - /Tools/NativeObservation
       - /Tools/PerformanceProbe
       - /Tools/ProbeTargetCheck

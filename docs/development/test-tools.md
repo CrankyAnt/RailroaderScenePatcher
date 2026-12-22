@@ -23,9 +23,7 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`); the others need 7.2+.
   - p50 and p95 are nearest rank over the sorted samples: the value at index `ceiling(q × count) − 1`.
 - **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
-- **CameraHelper** (`F8`) sets repeatable camera positions and timed `route` flights via `Request-Camera.ps1`.
-  - `input` writes in `LateUpdate`; the game resets movement input each `Update`.
-  - A route leg whose six values are all equal (a hold) keeps the camera still: zero velocity and zero tangents at both ends of that leg.
+- **CameraHelper** (`F8`) and its MCP server **CameraMcp** set exact camera views; see [its README](../../Tools/CameraHelper/README.md).
 
 ## Shared support
 

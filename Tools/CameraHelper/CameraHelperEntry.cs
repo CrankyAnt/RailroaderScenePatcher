@@ -12,7 +12,7 @@ public sealed class CameraHelperEntry : IModEntryPoint, IWorldLifecycle
 
     public void OnModLoad(IModContext context)
     {
-        var created = new GameObject("GameTest camera helper");
+        var created = new GameObject("Camera helper");
         host = created;
         UnityEngine.Object.DontDestroyOnLoad(created);
         var added = created.AddComponent<CameraHelperBehaviour>();
@@ -24,7 +24,7 @@ public sealed class CameraHelperEntry : IModEntryPoint, IWorldLifecycle
     {
         var current = behaviour;
         if (current != null)
-            current.WorldLoaded = true;
+            current.Loaded();
     }
 
     public void OnWorldUnload()
