@@ -78,7 +78,9 @@ public sealed class FollowingPlacement
             || track.Position.Concat(track.Rotation).Any(v => Double.IsNaN(v) || Double.IsInfinity(v))
             || QuaternionMath.Length(track.Rotation) == 0
         )
-            throw new InvalidOperationException("Followed track " + Anchor + " has an invalid position or rotation");
+            throw new InvalidOperationException(
+                "Followed track " + Anchor.Display + " has an invalid position or rotation"
+            );
         var frame = QuaternionMath.Normalize(track.Rotation);
         var turned = QuaternionMath.Rotate(frame, Offset);
         var position = new[]
@@ -101,7 +103,9 @@ public sealed class FollowingPlacement
     )
     {
         if (track?.Position == null || track.Rotation == null || QuaternionMath.Length(track.Rotation) == 0)
-            throw new InvalidOperationException("Followed track " + anchor + " has an invalid position or rotation");
+            throw new InvalidOperationException(
+                "Followed track " + anchor.Display + " has an invalid position or rotation"
+            );
         var inverse = QuaternionMath.Conjugate(QuaternionMath.Normalize(track.Rotation));
         var offset = QuaternionMath.Rotate(
             inverse,

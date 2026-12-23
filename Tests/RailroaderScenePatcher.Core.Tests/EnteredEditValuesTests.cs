@@ -5,14 +5,17 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
 static class EnteredEditValuesTests
 {
-    static readonly string[] DisplayedPlacementFields = { "1.235", "-2", "3", "10", "20", "30" };
+    static readonly string[] DisplayedPlacementFields = { "1,235", "-2", "3", "10", "20", "30" };
     static readonly string[] TurnedPlacementFields = { "4", "5", "6", "11", "20", "30" };
     static readonly string[] ShortPlacementFields = { "1" };
     static readonly string[] NonfinitePlacementFields = { "NaN", "-2", "3", "10", "20", "30" };
-    static readonly string[] PaddedTrackLocationFields = { " segment-42 ", " B ", "12.75" };
+    static readonly string[] PaddedTrackLocationFields = { " segment-42 ", " B ", "12,75" };
+    static readonly string[] PointPlacementFields = { "602.54", "-2", "3", "10", "20", "30" };
+    static readonly string[] PointTrackLocationFields = { "segment-42", "b", "12.75" };
     static readonly string[] UnknownEndTrackLocationFields = { "s", "c", "1" };
     static readonly string[] InfiniteTrackLocationFields = { "s", "a", "Infinity" };
     static readonly string[] BlankSegmentTrackLocationFields = { " ", "a", "1" };
@@ -80,25 +83,39 @@ static class EnteredEditValuesTests
                     && EnteredEditValues.TrackLocation(InfiniteTrackLocationFields) == null
                     && EnteredEditValues.TrackLocation(BlankSegmentTrackLocationFields) == null
                 ),
-                ("Displayed text keeps the stored number", () => Entered("528.405", 528.405334, 528.405334)),
+                ("Displayed text keeps the stored number", () => Entered("528,405", 528.405334, 528.405334)),
                 ("Text shown for a recorded value keeps the stored number", () =>
-                    Entered("5598.405", 5598.40552, 5598.40552, shown: 5598.40536)
+                    Entered("5598,405", 5598.40552, 5598.40552, shown: 5598.40536)
                 ),
-                ("Typed text replaces the stored number", () => Entered(" 528.41 ", 528.405334, 528.41)),
+                ("Typed text replaces the stored number", () => Entered(" 528,41 ", 528.405334, 528.41)),
                 ("A tiny stored number shown as zero is kept", () => Entered("0", 1.13392689E-05, 1.13392689E-05)),
                 ("Text that is no number is refused", () =>
                     !EnteredEditValues.Entered("abc", 1, out _) && !EnteredEditValues.Entered("", 1, out _)
                 ),
-                ("Numbers parse in the invariant culture", () =>
-                    InCulture("nl-NL", () =>
-                        Parsed("1.5", 1.5) && Parsed("-2e3", -2000) && !EnteredEditValues.TryParseNumber("1,5", out _)
+                ("The other separator is refused instead of read as another number", () =>
+                    Parsed("602,54", 602.54)
+                    && Parsed("-2e3", -2000)
+                    && !EnteredEditValues.TryParseNumber("602.54", out _)
+                    && !EnteredEditValues.TryParseNumber("1.602,54", out _)
+                    && !EnteredEditValues.Entered("528.405", 528.405334, out _)
+                    && EnteredEditValues.Placement(PointPlacementFields, own, rotation, Turn) == null
+                    && EnteredEditValues.TrackLocation(PointTrackLocationFields) == null
+                ),
+                ("A computer with a decimal point refuses the comma", () =>
+                    InCulture("en-US", () =>
+                        Parsed("602.54", 602.54)
+                        && Entered("528.405", 528.405334, 528.405334)
+                        && !EnteredEditValues.TryParseNumber("602,54", out _)
+                        && !EnteredEditValues.TryParseNumber("1,602.54", out _)
                     )
                 ),
-                ("Typed text parses in the invariant culture", () =>
-                    InCulture("nl-NL", () => Entered("7.25", 1, 7.25))
+                ("Keys keep the invariant notation", () =>
+                    new TrackLocation("s", "a", 1.5).ToString() == "s|a|1.5"
+                    && new TargetIdentity("scene", "path", "component") { MapPosition = new[] { 1.5, -2.25 } }.Label
+                        == "scene/path (at 1.5, -2.25) [component]"
                 ),
             }
         )
-            Check(holds(), rule);
+            Check(InCulture("nl-NL", holds), rule);
     }
 }

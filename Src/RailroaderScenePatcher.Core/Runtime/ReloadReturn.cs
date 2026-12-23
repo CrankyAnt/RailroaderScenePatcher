@@ -14,12 +14,23 @@ public sealed class ReloadLocation
     {
         RequestId = (string?)value["id"];
         Point = ((JArray)ReloadReturn.Member(value, "point")).Values<double>().ToArray<double>();
+        View = (value["view"] as JArray)?.Values<double>().ToArray<double>();
         Requested = (int?)value["arriving"] == controller;
     }
 
     public string? RequestId { get; }
     public IReadOnlyList<double> Point { get; }
+    public IReadOnlyList<double>? View { get; }
     public bool Requested { get; }
+
+    const double ArrivalTolerance = 0.05;
+
+    public bool ArrivedAt(IReadOnlyList<double> measured)
+    {
+        var dx = measured[0] - Point[0];
+        var dz = measured[2] - Point[2];
+        return dx * dx + dz * dz <= ArrivalTolerance * ArrivalTolerance;
+    }
 }
 
 public sealed class ReloadReturn
@@ -31,9 +42,9 @@ public sealed class ReloadReturn
         this.key = key;
     }
 
-    public string Capture(string mapId, int originController, double[] point, DateTime now)
+    public string Capture(string mapId, int originController, double[] point, double[]? view, DateTime now)
     {
-        if (String.IsNullOrEmpty(mapId) || !Finite(point))
+        if (String.IsNullOrEmpty(mapId) || !Finite(point) || (view != null && !Finite(view)))
             throw new ArgumentException("A return needs a map and finite map location");
         var id = Guid.NewGuid().ToString("N");
         Write(
@@ -43,6 +54,7 @@ public sealed class ReloadReturn
                 ["map"] = mapId,
                 ["origin"] = originController,
                 ["point"] = new JArray(point),
+                ["view"] = view == null ? null : new JArray(view),
                 ["created"] = now.Ticks,
                 ["expires"] = now.AddMinutes(5).Ticks,
             }
@@ -111,19 +123,6 @@ public sealed class ReloadReturn
             return false;
         value["arriving"] = controller;
         Write(value);
-        return true;
-    }
-
-    public bool Complete(string? requestId, string mapId, int controller, double[] measured, DateTime now)
-    {
-        var pending = Pending(mapId, controller, now);
-        if (pending == null || pending.RequestId != requestId || !pending.Requested || !Finite(measured))
-            return false;
-        var dx = measured[0] - pending.Point[0];
-        var dz = measured[2] - pending.Point[2];
-        if (dx * dx + dz * dz > 0.25)
-            return false;
-        Cancel();
         return true;
     }
 

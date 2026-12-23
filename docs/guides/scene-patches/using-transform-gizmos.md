@@ -6,7 +6,7 @@ Use **Gizmo** on the **Placement** tab when **Supported edits** on the **Object*
 
 1. Click **Refresh** and inspect the object, or select the object in the world and click **Confirm**. To bring it into view, click **Focus** in the command band.
 2. On the **Placement** tab, click **Gizmo** to show the Move gizmo on the object. Click **Rotate** to show the rotation rings or **Move** to show the move handles. The six read-only position and rotation fields update as you drag.
-3. Drag an axis, plane, or rotation ring. The gizmo uses the object's own axes. Release the mouse button to commit the drag and add one step to the native Undo/Redo history. The gizmo stays ready for another drag. If you end within 0.01 m and 0.01 degrees of where you started, the message area reports that nothing changed. That drag adds no history step.
+3. Drag an axis, plane, or rotation ring. The gizmo uses the object's own axes. To put the object on the ground, hold <kbd>Ctrl</kbd>+<kbd>Shift</kbd> while you drag a move handle, as in the native map editor. The object then follows the height of the ground as you move it. Release the mouse button to commit the drag and add one step to the native Undo/Redo history. The gizmo stays ready for another drag. If you end within 0.01 m and 0.01 degrees of where you started, the message area reports that nothing changed. That drag adds no history step.
 4. To reverse or reapply a completed drag, click the native **Undo** or **Redo** button. Refresh the inventory before editing again.
 5. Click the native **Save** button. It writes the edited mod's `Data/scene-patches.json`, patcher dependency, and native map data. If a write fails, the editor tells you which writes succeeded and which still need saving.
 

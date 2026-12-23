@@ -1,5 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
+using System.Globalization;
+using RailroaderScenePatcher.Core.Families.Crossings;
+
 namespace RailroaderScenePatcher.Core.Editing;
 
 public static class WindowGuidance
@@ -33,9 +36,17 @@ public static class WindowGuidance
     internal const string FocusFailed = "The camera couldn't move to the selection. " + RefreshAndInspect;
     public const string CancelAndStartAgain = "Cancel and start a new selection.";
     public const string SelectAgain = "Select it again.";
-    public const string EnterTrackLocation =
-        "Enter the segment ID, the end (a or b), and a distance. Use a decimal point.";
-    public const string EnterPlacement = "Enter a number in each of the six fields. Use a decimal point.";
+    public static string EnterTrackLocation =>
+        "Enter the segment ID, the end (a or b), and a distance. " + DecimalSeparator;
+    public static string EnterPlacement => "Enter a number in each of the six fields. " + DecimalSeparator;
+    internal static string EnterPadLength => CrossingPadScene.InvalidLength + " " + DecimalSeparator;
+    internal static string DecimalSeparator =>
+        NumberFormatInfo.CurrentInfo.NumberDecimalSeparator switch
+        {
+            "," => "Use a decimal comma.",
+            "." => "Use a decimal point.",
+            var separator => "Use " + separator + " as the decimal separator.",
+        };
     public const string EnterByHand = "Type the end and distance.";
     internal const string SetBindingByHand = "To move the pad, type the end and distance, then click Set.";
     public const string SelectActionAgain = "Select the action again.";

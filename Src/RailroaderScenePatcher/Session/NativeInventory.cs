@@ -1072,11 +1072,20 @@ internal sealed class NativeInventory : IInspectionScene
         void ReadTrackRelative(TrackRelativePosition relative) =>
             Read(() =>
             {
-                void Field(string name, object? value) =>
-                    bindings.Add(ObservedBinding.Of("Track-relative", (name, Describe(value), FieldKind.GameField)));
+                void Field(string name, object? value, FieldKind kind = FieldKind.GameField) =>
+                    bindings.Add(ObservedBinding.Of("Track-relative", (name, Describe(value), kind)));
                 Field("targetTransform", TrackMarkerAccess.TargetTransform(relative));
-                Field("targetOffset", TrackMarkerAccess.TargetOffset(relative));
-                Field("targetAngle", TrackMarkerAccess.TargetAngle(relative));
+                var offset = TrackMarkerAccess.TargetOffset(relative);
+                Field(
+                    "targetOffset",
+                    Text(offset.x)
+                        + EnteredEditValues.ListSeparator
+                        + Text(offset.y)
+                        + EnteredEditValues.ListSeparator
+                        + Text(offset.z),
+                    FieldKind.GameNumber
+                );
+                Field("targetAngle", TrackMarkerAccess.TargetAngle(relative), FieldKind.GameNumber);
                 Field("snapToTerrain", TrackMarkerAccess.SnapToTerrain(relative));
                 followsTrackGroup = TrackMarkerAccess.FollowsTrackGroup(relative);
                 Field("targetActiveFollowsTrackGroup", followsTrackGroup);
@@ -1095,7 +1104,7 @@ internal sealed class NativeInventory : IInspectionScene
             {
                 bindings.Add(ObservedBinding.Of("Milepost", ("prefix", Describe(milepost.prefix))));
                 bindings.Add(ObservedBinding.Of("Milepost", ("origin", Describe(milepost.origin))));
-                bindings.Add(ObservedBinding.Of("Milepost", ("mileage", Describe(milepost.mileage))));
+                bindings.Add(ObservedBinding.Of("Milepost", ("mileage", Describe(milepost.mileage), FieldKind.Number)));
                 dependencies.Add("The milepost keeps its displayed mile when you move it or change its track binding.");
             });
 

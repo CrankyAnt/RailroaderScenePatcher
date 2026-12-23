@@ -120,7 +120,7 @@ internal sealed class PlacingGhost
                 + count
                 + (count == 1 ? " mesh" : " meshes")
                 + ", at most "
-                + DisplayText.Number(Reach(ghost))
+                + DisplayText.InvariantNumber(Reach(ghost))
                 + " m across the ground from the pointer."
             );
     }

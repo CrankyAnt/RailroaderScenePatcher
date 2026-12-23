@@ -125,12 +125,7 @@ internal static class CompactWindowLayout
             return empty;
         if (String.IsNullOrWhiteSpace(fields[0]) && String.IsNullOrWhiteSpace(fields[2]))
             return empty;
-        var parsed = Double.TryParse(
-            fields[2],
-            System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out var distance
-        );
+        var parsed = EnteredEditValues.TryParseNumber(fields[2], out var distance);
         return ReferenceReadout.Location(
             fields[0],
             fields[1],

@@ -17,6 +17,7 @@ public enum FieldKind
     TrackEnd,
     Distance,
     GameField,
+    GameNumber,
 }
 
 internal readonly struct ValueColumn(string label, FieldKind kind = FieldKind.Plain)
@@ -43,6 +44,8 @@ public static class EnteredEditValues
         "The center of the parts that move with the group, in map coordinates. The Changes tab shows the group's "
         + "pivot position as recorded in the scene patch file. That's the position of the group's top object.";
     internal static readonly int[] BindingIds = { 0 };
+    internal const string ListSeparator = ", ";
+    static readonly string[] ListSeparators = { ListSeparator };
     internal const string SamePlacement = "The fields already show the object's current placement.",
         SameBinding = "The fields already show the marker's current binding.",
         AlreadyDetached = "The marker is already detached.",
@@ -124,7 +127,7 @@ public static class EnteredEditValues
     }
 
     public static bool TryParseNumber(string? text, out double value) =>
-        Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        Double.TryParse(text, NumberStyles.Float, NumberFormatInfo.CurrentInfo, out value);
 
     public static bool Entered(string? text, double own, out double value, double? shown = null)
     {
@@ -140,9 +143,16 @@ public static class EnteredEditValues
     internal static string? Shown(FieldKind kind, string? value) =>
         kind == FieldKind.TrackEnd ? (value ?? "").ToLowerInvariant()
         : kind == FieldKind.GameField && String.IsNullOrEmpty(value) ? "none"
-        : (kind == FieldKind.Number || kind == FieldKind.Distance) && TryParseNumber(value, out var number)
-            ? DisplayText.Number(number)
+        : kind is FieldKind.Number or FieldKind.Distance or FieldKind.GameNumber ? ShownNumbers(value)
         : value;
+
+    static string ShownNumbers(string? recorded) =>
+        String.Join(
+            ListSeparator,
+            (recorded ?? "")
+                .Split(ListSeparators, StringSplitOptions.None)
+                .Select(part => DisplayText.TryParseInvariant(part, out var number) ? DisplayText.Number(number) : part)
+        );
 
     internal static bool SameFields(IReadOnlyList<string>? entered, IReadOnlyList<string>? current, params int[]? exact)
     {

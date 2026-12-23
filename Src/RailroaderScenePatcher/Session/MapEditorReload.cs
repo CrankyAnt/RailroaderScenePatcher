@@ -201,7 +201,8 @@ internal static class MapEditorReload
         {
             var selector = CameraSelector.shared;
             var point = GroundPoint(selector);
-            var id = returns.Capture(mapIdentifier, ControllerId(), Coordinates(point), DateTime.UtcNow);
+            var view = MapEditorAccess.StrategyView(selector);
+            var id = returns.Capture(mapIdentifier, ControllerId(), Coordinates(point), view, DateTime.UtcNow);
             PatcherLog.Debug(
                 "Recorded working location " + point + " on map " + mapIdentifier + " for reload return " + id + "."
             );
@@ -274,11 +275,13 @@ internal static class MapEditorReload
                 return;
             if (MapEditorAccess.IsCameraBusy(selector))
                 return;
+            var point = new Vector3((float)pending.Point[0], (float)pending.Point[1], (float)pending.Point[2]);
             if (!pending.Requested)
             {
-                var point = new Vector3((float)pending.Point[0], (float)pending.Point[1], (float)pending.Point[2]);
                 if (!returns.MarkRequested(pending.RequestId, map, controller, now))
                     return;
+                if (pending.View != null)
+                    MapEditorAccess.SetStrategyView(selector, pending.View);
                 selector.JumpToPoint(point, Quaternion.identity, CameraSelector.CameraIdentifier.Strategy);
                 PatcherLog.Debug(
                     "Reload return "
@@ -291,20 +294,21 @@ internal static class MapEditorReload
                 );
                 return;
             }
+            returns.Cancel();
+            relaunching = false;
             var measured = GroundPoint(selector);
-            if (returns.Complete(pending.RequestId, map, controller, Coordinates(measured), now))
-            {
-                relaunching = false;
-                PatcherLog.Debug(
-                    "Reload return "
-                        + pending.RequestId
-                        + " completed at working location "
-                        + measured
-                        + " on map "
-                        + map
-                        + "."
-                );
-            }
+            var arrived = pending.ArrivedAt(Coordinates(measured));
+            if (arrived && pending.View != null)
+                MapEditorAccess.SetStrategyPlace(selector, point);
+            PatcherLog.Debug(
+                "Reload return "
+                    + pending.RequestId
+                    + (arrived ? " completed at working location " : " ended because the camera moved on to ")
+                    + measured
+                    + " on map "
+                    + map
+                    + "."
+            );
         }
         catch (Exception e)
         {

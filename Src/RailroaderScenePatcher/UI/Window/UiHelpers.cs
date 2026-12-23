@@ -304,13 +304,13 @@ internal sealed class WheelFallback : MonoBehaviour
             if (Mathf.Abs(height - drawn) > 0.5f || Mathf.Abs(height - preferred) > 0.5f)
                 PatcherLog.Debug(() =>
                     "Scroll area height was out of date. Drawn: "
-                    + DisplayText.Number(drawn)
+                    + DisplayText.InvariantNumber(drawn)
                     + "; from the layout: "
-                    + DisplayText.Number(preferred)
+                    + DisplayText.InvariantNumber(preferred)
                     + "; measured again: "
-                    + DisplayText.Number(height)
+                    + DisplayText.InvariantNumber(height)
                     + "; visible: "
-                    + DisplayText.Number(viewport.rect.height)
+                    + DisplayText.InvariantNumber(viewport.rect.height)
                     + "."
                 );
             var target =

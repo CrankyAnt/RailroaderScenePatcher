@@ -83,7 +83,7 @@ public static class BellPattern
             return "audio asset " + b.Audio + " is missing from the content library";
         if (Double.IsNaN(b.Volume) || Double.IsInfinity(b.Volume) || b.Volume <= 0)
             return "its volume "
-                + b.Volume.ToString(CultureInfo.InvariantCulture)
+                + b.Volume.ToString(CultureInfo.CurrentCulture)
                 + " must be a finite number greater than 0";
         var indexes = b.Indexes ?? Array.Empty<double>();
         for (var i = 0; i < indexes.Length; i++)

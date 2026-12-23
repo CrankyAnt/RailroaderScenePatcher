@@ -2883,7 +2883,7 @@ internal sealed class WorldSelectionOverlay(
             PatcherLog.Debug(entry);
     }
 
-    static string Number(double value) => DisplayText.Number(value);
+    static string Number(double value) => DisplayText.InvariantNumber(value);
 
     static string VectorText(Vector3 v) => Number(v.x) + "/" + Number(v.y) + "/" + Number(v.z);
 

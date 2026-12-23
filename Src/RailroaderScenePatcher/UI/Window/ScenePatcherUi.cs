@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
@@ -483,6 +484,12 @@ internal sealed class ScenePatcherUi
             .Height(NativePresentation.DisclosureHitSize);
     }
 
+    internal static void StarterPositionNote(UIPanelBuilder builder, bool starter)
+    {
+        if (starter)
+            WrappedLine(builder, "<style=Footnote>" + StarterPlacements.PositionNote + "</style>");
+    }
+
     internal static void BindingFields(UIPanelBuilder builder, ObservedBinding binding)
     {
         if (binding.Text != null)
@@ -496,7 +503,7 @@ internal sealed class ScenePatcherUi
         foreach (var value in binding.Values)
         {
             var shown = Breakable(EnteredEditValues.Shown(value.Kind, value.Value));
-            if (value.Kind != FieldKind.GameField)
+            if (value.Kind is not (FieldKind.GameField or FieldKind.GameNumber))
             {
                 Field(builder, binding.FieldCaption(value), shown);
                 continue;

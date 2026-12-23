@@ -239,6 +239,19 @@ public sealed class CircuitRoute
         );
     }
 
+    internal SpanRange OutwardEnds()
+    {
+        TrackLocation from = At(0),
+            to = At(Length, towardStart: true);
+        var between = legs.Select(leg => leg.Segment)
+            .SkipWhile(segment => segment.Segment != from.Segment)
+            .Reverse()
+            .SkipWhile(segment => segment.Segment != to.Segment)
+            .Reverse()
+            .ToArray();
+        return InwardSpans.Orient(new SpanRange(from, to), between);
+    }
+
     public double? Coordinate(TrackLocation? at)
     {
         if (at == null)
@@ -704,19 +717,21 @@ public sealed class CircuitDraft
         "There's no crossing pad on this circuit route, and the patcher couldn't read the roads." + PlaceByHand;
     const string SurfacesUnread =
         "The patcher couldn't read the crossing pads and roads, so it can't propose an island span." + PlaceByHand;
-    static readonly string RouteTooShort =
+    static string RouteTooShort =>
         "This circuit route is too short. The island span and both approach spans need at least "
         + DisplayText.Number(IslandProposal.ShortestRoute)
         + " m in total. Click Pick start or Pick end, click the track farther from the crossing, then click Confirm.";
-    internal const string IslandNotNumbers =
-        "Enter numbers such as 45 or 45.5 in Center and Length before you click Preview. Both values are in meters.";
+    static string IslandNotNumbers =>
+        "Enter numbers such as 45 or "
+        + DisplayText.Number(45.5)
+        + " in Center and Length before you click Preview. Both values are in meters.";
     internal const string OffRoute = "Select a track segment on the circuit route.";
     static readonly CircuitFault StartMissing = new(CircuitFaultKind.PickStart, PickStart),
         EndMissing = new(CircuitFaultKind.PickEnd, PickEnd),
         RouteMissing = new(CircuitFaultKind.Incomplete, CircuitRoute.Incomplete),
-        NoRoomForIsland = new(CircuitFaultKind.RouteTooShort, RouteTooShort),
-        IslandNotEntered = new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers),
         ClickOffRoute = new(CircuitFaultKind.OffRoute, OffRoute);
+    static CircuitFault NoRoomForIsland => new(CircuitFaultKind.RouteTooShort, RouteTooShort);
+    static CircuitFault IslandNotEntered => new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers);
     internal static readonly CircuitFault MissingAdditionId =
             new(CircuitFaultKind.MissingAdditionId, "Enter a detection addition ID before you click Preview."),
         AdditionExists =
@@ -734,6 +749,8 @@ public sealed class CircuitDraft
     public IReadOnlyList<SpanRange>? Stored { get; private set; }
     public TrackLocation? Start { get; private set; }
     public TrackLocation? End { get; private set; }
+    internal TrackLocation? ShownStart => moved && Route != null ? Route.OutwardEnds().From : Start;
+    internal TrackLocation? ShownEnd => moved && Route != null ? Route.OutwardEnds().To : End;
     public CircuitRoute? Route { get; private set; }
     public CircuitFault? RouteFault { get; private set; }
     public IslandSpan? Island { get; private set; }

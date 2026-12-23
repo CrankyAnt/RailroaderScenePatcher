@@ -236,7 +236,8 @@ public sealed class GizmoController : SceneGizmoBase
             RequireIdleNativeGizmo(editor);
             if (MapEditorAccess.CancelBoxDrag(editor))
                 MapEditorAccess.RefreshWindowSelection(editor);
-            AttachVisual(HookId, mode, position, Rotation(placement));
+            var gizmo = AttachVisual(HookId, mode, position, Rotation(placement));
+            NativeGizmoInput.SnapToGround(gizmo, HeightAboveGround);
         }
         catch
         {
@@ -244,6 +245,9 @@ public sealed class GizmoController : SceneGizmoBase
             throw;
         }
     }
+
+    float HeightAboveGround() =>
+        groupPiece != null && shown is { } placement ? (float)GizmoDrag.HeightAboveGround(placement, groupPiece) : 0;
 
     protected override void RegisterCurrent()
     {

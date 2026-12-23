@@ -197,8 +197,14 @@ internal sealed class ReplacementMarkerIdPanel(
         {
             var entry = SharerEntry(sharer, id);
             var shown =
-                entry != null ? ReferenceReadout.SceneObject(entry.Identity, ReferenceStatus.Observed)
-                : sharer.IsMarker ? ReferenceReadout.SceneObjectPath(sharer.Name, ReferenceStatus.Unverified)
+                entry != null
+                    ? InventoryPresentationState.Name(entry)
+                        + " at "
+                        + ReferenceReadout.SceneObject(entry.Identity, ReferenceStatus.Observed)
+                : sharer.IsMarker
+                    ? ModObjects.NameOf(sharer.Name)
+                        + " at "
+                        + ReferenceReadout.SceneObjectPath(sharer.Name, ReferenceStatus.Unverified)
                 : sharer.Name;
             ScenePatcherUi.HRow(builder, row =>
             {

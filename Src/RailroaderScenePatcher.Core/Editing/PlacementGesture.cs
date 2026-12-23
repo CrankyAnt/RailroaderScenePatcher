@@ -227,6 +227,18 @@ public static class GizmoDrag
 
     public static Placement AtRoot(Placement placement, WorldPoint middle) => Offset(placement, middle, -1);
 
+    public static double HeightAboveGround(Placement placement, ObjectMarkingGroupPiece piece)
+    {
+        double Height(WorldPoint point) =>
+            QuaternionMath.Rotate(QuaternionMath.Normalize(placement.Rotation), new[] { point.X, point.Y, point.Z })[1];
+        if (piece.Box is not { Length: > 0 } box)
+            return 0;
+        var heights = box.Select(Height).ToArray();
+        var lowest = heights.Min();
+        var pivotWithinParts = lowest <= 0 && heights.Max() >= 0;
+        return Height(piece.Center) - (pivotWithinParts ? 0 : lowest);
+    }
+
     static Placement Offset(Placement placement, WorldPoint middle, int direction)
     {
         var offset = QuaternionMath.Rotate(

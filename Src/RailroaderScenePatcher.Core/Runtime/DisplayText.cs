@@ -9,10 +9,17 @@ namespace RailroaderScenePatcher.Core.Runtime;
 
 public static class DisplayText
 {
-    public static string Number(double value)
+    public static string Number(double value) => Format(value, NumberFormatInfo.CurrentInfo);
+
+    public static string InvariantNumber(double value) => Format(value, NumberFormatInfo.InvariantInfo);
+
+    internal static bool TryParseInvariant(string? text, out double value) =>
+        Double.TryParse(text, NumberStyles.Float, NumberFormatInfo.InvariantInfo, out value);
+
+    static string Format(double value, NumberFormatInfo notation)
     {
-        var text = value.ToString("0.###", CultureInfo.InvariantCulture);
-        return text == "-0" ? "0" : text;
+        var text = value.ToString("0.###", notation);
+        return text == notation.NegativeSign + "0" ? "0" : text;
     }
 
     public static string List(IEnumerable<string> items)

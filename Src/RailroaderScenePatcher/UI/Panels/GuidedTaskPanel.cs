@@ -410,6 +410,7 @@ internal sealed class GuidedTaskPanel(
         {
             case GuidedTaskKind.Placement:
                 for (var group = 0; group < 2; group++)
+                {
                     ui.ValueRow(
                         builder,
                         group == 0 ? PositionCaption : EnteredEditValues.PlacementGroups[group],
@@ -423,6 +424,9 @@ internal sealed class GuidedTaskPanel(
                             : "Map coordinates",
                         column => true
                     );
+                    if (group == 0)
+                        ScenePatcherUi.StarterPositionNote(builder, IsStarter);
+                }
                 break;
             case GuidedTaskKind.Snap:
                 var prepared = worldInteraction.PreparedSnap;
@@ -436,7 +440,10 @@ internal sealed class GuidedTaskPanel(
                         )
                 );
                 if (prepared != null)
+                {
                     ScenePatcherUi.Field(builder, PositionCaption, SnapPosition(prepared));
+                    ScenePatcherUi.StarterPositionNote(builder, IsStarter);
+                }
                 break;
             case GuidedTaskKind.Activity:
                 ui.TwoSegmentSwitch(

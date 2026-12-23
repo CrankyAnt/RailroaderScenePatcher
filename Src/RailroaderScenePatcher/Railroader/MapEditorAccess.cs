@@ -274,6 +274,33 @@ internal static class MapEditorAccess
     static bool ReadCameraBusy(CameraSelector selector) =>
         selector._initializationScope != null || selector._pendingJump != null;
 
+    internal static double[]? StrategyView(CameraSelector selector)
+    {
+        var camera = selector.strategyCamera;
+        if (camera == null || selector.CurrentCameraIdentifier != CameraSelector.CameraIdentifier.Strategy)
+            return null;
+        var state = camera.CaptureState();
+        return String.IsNullOrEmpty(state.FollowCarId)
+            ? new double[] { state.Distance, state.AngleX, state.AngleY }
+            : null;
+    }
+
+    internal static void SetStrategyView(CameraSelector selector, IReadOnlyList<double> view)
+    {
+        var camera = selector.strategyCamera;
+        if (camera == null)
+            return;
+        var place = SceneCoordinates.ToMap(camera.GroundPosition);
+        camera.Restore(new StrategyCameraState(place, null, (float)view[0], (float)view[1], (float)view[2]));
+    }
+
+    internal static void SetStrategyPlace(CameraSelector selector, Vector3 place)
+    {
+        var camera = selector.strategyCamera;
+        if (camera != null && StrategyView(selector) is { } view)
+            camera.Restore(new StrategyCameraState(place, null, (float)view[0], (float)view[1], (float)view[2]));
+    }
+
     internal static void RequireRestoreMembers()
     {
         MemberCheck.Require(hasRestoreState, typeof(RestoreNotifier), "_state");

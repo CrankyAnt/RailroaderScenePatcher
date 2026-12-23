@@ -73,7 +73,7 @@ When the file becomes readable again, Scene Patcher shows the version choice if 
 For an edit that keeps the same object selected and lets you review changes before **Apply**, see [complete an edit with a guided task](completing-guided-tasks.md).
 
 1. Find the object in the [outliner](inspect-scene-objects.md) or [select it in the world](select-world-targets.md), then confirm its identity.
-2. On the **Placement** tab, use **Numeric** mode to enter the values. Use a decimal point.
+2. On the **Placement** tab, use **Numeric** mode to enter the values. Use the decimal separator from your computer's regional settings, as in the native map editor. The fields show numbers the same way.
 3. Click **Apply**.
 
 The **Position (m)** row shows map coordinates, and **Rotation (deg)** shows rotation in degrees. Each row has **X**, **Y**, and **Z** fields for editable objects. Other objects show two read-only lines, such as `X 4361.091  Y 528.405  Z 5380.431 (m)`. Check the amber **Editing** message for the reason.
@@ -194,6 +194,6 @@ If the file needs a version choice or repair, choose between discarding unsaved 
 
 If Undo or Redo stopped because of an error, **Save and Reload** isn't available. Click **Cancel** and save your changes. After that Save, the confirmation still lists the map data as unsaved, because Scene Patcher can't check the Undo history. Then open the confirmation again and click **Discard and Reload**.
 
-Reload opens the requested map definition. For the same map, Scene Patcher records the camera's ground location in map coordinates and returns there when the editor and camera are ready. The request survives mod replacement in the same process, expires after five minutes, and clears if you open another map. Scene Patcher checks that the camera settled at the saved horizontal location before reporting arrival. Choose your object and camera angle again after reloading. The native Undo/Redo history starts over.
+Reload opens the requested map definition. For the same map, Scene Patcher records the camera's ground location in map coordinates, its distance, and both angles. It returns to that view when the editor and camera are ready. From a fly or first-person camera, it returns to the location only. The request survives mod replacement in the same process, expires after five minutes, and clears if you open another map. If you move the camera while the map is still loading around it, the camera stays where you moved it. Select your object again after reloading. The native Undo/Redo history starts over.
 
 Restart Railroader after installing or replacing a DLL.

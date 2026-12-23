@@ -59,9 +59,11 @@ public static class InwardSpans
             : CircuitCoverage.Tracks(result[0], result[1], result[2]);
     }
 
-    internal static SpanRange Orient(SpanRange range, ICircuitRoutes routes)
+    static SpanRange Orient(SpanRange range, ICircuitRoutes routes) =>
+        Orient(range, routes.Route(range.From, range.To));
+
+    internal static SpanRange Orient(SpanRange range, IReadOnlyList<RouteSegment> route)
     {
-        var route = routes.Route(range.From, range.To);
         if (!Follows(route, range.From, range.To))
             return range;
         if (route.Count == 1)

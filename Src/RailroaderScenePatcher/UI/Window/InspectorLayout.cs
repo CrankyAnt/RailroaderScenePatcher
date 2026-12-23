@@ -1314,6 +1314,8 @@ internal sealed class InspectorLayout(
                 );
                 if (live != null)
                     live[group] = row;
+                if (group == 0)
+                    ScenePatcherUi.StarterPositionNote(builder, IsStarter);
             }
         }
         var refusal = SupportedEdits.WholeMoveRefusal(selected);
@@ -1436,6 +1438,7 @@ internal sealed class InspectorLayout(
                     ? "None"
                     : String.Join(", ", World.PreparedSnap.Placement.Position.Select(DisplayText.Number))
             );
+            ScenePatcherUi.StarterPositionNote(builder, IsStarter);
             ScenePatcherUi.WrappedLine(
                 builder,
                 "<style=Footnote>"
@@ -1720,7 +1723,7 @@ internal sealed class InspectorLayout(
             !EnteredEditValues.Entered(editFields.PadLength[0], act.Selected()?.PadLength ?? Double.NaN, out var length)
         )
         {
-            feedback.Refuse(PadLengthPlace, "Set pad length", CrossingPadScene.InvalidLength);
+            feedback.Refuse(PadLengthPlace, "Set pad length", WindowGuidance.EnterPadLength);
             return;
         }
         act.Edit(

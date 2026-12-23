@@ -242,12 +242,12 @@ public sealed class CrossingPadScene : MarkerTargetHandler
                     : null;
             var location = world.Location(target);
             if (!geometry.Generated)
-                return "the patcher couldn't find a pad mesh at " + location;
+                return "the patcher couldn't find a pad mesh at " + location?.Display;
             if (!TrackLocation.Same(geometry.Source, location))
                 return "the pad geometry was generated from "
-                    + (geometry.Source?.ToString() ?? "an unknown location")
+                    + (geometry.Source?.Display ?? "an unknown location")
                     + " instead of "
-                    + location;
+                    + location?.Display;
             if (!MarkerStateEditor.Near(geometry.Origin, world.Position(target)))
                 return "the game built the pad at a different position";
             if (geometry.Length != world.PadLength(target))

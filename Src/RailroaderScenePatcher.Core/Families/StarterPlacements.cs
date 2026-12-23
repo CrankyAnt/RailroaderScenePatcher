@@ -418,6 +418,7 @@ public static class StarterPlacements
         + error;
 
     public const string NoTrackPoint = "the patcher can't find a track point for the marker's track location";
+    internal const string PositionNote = "Only the track location decides where the cars start.";
     internal const string WreckValuesHelp =
         "To remove this mod's value, select the Start derailed setting the cars would have without this mod.";
     internal const string SameWreck = "The car placement already has the selected Start derailed setting.";

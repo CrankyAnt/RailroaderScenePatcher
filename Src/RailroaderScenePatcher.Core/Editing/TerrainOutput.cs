@@ -173,10 +173,7 @@ public sealed class TerrainOutput : IDisposable
                 }
             }
             if (item.Outstanding.Count != 0 && world.Now - item.Since > Timeout)
-                item.Error =
-                    "Terrain output didn't complete within "
-                    + Timeout.ToString(CultureInfo.InvariantCulture)
-                    + " seconds";
+                item.Error = "Terrain output didn't complete within " + Text(Timeout) + " seconds";
         }
     }
 

@@ -766,6 +766,7 @@ sealed class Program
 
     static int Main(string[] args)
     {
+        System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         var suites = Suites().OrderBy(x => x.Type.FullName, StringComparer.Ordinal).ToArray();
         if (args.Length != 0)
         {

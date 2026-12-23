@@ -966,8 +966,15 @@ internal sealed class CrossingConnectionsPanel(
 
         ScenePatcherUi.Section(builder, "Circuit route");
         ui.LiveToneLabel(builder, NextStep);
-        ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("Start", "white", draft.Start)));
-        ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("End", "pink", draft.End)));
+        var prepared =
+            preparedCoverage != null && preparedCoverage.Edited == circuitKey && preparedCoverage.Matches(draft.Stamp)
+                ? preparedCoverage
+                : null;
+        var written = prepared?.Value?.Ranges;
+        var start = written == null ? draft.ShownStart : written[(int)CircuitRole.ApproachA].To;
+        var end = written == null ? draft.ShownEnd : written[(int)CircuitRole.ApproachB].To;
+        ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("Start", "white", start)));
+        ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(EndLine("End", "pink", end)));
         if (draft.Route != null)
         {
             var segments = draft.Route.Segments;
@@ -998,11 +1005,7 @@ internal sealed class CrossingConnectionsPanel(
 
         ScenePatcherUi.Section(builder, "Detection spans");
         ScenePatcherUi.PlainLabel(builder, CircuitParts);
-        var prepared =
-            preparedCoverage != null && preparedCoverage.Edited == circuitKey && preparedCoverage.Matches(draft.Stamp)
-                ? preparedCoverage
-                : null;
-        var ranges = prepared?.Value?.Ranges ?? (!draft.Changed ? draft.Stored : null);
+        var ranges = written ?? (!draft.Changed ? draft.Stored : null);
         var routes = ranges == null ? null : LiveRoutes();
         if (ranges == null)
             ScenePatcherUi.PlainLabel(builder, "Click Preview to see the approach spans and the island span.");

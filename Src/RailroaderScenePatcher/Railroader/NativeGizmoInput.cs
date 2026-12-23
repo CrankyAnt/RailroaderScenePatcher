@@ -34,6 +34,13 @@ internal static class NativeGizmoInput
         return true;
     }
 
+    internal static void SnapToGround(TransformGizmo gizmo, Func<float> heightAboveGround)
+    {
+        gizmo.SurfaceSnap = TerrainRaycaster.SurfaceOrNull;
+        gizmo.SurfaceRaycast = TerrainRaycaster.RaycastSurfaceOrNull;
+        gizmo.SurfaceSnapOffset = heightAboveGround;
+    }
+
     internal static bool WorldToolOwnsPointer(Behaviour controller) =>
         controller is MapEditorController editor && MapEditorAccess.WorldToolOwnsPointer(editor);
 

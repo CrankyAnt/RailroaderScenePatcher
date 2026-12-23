@@ -540,7 +540,7 @@ public static class ObjectMarkingGeometry
                     new BoxDecision(
                         box,
                         "Can't draw a frame because the gaps between sets of boxes exceed "
-                            + DisplayText.Number(SpreadGap)
+                            + DisplayText.InvariantNumber(SpreadGap)
                             + " m."
                     )
                 );
@@ -552,7 +552,9 @@ public static class ObjectMarkingGeometry
                 decisions?.Add(
                     new BoxDecision(
                         box,
-                        "Used for the marker, but too far away for a frame at " + DisplayText.Number(distance) + " m."
+                        "Used for the marker, but too far away for a frame at "
+                            + DisplayText.InvariantNumber(distance)
+                            + " m."
                     )
                 );
             return new ObjectMarkingFrame(null, distance, null, bounds, piece, kept.Uncut());
@@ -815,7 +817,7 @@ public static class ObjectMarkingGeometry
         var d = Math.Abs(first.X) + Math.Abs(first.Z) > 1e-6 * (Length(first) + 1e-12) ? first : second;
         var yaw = Math.Atan2(-d.Z, d.X) * 180 / Math.PI;
         yaw = ((yaw % 180) + 180) % 180;
-        return DisplayText.Number(yaw) + " degrees";
+        return DisplayText.InvariantNumber(yaw) + " degrees";
     }
 
     public static string Yaw(IReadOnlyList<WorldPoint>? box) =>

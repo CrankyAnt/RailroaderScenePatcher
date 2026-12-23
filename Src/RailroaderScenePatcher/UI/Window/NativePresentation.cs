@@ -1441,17 +1441,17 @@ internal sealed class NativePresentation : IDisposable
             + ", object "
             + (window != null && window.gameObject.activeInHierarchy ? "active" : "inactive")
             + ", at "
-            + DisplayText.Number(bounds.x)
+            + DisplayText.InvariantNumber(bounds.x)
             + ", "
-            + DisplayText.Number(bounds.y)
+            + DisplayText.InvariantNumber(bounds.y)
             + " size "
-            + DisplayText.Number(bounds.width)
+            + DisplayText.InvariantNumber(bounds.width)
             + " x "
-            + DisplayText.Number(bounds.height)
+            + DisplayText.InvariantNumber(bounds.height)
             + " on a screen of "
-            + DisplayText.Number(Screen.width)
+            + DisplayText.InvariantNumber(Screen.width)
             + " x "
-            + DisplayText.Number(Screen.height)
+            + DisplayText.InvariantNumber(Screen.height)
             + ".";
     }
 

@@ -61,7 +61,7 @@ public abstract class SceneGizmoBase : MonoBehaviour
             throw new EditRefusalException("Release the Map Editor gizmo before opening a Scene Patcher gizmo.");
     }
 
-    protected void AttachVisual(
+    protected TransformGizmo AttachVisual(
         string hookId,
         TransformGizmoMode mode,
         Vector3 position,
@@ -97,6 +97,7 @@ public abstract class SceneGizmoBase : MonoBehaviour
         shown.DragUpdated += Preview;
         shown.DragEnded += Complete;
         EventBus.Subscribe<WorldDidMoveEvent>(this, OriginChanged);
+        return shown;
     }
 
     protected virtual bool CanDrag() => CanStartDragBase();

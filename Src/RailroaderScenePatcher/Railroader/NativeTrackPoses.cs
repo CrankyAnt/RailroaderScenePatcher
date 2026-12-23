@@ -68,17 +68,18 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
         if (anchor.Node != null)
         {
             var node = shared.GetNode(anchor.Node)
-                ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing track node");
+                ?? throw new InvalidOperationException("Track " + anchor.Display + " refers to a missing track node");
             return Pose(node.Position, node.Rotation, anchor);
         }
-        var at = anchor.Location ?? throw new InvalidOperationException("Track " + anchor + " has no track location");
+        var at = anchor.Location
+            ?? throw new InvalidOperationException("Track " + anchor.Display + " has no track location");
         var segment = shared.GetSegment(at.Segment)
-            ?? throw new InvalidOperationException("Track " + anchor + " refers to a missing segment");
+            ?? throw new InvalidOperationException("Track " + anchor.Display + " refers to a missing segment");
         var length = segment.GetLength();
         if (at.Distance > length + 0.001)
             throw new InvalidOperationException(
                 "Track "
-                    + anchor
+                    + anchor.Display
                     + " gives a distance of "
                     + DisplayText.Number(at.Distance)
                     + " m, beyond the segment's length of "
@@ -199,7 +200,9 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
     static TrackPose Pose(Vector3 p, Quaternion q, FollowAnchor anchor)
     {
         if (Single.IsNaN(p.x + p.y + p.z + q.x + q.y + q.z + q.w) || Single.IsInfinity(p.x + p.y + p.z))
-            throw new InvalidOperationException("Track " + anchor + " has no valid position and rotation in the game");
+            throw new InvalidOperationException(
+                "Track " + anchor.Display + " has no valid position and rotation in the game"
+            );
         return new TrackPose(new double[] { p.x, p.y, p.z }, new double[] { q.x, q.y, q.z, q.w });
     }
 }

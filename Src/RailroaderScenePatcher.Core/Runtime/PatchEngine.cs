@@ -115,7 +115,11 @@ public sealed class TargetIdentity
         + (
             MapPosition == null
                 ? ""
-                : " (at " + DisplayText.Number(MapPosition[0]) + ", " + DisplayText.Number(MapPosition[1]) + ")"
+                : " (at "
+                    + DisplayText.InvariantNumber(MapPosition[0])
+                    + ", "
+                    + DisplayText.InvariantNumber(MapPosition[1])
+                    + ")"
         );
 
     internal string Text =>
@@ -131,7 +135,11 @@ public sealed class TargetIdentity
         + "|"
         + MarkerId
         + "|"
-        + (MapPosition == null ? "" : DisplayText.Number(MapPosition[0]) + "," + DisplayText.Number(MapPosition[1]));
+        + (
+            MapPosition == null
+                ? ""
+                : DisplayText.InvariantNumber(MapPosition[0]) + "," + DisplayText.InvariantNumber(MapPosition[1])
+        );
 
     public static bool SameObject(TargetIdentity? a, TargetIdentity? b) =>
         a != null
@@ -172,8 +180,9 @@ public sealed class TargetIdentity
             && (
                 a.MapPosition == null || b.MapPosition == null
                     ? a.MapPosition == null && b.MapPosition == null
-                    : DisplayText.Number(a.MapPosition[0]) == DisplayText.Number(b.MapPosition[0])
-                        && DisplayText.Number(a.MapPosition[1]) == DisplayText.Number(b.MapPosition[1])
+                    : DisplayText.InvariantNumber(a.MapPosition[0]) == DisplayText.InvariantNumber(b.MapPosition[0])
+                        && DisplayText.InvariantNumber(a.MapPosition[1])
+                            == DisplayText.InvariantNumber(b.MapPosition[1])
             )
         );
 

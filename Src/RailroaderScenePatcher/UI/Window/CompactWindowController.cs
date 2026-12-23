@@ -470,7 +470,7 @@ internal sealed class CompactWindowController(
             + " x "
             + Mathf.RoundToInt(bounds.height)
             + ") px; scale="
-            + DisplayText.Number(scale());
+            + DisplayText.InvariantNumber(scale());
     }
 
     internal void Dispose()

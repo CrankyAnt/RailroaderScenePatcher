@@ -201,7 +201,9 @@ public sealed class PendingSelection
             Offers.Count == 0 ? currentBindings?.FirstOrDefault(c => c != null && c.Identity.Kind == Kind) : null;
         Problem =
             bound != null ? CurrentBindingOffer(bound.Identity)
-            : Offers.Count == 0 ? NoOffer
+            : Offers.Count == 0
+                ? InspectOnly ? NoObjectOffer
+                    : NoOffer
             : Offers.Count > 1 ? SeveralOffers
             : null;
         ProblemTone = StatusTone.Plain;
@@ -227,6 +229,7 @@ public sealed class PendingSelection
     public string OfferListInstruction =>
         crossingSetup && ListOpen ? "Select a crossing object from the list." : SeveralOffers;
     public const string NoOffer = NoOfferStart + "Try a different point.";
+    public const string NoObjectOffer = NoOffer + " To change a prop, use the Map Editor.";
     const string NoOfferStart = "No candidate where you clicked. ";
 
     public static string CurrentBindingOffer(SelectionIdentity current) =>
