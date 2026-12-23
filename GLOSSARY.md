@@ -182,6 +182,9 @@ _Avoid_: Supplying MapMod, target owner
 The **supplying mod** that owns the **map definition** open in the **native map editor**, whether selectable or a **map patch**. Supplying **map layers** or **terrain tile sets** alone does not make another **mod** the edited mod.
 _Avoid_: Active edited MapMod
 
+**Underlying mod**:
+A **supplying mod**, other than the **edited mod**, that owns a **map layer** of the edited **map definition**, at any depth.
+
 **Load attempt**:
 One pass in which a player's game applies its **scene patches** to the loaded world. Loading the same **map** again starts a new load attempt, which checks each **modded object** and **added object** again by its identity.
 
@@ -189,7 +192,7 @@ One pass in which a player's game applies its **scene patches** to the loaded wo
 A loaded **map** whose **scene objects** a later **load attempt** in the same **map context** may find kept or rebuilt. A kept object keeps its state; a rebuilt object receives its **modification** as new.
 
 **Effective underlying state**:
-The state that remains for an **existing target** without a particular **modification** by its **supplying mod**, including the applicable native context and other retained **modifications** in that editing or runtime context.
+The state that remains for an **existing target** or another **supplying mod**'s **mod object** without a particular **modification** by its **supplying mod**, including the applicable native context and other retained **modifications** in that editing or runtime context.
 
 **Unpatched state**:
 A **scene object** as the map holds it before any **scene patch** applies, with no **modification** of any **supplying mod**. Its **category** and **kind** come from this state, so no edit changes them; a **mod object** takes both from its source.
