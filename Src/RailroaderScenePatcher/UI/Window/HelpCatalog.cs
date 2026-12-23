@@ -194,7 +194,7 @@ internal static class HelpCatalog
                 },
             },
             GuideLabel = "Connections guide",
-            GuideTopic = GuideLinks.Connections,
+            GuideTopic = GuideLinks.CircuitEditor,
         },
         [HelpRegion.Changes] = new HelpText
         {
