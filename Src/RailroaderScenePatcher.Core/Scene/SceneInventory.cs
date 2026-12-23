@@ -814,6 +814,8 @@ public sealed class SceneInventory
         if (!maps.Contains(scenePatchFile.MapId, StringComparer.Ordinal))
             return new[] { new DefinitionInspection(null, 0, Array.Empty<string>(), OtherMap) };
         var entries = PatchEngine.Entries(scenePatchFile.Modifications);
+        var byPath = Entries.ToLookup(e => ModObjects.Canonical(e.Identity.Path));
+        var byParent = byPath.ToLookup(objects => ModObjects.ParentOf(objects.Key));
         var results = new List<DefinitionInspection>();
         foreach (var entry in entries)
         {
@@ -842,12 +844,14 @@ public sealed class SceneInventory
                 problems.Add("Invalid target identity");
             else
             {
+                var identity = PatchEngine.TryParseTarget(target);
                 matches =
-                    (string?)target["structure"] == CrossingObjectScene.Structure
-                        ? CrossingObjects(target)
-                        : Entries.Count(e =>
-                            TargetIdentity.SameObject(target, e.Identity)
-                            && (target["structure"] == null || e.Identity.Structure == (string?)target["structure"])
+                    identity == null ? 0
+                    : identity.Structure == CrossingObjectScene.Structure ? CrossingObjects(identity, byParent)
+                    : byPath[ModObjects.Canonical(identity.Path)]
+                        .Count(e =>
+                            TargetIdentity.SameObject(identity, e.Identity)
+                            && (identity.Structure == null || e.Identity.Structure == identity.Structure)
                         );
                 if (matches != 1)
                     problems.Add(
@@ -864,11 +868,12 @@ public sealed class SceneInventory
     static readonly string[] OtherMap = { "This file is for a different map. The patcher skipped its targets" };
     static readonly string[] TargetKeys = { "scene", "path", "component" };
 
-    int CrossingObjects(JObject target)
+    int CrossingObjects(TargetIdentity target, ILookup<string?, IGrouping<string, SceneObservation>> byParent)
     {
         try
         {
-            return CrossingObjectScene.CountObserved(Entries, PatchEngine.ParseTarget(target), scene.HolderOf);
+            var below = byParent[ModObjects.Canonical(target.Path)].SelectMany(objects => objects);
+            return CrossingObjectScene.CountObserved(below, target, scene.HolderOf);
         }
         catch (InvalidOperationException)
         {

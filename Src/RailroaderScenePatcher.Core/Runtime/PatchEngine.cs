@@ -1653,7 +1653,7 @@ public sealed class PatchEngine
         return scope.Length + ":" + scope + id;
     }
 
-    static TargetIdentity? TryParseTarget(JObject? target)
+    internal static TargetIdentity? TryParseTarget(JObject? target)
     {
         try
         {
