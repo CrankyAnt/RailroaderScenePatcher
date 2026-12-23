@@ -51,7 +51,7 @@ static class ModObjectSourceTests
     static string Edit(string key, string path) =>
         SceneMod(key, SceneName, path, SceneObjects.ComponentType, SceneObjects.Structure, active: false);
 
-    sealed class Builder : ModObjectHost
+    internal sealed class Builder : ModObjectHost
     {
         readonly FakeGroupWorld world;
         public readonly List<KeyValuePair<string, FakeGroup>> Loaded = new List<KeyValuePair<string, FakeGroup>>();
@@ -98,10 +98,11 @@ static class ModObjectSourceTests
             Loaded.Where(p => p.Value != null).Select(p => new SourceInstance(p.Key, p.Value)).ToArray();
     }
 
-    sealed class World : IDisposable
+    internal sealed class World : IDisposable
     {
         public readonly FakeGroupWorld Groups = new FakeGroupWorld();
         public readonly Builder Builder;
+        public readonly SceneCapabilities Scene;
         public readonly PatchEngine Engine;
         public readonly Dictionary<string, FakeGroup> At = new Dictionary<string, FakeGroup>();
 
@@ -119,6 +120,7 @@ static class ModObjectSourceTests
                 Builder.Loaded.Add(new KeyValuePair<string, FakeGroup>(path, group));
             }
             scene.Add(new SceneObjects(Groups));
+            Scene = scene;
             Engine = new PatchEngine(scene);
         }
 

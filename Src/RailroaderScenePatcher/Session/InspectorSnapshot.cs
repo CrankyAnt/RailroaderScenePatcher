@@ -203,6 +203,9 @@ internal sealed class InspectorSnapshot(
         Deferred<ObjectMarkingGroupPiece?> piece;
         Deferred<int> matching;
         Deferred<bool?> modObject;
+        Deferred<IReadOnlyList<string>> underlyingMods;
+        Deferred<PatchSource?> creator,
+            keptInactiveBy;
         Deferred<FollowingPlacement?> following;
         Deferred<(string? Sound, Refusal? Problem)> bell;
         Deferred<Refusal?> activityRefusal;
@@ -235,6 +238,36 @@ internal sealed class InspectorSnapshot(
                 s.attachment == null || s.Selected == null
                     ? null
                     : s.attachment.Session.IsModObject(s.Selected.Identity)
+            );
+        IEnumerable<TargetIdentity> RemovalTargets =>
+            Selected == null
+                ? Array.Empty<TargetIdentity>()
+                : Inventory?.RemovalTargets(Selected) ?? new[] { Selected.Identity };
+        internal IReadOnlyList<string> UnderlyingMods =>
+            underlyingMods.Get(this, static s =>
+                s.attachment?.Session is not { } session
+                    ? Array.Empty<string>()
+                    : s
+                        .RemovalTargets.Select(session.RootCreatedBy)
+                        .OfType<PatchSource>()
+                        .Select(mod => (Mod: mod, Does: " adds this object."))
+                        .Concat(
+                            s.RemovalTargets.SelectMany(session.ChangedBy)
+                                .Select(mod => (Mod: mod, Does: " changes this object."))
+                        )
+                        .GroupBy(line => line.Mod.Identifier, StringComparer.Ordinal)
+                        .Select(lines => lines.First().Mod.DisplayName + lines.First().Does)
+                        .ToList()
+            );
+        internal PatchSource? Creator =>
+            creator.Get(this, static s =>
+                s.attachment?.Session is { } session
+                    ? s.RemovalTargets.Select(session.CreatedBy).FirstOrDefault(mod => mod != null)
+                    : null
+            );
+        internal PatchSource? KeptInactiveBy =>
+            keptInactiveBy.Get(this, static s =>
+                s.Selected == null ? null : s.attachment?.Session.KeptInactiveBy(s.Selected.Identity)
             );
         internal FollowingPlacement? Following => following.Get(this, static s =>
             {

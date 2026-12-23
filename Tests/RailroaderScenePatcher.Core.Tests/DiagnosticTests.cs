@@ -406,29 +406,22 @@ static class DiagnosticTests
             disable = "\"active\":false",
             detach = "\"relationships\":{\"trackMarker\":{\"detach\":true}}",
             broken = "\"relationships\":{\"trackMarker\":{\"segment\":\"gone\",\"end\":\"a\",\"distance\":1}}";
-        var rows = new (string Name, string Path, string Content, bool Active, bool Waits, bool Settled)[]
+        var rows = new (string Name, string Path, string Content, bool Waits, bool Settled)[]
         {
-            ("a disable of another marker with its path", m1 + Twin, disable, false, true, false),
-            ("a detached link of another marker with its path", m1 + Twin, detach, true, true, false),
-            ("a disable of another object with its parent's path", markers + Twin, disable, false, true, false),
-            ("a disable of the marker", m1, disable, false, true, true),
-            ("a disable of its parent", markers, disable, false, true, true),
-            ("a disable that something else undid", m1, disable, true, true, false),
-            ("a detached link", m1, detach, true, true, true),
-            ("a detached link of its parent", markers, detach, true, true, false),
-            ("a refused link", m1, broken, true, true, false),
-            ("a refused link on a marker the game turned off", m1, broken, false, true, false),
-            ("a refused disable", m1, disable + "," + broken, false, true, false),
+            ("a detached link of another marker with its path", m1 + Twin, detach, true, false),
+            ("a disable that something else undid", m1, disable, true, false),
+            ("a detached link", m1, detach, true, true),
+            ("a detached link of its parent", markers, detach, true, false),
+            ("a refused link", m1, broken, true, false),
             (
                 "a fixed position only",
                 m1,
                 "\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]}",
                 true,
-                true,
                 false
             ),
-            ("a disable of its child", m1 + "/Child", disable, false, false, false),
-            ("a disable of a sibling with a longer name", m1 + "0", disable, false, false, false),
+            ("a disable of its child", m1 + "/Child", disable, false, false),
+            ("a disable of a sibling with a longer name", m1 + "0", disable, false, false),
         };
         foreach (var row in rows)
         {
@@ -447,11 +440,10 @@ static class DiagnosticTests
             capabilities.Add(new TrackMarkerScene(world, Capability.Checked));
             var runtime = new PatchRuntime(new PatchEngine(capabilities), new TestDiagnostics(), "0.5.0", "game");
             var mods = new[] { EarlyMod("a/mod", Marker(row.Path.Replace(Twin, ""), row.Content, row.Path)) };
-            var parents = new[] { world.Objects[markers][0] };
             var waits = runtime.Modifies(() => mods, EarlyM1);
-            var before = runtime.SettlesOffTrack(world.M1, parents, row.Active);
+            var before = runtime.SettlesOffTrack(world.M1);
             var applied = runtime.ApplyLoaded(mods, null).Single().Result?.Outcomes["a"];
-            var settled = runtime.SettlesOffTrack(world.M1, parents, row.Active);
+            var settled = runtime.SettlesOffTrack(world.M1);
             Check(
                 waits == row.Waits && !before && settled == row.Settled,
                 row.Name + ": waits " + waits + ", settled " + settled + ", error " + applied?.Error

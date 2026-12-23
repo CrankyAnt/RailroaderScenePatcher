@@ -997,7 +997,8 @@ internal sealed class InspectorLayout(
                 ObjectOperations.TrackGroup(
                     Inspected.HoldsInactive && !enabled,
                     enabled && toggleBlock == null,
-                    clearBlock == null
+                    clearBlock == null,
+                    enabled ? null : Inspected.KeptInactiveBy?.DisplayName
                 )
             );
         }
@@ -1948,6 +1949,10 @@ internal sealed class InspectorLayout(
             .Tooltip("Object state", ChangesStateTip);
         foreach (var line in ChangeLines(selected))
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(line));
+        if (Inspected.UnderlyingMods.Count != 0)
+            ScenePatcherUi.Section(builder, "Underlying mods");
+        foreach (var line in Inspected.UnderlyingMods)
+            ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(line));
         if (!HasTerrain)
             return;
         ScenePatcherUi.Section(builder, "Terrain");
@@ -2418,7 +2423,11 @@ internal sealed class InspectorLayout(
         var identity = inspected.Identity;
         var targets = Inspected.Inventory?.RemovalTargets(inspected) ?? new[] { identity };
         var unchanged = ModificationBlock()
-            ?? (IsChanged(inspected) ? null : "This mod does not change this object.")
+            ?? (
+                IsChanged(inspected) ? null
+                : Inspected.Creator is { } creator ? DuplicateState.AddedByUnderlying(creator)
+                : "This mod does not change this object."
+            )
             ?? Inspected.SeveralModificationsText;
         var modObject = false;
         try
@@ -2951,10 +2960,17 @@ internal sealed class InspectorLayout(
         var block = selected == null ? "Inspect an object first." : Save.EditBlock;
         return (
             LiveSceneReads.OwnActivity(selected),
-            (selected == null ? null : Unavailable(EditKind.Activity)) ?? block,
+            (selected == null ? null : KeptInactive(selected) ?? Unavailable(EditKind.Activity)) ?? block,
             block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue)
         );
     }
+
+    string? KeptInactive(SceneObservation selected) =>
+        SupportedEdits.FollowsGroup(selected)
+        && !LiveSceneReads.OwnActivity(selected)
+        && Inspected.KeptInactiveBy is { } keeper
+            ? ObjectOperations.KeptInactive(keeper.DisplayName)
+            : null;
 
     string? ControllerClearActivity =>
         Inspected.Selected?.Identity.Structure == ConstructionSceneryScene.Structure

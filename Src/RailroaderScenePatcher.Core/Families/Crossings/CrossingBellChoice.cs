@@ -13,13 +13,15 @@ public static class CrossingBellChoice
         Default = "default";
     internal const string Member = "crossingBell";
     internal const string Unavailable = "You can't change the bell sound on this object.";
-    internal const string MissingGuidance = "Install the mod that provides it, or report this to the mod author.";
 
-    public static InvalidPatchDefinitionException Missing(string identifier) =>
-        new InvalidPatchDefinitionException(
-            "Bell definition " + identifier + " is missing. " + MissingGuidance,
-            includesReportingGuidance: true
+    public static InvalidPatchDefinitionException Missing(string identifier)
+    {
+        var missing = "Bell definition " + identifier + " is missing. Install the mod that provides it";
+        return new InvalidPatchDefinitionException(
+            missing + ", or report this to the mod author.",
+            withoutReport: missing + "."
         );
+    }
 
     internal static string Label(string choice) =>
         choice == None ? "None"

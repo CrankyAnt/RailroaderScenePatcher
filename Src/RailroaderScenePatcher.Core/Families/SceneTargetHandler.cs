@@ -96,6 +96,8 @@ public abstract class SceneTargetHandler
 
     public virtual TrackLocation StoredBinding(object target, TrackLocation location) => location;
 
+    internal virtual string? UnresolvedTrack(object target, TrackLocation location) => null;
+
     public virtual bool SupportsSeparatePart => false;
     public virtual bool SupportsConstructionSegments => false;
 

@@ -30,14 +30,14 @@ public sealed class InvalidPatchDefinitionException : InvalidOperationException
         string? message,
         RefusalCode refusalCode = RefusalCode.None,
         PatchDefinitionProblem problem = PatchDefinitionProblem.Invalid,
-        bool includesReportingGuidance = false,
+        string? withoutReport = null,
         RefusalKind kind = RefusalKind.Other
     )
         : base(message)
     {
         RefusalCode = refusalCode;
         Problem = problem;
-        IncludesReportingGuidance = includesReportingGuidance;
+        WithoutReport = withoutReport;
         Kind = kind;
     }
 
@@ -47,7 +47,7 @@ public sealed class InvalidPatchDefinitionException : InvalidOperationException
     public bool IsUnsupportedContent =>
         Problem is PatchDefinitionProblem.UnsupportedEnvelope or PatchDefinitionProblem.UnsupportedContent;
     internal bool MapEditorOnly => IsUnsupportedContent || Problem == PatchDefinitionProblem.InvalidOrUnsupportedTarget;
-    internal bool IncludesReportingGuidance { get; }
+    internal string? WithoutReport { get; }
 }
 
 public enum Capability
@@ -340,6 +340,28 @@ public sealed class ObjectState
         CrossingBell = crossingBell;
     }
 
+    internal static bool Same(ObjectState? a, ObjectState? b)
+    {
+        if (
+            a == null
+            || b == null
+            || a.Active != b.Active
+            || a.MarkerId != b.MarkerId
+            || a.PadLength != b.PadLength
+            || a.CrossingBell != b.CrossingBell
+            || a.Placement == null
+            || b.Placement == null
+            || !MarkerBinding.Same(a.Marker, b.Marker)
+            || !CrossingCoverage.Same(a.Coverage, b.Coverage)
+            || !StarterSetting.Same(a.Starter, b.Starter)
+            || !ConstructionSegments.Same(a.Segments, b.Segments)
+        )
+            return false;
+        if (b.Placement.SeparatePart.HasValue && a.Placement.SeparatePart != b.Placement.SeparatePart)
+            return false;
+        return PlacementMath.SamePlacement(a.Placement, b.Placement);
+    }
+
     ObjectState With(Action<ObjectState> set)
     {
         var copy = (ObjectState)MemberwiseClone();
@@ -436,6 +458,8 @@ public sealed class Outcome
     public bool MapEditorOnly { get; internal set; }
     public TargetIdentity? Target { get; internal set; }
     public bool UpdatesPadGeometry { get; internal set; }
+    public PatchSource? Supplier { get; internal set; }
+    internal bool PreventsFollowing { get; set; }
     public bool Unchanged { get; internal set; }
     public bool Reverted { get; internal set; }
     public FailureKind Failure { get; internal set; }
@@ -445,7 +469,8 @@ public sealed class Outcome
     internal bool WasGuarded { get; set; }
     internal bool ExternalMarkerIdConflict { get; set; }
     internal bool GroupedMarkerIdConflict { get; set; }
-    internal bool IncludesReportingGuidance { get; set; }
+    internal bool UnderlyingMarkerIdConflict { get; set; }
+    internal string? ErrorWithoutReport { get; set; }
     public IReadOnlyList<string> Remaining { get; internal set; } = Array.Empty<string>();
     public string? Notice { get; internal set; }
 }
@@ -497,7 +522,8 @@ public sealed class PatchEngine
     {
         internal TargetIdentity? Identity,
             Source;
-        internal ObjectState? Underlying;
+        internal ObjectState? Unpatched;
+        internal readonly List<UnderlyingModification> Underlying = new();
         internal JObject? StandsAs;
         internal bool AwaitingRelease,
             AwaitingRemoval;
@@ -567,6 +593,15 @@ public sealed class PatchEngine
         internal TrackLocation[]? PartTrackLocations;
     }
 
+    internal sealed class UnderlyingModification(PatchSource supplier, Modification modification, JObject entry)
+    {
+        internal readonly PatchSource Supplier = supplier;
+        internal readonly Modification Modification = modification;
+        internal readonly JObject Entry = entry;
+        internal Placement? LastPlace;
+        internal MarkerBinding? LastBinding;
+    }
+
     public const string AttemptTrace = "Attempt trace: ",
         FollowingPlacementMode = "following",
         TrackAnchorType = "track";
@@ -590,6 +625,9 @@ public sealed class PatchEngine
     readonly Dictionary<string, Dictionary<string, object>> builtObjects = new(StringComparer.Ordinal);
     readonly ConditionalWeakTable<object, Modification> mastCopies = new();
     readonly Dictionary<string, string> standingRoots = new(StringComparer.Ordinal);
+    HashSet<string> underlyingMods = new(StringComparer.Ordinal);
+    Dictionary<string, List<PatchSource>> underlyingMarkerIds = new(StringComparer.Ordinal);
+    List<(object Target, UnderlyingModification Modification)>? underlyingTrackUsers;
 
     public PatchEngine(SceneTargetHandler scene)
     {
@@ -1218,15 +1256,21 @@ public sealed class PatchEngine
         try
         {
             var item = run.Entries[id];
+            var underlyingTaken = UnderlyingMarkerIdRefusal(item, run.FileKey);
+            var taken = underlyingTaken;
             if (
-                run.MarkerConflicts is { } conflicts
+                taken == null
+                && run.MarkerConflicts is { } conflicts
                 && MarkerIdClaims.Declarations(item).FirstOrDefault(conflicts.ContainsKey) is string conflict
             )
+                taken = conflicts[conflict];
+            if (taken != null)
             {
                 outcome.ExternalMarkerIdConflict = true;
                 outcome.GroupedMarkerIdConflict = run.GroupedMarkerConflicts;
+                outcome.UnderlyingMarkerIdConflict = underlyingTaken != null;
                 outcome.Target = TryParseTarget(item["target"] as JObject);
-                throw Invalid(conflicts[conflict], kind: RefusalKind.InvalidId);
+                throw Invalid(taken, kind: RefusalKind.InvalidId);
             }
             if (failed.TryGetValue(key, out var previous))
             {
@@ -1235,7 +1279,8 @@ public sealed class PatchEngine
                 else
                 {
                     Observe("retry-blocked", run.FileKey, id);
-                    outcome.Error = "Operation already failed during this load: " + previous.Error;
+                    const string failedBefore = "Operation already failed during this load: ";
+                    outcome.Error = failedBefore + previous.Error;
                     outcome.Cause = previous.Cause;
                     outcome.MapEditorOnly = previous.MapEditorOnly;
                     outcome.Target = previous.Target;
@@ -1243,7 +1288,8 @@ public sealed class PatchEngine
                     outcome.Remaining = previous.Remaining;
                     outcome.RefusalKind = previous.RefusalKind;
                     outcome.Reason = previous.Reason;
-                    outcome.IncludesReportingGuidance = previous.IncludesReportingGuidance;
+                    if (previous.ErrorWithoutReport != null)
+                        outcome.ErrorWithoutReport = failedBefore + previous.ErrorWithoutReport;
                     return run.Outcomes[id] = outcome;
                 }
             }
@@ -1262,6 +1308,7 @@ public sealed class PatchEngine
                     outcome.Cause = dependency.Cause;
                     outcome.MapEditorOnly = dependency.MapEditorOnly;
                     outcome.ExternalMarkerIdConflict = dependency.ExternalMarkerIdConflict;
+                    outcome.UnderlyingMarkerIdConflict = dependency.UnderlyingMarkerIdConflict;
                     throw new AttemptFailure(FailureKind.DependencyFailed, "A required modification failed: " + dep);
                 }
             }
@@ -1322,10 +1369,7 @@ public sealed class PatchEngine
             if (IsUnsafe(resolved))
                 throw Guarded(resolved, "Cleanup for this object couldn't be verified");
             Observe("preflight", run.FileKey, id, identity.Path);
-            Preflight(resolved, parsed.State.MarkerId);
-            CheckModificationPlacement(resolved, parsed);
-            var state = Evaluate(RecordedState(resolved, parsed.State).LeavingActivity());
-            CheckRelationships(resolved, state);
+            var state = CheckedState(resolved, parsed);
             if (
                 run.Revision != null
                 && earlyMarkers.TryGetValue((run.FileKey, id), out var early)
@@ -1339,7 +1383,7 @@ public sealed class PatchEngine
                 return run.Outcomes[id] = outcome;
             }
             Observe("capture", run.FileKey, id, identity.Path);
-            Underlying(resolved);
+            Unpatched(resolved);
             ObjectState? before;
             try
             {
@@ -1436,8 +1480,7 @@ public sealed class PatchEngine
                     outcome.Cause = FailureCause.InvalidDefinition;
                 if (definition.MapEditorOnly)
                     outcome.MapEditorOnly = true;
-                if (definition.IncludesReportingGuidance)
-                    outcome.IncludesReportingGuidance = true;
+                outcome.ErrorWithoutReport = definition.WithoutReport;
             }
             if (outcome.Failure == FailureKind.None)
             {
@@ -1456,7 +1499,7 @@ public sealed class PatchEngine
                 )
                     outcome.ResolvedTarget = remaining;
             }
-            if (!run.EarlyMarker && !outcome.ExternalMarkerIdConflict)
+            if (!run.EarlyMarker && (!outcome.ExternalMarkerIdConflict || outcome.UnderlyingMarkerIdConflict))
                 failed[key] = outcome;
             Observe("failed", run.FileKey, id, error: outcome.Error);
         }
@@ -1754,15 +1797,176 @@ public sealed class PatchEngine
     {
         scene.Release(target);
         targetRecords.Remove(target);
+        underlyingTrackUsers = null;
         resolutionOrder.RemoveAll(t => ReferenceEquals(t.Target, target));
         unsafeTargets.Remove(target);
         awaitingOutput.Remove(target);
     }
 
+    internal void ResetUnderlying(IEnumerable<LoadedMod> mods)
+    {
+        var supplying = mods.Where(mod => mod?.Source.Underlying == true).ToArray();
+        underlyingMods = new HashSet<string>(supplying.Select(mod => mod.Source.Identifier), StringComparer.Ordinal);
+        underlyingMarkerIds = MarkerIdClaims.Loaded(scene, supplying);
+        underlyingTrackUsers = null;
+        foreach (var record in targetRecords.Values)
+            record.Underlying.Clear();
+    }
+
+    internal void AddUnderlying(PatchSource supplier, ScenePatchFileResult result)
+    {
+        foreach (var outcome in result.Outcomes)
+        {
+            if (
+                outcome.Value is not { Applied: true, ResolvedTarget: { } target }
+                || result.Modifications?[outcome.Key] is not JObject entry
+            )
+                continue;
+            var modification = new UnderlyingModification(
+                supplier,
+                Parse(entry, supplier.Identifier, outcome.Key),
+                entry
+            );
+            if (modification.Modification.State.Following is { } following)
+                modification.LastPlace = PlaceOf(modification, following) ?? scene.Read(target).Placement;
+            BindingOf(modification, target);
+            Record(target).Underlying.Add(modification);
+        }
+        underlyingTrackUsers = null;
+    }
+
+    static UnderlyingModification? Placing(TargetRecord record) =>
+        record.Underlying.LastOrDefault(modification => modification.Modification.State.HasPlacement);
+
+    internal IReadOnlyList<(object Target, UnderlyingModification Modification)> UnderlyingTrackUsers
+    {
+        get
+        {
+            if (underlyingTrackUsers != null)
+                return underlyingTrackUsers;
+            underlyingTrackUsers = new();
+            foreach (var pair in targetRecords.Where(pair => pair.Value.Underlying.Count != 0))
+                if (scene.IsCrossingPad(pair.Key))
+                    underlyingTrackUsers.Add((pair.Key, Binding(pair.Value) ?? pair.Value.Underlying.Last()));
+                else if (Placing(pair.Value) is { Modification.State.Following: not null } placing)
+                    underlyingTrackUsers.Add((pair.Key, placing));
+            return underlyingTrackUsers;
+        }
+    }
+
+    static UnderlyingModification? Binding(TargetRecord record) =>
+        record.Underlying.LastOrDefault(modification => modification.Modification.State.Marker != null);
+
+    internal string? MissingUnderlyingTrack(object target, MarkerBinding? current) =>
+        TryRecord(target, out var record)
+        && Binding(record) is { } binding
+        && BindingOf(binding, target) is { Location: { } location } bound
+        && MarkerBinding.Same(bound, current)
+            ? scene.UnresolvedTrack(target, location)
+            : null;
+
+    internal PatchSource? UnderlyingRootCreator(TargetIdentity identity) =>
+        ModObjects.RootOf(identity.Path) is { } root
+            ? targetRecords
+                .Values.SelectMany(record => record.Underlying)
+                .FirstOrDefault(modification =>
+                    modification.Modification.Source != null
+                    && modification.Modification.Identity.Scene == identity.Scene
+                    && ModObjects.SamePath(modification.Modification.Identity.Path, root)
+                )
+                ?.Supplier
+            : null;
+
+    internal IEnumerable<PatchSource> UnderlyingSuppliers(object target) =>
+        TryRecord(target, out var record)
+            ? record.Underlying.Select(modification => modification.Supplier)
+            : Enumerable.Empty<PatchSource>();
+
+    internal PatchSource? UnderlyingDeactivation(object target) =>
+        TryRecord(target, out var record)
+        && record.Underlying.LastOrDefault(modification => modification.Modification.State.Active != null) is { } last
+        && last.Modification.State.Active == false
+            ? last.Supplier
+            : null;
+
+    internal UnderlyingModification? UnderlyingCreation(TargetIdentity target)
+    {
+        try
+        {
+            return TryRecord(ResolveUnique(target), out var record)
+                ? record.Underlying.FirstOrDefault(modification => modification.Modification.Source != null)
+                : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    internal FollowingPlacement? UnderlyingFollowing(object target) =>
+        TryRecord(target, out var record) ? Placing(record)?.Modification.State.Following : null;
+
+    internal Exception? TrackProblem(FollowingPlacement following)
+    {
+        try
+        {
+            Evaluate(following);
+            return null;
+        }
+        catch (InvalidOperationException e)
+        {
+            return e;
+        }
+    }
+
+    internal string? UnderlyingMarkerIdRefusal(JObject modification, string owner) =>
+        underlyingMarkerIds.Count != 0
+        && !underlyingMods.Contains(owner)
+        && MarkerIdClaims.Declarations(modification).FirstOrDefault(underlyingMarkerIds.ContainsKey) is { } id
+            ? MarkerIdClaims.OtherFile(id, underlyingMarkerIds[id])
+            : null;
+
+    MarkerBinding? BindingOf(UnderlyingModification modification, object target)
+    {
+        var written = modification.Modification.State.Marker;
+        var stored = StoredBinding(target, written);
+        if (!ReferenceEquals(stored, written))
+            modification.LastBinding = stored;
+        return modification.LastBinding ?? written;
+    }
+
+    Placement? PlaceOf(UnderlyingModification modification, FollowingPlacement following)
+    {
+        try
+        {
+            modification.LastPlace = Evaluate(following);
+        }
+        catch (InvalidOperationException) { }
+        return modification.LastPlace;
+    }
+
     internal ObjectState Underlying(object target)
     {
+        var state = Unpatched(target);
         var record = Record(target);
-        var state = record.Underlying ??= scene.Read(target);
+        foreach (var modification in record.Underlying)
+            state = Overlay(state, modification.Modification.State.WithMarker(BindingOf(modification, target)));
+        return state.Following is { } following && Placing(record) is { } placing
+            ? state.At(PlaceOf(placing, following))
+            : state;
+    }
+
+    internal bool HasUnderlying(object target) => TryRecord(target, out var record) && record.Underlying.Count != 0;
+
+    internal ObjectState? UnderlyingSettings(object target) =>
+        HasUnderlying(target)
+            ? Record(target).Underlying.Select(modification => modification.Modification.State).Aggregate(Overlay)
+            : null;
+
+    ObjectState Unpatched(object target)
+    {
+        var record = Record(target);
+        var state = record.Unpatched ??= scene.Read(target);
         if (state.Placement?.Frame == null)
             return state;
         var now = scene.FramePlacement(target);
@@ -1874,6 +2078,15 @@ public sealed class PatchEngine
         if (!mapContext.SequenceEqual(scene.MapIds))
             throw new InvalidOperationException("The map context changed before the patcher could apply the edit");
         expected?.Validate(scene, identity, resolved);
+    }
+
+    internal ObjectState CheckedState(object target, Modification modification)
+    {
+        Preflight(target, modification.State.MarkerId);
+        CheckModificationPlacement(target, modification);
+        var state = Evaluate(RecordedState(target, modification.State).LeavingActivity());
+        CheckRelationships(target, state);
+        return state;
     }
 
     internal void CheckRelationships(object target, ObjectState state) =>
@@ -2007,24 +2220,34 @@ public sealed class PatchEngine
                 + claim.Id
                 + " is used by more than one modification. Use each addition ID only once in the scene patch file";
 
-    internal IReadOnlyList<Modification> EffectiveFor(JObject modifications, object target, string owner = "")
-    {
-        var entries = Entries(modifications);
-        var effective = new Dictionary<string, Modification?>(StringComparer.Ordinal);
-        var order = new List<Modification>();
-        var targets = new Dictionary<Modification, object>();
-        var shared = SharedClaimKeys(entries.Values);
-        foreach (var id in entries.Keys)
-            Effective(id, entries, effective, order, targets, new HashSet<string>(), owner, shared);
-        return order.Where(item => ReferenceEquals(targets[item], target)).ToList();
-    }
+    internal IReadOnlyList<Modification> EffectiveFor(JObject modifications, object target, string owner = "") =>
+        new EffectiveModifications(this, modifications, owner).On(target, Entries(modifications).Keys);
 
-    internal ObjectState Desired(JObject modifications, object target, string owner = "")
+    internal ObjectState Desired(JObject modifications, object target, string owner = "") =>
+        Desired(EffectiveFor(modifications, target, owner), target);
+
+    internal ObjectState Desired(IReadOnlyList<Modification> effective, object target)
     {
         var state = Underlying(target);
-        foreach (var item in EffectiveFor(modifications, target, owner))
+        foreach (var item in effective)
             state = Overlay(state, RecordedState(target, item.State));
         return Evaluate(state);
+    }
+
+    internal (PatchSource? Supplier, Modification Modification)? Lacking(
+        object target,
+        ObjectState current,
+        ObjectState desired,
+        IReadOnlyList<Modification> edited
+    )
+    {
+        bool Holds(ObjectState state, Modification modification) =>
+            ObjectState.Same(state, Overlay(state, RecordedState(target, modification.State.At(null))));
+        var underlying = Record(target).Underlying.Select(item => ((PatchSource?)item.Supplier, item.Modification));
+        foreach (var item in underlying.Concat(edited.Select(own => ((PatchSource?)null, own))).Reverse())
+            if (Holds(desired, item.Item2) && !Holds(current, item.Item2))
+                return item;
+        return null;
     }
 
     internal ObjectState RecordedState(object target, ObjectState state)
@@ -2117,7 +2340,7 @@ public sealed class PatchEngine
         }
     }
 
-    static Modification ValidateDefinition(
+    Modification ValidateDefinition(
         string id,
         SortedDictionary<string, JObject> entries,
         HashSet<ClaimKey> shared,
@@ -2125,6 +2348,8 @@ public sealed class PatchEngine
     )
     {
         var parsed = Parse(entries[id], owner, id);
+        if (UnderlyingMarkerIdRefusal(entries[id], owner) is { } taken)
+            throw Invalid(taken, kind: RefusalKind.InvalidId);
         var addition = ClaimKeys(entries[id]).FirstOrDefault(shared.Contains);
         return addition.Id == null ? parsed : throw Invalid(SharedAddition(addition));
     }
@@ -2135,44 +2360,52 @@ public sealed class PatchEngine
         CheckModificationPlacement(ResolveUnique(parsed.Identity), parsed);
     }
 
-    Modification? Effective(
-        string id,
-        SortedDictionary<string, JObject> entries,
-        Dictionary<string, Modification?> effective,
-        List<Modification> order,
-        Dictionary<Modification, object> targets,
-        HashSet<string> visiting,
-        string owner,
-        HashSet<ClaimKey> shared
-    )
+    internal sealed class EffectiveModifications(PatchEngine engine, JObject modifications, string owner)
     {
-        if (effective.TryGetValue(id, out var known))
-            return known;
-        Modification? result = null;
-        if (visiting.Add(id))
+        HashSet<ClaimKey>? shared;
+        readonly Dictionary<string, Modification?> effective = new(StringComparer.Ordinal);
+        readonly List<Modification> order = new();
+        readonly Dictionary<Modification, object> targets = new();
+        readonly HashSet<string> visiting = new();
+
+        internal IReadOnlyList<Modification> On(object target, IEnumerable<string> ids)
         {
-            try
-            {
-                var parsed = Parse(entries[id], owner, id);
-                if (
-                    !ClaimKeys(entries[id]).Any(shared.Contains)
-                    && parsed.Dependencies.All(d =>
-                        entries.ContainsKey(d)
-                        && Effective(d, entries, effective, order, targets, visiting, owner, shared) != null
-                    )
-                )
-                {
-                    var target = ResolveUnique(parsed.Identity);
-                    CheckModificationPlacement(target, parsed);
-                    targets[parsed] = target;
-                    result = parsed;
-                    order.Add(parsed);
-                }
-            }
-            catch (InvalidOperationException) { }
-            visiting.Remove(id);
+            foreach (var id in ids)
+                Read(id);
+            return order.Where(item => ReferenceEquals(targets[item], target)).ToList();
         }
-        return effective[id] = result;
+
+        bool IsShared(ClaimKey claim) =>
+            (shared ??= SharedClaimKeys(modifications.PropertyValues().OfType<JObject>())).Contains(claim);
+
+        Modification? Read(string id)
+        {
+            if (effective.TryGetValue(id, out var known))
+                return known;
+            Modification? result = null;
+            if (modifications[id] is JObject item && visiting.Add(id))
+            {
+                try
+                {
+                    var parsed = Parse(item, owner, id);
+                    if (
+                        !ClaimKeys(item).Any(IsShared)
+                        && engine.UnderlyingMarkerIdRefusal(item, owner) == null
+                        && parsed.Dependencies.All(d => Read(d) != null)
+                    )
+                    {
+                        var target = engine.ResolveUnique(parsed.Identity);
+                        engine.CheckModificationPlacement(target, parsed);
+                        targets[parsed] = target;
+                        result = parsed;
+                        order.Add(parsed);
+                    }
+                }
+                catch (InvalidOperationException) { }
+                visiting.Remove(id);
+            }
+            return effective[id] = result;
+        }
     }
 
     internal string? NotAppliedReason(JObject modifications, string key, string owner) =>

@@ -44,7 +44,13 @@ public sealed class LoadedMod
     [MemberNotNullWhen(true, nameof(Json))]
     public bool Applicable => Error == null && Json != null && (EditTarget || DeclaresPatcher);
 
-    public static LoadedMod Read(string identifier, string? info, string? json, bool editTarget = false)
+    public static LoadedMod Read(
+        string identifier,
+        string? info,
+        string? json,
+        bool editTarget = false,
+        bool underlying = false
+    )
     {
         if (String.IsNullOrWhiteSpace(identifier))
             throw new ArgumentException("A loaded mod needs its identifier", nameof(identifier));
@@ -63,14 +69,15 @@ public sealed class LoadedMod
                 Text(metadata, "name") ?? identifier,
                 Text(metadata, "version"),
                 Text(metadata, "author"),
-                Text(metadata, "website")
+                Text(metadata, "website"),
+                underlying
             );
             return new LoadedMod(source, json, dependencies, editTarget);
         }
         catch (Exception e) when (!(e is OutOfMemoryException))
         {
             return new LoadedMod(
-                new PatchSource(identifier, identifier, null),
+                new PatchSource(identifier, identifier, null, underlying: underlying),
                 json,
                 null,
                 editTarget,
@@ -128,28 +135,24 @@ public sealed class LoadedScenePatchFile
     {
         var maps = mapIds ?? Array.Empty<string>();
         var name = (Mod.Source.Name ?? Mod.Source.Identifier) + " [" + Mod.Source.Identifier + "]";
+        var advice = " " + (Mod.Source.Underlying ? PatchSource.UnderlyingFailure : PatcherLog.ReportToModAuthor);
         if (Result == null)
         {
             if (Mod.Error != null)
-                return name
-                    + ": Data/scene-patches.json wasn't applied: "
-                    + Sentence(Mod.Error)
-                    + " Report this to the mod author.";
+                return name + ": Data/scene-patches.json wasn't applied: " + Sentence(Mod.Error) + advice;
             if (!Mod.Applicable)
                 return name
                     + ": Data/scene-patches.json wasn't applied because Info.json doesn't list "
                     + LoadedMod.PatcherId
-                    + " under dependencies.required. Report this to the mod author.";
+                    + " under dependencies.required."
+                    + advice;
             return null;
         }
         if (Result.Error != null)
         {
             if (!Result.MapEditorOnly || Result.NotApplicable != null || ForOtherMap(maps))
                 return null;
-            return name
-                + ": Data/scene-patches.json wasn't applied: "
-                + Sentence(Result.Error)
-                + " Report this to the mod author.";
+            return name + ": Data/scene-patches.json wasn't applied: " + Sentence(Result.Error) + advice;
         }
         var unsupported = (Result.Outcomes ?? new Dictionary<string, Outcome>())
             .Where(o => !o.Value.Applied && o.Value.MapEditorOnly)

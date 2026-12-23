@@ -81,16 +81,23 @@ internal static class ObjectStateFormatter
             return lines;
         const ReferenceStatus stored = ReferenceStatus.Stored;
         var was = before?.Placement;
+        var followed = was?.Following;
         if (following != null)
             lines.Add(
                 "Placement: follows "
                     + ReferenceReadout.FollowAnchor(following.Anchor, stored)
-                    + (was == null ? "" : "; was fixed at " + Numbers(was.Position))
+                    + (
+                        followed == null ? (was == null ? "" : "; was fixed at " + Numbers(was.Position))
+                        : FollowAnchor.Same(following.Anchor, followed.Anchor) ? "; changed offset or rotation"
+                        : "; followed " + ReferenceReadout.FollowAnchor(followed.Anchor, stored)
+                    )
             );
         else if (placement != null)
         {
             var moved = !PatchEditingSession.SamePosition(placement.Position, was?.Position);
             var turned = !PatchEditingSession.SameRotation(placement.Rotation, was?.Rotation);
+            if (followed != null)
+                lines.Add("Placement: no longer follows " + ReferenceReadout.FollowAnchor(followed.Anchor, stored));
             if (moved)
                 lines.Add(
                     EnteredEditValues.PositionCaption(position)
@@ -101,7 +108,7 @@ internal static class ObjectStateFormatter
                 );
             if (turned)
                 lines.Add("Rotation: changed");
-            if (!moved && !turned && !added)
+            if (!moved && !turned && !added && followed == null)
                 lines.Add("Placement: restored to its value without this mod");
         }
         AddSettingLines(lines, state, before);

@@ -107,15 +107,34 @@ internal static class ModScenePatchFiles
         throw new InvalidOperationException("The patcher couldn't identify which mod owns the selected map definition");
     }
 
-    internal static IReadOnlyList<LoadedMod> Discover() => Discover(onlyEditedMod: true);
+    enum EditorSelection
+    {
+        EditedMod,
+        EditedAndUnderlyingMods,
+        LoadedMods,
+    }
 
-    internal static IReadOnlyList<LoadedMod> DiscoverMarkerClaimSources() => Discover(onlyEditedMod: false);
+    internal static IReadOnlyList<LoadedMod> Discover() => Discover(EditorSelection.EditedAndUnderlyingMods);
 
-    static List<LoadedMod> Discover(bool onlyEditedMod)
+    internal static IReadOnlyList<LoadedMod> DiscoverEditedMod() => Discover(EditorSelection.EditedMod);
+
+    internal static IReadOnlyList<LoadedMod> DiscoverMarkerClaimSources() => Discover(EditorSelection.LoadedMods);
+
+    static HashSet<string> LayerRoots(AssetPackManager manager)
+    {
+        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in MapIds().Skip(1))
+            if (manager.GetPackBasePathForDefinition(id) is { } root)
+                roots.Add(Path.GetFullPath(root));
+        return roots;
+    }
+
+    static List<LoadedMod> Discover(EditorSelection selection)
     {
         var manager = AssetPackManager.Shared ?? throw new InvalidOperationException("Load order unavailable");
         var mods = manager.OrderedPacks ?? throw new InvalidOperationException("Load order unavailable");
         string? editedModRoot = null;
+        var layerRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (IsMapEditor)
         {
             var packRoot = manager.GetPackBasePathForDefinition(ActiveMapDefinition.Identifier);
@@ -124,6 +143,7 @@ internal static class ModScenePatchFiles
                     "The patcher couldn't identify which mod owns the selected map definition"
                 );
             editedModRoot = Path.GetFullPath(packRoot);
+            layerRoots = LayerRoots(manager);
         }
         var found = new List<LoadedMod>();
         var position = 0;
@@ -131,14 +151,24 @@ internal static class ModScenePatchFiles
         {
             position++;
             string? identifier = null;
+            bool editTarget = false,
+                underlying = false;
             try
             {
                 var store = entry.Store;
                 identifier = store.Identifier;
                 var root = Path.GetFullPath(store.BasePath);
-                var editTarget =
+                editTarget =
                     editedModRoot != null && String.Equals(root, editedModRoot, StringComparison.OrdinalIgnoreCase);
-                if (onlyEditedMod && editedModRoot != null && !editTarget)
+                underlying = !editTarget && layerRoots.Contains(root);
+                if (
+                    editedModRoot != null
+                    && !editTarget
+                    && (
+                        selection == EditorSelection.EditedMod
+                        || selection == EditorSelection.EditedAndUnderlyingMods && !underlying
+                    )
+                )
                     continue;
                 var path = Path.Combine(root, "Data", "scene-patches.json");
                 if (!File.Exists(path))
@@ -156,7 +186,7 @@ internal static class ModScenePatchFiles
                 {
                     found.Add(
                         new LoadedMod(
-                            new PatchSource(identifier, identifier, null),
+                            new PatchSource(identifier, identifier, null, underlying: underlying),
                             null,
                             null,
                             editTarget,
@@ -165,7 +195,7 @@ internal static class ModScenePatchFiles
                     );
                     continue;
                 }
-                found.Add(LoadedMod.Read(identifier, info, json, editTarget));
+                found.Add(LoadedMod.Read(identifier, info, json, editTarget, underlying));
             }
             catch (Exception e)
             {
@@ -174,11 +204,12 @@ internal static class ModScenePatchFiles
                         new PatchSource(
                             identifier ?? "loaded mod " + position,
                             identifier ?? "loaded mod " + position,
-                            null
+                            null,
+                            underlying: underlying
                         ),
                         null,
                         null,
-                        editedModRoot != null,
+                        editTarget,
                         "Cannot inspect loaded mod: " + PatcherLog.Reason(e, useBaseException: true)
                     )
                 );

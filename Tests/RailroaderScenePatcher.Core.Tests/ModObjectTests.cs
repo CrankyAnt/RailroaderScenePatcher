@@ -117,6 +117,7 @@ static class ModObjectTests
         public readonly FakeGroupWorld World = new FakeGroupWorld();
         public readonly FakeGroup Building = new FakeGroup { Position = new[] { 733.0, 9, 1473 } };
         public readonly Builder Builder;
+        public readonly SceneCapabilities Scene;
         public readonly PatchEngine Engine;
 
         public Loaded(IInspectionScene? inspection = null)
@@ -130,6 +131,7 @@ static class ModObjectTests
             };
             scene.Add(new SceneObjects(World, holds: holds));
             scene.Add(new ChildObjects(World, holds));
+            Scene = scene;
             Engine = new PatchEngine(scene);
         }
 

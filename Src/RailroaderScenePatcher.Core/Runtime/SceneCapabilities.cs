@@ -245,6 +245,9 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public override TrackLocation StoredBinding(object target, TrackLocation location) =>
         Owner(target).StoredBinding(target, location);
 
+    internal override string? UnresolvedTrack(object target, TrackLocation location) =>
+        Owner(target).UnresolvedTrack(target, location);
+
     public override IReadOnlyList<double[]> StarterCut(object target, TrackLocation location) =>
         Owner(target).StarterCut(target, location);
 

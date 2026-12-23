@@ -114,6 +114,9 @@ public sealed class CrossingPadScene : MarkerTargetHandler
 
     public override TrackLocation StoredBinding(object target, TrackLocation location) => StoredLocation(location);
 
+    internal override string? UnresolvedTrack(object target, TrackLocation location) =>
+        StateEditor.Unresolved(location);
+
     public override void CheckRelationships(object target, ObjectState state)
     {
         base.CheckRelationships(target, state);

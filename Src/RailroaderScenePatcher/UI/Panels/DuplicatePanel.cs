@@ -206,12 +206,17 @@ internal sealed class DuplicatePanel(
             )
         );
         var made = false;
+        PatchSource? supplier = null;
         try
         {
             made = attachment() is { } editor && editor.Session.IsModObject(identity);
+            supplier = attachment()?.Session.CreatedBy(identity);
         }
         catch { }
-        var remove = !made ? DuplicateState.NotThisMods : cleanup.CleanupCommandBlock();
+        var remove =
+            made ? cleanup.CleanupCommandBlock()
+            : supplier != null ? DuplicateState.AddedByUnderlying(supplier)
+            : DuplicateState.NotThisMods;
         ui.ActionRow(
             builder,
             new[]

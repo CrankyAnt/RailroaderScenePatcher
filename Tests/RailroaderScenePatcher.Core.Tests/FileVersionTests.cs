@@ -64,6 +64,32 @@ static class FileVersionTests
         FilePanelActionsRefuseAFileChangedSinceShown();
         AReviewAfterThePatchersOwnSaveIsAccepted();
         UseFileIgnoresTheOrderOfDependentEntries();
+        SaveWritesEditsAfterARefusedFileVersion();
+    }
+
+    static void SaveWritesEditsAfterARefusedFileVersion()
+    {
+        var scene = new Scene();
+        scene.Objects["p"] = new List<object> { new Box { Rotation = Identity } };
+        var store = new Store();
+        var history = new NativeMapEditor();
+        var session = new PatchEditingSession(new PatchEngine(scene), history, store);
+        history.Session = session;
+        Assert(session.Edit(P, null, false).Applied && history.Save() == null, "The first edit is saved");
+        Assert(session.Outstanding(false).Count == 0, "Nothing is outstanding after the save");
+        var saved = store.Patch;
+        store.Patch = Doc();
+        session.CheckFileVersion();
+        scene.FailNextApplies = 1;
+        Assert(!session.UseFileVersion(session.ObservedVersion).Applied, "The file version is refused");
+        store.Patch = saved;
+        session.CheckFileVersion();
+        Assert(session.Edit(P, At120, null).Applied, "The object moves");
+        Assert(session.IsDirty(false), "The edit is outstanding");
+        Assert(
+            history.Save() == null && ScenePatchFile.SameContent(store.Patch, session.ScenePatchFileText),
+            "The save writes the edit"
+        );
     }
 
     static void UseFileIgnoresTheOrderOfDependentEntries()

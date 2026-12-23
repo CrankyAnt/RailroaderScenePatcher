@@ -675,7 +675,7 @@ internal sealed class PatchImportCoordinator(
                     scene.Preflight(resolved);
                     engine.Underlying(resolved);
                     var desired = Desired(resolved);
-                    if (PatchEditingSession.Same(scene.Read(resolved), desired))
+                    if (ObjectState.Same(scene.Read(resolved), desired))
                         continue;
                     CheckRelationships(key, resolved, modification.State);
                     Apply(modification.Identity, resolved, desired);

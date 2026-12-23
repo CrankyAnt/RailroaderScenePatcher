@@ -949,14 +949,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     internal void FinishLoadPass() => loadPassFinished = true;
 
     internal bool SettledByModification(Track.TrackMarker marker) =>
-        prepared is { } parts
-        && parts.Runtime.SettlesOffTrack(marker.gameObject, ParentsOf(marker.transform), marker.isActiveAndEnabled);
-
-    static IEnumerable<object> ParentsOf(Transform transform)
-    {
-        for (var parent = transform.parent; parent != null; parent = parent.parent)
-            yield return parent.gameObject;
-    }
+        prepared is { } parts && parts.Runtime.SettlesOffTrack(marker.gameObject);
 
     internal int BeforeNewGameStart()
     {
@@ -1928,7 +1921,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 nextDefinitionCheck = Time.unscaledTime + 2f;
                 try
                 {
-                    lastReadFiles.Compare(ModScenePatchFiles.Discover());
+                    lastReadFiles.Compare(ModScenePatchFiles.DiscoverEditedMod());
                 }
                 catch
                 {
@@ -2099,15 +2092,18 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         moved.Add(item.Value.ResolvedTarget);
                     Interaction.Selection?.ClearSurface();
                 }
-                else if (reported.Add("follow/" + item.Key + "/" + item.Value.Error))
+                else if (
+                    reported.Add("follow/" + item.Value.Supplier?.Identifier + "/" + item.Key + "/" + item.Value.Error)
+                )
                 {
                     diagnostics.Add(
                         new SessionDiagnostic(
                             item.Key
+                                + (item.Value.Supplier is { } supplier ? " of " + supplier.DisplayName : "")
                                 + (
-                                    item.Value.UpdatesPadGeometry
-                                        ? " couldn't rebuild at its bound track location: "
-                                        : " couldn't follow its track: "
+                                    item.Value.UpdatesPadGeometry ? " couldn't rebuild at its bound track location: "
+                                    : item.Value.PreventsFollowing ? " prevents the object from following its track: "
+                                    : " couldn't follow its track: "
                                 )
                                 + item.Value.Error
                         )
@@ -3654,7 +3650,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var inspectedBefore = Selected != null;
         if (Selected != null)
             Selected = InventoryPresentationState.CurrentSelection(read, Selected);
-        lastReadFiles.Read(ModScenePatchFiles.Discover());
+        lastReadFiles.Read(ModScenePatchFiles.DiscoverEditedMod());
         var activeSession = attachment?.Session is { Blocked: null } s ? s : null;
         scenePatchFileInspection = lastReadFiles.SessionDetails(
             read,

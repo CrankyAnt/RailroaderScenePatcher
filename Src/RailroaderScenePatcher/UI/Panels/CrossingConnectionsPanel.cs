@@ -364,7 +364,7 @@ internal sealed class CrossingConnectionsPanel(
         var detached = detachPrepared || value.Kind == CircuitKind.Detached;
         var tip =
             detachPrepared ? "Click Apply to detach this circuit."
-            : detached ? "This circuit is detached. Expand Details to see its map spans."
+            : detached ? "This circuit is detached, so it doesn't use its spans. Expand Details to see them."
             : lostTrack ? "One or more spans of this circuit don't fit the track. Select the circuit to edit it."
             : "Show where this circuit detects trains.";
         ScenePatcherUi.HRow(builder, row =>
@@ -394,7 +394,8 @@ internal sealed class CrossingConnectionsPanel(
             : "Selected tracks";
         if (key.Owner is { Length: > 0 } owner)
             status += " · Added by " + owner + (OwnDetection(key) ? "" : ". Read only.");
-        var spans = SpansSummary(value.CurrentRanges ?? value.SpanRanges);
+        var shown = ToEdit(crossing, key, value) ?? value;
+        var spans = SpansSummary(shown.CurrentRanges ?? shown.SpanRanges);
         if (spans != null)
             status += " · " + spans;
         var expanded = state.Details.Contains(key);
@@ -421,7 +422,7 @@ internal sealed class CrossingConnectionsPanel(
             toggleTip: expanded ? "Hide the circuit's details." : "Show the circuit's details."
         );
         if (expanded)
-            DrawCircuitDetails(builder, crossing, key, value);
+            DrawCircuitDetails(builder, crossing, key, shown, mapSpans: ReferenceEquals(shown, value));
     }
 
     ICircuitRoutes? LiveRoutes()
@@ -454,9 +455,17 @@ internal sealed class CrossingConnectionsPanel(
         return length == null ? summary : summary + ", island " + ReferenceReadout.Metres(Math.Round(length.Value, 2));
     }
 
-    void DrawCircuitDetails(UIPanelBuilder builder, SceneObservation crossing, CircuitKey key, CircuitCoverage value)
+    void DrawCircuitDetails(
+        UIPanelBuilder builder,
+        SceneObservation crossing,
+        CircuitKey key,
+        CircuitCoverage value,
+        bool mapSpans
+    )
     {
-        var spans = CoverageSpans(crossing, key);
+        var spans = mapSpans
+            ? CoverageSpans(crossing, key)
+            : Array.Empty<(SceneObservation? Entry, string? Name, string? Path, string? Id)>();
         var selectedSpans =
             value.Kind == CircuitKind.Added || value.Kind == CircuitKind.Tracks
                 ? CoverageSpans(crossing, key, map: false)
@@ -585,7 +594,7 @@ internal sealed class CrossingConnectionsPanel(
                     () =>
                     {
                         if (key is { } opened)
-                            OpenEditor(crossing, opened, current?[opened]);
+                            OpenEditor(crossing, opened, ToEdit(crossing, opened, current?[opened]));
                     }
                 ),
                 ScenePatcherUi.Slot(
@@ -601,6 +610,9 @@ internal sealed class CrossingConnectionsPanel(
             null
         );
     }
+
+    CircuitCoverage? ToEdit(SceneObservation crossing, CircuitKey key, CircuitCoverage? value) =>
+        attachment()?.Session.WithSpansToRestore(crossing.Identity, key, value) ?? value;
 
     void OpenEditor(SceneObservation crossing, CircuitKey? key, CircuitCoverage? value)
     {
@@ -788,7 +800,7 @@ internal sealed class CrossingConnectionsPanel(
         try
         {
             if (editor.Session.Coverage(crossing.Identity)[key] is { } circuit)
-                ReadForm(circuit);
+                ReadForm(editor.Session.WithSpansToRestore(crossing.Identity, key, circuit));
         }
         catch (Exception) { }
     }
@@ -958,7 +970,7 @@ internal sealed class CrossingConnectionsPanel(
         if (editorDetached)
             ScenePatcherUi.PlainLabel(
                 builder,
-                "These are the map's own spans. To use them as selected tracks, click Preview, then click Apply. To see the coverage without this mod's setting, click Clear circuit. Click Apply to restore that coverage."
+                "This circuit is detached, so it doesn't use these spans. To use them as selected tracks, click Preview, then click Apply. To see the coverage without this mod's setting, click Clear circuit. Click Apply to restore that coverage."
             );
         var block = session.EditBlock();
         if (creating)
@@ -1327,7 +1339,7 @@ internal sealed class CrossingConnectionsPanel(
                 ClearPick();
                 var ranges = preview.Ranges;
                 ReadForm(
-                    preview.Unchanged ? current?[target]
+                    preview.Unchanged ? ToEdit(inspected, target, current?[target])
                     : ranges != null && ranges.Count == 3 ? CircuitCoverage.Tracks(ranges[0], ranges[1], ranges[2])
                     : null
                 );

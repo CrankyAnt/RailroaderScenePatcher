@@ -95,10 +95,13 @@ sealed class FakeStarterWorld : FakeMarkerWorld, IStarterPlacementWorld
                 .Sum() + (cars.Count - 1);
 
     double X(TrackLocation at) =>
-        Starts[at.Segment] + (at.End == "a" ? at.Distance : Segments[at.Segment][0] - at.Distance);
+        Segments.TryGetValue(at.Segment, out var lengths)
+            ? Starts[at.Segment] + (at.End == "a" ? at.Distance : lengths[0] - at.Distance)
+            : throw new StarterTrackException("No track at that location.");
 
     string? SegmentAt(double x, double direction) =>
         Starts
+            .Where(s => Segments.ContainsKey(s.Key))
             .Where(s =>
                 direction >= 0
                     ? x >= s.Value - 1e-9 && x < s.Value + Segments[s.Key][0] - 1e-9

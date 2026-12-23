@@ -35,19 +35,25 @@ internal static class ModObjectOperations
 
     internal static TargetIdentity? DuplicateSource(
         ScenePatchFile? document,
+        PatchEngine engine,
         string scenePatchFileKey,
         TargetIdentity? target
-    ) => target == null ? null : SourceOf(document, scenePatchFileKey, target);
+    ) => target == null ? null : SourceOf(document, engine, scenePatchFileKey, target);
 
-    static TargetIdentity SourceOf(ScenePatchFile? document, string scenePatchFileKey, TargetIdentity target)
+    static TargetIdentity SourceOf(
+        ScenePatchFile? document,
+        PatchEngine engine,
+        string scenePatchFileKey,
+        TargetIdentity target
+    )
     {
         if (
             document == null
             || ModObjectKey(document, target) is not { } key
             || !(document.Modifications[key] is JObject entry)
         )
-            return !ModObjects.Within(target.Path)
-                ? target
+            return !ModObjects.Within(target.Path) ? target
+                : engine.UnderlyingCreation(target)?.Modification.Source is { } source ? source.Identity
                 : new TargetIdentity(target.Scene, ModObjects.Plain(target.Path), target.Component, target.Structure);
         try
         {
@@ -100,7 +106,7 @@ internal static class ModObjectOperations
         )
             throw new RefusalException(refusal);
         var mastSource = engine.MastCopyOf(origin);
-        var from = mastSource?.Source?.Identity ?? SourceOf(document, scenePatchFileKey, inspectedObject);
+        var from = mastSource?.Source?.Identity ?? SourceOf(document, engine, scenePatchFileKey, inspectedObject);
         var key = newId(
             new TargetIdentity(from.Scene, ModObjects.Plain(from.Path), from.Component),
             ModObjects.KeyPrefix
@@ -145,7 +151,7 @@ internal static class ModObjectOperations
         var value = new JObject
         {
             ["target"] = identity.ToJson(),
-            [ModObjects.SourceMember] = SourceJson(document, scene, inspectedObject, from, origin, mastSource),
+            [ModObjects.SourceMember] = SourceJson(document, engine, inspectedObject, from, origin, mastSource),
         };
         if (destination != null)
             value[ModObjects.DestinationControllerMember] = destination.ToJson();
@@ -166,14 +172,7 @@ internal static class ModObjectOperations
             var file = fileMarkerIds();
             var other = engine.OtherMarkerIdClaims(scenePatchFileKey);
             if (isMarker)
-                value[ReplacementMarkerIds.Member] = NewMarkerId(
-                    scene,
-                    engine.ResolveUnique(from),
-                    next,
-                    drawn,
-                    file,
-                    other
-                );
+                value[ReplacementMarkerIds.Member] = NewMarkerId(scene, holder, next, drawn, file, other);
             if (parts.Count != 0)
                 value[ModObjects.PartMarkerIdsMember] = new JArray(
                     parts.Select(part => (object)NewMarkerId(scene, part, next, drawn, file, other)).ToArray()
@@ -244,7 +243,7 @@ internal static class ModObjectOperations
 
     static JObject SourceJson(
         ScenePatchFile document,
-        SceneTargetHandler scene,
+        PatchEngine engine,
         TargetIdentity inspectedObject,
         TargetIdentity from,
         object origin,
@@ -254,8 +253,10 @@ internal static class ModObjectOperations
         var key = ModObjectKey(document, inspectedObject);
         if (key != null && document.Modifications[key]?[ModObjects.SourceMember] is JObject written)
             return (JObject)written.DeepClone();
+        if (engine.UnderlyingCreation(inspectedObject)?.Entry[ModObjects.SourceMember] is JObject underlying)
+            return (JObject)underlying.DeepClone();
         var json = from.ToJson();
-        var build = mastSource == null ? ModObjects.Host(scene)?.BuildOf(origin) : mastSource.Source?.Build;
+        var build = mastSource == null ? ModObjects.Host(engine.Scene)?.BuildOf(origin) : mastSource.Source?.Build;
         if (!String.IsNullOrEmpty(build))
             json[ModObjects.BuildMember] = build;
         return json;

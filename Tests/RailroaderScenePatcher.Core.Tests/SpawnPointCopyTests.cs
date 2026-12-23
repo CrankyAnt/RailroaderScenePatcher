@@ -51,6 +51,7 @@ static class SpawnPointCopyTests
         public readonly List<KeyValuePair<string, Spawn>> Loaded = new List<KeyValuePair<string, Spawn>>();
         public readonly Dictionary<Spawn, string> Marks = new Dictionary<Spawn, string>();
         public readonly List<object> BuiltFrom = new List<object>();
+        public readonly SceneCapabilities Scene;
         public readonly PatchEngine Engine;
         public bool ListsCopies;
         public bool RejectPriority,
@@ -77,6 +78,7 @@ static class SpawnPointCopyTests
                 SpawnPriorities = this,
             };
             scene.Add(new SpawnPointScene(Spawns, Capability.Unchecked));
+            Scene = scene;
             Engine = new PatchEngine(scene);
         }
 
@@ -199,6 +201,7 @@ static class SpawnPointCopyTests
         MovingAndRenamingKeepTheIdentity();
         TheTeleportNameHoldsThroughSaveAndReload();
         OnlyADuplicatedSpawnPointTakesATeleportName();
+        AnUnderlyingModKeepsTheTeleportNameOfItsCopy();
         TheCopyRanksBelowEveryMapSpawnPointWithItsSourceRadius();
         FailureToRemoveAnUnfinishedModObjectReportsIncompleteCleanup();
         FailureToRemoveAPlacementReportsIncompleteCleanup();
@@ -210,6 +213,30 @@ static class SpawnPointCopyTests
         ARefusalBelongsToItsOwnEntryOnly();
         AFailedReplacementRestoresTheEarlierCopy();
         Console.WriteLine("PASS: spawn point copies");
+    }
+
+    static void AnUnderlyingModKeepsTheTeleportNameOfItsCopy()
+    {
+        var made = ModObjects.Path(Alarka, LayeredMap.Underlying, Key);
+        var world = new World();
+        var map = new LayeredMap(
+            world.Scene,
+            Doc(ModObject(Key, Alarka, ",\"teleportName\":\"Bryson Yard\"").Replace(Target(Made), Target(made)))
+        );
+        Assert(world.Copy?.Name == "Bryson Yard", "The underlying mod names its copy");
+        Assert(
+            !map.Session.SetTeleportName(Id(made), "Other", null).Applied
+                && !map.Session.SetTeleportName(Id(made), null, null).Applied
+                && world.Copy?.Name == "Bryson Yard"
+                && map.Entries.Count == 0,
+            "The edited mod can't name it"
+        );
+        Assert(
+            map.Session.Edit(Id(made), null, false).Applied
+                && map.Session.Remove(Id(made)).Applied
+                && world.Copy?.Name == "Bryson Yard",
+            "Another setting and its removal keep the name"
+        );
     }
 
     static void FailureToRemoveAnUnfinishedModObjectReportsIncompleteCleanup()

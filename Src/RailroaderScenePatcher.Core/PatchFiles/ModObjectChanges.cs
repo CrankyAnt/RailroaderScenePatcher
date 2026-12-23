@@ -343,7 +343,7 @@ internal sealed class ModObjectChanges
         engine.Scene.Preflight(target);
         engine.Underlying(target);
         var desired = engine.Desired(document, target, scenePatchFileKey);
-        if (!PatchEditingSession.Same(engine.Scene.Read(target), desired))
+        if (!ObjectState.Same(engine.Scene.Read(target), desired))
             PatchEditingSession.ApplyAndVerify(engine.Scene, target, desired);
     }
 }

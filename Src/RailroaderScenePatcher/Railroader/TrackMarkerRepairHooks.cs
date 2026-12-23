@@ -47,7 +47,7 @@ internal static class TrackMarkerRepairHooks
         deferred.Clear();
         foreach (var marker in markers)
         {
-            if (marker == null)
+            if (marker == null || !marker.isActiveAndEnabled)
                 continue;
             try
             {

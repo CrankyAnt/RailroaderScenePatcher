@@ -1046,6 +1046,11 @@ internal static class NamedTargets
             "Discover",
             MethodShape.Static($"System.Collections.Generic.IReadOnlyList`1<{CoreType}PatchFiles.LoadedMod>")
         ),
+        NamedTarget.Mod(
+            "RailroaderScenePatcher.Railroader.ModScenePatchFiles",
+            "DiscoverEditedMod",
+            MethodShape.Static($"System.Collections.Generic.IReadOnlyList`1<{CoreType}PatchFiles.LoadedMod>")
+        ),
         NamedTarget.Core(
             "RailroaderScenePatcher.Core.Editing.LastReadScenePatchFiles",
             "Read",

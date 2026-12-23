@@ -19,20 +19,33 @@ public enum FailureCause
 
 public sealed class PatchSource
 {
-    public PatchSource(string identifier, string? name, string? version, string? author = null, string? website = null)
+    internal const string UnderlyingFailure =
+        "This applies to the native map editor, where the scripts and map patches of this mod don't run.";
+
+    public PatchSource(
+        string identifier,
+        string? name,
+        string? version,
+        string? author = null,
+        string? website = null,
+        bool underlying = false
+    )
     {
         Identifier = identifier ?? throw new ArgumentNullException(nameof(identifier));
         Name = name;
         Version = version;
         Author = author;
         Website = website;
+        Underlying = underlying;
     }
 
     public string Identifier { get; }
     public string? Name { get; }
+    public string DisplayName => String.IsNullOrWhiteSpace(Name) ? Identifier : Name ?? Identifier;
     public string? Version { get; }
     public string? Author { get; }
     public string? Website { get; }
+    public bool Underlying { get; }
 }
 
 public static class ScenePatchFileReport
@@ -52,11 +65,11 @@ public static class ScenePatchFileReport
             + patcherVersion
             + "."
             + (
-                toMaintainer
-                    ? " " + PatcherLog.ReportToAuthor
-                    : " Mod author: "
-                        + (mod.Author ?? "not supplied")
-                        + (String.IsNullOrWhiteSpace(mod.Website) ? "" : "; website: " + mod.Website)
+                toMaintainer ? " " + PatcherLog.ReportToAuthor
+                : mod.Underlying ? " " + PatchSource.UnderlyingFailure
+                : " Mod author: "
+                    + (mod.Author ?? "not supplied")
+                    + (String.IsNullOrWhiteSpace(mod.Website) ? "" : "; website: " + mod.Website)
             );
     }
 }
@@ -72,7 +85,7 @@ public sealed class PatchFailure
         string patcherVersion,
         string gameVersion,
         string diagnosticKey,
-        bool includesReportingGuidance = false,
+        string? withoutReport = null,
         bool wholeFile = false
     )
     {
@@ -82,10 +95,10 @@ public sealed class PatchFailure
         ObjectPath = target?.Path;
         Cause = cause;
         ReportTo =
-            cause == FailureCause.NotApplicable ? null
+            cause == FailureCause.NotApplicable || mod.Underlying && cause == FailureCause.InvalidDefinition ? null
             : cause == FailureCause.InvalidDefinition ? "mod author"
             : "Scene Patcher author";
-        error = PatcherLog.WithoutReportToAuthor(error);
+        error = PatcherLog.WithoutReportToAuthor(mod.Underlying ? withoutReport ?? error : error);
         var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
         Message =
             (mod.Name ?? mod.Identifier)
@@ -110,8 +123,14 @@ public sealed class PatchFailure
             + "; game "
             + gameVersion
             + ".";
+        if (mod.Underlying)
+        {
+            Message += " " + PatchSource.UnderlyingFailure;
+            if (cause is FailureCause.InvalidDefinition or FailureCause.NotApplicable)
+                return;
+        }
         var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
-        if (cause == FailureCause.InvalidDefinition && includesReportingGuidance)
+        if (cause == FailureCause.InvalidDefinition && withoutReport != null)
             return;
         if (cause is FailureCause.Unknown or FailureCause.PatcherFault)
             Message += " " + PatcherLog.ReportToAuthor;
@@ -237,8 +256,7 @@ public sealed class PatchRuntime
         noticed = new(StringComparer.Ordinal);
     readonly Dictionary<object, Contribution> contributions = new(ByIdentity.Instance);
     EarlyTargetIndex? earlyTargets;
-    readonly HashSet<object> disabled = new(ByIdentity.Instance),
-        detached = new(ByIdentity.Instance);
+    readonly HashSet<object> detached = new(ByIdentity.Instance);
 
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
     {
@@ -251,7 +269,7 @@ public sealed class PatchRuntime
     static string Key(PatchSource source, string operation) =>
         source.Identifier.Length + ":" + source.Identifier + operation;
 
-    Dictionary<string, string> ConflictMap(IEnumerable<LoadedMod> mods, bool logOnce)
+    Dictionary<string, string> ConflictMap(IEnumerable<LoadedMod> mods, bool logOnce, bool layered = false)
     {
         var conflicts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (
@@ -263,7 +281,8 @@ public sealed class PatchRuntime
         {
             var message = MarkerIdClaims.Conflict(claim.Key, claim.Value);
             conflicts.Add(claim.Key, message);
-            if (!logOnce)
+            var underlying = claim.Value.Any(source => source.Underlying);
+            if (!logOnce || layered && !underlying)
                 continue;
             var signature =
                 claim.Key
@@ -273,7 +292,7 @@ public sealed class PatchRuntime
                     claim.Value.Select(source => source.Identifier).OrderBy(id => id, StringComparer.Ordinal)
                 );
             if (reportedMarkerConflicts.Add(signature))
-                PatcherLog.Warning(message + " Report this to the author of each listed mod.");
+                PatcherLog.Warning(underlying ? message : message + " Report this to the author of each listed mod.");
         }
         return conflicts;
     }
@@ -283,7 +302,13 @@ public sealed class PatchRuntime
         if (loadOrder == null)
             throw new ArgumentNullException(nameof(loadOrder));
         var mods = loadOrder.ToArray();
-        var markerConflicts = ConflictMap(mods, logOnce: true);
+        var layered = mods.Any(mod => mod?.Source.Underlying == true);
+        var markerConflicts = ConflictMap(
+            layered ? engine.AdditionalMarkerClaimSources?.Invoke() ?? mods : mods,
+            logOnce: true,
+            layered
+        );
+        engine.ResetUnderlying(mods);
         var scenePatchFiles = new List<LoadedScenePatchFile>();
         foreach (var mod in mods)
         {
@@ -302,9 +327,11 @@ public sealed class PatchRuntime
                 continue;
             }
             scenePatchFile.Result =
-                mod.EditTarget && markerConflicts.Count == 0
+                mod.EditTarget && (layered || markerConflicts.Count == 0)
                     ? engine.Apply(mod.Json, mod.Source.Identifier)
                     : engine.ApplyLoaded(mod.Json, mod.Source.Identifier, markerConflicts);
+            if (mod.Source.Underlying)
+                engine.AddUnderlying(mod.Source, scenePatchFile.Result);
             ObserveOffTrack(scenePatchFile.Result);
             try
             {
@@ -345,19 +372,16 @@ public sealed class PatchRuntime
         {
             if (!item.Value.Applied || item.Value.ResolvedTarget is not { } target)
                 continue;
-            if (result.Modifications?[item.Key] is not JObject entry)
-                continue;
-            if (IsBoolean(entry["active"], false))
-                disabled.Add(target);
-            if (entry["relationships"]?["trackMarker"] is JObject binding && IsBoolean(binding["detach"], true))
+            if (
+                result.Modifications?[item.Key]?["relationships"]?["trackMarker"] is JObject binding
+                && binding["detach"] is { Type: JTokenType.Boolean } detach
+                && (bool)detach
+            )
                 detached.Add(target);
         }
     }
 
-    static bool IsBoolean(JToken? token, bool value) => token?.Type == JTokenType.Boolean && (bool)token == value;
-
-    public bool SettlesOffTrack(object marker, IEnumerable<object> parents, bool active) =>
-        detached.Contains(marker) || (!active && (disabled.Contains(marker) || parents.Any(disabled.Contains)));
+    public bool SettlesOffTrack(object marker) => detached.Contains(marker);
 
     static IEnumerable<(string Scene, string Path)> PlacesAbove(TargetIdentity marker)
     {
@@ -491,7 +515,11 @@ public sealed class PatchRuntime
         if (result.Error != null && !result.MapEditorOnly)
             Deliver(() => Report(source, "document", null, result.Error, FailureCause.Unknown, scenePatchFile: true));
         foreach (var item in result.Outcomes)
-            if (!item.Value.Applied && !item.Value.MapEditorOnly && !item.Value.GroupedMarkerIdConflict)
+            if (
+                !item.Value.Applied
+                && !item.Value.MapEditorOnly
+                && (!item.Value.GroupedMarkerIdConflict || source.Underlying)
+            )
                 Deliver(() =>
                     Report(
                         source,
@@ -499,7 +527,7 @@ public sealed class PatchRuntime
                         item.Value.Target,
                         WithRemaining(item.Value),
                         item.Value.Cause,
-                        includesReportingGuidance: item.Value.IncludesReportingGuidance
+                        withoutReport: item.Value.ErrorWithoutReport
                     )
                 );
         if (fault != null)
@@ -520,7 +548,7 @@ public sealed class PatchRuntime
         string? error,
         FailureCause cause,
         bool scenePatchFile = false,
-        bool includesReportingGuidance = false
+        string? withoutReport = null
     )
     {
         var key = (scenePatchFile ? "document/" : "operation/") + Key(source, operation);
@@ -536,7 +564,7 @@ public sealed class PatchRuntime
                 patcherVersion,
                 gameVersion,
                 key,
-                includesReportingGuidance,
+                withoutReport,
                 wholeFile: scenePatchFile
             )
         );
