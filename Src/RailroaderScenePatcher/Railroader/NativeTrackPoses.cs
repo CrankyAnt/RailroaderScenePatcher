@@ -68,16 +68,18 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
         if (anchor.Node != null)
         {
             var node = shared.GetNode(anchor.Node)
-                ?? throw new InvalidOperationException("Track " + anchor.Display + " refers to a missing track node");
+                ?? throw new InvalidPatchDefinitionException(
+                    "Track " + anchor.Display + " refers to a missing track node"
+                );
             return Pose(node.Position, node.Rotation, anchor);
         }
         var at = anchor.Location
             ?? throw new InvalidOperationException("Track " + anchor.Display + " has no track location");
         var segment = shared.GetSegment(at.Segment)
-            ?? throw new InvalidOperationException("Track " + anchor.Display + " refers to a missing segment");
+            ?? throw new InvalidPatchDefinitionException("Track " + anchor.Display + " refers to a missing segment");
         var length = segment.GetLength();
         if (at.Distance > length + 0.001)
-            throw new InvalidOperationException(
+            throw new InvalidPatchDefinitionException(
                 "Track "
                     + anchor.Display
                     + " gives a distance of "
