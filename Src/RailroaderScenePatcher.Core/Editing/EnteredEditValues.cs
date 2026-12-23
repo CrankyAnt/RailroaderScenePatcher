@@ -30,7 +30,8 @@ public static class EnteredEditValues
 {
     internal static readonly string[] PlacementGroups =  { "Position", "Rotation" },
         PlacementUnits =  { "m", "deg" },
-        Axes =  { "X", "Y", "Z" };
+        Axes =  { "X", "Y", "Z" },
+        MapAxes =  { "X", "Z" };
     internal static readonly ValueColumn[] AxisColumns = Columns(Axes),
         TrackLocationColumns =
         {
@@ -146,13 +147,16 @@ public static class EnteredEditValues
         : kind is FieldKind.Number or FieldKind.Distance or FieldKind.GameNumber ? ShownNumbers(value)
         : value;
 
-    static string ShownNumbers(string? recorded) =>
-        String.Join(
-            ListSeparator,
-            (recorded ?? "")
-                .Split(ListSeparators, StringSplitOptions.None)
-                .Select(part => DisplayText.TryParseInvariant(part, out var number) ? DisplayText.Number(number) : part)
-        );
+    static string ShownNumbers(string? recorded)
+    {
+        var numbers = (recorded ?? "")
+            .Split(ListSeparators, StringSplitOptions.None)
+            .Select(part => DisplayText.TryParseInvariant(part, out var number) ? DisplayText.Number(number) : part)
+            .ToArray();
+        return numbers.Length == Axes.Length
+            ? RunningLine(Axes, numbers, PlacementUnits[0])
+            : String.Join(ListSeparator, numbers);
+    }
 
     internal static bool SameFields(IReadOnlyList<string>? entered, IReadOnlyList<string>? current, params int[]? exact)
     {
@@ -227,6 +231,12 @@ public static class EnteredEditValues
                     + (i < values.Count && !String.IsNullOrWhiteSpace(values[i]) ? values[i].Trim() : "-")
             )
         ) + (unit == null ? "" : " (" + unit + ")");
+
+    internal static string PositionLine(IEnumerable<double> position) =>
+        RunningLine(Axes, position.Select(DisplayText.Number).ToArray(), PlacementUnits[0]);
+
+    internal static string MapPositionLine(double x, double z) =>
+        RunningLine(MapAxes, new[] { DisplayText.Number(x), DisplayText.Number(z) }, null);
 
     static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
 }

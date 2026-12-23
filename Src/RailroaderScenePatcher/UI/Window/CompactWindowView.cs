@@ -497,11 +497,7 @@ internal sealed class CompactWindowView(
         var pointText =
             point == null
                 ? "None (" + (reads.FocusUnavailable() ?? StarterPlacements.NoTrackPoint) + ")"
-                : EnteredEditValues.RunningLine(
-                    EnteredEditValues.Axes,
-                    point.Select(DisplayText.Number).ToArray(),
-                    EnteredEditValues.PlacementUnits[0]
-                );
+                : EnteredEditValues.PositionLine(point);
         ScenePatcherUi.Line(
             builder,
             "<style=FieldLabel>TRACK POINT</style> " + ScenePatcherUi.Literal(pointText),

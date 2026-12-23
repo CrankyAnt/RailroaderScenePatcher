@@ -120,7 +120,7 @@ public sealed class TerrainOutput : IDisposable
         item.Error = null;
         item.Since = world.Now;
         item.Revision = ++Revision;
-        var label = "terrain output at map x=" + Text(position[0]) + ", z=" + Text(position[2]);
+        var label = "terrain output at map " + EnteredEditValues.MapPositionLine(position[0], position[2]);
         if (!world.TileLoaded(position))
         {
             item.Completed.Add(label + " (the game will build this tile from the current mask)");

@@ -1276,7 +1276,7 @@ internal sealed class InspectorLayout(
                     "Track point",
                     point == null
                         ? "None: " + (Inspected.FocusUnavailable ?? StarterPlacements.NoTrackPoint)
-                        : String.Join(", ", point.Select(DisplayText.Number))
+                        : EnteredEditValues.PositionLine(point)
                 )
                 .Tooltip(
                     "Track point",
@@ -1436,7 +1436,7 @@ internal sealed class InspectorLayout(
                 "Position",
                 World.PreparedSnap == null
                     ? "None"
-                    : String.Join(", ", World.PreparedSnap.Placement.Position.Select(DisplayText.Number))
+                    : EnteredEditValues.PositionLine(World.PreparedSnap.Placement.Position)
             );
             ScenePatcherUi.StarterPositionNote(builder, IsStarter);
             ScenePatcherUi.WrappedLine(
@@ -1468,15 +1468,7 @@ internal sealed class InspectorLayout(
                     )
                 );
                 ScenePatcherUi
-                    .Field(
-                        builder,
-                        "Offset",
-                        EnteredEditValues.RunningLine(
-                            EnteredEditValues.Axes,
-                            following.Offset.Select(DisplayText.Number).ToArray(),
-                            EnteredEditValues.PlacementUnits[0]
-                        )
-                    )
+                    .Field(builder, "Offset", EnteredEditValues.PositionLine(following.Offset))
                     .Tooltip(
                         "Offset",
                         "The distance from the track or endpoint that the object follows. The axes turn with the track: X is sideways, Y is up, and Z is along the track."

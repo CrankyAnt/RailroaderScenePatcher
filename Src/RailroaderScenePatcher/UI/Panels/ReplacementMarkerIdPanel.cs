@@ -193,23 +193,38 @@ internal sealed class ReplacementMarkerIdPanel(
 
     void DrawSharers(UIPanelBuilder builder, string id, IReadOnlyList<MarkerIdUser> sharers)
     {
-        foreach (var sharer in sharers)
+        var entries = sharers.Select(sharer => SharerEntry(sharer, id)).ToArray();
+        string Shown(int at, int levels) =>
+            !sharers[at].IsMarker
+                ? sharers[at].Name
+                : (
+                    entries[at] is { } named
+                        ? InventoryPresentationState.Name(named)
+                        : ModObjects.NameOf(sharers[at].Name)
+                )
+                    + " at "
+                    + String.Join(", ", sharers[at].Name.Split('/').Reverse().Skip(1).Take(levels));
+        for (var at = 0; at < sharers.Count; at++)
         {
-            var entry = SharerEntry(sharer, id);
-            var shown =
-                entry != null
-                    ? InventoryPresentationState.Name(entry)
-                        + " at "
-                        + ReferenceReadout.SceneObject(entry.Identity, ReferenceStatus.Observed)
-                : sharer.IsMarker
-                    ? ModObjects.NameOf(sharer.Name)
-                        + " at "
-                        + ReferenceReadout.SceneObjectPath(sharer.Name, ReferenceStatus.Unverified)
+            var sharer = sharers[at];
+            var entry = entries[at];
+            var levels = 1;
+            while (
+                levels < sharer.Name.Split('/').Length - 1
+                && Enumerable
+                    .Range(0, sharers.Count)
+                    .Any(other => other != at && Shown(other, levels) == Shown(at, levels))
+            )
+                levels++;
+            var shown = Shown(at, levels);
+            var full =
+                entry != null ? ReferenceReadout.SceneObject(entry.Identity, ReferenceStatus.Observed)
+                : sharer.IsMarker ? ReferenceReadout.SceneObjectPath(sharer.Name, ReferenceStatus.Unverified)
                 : sharer.Name;
             ScenePatcherUi.HRow(builder, row =>
             {
                 ScenePatcherUi
-                    .Line(row, ScenePatcherUi.Literal(shown), "Scene marker", shown, ScenePatcherUi.RowHeight)
+                    .Line(row, ScenePatcherUi.Literal(shown), "Scene marker", full, ScenePatcherUi.RowHeight)
                     .EqualFlexibleWidth(0);
                 var select = ui.Button(row, "Select", () => SelectSharer(entry));
                 ScenePatcherUi.FitButton(select, "Select");

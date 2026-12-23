@@ -239,7 +239,7 @@ internal sealed class CrossingEquipmentWorld : GroupWorldAdapter
                         region.Centre == null
                             ? "awaiting registration"
                             : "center "
-                                + String.Join(", ", region.Centre.Select(DisplayText.Number))
+                                + EnteredEditValues.PositionLine(region.Centre)
                                 + "; radius "
                                 + DisplayText.Number(region.Radius)
                     )

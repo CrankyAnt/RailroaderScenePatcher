@@ -14,7 +14,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles;
 internal static class ObjectStateFormatter
 {
     static string Numbers(IReadOnlyList<double>? values) =>
-        values == null ? "unknown" : String.Join(", ", values.Select(DisplayText.Number));
+        values == null ? "unknown" : EnteredEditValues.PositionLine(values);
 
     static string Activity(bool? active, string whenNull) =>
         active == null ? whenNull

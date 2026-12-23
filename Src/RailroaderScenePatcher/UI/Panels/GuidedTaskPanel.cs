@@ -399,8 +399,7 @@ internal sealed class GuidedTaskPanel(
 
     string PositionCaption => EnteredEditValues.PositionCaption(reads.GroupCenter());
 
-    string SnapPosition(SnapRequest snap) =>
-        String.Join(", ", reads.ShownPosition(snap.Placement).Select(DisplayText.Number));
+    string SnapPosition(SnapRequest snap) => EnteredEditValues.PositionLine(reads.ShownPosition(snap.Placement));
 
     void DrawValues(UIPanelBuilder builder)
     {
@@ -647,14 +646,26 @@ internal sealed class GuidedTaskPanel(
         {
             ScenePatcherUi.Field(
                 builder,
-                PositionCaption + " X, Y, Z (m)",
+                PositionCaption,
                 intended && guided.Kind == GuidedTaskKind.Snap
                     ? guidedSnap == null
                         ? "No snap target"
                         : SnapPosition(guidedSnap)
-                    : String.Join(", ", values.Take(3))
+                    : EnteredEditValues.RunningLine(
+                        EnteredEditValues.Axes,
+                        values.Take(3).ToArray(),
+                        EnteredEditValues.PlacementUnits[0]
+                    )
             );
-            ScenePatcherUi.Field(builder, "Rotation X, Y, Z (deg)", String.Join(", ", values.Skip(3)));
+            ScenePatcherUi.Field(
+                builder,
+                EnteredEditValues.PlacementGroups[1],
+                EnteredEditValues.RunningLine(
+                    EnteredEditValues.Axes,
+                    values.Skip(3).ToArray(),
+                    EnteredEditValues.PlacementUnits[1]
+                )
+            );
             if (intended && guided.Kind == GuidedTaskKind.Snap)
                 ScenePatcherUi.Field(
                     builder,

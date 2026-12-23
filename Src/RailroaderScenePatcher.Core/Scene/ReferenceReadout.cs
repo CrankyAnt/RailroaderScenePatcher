@@ -128,12 +128,7 @@ public static class ReferenceReadout
         if (target.MarkerId != null)
             name += " (" + Id(ReferenceKind.Marker, target.MarkerId, ReferenceStatus.Observed) + ")";
         if (target.MapPosition != null)
-            name +=
-                " (at "
-                + DisplayText.Number(target.MapPosition[0])
-                + ", "
-                + DisplayText.Number(target.MapPosition[1])
-                + ")";
+            name += " (at " + EnteredEditValues.MapPositionLine(target.MapPosition[0], target.MapPosition[1]) + ")";
         return name + Suffix(status);
     }
 

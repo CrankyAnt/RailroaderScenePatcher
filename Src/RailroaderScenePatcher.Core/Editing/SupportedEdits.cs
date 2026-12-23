@@ -355,8 +355,7 @@ internal static class ObjectOperations
     internal static Refusal? SharedPathRefusal(int holders) =>
         holders > 1 ? new Refusal(RefusalCode.SharedPath, holders + SharedPathTail) : null;
 
-    internal static string KeyPosition(double[] at) =>
-        "x " + DisplayText.Number(at[0]) + ", z " + DisplayText.Number(at[1]);
+    internal static string KeyPosition(double[] at) => EnteredEditValues.MapPositionLine(at[0], at[1]);
 
     internal static string? EditReason(SceneObservation? entry)
     {

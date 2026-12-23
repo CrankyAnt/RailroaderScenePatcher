@@ -194,12 +194,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene
                     Coordinates(point)
                 ),
                 Finite(point) ? new[] { point } : Array.Empty<Vector3>(),
-                "Map position: x="
-                    + DisplayText.Number(point.x)
-                    + ", y="
-                    + DisplayText.Number(point.y)
-                    + ", z="
-                    + DisplayText.Number(point.z)
+                "Map position: " + EnteredEditValues.PositionLine(new double[] { point.x, point.y, point.z })
             );
         }
 
